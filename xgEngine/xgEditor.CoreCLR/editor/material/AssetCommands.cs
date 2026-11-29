@@ -102,6 +102,16 @@ namespace xgEditor.CoreCLR
         public static ToolUsability ArchetypeSelected() =>
             Selection.Objects.LastOrDefault() is AssetRef asset && ArchetypeAsset.IsArchetype(asset.Path) ? ToolUsability.Usable : ToolUsability.Unusable;
 
+        [ToolButton("Edit Model", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,
+            Validate = nameof(ModelSelected), Tooltip = "Open the selected model's import in the Model Editor")]
+        [ContextMenuButton("Edit Model", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,
+            Validate = nameof(ModelSelected), Tooltip = "Open the selected model's import in the Model Editor")]
+        public static void EditModel()
+        {
+            if (SelectedModel() is string model)
+                ModelEditorPanel.Open(model);
+        }
+
         [ToolButton("Archetype from Model", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 40,
             Validate = nameof(ModelSelected), Tooltip = "Create an archetype from the selected model, one Mesh Object per mesh")]
         [ContextMenuButton("Archetype from Model", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 40,

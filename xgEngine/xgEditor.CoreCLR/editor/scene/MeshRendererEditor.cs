@@ -107,6 +107,9 @@ namespace xgEditor.CoreCLR
             {
                 Data.Model = AssetReference.FromText(modelGuid);
                 Data.ClearSubmeshes();
+                foreach (AssetItem item in ModelSubmeshes.Of(modelGuid))
+                    if (ModelSubmeshes.MappedMaterial(modelGuid, item) is { Length: > 0 } mapped)
+                        SetMaterial(item.Guid, mapped);
                 Changed = true;
             }
 

@@ -41,6 +41,10 @@ namespace xgEditor.CoreCLR
 
             [JsonPropertyName("tags")]
             public List<string> Tags { get; set; } = new();
+
+            [JsonPropertyName("itemTags")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public Dictionary<string, List<string>>? ItemTags { get; set; }
         }
 
         private sealed class CacheFile
@@ -117,7 +121,19 @@ namespace xgEditor.CoreCLR
             int.TryParse(Environment.GetEnvironmentVariable("XG_UI_TEST_TASKS_SLOW"), out int slow) ? Math.Max(slow, 0) : 0;
         private const long SettleMilliseconds = 1000;
 
-        private sealed record MetaInfo(string Guid, IReadOnlyList<string> Tags);
+        private sealed record MetaInfo(string Guid, IReadOnlyList<string> Tags, IReadOnlyDictionary<string, List<string>>? ItemTags = null);
+
+        private static Dictionary<string, List<string>>? ItemTagsFrom(AssetMeta meta)
+        {
+            Dictionary<string, List<string>> tags = new(StringComparer.OrdinalIgnoreCase);
+            foreach (AssetItem item in meta.Items)
+                if (AssetItem.NormalizeTags(item.Tags) is { } list)
+                    tags[item.Guid] = list;
+            return tags.Count > 0 ? tags : null;
+        }
+
+        private readonly Dictionary<string, HashSet<string>> _itemTagIndex = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (int Version, IReadOnlyList<AssetItem> Items)> _itemsCache = new(StringComparer.OrdinalIgnoreCase);
 
         private readonly Dictionary<string, MetaInfo> _metas = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _paths = new(StringComparer.OrdinalIgnoreCase);
@@ -231,7 +247,38 @@ namespace xgEditor.CoreCLR
         public IReadOnlyCollection<string> GuidsWithTag(string tag) =>
             _tagIndex.TryGetValue(tag, out HashSet<string>? guids) ? guids : Array.Empty<string>();
 
-        public IEnumerable<TagCount> TagCounts => _tagIndex.Select(p => new TagCount(p.Key, p.Value.Count));
+        public IEnumerable<TagCount> TagCounts =>
+            _tagIndex.Keys.Concat(_itemTagIndex.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(tag => new TagCount(tag, GuidsWithTag(tag).Count + ItemsWithTag(tag).Count));
+
+        // The items (as "<asset guid>/<item guid>") that carry the user tag.
+        public IReadOnlyCollection<string> ItemsWithTag(string tag) =>
+            _itemTagIndex.TryGetValue(tag, out HashSet<string>? items) ? items : Array.Empty<string>();
+
+        public IReadOnlyList<string> ItemTagsOf(string path, string itemGuid) =>
+            _metas.TryGetValue(AssetIndex.Normalize(path), out MetaInfo? info) && info.ItemTags is not null &&
+            info.ItemTags.TryGetValue(itemGuid, out List<string>? tags) ? tags : Array.Empty<string>();
+
+        // The asset's items from its meta (submeshes, hierarchy...), including missing ones; empty without a meta.
+        public IReadOnlyList<AssetItem> ItemsOf(string path)
+        {
+            path = AssetIndex.Normalize(path);
+            if (_itemsCache.TryGetValue(path, out var cached) && cached.Version == Version)
+                return cached.Items;
+            IReadOnlyList<AssetItem> items = Array.Empty<AssetItem>();
+            if (_metas.ContainsKey(path))
+            {
+                try
+                {
+                    items = AssetMetaStore.Read(FullPath(path)).Items;
+                }
+                catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+                {
+                }
+            }
+            _itemsCache[path] = (Version, items);
+            return items;
+        }
 
         // Changes whenever an asset's read-only import tags change.
         public int ImportTagVersion { get; private set; }
@@ -380,15 +427,77 @@ namespace xgEditor.CoreCLR
                 Debug.LogError($"[Assets] Could not write {metaPath}: {e.Message}");
                 return false;
             }
-            MetaInfo info = new(meta.Guid, meta.Tags);
+            MetaInfo info = new(meta.Guid, meta.Tags, ItemTagsFrom(meta));
             SetMeta(path, info);
             if (_cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
             {
                 record.Tags = meta.Tags;
+                record.ItemTags = ItemTagsFrom(meta);
                 record.MetaModified = File.GetLastWriteTimeUtc(metaPath).Ticks;
                 MarkCacheDirty();
             }
             Version++;
+            return true;
+        }
+
+        // Replaces the user tags of one item of an asset (normalized, sorted). Returns false when the asset or item is unknown.
+        public bool SetItemTags(string path, string itemGuid, IEnumerable<string> tags)
+        {
+            path = AssetIndex.Normalize(path);
+            if (!_metas.ContainsKey(path))
+                return false;
+            string metaPath = MetaFileOf(path);
+            try
+            {
+                AssetMeta meta = AssetMetaStore.Read(FullPath(path));
+                AssetItem? item = meta.Items.FirstOrDefault(i => string.Equals(i.Guid, itemGuid, StringComparison.OrdinalIgnoreCase));
+                if (item is null)
+                    return false;
+                item.Tags = AssetItem.NormalizeTags(NormalizeTags(tags));
+                AssetMetaStore.Write(FullPath(path), meta);
+                SetMeta(path, new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList(), ItemTagsFrom(meta)));
+                if (_cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
+                {
+                    record.ItemTags = ItemTagsFrom(meta);
+                    record.MetaModified = File.Exists(metaPath) ? File.GetLastWriteTimeUtc(metaPath).Ticks : File.GetLastWriteTimeUtc(FullPath(path)).Ticks;
+                    MarkCacheDirty();
+                }
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Assets] Could not write the item tags of {path}: {e.Message}");
+                return false;
+            }
+            Version++;
+            return true;
+        }
+
+        // Replaces an asset's import settings in its meta file and queues a build. Returns false when that fails.
+        public bool SetImportSettings(string path, System.Text.Json.Nodes.JsonObject settings)
+        {
+            path = AssetIndex.Normalize(path);
+            if (!_metas.ContainsKey(path) || AssetMetaStore.IsEmbedded(path))
+                return false;
+            string metaPath = MetaFileOf(path);
+            try
+            {
+                AssetMeta meta = AssetMeta.Read(metaPath);
+                meta.Importer["import"] = settings.DeepClone();
+                meta.Write(metaPath);
+                if (_cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
+                {
+                    record.MetaModified = File.GetLastWriteTimeUtc(metaPath).Ticks;
+                    MarkCacheDirty();
+                }
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Assets] Could not write {metaPath}: {e.Message}");
+                return false;
+            }
+            Version++;
+            if (Pipeline.CanImport(path))
+                QueueBuild(path);
             return true;
         }
 
@@ -438,6 +547,7 @@ namespace xgEditor.CoreCLR
                 meta.Items = update.Items;
                 if (AssetMetaStore.Write(FullPath(path), meta))
                 {
+                    SetMeta(path, new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList(), ItemTagsFrom(meta)));
                     if (_cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
                     {
                         record.MetaModified = File.GetLastWriteTimeUtc(metaPath).Ticks;
@@ -457,7 +567,7 @@ namespace xgEditor.CoreCLR
         // Renames the tag on every asset that has it. Returns the number of assets changed.
         public int RenameTag(string from, string to)
         {
-            int count = 0;
+            int count = RewriteItemTags(from, tags => tags.Select(t => string.Equals(t, from, StringComparison.OrdinalIgnoreCase) ? to : t));
             foreach (string guid in GuidsWithTag(from).ToList())
                 if (PathOf(guid) is string path && SetTags(path, TagsOf(path).Select(t => string.Equals(t, from, StringComparison.OrdinalIgnoreCase) ? to : t)))
                     count++;
@@ -466,10 +576,22 @@ namespace xgEditor.CoreCLR
 
         public int DeleteTag(string tag)
         {
-            int count = 0;
+            int count = RewriteItemTags(tag, tags => tags.Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)));
             foreach (string guid in GuidsWithTag(tag).ToList())
                 if (PathOf(guid) is string path && SetTags(path, TagsOf(path).Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))))
                     count++;
+            return count;
+        }
+
+        private int RewriteItemTags(string tag, Func<IEnumerable<string>, IEnumerable<string>> rewrite)
+        {
+            int count = 0;
+            foreach (string key in ItemsWithTag(tag).ToList())
+            {
+                int slash = key.IndexOf('/');
+                if (slash > 0 && PathOf(key[..slash]) is string path && SetItemTags(path, key[(slash + 1)..], rewrite(ItemTagsOf(path, key[(slash + 1)..]))))
+                    count++;
+            }
             return count;
         }
 
@@ -590,9 +712,16 @@ namespace xgEditor.CoreCLR
         private void SetMeta(string path, MetaInfo info)
         {
             if (_metas.TryGetValue(path, out MetaInfo? old))
+            {
                 foreach (string tag in old.Tags)
                     if (_tagIndex.TryGetValue(tag, out HashSet<string>? guids) && guids.Remove(old.Guid) && guids.Count == 0)
                         _tagIndex.Remove(tag);
+                if (old.ItemTags is not null)
+                    foreach ((string item, List<string> tags) in old.ItemTags)
+                        foreach (string tag in tags)
+                            if (_itemTagIndex.TryGetValue(tag, out HashSet<string>? items) && items.Remove($"{old.Guid}/{item}") && items.Count == 0)
+                                _itemTagIndex.Remove(tag);
+            }
             _metas[path] = info;
             _paths[info.Guid] = path;
             foreach (string tag in info.Tags)
@@ -601,6 +730,14 @@ namespace xgEditor.CoreCLR
                     _tagIndex[tag] = guids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 guids.Add(info.Guid);
             }
+            if (info.ItemTags is not null)
+                foreach ((string item, List<string> tags) in info.ItemTags)
+                    foreach (string tag in tags)
+                    {
+                        if (!_itemTagIndex.TryGetValue(tag, out HashSet<string>? items))
+                            _itemTagIndex[tag] = items = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        items.Add($"{info.Guid}/{item}");
+                    }
         }
 
         private void Sync()
@@ -621,14 +758,14 @@ namespace xgEditor.CoreCLR
                 long metaTicks = File.GetLastWriteTimeUtc(full).Ticks;
                 if (_cache.ByPath.TryGetValue(assetPath, out AssetCache.Record? record) && record.MetaModified == metaTicks && AssetMeta.IsValidGuid(record.Guid))
                 {
-                    info = new MetaInfo(record.Guid, record.Tags);
+                    info = new MetaInfo(record.Guid, record.Tags, record.ItemTags);
                 }
                 else
                 {
                     try
                     {
                         AssetMeta meta = AssetMeta.Read(full);
-                        info = new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList());
+                        info = new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList(), ItemTagsFrom(meta));
                         _reportedBroken.Remove(assetPath);
                     }
                     catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -680,7 +817,7 @@ namespace xgEditor.CoreCLR
                             string old = meta.Guid;
                             meta.Guid = AssetMeta.NewGuid();
                             AssetMetaStore.Write(FullPath(action.Path), meta);
-                            infos[action.Path] = new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList());
+                            infos[action.Path] = new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList(), ItemTagsFrom(meta));
                             Debug.LogWarning($"[Assets] {action.Path} had a duplicate or invalid GUID '{old}' (copied with its meta?); it now has {meta.Guid}");
                             break;
                         }
@@ -726,6 +863,7 @@ namespace xgEditor.CoreCLR
             _metas.Clear();
             _paths.Clear();
             _tagIndex.Clear();
+            _itemTagIndex.Clear();
             foreach ((string path, MetaInfo info) in infos)
                 if (live.Contains(path))
                     SetMeta(path, info);
@@ -746,6 +884,7 @@ namespace xgEditor.CoreCLR
                     MetaModified = File.Exists(metaFull) ? File.GetLastWriteTimeUtc(metaFull).Ticks : 0,
                     Hash = old is not null && old.Size == asset.Size && old.Modified == asset.ModifiedTicks ? old.Hash : null,
                     Tags = info.Tags.ToList(),
+                    ItemTags = info.ItemTags?.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.OrdinalIgnoreCase),
                 };
             }
             foreach (string pending in _orphanDeadlines.Keys)
@@ -1035,7 +1174,7 @@ namespace xgEditor.CoreCLR
         private MetaInfo? ReadEmbeddedMeta(AssetFileState asset, HashSet<string> broken)
         {
             if (_cache.ByPath.TryGetValue(asset.Path, out AssetCache.Record? record) && record.MetaModified == asset.ModifiedTicks && AssetMeta.IsValidGuid(record.Guid))
-                return new MetaInfo(record.Guid, record.Tags);
+                return new MetaInfo(record.Guid, record.Tags, record.ItemTags);
             string full = FullPath(asset.Path);
             try
             {
@@ -1047,7 +1186,7 @@ namespace xgEditor.CoreCLR
                 if (document[AssetMetaStore.EmbeddedKey] is not System.Text.Json.Nodes.JsonObject block)
                     return null;
                 AssetMeta meta = AssetMeta.FromJSON(block);
-                return new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList());
+                return new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList(), ItemTagsFrom(meta));
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
             {

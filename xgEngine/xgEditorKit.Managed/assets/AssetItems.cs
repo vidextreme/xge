@@ -32,6 +32,18 @@ namespace xg.editor
         [JsonPropertyOrder(4)]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Missing { get; set; }
+
+        // User tags on this item (sorted, written only when there are any). They follow the item through reimports.
+        [JsonPropertyName("tags")]
+        [JsonPropertyOrder(5)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? Tags { get; set; }
+
+        public static List<string>? NormalizeTags(IEnumerable<string>? tags)
+        {
+            List<string>? list = tags?.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
+            return list is { Count: > 0 } ? list : null;
+        }
     }
 
     // An item produced by an importer, in source order.
@@ -69,7 +81,7 @@ namespace xg.editor
             foreach (AssetItem item in before)
             {
                 string label = Label(item.Kind, item.Path, item.Occurrence);
-                if (!items.TryAdd((item.Kind, item.Path, item.Occurrence), new AssetItem { Kind = item.Kind, Path = item.Path, Occurrence = item.Occurrence, Guid = item.Guid, Missing = true }))
+                if (!items.TryAdd((item.Kind, item.Path, item.Occurrence), new AssetItem { Kind = item.Kind, Path = item.Path, Occurrence = item.Occurrence, Guid = item.Guid, Missing = true, Tags = AssetItem.NormalizeTags(item.Tags) }))
                 {
                     warnings.Add($"Dropped a repeated entry for {label}");
                     continue;
@@ -119,7 +131,8 @@ namespace xg.editor
                 return false;
             for (int i = 0; i < a.Count; i++)
             {
-                if (a[i].Kind != b[i].Kind || a[i].Path != b[i].Path || a[i].Occurrence != b[i].Occurrence || a[i].Guid != b[i].Guid || a[i].Missing != b[i].Missing)
+                if (a[i].Kind != b[i].Kind || a[i].Path != b[i].Path || a[i].Occurrence != b[i].Occurrence || a[i].Guid != b[i].Guid || a[i].Missing != b[i].Missing ||
+                    !(a[i].Tags ?? new List<string>()).SequenceEqual(b[i].Tags ?? new List<string>()))
                     return false;
             }
             return true;

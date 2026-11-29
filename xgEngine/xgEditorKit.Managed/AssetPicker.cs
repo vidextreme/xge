@@ -55,6 +55,14 @@ namespace xg.editor
         private Vector2 _popupPosition;
         private bool _open;
         private static readonly string? _testOpen = Environment.GetEnvironmentVariable("XG_UI_TEST_ASSET_PICKER");
+
+        // Extra choices listed first under ExtraHeader (the Model Editor's FBX materials not extracted yet). Their Guid is
+        // a token the owner understands (PendingPrefix + name); while the value is one, the field shows its name in amber
+        // with ExtraChip.
+        public IReadOnlyList<AssetChoice>? Extra { get; set; }
+        public string ExtraHeader { get; set; } = "From this file";
+        public string ExtraChip { get; set; } = "not extracted";
+        public const string PendingPrefix = "fbx:";
         private static long _testFirstDrawn;
         private static bool _testOpened;
 
@@ -67,13 +75,21 @@ namespace xg.editor
             using (Gui.Id(id))
             {
                 IAssetBrowser? browser = AssetBrowser.Current;
+                bool pending = guid.StartsWith(PendingPrefix, StringComparison.Ordinal);
                 bool empty = string.IsNullOrEmpty(guid);
-                Icon icon = empty ? Icon.None : browser?.IconOf(kind) ?? Icon.File;
-                Color32 iconColor = browser?.IconColorOf(kind) ?? Style.Color(StyleColor.Icon);
-                Texture? thumbnail = empty ? null : browser?.ThumbnailOf(guid);
-                Result row = Gui.PickerField(label, AssetBrowser.NameOf(guid), icon, iconColor, thumbnail, chip, _open);
-                string? path = string.IsNullOrEmpty(guid) ? null : AssetBrowser.Current?.PathOf(guid) ?? EngineAssets.PathOf(guid);
-                Gui.Tooltip(path ?? (string.IsNullOrEmpty(guid) ? $"Click to pick a {kind}" : $"No asset has the GUID {guid}"));
+                Icon icon = empty ? Icon.None : pending ? Icon.File : browser?.IconOf(kind) ?? Icon.File;
+                Color32 pendingColor = new(240, 196, 106, 255);
+                Color32 iconColor = pending ? pendingColor : browser?.IconColorOf(kind) ?? Style.Color(StyleColor.Icon);
+                Texture? thumbnail = empty || pending ? null : browser?.ThumbnailOf(guid);
+                string text = pending ? guid[PendingPrefix.Length..] : AssetBrowser.NameOf(guid);
+                Result row = Gui.PickerField(label, text, icon, iconColor, thumbnail, pending ? ExtraChip : chip, _open);
+                if (pending)
+                {
+                    Gui.Draw.Rect(Gui.ItemRect, pendingColor, 2.0f, 1.0f);
+                }
+                string? path = empty || pending ? null : AssetBrowser.Current?.PathOf(guid) ?? EngineAssets.PathOf(guid);
+                Gui.Tooltip(pending ? $"{text} from this file isn't extracted yet; it's assigned once it is" :
+                    path ?? (empty ? $"Click to pick a {kind}" : $"No asset has the GUID {guid}"));
                 bool testField = !string.IsNullOrEmpty(_testOpen) && !_testOpened && (_testOpen == "1" || _testOpen == kind);
                 if (testField && _testFirstDrawn == 0)
                     _testFirstDrawn = Environment.TickCount64;
@@ -116,6 +132,8 @@ namespace xg.editor
 
             string filter = _search.Text.Trim();
             _filtered.Clear();
+            if (Extra is { Count: > 0 } extra)
+                AddSection(ExtraHeader, extra, filter);
             _filtered.Add((new AssetChoice(string.Empty, string.Empty, "None"), null));
             IReadOnlyList<AssetChoice> builtIn = browser?.ListBuiltIn(kind) ?? EngineAssets.List(kind);
             AddSection("Built-in", builtIn, filter);
@@ -169,7 +187,7 @@ namespace xg.editor
             bool first = true;
             foreach (AssetChoice choice in choices)
             {
-                if (filter.Length > 0 && !choice.Path.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                if (filter.Length > 0 && !choice.Path.Contains(filter, StringComparison.OrdinalIgnoreCase) && !choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (first)
                     _filtered.Add((default, header));

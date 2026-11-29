@@ -115,6 +115,7 @@ namespace xgEditor.CoreCLR
             _tags = tags;
             _index = index;
             _path = path;
+            _item = null;
             IReadOnlyList<string> user = tags.Get(path);
             IReadOnlyList<string> imported = tags.ImportTags(path);
             List<TagChip> chips = new();
@@ -131,6 +132,26 @@ namespace xgEditor.CoreCLR
             if (edit.RemoveAt >= firstUser && edit.RemoveAt < chips.Count)
                 tags.Remove(path, chips[edit.RemoveAt].Tag);
         }
+
+        // Item mode: edits the user tags of one item (a submesh, the hierarchy...) of the asset at path.
+        public void OnItemGUI(AssetTags tags, AssetIndex? index, string path, string itemGuid)
+        {
+            _tags = tags;
+            _index = index;
+            _path = null;
+            _item = (path, itemGuid);
+            IReadOnlyList<string> user = tags.GetItem(path, itemGuid);
+            List<TagChip> chips = user.Select(t => new TagChip(t, false)).ToList();
+            Edit edit = Draw(chips, null, user.Count == 0 ? "Add an item tag" : null, false);
+            if (edit.Commit is not null)
+                tags.AddItem(path, itemGuid, edit.Commit.TrimStart('+'));
+            else if (edit.BackspaceOnEmpty && user.Count > 0)
+                tags.RemoveItem(path, itemGuid, user[^1]);
+            if (edit.RemoveAt >= 0 && edit.RemoveAt < chips.Count)
+                tags.RemoveItem(path, itemGuid, chips[edit.RemoveAt].Tag);
+        }
+
+        private (string Path, string Item)? _item;
 
         private readonly record struct Edit(int RemoveAt, string? Commit, bool Or, bool BackspaceOnEmpty);
 
@@ -292,9 +313,9 @@ namespace xgEditor.CoreCLR
             HashSet<string> used;
             if (Mode == TagFieldMode.Asset)
             {
-                if (attribute || or || _path is null)
+                if (attribute || or || (_path is null && _item is null))
                     yield break;
-                used = _tags.Get(_path).ToHashSet();
+                used = (_item is { } item ? _tags.GetItem(item.Path, item.Item) : _tags.Get(_path!)).ToHashSet();
             }
             else
             {

@@ -5,9 +5,17 @@ namespace xg.editor
 {
     // A selected project asset: its project-relative path with forward slashes, starting with "Assets". Guid is the
     // asset's meta GUID (empty for folders or when no project is open), resolved through GuidResolver, which the
-    // editor's asset database installs.
+    // editor's asset database installs. Item, when set, is one item of the asset (a model's submesh or hierarchy, as
+    // its chunk GUID from the meta's item table).
     public readonly record struct AssetRef(string Path)
     {
+        public AssetRef(string path, string? item) : this(path) => Item = string.IsNullOrEmpty(item) ? null : item;
+
+        public string? Item { get; init; }
+
+        // The asset itself, without the item.
+        public AssetRef Asset => new(Path);
+
         public static Func<string, string?>? GuidResolver { get; set; }
 
         public string Guid => GuidResolver?.Invoke(Path) ?? string.Empty;
@@ -20,6 +28,6 @@ namespace xg.editor
 
         public string FullPath => System.IO.Path.Combine(ScriptRuntime.ProjectPath, Path);
 
-        public override string ToString() => Path;
+        public override string ToString() => Item is null ? Path : $"{Path}#{Item}";
     }
 }

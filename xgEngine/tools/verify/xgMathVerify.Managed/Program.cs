@@ -72,6 +72,8 @@ internal static class Program
         Run(nameof(TestEventX), TestEventX);
         Run(nameof(TestAssetMeta), TestAssetMeta);
         Run(nameof(TestAssetItems), TestAssetItems);
+        Run(nameof(TestAssetItemTags), TestAssetItemTags);
+        Run(nameof(TestModelImportSettings), TestModelImportSettings);
         Run(nameof(TestAssetMetaMigration), TestAssetMetaMigration);
         Run(nameof(TestChunkFile), TestChunkFile);
         Run(nameof(TestAssetPipeline), TestAssetPipeline);
@@ -627,6 +629,103 @@ internal static class Program
         Check(actions.Count == 1 && actions[0] is { Kind: AssetReconcileKind.Delete, Path: "Assets/deleted.png" }, "deleted asset: orphan meta deleted: " + Describe(actions));
     }
 
+    private static void TestAssetItemTags()
+    {
+        int next = 0;
+        string NewGuid() => (++next).ToString("x32");
+        AssetItemUpdate first = AssetItemTable.Update([], [new("submesh", "Bear/body"), new("submesh", "Face/eyes")], NewGuid);
+        first.Items.First(i => i.Path == "Face/eyes").Tags = AssetItem.NormalizeTags(["Eyes", "face", "eyes", " "]);
+        Check(first.Items.First(i => i.Path == "Face/eyes").Tags!.SequenceEqual(["Eyes", "face"]), "item tags are trimmed, de-duplicated ignoring case and sorted");
+        string eyes = first.Items.First(i => i.Path == "Face/eyes").Guid;
+
+        AssetItemUpdate off = AssetItemTable.Update(first.Items, [new("submesh", "Bear/body")], NewGuid);
+        AssetItem missing = off.Items.First(i => i.Path == "Face/eyes");
+        Check(missing.Missing && missing.Guid == eyes && missing.Tags!.SequenceEqual(["Eyes", "face"]), "a missing item keeps its GUID and tags");
+
+        AssetItemUpdate on = AssetItemTable.Update(off.Items, [new("submesh", "Bear/body"), new("submesh", "Face/eyes")], NewGuid);
+        AssetItem back = on.Items.First(i => i.Path == "Face/eyes");
+        Check(!back.Missing && back.Guid == eyes && back.Tags!.Count == 2, "a recovered item gets its GUID and tags back");
+        Check(!AssetItemTable.Update(on.Items, [new("submesh", "Bear/body"), new("submesh", "Face/eyes")], NewGuid).Changed, "a reimport with the same items changes nothing");
+
+        AssetMeta meta = AssetMeta.Create();
+        meta.Items = on.Items;
+        string json = meta.ToJSON();
+        Check(json.Contains("\"tags\": [") && AssetMeta.Parse(json).Items.First(i => i.Guid == eyes).Tags!.Count == 2, "item tags round-trip through the meta");
+        Check(AssetMeta.Parse(json).Items.First(i => i.Path == "Bear/body").Tags is null, "items without tags write no tags key");
+    }
+
+    private static void TestModelImportSettings()
+    {
+        ModelImportSettings defaults = ModelImportSettings.FromJSON(new System.Text.Json.Nodes.JsonObject { ["scale"] = 1 });
+        Check(defaults.Scale == 1.0f && !defaults.SourceZUp && !defaults.RecalculateNormals && defaults.IsMeshImported("Any"), "an old meta reads with the defaults");
+
+        ModelImportSettings settings = new() { Scale = 0.01f, UpAxis = "z", Normals = "recalculate" };
+        settings.SetMeshImported("Face01", false);
+        settings.SetMaterial("372a291c26ba4d0489a8be2bd8ec2e9c", "0123456789abcdef0123456789abcdef");
+        System.Text.Json.Nodes.JsonObject import = new() { ["animations"] = new System.Text.Json.Nodes.JsonObject() };
+        settings.WriteTo(import);
+        ModelImportSettings read = ModelImportSettings.FromJSON(import);
+        Check(read.SameAs(settings) && import.ContainsKey("animations"), "settings round-trip and keep keys they don't own");
+        Check(!read.IsMeshImported("Face01") && read.IsMeshImported("Bear") && read.MaterialOf("372A291C26BA4D0489A8BE2BD8EC2E9C") == "0123456789abcdef0123456789abcdef" &&
+            read.MaterialOf("a8c504fd85254fc29221e8a4ad93c39a") is null && import["submeshes"] is System.Text.Json.Nodes.JsonObject,
+            "meshes off and submesh materials (by item GUID) read back");
+        ModelImportSettings extract = new() { TextureFolder = "Textures", ExtractOnSave = false };
+        extract.MaterialEntry("Wood").Asset = "11111111111111111111111111111111";
+        extract.MaterialEntry("Metal").Extract = false;
+        extract.TextureEntry("wood.png").Folder = "../Shared";
+        extract.MaterialEntry("Glass");
+        extract.SetPending("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Wood");
+        extract.SetPending("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Metal");
+        extract.SetPending("cccccccccccccccccccccccccccccccc", string.Empty);
+        System.Text.Json.Nodes.JsonObject extractJson = new();
+        extract.WriteTo(extractJson);
+        ModelImportSettings extractRead = ModelImportSettings.FromJSON(extractJson);
+        Check(extractRead.SameAs(extract) && !extractRead.ExtractOnSave && extractRead.TextureFolder == "Textures" &&
+            extractRead.Materials.Count == 2 && !extractRead.Materials.ContainsKey("Glass"),
+            "materials, textures, folders and extract on save round-trip; default entries aren't written");
+        Check(extractRead.Resolve("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "x", out string? p1) == "11111111111111111111111111111111" && p1 is null,
+            "a pending FBX material resolves to its extracted .xcm");
+        Check(extractRead.Resolve("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "x", out string? p2) is null && p2 == "Metal", "a material not extracted stays pending");
+        Check(extractRead.Resolve("dddddddddddddddddddddddddddddddd", "Wood", out _) == "11111111111111111111111111111111", "a submesh without an entry uses its own FBX material");
+        Check(extractRead.Resolve("cccccccccccccccccccccccccccccccc", "Wood", out string? p3) is null && p3 is null, "None stays none");
+        Check(ModelImportSettings.ResolveFolder("Assets/Models", ".") == "Assets/Models" && ModelImportSettings.ResolveFolder("Assets/Models", "../Shared") == "Assets/Shared" &&
+            ModelImportSettings.ResolveFolder("Assets/Models", "Textures") == "Assets/Models/Textures" && ModelImportSettings.ResolveFolder("Assets", "..") is null,
+            "folders resolve relative to the FBX and can't leave Assets");
+        Check(ModelImportSettings.RelativeFolder("Assets/Models", "Assets/Models") == "." && ModelImportSettings.RelativeFolder("Assets/Models", "Assets/Shared/Mat") == "../Shared/Mat",
+            "folders are stored relative to the FBX");
+        read.SetMeshImported("Face01", true);
+        Check(read.Meshes.Count == 0 && !read.SameAs(settings), "turning a mesh on drops its entry");
+
+        MeshAssets.RawPart Part(string mesh) => new()
+        {
+            MeshName = mesh,
+            MaterialName = "m",
+            Positions = [0, 0, 0, 1, 0, 0, 0, 0, 1],
+            Normals = [0, 1, 0, 0, 1, 0, 0, 1, 0],
+            Indices = [0, 2, 1],
+            Channels = MeshAssets.ChannelNormals,
+        };
+        List<MeshAssets.RawPart> parts = [Part("Bear"), Part("Face01")];
+        List<MeshAssets.RawPart> kept = MeshAssets.ApplySettings(parts, settings, "bear.fbx");
+        Check(kept.Count == 1 && kept[0].MeshName == "Bear", "meshes turned off are skipped");
+        Check(MathF.Abs(kept[0].Normals![1] - 1.0f) < 1e-5f && MathF.Abs(kept[0].Normals![4] - 1.0f) < 1e-5f, "recalculated normals face the file's normals");
+        bool threw = false;
+        ModelImportSettings allOff = new();
+        allOff.SetMeshImported("Bear", false);
+        allOff.SetMeshImported("Face01", false);
+        try
+        {
+            MeshAssets.ApplySettings(parts, allOff, "bear.fbx");
+        }
+        catch (InvalidDataException)
+        {
+            threw = true;
+        }
+        Check(threw, "turning every mesh off fails the build with a message");
+        List<AssetDataFile> files = MeshAssets.ToRawFiles(kept, []);
+        Check(files[0].Items.Count == 1 && files[0].Items[0].Path == "Bear/m", "only imported meshes become submesh items");
+    }
+
     private static void TestAssetItems()
     {
         int next = 0;
@@ -813,7 +912,7 @@ internal static class Program
             Check(count == 3 && BitConverter.ToSingle(nodes, rockWorld) == 2.0f && BitConverter.ToSingle(nodes, rockWorld + 48) == 1.0f && BitConverter.ToSingle(nodes, rockWorld + 56) == 3.0f,
                 "world matrices combine the local transforms down the hierarchy");
 
-            Check(pipeline.ManifestOf(guid)!.Tags.SequenceEqual(["@mesh:3tris", "@mesh:2parts", "@mesh:normals", "@mesh:uv"]), "mesh import tags");
+            Check(pipeline.ManifestOf(guid)!.Tags.SequenceEqual(["@mesh:normals", "@mesh:uv"]), "mesh import tags");
 
             meta.ProcessSettings["test"] = 1;
             Check(Build() == AssetBuildStatus.Processed && importer.Calls == 1, "reprocessing reuses the stored raw files");

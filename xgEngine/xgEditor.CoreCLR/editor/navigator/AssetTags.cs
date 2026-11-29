@@ -170,6 +170,30 @@ namespace xgEditor.CoreCLR
 
         public bool IsUntagged(string relPath) => Get(relPath).Count == 0;
 
+        public IReadOnlyList<string> GetItem(string relPath, string itemGuid) => _db.ItemTagsOf(relPath, itemGuid);
+
+        public void AddItem(string relPath, string itemGuid, string tag)
+        {
+            tag = NormalizeTag(tag);
+            if (tag.Length == 0 || tag.StartsWith('@'))
+                return;
+            _db.SetItemTags(relPath, itemGuid, GetItem(relPath, itemGuid).Append(tag));
+        }
+
+        public void RemoveItem(string relPath, string itemGuid, string tag) =>
+            _db.SetItemTags(relPath, itemGuid, GetItem(relPath, itemGuid).Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)));
+
+        // Items carrying the tag, as (asset path, item GUID).
+        public IEnumerable<(string Path, string Item)> ItemsWithTag(string tag)
+        {
+            foreach (string key in _db.ItemsWithTag(tag))
+            {
+                int slash = key.IndexOf('/');
+                if (slash > 0 && _db.PathOf(key[..slash]) is string path)
+                    yield return (path, key[(slash + 1)..]);
+            }
+        }
+
         public void Add(string relPath, string tag)
         {
             tag = NormalizeTag(tag);

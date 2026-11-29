@@ -37,6 +37,28 @@ namespace xgEditor.CoreCLR
         // True while the popup is open (hosts keep Enter and Escape for it).
         public bool IsOpen => _open;
 
+        // When set, the popup's footer has a Default button that chooses this folder (hosts treat it as "no override").
+        public string? DefaultFolder { get; set; }
+
+        // True after the last change came from the Default button.
+        public bool ChoseDefault { get; private set; }
+
+        // The same popup opened from the caller's own button: open = clicked this frame; position in the current draw
+        // space. Call it every frame in the same ID scope. Returns true when the user chose another folder.
+        public bool Popup(string id, bool open, Vector2 position, ref string folder)
+        {
+            using (Gui.Id(id))
+            {
+                if (open)
+                {
+                    _position = position;
+                    Begin(folder);
+                    Gui.OpenPopup("folder_field");
+                }
+                return DrawPopup(ref folder);
+            }
+        }
+
         // Opens the popup after a number of frames, optionally with the new folder row, and optionally confirms the
         // row 20 frames later as Enter would (test hooks).
         public void OpenLater(int frames, bool newFolder, bool confirm = false)
@@ -95,6 +117,7 @@ namespace xgEditor.CoreCLR
                 return false;
             }
             bool changed = false;
+            ChoseDefault = false;
             Gui.Space(4.0f);
             using (Gui.Horizontal(EditorStyle.BarGap))
             {
@@ -149,6 +172,17 @@ namespace xgEditor.CoreCLR
                 using (Gui.Font(FontStyle.Mono))
                     Gui.Label(_selected);
                 Gui.FlexibleSpace();
+                if (DefaultFolder is string defaultFolder)
+                {
+                    if (Gui.Button("Default"))
+                    {
+                        changed = true;
+                        ChoseDefault = true;
+                        folder = defaultFolder;
+                        Gui.ClosePopup();
+                    }
+                    Gui.Tooltip("Use the default folder: " + defaultFolder);
+                }
                 if (Gui.Button("Choose"))
                 {
                     changed = !string.Equals(folder, _selected, StringComparison.OrdinalIgnoreCase);

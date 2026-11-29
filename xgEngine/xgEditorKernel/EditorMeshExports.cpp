@@ -21,6 +21,9 @@ namespace
     constexpr uint32_t _channelTangents = 1u << 1;
     constexpr uint32_t _channelUV0 = 1u << 2;
     constexpr uint32_t _channelColors = 1u << 3;
+    // XG_FbxImportOptions::Flags.
+    constexpr uint32_t _openSourceZUp = 1u << 0;
+    constexpr uint32_t _openListContents = 1u << 1;
 
     struct PartVertex
     {
@@ -220,7 +223,47 @@ struct XG_FbxPartInfo
     float BoundsMax[3];
 };
 
-// Loads an FBX file. Returns null on failure, with the error text in error.
+struct XG_FbxContents
+{
+    int32_t Meshes;
+    int32_t Materials;
+    int32_t Bones;
+    int32_t Skins;
+    int32_t Clips;
+    int32_t Textures;
+    int32_t EmbeddedTextures;
+    int32_t Cameras;
+    int32_t Lights;
+    int32_t Nodes;
+    uint32_t FileVersion;
+    float UnitMeters;
+    float FramesPerSecond;
+};
+
+struct XG_FbxMaterialInfo
+{
+    const char* Name;
+    float BaseColor[4];
+    const char* ColorTexture;
+    const char* NormalTexture;
+};
+
+struct XG_FbxTextureInfo
+{
+    const char* FileName;
+    const char* RelativeFileName;
+    uint64_t EmbeddedSize;
+};
+
+struct XG_FbxClipInfo
+{
+    const char* Name;
+    double Start;
+    double End;
+};
+
+// Loads an FBX file. Returns null on failure, with the error text in error. Flags: 1 = treat the file as Z up (rotate it
+// to Y up), 2 = also load animation stacks and embedded texture content, for XG_EditorFbxGetContents/GetClip/GetTexture.
 XG_MODULE_EXPORT void* XG_EditorFbxOpen(const char* path, const XG_FbxImportOptions* options, char* error, int32_t capacity)
 {
     if (!path)
@@ -231,10 +274,17 @@ XG_MODULE_EXPORT void* XG_EditorFbxOpen(const char* path, const XG_FbxImportOpti
     opts.target_unit_meters = 1.0f / scale;
     opts.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
     opts.handedness_conversion_axis = UFBX_MIRROR_AXIS_Z;
-    opts.ignore_embedded = true;
-    opts.ignore_animation = true;
+    const uint32_t flags = options ? options->Flags : 0;
+    opts.ignore_embedded = (flags & _openListContents) == 0;
+    opts.ignore_animation = (flags & _openListContents) == 0;
     opts.generate_missing_normals = true;
     opts.load_external_files = false;
+    if ((flags & _openSourceZUp) != 0)
+    {
+        opts.use_root_transform = true;
+        opts.root_transform = ufbx_identity_transform;
+        opts.root_transform.rotation = ufbx_quat{ -0.70710678, 0.0, 0.0, 0.70710678 };
+    }
     ufbx_error loadError = {};
     ufbx_scene* scene = ufbx_load_file(path, &opts, &loadError);
     if (!scene)
@@ -332,4 +382,93 @@ XG_MODULE_EXPORT bool XG_EditorFbxReadPart(void* handle, int32_t mesh, int32_t p
     if (indices && !file->Indices.empty())
         std::memcpy(indices, file->Indices.data(), file->Indices.size() * sizeof(uint32_t));
     return true;
+}
+
+// What the file contains, for the import UI (clips need the file opened with flag 2).
+XG_MODULE_EXPORT bool XG_EditorFbxGetContents(void* handle, XG_FbxContents* out)
+{
+    auto* file = static_cast<FbxFile*>(handle);
+    if (!file || !out)
+        return false;
+    const ufbx_scene* scene = file->Scene;
+    *out = {};
+    out->Meshes = static_cast<int32_t>(scene->meshes.count);
+    out->Materials = static_cast<int32_t>(scene->materials.count);
+    out->Bones = static_cast<int32_t>(scene->bones.count);
+    out->Skins = static_cast<int32_t>(scene->skin_deformers.count);
+    out->Clips = static_cast<int32_t>(scene->anim_stacks.count);
+    out->Textures = static_cast<int32_t>(scene->texture_files.count);
+    for (size_t i = 0; i < scene->texture_files.count; ++i)
+        if (scene->texture_files.data[i].content.size > 0)
+            ++out->EmbeddedTextures;
+    out->Cameras = static_cast<int32_t>(scene->cameras.count);
+    out->Lights = static_cast<int32_t>(scene->lights.count);
+    out->Nodes = static_cast<int32_t>(scene->nodes.count);
+    out->FileVersion = scene->metadata.version;
+    out->UnitMeters = static_cast<float>(scene->settings.unit_meters);
+    out->FramesPerSecond = static_cast<float>(scene->settings.frames_per_second);
+    return true;
+}
+
+// Material i: its name, base colour and the file names of its colour and normal textures (strings valid until Close).
+XG_MODULE_EXPORT bool XG_EditorFbxGetMaterial(void* handle, int32_t index, XG_FbxMaterialInfo* out)
+{
+    auto* file = static_cast<FbxFile*>(handle);
+    if (!file || !out || index < 0 || static_cast<size_t>(index) >= file->Scene->materials.count)
+        return false;
+    const ufbx_material* material = file->Scene->materials.data[index];
+    *out = {};
+    out->Name = material->name.data;
+    const ufbx_material_map& pbr = material->pbr.base_color;
+    const ufbx_material_map& fbx = material->fbx.diffuse_color;
+    const ufbx_material_map& color = pbr.has_value || pbr.texture ? pbr : fbx;
+    out->BaseColor[0] = static_cast<float>(color.value_vec4.x);
+    out->BaseColor[1] = static_cast<float>(color.value_vec4.y);
+    out->BaseColor[2] = static_cast<float>(color.value_vec4.z);
+    out->BaseColor[3] = color.value_components >= 4 ? static_cast<float>(color.value_vec4.w) : 1.0f;
+    const ufbx_texture* colorTexture = pbr.texture ? pbr.texture : fbx.texture;
+    const ufbx_texture* normalTexture = material->pbr.normal_map.texture ? material->pbr.normal_map.texture : material->fbx.normal_map.texture;
+    out->ColorTexture = colorTexture ? colorTexture->relative_filename.data : nullptr;
+    out->NormalTexture = normalTexture ? normalTexture->relative_filename.data : nullptr;
+    return true;
+}
+
+// Animation stack i: its name and time range in seconds (needs the file opened with flag 2).
+XG_MODULE_EXPORT bool XG_EditorFbxGetClip(void* handle, int32_t index, XG_FbxClipInfo* out)
+{
+    auto* file = static_cast<FbxFile*>(handle);
+    if (!file || !out || index < 0 || static_cast<size_t>(index) >= file->Scene->anim_stacks.count)
+        return false;
+    const ufbx_anim_stack* stack = file->Scene->anim_stacks.data[index];
+    out->Name = stack->name.data;
+    out->Start = stack->time_begin;
+    out->End = stack->time_end;
+    return true;
+}
+
+// Texture file i (unique files the materials reference): its file names and the size of its embedded content (0 =
+// external only; needs the file opened with flag 2). Strings stay valid until Close.
+XG_MODULE_EXPORT bool XG_EditorFbxGetTexture(void* handle, int32_t index, XG_FbxTextureInfo* out)
+{
+    auto* file = static_cast<FbxFile*>(handle);
+    if (!file || !out || index < 0 || static_cast<size_t>(index) >= file->Scene->texture_files.count)
+        return false;
+    const ufbx_texture_file& texture = file->Scene->texture_files.data[index];
+    out->FileName = texture.filename.data;
+    out->RelativeFileName = texture.relative_filename.data;
+    out->EmbeddedSize = texture.content.size;
+    return true;
+}
+
+// Copies texture file i's embedded content into buffer. Returns the bytes copied, 0 when it has none or capacity is short.
+XG_MODULE_EXPORT uint64_t XG_EditorFbxReadTexture(void* handle, int32_t index, void* buffer, uint64_t capacity)
+{
+    auto* file = static_cast<FbxFile*>(handle);
+    if (!file || !buffer || index < 0 || static_cast<size_t>(index) >= file->Scene->texture_files.count)
+        return 0;
+    const ufbx_blob& content = file->Scene->texture_files.data[index].content;
+    if (content.size == 0 || content.size > capacity)
+        return 0;
+    std::memcpy(buffer, content.data, content.size);
+    return content.size;
 }

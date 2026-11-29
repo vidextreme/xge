@@ -52,6 +52,10 @@ namespace xgEditor.CoreCLR
                 return null;
             string name = AssetNames.DisplayName(modelPath);
             ArchetypeAsset asset = ArchetypeAsset.FromModel(name, modelGuid, meta.Items);
+            Dictionary<string, AssetItem> byGuid = meta.Items.Where(i => i.Guid.Length > 0).GroupBy(i => i.Guid).ToDictionary(g => g.Key, g => g.First());
+            foreach (ArchetypePartAsset part in asset.Objects.SelectMany(o => o.Parts))
+                if (byGuid.TryGetValue(part.Submesh, out AssetItem? item))
+                    part.Material = ModelSubmeshes.MappedMaterial(modelGuid, item);
             if (asset.Objects.Count < 2)
             {
                 xg.Debug.LogWarning($"[Archetypes] {modelPath} has no submeshes yet (build it first)");

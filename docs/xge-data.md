@@ -37,7 +37,7 @@ This document covers how content gets from a project's `Assets/` folder to the G
 
 - **Asset GUID:** every asset has a 32-hex-digit GUID. Imported sources keep it in a pretty-printed `<file>.xmd` next to them: `version`, `guid`, `tags`, `importer` (`import` and `process` settings) and `items`. Compositions embed the same fields in a top-level `meta` object instead, so a composition is a single file.
 - **References** are breadcrumbs: `<file-guid>` or `<file-guid>/<chunk-guid>`. The file is found first, then the chunk inside it. Links between files use GUIDs only.
-- **Item table:** a source's meta lists its generated items (`kind`, hierarchical name `path`, `guid`, optional `missing`). Chunk GUIDs are random on first import and kept. On reimport, items are matched by name and keep their GUID. A vanished item stays as `missing` and recovers its GUID if it returns. A renamed item gets a new GUID.
+- **Item table:** a source's meta lists its generated items (`kind`, hierarchical name `path`, `guid`, optional `missing` and user `tags`). Chunk GUIDs are random on first import and kept. On reimport, items are matched by name and keep their GUID. A vanished item stays as `missing` and recovers its GUID if it returns. A renamed item gets a new GUID.
 - **Names tree:** compositions record, in their meta, the path of every asset they reference (`names`: GUID → path). When a GUID no longer resolves, the editor repoints the reference to whatever asset now lives at the recorded path.
 - **Reconciliation:**
   - a source without a meta gets one, unless an orphaned meta matches it (same name, or same size and content hash), in which case that meta moves next to it
@@ -66,7 +66,7 @@ Readers reject a bad magic, a newer version, truncated data, zero or repeated it
   - processed: raw hash + process settings + processor versions
   - Compositions hash their content without the embedded meta, so editing tags rebuilds nothing.
 - **Builds run as jobs:** the main thread reads metas and applies results; worker jobs import and process, up to four at once. A build reports its stage and progress in the status bar's task panel and can be cancelled between stages; cancelling keeps the last good output. A failed build keeps the last good output and isn't retried until its inputs change.
-- **Import tags:** processors return read-only tags (`@texture:bc1`, `@mesh:12000tris`, `@object:2meshes`) stored in the manifest. Tag filters in the Navigator can use them like `@type:` and `@ext:`.
+- **Import tags:** processors return read-only tags (`@texture:bc1`, `@mesh:normals`, `@object:2meshes`) stored in the manifest. Tag filters in the Navigator can use them like `@type:` and `@ext:`.
 - **Rebuilds reach the runtime:** after a successful build the editor invalidates the asset's cached resources, so everything holding them reloads the new data without a restart.
 - **Cleanup:** generated data of deleted assets is removed, including thumbnails.
 
@@ -90,8 +90,14 @@ Readers reject a bad magic, a newer version, truncated data, zero or repeated it
 
 ## Meshes
 
-- FBX files import through ufbx, converted to left-handed, Y up, meters. Embedded content and animation are skipped, and missing normals are generated. Setting: `import.scale`.
-- **Items:** one `submesh` item per material part (path `<mesh>/<material>`) and one `hierarchy` item.
+- FBX files import through ufbx, converted to left-handed, Y up, meters. Embedded content and animation are skipped, and missing normals are generated.
+- **Import settings** (`importer.import` in the `.xmd`):
+  - `scale`, `upAxis` (`y`, or `z` to rotate a Z-up file upright), `normals` (`import` or `recalculate`: smooth normals from the triangles)
+  - `meshes`: `{ "<mesh>": { "import": false } }` skips a mesh. Its submesh items stay in the meta as `missing`, so their GUIDs (and item tags) come back when it's imported again. Turning every mesh off fails the build.
+  - `submeshes`: `{ "<submesh item guid>": { "material": "<.xcm guid>" } }` or `{ "fbx": "<fbx material>" }` (an FBX material not extracted yet; `""` = None), the starting material of each submesh. A submesh without an entry starts on its own FBX material. New Mesh Renderers and Archetype parts copy the resolved material when they pick the model; each keeps its own materials afterwards, and the importer and the runtime never read it.
+  - `materials` / `textures`: `{ "<name>": { "extract": bool, "folder": "<relative>", "material"|"texture": "<guid>" } }`, the FBX's materials and texture files to extract, an optional destination folder and the project asset each became. `materialFolder` / `textureFolder` are the default destinations; every folder is relative to the FBX's folder (`"."`, `"Textures"`, `"../Shared"`) and can't leave `Assets/`. `extractOnSave` (default true).
+  - Skeletons, animation clips, embedded textures, cameras and lights are listed by the editor but not imported yet.
+- **Items:** one `submesh` item per material part (path `<mesh>/<material>`) and one `hierarchy` item. Items can carry user tags (`tags`), kept through reimports.
 - **Files:**
   - raw `.xrv` (separate channel chunks) and `.xrh` (nodes)
   - processed `.xdv`: a 52-byte interleaved vertex (position, normal, tangent, uv0, color) with 16- or 32-bit indices
@@ -119,7 +125,7 @@ The engine ships its own assets, which work exactly like project assets: same im
 | `shaders/` | `surface.lit.hlsl` (Color, Albedo, Smoothness), `surface.unlit.hlsl` (Color, Albedo), `surface.error.hlsl` (magenta checker, internal) |
 | `materials/` | `default.xcm` (lit, white), `unlit.xcm`, `error.xcm`: internal (see below) |
 | `meshes/` | `cube.xcp`, `sphere.xcp` (size 1), `plane.xcp` (10 x 10), `quad.xcp` (1 x 1) |
-| `textures/` | `white.png`, `black.png`, `normal.png` (flat), uncompressed |
+| `textures/` | `white.png`, `black.png`, `normal.png` (flat), uncompressed; `checker.png` (the Model Editor's UV checker) |
 
 - **Primitive meshes (`.xcp`):** a small JSON composition `{ "version": 1, "meta": {...}, "shape": "sphere", "size": 1, "segments": 48, "rings": 24 }` (cube, sphere, plane or quad). Like every `.xc*` file it carries its meta inside (no `.xmd`). It builds to the same `.xdv`/`.xdh` model data as an FBX, so `MeshRenderer` draws it unchanged, and editing the tags doesn't rebuild it. Projects can use `.xcp` files too.
 - **Build:** `tools/xgEngineData` runs the asset pipeline over `gameroot/engine/assets` into `gameroot/engine/data` (lower-case type folders, untracked) as part of the solution build. It is skipped when nothing changed.
@@ -165,9 +171,10 @@ Scenes save the actors set up in the editor, with components, field values and p
 
 ## Editor tools
 
-- **Navigator:** browses `Assets/` by folder, tags or search, with thumbnails, kind filters, bookmarks, Details view, rename and context menus. Meta files never show.
-- **Inspectors** for textures (import settings), materials and objects (summaries with an Open button).
-- **Scene > Assets** ribbon group and context menus: create material, shader, object, scene; "Archetype from model"; edit the selected material or object.
+- **Navigator:** browses `Assets/` by folder, tags or search, with thumbnails, kind filters, bookmarks, Details view, rename and context menus. Meta files never show. Models expand to list their imported items (hierarchy, submeshes); selecting one selects the model with that item. Searching by a tag also lists the model items that carry it.
+- **Inspectors** for textures (import settings), models (Model Import), materials and archetypes (summaries with an Open button).
+- **Model Editor** (and the compact Model Import Inspector tool): what an FBX holds, per data type (side tabs only for the types present), with the import settings draft, Save/Revert, the shared Mesh and Material table (the tick imports the mesh, the material is the submesh's starting material; FBX materials not extracted yet show in amber and are assigned once extracted; Edit Here), a Materials and Textures tab (the FBX's materials and texture files as two flat lists to extract, each with its complete destination and a folder override, default folders, Extract on Save and Extract; embedded textures are written out, textures already in the project are linked, materials get the built-in lit shader with the FBX colour and colour texture), file and item tags, and a preview with view modes (Materials, Isolate Selection, Material Slots, UV Checker), overlays (wireframe, normals, grid and shadow, a 1.8 m reference) and Studio/Flat light.
+- **Scene > Assets** ribbon group and context menus: create material, shader, object, scene; "Archetype from model"; edit the selected material, archetype or model.
 - **Background task panel** in the status bar: import progress with cancel.
 
 ## Code map

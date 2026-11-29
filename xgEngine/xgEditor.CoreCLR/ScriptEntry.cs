@@ -824,7 +824,8 @@ namespace xgEditor.CoreCLR
         }
 
         // XG_UI_TEST_MESH_RENDERER=<model path>[:material=<path>][:hide=<submesh index>][:autoapply=<param>=x,y,z,w]:
-        // creates "Mesh Test" (Transform + MeshRenderer on the model) at frame 60, gives submesh 0 the material, hides a
+        // creates "Mesh Test" (Transform + MeshRenderer on the model, with the model's starting submesh materials, as the
+        // Model picker does) at frame 60, gives submesh 0 the material, hides a
         // submesh and selects it; with autoapply, mounts the material at 120 with Auto Apply on and edits the param at
         // 160 (unsaved); logs the draws, entries and the draft override at 220.
         private static readonly MeshRendererDataEditor _meshRendererEditor = new();
@@ -847,6 +848,9 @@ namespace xgEditor.CoreCLR
                 MeshRenderer renderer = actor.AddComponent<MeshRenderer>();
                 renderer.Model = AssetReference.FromText(model);
                 IReadOnlyList<xg.editor.AssetItem> submeshes = ModelSubmeshes.Of(model);
+                foreach (xg.editor.AssetItem item in submeshes)
+                    if (ModelSubmeshes.MappedMaterial(model, item) is { Length: > 0 } mapped && ResourceID.TryParse(item.Guid, out ResourceID mappedItem))
+                        renderer.SetSubmeshMaterial(mappedItem.File, AssetReference.FromText(mapped));
                 if (materialGuid is not null && submeshes.Count > 0 && ResourceID.TryParse(submeshes[0].Guid, out ResourceID first))
                     renderer.SetSubmeshMaterial(first.File, AssetReference.FromText(materialGuid));
                 if (int.TryParse(Option("hide"), out int hide) && hide < submeshes.Count && ResourceID.TryParse(submeshes[hide].Guid, out ResourceID hidden))

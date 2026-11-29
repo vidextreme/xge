@@ -94,6 +94,8 @@ namespace xg.editor
             Upgrade();
             Tags = Tags.Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
             Items = AssetItemTable.Sorted(Items);
+            foreach (AssetItem item in Items)
+                item.Tags = AssetItem.NormalizeTags(item.Tags);
             return JSONFile.Serialize(this);
         }
 

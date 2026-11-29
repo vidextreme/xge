@@ -23,14 +23,58 @@ namespace xgEditor.CoreCLR
 
         private readonly struct GridItem
         {
-            public GridItem(AssetEntry? entry, bool up)
+            public GridItem(AssetEntry? entry, bool up, AssetItem? item = null)
             {
                 Entry = entry;
                 Up = up;
+                Item = item;
             }
 
             public AssetEntry? Entry { get; }
             public bool Up { get; }
+            // An imported item of the model Entry (shown under it while the model is expanded).
+            public AssetItem? Item { get; }
+            public bool IsItem => Item is not null;
+            public string Key => Item is null ? Entry?.RelPath ?? string.Empty : $"{Entry!.RelPath}#{Item.Guid}";
+        }
+
+        // Models whose imported items are listed under them (runtime only).
+        private readonly HashSet<string> _expandedModels = new(StringComparer.OrdinalIgnoreCase);
+
+        private static bool HasItems(AssetEntry entry) => entry.Kind == AssetKind.Mesh && ModelEditorPanel.IsModel(entry.RelPath);
+
+        private static string ItemLabel(AssetItem item) => item.Kind == MeshAssets.HierarchyKind ? "Hierarchy" : item.Path.Replace("/", " / ");
+
+        private static string ItemKindLabel(AssetItem item) => item.Kind == MeshAssets.HierarchyKind ? "Hierarchy" : "Submesh";
+
+        // Plain chips must all be on the item, one of the + chips too (when there are any); attribute chips never match items.
+        private static bool ItemMatches(TagQuery query, IReadOnlyList<string> tags)
+        {
+            if (query.IsEmpty || query.Chips.Any(c => c.IsAttribute) || tags.Count == 0)
+                return false;
+            bool Has(string tag) => tags.Contains(tag, StringComparer.OrdinalIgnoreCase);
+            List<TagChip> or = query.Chips.Where(c => c.Or).ToList();
+            return query.Chips.Where(c => !c.Or).All(c => Has(c.Tag)) && (or.Count == 0 || or.Any(c => Has(c.Tag)));
+        }
+
+        // The items to list under a model: every imported item while it is expanded; in Tags mode, the items the query
+        // matches even when it is collapsed.
+        private IEnumerable<AssetItem> ItemsUnder(AssetEntry entry)
+        {
+            if (!HasItems(entry) || ProjectService.Assets is not { } assets)
+                yield break;
+            bool expanded = _expandedModels.Contains(entry.RelPath);
+            bool tagMode = _mode == NavigatorMode.Tags && !_tagInput.Query.IsEmpty;
+            foreach (AssetItem item in assets.ItemsOf(entry.RelPath).Where(i => !i.Missing).OrderBy(i => i.Kind == MeshAssets.HierarchyKind ? 0 : 1).ThenBy(i => i.Path, StringComparer.Ordinal))
+                if (expanded || (tagMode && ItemMatches(_tagInput.Query, assets.ItemTagsOf(entry.RelPath, item.Guid))))
+                    yield return item;
+        }
+
+        private void AddWithItems(List<GridItem> items, AssetEntry entry)
+        {
+            items.Add(new GridItem(entry, false));
+            foreach (AssetItem item in ItemsUnder(entry))
+                items.Add(new GridItem(entry, false, item));
         }
 
         private readonly struct Section
@@ -379,8 +423,13 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
+        private static readonly string? _expandHook = Environment.GetEnvironmentVariable("XG_UI_TEST_NAV_EXPAND");
+
         private void TickHooks()
         {
+            if (_expandHook is not null && _expandedModels.Count == 0)
+                foreach (string model in _expandHook.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    _expandedModels.Add(model);
             if (_contextHook is not null && _contextHookIn > 0 && --_contextHookIn == 0)
             {
                 bool background = _contextHook is "empty" or "background";
@@ -509,11 +558,11 @@ namespace xgEditor.CoreCLR
                 {
                     if (!byKind.TryGetValue(entry.Kind, out Section section))
                         byKind[entry.Kind] = section = new Section(AssetIndex.PluralName(entry.Kind), AssetIndex.IconOf(entry.Kind), AssetIndex.IconColorOf(entry.Kind));
-                    section.Items.Add(new GridItem(entry, false));
+                    AddWithItems(section.Items, entry);
                 }
                 else
                 {
-                    files.Items.Add(new GridItem(entry, false));
+                    AddWithItems(files.Items, entry);
                 }
             }
             if (folders.Items.Count > 0)
@@ -567,9 +616,21 @@ namespace xgEditor.CoreCLR
             if (query.IsEmpty)
                 return Enumerable.Empty<AssetEntry>();
             HashSet<string>? paths = query.MatchingPaths(tags);
-            if (paths is null)
-                return index.Entries.Where(e => !e.IsFolder && query.Matches(e, tags));
-            return paths.Select(index.Find).OfType<AssetEntry>();
+            IEnumerable<AssetEntry> assets = paths is null
+                ? index.Entries.Where(e => !e.IsFolder && query.Matches(e, tags))
+                : paths.Select(index.Find).OfType<AssetEntry>();
+            if (query.Chips.Any(c => c.IsAttribute))
+                return assets;
+            HashSet<string> listed = new(StringComparer.OrdinalIgnoreCase);
+            List<AssetEntry> result = new();
+            foreach (AssetEntry entry in assets)
+                if (listed.Add(entry.RelPath))
+                    result.Add(entry);
+            foreach (TagChip chip in query.Chips)
+                foreach ((string path, string item) in tags.ItemsWithTag(chip.Tag))
+                    if (!listed.Contains(path) && index.Find(path) is AssetEntry model && ItemMatches(query, tags.GetItem(path, item)) && listed.Add(path))
+                        result.Add(model);
+            return result;
         }
 
         private IEnumerable<AssetEntry> SearchSource(AssetIndex index, AssetTags tags)
@@ -629,7 +690,7 @@ namespace xgEditor.CoreCLR
             int count = 0;
             foreach (Section section in _sections)
                 foreach (GridItem item in section.Items)
-                    if (item.Entry is { IsFolder: false })
+                    if (item.Entry is { IsFolder: false } && !item.IsItem)
                         count++;
             return count;
         }
@@ -1362,7 +1423,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static string SectionLabel(Section section) => $"{section.Title} ({section.Items.Count(i => !i.Up)})";
+        private static string SectionLabel(Section section) => $"{section.Title} ({section.Items.Count(i => !i.Up && !i.IsItem)})";
 
         private void DrawSectionBar(Painter draw, Rect bar, string label)
         {
@@ -1412,9 +1473,12 @@ namespace xgEditor.CoreCLR
                 Result hit;
                 using (Gui.Id(i))
                     hit = Gui.HitArea("##tile", rect);
-                string name = item.Up ? ".." : item.Entry!.DisplayName;
-                Gui.Tooltip(item.Up ? "Up one folder" : $"{AssetNames.DisplayPath(item.Entry!.RelPath, item.Entry.IsFolder)}\n{AssetIndex.LabelOf(item.Entry.Kind)}");
-                bool selected = !item.Up && string.Equals(_selected, item.Entry!.RelPath, StringComparison.OrdinalIgnoreCase);
+                string name = item.Up ? ".." : item.IsItem ? ItemLabel(item.Item!) : item.Entry!.DisplayName;
+                Gui.Tooltip(item.Up ? "Up one folder" : item.IsItem ? $"{ItemLabel(item.Item!)}\n{ItemKindLabel(item.Item!)} from {item.Entry!.DisplayName}"
+                    : $"{AssetNames.DisplayPath(item.Entry!.RelPath, item.Entry.IsFolder)}\n{AssetIndex.LabelOf(item.Entry.Kind)}");
+                bool selected = !item.Up && string.Equals(_selected, item.Key, StringComparison.OrdinalIgnoreCase);
+                if (item.IsItem)
+                    draw.RectFilled(rect, new Color32(90, 140, 200, 22), 4.0f);
                 if (selected)
                 {
                     draw.RectFilled(rect, Style.Color(StyleColor.Selection), 4.0f);
@@ -1426,14 +1490,16 @@ namespace xgEditor.CoreCLR
                 }
 
                 Rect iconRect = Rect.FromCenterSize(new Vector2(rect.Center.x, rect.min.y + 6.0f + iconSize * 0.5f), new Vector2(iconSize, iconSize));
-                DrawAssetIcon(draw, item, iconRect, iconSize);
+                DrawAssetIcon(draw, item, iconRect, iconSize * (item.IsItem ? 0.7f : 1.0f));
+                if (!item.Up && !item.IsItem && HasItems(item.Entry!))
+                    DrawFold(draw, item.Entry!, Rect.FromXYWH(rect.min.x + 2.0f, rect.min.y + 2.0f, 16.0f, 16.0f), i);
                 string label = Ellipsize(name, (int)(tile - 4.0f));
                 float labelWidth = Gui.MeasureText(label).x;
                 draw.Text(new Vector2(MathF.Round(rect.Center.x - labelWidth * 0.5f), rect.max.y - lineHeight * 2.0f - 1.0f),
                     selected ? Style.Color(StyleColor.TextSelected) : Style.Color(StyleColor.Text), label);
                 if (!item.Up)
                 {
-                    string kind = AssetIndex.LabelOf(item.Entry!.Kind);
+                    string kind = item.IsItem ? ItemKindLabel(item.Item!) : AssetIndex.LabelOf(item.Entry!.Kind);
                     float kindWidth = Gui.MeasureText(kind).x;
                     draw.Text(new Vector2(MathF.Round(rect.Center.x - kindWidth * 0.5f), rect.max.y - lineHeight - 2.0f), Style.Color(StyleColor.TextDim), kind);
                 }
@@ -1535,7 +1601,7 @@ namespace xgEditor.CoreCLR
                     Result hit;
                     using (Gui.Id(s * 100000 + i))
                         hit = Gui.HitArea("##detail_row", rect);
-                    bool selected = !item.Up && string.Equals(_selected, item.Entry!.RelPath, StringComparison.OrdinalIgnoreCase);
+                    bool selected = !item.Up && string.Equals(_selected, item.Key, StringComparison.OrdinalIgnoreCase);
                     if (selected)
                     {
                         draw.RectFilled(rect, Style.Color(StyleColor.Selection));
@@ -1556,18 +1622,23 @@ namespace xgEditor.CoreCLR
                         switch (column)
                         {
                             case DetailColumn.Name:
-                                DrawAssetIcon(draw, item, Rect.FromCenterSize(new Vector2(cx + 14.0f, y + RowHeight * 0.5f), new Vector2(14.0f, 14.0f)), 14.0f);
-                                draw.Text(new Vector2(cx + 28.0f, y + textY), rowText, item.Up ? ".." : item.Entry!.DisplayName);
+                            {
+                                float indent = item.IsItem ? 18.0f : 0.0f;
+                                if (!item.Up && !item.IsItem && HasItems(item.Entry!))
+                                    DrawFold(draw, item.Entry!, Rect.FromXYWH(cx + 1.0f, y + 3.0f, 12.0f, RowHeight - 6.0f), s * 100000 + i);
+                                DrawAssetIcon(draw, item, Rect.FromCenterSize(new Vector2(cx + 20.0f + indent, y + RowHeight * 0.5f), new Vector2(14.0f, 14.0f)), 14.0f);
+                                draw.Text(new Vector2(cx + 34.0f + indent, y + textY), rowText, item.Up ? ".." : item.IsItem ? ItemLabel(item.Item!) : item.Entry!.DisplayName);
                                 break;
+                            }
                             case DetailColumn.Type:
-                                draw.Text(new Vector2(cx + 8.0f, y + textY), rowDim, item.Up ? "Up one folder" : TypeLabel(item.Entry!));
+                                draw.Text(new Vector2(cx + 8.0f, y + textY), rowDim, item.Up ? "Up one folder" : item.IsItem ? $"{ItemKindLabel(item.Item!)} from {item.Entry!.DisplayName}" : TypeLabel(item.Entry!));
                                 break;
                             case DetailColumn.Size:
-                                if (!item.Up)
+                                if (!item.Up && !item.IsItem)
                                     draw.Text(new Vector2(cx + 8.0f, y + textY), item.Entry!.IsFolder ? rowDim : rowText, SizeLabel(item.Entry!));
                                 break;
                             default:
-                                if (!item.Up)
+                                if (!item.Up && !item.IsItem)
                                     draw.Text(new Vector2(cx + 8.0f, y + textY), rowDim, item.Entry!.Modified.ToString("yyyy-MM-dd HH:mm"));
                                 break;
                         }
@@ -1598,6 +1669,17 @@ namespace xgEditor.CoreCLR
                 return;
             }
             AssetEntry entry = item.Entry!;
+            if (item.IsItem)
+            {
+                if (hit.Clicked())
+                {
+                    _selected = item.Key;
+                    Selection.Set(new AssetRef(entry.RelPath, item.Item!.Guid));
+                }
+                if ((hit & Result.DoubleClicked) != 0)
+                    ModelEditorPanel.Open(entry.RelPath).SelectItem(item.Item!);
+                return;
+            }
             if (hit.Clicked())
             {
                 _selected = entry.RelPath;
@@ -1612,6 +1694,8 @@ namespace xgEditor.CoreCLR
                     MaterialEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ArchetypeAsset.IsArchetype(entry.RelPath))
                     ArchetypeEditorPanel.Open(entry.RelPath);
+                else if (ModelEditorPanel.IsModel(entry.RelPath))
+                    ModelEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.SceneAsset.IsScene(entry.RelPath))
                 {
                     string scenePath = entry.RelPath;
@@ -1743,8 +1827,33 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Icons, thumbnails and helpers
         // ------------------------------------------------------------
+        // The fold arrow of a model that lists its imported items.
+        private void DrawFold(Painter draw, AssetEntry entry, Rect rect, int id)
+        {
+            bool open = _expandedModels.Contains(entry.RelPath);
+            Result hit;
+            using (Gui.Id(id))
+                hit = Gui.HitArea("##fold", rect);
+            Gui.Tooltip(open ? "Hide the imported items" : "Show the imported items (submeshes, hierarchy)");
+            if (hit.Hovered())
+                draw.RectFilled(rect, new Color32(255, 255, 255, 24), 2.0f);
+            Color32 color = Style.Color(hit.Hovered() ? StyleColor.Text : StyleColor.TextDim);
+            if (open)
+                DrawChevronDown(draw, rect.Center, color);
+            else
+                DrawChevronRight(draw, rect.Center, color);
+            if (hit.Clicked() && !_expandedModels.Remove(entry.RelPath))
+                _expandedModels.Add(entry.RelPath);
+        }
+
         private void DrawAssetIcon(Painter draw, GridItem item, Rect rect, float size)
         {
+            if (item.IsItem)
+            {
+                bool hierarchy = item.Item!.Kind == MeshAssets.HierarchyKind;
+                draw.Icon(hierarchy ? Icon.Hierarchy : Icon.Data, rect.Center, size, hierarchy ? Style.Color(StyleColor.Icon) : new Color32(110, 190, 230, 255));
+                return;
+            }
             if (item.Up)
             {
                 draw.Icon(Icon.Folder, rect.Center, size, Style.Color(StyleColor.TextDim));
@@ -1804,7 +1913,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void RevealInExplorer(string path)
+        internal static void RevealInExplorer(string path)
         {
             try
             {

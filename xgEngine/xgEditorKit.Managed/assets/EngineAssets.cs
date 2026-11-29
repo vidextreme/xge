@@ -47,6 +47,7 @@ namespace xg.editor
         public static string Plane => GuidOf("engine/meshes/plane.xcp") ?? string.Empty;
         public static string Quad => GuidOf("engine/meshes/quad.xcp") ?? string.Empty;
         public static string WhiteTexture => GuidOf("engine/textures/white.png") ?? string.Empty;
+        public static string CheckerTexture => GuidOf("engine/textures/checker.png") ?? string.Empty;
 
         public static bool IsEngine(string? guid)
         {

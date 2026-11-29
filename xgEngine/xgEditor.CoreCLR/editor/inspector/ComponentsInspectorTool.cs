@@ -16,9 +16,6 @@ namespace xgEditor.CoreCLR
     [InspectorTool("Components", Icon = "Inspector", Priority = 1000, Tooltip = "Components of the selected actor")]
     public sealed class ComponentsInspectorTool : IInspectorTool
     {
-        private const float StripSize = 30.0f;
-        private const float TabSize = 28.0f;
-        private const float TabGap = 2.0f;
         private const float AddPopupWidth = 240.0f;
         private const float AddRowHeight = 22.0f;
         private const float AddListMaxHeight = 300.0f;
@@ -188,60 +185,33 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         private static void DrawTabs(ComponentsViewState view, ComponentsDriver? driver, IReadOnlyList<object> components, TabEdge edge, bool hasActor, bool readOnly)
         {
-            using var canvas = Gui.Canvas("##inspector_tabs", new Vector2(StripSize, 0.0f));
-            Painter draw = canvas.Draw;
-            draw.RectFilled(new Rect(new Vector2(0.0f, 0.0f), canvas.Size), Style.Color(StyleColor.TopBarBg));
-            float iconX = edge == TabEdge.Left
-                ? TabStrip.AccentWidth + (StripSize - TabStrip.AccentWidth) * 0.5f
-                : (StripSize - TabStrip.AccentWidth) * 0.5f;
-
-            float y = TabGap + 2.0f;
-            DrawTab(view, draw, 0, Rect.FromXYWH(0.0f, y, StripSize, TabSize), edge, "All components", icon => icon.Draw(draw, new Vector2(iconX, y + TabSize * 0.5f), 15.0f),
-                new ComponentIcon(Icon.Cards, null, Style.Color(StyleColor.Icon)), null);
-            y += TabSize + TabGap + 2.0f;
-            draw.Line(new Vector2(6.0f, y), new Vector2(StripSize - 6.0f, y), Style.Color(StyleColor.Border));
-            y += 3.0f;
-
+            List<SideTab> tabs = new(components.Count + 1)
+            {
+                new SideTab("All components", Icon.Cards)
+                {
+                    DrawIcon = (draw, center) => new ComponentIcon(Icon.Cards, null, Style.Color(StyleColor.Icon)).Draw(draw, center, SideTabs.IconSize),
+                },
+            };
             for (int i = 0; i < components.Count; i++)
             {
                 Type type = TypeBridge.ToEditor(components[i].GetType());
                 ComponentIcon icon = ComponentIcons.Get(type);
-                float top = y;
-                object component = components[i];
-                DrawTab(view, draw, i + 1, Rect.FromXYWH(0.0f, top, StripSize, TabSize), edge, SerializedProperty.Nicify(type.Name),
-                    resolved => resolved.Draw(draw, new Vector2(iconX, top + TabSize * 0.5f), 15.0f), icon,
-                    driver is null ? null : () => OpenComponentMenu(view, driver, component));
-                y += TabSize + TabGap;
+                tabs.Add(new SideTab(SerializedProperty.Nicify(type.Name), Icon.Script)
+                {
+                    DrawIcon = (draw, center) => icon.Draw(draw, center, SideTabs.IconSize),
+                    DividerBefore = i == 0,
+                });
             }
-
-            y += 4.0f;
-            view.AddTab = Rect.FromXYWH(canvas.Bounds.min.x, canvas.Bounds.min.y + y, StripSize, TabSize);
-            Rect add = Rect.FromXYWH(0.0f, y, StripSize, TabSize);
-            Result hit;
-            using (Gui.Id(-1))
-                hit = Gui.HitArea("##add", add);
             bool canAdd = hasActor && !readOnly;
-            Gui.Tooltip(canAdd ? "Add Component" : readOnly ? "The actor is locked" : "Select an actor to add components");
-            TabStrip.DrawShape(draw, add, edge, false, canAdd && hit.Hovered());
-            Color32 plus = Style.Color(canAdd ? StyleColor.Text : StyleColor.TextDim);
-            draw.Icon(Icon.Plus, new Vector2(iconX, y + TabSize * 0.5f), 14.0f, plus);
-            if (canAdd && hit.Clicked())
+            SideTab add = new(canAdd ? "Add Component" : readOnly ? "The actor is locked" : "Select an actor to add components", Icon.Plus) { Enabled = canAdd };
+            int selected = view.Tab;
+            SideTabsResult result = SideTabs.Draw("##inspector_tabs", 0.0f, edge, tabs, ref selected, add);
+            view.Tab = selected;
+            view.AddTab = result.TrailingRect;
+            if (result.RightClicked > 0 && driver is not null)
+                OpenComponentMenu(view, driver, components[result.RightClicked - 1]);
+            if (result.TrailingClicked)
                 view.OpenAdd = true;
-        }
-
-        private static void DrawTab(ComponentsViewState view, Painter draw, int index, Rect tab, TabEdge edge, string tooltip, Action<ComponentIcon> drawIcon, ComponentIcon icon,
-            Action? rightClicked)
-        {
-            Result hit;
-            using (Gui.Id(index))
-                hit = Gui.HitArea("##tab", tab);
-            Gui.Tooltip(tooltip);
-            if (hit.Clicked())
-                view.Tab = index;
-            if ((hit & Result.RightClicked) != 0)
-                rightClicked?.Invoke();
-            TabStrip.DrawShape(draw, tab, edge, index == view.Tab, hit.Hovered());
-            drawIcon(icon);
         }
 
         // ------------------------------------------------------------

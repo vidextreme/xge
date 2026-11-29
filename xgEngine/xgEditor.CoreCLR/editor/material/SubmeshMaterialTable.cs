@@ -35,6 +35,27 @@ namespace xgEditor.CoreCLR
             return items;
         }
 
+        // The starting material the model's import settings give the submesh, or an empty string. New Mesh Renderers and
+        // Archetype parts start with it.
+        public static string MappedMaterial(string modelGuid, AssetItem item)
+        {
+            if (ProjectService.Assets is not { } assets || assets.PathOf(modelGuid) is not string path)
+                return string.Empty;
+            string full = assets.FullPath(path);
+            string meta = full + AssetMeta.Extension;
+            long time = File.Exists(meta) ? File.GetLastWriteTimeUtc(meta).Ticks : 0;
+            if (!_settings.TryGetValue(modelGuid, out var cached) || cached.Time != time)
+            {
+                ModelImportSettings? settings = null;
+                if (!AssetMetaStore.IsEmbedded(full) && AssetMetaStore.TryRead(full, out AssetMeta? read) && read is not null)
+                    settings = ModelImportSettings.FromJSON(read.ImportSettings);
+                _settings[modelGuid] = cached = (time, settings);
+            }
+            return cached.Settings?.Resolve(item.Guid, NameOf(item), out _) ?? string.Empty;
+        }
+
+        private static readonly Dictionary<string, (long Time, ModelImportSettings? Settings)> _settings = new(StringComparer.OrdinalIgnoreCase);
+
         // The submesh's display name: the part of its item path after the mesh ("bear/Skin" -> "Skin").
         public static string NameOf(AssetItem item) => item.Path.Contains('/') ? item.Path[(item.Path.LastIndexOf('/') + 1)..] : item.Path;
 
@@ -54,6 +75,19 @@ namespace xgEditor.CoreCLR
         void SetMaterial(string submesh, string material);
         // False for rows the owner can't store (shown disabled).
         bool CanEdit(string submesh) => true;
+        // The rows' submesh items (the Model Editor also lists the ones not imported).
+        IReadOnlyList<AssetItem> Submeshes => ModelSubmeshes.Of(Model);
+        bool ShowModelPicker => true;
+        // What a ticked row means, for tooltips and the "N of M ..." summary.
+        string IncludeVerb => "drawn";
+        // Row selection (clicking a name): a submesh by item GUID, a mesh group by mesh name.
+        bool IsSelected(string submesh) => false;
+        void Select(string submesh) { }
+        bool IsMeshSelected(string mesh) => false;
+        void SelectMesh(string mesh) { }
+        // Extra picker choices listed first (AssetPicker.Extra): the Model Editor's FBX materials not extracted yet,
+        // as AssetPicker.PendingPrefix + name; MaterialOf may return such a token and SetMaterial may receive one.
+        IReadOnlyList<AssetChoice> ExtraChoices => Array.Empty<AssetChoice>();
     }
 
     // The Mesh and Material control: the Model picker, a Mesh / Submesh | Material list (scrolls, resizable with the grip
@@ -101,9 +135,9 @@ namespace xgEditor.CoreCLR
         public void OnGUI(ISubmeshMaterials owner)
         {
             string model = owner.Model;
-            if (_modelPicker.Field("model", "Model", "mesh", ref model))
+            if (owner.ShowModelPicker && _modelPicker.Field("model", "Model", "mesh", ref model))
                 owner.SetModel(model);
-            IReadOnlyList<AssetItem> submeshes = ModelSubmeshes.Of(owner.Model);
+            IReadOnlyList<AssetItem> submeshes = owner.Submeshes;
             if (submeshes.Count == 0)
             {
                 Gui.Label(AssetMeta.IsValidGuid(owner.Model) ? "The model has no submeshes yet (build it)." : "Pick a model.");
@@ -213,7 +247,7 @@ namespace xgEditor.CoreCLR
                         _collapsed.Add(mesh);
                 }
                 Result check = Gui.HitArea("##mesh_check", Rect.FromXYWH(CheckX - 2.0f, 2.0f, 18.0f, 18.0f));
-                Gui.Tooltip(drawn == items.Count ? "All drawn (click to leave them out)" : "Click to draw every submesh");
+                Gui.Tooltip(drawn == items.Count ? $"All {owner.IncludeVerb} (click to leave them out)" : $"Click to include every submesh ({owner.IncludeVerb})");
                 DrawTriCheck(draw, Rect.FromXYWH(CheckX, 4.0f, 14.0f, 14.0f), drawn, items.Count, check.Hovered());
                 if (check.Clicked())
                 {
@@ -223,13 +257,17 @@ namespace xgEditor.CoreCLR
                             owner.SetDrawn(item.Guid, on);
                 }
                 float column = MaterialColumn(width);
+                if (Gui.HitArea("##mesh_select", Rect.FromXYWH(CheckX + 18.0f, 0.0f, column - CheckX - 18.0f, RowHeight)).Clicked())
+                    owner.SelectMesh(mesh);
+                if (owner.IsMeshSelected(mesh))
+                    DrawSelected(draw, width);
                 float x = DrawMeshName(draw, CheckX + 20.0f, mesh, drawn > 0, column - CheckX - 60.0f);
                 string count = items.Count.ToString();
                 Vector2 countSize = Gui.MeasureText(count);
                 Rect chip = Rect.FromXYWH(x + 6.0f, MathF.Round(cy - countSize.y * 0.5f) - 1.0f, countSize.x + 8.0f, countSize.y + 2.0f);
                 draw.RectFilled(chip, new Color32(24, 25, 28, 255), 2.0f);
                 draw.Text(new Vector2(chip.min.x + 4.0f, chip.min.y + 1.0f), Style.Color(StyleColor.TextDim), count);
-                string summary = $"{drawn} of {items.Count} drawn";
+                string summary = $"{drawn} of {items.Count} {owner.IncludeVerb}";
                 draw.Text(new Vector2(column + 4.0f, MathF.Round(cy - Gui.MeasureText(summary).y * 0.5f)), Style.Color(StyleColor.TextDim), summary);
             }
         }
@@ -251,10 +289,19 @@ namespace xgEditor.CoreCLR
                     Painter draw = canvas.Draw;
                     float check = CheckX + depth * 14.0f;
                     Result hit = Gui.HitArea("##include_hit", Rect.FromXYWH(check - 2.0f, 2.0f, 18.0f, 18.0f));
-                    Gui.Tooltip(drawn ? "Drawn (click to leave it out)" : "Not drawn (click to draw it)");
+                    string verb = owner.IncludeVerb;
+                    Gui.Tooltip(drawn ? $"{char.ToUpperInvariant(verb[0])}{verb[1..]} (click to leave it out)" : $"Not {verb} (click to include it)");
                     DrawCheck(draw, Rect.FromXYWH(check, 4.0f, 14.0f, 14.0f), drawn, hit.Hovered());
                     if (hit.Clicked() && canEdit)
                         owner.SetDrawn(item.Guid, !drawn);
+                    if (Gui.HitArea("##select_hit", Rect.FromXYWH(check + 18.0f, 0.0f, MathF.Max(labelWidth - check - 18.0f, 1.0f), RowHeight)).Clicked())
+                    {
+                        if (meshLook)
+                            owner.SelectMesh(name);
+                        owner.Select(item.Guid);
+                    }
+                    if (owner.IsSelected(item.Guid) || (meshLook && owner.IsMeshSelected(name)))
+                        DrawSelected(draw, labelWidth);
                     if (meshLook)
                     {
                         DrawMeshName(draw, check + 20.0f, name, drawn, labelWidth - check - 20.0f);
@@ -274,6 +321,9 @@ namespace xgEditor.CoreCLR
                     _materialPickers[item.Guid] = picker;
                 }
                 string material = owner.MaterialOf(item.Guid);
+                IReadOnlyList<AssetChoice> extra = owner.ExtraChoices;
+                picker.Extra = extra;
+                picker.ExtraHeader = "From this FBX (not extracted)";
                 if (picker.Field("material", "##" + item.Guid, "material", ref material) && canEdit)
                     owner.SetMaterial(item.Guid, material);
                 if (drawn && AssetMeta.IsValidGuid(material) && !editable.Contains(material) && !EngineAssets.IsInternal(material))
@@ -287,6 +337,14 @@ namespace xgEditor.CoreCLR
             }
             else if (stripe % 2 == 1)
                 Gui.Draw.RectFilled(Rect.FromXYWH(0.0f, rect.min.y - 2.0f, width, RowPitch), new Color32(255, 255, 255, 8));
+        }
+
+        // A selected row (owners with row selection): an accent wash and the selection bar.
+        private static void DrawSelected(Painter draw, float width)
+        {
+            Color32 accent = Style.Color(StyleColor.Accent);
+            draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), new Color32(accent.r, accent.g, accent.b, 45));
+            EditorStyle.SelectionBar(draw, 0.0f, RowHeight);
         }
 
         private static void DrawMeshBackground(Painter draw, float width)

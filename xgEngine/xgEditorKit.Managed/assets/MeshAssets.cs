@@ -197,9 +197,6 @@ namespace xg.editor
 
         public static IEnumerable<string> ImportTags(IReadOnlyList<RawPart> parts)
         {
-            long triangles = parts.Sum(p => (long)p.Indices.Length / 3);
-            yield return $"{ImportTagPrefix}{triangles}tris";
-            yield return $"{ImportTagPrefix}{parts.Count}parts";
             if (parts.Any(p => (p.Channels & ChannelNormals) != 0))
                 yield return ImportTagPrefix + "normals";
             if (parts.Any(p => (p.Channels & ChannelUV0) != 0))
@@ -360,7 +357,7 @@ namespace xg.editor
         private sealed class MeshProcessor : IAssetProcessor
         {
             public string Id => "mesh.interleave";
-            public int Version => 1;
+            public int Version => 2;
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawMeshExtension, StringComparison.OrdinalIgnoreCase);
 
             public AssetDataFile Process(AssetDataFile raw, JsonObject settings)
@@ -403,21 +400,378 @@ namespace xg.editor
         private sealed class FbxImporter : IAssetImporter
         {
             public string Id => "mesh.fbx";
-            public int Version => 3;
+            public int Version => 4;
             public string DataFolder => "Models";
             public string DataExtension => ProcessedExtension;
 
             public bool Accepts(string extension) => extension.Equals(".fbx", StringComparison.OrdinalIgnoreCase);
 
-            public void WriteDefaultSettings(JsonObject import, JsonObject process) => import["scale"] = 1.0;
+            public void WriteDefaultSettings(JsonObject import, JsonObject process) => new ModelImportSettings().WriteTo(import);
 
             public IReadOnlyList<AssetDataFile> Import(string sourcePath, JsonObject settings)
             {
-                float scale = settings["scale"] is JsonValue value && value.TryGetValue(out double s) && s > 0.0 ? (float)s : 1.0f;
-                (List<RawPart> parts, List<RawNode> nodes) = FbxReader.Read(sourcePath, scale);
-                return ToRawFiles(parts, nodes);
+                ModelImportSettings import = ModelImportSettings.FromJSON(settings);
+                (List<RawPart> parts, List<RawNode> nodes) = FbxReader.Read(sourcePath, import.Scale, import.SourceZUp ? FbxReader.FlagSourceZUp : 0);
+                return ToRawFiles(ApplySettings(parts, import, Path.GetFileName(sourcePath)), nodes);
             }
         }
+
+        // The import settings applied to the parts read from the file: meshes turned off are dropped (their submesh
+        // items stay in the meta as missing, so their GUIDs come back when they are turned on again) and normals are
+        // recalculated when asked.
+        public static List<RawPart> ApplySettings(IReadOnlyList<RawPart> parts, ModelImportSettings settings, string fileName)
+        {
+            List<RawPart> kept = parts.Where(p => settings.IsMeshImported(MeshNameOf(p))).ToList();
+            if (kept.Count == 0 && parts.Count > 0)
+                throw new InvalidDataException($"Every mesh of {fileName} is turned off in its import settings");
+            if (settings.RecalculateNormals)
+                foreach (RawPart part in kept)
+                    RecalculateNormals(part);
+            return kept;
+        }
+
+        public static string MeshNameOf(RawPart part) => part.MeshName.Length > 0 ? part.MeshName : $"mesh{part.MeshIndex}";
+
+        // Smooth normals from the triangles: each vertex gets the area-weighted sum of its faces' normals, flipped to
+        // agree with the file's normals when it has any.
+        public static void RecalculateNormals(RawPart part)
+        {
+            int count = part.VertexCount;
+            float[] normals = new float[count * 3];
+            float[] p = part.Positions;
+            for (int i = 0; i + 2 < part.Indices.Length; i += 3)
+            {
+                uint a = part.Indices[i], b = part.Indices[i + 1], c = part.Indices[i + 2];
+                if (a >= count || b >= count || c >= count)
+                    continue;
+                float e1x = p[b * 3] - p[a * 3], e1y = p[b * 3 + 1] - p[a * 3 + 1], e1z = p[b * 3 + 2] - p[a * 3 + 2];
+                float e2x = p[c * 3] - p[a * 3], e2y = p[c * 3 + 1] - p[a * 3 + 1], e2z = p[c * 3 + 2] - p[a * 3 + 2];
+                float nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+                foreach (uint v in new[] { a, b, c })
+                {
+                    normals[v * 3] += nx;
+                    normals[v * 3 + 1] += ny;
+                    normals[v * 3 + 2] += nz;
+                }
+            }
+            for (int v = 0; v < count; v++)
+            {
+                float x = normals[v * 3], y = normals[v * 3 + 1], z = normals[v * 3 + 2];
+                float length = MathF.Sqrt(x * x + y * y + z * z);
+                if (length > 1e-12f)
+                {
+                    normals[v * 3] = x / length;
+                    normals[v * 3 + 1] = y / length;
+                    normals[v * 3 + 2] = z / length;
+                }
+                else
+                    normals[v * 3 + 1] = 1.0f;
+            }
+            if (part.Normals is not null && part.Normals.Length == normals.Length)
+            {
+                double dot = 0.0;
+                for (int i = 0; i < normals.Length; i++)
+                    dot += normals[i] * part.Normals[i];
+                if (dot < 0.0)
+                    for (int i = 0; i < normals.Length; i++)
+                        normals[i] = -normals[i];
+            }
+            part.Normals = normals;
+            part.Channels |= ChannelNormals;
+        }
+    }
+
+    // One FBX material or texture to extract: whether it's extracted (default yes), an optional destination folder
+    // relative to the FBX's folder (empty = the default folder), and the project asset it was extracted to (or linked).
+    public sealed class ModelExtractEntry
+    {
+        public bool Extract = true;
+        public string Folder = string.Empty;
+        public string Asset = string.Empty;
+
+        public bool IsDefault => Extract && Folder.Length == 0 && Asset.Length == 0;
+        public ModelExtractEntry Clone() => new() { Extract = Extract, Folder = Folder, Asset = Asset };
+        public bool SameAs(ModelExtractEntry other) => Extract == other.Extract && Folder == other.Folder && Asset == other.Asset;
+    }
+
+    // A model's import settings (the meta's importer.import): scale, source up axis, normals, the meshes turned off, the
+    // FBX materials and textures to extract (with their destinations and the assets they became) and each submesh's
+    // starting material: an .xcm GUID, or an FBX material not extracted yet. The materials only pre-fill new Mesh
+    // Renderers and archetypes; the importer and the runtime never read them. Folders are relative to the FBX's folder.
+    public sealed class ModelImportSettings
+    {
+        public const string PendingPrefix = "fbx:";
+
+        public float Scale = 1.0f;
+        public string UpAxis = "y";
+        public string Normals = "import";
+        public string MaterialFolder = ".";
+        public string TextureFolder = ".";
+        public bool ExtractOnSave = true;
+        public readonly SortedDictionary<string, bool> Meshes = new(StringComparer.Ordinal);
+        // Item GUID -> an .xcm GUID, or PendingPrefix + an FBX material name (PendingPrefix alone = None, the default material).
+        public readonly SortedDictionary<string, string> Submeshes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly SortedDictionary<string, ModelExtractEntry> Materials = new(StringComparer.Ordinal);
+        public readonly SortedDictionary<string, ModelExtractEntry> Textures = new(StringComparer.OrdinalIgnoreCase);
+
+        public bool SourceZUp => UpAxis.Equals("z", StringComparison.OrdinalIgnoreCase);
+        public bool RecalculateNormals => Normals.Equals("recalculate", StringComparison.OrdinalIgnoreCase);
+        public bool IsMeshImported(string mesh) => !Meshes.TryGetValue(mesh, out bool on) || on;
+
+        public void SetMeshImported(string mesh, bool on)
+        {
+            if (on)
+                Meshes.Remove(mesh);
+            else
+                Meshes[mesh] = false;
+        }
+
+        // The explicit .xcm GUID of a submesh, or null (none set, or an FBX material still pending).
+        public string? MaterialOf(string submesh) =>
+            Submeshes.TryGetValue(submesh, out string? value) && value.Length > 0 && !value.StartsWith(PendingPrefix, StringComparison.Ordinal) ? value : null;
+
+        // The FBX material a submesh points at while it isn't extracted, or null.
+        public string? PendingOf(string submesh) =>
+            Submeshes.TryGetValue(submesh, out string? value) && value.StartsWith(PendingPrefix, StringComparison.Ordinal) ? value[PendingPrefix.Length..] : null;
+
+        public void SetMaterial(string submesh, string? guid)
+        {
+            if (string.IsNullOrEmpty(guid))
+                Submeshes.Remove(submesh);
+            else
+                Submeshes[submesh] = guid;
+        }
+
+        public void SetPending(string submesh, string fbxMaterial) => Submeshes[submesh] = PendingPrefix + fbxMaterial;
+
+        // What a submesh draws with: its explicit material; else the FBX material it points at (its own slot by default)
+        // once that is extracted. Returns the .xcm GUID, or null with the pending FBX material name.
+        public string? Resolve(string submesh, string slot, out string? pending)
+        {
+            pending = null;
+            if (MaterialOf(submesh) is string explicitGuid)
+                return explicitGuid;
+            string? chosen = PendingOf(submesh);
+            if (chosen is { Length: 0 })
+                return null;
+            string fbx = chosen ?? slot;
+            if (fbx.Length == 0)
+                return null;
+            if (Materials.TryGetValue(fbx, out ModelExtractEntry? entry) && entry.Asset.Length > 0)
+                return entry.Asset;
+            pending = fbx;
+            return null;
+        }
+
+        public ModelExtractEntry MaterialEntry(string name) => Entry(Materials, name);
+        public ModelExtractEntry TextureEntry(string name) => Entry(Textures, name);
+
+        private static ModelExtractEntry Entry(SortedDictionary<string, ModelExtractEntry> table, string name)
+        {
+            if (!table.TryGetValue(name, out ModelExtractEntry? entry))
+                table[name] = entry = new ModelExtractEntry();
+            return entry;
+        }
+
+        // Drops entries that only hold defaults, so they aren't written.
+        public void Prune()
+        {
+            foreach (var table in new[] { Materials, Textures })
+                foreach (string key in table.Where(p => p.Value.IsDefault).Select(p => p.Key).ToList())
+                    table.Remove(key);
+        }
+
+        // An Assets/... folder from a folder relative to the FBX's folder ("." = that folder), or null when it leaves Assets/.
+        public static string? ResolveFolder(string fbxFolder, string relative)
+        {
+            List<string> parts = fbxFolder.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
+            foreach (string part in (relative.Length == 0 ? "." : relative).Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part == ".")
+                    continue;
+                if (part == "..")
+                {
+                    if (parts.Count <= 1)
+                        return null;
+                    parts.RemoveAt(parts.Count - 1);
+                }
+                else
+                    parts.Add(part);
+            }
+            return parts.Count > 0 && parts[0] == "Assets" ? string.Join('/', parts) : null;
+        }
+
+        // The relative form of an Assets/... folder, seen from the FBX's folder ("." when they're the same).
+        public static string RelativeFolder(string fbxFolder, string folder)
+        {
+            string[] from = fbxFolder.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            string[] to = folder.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            int common = 0;
+            while (common < from.Length && common < to.Length && string.Equals(from[common], to[common], StringComparison.OrdinalIgnoreCase))
+                common++;
+            List<string> parts = Enumerable.Repeat("..", from.Length - common).Concat(to.Skip(common)).ToList();
+            return parts.Count == 0 ? "." : string.Join('/', parts);
+        }
+
+        public static ModelImportSettings FromJSON(JsonObject? import)
+        {
+            ModelImportSettings settings = new();
+            if (import is null)
+                return settings;
+            if (import["scale"] is JsonValue scale && scale.TryGetValue(out double s) && s > 0.0)
+                settings.Scale = (float)s;
+            if (import["upAxis"] is JsonValue up && up.TryGetValue(out string? axis) && (axis == "y" || axis == "z"))
+                settings.UpAxis = axis;
+            if (import["normals"] is JsonValue normals && normals.TryGetValue(out string? mode) && (mode == "import" || mode == "recalculate"))
+                settings.Normals = mode;
+            if (import["materialFolder"] is JsonValue materialFolder && materialFolder.TryGetValue(out string? mf) && !string.IsNullOrEmpty(mf))
+                settings.MaterialFolder = mf;
+            if (import["textureFolder"] is JsonValue textureFolder && textureFolder.TryGetValue(out string? tf) && !string.IsNullOrEmpty(tf))
+                settings.TextureFolder = tf;
+            if (import["extractOnSave"] is JsonValue onSave && onSave.TryGetValue(out bool extractOnSave))
+                settings.ExtractOnSave = extractOnSave;
+            if (import["meshes"] is JsonObject meshes)
+                foreach ((string name, JsonNode? node) in meshes)
+                    if (node is JsonObject mesh && mesh["import"] is JsonValue on && on.TryGetValue(out bool value) && !value)
+                        settings.Meshes[name] = false;
+            if (import["submeshes"] is JsonObject submeshes)
+                foreach ((string item, JsonNode? node) in submeshes)
+                {
+                    if (node is not JsonObject entry)
+                        continue;
+                    if (entry["material"] is JsonValue guid && guid.TryGetValue(out string? text) && !string.IsNullOrEmpty(text))
+                        settings.Submeshes[item] = text;
+                    else if (entry["fbx"] is JsonValue fbx && fbx.TryGetValue(out string? name))
+                        settings.SetPending(item, name ?? string.Empty);
+                }
+            ReadEntries(import["materials"] as JsonObject, settings.Materials, "material");
+            ReadEntries(import["textures"] as JsonObject, settings.Textures, "texture");
+            return settings;
+        }
+
+        private static void ReadEntries(JsonObject? json, SortedDictionary<string, ModelExtractEntry> table, string assetKey)
+        {
+            if (json is null)
+                return;
+            foreach ((string name, JsonNode? node) in json)
+            {
+                if (node is not JsonObject item)
+                    continue;
+                ModelExtractEntry entry = new();
+                if (item["extract"] is JsonValue extract && extract.TryGetValue(out bool on))
+                    entry.Extract = on;
+                if (item["folder"] is JsonValue folder && folder.TryGetValue(out string? text))
+                    entry.Folder = text ?? string.Empty;
+                if (item[assetKey] is JsonValue asset && asset.TryGetValue(out string? guid))
+                    entry.Asset = guid ?? string.Empty;
+                table[name] = entry;
+            }
+        }
+
+        private static JsonObject WriteEntries(SortedDictionary<string, ModelExtractEntry> table, string assetKey)
+        {
+            JsonObject json = new();
+            foreach ((string name, ModelExtractEntry entry) in table.Where(p => !p.Value.IsDefault))
+            {
+                JsonObject item = new() { ["extract"] = entry.Extract };
+                if (entry.Folder.Length > 0)
+                    item["folder"] = entry.Folder;
+                if (entry.Asset.Length > 0)
+                    item[assetKey] = entry.Asset;
+                json[name] = item;
+            }
+            return json;
+        }
+
+        // Writes the settings into import, keeping the keys this class doesn't own (skeleton, animations).
+        public void WriteTo(JsonObject import)
+        {
+            import["scale"] = Math.Round((double)Scale, 6);
+            import["upAxis"] = UpAxis;
+            import["normals"] = Normals;
+            import["materialFolder"] = MaterialFolder;
+            import["textureFolder"] = TextureFolder;
+            import["extractOnSave"] = ExtractOnSave;
+            JsonObject meshes = new();
+            foreach ((string name, bool on) in Meshes)
+                meshes[name] = new JsonObject { ["import"] = on };
+            import["meshes"] = meshes;
+            JsonObject submeshes = new();
+            foreach ((string item, string value) in Submeshes)
+                submeshes[item] = value.StartsWith(PendingPrefix, StringComparison.Ordinal)
+                    ? new JsonObject { ["fbx"] = value[PendingPrefix.Length..] }
+                    : new JsonObject { ["material"] = value };
+            import["submeshes"] = submeshes;
+            import["materials"] = WriteEntries(Materials, "material");
+            import["textures"] = WriteEntries(Textures, "texture");
+        }
+
+        public ModelImportSettings Clone()
+        {
+            ModelImportSettings copy = new()
+            {
+                Scale = Scale, UpAxis = UpAxis, Normals = Normals, MaterialFolder = MaterialFolder, TextureFolder = TextureFolder, ExtractOnSave = ExtractOnSave,
+            };
+            foreach ((string name, bool on) in Meshes)
+                copy.Meshes[name] = on;
+            foreach ((string item, string value) in Submeshes)
+                copy.Submeshes[item] = value;
+            foreach ((string name, ModelExtractEntry entry) in Materials)
+                copy.Materials[name] = entry.Clone();
+            foreach ((string name, ModelExtractEntry entry) in Textures)
+                copy.Textures[name] = entry.Clone();
+            return copy;
+        }
+
+        private static bool SameEntries(SortedDictionary<string, ModelExtractEntry> a, SortedDictionary<string, ModelExtractEntry> b)
+        {
+            List<KeyValuePair<string, ModelExtractEntry>> left = a.Where(p => !p.Value.IsDefault).ToList();
+            List<KeyValuePair<string, ModelExtractEntry>> right = b.Where(p => !p.Value.IsDefault).ToList();
+            return left.Count == right.Count && left.Zip(right).All(p => p.First.Key == p.Second.Key && p.First.Value.SameAs(p.Second.Value));
+        }
+
+        public bool SameAs(ModelImportSettings other) =>
+            Scale == other.Scale && UpAxis == other.UpAxis && Normals == other.Normals && MaterialFolder == other.MaterialFolder &&
+            TextureFolder == other.TextureFolder && ExtractOnSave == other.ExtractOnSave && Meshes.SequenceEqual(other.Meshes) &&
+            Submeshes.SequenceEqual(other.Submeshes) && SameEntries(Materials, other.Materials) && SameEntries(Textures, other.Textures);
+    }
+
+    // What an FBX file holds, read without importing it (for the Model Import view).
+    public sealed class FbxContents
+    {
+        public sealed record Material(string Name, float[] BaseColor, string? ColorTexture, string? NormalTexture);
+        public sealed record Clip(string Name, double Start, double End);
+        // A texture file the materials reference. Name is the file name alone ("wood_albedo.png"); EmbeddedSize is 0 when
+        // the FBX only points at an external file.
+        public sealed record Texture(int Index, string Name, string RelativePath, long EmbeddedSize);
+        public sealed record Part(string Mesh, string Material, int MaterialIndex, int Vertices, int Triangles, uint Channels, float[] BoundsMin, float[] BoundsMax);
+
+        public int Meshes;
+        public int Bones;
+        public int Skins;
+        public int Textures;
+        public int EmbeddedTextures;
+        public int Cameras;
+        public int Lights;
+        public int Nodes;
+        public uint FileVersion;
+        public float UnitMeters;
+        public float FramesPerSecond;
+        public readonly List<Material> Materials = new();
+        public readonly List<Clip> Clips = new();
+        public readonly List<Texture> TextureFiles = new();
+
+        // The file name alone of a texture path from the FBX ("..\\tex\\wood.png" -> "wood.png").
+        public static string FileNameOf(string? path) => string.IsNullOrEmpty(path) ? string.Empty : Path.GetFileName(path.Replace('\\', '/'));
+
+        // The materials that reference a texture file (by file name, colour or normal map).
+        public IEnumerable<Material> MaterialsUsing(Texture texture) =>
+            Materials.Where(m => string.Equals(FileNameOf(m.ColorTexture), texture.Name, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(FileNameOf(m.NormalTexture), texture.Name, StringComparison.OrdinalIgnoreCase));
+        public readonly List<Part> Parts = new();
+        public readonly List<MeshAssets.RawNode> NodeList = new();
+
+        public IEnumerable<string> MeshNames => Parts.Select(p => p.Mesh).Distinct(StringComparer.Ordinal);
     }
 
     // The editor kernel's ufbx exports (xgEditorKernel/EditorMeshExports.cpp).
@@ -430,6 +784,52 @@ namespace xg.editor
         {
             public float Scale;
             public uint Flags;
+        }
+
+        public const uint FlagSourceZUp = 1;
+        public const uint FlagListContents = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ContentsAbi
+        {
+            public int Meshes;
+            public int Materials;
+            public int Bones;
+            public int Skins;
+            public int Clips;
+            public int Textures;
+            public int EmbeddedTextures;
+            public int Cameras;
+            public int Lights;
+            public int Nodes;
+            public uint FileVersion;
+            public float UnitMeters;
+            public float FramesPerSecond;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MaterialAbi
+        {
+            public byte* Name;
+            public fixed float BaseColor[4];
+            public byte* ColorTexture;
+            public byte* NormalTexture;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct TextureAbi
+        {
+            public byte* FileName;
+            public byte* RelativeFileName;
+            public ulong EmbeddedSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ClipAbi
+        {
+            public byte* Name;
+            public double Start;
+            public double End;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -463,32 +863,150 @@ namespace xg.editor
             public fixed float BoundsMax[3];
         }
 
-        public static (List<MeshAssets.RawPart> Parts, List<MeshAssets.RawNode> Nodes) Read(string path, float scale)
+        private static nint Open(string path, float scale, uint flags)
         {
             byte* error = stackalloc byte[512];
-            ImportOptions options = new() { Scale = scale };
+            ImportOptions options = new() { Scale = scale, Flags = flags };
             nint handle = XG_EditorFbxOpen(path, &options, error, 512);
             if (handle == 0)
                 throw new InvalidDataException($"Could not read {Path.GetFileName(path)}: {Marshal.PtrToStringUTF8((nint)error)?.Trim()}");
+            return handle;
+        }
+
+        private static List<MeshAssets.RawNode> ReadNodes(nint handle, int count)
+        {
+            List<MeshAssets.RawNode> nodes = new(count);
+            for (int i = 0; i < count; i++)
+            {
+                Node node;
+                if (!XG_EditorFbxGetNode(handle, i, &node))
+                    continue;
+                nodes.Add(new MeshAssets.RawNode
+                {
+                    Name = Marshal.PtrToStringUTF8((nint)node.Name) ?? string.Empty,
+                    Parent = node.Parent,
+                    Mesh = node.Mesh,
+                    Local = new ReadOnlySpan<float>(node.Local, 16).ToArray(),
+                    Geometry = new ReadOnlySpan<float>(node.Geometry, 16).ToArray(),
+                });
+            }
+            return nodes;
+        }
+
+        private static string MeshNameOf(byte* name, int mesh, List<MeshAssets.RawNode> nodes)
+        {
+            string meshName = Marshal.PtrToStringUTF8((nint)name) ?? string.Empty;
+            if (meshName.Length == 0)
+                meshName = nodes.FirstOrDefault(n => n.Mesh == mesh && n.Name.Length > 0)?.Name ?? string.Empty;
+            return meshName;
+        }
+
+        // Lists what the file holds (meshes and their parts, materials, clips, counts) without reading vertex data.
+        public static FbxContents ReadContents(string path, uint flags = 0)
+        {
+            nint handle = Open(path, 1.0f, flags | FlagListContents);
+            try
+            {
+                FbxContents contents = new();
+                ContentsAbi abi;
+                if (XG_EditorFbxGetContents(handle, &abi))
+                {
+                    contents.Meshes = abi.Meshes;
+                    contents.Bones = abi.Bones;
+                    contents.Skins = abi.Skins;
+                    contents.Textures = abi.Textures;
+                    contents.EmbeddedTextures = abi.EmbeddedTextures;
+                    contents.Cameras = abi.Cameras;
+                    contents.Lights = abi.Lights;
+                    contents.Nodes = abi.Nodes;
+                    contents.FileVersion = abi.FileVersion;
+                    contents.UnitMeters = abi.UnitMeters;
+                    contents.FramesPerSecond = abi.FramesPerSecond;
+                    for (int i = 0; i < abi.Materials; i++)
+                    {
+                        MaterialAbi material;
+                        if (XG_EditorFbxGetMaterial(handle, i, &material))
+                            contents.Materials.Add(new FbxContents.Material(Marshal.PtrToStringUTF8((nint)material.Name) ?? $"material{i}",
+                                new ReadOnlySpan<float>(material.BaseColor, 4).ToArray(),
+                                TextureName(material.ColorTexture), TextureName(material.NormalTexture)));
+                    }
+                    for (int i = 0; i < abi.Textures; i++)
+                    {
+                        TextureAbi texture;
+                        if (!XG_EditorFbxGetTexture(handle, i, &texture))
+                            continue;
+                        string relative = Marshal.PtrToStringUTF8((nint)texture.RelativeFileName) ?? string.Empty;
+                        string full = Marshal.PtrToStringUTF8((nint)texture.FileName) ?? string.Empty;
+                        string name = FbxContents.FileNameOf(relative.Length > 0 ? relative : full);
+                        if (name.Length > 0)
+                            contents.TextureFiles.Add(new FbxContents.Texture(i, name, relative.Length > 0 ? relative : full, (long)texture.EmbeddedSize));
+                    }
+                    for (int i = 0; i < abi.Clips; i++)
+                    {
+                        ClipAbi clip;
+                        if (XG_EditorFbxGetClip(handle, i, &clip))
+                            contents.Clips.Add(new FbxContents.Clip(Marshal.PtrToStringUTF8((nint)clip.Name) ?? $"clip{i}", clip.Start, clip.End));
+                    }
+                }
+                Counts counts;
+                XG_EditorFbxGetCounts(handle, &counts);
+                contents.NodeList.AddRange(ReadNodes(handle, counts.Nodes));
+                for (int mesh = 0; mesh < counts.Meshes; mesh++)
+                {
+                    int partCount = XG_EditorFbxGetPartCount(handle, mesh);
+                    for (int p = 0; p < partCount; p++)
+                    {
+                        PartInfo info;
+                        if (!XG_EditorFbxGetPart(handle, mesh, p, &info) || info.VertexCount == 0 || info.IndexCount == 0)
+                            continue;
+                        string meshName = MeshNameOf(info.MeshName, mesh, contents.NodeList);
+                        string material = Marshal.PtrToStringUTF8((nint)info.MaterialName) ?? string.Empty;
+                        contents.Parts.Add(new FbxContents.Part(meshName.Length > 0 ? meshName : $"mesh{mesh}",
+                            material.Length > 0 ? material : $"material{info.MaterialIndex}", info.MaterialIndex, info.VertexCount, info.IndexCount / 3,
+                            info.Channels, new ReadOnlySpan<float>(info.BoundsMin, 3).ToArray(), new ReadOnlySpan<float>(info.BoundsMax, 3).ToArray()));
+                    }
+                }
+                return contents;
+            }
+            finally
+            {
+                XG_EditorFbxClose(handle);
+            }
+        }
+
+        // The embedded bytes of texture file index (FbxContents.Texture.Index), or null when it has none.
+        public static byte[]? ReadEmbeddedTexture(string path, int index, uint flags = 0)
+        {
+            nint handle = Open(path, 1.0f, flags | FlagListContents);
+            try
+            {
+                TextureAbi texture;
+                if (!XG_EditorFbxGetTexture(handle, index, &texture) || texture.EmbeddedSize == 0 || texture.EmbeddedSize > int.MaxValue)
+                    return null;
+                byte[] bytes = new byte[texture.EmbeddedSize];
+                fixed (byte* p = bytes)
+                    return XG_EditorFbxReadTexture(handle, index, p, (ulong)bytes.Length) == (ulong)bytes.Length ? bytes : null;
+            }
+            finally
+            {
+                XG_EditorFbxClose(handle);
+            }
+        }
+
+        private static string? TextureName(byte* name)
+        {
+            string? text = Marshal.PtrToStringUTF8((nint)name);
+            return string.IsNullOrEmpty(text) ? null : text;
+        }
+
+        public static (List<MeshAssets.RawPart> Parts, List<MeshAssets.RawNode> Nodes) Read(string path, float scale, uint flags = 0)
+        {
+            nint handle = Open(path, scale, flags & ~FlagListContents);
             try
             {
                 Counts counts;
                 XG_EditorFbxGetCounts(handle, &counts);
-                List<MeshAssets.RawNode> nodes = new(counts.Nodes);
-                for (int i = 0; i < counts.Nodes; i++)
-                {
-                    Node node;
-                    if (!XG_EditorFbxGetNode(handle, i, &node))
-                        continue;
-                    nodes.Add(new MeshAssets.RawNode
-                    {
-                        Name = Marshal.PtrToStringUTF8((nint)node.Name) ?? string.Empty,
-                        Parent = node.Parent,
-                        Mesh = node.Mesh,
-                        Local = new ReadOnlySpan<float>(node.Local, 16).ToArray(),
-                        Geometry = new ReadOnlySpan<float>(node.Geometry, 16).ToArray(),
-                    });
-                }
+                List<MeshAssets.RawNode> nodes = ReadNodes(handle, counts.Nodes);
 
                 List<MeshAssets.RawPart> parts = new();
                 for (int mesh = 0; mesh < counts.Meshes; mesh++)
@@ -499,9 +1017,7 @@ namespace xg.editor
                         PartInfo info;
                         if (!XG_EditorFbxGetPart(handle, mesh, p, &info) || info.VertexCount == 0 || info.IndexCount == 0)
                             continue;
-                        string meshName = Marshal.PtrToStringUTF8((nint)info.MeshName) ?? string.Empty;
-                        if (meshName.Length == 0)
-                            meshName = nodes.FirstOrDefault(n => n.Mesh == mesh && n.Name.Length > 0)?.Name ?? string.Empty;
+                        string meshName = MeshNameOf(info.MeshName, mesh, nodes);
                         MeshAssets.RawPart part = new()
                         {
                             MeshName = meshName,
@@ -559,6 +1075,25 @@ namespace xg.editor
         [LibraryImport(Native, EntryPoint = "XG_EditorFbxGetPart")]
         [return: MarshalAs(UnmanagedType.U1)]
         private static partial bool XG_EditorFbxGetPart(nint handle, int mesh, int part, PartInfo* info);
+
+        [LibraryImport(Native, EntryPoint = "XG_EditorFbxGetContents")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_EditorFbxGetContents(nint handle, ContentsAbi* contents);
+
+        [LibraryImport(Native, EntryPoint = "XG_EditorFbxGetMaterial")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_EditorFbxGetMaterial(nint handle, int index, MaterialAbi* material);
+
+        [LibraryImport(Native, EntryPoint = "XG_EditorFbxGetTexture")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_EditorFbxGetTexture(nint handle, int index, TextureAbi* texture);
+
+        [LibraryImport(Native, EntryPoint = "XG_EditorFbxReadTexture")]
+        private static partial ulong XG_EditorFbxReadTexture(nint handle, int index, byte* buffer, ulong capacity);
+
+        [LibraryImport(Native, EntryPoint = "XG_EditorFbxGetClip")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_EditorFbxGetClip(nint handle, int index, ClipAbi* clip);
 
         [LibraryImport(Native, EntryPoint = "XG_EditorFbxReadPart")]
         [return: MarshalAs(UnmanagedType.U1)]
