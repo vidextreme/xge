@@ -237,6 +237,17 @@ namespace xg {
         return (SDL_GetWindowFlags(_sdlWindow) & SDL_WINDOW_MAXIMIZED) != 0;
     }
 
+    void WindowSDL::SetFullscreen(bool fullscreen)
+    {
+        SDL_SetWindowFullscreenMode(_sdlWindow, nullptr);
+        SDL_SetWindowFullscreen(_sdlWindow, fullscreen);
+    }
+
+    bool WindowSDL::IsFullscreen() const noexcept
+    {
+        return (SDL_GetWindowFlags(_sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+    }
+
     void WindowSDL::SetCustomFrame(bool enabled)
     {
         if (_customFrame == enabled)

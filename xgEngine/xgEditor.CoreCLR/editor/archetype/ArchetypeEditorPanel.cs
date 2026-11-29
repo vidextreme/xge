@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // at a time. Open(path) opens and focuses it; switching to another object while the current one has unsaved changes
     // asks to save, discard or cancel.
     [PanelTool("Archetype Editor", Icon = "Blocks", Unique = true, Priority = 4, Tooltip = "Edit .xco archetypes")]
-    public sealed class ArchetypeEditorPanel : Panel, IPanelTool
+    public sealed class ArchetypeEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string SwitchModalId = "object_switch";
 
@@ -45,6 +45,18 @@ namespace xgEditor.CoreCLR
             panel.Edit(path);
             panel.Focus();
             return panel;
+        }
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() =>
+            Driver is { } driver ? new System.Text.Json.Nodes.JsonObject { ["asset"] = driver.Path, ["tab"] = _view.Tab } : null;
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            string asset = LayoutState.Text(state, "asset");
+            if (asset.Length == 0 || ProjectService.Assets is not { } assets || !File.Exists(assets.FullPath(asset)))
+                return;
+            Edit(asset);
+            _view.Tab = LayoutState.Integer(state, "tab", _view.Tab);
         }
 
         public void Edit(string path)

@@ -250,6 +250,7 @@ namespace xg::imui::detail
         }
 
         ImGuiID dockspaceID = ImGui::GetID("MainDockspaceID");
+        detail::_mainDockspace = dockspaceID;
         const ImGuiWindow* host = ImGui::GetCurrentWindow();
         const ImVec2 dockPos(host->Pos.x + 2.0f, dockTop + 2.0f);
         const ImVec2 dockSize(ImMax(host->Size.x - 4.0f, 1.0f), ImMax(host->Pos.y + host->Size.y - dockPos.y - 2.0f, 1.0f));

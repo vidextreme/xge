@@ -14,7 +14,7 @@ namespace xgEditor.CoreCLR
     // Search) and the asset grid, side by side when the panel is wide and stacked otherwise. Back/forward walk the
     // runtime history of locations; bookmarks (saved searches and items) are shared through ProjectSettings.
     [PanelTool("Navigator", Icon = "Folder", Unique = true, Priority = 30, Tooltip = "Project content browser")]
-    public sealed class NavigatorPanel : Panel, IPanelTool, IContextMenuTool
+    public sealed class NavigatorPanel : Panel, IPanelTool, IContextMenuTool, IPersistentPanel
     {
         private enum OptionTab { None, View, Filter, Sort }
         private enum SortMode { None, Type, Status, User }
@@ -158,6 +158,36 @@ namespace xgEditor.CoreCLR
 
         // The folder the grid shows ("Assets/...").
         public string Folder => _folder;
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new()
+        {
+            ["mode"] = _mode.ToString(),
+            ["folder"] = _folder,
+            ["view"] = _view.ToString(),
+            ["sort"] = _sort.ToString(),
+            ["kinds"] = _kinds,
+            ["detailSort"] = _sortColumn.ToString(),
+            ["detailDescending"] = _sortDescending,
+            ["browseWidth"] = MathF.Round(_browseWidth),
+            ["gridHeight"] = MathF.Round(_gridHeight),
+            ["expanded"] = LayoutState.Array(_expanded),
+        };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            _mode = LayoutState.Enum(state, "mode", _mode);
+            _folder = AssetIndex.Normalize(LayoutState.Text(state, "folder", _folder));
+            _view = LayoutState.Enum(state, "view", _view);
+            _sort = LayoutState.Enum(state, "sort", _sort);
+            _kinds = LayoutState.Integer(state, "kinds", _kinds);
+            _sortColumn = LayoutState.Enum(state, "detailSort", _sortColumn);
+            _sortDescending = LayoutState.Flag(state, "detailDescending", _sortDescending);
+            _browseWidth = LayoutState.Number(state, "browseWidth", _browseWidth);
+            _gridHeight = LayoutState.Number(state, "gridHeight", _gridHeight);
+            foreach (string folder in LayoutState.Texts(state, "expanded"))
+                _expanded.Add(folder);
+            _pathField.SetText(_folder, false);
+        }
         private string? _pathError;
         private string? _selected;
         private int _kinds;

@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // a time. Open(path) opens and focuses it; switching to another material while the current one has unsaved changes
     // asks to save, discard or cancel.
     [PanelTool("Material Editor", Icon = "Material", Unique = true, Priority = 3, Tooltip = "Edit .xcm materials")]
-    public sealed class MaterialEditorPanel : Panel, IPanelTool
+    public sealed class MaterialEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string SwitchModalId = "material_switch";
 
@@ -50,6 +50,16 @@ namespace xgEditor.CoreCLR
                 panel.View.SetLeftWidth(rect.Width * 0.5f);
             panel.Focus();
             return panel;
+        }
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() =>
+            Driver is { } driver ? new System.Text.Json.Nodes.JsonObject { ["asset"] = driver.Path } : null;
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            string asset = LayoutState.Text(state, "asset");
+            if (asset.Length > 0 && ProjectService.Assets is { } assets && File.Exists(assets.FullPath(asset)))
+                Edit(asset);
         }
 
         public void Edit(string path)

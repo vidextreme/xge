@@ -72,6 +72,8 @@ namespace xg {
         void SetOpacity(float opacity) override;
         bool RequestedClose() const noexcept override { return _closeRequested; }
         void ShowWithoutActivation() override;
+        void SetFullscreen(bool fullscreen) override;
+        bool IsFullscreen() const noexcept override;
 
         int HitTestPoint(int x, int y) const noexcept;
 

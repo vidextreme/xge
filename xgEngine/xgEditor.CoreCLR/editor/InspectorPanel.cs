@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
     // be open; unlocked ones share the editor selection's drivers.
     [PanelTool("Inspector", Icon = "Inspector", Priority = 0,
         Tooltip = "Details of the selection. Open more to compare, and lock one to keep its selection")]
-    public sealed class InspectorPanel : Panel, IPanelTool
+    public sealed class InspectorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string PendingModalId = "inspector_pending";
 
@@ -37,6 +37,10 @@ namespace xgEditor.CoreCLR
             InstanceIndex == 0 ? null : Rect.FromXYWH(380.0f + InstanceIndex * 28.0f, 110.0f + InstanceIndex * 28.0f, 320.0f, 420.0f);
         public override Icon PanelIcon => Icon.Inspector;
         public override PanelFlags Flags => PanelFlags.NoPadding | PanelFlags.NoScrollbar;
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new() { ["tab"] = SelectedTab };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state) => SelectedTab = LayoutState.Integer(state, "tab", SelectedTab);
 
         // 0 = All, n = the n-th component.
         public int SelectedTab

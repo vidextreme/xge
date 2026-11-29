@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
     // rebuilt from EditorLog.Entries, so the history survives closing the tab and re-creating the panel; only a module
     // reload, which resets EditorLog, starts empty.
     [PanelTool("Console", Icon = "Console", Unique = true, Priority = 20, Tooltip = "Engine and script logs")]
-    public sealed class ConsolePanel : Panel, IPanelTool
+    public sealed class ConsolePanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 22.0f;
         private const float SplitterHeight = 4.0f;
@@ -97,6 +97,29 @@ namespace xgEditor.CoreCLR
         private bool _openSources;
         private int _openSourcesDelay = -1;
         private bool _actionsInToolbar;
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new()
+        {
+            ["hidden"] = LayoutState.Array(_levels.Where((level, i) => !_visible[i]).Select(level => level.Type.ToString())),
+            ["hiddenSources"] = LayoutState.Array(_hiddenSources),
+            ["collapse"] = _collapse,
+            ["timestamps"] = _timestamps,
+            ["detailHeight"] = MathF.Round(_detailHeight),
+        };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            HashSet<string> hidden = LayoutState.Texts(state, "hidden").ToHashSet(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _levels.Length; i++)
+                _visible[i] = !hidden.Contains(_levels[i].Type.ToString());
+            _hiddenSources.Clear();
+            foreach (string source in LayoutState.Texts(state, "hiddenSources"))
+                _hiddenSources.Add(source);
+            _collapse = LayoutState.Flag(state, "collapse", _collapse);
+            _timestamps = LayoutState.Flag(state, "timestamps", _timestamps);
+            _detailHeight = LayoutState.Number(state, "detailHeight", _detailHeight);
+            _dirty = true;
+        }
         private Rect _sourceButton;
 
         public ConsolePanel()

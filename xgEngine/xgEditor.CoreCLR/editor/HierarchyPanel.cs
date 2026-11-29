@@ -16,7 +16,7 @@ namespace xgEditor.CoreCLR
     // scrolls sideways. A hidden or locked scene, folder or actor overrides its descendants, which keep their own state
     // (shown subdued). The + button and right-click open the scene menu (SceneContextMenu, VisibilityContextMenu).
     [PanelTool("Hierarchy", Icon = "Hierarchy", Unique = true, Priority = 10, Tooltip = "Actor tree of the scene")]
-    public sealed class HierarchyPanel : Panel, IPanelTool
+    public sealed class HierarchyPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 20.0f;
         // Where XG_ImUIBeginTreeRow puts the row's draw origin: after a 4 px margin, the depth indent and the 16 px arrow.
@@ -86,6 +86,20 @@ namespace xgEditor.CoreCLR
         private ulong _selected;
         private ulong _revealed;
         private bool _selectedSeen;
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new()
+        {
+            ["collapsedScenes"] = LayoutState.Array(_collapsedGroups),
+            ["collapsedGroups"] = LayoutState.Array(_collapsedFolders),
+        };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            foreach (string scene in LayoutState.Texts(state, "collapsedScenes"))
+                _collapsedGroups.Add(scene);
+            foreach (string group in LayoutState.Texts(state, "collapsedGroups"))
+                _collapsedFolders.Add(group);
+        }
         private bool _expandAll;
         private string? _selectName;
         private string? _laterName;

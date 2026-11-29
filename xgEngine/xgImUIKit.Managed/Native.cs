@@ -72,6 +72,15 @@ namespace xg.imui
         [LibraryImport(DLL, EntryPoint = "XG_ImUIResetLayout")]
         public static partial void ResetLayout();
 
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetLayoutText")]
+        public static partial int GetLayoutText(byte* buffer, int capacity);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetLayoutText", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial void SetLayoutText(string text);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsLayoutDirty")]
+        public static partial byte IsLayoutDirty();
+
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetDockOutline")]
         public static partial void SetDockOutline(Color32 color);
 

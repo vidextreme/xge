@@ -526,6 +526,9 @@ namespace xg::imui
 
     inline void SetShellBar(ShellBar bar, PanelGUIFn callback, void* user) { XG_ImUISetShellBar(bar, callback, user); }
     inline void ResetLayout() { XG_ImUIResetLayout(); }
+    inline int32_t GetLayoutText(char* buffer, int32_t capacity) { return XG_ImUIGetLayoutText(buffer, capacity); }
+    inline void SetLayoutText(const char* text) { XG_ImUISetLayoutText(text); }
+    inline bool IsLayoutDirty() { return XG_ImUIIsLayoutDirty(); }
     inline void SetDockOutline(Color32 color) { XG_ImUISetDockOutline(color); }
 
     // Main menu command, unregistered on destruction. Path "Tools/Rebuild" creates a Tools menu if needed.

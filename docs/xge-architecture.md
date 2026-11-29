@@ -125,10 +125,20 @@ That logic lives in `xg::UIHostSession` (`xgEditorKit/public/xgUIHostSession.h`)
 
 | User | How |
 |---|---|
-| `xgEditorKernel` | Starts a session in `Init` with `EditorUI` / `EditorMultiViewport` from the config, and stops it before the managed `editor` module is removed. |
-| Managed modules without a kernel | `xg.UIHost.Start/Frame/Stop` (xgSharedKit.Managed) bind `XG_UIHostStart/Frame/Stop` in `xgScriptNative/interop/xgUIHostInterop.cpp`. The Project Hub uses this, with layout saving off so it never touches the editor's `imgui.ini`. |
+| `xgEditorKernel` | Starts a session in `Init` with `EditorUI` / `EditorMultiViewport` from the config and no `imgui.ini` (`LayoutFile = ""`), and stops it before the managed `editor` module is removed. |
+| Managed modules without a kernel | `xg.UIHost.Start/Frame/Stop` (xgSharedKit.Managed) bind `XG_UIHostStart/Frame/Stop` in `xgScriptNative/interop/xgUIHostInterop.cpp`. The Project Hub uses this, also without a layout file. |
 
 Panels are then registered through the kit API: native `XG_ImUI*` / `xgImUIGui.hpp`, or managed `xg.imui.Panel`.
+
+### Remembered editor UI
+
+The editor keeps each user's UI in `UserSettings/EditorLayout.json` inside the project (never committed; the project template ignores `UserSettings/`), or in `%USERPROFILE%\ExtremeFocusGames\XGE\UserSettings\` without a project:
+- the main window's rect and its maximized and fullscreen state (put back on a visible display when the saved one is gone)
+- ImGui's docking and floating windows, as ImGui's own layout text (`XG_ImUIGetLayoutText` / `XG_ImUISetLayoutText`) stored as lines
+- the panel tools: type, instance, open or closed
+- each panel's own state through `IPersistentPanel` (`SaveState` / `LoadState`): the Scene view's eye, the Navigator's folder and view, the Console's filters, the Hierarchy's folded scenes and groups, the Inspector's tab, and the asset each editor panel had open
+
+`EditorLayout` (`xgEditor.CoreCLR/editor/shell/`) loads it before the first frame and saves 1 s after a change settles, and on shutdown. Runs with test hooks (`XG_*TEST*` variables other than `XG_UI_TEST_LAYOUT`) neither load nor save it. The last opened scene is kept next to it in `UserSettings/EditorState.json`.
 
 ---
 

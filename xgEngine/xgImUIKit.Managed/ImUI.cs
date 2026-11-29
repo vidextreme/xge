@@ -51,6 +51,25 @@ namespace xg.imui
         // Rebuilds the dock layout from the panel slots on the next frame.
         public static void ResetLayout() => Native.ResetLayout();
 
+        // The window and docking layout as ImGui's ini text (for hosts that keep it in their own file); reading it
+        // clears IsLayoutDirty.
+        public static unsafe string GetLayoutText()
+        {
+            int size = Native.GetLayoutText(null, 0);
+            if (size <= 0)
+                return string.Empty;
+            byte[] buffer = new byte[size + 1];
+            fixed (byte* p = buffer)
+                Native.GetLayoutText(p, buffer.Length);
+            return System.Text.Encoding.UTF8.GetString(buffer, 0, size);
+        }
+
+        // Loads a saved layout and keeps it instead of the default dock layout on start.
+        public static void SetLayoutText(string text) => Native.SetLayoutText(text);
+
+        // True when windows moved, docked or resized since the layout was last read.
+        public static bool IsLayoutDirty => Native.IsLayoutDirty() != 0;
+
         // Draws a 2 px outline around the editor shell's dock area; a zero alpha removes it.
         public static void SetDockOutline(Color32 color)
         {

@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
     // The Scene view: a render view with an orbit camera (right-drag orbits, middle-drag pans, the wheel zooms). The left
     // button and the wheel go to the active tool first, through Tools.DispatchPointer; Tools.DrawScene draws its overlay.
     [PanelTool("Scene", Icon = "SceneGrid", Unique = true, Priority = 1, Tooltip = "Edit the scene")]
-    public sealed class ScenePanel : RenderViewPanel, IPanelTool
+    public sealed class ScenePanel : RenderViewPanel, IPanelTool, IPersistentPanel
     {
         private const float DragThreshold = 4.0f;
 
@@ -24,6 +24,34 @@ namespace xgEditor.CoreCLR
         private bool _dragging;
         private Vector2 _pressPosition;
         private Vector2 _lastPosition;
+
+        // The editor's eye: orbit angles (radians) and distance around the pivot.
+        public void SetEye(float yaw, float pitch, float distance)
+        {
+            _yaw = yaw;
+            _pitch = Math.Clamp(pitch, -1.5f, 1.5f);
+            _distance = Math.Clamp(distance, 0.5f, 200.0f);
+        }
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new()
+        {
+            ["eye"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["pivot"] = new System.Text.Json.Nodes.JsonArray(MathF.Round(_pivot.x, 4), MathF.Round(_pivot.y, 4), MathF.Round(_pivot.z, 4)),
+                ["yaw"] = MathF.Round(_yaw, 4),
+                ["pitch"] = MathF.Round(_pitch, 4),
+                ["distance"] = MathF.Round(_distance, 4),
+            },
+        };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            if (state["eye"] is not System.Text.Json.Nodes.JsonObject eye)
+                return;
+            if (eye["pivot"] is System.Text.Json.Nodes.JsonArray { Count: 3 } pivot)
+                _pivot = new Vector3((float)pivot[0]!.GetValue<double>(), (float)pivot[1]!.GetValue<double>(), (float)pivot[2]!.GetValue<double>());
+            SetEye(LayoutState.Number(eye, "yaw", _yaw), LayoutState.Number(eye, "pitch", _pitch), LayoutState.Number(eye, "distance", _distance));
+        }
 
         public override string Title => "Scene";
         public override string? MenuPath => "General/Scene";

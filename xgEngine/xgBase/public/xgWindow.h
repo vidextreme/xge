@@ -99,6 +99,10 @@ namespace xg {
 
         // Shows the window without taking keyboard focus (e.g. a window spawned mid-drag).
         virtual void ShowWithoutActivation() = 0;
+
+        // Borderless fullscreen on the window's display.
+        virtual void SetFullscreen(bool fullscreen) = 0;
+        virtual bool IsFullscreen() const noexcept = 0;
     };
 
     // Factory implemented in xgPlatform

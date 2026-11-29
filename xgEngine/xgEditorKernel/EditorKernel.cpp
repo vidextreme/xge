@@ -176,6 +176,7 @@ namespace xg
         UIHostOptions options;
         options.EditorShell = _editorShell;
         options.MultiViewport = _multiViewport;
+        options.LayoutFile = "";
         auto host = std::make_unique<UIHostSession>();
         if (!host->Start(*engine, options))
         {

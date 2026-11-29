@@ -433,6 +433,33 @@ namespace
         ImGui::End();
     }
 
+    // The dock node a slot's panels go to: the one the default layout made, else (a saved layout was loaded) the node a
+    // panel of the same slot is docked in (Scene for Center), else the main dockspace's central node for Center.
+    ImGuiID SlotDockId(DockSlot slot)
+    {
+        const int index = static_cast<int>(slot);
+        if (slot == DockSlot::Floating)
+            return 0;
+        if (_dockIds[index] != 0 && ImGui::DockBuilderGetNode(_dockIds[index]))
+            return _dockIds[index];
+        for (PanelEntry* other : _panels)
+        {
+            if (other->Removed || other->Slot != slot)
+                continue;
+            ImGuiID dock = 0;
+            if (ImGuiWindow* window = ImGui::FindWindowByName(other->WindowName.c_str()))
+                dock = window->DockId;
+            else if (ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(other->WindowName.c_str())))
+                dock = settings->DockId;
+            if (dock != 0 && ImGui::DockBuilderGetNode(dock))
+                return dock;
+        }
+        if (slot == DockSlot::Center && imui::detail::_mainDockspace != 0)
+            if (ImGuiDockNode* central = ImGui::DockBuilderGetCentralNode(imui::detail::_mainDockspace))
+                return central->ID;
+        return _dockIds[index];
+    }
+
     void DrawPanel(PanelEntry* entry)
     {
         if (HasFlag(entry->Flags, PanelFlags::FillViewport))
@@ -442,9 +469,9 @@ namespace
             return;
         }
 
-        const int slot = static_cast<int>(entry->Slot);
-        if (entry->Slot != DockSlot::Floating && _dockIds[slot] != 0)
-            ImGui::SetNextWindowDockID(_dockIds[slot], entry->DockRequest ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
+        if (entry->Slot != DockSlot::Floating && (entry->DockRequest || !ImGui::FindWindowByName(entry->WindowName.c_str())))
+            if (const ImGuiID dock = SlotDockId(entry->Slot); dock != 0)
+                ImGui::SetNextWindowDockID(dock, entry->DockRequest ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
         entry->DockRequest = false;
         if (entry->FocusRequest && !imui::detail::_layoutJustReset)
         {
@@ -805,6 +832,40 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUIResetLayout()
     {
         imui::detail::_resetLayout = true;
+    }
+
+    // The window and docking layout as ImGui's ini text, for hosts that keep it in their own file. Writes up to capacity
+    // bytes (with a terminating zero) and returns the full length; clears the dirty flag once the whole text fits.
+    XG_MODULE_EXPORT int32_t XG_ImUIGetLayoutText(char* buffer, int32_t capacity)
+    {
+        if (!ImGui::GetCurrentContext())
+            return 0;
+        size_t size = 0;
+        const char* text = ImGui::SaveIniSettingsToMemory(&size);
+        if (buffer && capacity > 0)
+        {
+            const size_t count = (std::min)(size, static_cast<size_t>(capacity - 1));
+            std::memcpy(buffer, text, count);
+            buffer[count] = '\0';
+            if (count == size)
+                ImGui::GetIO().WantSaveIniSettings = false;
+        }
+        return static_cast<int32_t>(size);
+    }
+
+    // Loads a layout saved with XG_ImUIGetLayoutText and keeps it instead of the default dock layout on start.
+    XG_MODULE_EXPORT void XG_ImUISetLayoutText(const char* text)
+    {
+        if (!ImGui::GetCurrentContext() || !text || !*text)
+            return;
+        ImGui::LoadIniSettingsFromMemory(text);
+        imui::detail::_resetLayout = false;
+    }
+
+    // True when the layout changed since it was last read (windows moved, docked, resized).
+    XG_MODULE_EXPORT bool XG_ImUIIsLayoutDirty()
+    {
+        return ImGui::GetCurrentContext() && ImGui::GetIO().WantSaveIniSettings;
     }
 
     // ------------------------------------------------------------

@@ -30,7 +30,7 @@ xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-sc
 1. **Config file:** `--config <file>` if given; otherwise `gameconfig.json` in xge.exe's own folder (found through `GetModuleFileNameW`, so the launch folder doesn't matter). A missing **default** file isn't an error: xge warns and continues with built-in settings, which load no modules.
 2. **Engine settings:** the `EngineConfig` table is read into the reflected `xg::EngineConfig` (`xgCore/public/xgEngineDef.h`).
 3. **Paths:** the command-line paths are made absolute against the current working directory. A relative `EngineConfig.ProjectPath` is resolved against the **config file's folder**. `--project` / `--new-project` override it, and `--no-script-build` turns `ProjectAutoBuild` off.
-4. **Working directory:** set to xge.exe's folder, because module DLLs, fonts (`../editor/fonts`) and `imgui.ini` are found relative to it.
+4. **Working directory:** set to xge.exe's folder, because module DLLs and fonts (`../editor/fonts`) are found relative to it.
 5. **Window:** created from `WindowTitle`, `WindowWidth` and `WindowHeight`.
 6. **Engine:** `Engine::Initialize` runs (the renderer module, the engine subsystems). If it fails, xge exits with code -1.
 7. **Modules:** the `ScriptModules` table is loaded depth-first in file order, so each parent's `Init` runs before its children load. Then the frame loop runs until the main window closes.

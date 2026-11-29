@@ -5,6 +5,7 @@
 #include "xgUIHostSession.h"
 #include "xgImage.h"
 #include "xgDialogs.h"
+#include "xgPlatformServices.h"
 
 namespace xg
 {
@@ -67,6 +68,61 @@ XG_MODULE_EXPORT void XG_RequestQuit(xg::ScriptEngine* engine)
 {
     if (xg::Window* window = xg::MainWindowOf(engine))
         window->RequestClose();
+}
+
+struct XG_WindowState
+{
+    int32_t X;
+    int32_t Y;
+    int32_t Width;
+    int32_t Height;
+    uint32_t Flags;
+};
+
+namespace
+{
+    constexpr uint32_t _windowMaximized = 1u << 0;
+    constexpr uint32_t _windowFullscreen = 1u << 1;
+}
+
+// The main window's position and size (the restored size while maximized or fullscreen is whatever the OS reports)
+// and its maximized (1) / fullscreen (2) flags.
+XG_MODULE_EXPORT bool XG_GetMainWindowState(xg::ScriptEngine* engine, XG_WindowState* out)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    if (!window || !out)
+        return false;
+    window->GetPosition(&out->X, &out->Y);
+    out->Width = window->GetWidth();
+    out->Height = window->GetHeight();
+    out->Flags = (window->IsMaximized() ? _windowMaximized : 0u) | (window->IsFullscreen() ? _windowFullscreen : 0u);
+    return true;
+}
+
+// Moves and sizes the main window, then applies maximized or fullscreen.
+XG_MODULE_EXPORT bool XG_SetMainWindowState(xg::ScriptEngine* engine, const XG_WindowState* state)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    if (!window || !state || state->Width <= 0 || state->Height <= 0)
+        return false;
+    if (window->IsFullscreen())
+        window->SetFullscreen(false);
+    if (window->IsMaximized())
+        window->Restore();
+    window->SetSize(state->Width, state->Height);
+    window->SetPosition(state->X, state->Y);
+    if ((state->Flags & _windowFullscreen) != 0)
+        window->SetFullscreen(true);
+    else if ((state->Flags & _windowMaximized) != 0)
+        window->Maximize();
+    return true;
+}
+
+// The displays' bounds and work areas (desktop coordinates). Returns how many were written.
+XG_MODULE_EXPORT int32_t XG_GetMonitors(xg::MonitorInfo* monitors, int32_t maxCount)
+{
+    xg::PlatformServices* services = xg::GetPlatformServices();
+    return services ? services->GetMonitors(monitors, maxCount) : 0;
 }
 
 // Loads a BMP or PNG as tightly packed RGBA8. Free the result with XG_FreeImageRGBA.

@@ -986,6 +986,7 @@ namespace xgEditor.CoreCLR
             xg.editor.ComponentEditors.Register(new ArchetypeDriverDataEditor());
             PlayMode.Initialize();
             ProjectService.Open();
+            EditorLayout.Load();
             SceneCommands.RegisterMenus();
             SceneManager.Initialize();
 
@@ -1232,6 +1233,7 @@ namespace xgEditor.CoreCLR
             ArchetypeSmoke.Init();
             TransformSmoke.Init();
             DataSmoke.Init();
+            EditorLayout.ApplyPanels();
             return 1;
         }
 
@@ -1416,6 +1418,7 @@ namespace xgEditor.CoreCLR
             SceneSmoke.Update();
             TransformSmoke.Update();
             DataSmoke.Update();
+            EditorLayout.Tick();
             if (frames == 1 && !_clock.IsRunning)
             {
                 _elapsedAtStart = _player.ElapsedTime;
@@ -1443,6 +1446,7 @@ namespace xgEditor.CoreCLR
         public static void Shutdown()
         {
             ResourceSmoke.Shutdown();
+            EditorLayout.Save();
             xg.imui.ImUI.ShutdownAll();
             ProjectService.Assets?.Flush();
             ProjectService.Shutdown();

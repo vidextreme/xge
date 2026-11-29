@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 28;
+    inline constexpr uint32_t ApiVersion = 29;
 
     struct Context;
     struct PanelEntry;
@@ -373,6 +373,10 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUISetShellBar(imui::ShellBar bar, imui::PanelGUIFn callback, void* user);
     // Rebuilds the dock layout from the panel slots on the next frame.
     XG_MODULE_EXPORT void XG_ImUIResetLayout();
+    // ApiVersion 29: the layout as ImGui's ini text, for hosts that keep it in their own file.
+    XG_MODULE_EXPORT int32_t XG_ImUIGetLayoutText(char* buffer, int32_t capacity);
+    XG_MODULE_EXPORT void XG_ImUISetLayoutText(const char* text);
+    XG_MODULE_EXPORT bool XG_ImUIIsLayoutDirty();
     // Draws a 2 px outline in color around the editor shell's dock area (ApiVersion 17); a zero alpha removes it.
     XG_MODULE_EXPORT void XG_ImUISetDockOutline(Color32 color);
 

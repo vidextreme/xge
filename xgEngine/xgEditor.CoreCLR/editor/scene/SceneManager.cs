@@ -888,14 +888,20 @@ namespace xgEditor.CoreCLR
         }
 
         // ------------------------------------------------------------
-        // Editor state (Library/EditorState.json, per user)
+        // Editor state (UserSettings/EditorState.json, per user; read from Library/EditorState.json until it's rewritten)
         // ------------------------------------------------------------
         private static string? StatePath() =>
+            ProjectService.Current is { } project ? System.IO.Path.Combine(project.Root, "UserSettings", StateFile) : null;
+
+        private static string? LegacyStatePath() =>
             ProjectService.Current is { } project ? System.IO.Path.Combine(project.Root, "Library", StateFile) : null;
 
         private static JsonObject? ReadState()
         {
-            if (StatePath() is not string path || !File.Exists(path))
+            string? path = StatePath();
+            if (path is not null && !File.Exists(path))
+                path = LegacyStatePath();
+            if (path is null || !File.Exists(path))
                 return null;
             try
             {

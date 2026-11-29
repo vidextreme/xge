@@ -99,6 +99,8 @@ namespace xg::imui::detail
     inline constexpr int   AppIconSize        = 18;
 
     inline bool _resetLayout = true;
+    // The editor shell's main dockspace (0 until the shell drew it).
+    inline ImGuiID _mainDockspace = 0;
     inline ImU32 _dockOutline = 0;
     // Set by DrawFieldFrame when a field it draws is active, so a property row can tell it holds the focused field.
     inline bool _fieldActive = false;

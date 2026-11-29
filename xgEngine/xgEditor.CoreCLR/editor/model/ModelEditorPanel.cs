@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
     // The Model Editor panel (Center slot): the full Model Import view for one model at a time. Open(path) opens and
     // focuses it; switching models with unapplied import settings asks to apply, discard or cancel.
     [PanelTool("Model Editor", Icon = "Mesh", Unique = true, Priority = 5, Tooltip = "Edit the import of models (.fbx)")]
-    public sealed class ModelEditorPanel : Panel, IPanelTool
+    public sealed class ModelEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string SwitchModalId = "model_switch";
 
@@ -57,6 +57,35 @@ namespace xgEditor.CoreCLR
             }
             else if (_driver is not null)
                 _view.Tab = Math.Max(0, ModelImportView.TabsOf(_driver).ToList().IndexOf(ModelDataTab.Hierarchy));
+        }
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => _driver is null ? null : new System.Text.Json.Nodes.JsonObject
+        {
+            ["asset"] = _driver.Path,
+            ["tab"] = _view.Tab,
+            ["preview"] = _view.Preview.Mode.ToString(),
+            ["wireframe"] = _view.Preview.Wireframe,
+            ["normals"] = _view.Preview.Normals,
+            ["ground"] = _view.Preview.Ground,
+            ["human"] = _view.Preview.HumanReference,
+            ["flat"] = _view.Preview.Flat,
+            ["timeline"] = _view.TimelineOpen,
+        };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            string asset = LayoutState.Text(state, "asset");
+            if (asset.Length == 0 || ProjectService.Assets is not { } assets || !File.Exists(assets.FullPath(asset)))
+                return;
+            Edit(asset);
+            _view.Tab = LayoutState.Integer(state, "tab", _view.Tab);
+            _view.Preview.Mode = LayoutState.Enum(state, "preview", _view.Preview.Mode);
+            _view.Preview.Wireframe = LayoutState.Flag(state, "wireframe", _view.Preview.Wireframe);
+            _view.Preview.Normals = LayoutState.Flag(state, "normals", _view.Preview.Normals);
+            _view.Preview.Ground = LayoutState.Flag(state, "ground", _view.Preview.Ground);
+            _view.Preview.HumanReference = LayoutState.Flag(state, "human", _view.Preview.HumanReference);
+            _view.Preview.Flat = LayoutState.Flag(state, "flat", _view.Preview.Flat);
+            _view.TimelineOpen = LayoutState.Flag(state, "timeline", _view.TimelineOpen);
         }
 
         public void Edit(string path)

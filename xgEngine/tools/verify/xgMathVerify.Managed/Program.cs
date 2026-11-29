@@ -74,6 +74,7 @@ internal static class Program
         Run(nameof(TestAssetItems), TestAssetItems);
         Run(nameof(TestAssetItemTags), TestAssetItemTags);
         Run(nameof(TestModelImportSettings), TestModelImportSettings);
+        Run(nameof(TestEditorLayout), TestEditorLayout);
         Run(nameof(TestAssetMetaMigration), TestAssetMetaMigration);
         Run(nameof(TestChunkFile), TestChunkFile);
         Run(nameof(TestAssetPipeline), TestAssetPipeline);
@@ -652,6 +653,32 @@ internal static class Program
         string json = meta.ToJSON();
         Check(json.Contains("\"tags\": [") && AssetMeta.Parse(json).Items.First(i => i.Guid == eyes).Tags!.Count == 2, "item tags round-trip through the meta");
         Check(AssetMeta.Parse(json).Items.First(i => i.Path == "Bear/body").Tags is null, "items without tags write no tags key");
+    }
+
+    private static void TestEditorLayout()
+    {
+        EditorLayoutFile layout = new()
+        {
+            Window = new EditorLayoutFile.WindowState(200, 120, 1400, 820, true, false),
+            ImGuiText = "[Window][###Scene]\nPos=0,0\nSize=800,600\n",
+        };
+        layout.Panels.Add(new EditorLayoutFile.PanelEntry { Type = "xgEditor.CoreCLR.NavigatorPanel", State = new System.Text.Json.Nodes.JsonObject { ["folder"] = "Assets/Models" } });
+        layout.Panels.Add(new EditorLayoutFile.PanelEntry { Type = "xgEditor.CoreCLR.InspectorPanel", Instance = 1, Open = false });
+        string json = layout.ToJSON();
+        EditorLayoutFile read = EditorLayoutFile.Parse(json);
+        Check(read.Window == layout.Window && read.ImGuiText == layout.ImGuiText && read.ToJSON() == json, "the layout round-trips (window, imgui lines, panels)");
+        Check(read.Find("xgEditor.CoreCLR.NavigatorPanel", 0)?.State?["folder"]?.GetValue<string>() == "Assets/Models" &&
+            read.Find("xgEditor.CoreCLR.InspectorPanel", 1) is { Open: false }, "panel entries keep instance, open state and their own state");
+        Check(json.Contains("\"imgui\": [") && json.Contains("\"Pos=0,0\"") && json.EndsWith("\r\n"), "imgui text is stored as lines, pretty-printed with CRLF");
+
+        EditorLayoutFile.Area[] displays = [new(0, 0, 1920, 1040), new(1920, 0, 2560, 1400)];
+        EditorLayoutFile.WindowState onSecond = new(2000, 100, 1200, 800, false, false);
+        Check(EditorLayoutFile.Clamp(onSecond, displays) == onSecond, "a window on any display stays where it was");
+        EditorLayoutFile.WindowState gone = EditorLayoutFile.Clamp(new(50000, 100, 1200, 800, false, true), displays);
+        Check(gone.X == 360 && gone.Y == 120 && gone.Width == 1200 && gone.Fullscreen, "a window off every display is centred on the first one, keeping its flags");
+        EditorLayoutFile.WindowState huge = EditorLayoutFile.Clamp(new(-9000, -9000, 4000, 3000, false, false), displays);
+        Check(huge.Width == 1920 && huge.Height == 1040 && huge.X == 0 && huge.Y == 0, "an oversized off-screen window shrinks to fit the display");
+        Check(EditorLayoutFile.Parse("{}").Window is null && EditorLayoutFile.Parse("{}").Panels.Count == 0, "an empty file gives an empty layout");
     }
 
     private static void TestModelImportSettings()
