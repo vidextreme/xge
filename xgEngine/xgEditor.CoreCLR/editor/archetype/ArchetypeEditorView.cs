@@ -39,6 +39,7 @@ namespace xgEditor.CoreCLR
         private readonly TextBuffer _componentSearch = new(64);
         private ListState _list;
         private string? _selected;
+        private string? _nameSeen;
         private string? _nameFor;
         private string? _eulerFor;
         private float[] _eulerQuaternion = new float[4];
@@ -400,14 +401,16 @@ namespace xgEditor.CoreCLR
         private void DrawNaming(ArchetypeToolDriver driver, ArchetypeNodeAsset node)
         {
             using var card = Gui.Card("##object_naming", "Naming", Icon.Info, null, Style.Color(StyleColor.Icon));
-            if (_nameFor != node.Id)
+            if (_nameFor != node.Id || _nameSeen != node.Name)
             {
                 _nameFor = node.Id;
+                _nameSeen = node.Name;
                 _name.Text = node.Name;
             }
             if (Gui.Field("Name", _name) && _name.Text != node.Name)
             {
                 node.Name = _name.Text;
+                _nameSeen = node.Name;
                 driver.Changed();
             }
             float width = MathF.Max(Gui.AvailableSize.x, 160.0f);
@@ -522,7 +525,7 @@ namespace xgEditor.CoreCLR
                 Gui.Label("Expose this Object as an Actor to give it components.");
                 return;
             }
-            JsonArray entries = node.Components ??= new JsonArray();
+            JsonArray entries = node.Components ?? new JsonArray();
             int remove = -1;
             for (int i = 0; i < entries.Count; i++)
             {

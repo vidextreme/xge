@@ -11,13 +11,14 @@ namespace xgEditor.CoreCLR
     // The data of one .xco archetype being edited: the saved asset and the draft. Edits change the draft (and
     // bump DraftVersion); Apply writes the .xco with its name tree and queues a build; Revert drops the draft. No UI, so
     // batch tools can drive it too.
-    public sealed class ArchetypeToolDriver : IToolDriver
+    public sealed class ArchetypeToolDriver : IAssetDriver
     {
 
         public ArchetypeToolDriver(string path)
         {
             Path = path;
             Load();
+            AssetDrafts.Add(this);
         }
 
         public string Path { get; private set; }
@@ -200,9 +201,9 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
-        public void Dispose()
-        {
-        }
+        public void Reload() => Load();
+
+        public void Dispose() => AssetDrafts.Remove(this);
 
         private bool SaveTo(string path, bool copy = false)
         {
@@ -238,6 +239,7 @@ namespace xgEditor.CoreCLR
             Saved = Draft.Clone();
             Changed();
             Debug.Log($"[Archetypes] Saved {path}");
+            AssetDrafts.Saved(path, this);
             return true;
         }
 

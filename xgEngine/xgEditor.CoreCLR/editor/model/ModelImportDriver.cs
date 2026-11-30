@@ -22,7 +22,7 @@ namespace xgEditor.CoreCLR
     // saved import settings and a draft of them, the asset's items from its meta and the last build's result. Extract
     // writes the FBX's materials and embedded textures into the project; Apply (Save) extracts first when Extract on
     // Save is on, then writes the draft to the .xmd and queues a build; Revert drops it. No UI calls.
-    public sealed class ModelImportDriver : IToolDriver
+    public sealed class ModelImportDriver : IAssetDriver
     {
         public static readonly string[] OutputExtensions =
         {
@@ -37,6 +37,7 @@ namespace xgEditor.CoreCLR
             Path = path;
             Name = AssetNames.DisplayName(path);
             Load();
+            AssetDrafts.Add(this);
         }
 
         public string Path { get; }
@@ -72,6 +73,12 @@ namespace xgEditor.CoreCLR
         public AssetItem? HierarchyItem => Items.FirstOrDefault(i => i.Kind == MeshAssets.HierarchyKind);
 
         public void Changed() => DraftVersion++;
+
+        public void SetDraft(ModelImportSettings settings)
+        {
+            Draft = settings;
+            Changed();
+        }
 
         public void SetMeshImported(string mesh, bool on)
         {
@@ -300,6 +307,12 @@ namespace xgEditor.CoreCLR
         {
             if (Draft.ExtractOnSave && ExtractCount > 0)
                 Extract();
+            SaveSettings();
+        }
+
+        // Writes the draft without extracting anything.
+        public void SaveSettings()
+        {
             if (!HasPendingChanges || ProjectService.Assets is not { } assets)
                 return;
             try
@@ -314,6 +327,7 @@ namespace xgEditor.CoreCLR
                     Debug.Log($"[Models] Applied the import settings of {Path} ({MeshesOn} of {MeshNames.Count()} meshes, {MappedSubmeshes} submesh material(s))");
                     if (axisChanged)
                         ReadContents();
+                    AssetDrafts.Saved(Path, this);
                 }
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -326,6 +340,26 @@ namespace xgEditor.CoreCLR
         {
             Draft = Saved.Clone();
             Changed();
+        }
+
+        public void Reload()
+        {
+            if (ProjectService.Assets is not { } assets || Error is not null)
+                return;
+            try
+            {
+                bool wasZUp = Saved.SourceZUp;
+                Saved = ModelImportSettings.FromJSON(AssetMetaStore.Read(assets.FullPath(Path)).ImportSettings);
+                Draft = Saved.Clone();
+                _metaTime = MetaTime(assets);
+                if (wasZUp != Saved.SourceZUp)
+                    ReadContents();
+                Changed();
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Models] Could not read the import settings of {Path}: {e.Message}");
+            }
         }
 
         public void Reimport()
@@ -420,8 +454,6 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => AssetDrafts.Remove(this);
     }
 }

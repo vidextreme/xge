@@ -420,7 +420,7 @@ namespace xgMCP.CoreCLR
         // ------------------------------------------------------------
         // Components
         // ------------------------------------------------------------
-        private static ComponentType TypeOf(JsonObject operation)
+        internal static ComponentType TypeOf(JsonObject operation)
         {
             string name = Required(operation, "component");
             List<ComponentType> matches = ComponentCatalog.Types.Where(t => t.Key == name || t.Type.FullName == name).ToList();
@@ -467,7 +467,7 @@ namespace xgMCP.CoreCLR
         }
 
         // A field of the component, or of its component data.
-        private static void SetFields(object component, JsonObject fields)
+        internal static void SetFields(object component, JsonObject fields)
         {
             if (component is Transform)
                 throw new MCPException("use the transform operation for a Transform.");
@@ -578,9 +578,9 @@ namespace xgMCP.CoreCLR
         // ------------------------------------------------------------
         // Values
         // ------------------------------------------------------------
-        private static MCPException Wrong(string path, string expected) => new($"{path} must be {expected}.");
+        internal static MCPException Wrong(string path, string expected) => new($"{path} must be {expected}.");
 
-        private static double Finite(JsonNode? value, string path) =>
+        internal static double Finite(JsonNode? value, string path) =>
             value is JsonValue number && number.GetValueKind() == JsonValueKind.Number && number.TryGetValue(out double result) && float.IsFinite((float)result)
                 ? result
                 : throw Wrong(path, "a finite number");
@@ -592,18 +592,18 @@ namespace xgMCP.CoreCLR
             return new Vector3((float)Finite(list[0], name), (float)Finite(list[1], name), (float)Finite(list[2], name));
         }
 
-        private static bool IsEmpty(JsonNode? node) => node is null || JSONRPC.Text(node) is { } text && text.Trim().Length == 0;
+        internal static bool IsEmpty(JsonNode? node) => node is null || JSONRPC.Text(node) is { } text && text.Trim().Length == 0;
 
-        private static string Required(JsonObject operation, string key) =>
+        internal static string Required(JsonObject operation, string key) =>
             JSONRPC.Text(operation[key])?.Trim() is { Length: > 0 } text ? text : throw new MCPException($"{key} is missing or isn't text.");
 
-        private static string Name(JsonObject operation)
+        internal static string Name(JsonObject operation)
         {
             return Plain(Required(operation, "name"), "name");
         }
 
         // One printable line: these texts are shown to the user for approval, so they can't look like other lines of it.
-        private static string Plain(string text, string key) =>
+        internal static string Plain(string text, string key) =>
             text.Length <= 200 && !text.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
                 ? text : throw new MCPException($"{key} is too long or has control characters.");
 
@@ -644,7 +644,7 @@ namespace xgMCP.CoreCLR
             return AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.')) == AssetKind.Material ? (path, guid) : throw new MCPException($"{path} isn't a material.");
         }
 
-        private static string Quote(string text) => "\"" + text + "\"";
+        internal static string Quote(string text) => "\"" + text + "\"";
 
         private static string Pose(JsonObject operation, ActorID? actor)
         {
@@ -667,7 +667,7 @@ namespace xgMCP.CoreCLR
             }
         }
 
-        private static string Show(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"({v.x:0.###}, {v.y:0.###}, {v.z:0.###})");
+        internal static string Show(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"({v.x:0.###}, {v.y:0.###}, {v.z:0.###})");
 
         private static string Fields(JsonObject operation)
         {

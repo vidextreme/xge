@@ -20,7 +20,7 @@ namespace xgEditor.CoreCLR
             "    return float4(albedo.rgb * XGLighting(input.normal), albedo.a);\r\n}\r\n";
 
         // A material using the project's first shader, or the built-in lit shader when the project has none. Returns its path.
-        public static string? CreateMaterial(string folder)
+        public static string? CreateMaterial(string folder, string name = "New Material.xcm")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
@@ -29,22 +29,22 @@ namespace xgEditor.CoreCLR
                 material.Shader = shader.Guid;
             else if (EngineAssets.LitShader.Length > 0)
                 material.Shader = EngineAssets.LitShader;
-            return assets.CreateAsset(folder, "New Material.xcm", material.ToJSON());
+            return assets.CreateAsset(folder, name, material.ToJSON());
         }
 
         // An empty object: one root proxy named after the file. Returns its path.
-        public static string? CreateObject(string folder)
+        public static string? CreateObject(string folder, string name = "New Archetype.xco")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
             ArchetypeAsset asset = new() { Meta = NewMeta() };
             asset.Objects.Add(new ArchetypeNodeAsset { Id = AssetMeta.NewGuid(), Name = "Root", Kind = ArchetypeNodeKind.Proxy });
-            return assets.CreateAsset(folder, "New Archetype.xco", asset.ToJSON());
+            return assets.CreateAsset(folder, name, asset.ToJSON());
         }
 
         // An object next to an imported model: a root proxy and one Mesh Object per mesh of the model, drawing its
         // submeshes (from the model's item table). Returns its path, or null when the model has no submesh items yet.
-        public static string? CreateArchetypeFromModel(string modelPath)
+        public static string? CreateArchetypeFromModel(string modelPath, string? path = null)
         {
             if (ProjectService.Assets is not { } assets || assets.GuidOf(modelPath) is not string modelGuid)
                 return null;
@@ -64,6 +64,8 @@ namespace xgEditor.CoreCLR
             asset.Meta = NewMeta();
             asset.Meta["names"] = new System.Text.Json.Nodes.JsonObject { [modelGuid] = modelPath };
             string folder = modelPath.Contains('/') ? modelPath[..modelPath.LastIndexOf('/')] : AssetIndex.RootFolder;
+            if (path is not null)
+                return assets.CreateAsset(path[..path.LastIndexOf('/')], path[(path.LastIndexOf('/') + 1)..], asset.ToJSON());
             return assets.CreateAsset(folder, name + ArchetypeAsset.Extension, asset.ToJSON());
         }
 
@@ -80,11 +82,11 @@ namespace xgEditor.CoreCLR
             new() { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() };
 
         // A surface shader following surface.common.hlsli, with one texture and one tint. Returns its path.
-        public static string? CreateShader(string folder)
+        public static string? CreateShader(string folder, string name = "surface.new.hlsl")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
-            return assets.CreateAsset(folder, "surface.new.hlsl", ShaderFallback);
+            return assets.CreateAsset(folder, name, ShaderFallback);
         }
     }
 }

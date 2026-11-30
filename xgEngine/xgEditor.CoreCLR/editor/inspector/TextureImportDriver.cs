@@ -10,7 +10,7 @@ namespace xgEditor.CoreCLR
     // The data of the Texture Import Inspector tool for one image asset: the decoded source info, a small preview (as
     // pixels; views make the GPU texture), the settings draft, and the last build's result. Apply writes the draft to the
     // asset's .xmd and queues a build; Revert drops it. No UI, so batch tools can drive it too.
-    public sealed class TextureImportDriver : IToolDriver
+    public sealed class TextureImportDriver : IAssetDriver
     {
         private const int PreviewSize = 128;
 
@@ -20,6 +20,7 @@ namespace xgEditor.CoreCLR
         {
             Path = path;
             Load();
+            AssetDrafts.Add(this);
             TestLog("created");
         }
 
@@ -47,8 +48,10 @@ namespace xgEditor.CoreCLR
                 AssetMeta meta = AssetMetaStore.Read(assets.FullPath(Path));
                 var process = meta.ProcessSettings;
                 Draft.Draft.WriteTo(process);
-                if (assets.SetProcessSettings(Path, process))
-                    Draft.MarkApplied();
+                if (!assets.SetProcessSettings(Path, process))
+                    return;
+                Draft.MarkApplied();
+                AssetDrafts.Saved(Path, this);
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
             {
@@ -57,6 +60,20 @@ namespace xgEditor.CoreCLR
         }
 
         public void Revert() => Draft?.Revert();
+
+        public void Reload()
+        {
+            if (Draft is null || ProjectService.Assets is not { } assets)
+                return;
+            try
+            {
+                Draft = new TextureImportDraft(TextureSettings.From(AssetMetaStore.Read(assets.FullPath(Path)).ProcessSettings));
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Inspector] Could not read the settings of {Path}: {e.Message}");
+            }
+        }
 
         // Reads the generated size and build error again after a build.
         public void RefreshBuildInfo()
@@ -72,6 +89,7 @@ namespace xgEditor.CoreCLR
 
         public void Dispose()
         {
+            AssetDrafts.Remove(this);
             TestLog("disposed");
             PreviewPixels = null;
             Draft = null;

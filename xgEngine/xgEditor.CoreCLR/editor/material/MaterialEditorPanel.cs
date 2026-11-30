@@ -85,7 +85,10 @@ namespace xgEditor.CoreCLR
         protected override void OnGUI()
         {
             if (Driver is { } driver && ProjectService.Assets is { } assets && assets.GuidOf(driver.Path) is null && !File.Exists(assets.FullPath(driver.Path)))
+            {
+                driver.Dispose();
                 _view.Driver = null;
+            }
             _view.OnGUI();
             DrawSwitchPrompt();
         }

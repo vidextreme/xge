@@ -18,7 +18,7 @@ namespace xgMCP.CoreCLR
                 "The open project: paths, scenes, selection, play mode and script state.",
                 CommandKind.Read, MCPTool.Arguments(), _ => Info()));
             host.Add(new MCPTool("asset_find",
-                "Finds project assets, or describes one. Filters combine. tags uses the Navigator's syntax: plain tags must all match, +tag matches on its own, and @type:<kind> and @ext:<extension> are computed.",
+                "Finds project assets, or describes one: with path or guid it includes what asset_edit can change (material values, archetype objects, import settings). Filters combine. tags uses the Navigator's syntax: plain tags must all match, +tag matches on its own, and @type:<kind> and @ext:<extension> are computed.",
                 CommandKind.Read, MCPTool.Arguments(
                     ("path", "string", "Describe the asset or folder at this path (Assets/..., or engine/... for built-in assets)."),
                     ("guid", "string", "Describe the asset with this GUID."),
@@ -139,7 +139,7 @@ namespace xgMCP.CoreCLR
         {
             if (EngineAssets.IsEnginePath(path))
                 return EngineAssets.GuidOf(path) is string builtIn
-                    ? new JsonObject { ["path"] = path, ["guid"] = builtIn, ["builtIn"] = true }
+                    ? AssetDetails.Add(new JsonObject { ["path"] = path, ["guid"] = builtIn, ["builtIn"] = true }, path)
                     : throw new MCPException($"There is no built-in asset {path}.");
             AssetEntry entry = assets.Index.Find(path) ?? throw new MCPException($"There is no asset {path}.");
             JsonObject result = Summary(assets, entry);
@@ -163,6 +163,7 @@ namespace xgMCP.CoreCLR
                 result["items"] = items;
             if (assets.GuidOf(path) is string guid && assets.Pipeline.ManifestOf(guid) is { } manifest)
                 result["build"] = manifest.Error ?? "built";
+            AssetDetails.Add(result, path);
             return result;
         }
     }

@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // (read from the shader's source, refreshed when the file changes). Apply writes the .xcm and the name tree in its
     // .xmd (the paths of the assets it references), then queues a build; Revert drops the draft. No UI, so batch tools
     // and the future .xco editor can drive it too.
-    public sealed class MaterialDriver : IToolDriver
+    public sealed class MaterialDriver : IAssetDriver
     {
         private string? _annotatedShader;
         private long _annotatedTime;
@@ -21,6 +21,7 @@ namespace xgEditor.CoreCLR
         {
             Path = path;
             Load();
+            AssetDrafts.Add(this);
         }
 
         public string Path { get; private set; }
@@ -139,9 +140,9 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
-        public void Dispose()
-        {
-        }
+        public void Reload() => Load();
+
+        public void Dispose() => AssetDrafts.Remove(this);
 
         // The meta block is the file's current one (tags or item GUIDs may have been written since the material was
         // loaded) with the draft's name tree; a copy (Save as) gets a fresh GUID.
@@ -182,6 +183,7 @@ namespace xgEditor.CoreCLR
             Draft.Meta = written.Meta.DeepClone().AsObject();
             Saved = Draft.Clone();
             Changed();
+            AssetDrafts.Saved(path, this);
             return true;
         }
 

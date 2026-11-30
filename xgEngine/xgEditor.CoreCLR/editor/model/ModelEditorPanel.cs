@@ -114,7 +114,10 @@ namespace xgEditor.CoreCLR
         protected override void OnGUI()
         {
             if (_driver is { } driver && ProjectService.Assets is { } assets && !File.Exists(assets.FullPath(driver.Path)))
+            {
+                driver.Dispose();
                 _driver = null;
+            }
             ModelImportView.OnFullGUI(_driver, _view);
             DrawSwitchPrompt();
         }
