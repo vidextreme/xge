@@ -7,6 +7,17 @@ using xg.math;
 
 namespace xg.editor
 {
+    public enum ToolCommandKind
+    {
+        Tool,
+        Button,
+        Toggle,
+    }
+
+    // Something Tools can run: an activatable tool, a button or a toggle. On is null for buttons.
+    public sealed record ToolCommand(string Key, string Label, ToolCommandKind Kind, string Category, string Group, string Description, bool OpensUI,
+        ToolUsability Usability, bool? On);
+
     // The editor's tool system, a managed subsystem (Subsystem.Get<Tools>()): registers [EditorTool] classes and
     // [ToolButton]/[ToolToggle] methods from the editor's assemblies and from a project's editor scripts. Selection calls
     // NotifySelection on every change; Tools then asks every tool (and every control validator) what it can do with the
@@ -339,6 +350,7 @@ namespace xg.editor
                 _tools.Remove(entry);
             }
             _controls.RemoveAll(c => Owned(c.Method.DeclaringType));
+            _contextMenuEntries.RemoveAll(c => Owned(c.Method.DeclaringType));
             _panelTypes.RemoveAll(e => Owned(e.Type));
             foreach (var inspectorTool in _inspectorTools.Where(t => Owned(t.Tool.GetType())).ToArray())
             {
@@ -835,24 +847,93 @@ namespace xg.editor
         private static ToolUsability Gate(ToolUsability usability, bool locked, bool allowLocked) =>
             locked && !allowLocked && usability == ToolUsability.Usable ? ToolUsability.Unusable : usability;
 
-        private void Invoke(ControlEntry control)
+        private void Invoke(ControlEntry control, Action<Exception>? failed = null)
         {
             using (Undo.Group(control.Label))
             {
                 if (control.IsToggle)
                 {
                     bool requested = !control.State;
-                    bool accepted = requested;
-                    Safe(control.Key, () => accepted = (bool)control.Method.Invoke(control.Target, [requested])!);
+                    bool accepted = failed is null ? requested : control.State;
+                    Run(() => accepted = (bool)control.Method.Invoke(control.Target, [requested])!);
                     control.State = accepted;
                     ToggleStore.Set(control.Key, accepted);
                 }
                 else
                 {
-                    Safe(control.Key, () => control.Method.Invoke(control.Target, null));
+                    Run(() => control.Method.Invoke(control.Target, null));
                 }
             }
             Refresh();
+
+            void Run(Action action)
+            {
+                if (failed is null)
+                {
+                    Safe(control.Key, action);
+                    return;
+                }
+                try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    failed(e);
+                }
+            }
+        }
+
+        // Everything that can be run without drawing anything: activatable tools (keyed by type name), buttons and toggles
+        // (keyed by type and method name). Asks the tools and validators again first.
+        public List<ToolCommand> Commands()
+        {
+            Refresh();
+            List<ToolCommand> commands = new();
+            foreach (ToolEntry tool in _tools)
+                if (tool.Tool is IActivatableTool)
+                    commands.Add(new ToolCommand(tool.Tool.GetType().FullName!, tool.Attribute.Name, ToolCommandKind.Tool, tool.Attribute.Category ?? DefaultCategory,
+                        tool.Attribute.Group ?? DefaultGroup, tool.Attribute.Description ?? tool.Attribute.Tooltip ?? string.Empty, tool.Attribute.OpensUI, tool.Usability, tool.Active));
+            foreach (ControlEntry control in _controls)
+                commands.Add(new ToolCommand(control.Key, control.Label, control.IsToggle ? ToolCommandKind.Toggle : ToolCommandKind.Button, control.Category,
+                    control.Group, control.Layout.Description ?? control.Layout.Tooltip ?? string.Empty, control.Layout.OpensUI, control.Usability, control.IsToggle ? control.State : null));
+            return commands;
+        }
+
+        // Runs a command as a click in the ribbon would, but reports what goes wrong. on: the state for a toggle (null
+        // flips it). Refuses commands that can't run for the selection.
+        public bool TryRun(string key, bool? on, out string error)
+        {
+            Refresh();
+            error = string.Empty;
+            if (_tools.FirstOrDefault(t => t.Tool is IActivatableTool && t.Tool.GetType().FullName == key) is { } tool)
+            {
+                if (!IsUsable(tool))
+                    error = "it can't be used with the current selection";
+                else
+                    Activate(tool.Tool);
+                return error.Length == 0;
+            }
+            if (_controls.FirstOrDefault(c => c.Key == key) is not { } control)
+            {
+                error = "there is no such command";
+                return false;
+            }
+            if (control.Usability != ToolUsability.Usable)
+            {
+                error = "it can't be used with the current selection";
+                return false;
+            }
+            if (control.IsToggle && on == control.State)
+                return true;
+            Exception? thrown = null;
+            Invoke(control, e => thrown = e);
+            if (thrown is null)
+                return true;
+            Exception cause = (thrown as TargetInvocationException)?.InnerException ?? thrown;
+            Debug.LogException(cause);
+            error = cause.Message;
+            return false;
         }
 
         public bool GetToggle(string key) => _controls.FirstOrDefault(c => c.IsToggle && c.Key == key)?.State ?? false;

@@ -95,6 +95,13 @@ namespace xg.mcp
 
         public IReadOnlyCollection<MCPTool> Tools => _tools.Values;
 
+        // A number no call has, for jobs that aren't calls.
+        public long NewId()
+        {
+            lock (_lock)
+                return ++_lastId;
+        }
+
         public void Add(MCPTool tool) => _tools.Add(tool.Name, tool);
 
         public MCPTool? Find(string name) => _tools.GetValueOrDefault(name);

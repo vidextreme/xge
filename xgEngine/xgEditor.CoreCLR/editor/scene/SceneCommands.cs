@@ -57,11 +57,11 @@ namespace xgEditor.CoreCLR
                 Selection.Set(actor.ID);
         }
 
-        [ToolButton("Remove Actor", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
+        [ToolButton("Remove Actor", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
             Validate = nameof(ActorsRemovable), Tooltip = "Remove the selected scene actors and their children (asks first)")]
         public static void RemoveSelectedActors() => ConfirmRemoveActors(RemovableActors(Selection.Actors));
 
-        [ToolButton("Remove Group", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 40,
+        [ToolButton("Remove Group", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 40,
             Validate = nameof(GroupRemovable), Tooltip = "Remove the group selected in the Hierarchy; its actors and groups move up (asks first)")]
         public static void RemoveSelectedGroup()
         {

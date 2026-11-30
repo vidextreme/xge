@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // The Tools ribbon's Scene > Assets group: create a material in the Navigator's folder, or edit the selected one.
     public static partial class AssetCommands
     {
-        [ToolButton("Create Material", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 10,
+        [ToolButton("Create Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a material in the Navigator's folder and open it in the Material Editor")]
         [ContextMenuButton("Create Material", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a material in the Navigator's folder and open it in the Material Editor")]
@@ -29,7 +29,7 @@ namespace xgEditor.CoreCLR
                 });
         }
 
-        [ToolButton("Edit Material", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 20,
+        [ToolButton("Edit Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 20,
             Validate = nameof(MaterialSelected), Tooltip = "Open the selected material in the Material Editor")]
         [ContextMenuButton("Edit Material", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 20,
             Validate = nameof(MaterialSelected), Tooltip = "Open the selected material in the Material Editor")]
@@ -40,7 +40,7 @@ namespace xgEditor.CoreCLR
         }
 
         [MenuSeparator]
-        [ToolButton("Create Shader", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Code), Priority = 10,
+        [ToolButton("Create Shader", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Code), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
         [ContextMenuButton("Create Shader", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Code), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
@@ -58,7 +58,7 @@ namespace xgEditor.CoreCLR
         }
 
         [MenuSeparator]
-        [ToolButton("Create Scene", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Scene), Priority = 28,
+        [ToolButton("Create Scene", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Scene), Priority = 28,
             Validate = nameof(HasProject), Tooltip = "Create an empty scene (.xcs) in the Navigator's folder")]
         [ContextMenuButton("Create Scene", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Scene), Priority = 28,
             Validate = nameof(HasProject), Tooltip = "Create an empty scene (.xcs) in the Navigator's folder")]
@@ -71,7 +71,7 @@ namespace xgEditor.CoreCLR
             navigator?.RenameCreated(path, () => Selection.Set(path));
         }
 
-        [ToolButton("Create Archetype", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 30,
+        [ToolButton("Create Archetype", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 30,
             Validate = nameof(HasProject), Tooltip = "Create an archetype in the Navigator's folder")]
         [ContextMenuButton("Create Archetype", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 30,
             Validate = nameof(HasProject), Tooltip = "Create an archetype in the Navigator's folder")]
@@ -88,7 +88,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        [ToolButton("Edit Archetype", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 35,
+        [ToolButton("Edit Archetype", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 35,
             Validate = nameof(ArchetypeSelected), Tooltip = "Open the selected archetype in the Archetype Editor")]
         [ContextMenuButton("Edit Archetype", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 35,
             Validate = nameof(ArchetypeSelected), Tooltip = "Open the selected archetype in the Archetype Editor")]
@@ -102,7 +102,7 @@ namespace xgEditor.CoreCLR
         public static ToolUsability ArchetypeSelected() =>
             Selection.Objects.LastOrDefault() is AssetRef asset && ArchetypeAsset.IsArchetype(asset.Path) ? ToolUsability.Usable : ToolUsability.Unusable;
 
-        [ToolButton("Edit Model", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,
+        [ToolButton("Edit Model", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,
             Validate = nameof(ModelSelected), Tooltip = "Open the selected model's import in the Model Editor")]
         [ContextMenuButton("Edit Model", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,
             Validate = nameof(ModelSelected), Tooltip = "Open the selected model's import in the Model Editor")]
@@ -112,7 +112,7 @@ namespace xgEditor.CoreCLR
                 ModelEditorPanel.Open(model);
         }
 
-        [ToolButton("Archetype from Model", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 40,
+        [ToolButton("Archetype from Model", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 40,
             Validate = nameof(ModelSelected), Tooltip = "Create an archetype from the selected model, one Mesh Object per mesh")]
         [ContextMenuButton("Archetype from Model", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 40,
             Validate = nameof(ModelSelected), Tooltip = "Create an archetype from the selected model, one Mesh Object per mesh")]

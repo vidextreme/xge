@@ -25,6 +25,10 @@ namespace xg.editor
         public ToolItemStyle Style { get; set; }
         // Stays usable while the selection holds a locked actor (ActorEditorState); otherwise it turns Unusable.
         public bool AllowLocked { get; set; }
+        // What it does, needs and changes, where the tooltip isn't enough (null = the tooltip).
+        public string? Description { get; set; }
+        // It opens a window or a dialog, so it only makes sense with a user in front of the editor.
+        public bool OpensUI { get; set; }
     }
 
     // Registers a tool class (ITool with a parameterless constructor).

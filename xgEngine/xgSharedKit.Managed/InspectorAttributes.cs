@@ -77,6 +77,14 @@ namespace xg
         public string Kind { get; }
     }
 
+    // What a component class is for, in a sentence or two: what it does, what it needs and what its fields mean together.
+    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+    public sealed class ComponentDescriptionAttribute : Attribute
+    {
+        public ComponentDescriptionAttribute(string description) => Description = description;
+        public string Description { get; }
+    }
+
     // Editor icon of a component class (Inspector tabs and cards, Add Component list); also lists the class under Add
     // Component. Icon is a built-in icon name ("Physics", "Camera") or a PNG/BMP path: absolute, relative to the game
     // project folder, or relative to gameroot/editor. Color tints a built-in icon ("#RRGGBB").

@@ -58,6 +58,10 @@ namespace xgMCP.CoreCLR
             SceneEditCommands.Register(_host);
             SceneQueryCommands.Register(_host);
             SceneFileCommands.Register(_host);
+            ScriptCommands.Register(_host);
+            ToolCommands.Register(_host);
+            PlayCommands.Register(_host);
+            AssetEditCommands.Register(_host);
             JobCommands.Register(_host);
             ApprovalPanel.Start(_host);
             _host.Finished += (call, result) =>
@@ -88,6 +92,8 @@ namespace xgMCP.CoreCLR
                 _connections.SaveState(false);
             }
             ApprovalPanel.Update();
+            ScriptCommands.Update();
+            PlayCommands.Update();
             _host.Update(FrameBudget);
         }
 
@@ -165,6 +171,6 @@ namespace xgMCP.CoreCLR
             $"The xge editor with the project \"{ProjectService.Current?.Name}\" open at {ProjectService.Current?.Root}. " +
             "Read project_info first. Asset paths are project-relative and start with Assets/. Scripts are the .cs files under Assets; " +
             "those in a folder named Editor are editor-only. Space is left-handed, Y up, in meters; rotations are degrees (x pitch, y yaw, z roll). " +
-            "Actor ids last for the session; sceneId is stable across saving and loading.";
+            "After changing scripts, call scripts_build and wait for the job before using them. [ToolButton] and [ToolToggle] methods in editor scripts appear in tool_list. Actor ids last for the session; sceneId is stable across saving and loading.";
     }
 }
