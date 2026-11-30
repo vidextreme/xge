@@ -37,6 +37,7 @@
     <Compile Include="Startup.cs" />
     <Compile Include="ScriptLoadContext.cs" />
     <Compile Include="ScriptModuleLoader.cs" />
+    <Compile Include="JSONNumber.cs" />
     <Compile Include="ReloadState.cs" />
     <Compile Include="xfg\Core.EventX.cs" />
     <Compile Include="GameScript.cs" />

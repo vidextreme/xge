@@ -70,6 +70,8 @@ namespace xg
         std::vector<std::unique_ptr<ScriptNode>> _children;
 
         std::unordered_map<TypeID, Subsystem*> _subsystems;
+        // Registration order: a subsystem may use the ones registered before it until it is destroyed.
+        std::vector<TypeID> _subsystemOrder;
         bool _paused = false;
         bool _stepPending = false;
 

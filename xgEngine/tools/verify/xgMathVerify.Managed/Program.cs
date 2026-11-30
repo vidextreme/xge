@@ -89,6 +89,8 @@ internal static class Program
         Run(nameof(TestArchetypeAsset), TestArchetypeAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
+        Run(nameof(TestJSONNumber), TestJSONNumber);
+        Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestIconImage), TestIconImage);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
@@ -1275,6 +1277,77 @@ internal static class Program
         Check(small[3] == 0 && small[(16 * 32 + 16) * 4 + 3] == 255, "shrinking keeps transparent corners and the opaque centre");
         int ringPixel = (16 * 32 + 4) * 4;
         Check(small[ringPixel + 3] > 0 && small[ringPixel] < 128, "the shrunk ring stays dark where it is visible (no white fringe)");
+    }
+
+    private sealed class NumberFields
+    {
+        public float F = float.NaN;
+        public double D = double.NegativeInfinity;
+        public float Plain = 0.1f;
+        public xg.math.Vector3 V = new(float.PositiveInfinity, 1.5f, float.NaN);
+    }
+
+    private static void TestSceneGeometry()
+    {
+        xg.math.Vector3 V(float x, float y, float z) => new(x, y, z);
+        bool Near(float a, float b) => MathF.Abs(a - b) < 1e-3f;
+        float[] Place(float x, float y, float z, float yaw = 0.0f, float sx = 1.0f, float sy = 1.0f, float sz = 1.0f)
+        {
+            float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+            return [c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1];
+        }
+        WorldBox Unit(params float[] m) => WorldBox.From(V(-0.5f, -0.5f, -0.5f), V(0.5f, 0.5f, 0.5f), m);
+
+        WorldBox cube = Unit(Place(0, 0, 0));
+        WorldBox turned = Unit(Place(0, 0, 0, MathF.PI / 4));
+        Check(Near(cube.Bounds.Min.x, -0.5f) && Near(cube.Bounds.Size.y, 1.0f), "unit box bounds");
+        Check(Near(turned.Bounds.Max.x, MathF.Sqrt(0.5f)) && Near(turned.Bounds.Max.y, 0.5f), "turned box bounds");
+        Check(cube.Raycast(V(0, 5, 0), V(0, -1, 0), out float d, out xg.math.Vector3 n) && Near(d, 4.5f) && Near(n.y, 1.0f), "ray from above");
+        Check(turned.Raycast(V(5, 0, 0), V(-1, 0, 0), out d, out n) && Near(d, 5 - MathF.Sqrt(0.5f)), "ray at a turned edge");
+        Check(!turned.Raycast(V(0.6f, 5, 0.6f), V(0, -1, 0), out _, out _), "the corner of a turned box's bounds is empty");
+        Check(!cube.Raycast(V(0, 5, 0), V(0, 1, 0), out _, out _) && !cube.Raycast(V(2, 5, 0), V(0, -1, 0), out _, out _), "rays that miss");
+        Check(!cube.Raycast(V(0, 0, 0), V(0, -1, 0), out _, out _), "a ray from inside doesn't hit");
+        Check(cube.Raycast(V(0, 0.5f, 0), V(0, -1, 0), out d, out _) && Near(d, 0.0f), "a ray from the surface hits");
+        Check(!cube.Overlaps(Unit(Place(1, 0, 0))) && cube.Overlaps(Unit(Place(0.99f, 0, 0))), "touching isn't overlapping");
+        Check(!turned.Overlaps(Unit(Place(1.05f, 0, 1.05f, MathF.PI / 4))) && turned.Overlaps(Unit(Place(0.6f, 0, 0.6f, MathF.PI / 4))), "turned boxes");
+        Check(cube.Overlaps(cube) && Unit(Place(0, 0, 0, 0, 10, 10, 10)).Overlaps(cube), "same and contained");
+        WorldBox plane = WorldBox.From(V(-5, 0, -5), V(5, 0, 5), Place(0, 1, 0));
+        Check(plane.Raycast(V(1, 5, 1), V(0, -1, 0), out d, out n) && Near(d, 4.0f) && Near(n.y, 1.0f), "a flat box is hit");
+        Check(plane.Raycast(V(1, -5, 1), V(0, 1, 0), out d, out n) && Near(d, 6.0f) && Near(n.y, -1.0f), "a flat box is hit from below");
+        WorldBox flat = Unit(Place(0, 2, 0, 0, 1, 0, 1));
+        Check(flat.Raycast(V(0, 5, 0), V(0, -1, 0), out d, out _) && Near(d, 3.0f), "a zero scale axis");
+        Check(!Unit(Place(0, 0, 0, 0, 0, 0, 0)).Raycast(V(1, 5, 0), V(0, -1, 0), out _, out _), "a zero scale box");
+        WorldBox mirrored = Unit(Place(0, 0, 0, 0, -2, 1, 1));
+        Check(Near(mirrored.Bounds.Max.x, 1.0f) && mirrored.Raycast(V(5, 0, 0), V(-1, 0, 0), out d, out n) && Near(d, 4.0f) && Near(n.x, 1.0f), "a mirrored box");
+        WorldBox tiny = Unit(Place(3, 0, 0, 0, 1e-5f, 1e-5f, 1e-5f));
+        Check(tiny.Raycast(V(3, 1, 0), V(0, -1, 0), out d, out _) && Near(d, 1.0f), "a tiny box");
+        WorldBox sheared = Unit([1, 0, 0, 0, 0.8f, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+        Check(Near(sheared.Bounds.Max.x, 0.9f) && sheared.Raycast(V(0.85f, 5, 0), V(0, -1, 0), out d, out _) && Near(d, 4.5f), "a sheared box falls back to its bounds");
+        WorldBox offCenter = WorldBox.From(V(0, 0, 0), V(2, 4, 2), Place(10, 1, 0));
+        Check(Near(offCenter.Bounds.Center.x, 11.0f) && offCenter.Raycast(V(11, 9, 1), V(0, -1, 0), out d, out _) && Near(d, 4.0f), "local bounds off the origin");
+    }
+
+    private static void TestJSONNumber()
+    {
+        string text = ReloadState.CaptureFields(new NumberFields()).ToJsonString();
+        NumberFields read = new() { F = 1, D = 1, Plain = 1, V = default };
+        List<string> skipped = ReloadState.ApplyFields(read, System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject());
+        Check(skipped.Count == 0 && float.IsNaN(read.F) && double.IsNegativeInfinity(read.D) && read.Plain == 0.1f
+            && float.IsPositiveInfinity(read.V.x) && read.V.y == 1.5f && float.IsNaN(read.V.z), "non-finite fields survive a capture");
+        Check(ReloadState.CaptureFields(read).ToJsonString() == text, "non-finite capture is stable");
+        SceneAsset scene = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() } };
+        scene.Actors.Add(new SceneActorAsset { Id = SceneAsset.NewActorId(), Name = "Bad", HasTransform = true, Position = new[] { float.NaN, 2.0f, float.NegativeInfinity } });
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"xgverify.{Environment.ProcessId}.xcs");
+        try
+        {
+            scene.Write(path);
+            float[] position = SceneAsset.Read(path).Actors[0].Position;
+            Check(float.IsNaN(position[0]) && position[1] == 2.0f && float.IsNegativeInfinity(position[2]), "non-finite transform survives a save");
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
     }
 
     private static void TestSceneAsset()

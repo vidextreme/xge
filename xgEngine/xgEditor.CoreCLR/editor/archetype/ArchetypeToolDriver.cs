@@ -208,6 +208,11 @@ namespace xgEditor.CoreCLR
         {
             if (ProjectService.Assets is not { } assets)
                 return false;
+            if (Error is not null)
+            {
+                Debug.LogError($"[Archetypes] {path} was not saved, because {Path} couldn't be read: {Error}");
+                return false;
+            }
             string full = assets.FullPath(path);
             Draft.EnsureComponentIds();
             ArchetypeAsset written = Draft.Clone();

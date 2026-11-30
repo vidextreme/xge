@@ -88,8 +88,16 @@
       <BuildDependency Project="xgSharedKit/xgSharedKit.vcxproj" />
     </Project>
     <Project Path="xgGameKernel/xgGameKernel.vcxproj" Id="0a23dda4-70fc-4a09-81dd-8bffba0e4935" />
+    <Project Path="xgMCP.CoreCLR/xgMCP.CoreCLR.csproj">
+      <BuildDependency Project="xgMCP.Native/xgMCP.Native.vcxproj" />
+    </Project>
+    <Project Path="xgMCP.Native/xgMCP.Native.vcxproj" Id="7d2c1b7e-55f1-4f0f-9a3e-2b8f6a9c4d11">
+      <BuildDependency Project="xgBase/xgBase.vcxproj" />
+      <BuildDependency Project="xgCore/xgCore.vcxproj" />
+    </Project>
   </Folder>
   <Folder Name="/tools/verify/">
+    <Project Path="xgMCP.Tests/xgMCP.Tests.csproj" />
     <Project Path="tools/verify/xgMathVerify/xgMathVerify.vcxproj" Id="32fdda35-60f3-47d0-a8c6-cce56856c2c4" />
     <Project Path="tools/verify/xgMathVerify.Managed/xgMathVerify.Managed.csproj">
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />

@@ -61,6 +61,8 @@ namespace xg
             xg::Log(xg::MessageType::Warning, "Subsystem %llu replaced on module %s; the previous instance is not shut down",
                 typeID, _module ? _module->GetId() : "<null>");
         _subsystems[typeID] = system;
+        std::erase(_subsystemOrder, typeID);
+        _subsystemOrder.push_back(typeID);
     }
 
     bool ScriptNode::ShutdownSubsystem(TypeID typeID)
@@ -71,6 +73,7 @@ namespace xg
 
         Subsystem* system = it->second;
         _subsystems.erase(it);
+        std::erase(_subsystemOrder, typeID);
         system->Shutdown();
         XG_DELETE(system);
         return true;
@@ -78,21 +81,22 @@ namespace xg
 
     void ScriptNode::ForEachSubsystem(const std::function<void(Subsystem*)>& callback)
     {
-        for (auto& [id, system] : _subsystems)
+        const std::vector<TypeID> order = _subsystemOrder;
+        for (TypeID id : order)
         {
-            callback(system);
+            auto it = _subsystems.find(id);
+            if (it != _subsystems.end())
+                callback(it->second);
         }
     }
 
     void ScriptNode::ShutdownAllSubsystems()
     {
-        for (auto& pair : _subsystems)
+        while (!_subsystemOrder.empty())
         {
-            Subsystem* system = pair.second;
-			system->Shutdown();
-            XG_DELETE(system);
+            const TypeID typeID = _subsystemOrder.back();
+            ShutdownSubsystem(typeID);
         }
-        _subsystems.clear();
     }
 
     ScriptTree::ScriptTree() : _root(nullptr) {}

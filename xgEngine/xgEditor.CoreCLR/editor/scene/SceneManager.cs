@@ -449,6 +449,39 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
+        // Moves a scene actor under another actor of the same scene, or to the scene root (null). A root actor that gets a
+        // parent leaves its group. Refused for locked actors or parents, Composition Actors, and during play.
+        public static bool Reparent(ActorID actor, ActorID? parent, bool keepWorld = true)
+        {
+            if (Blocked("move actors") || SceneOf(actor) is not { } scene || ArchetypeDriver.IsCompositionActor(actor))
+                return false;
+            if (scene.Locked || ActorEditorState.IsLockedInHierarchy(actor))
+            {
+                Debug.LogWarning($"[Scenes] {ActorTree.GetName(actor)} is locked; unlock it to move it");
+                return false;
+            }
+            bool hasParent = parent is { } p && p.Value != 0;
+            if (hasParent)
+            {
+                ActorID target = parent!.Value;
+                if (SceneOf(target) != scene || ArchetypeDriver.IsCompositionActor(target) || ActorEditorState.IsLockedInHierarchy(target))
+                    return false;
+                ActorID? current = target;
+                for (int guard = 0; guard < 4096 && current is { } ancestor && ancestor.Value != 0; guard++)
+                {
+                    if (ancestor.Value == actor.Value)
+                        return false;
+                    current = ActorTree.GetParent(ancestor);
+                }
+            }
+            if (!ActorTree.SetParent(actor, hasParent ? parent : null, keepWorld))
+                return false;
+            if (hasParent)
+                scene.FolderOf.Remove(actor.Value);
+            ContainerEdited(scene);
+            return true;
+        }
+
         public static bool Rename(ActorID actor, string name)
         {
             if (Blocked("rename scene actors") || SceneOf(actor) is not { } scene || name.Trim().Length == 0 || ActorEditorState.IsLockedInHierarchy(actor))

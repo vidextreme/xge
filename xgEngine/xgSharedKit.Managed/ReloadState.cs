@@ -220,8 +220,8 @@ namespace xg
                     return JsonValue.Create(Convert.ToInt64(value));
                 case TypeCode.Byte: case TypeCode.UInt16: case TypeCode.UInt32: case TypeCode.UInt64:
                     return JsonValue.Create(Convert.ToUInt64(value));
-                case TypeCode.Single: return JsonValue.Create((float)value);
-                case TypeCode.Double: return JsonValue.Create((double)value);
+                case TypeCode.Single: return JSONNumber.Write((float)value);
+                case TypeCode.Double: return JSONNumber.Write((double)value);
                 case TypeCode.Decimal: return JsonValue.Create((decimal)value);
             }
             if (type.IsValueType && !type.IsPrimitive && depth < 8)
@@ -285,8 +285,8 @@ namespace xg
                     return Convert.ChangeType(node.GetValue<long>(), type);
                 case TypeCode.Byte: case TypeCode.UInt16: case TypeCode.UInt32: case TypeCode.UInt64:
                     return Convert.ChangeType(node.GetValue<ulong>(), type);
-                case TypeCode.Single: return node.GetValue<float>();
-                case TypeCode.Double: return node.GetValue<double>();
+                case TypeCode.Single: return JSONNumber.ReadSingle(node);
+                case TypeCode.Double: return JSONNumber.ReadDouble(node);
                 case TypeCode.Decimal: return node.GetValue<decimal>();
             }
             if (type.IsValueType && node is JsonObject saved && depth < 8)

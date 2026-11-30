@@ -81,11 +81,11 @@ namespace xg.editor
                     if (pair.Value is JsonArray array)
                     {
                         for (int i = 0; i < Math.Min(array.Count, 4); i++)
-                            value[i] = array[i]?.GetValue<float>() ?? 0.0f;
+                            value[i] = array[i] is { } number ? JSONNumber.ReadSingle(number) : 0.0f;
                     }
                     else if (pair.Value is JsonValue single)
                     {
-                        value[0] = single.GetValue<float>();
+                        value[0] = JSONNumber.ReadSingle(single);
                     }
                     material.Params[pair.Key] = value;
                 }
@@ -110,7 +110,7 @@ namespace xg.editor
         {
             JsonObject parameters = new();
             foreach (KeyValuePair<string, float[]> pair in Params)
-                parameters[pair.Key] = new JsonArray(pair.Value.Select(v => (JsonNode)JsonValue.Create(MathF.Round(v, 6))!).ToArray());
+                parameters[pair.Key] = new JsonArray(pair.Value.Select(v => JSONNumber.Write(MathF.Round(v, 6))).ToArray());
             JsonObject textures = new();
             foreach (KeyValuePair<string, string> pair in Textures)
                 textures[pair.Key] = pair.Value;

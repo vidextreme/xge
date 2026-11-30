@@ -271,12 +271,12 @@ namespace xg.editor
             float[] result = (float[])fallback.Clone();
             if (node is JsonArray array)
                 for (int i = 0; i < Math.Min(array.Count, result.Length); i++)
-                    result[i] = array[i]?.GetValue<float>() ?? result[i];
+                    result[i] = array[i] is { } number ? JSONNumber.ReadSingle(number) : result[i];
             return result;
         }
 
         private static JsonArray Floats(float[] values) =>
-            new(values.Select(v => (JsonNode)JsonValue.Create(MathF.Round(v, 6))!).ToArray());
+            new(values.Select(v => JSONNumber.Write(MathF.Round(v, 6))).ToArray());
 
         private JsonObject Document(bool withMeta)
         {

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- The engine-free part of xgMCP.CoreCLR, linked so it runs without the editor. -->
+  <ItemGroup>
+    <Compile Include="..\xgMCP.CoreCLR\protocol\*.cs" Link="protocol\%(Filename)%(Extension)" />
+    <Compile Include="..\xgEditorKit.Managed\assets\JSONFile.cs" Link="JSONFile.cs" />
+  </ItemGroup>
+
+</Project>

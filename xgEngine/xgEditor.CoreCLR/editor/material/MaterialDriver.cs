@@ -149,6 +149,11 @@ namespace xgEditor.CoreCLR
         {
             if (ProjectService.Assets is not { } assets)
                 return false;
+            if (Error is not null)
+            {
+                Debug.LogError($"[Materials] {path} was not saved, because {Path} couldn't be read: {Error}");
+                return false;
+            }
             if (EngineAssets.IsEnginePath(path))
             {
                 Debug.LogWarning($"[Materials] {path} is a built-in asset and can't be changed; use Save As to copy it into Assets");
