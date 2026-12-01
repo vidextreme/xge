@@ -147,7 +147,7 @@ The editor keeps each user's UI in `UserSettings/EditorLayout.json` inside the p
 - the panel tools: type, instance, open or closed
 - each panel's own state through `IPersistentPanel` (`SaveState` / `LoadState`): the Scene view's eye, the Navigator's folder and view, the Console's filters, the Hierarchy's folded scenes and groups, the Inspector's tab, and the asset each editor panel had open
 
-`EditorLayout` (`xgEditor.CoreCLR/editor/shell/`) loads it before the first frame and saves 1 s after a change settles, and on shutdown. Runs with test hooks (`XG_*TEST*` variables other than `XG_UI_TEST_LAYOUT`) neither load nor save it. The last opened scene is kept next to it in `UserSettings/EditorState.json`.
+`EditorLayout` (`xgEditor.CoreCLR/editor/shell/`) loads it before the first frame (missing panels open on the first update, once the tool system knows the panel types; extra instances of unique panels are ignored) and saves 1 s after a change settles, and on shutdown. Runs with test hooks (`XG_*TEST*` variables other than `XG_UI_TEST_LAYOUT`) neither load nor save it. The last opened scene is kept next to it in `UserSettings/EditorState.json`.
 
 ---
 

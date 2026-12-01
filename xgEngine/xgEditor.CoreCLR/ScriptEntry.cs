@@ -1233,7 +1233,7 @@ namespace xgEditor.CoreCLR
             ArchetypeSmoke.Init();
             TransformSmoke.Init();
             DataSmoke.Init();
-            EditorLayout.ApplyPanels();
+            EditorLayout.ApplyPanels(false);
             return 1;
         }
 

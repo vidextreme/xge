@@ -76,24 +76,26 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Layout] Loaded {_path} ({_loaded.Panels.Count} panel(s))");
         }
 
-        // Hands each open panel its saved state (the ones Init opened); the first Tick repeats it for panels created later.
-        public static void ApplyPanels()
+        // Hands each registered panel its saved open state and contents. Init applies it before the first frame, when Tools
+        // doesn't know the panel types yet (the engine initializes it after Init), so only the first Tick opens missing
+        // panels. Extra instances of a unique panel are dropped.
+        public static void ApplyPanels(bool openMissing)
         {
             if (_loaded is null || ToolsOrNull() is not { } tools)
                 return;
             foreach (EditorLayoutFile.PanelEntry entry in _loaded.Panels)
             {
                 Type? type = FindType(tools, entry.Type);
-                if (type is null)
+                if (type is null || (entry.Instance > 0 && IsUnique(type)))
                     continue;
-                Panel? panel = InstanceOf(tools, type, entry.Instance);
-                if (panel is null && entry.Open)
+                Panel? panel = InstanceOf(type, entry.Instance);
+                if (panel is null && entry.Open && openMissing)
                     for (int guard = 0; guard < 8 && panel is null; guard++)
                     {
                         if (tools.OpenPanel(type) is null)
                             break;
                         tools.Tick();
-                        panel = InstanceOf(tools, type, entry.Instance);
+                        panel = InstanceOf(type, entry.Instance);
                     }
                 if (panel is null)
                     continue;
@@ -124,7 +126,7 @@ namespace xgEditor.CoreCLR
             if (!_panelsApplied)
             {
                 _panelsApplied = true;
-                ApplyPanels();
+                ApplyPanels(true);
                 _loaded = null;
                 return;
             }
@@ -150,11 +152,12 @@ namespace xgEditor.CoreCLR
 
         public static void Save()
         {
-            if (_enabled && _path is not null)
+            if (_enabled && _panelsApplied && _path is not null)
                 Write(Capture().ToJSON());
         }
 
-        // The current UI as a layout file.
+        // The current UI as a layout file. Panels come from the kit, not from Tools: at shutdown the engine shuts the
+        // subsystems down before this module, and Tools has already forgotten its panels.
         public static EditorLayoutFile Capture()
         {
             EditorLayoutFile layout = new();
@@ -168,31 +171,30 @@ namespace xgEditor.CoreCLR
             if (ImUI.IsLayoutDirty || _imguiText.Length == 0)
                 _imguiText = ImUI.GetLayoutText();
             layout.ImGuiText = _imguiText;
-            if (ToolsOrNull() is { } tools)
-                foreach (IPanelTool tool in tools.PanelInstances)
+            foreach (Panel panel in ImUI.RegisteredPanels)
+            {
+                if (panel is not IPanelTool tool || !panel.IsRegistered)
+                    continue;
+                JsonObject? panelState = null;
+                if (panel is IPersistentPanel persistent)
                 {
-                    if (tool is not Panel panel || !panel.IsRegistered)
-                        continue;
-                    JsonObject? panelState = null;
-                    if (panel is IPersistentPanel persistent)
+                    try
                     {
-                        try
-                        {
-                            panelState = persistent.SaveState();
-                        }
-                        catch (Exception e)
-                        {
-                            Debug.LogWarning($"[Layout] {panel.GetType().FullName} could not save its state: {e.Message}");
-                        }
+                        panelState = persistent.SaveState();
                     }
-                    layout.Panels.Add(new EditorLayoutFile.PanelEntry
+                    catch (Exception e)
                     {
-                        Type = panel.GetType().FullName ?? panel.GetType().Name,
-                        Instance = tool.InstanceIndex,
-                        Open = panel.IsOpen,
-                        State = panelState,
-                    });
+                        Debug.LogWarning($"[Layout] {panel.GetType().FullName} could not save its state: {e.Message}");
+                    }
                 }
+                layout.Panels.Add(new EditorLayoutFile.PanelEntry
+                {
+                    Type = panel.GetType().FullName ?? panel.GetType().Name,
+                    Instance = tool.InstanceIndex,
+                    Open = panel.IsOpen,
+                    State = panelState,
+                });
+            }
             return layout;
         }
 
@@ -220,8 +222,11 @@ namespace xgEditor.CoreCLR
             ?? typeof(EditorLayout).Assembly.GetType(fullName)
             ?? ImUI.RegisteredPanels.Select(p => p.GetType()).FirstOrDefault(t => t.FullName == fullName);
 
-        private static Panel? InstanceOf(Tools tools, Type type, int instance) =>
-            tools.PanelInstances.FirstOrDefault(p => p.GetType() == type && p.InstanceIndex == instance) as Panel;
+        private static Panel? InstanceOf(Type type, int instance) =>
+            ImUI.RegisteredPanels.FirstOrDefault(p => p.GetType() == type && p is IPanelTool tool && tool.InstanceIndex == instance);
+
+        private static bool IsUnique(Type type) =>
+            type.GetCustomAttributes(typeof(PanelToolAttribute), false).OfType<PanelToolAttribute>().Any(a => a.Unique);
 
         // XG_UI_TEST_LAYOUT=move=<x>,<y>,<w>,<h>|maximize|fullscreen|open=<panel type>|editmaterial=<.xcm>|editmodel=<.fbx>|navfolder=<folder>|eye=<yaw>,<pitch>,<distance>|save
         // (pipe-separated, applied at frame 60).
