@@ -195,8 +195,6 @@ namespace xgMCP.CoreCLR
 
             Batch batch = new();
             JsonArray done = new();
-            (EditorScene Scene, SceneFolder Folder)? target = SceneManager.FolderTarget;
-            SceneManager.FolderTarget = null;
             try
             {
                 for (int i = 0; i < operations.Count; i++)
@@ -217,7 +215,6 @@ namespace xgMCP.CoreCLR
             }
             finally
             {
-                SceneManager.FolderTarget = target;
                 foreach (EditorScene open in SceneManager.Scenes)
                     SceneManager.Touch(open);
             }
@@ -404,17 +401,17 @@ namespace xgMCP.CoreCLR
             EditorScene scene = SceneManager.SceneOf(actor)!;
             if (ActorTree.GetParent(actor) is { } parent && parent.Value != 0)
                 throw new MCPException("only actors without a parent can be in a group.");
-            SceneFolder? folder = null;
+            SceneGroup? group = null;
             if (name is not null)
             {
-                SceneFolder[] matches = scene.Folders.Where(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                SceneGroup[] matches = scene.Groups.Where(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (matches.Length > 1)
                     throw new MCPException($"several groups are named {name}.");
-                folder = matches.FirstOrDefault() ?? SceneManager.CreateFolder(scene, null, name) ?? throw new MCPException($"the group {name} can't be created.");
+                group = matches.FirstOrDefault() ?? SceneManager.CreateGroup(scene, null, name) ?? throw new MCPException($"the group {name} can't be created.");
             }
-            if (string.Equals(scene.FindFolder(scene.FolderIdOf(actor))?.Id, folder?.Id, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(scene.FindGroup(scene.GroupIdOf(actor))?.Id, group?.Id, StringComparison.OrdinalIgnoreCase))
                 return;
-            Require(SceneManager.MoveToFolder(actor, folder?.Id), "it can't be moved to that group. The group may be locked.");
+            Require(SceneManager.MoveToGroup(actor, group?.Id), "it can't be moved to that group. The group may be locked.");
         }
 
         // ------------------------------------------------------------

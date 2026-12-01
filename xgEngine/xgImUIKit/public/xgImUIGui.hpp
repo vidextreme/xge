@@ -143,10 +143,13 @@ namespace xg::imui
         bool Combo(const char* label, int& index, const char* const* items, int count) const { return Changed(XG_ImUICombo(_ctx, label, &index, items, count)); }
         Result PropertyLabel(const char* label, const char* value) const { return XG_ImUIPropertyLabel(_ctx, label, value); }
         Result PickerField(const char* label, const char* text, Icon icon, Color32 iconColor, TextureHandle thumbnail = nullptr, const char* chip = nullptr,
-            bool open = false) const
+            bool open = false, float thumbnailSize = 14.0f) const
         {
-            return XG_ImUIFieldPicker(_ctx, label, text, icon, iconColor, thumbnail, chip, open);
+            if (thumbnailSize <= 14.0f)
+                return XG_ImUIFieldPicker(_ctx, label, text, icon, iconColor, thumbnail, chip, open);
+            return XG_ImUIFieldPickerEx(_ctx, label, text, icon, iconColor, thumbnail, chip, open, thumbnailSize);
         }
+        bool IsVisible(const Rect& rect) const { return XG_ImUIIsRectVisible(_ctx, &rect); }
         bool Foldout(const char* label, bool& open) const { XG_ImUIFoldout(_ctx, label, &open); return open; }
 
         [[nodiscard]] IdScope Id(const char* id) const { XG_ImUIPushID(_ctx, id); return IdScope(_ctx); }

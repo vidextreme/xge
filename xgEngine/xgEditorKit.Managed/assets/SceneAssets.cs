@@ -44,9 +44,9 @@ namespace xg.editor
         }
     }
 
-    // A Hierarchy folder (editor-only, no actor): a scene-local id (32 hex digits), a name, the parent folder id (empty =
-    // the scene root) and its editor flags. Folders hold root actors (SceneActorAsset.Folder) and other folders.
-    public sealed class SceneFolderAsset
+    // A Hierarchy group (editor-only, no actor): a scene-local id (32 hex digits), a name, the parent group id (empty =
+    // the scene root) and its editor flags. Groups hold root actors (SceneActorAsset.Group) and other groups.
+    public sealed class SceneGroupAsset
     {
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
@@ -57,18 +57,18 @@ namespace xg.editor
         public string Icon { get; set; } = string.Empty;
         public string IconColor { get; set; } = string.Empty;
 
-        public SceneFolderAsset Clone() => new() { Id = Id, Name = Name, Parent = Parent, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor };
+        public SceneGroupAsset Clone() => new() { Id = Id, Name = Name, Parent = Parent, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor };
     }
 
     // One saved actor: a scene-local id (32 hex digits, stable across saves; runtime ActorIDs are fresh on every load),
-    // a name, a parent id, the folder of a root actor, the editor flags (hidden in the Scene view, locked), an optional
+    // a name, a parent id, the group of a root actor, the editor flags (hidden in the Scene view, locked), an optional
     // transform, components and composition overrides. Unknown keys are kept on rewrite.
     public sealed class SceneActorAsset
     {
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string Parent { get; set; } = string.Empty;
-        public string Folder { get; set; } = string.Empty;
+        public string Group { get; set; } = string.Empty;
         public bool Hidden { get; set; }
         public bool Locked { get; set; }
         // Editor icon (built-in Icon name or project image path) and its tint; empty = the default.
@@ -86,7 +86,7 @@ namespace xg.editor
         {
             SceneActorAsset copy = new()
             {
-                Id = Id, Name = Name, Parent = Parent, Folder = Folder, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
+                Id = Id, Name = Name, Parent = Parent, Group = Group, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
                 HasTransform = HasTransform,
                 Position = (float[])Position.Clone(), Rotation = (float[])Rotation.Clone(), Scale = (float[])Scale.Clone(),
             };
@@ -99,22 +99,22 @@ namespace xg.editor
     }
 
     // An authored .xcs scene. Meta is the embedded asset meta (AssetMetaStore: guid, tags, names), kept as is; content
-    // comparisons ignore it. Hidden/Locked are the scene's own editor flags (the top-level "editor" block) and Folders the
-    // Hierarchy folders. Unknown top-level keys are kept on rewrite (room for scene settings later). Each actor
+    // comparisons ignore it. Hidden/Locked are the scene's own editor flags (the top-level "editor" block) and Groups the
+    // Hierarchy groups (older files call them "folders" and an actor's "folder"; a save writes the new names). Unknown top-level keys are kept on rewrite (room for scene settings later). Each actor
     // belongs to exactly one scene and ids never point across scenes, so several scenes can be loaded side by side.
     public sealed class SceneAsset
     {
         public const int CurrentVersion = 1;
         public const string Extension = ".xcs";
 
-        private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "folders", "actors" };
-        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "folder", "editor", "transform", "components", "compositions" };
+        private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "groups", "folders", "actors" };
+        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "editor", "transform", "components", "compositions" };
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
         public bool Hidden { get; set; }
         public bool Locked { get; set; }
-        public List<SceneFolderAsset> Folders { get; } = new();
+        public List<SceneGroupAsset> Groups { get; } = new();
         public List<SceneActorAsset> Actors { get; } = new();
         public JsonObject Extra { get; set; } = new();
 
@@ -129,8 +129,8 @@ namespace xg.editor
         public SceneAsset Clone()
         {
             SceneAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject(), Hidden = Hidden, Locked = Locked };
-            foreach (SceneFolderAsset folder in Folders)
-                copy.Folders.Add(folder.Clone());
+            foreach (SceneGroupAsset group in Groups)
+                copy.Groups.Add(group.Clone());
             foreach (SceneActorAsset actor in Actors)
                 copy.Actors.Add(actor.Clone());
             return copy;
@@ -147,7 +147,20 @@ namespace xg.editor
 
         public static SceneAsset Read(string path) => Parse(File.ReadAllText(path));
 
+        // Throws JsonException or InvalidDataException when the text isn't a scene (bad JSON, or a value of the wrong kind).
         public static SceneAsset Parse(string json)
+        {
+            try
+            {
+                return ParseDocument(json);
+            }
+            catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or OverflowException)
+            {
+                throw new InvalidDataException($"The scene has a malformed value: {e.Message}", e);
+            }
+        }
+
+        private static SceneAsset ParseDocument(string json)
         {
             JsonNode? root = JsonNode.Parse(json.TrimStart('﻿'), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             if (root is not JsonObject document)
@@ -163,13 +176,13 @@ namespace xg.editor
                 if (!_known.Contains(key))
                     scene.Extra[key] = value?.DeepClone();
             (scene.Hidden, scene.Locked) = EditorFlags(document["editor"]);
-            if (document["folders"] is JsonArray folders)
-                foreach (JsonNode? item in folders)
-                    if (item is JsonObject folder)
+            if ((document["groups"] ?? document["folders"]) is JsonArray groups)
+                foreach (JsonNode? item in groups)
+                    if (item is JsonObject group)
                     {
-                        (bool hidden, bool locked) = EditorFlags(folder["editor"]);
-                        (string icon, string iconColor) = EditorIcon(folder["editor"]);
-                        scene.Folders.Add(new SceneFolderAsset { Id = Text(folder["id"]), Name = Text(folder["name"]), Parent = Text(folder["parent"]), Hidden = hidden, Locked = locked, Icon = icon, IconColor = iconColor });
+                        (bool hidden, bool locked) = EditorFlags(group["editor"]);
+                        (string icon, string iconColor) = EditorIcon(group["editor"]);
+                        scene.Groups.Add(new SceneGroupAsset { Id = Text(group["id"]), Name = Text(group["name"]), Parent = Text(group["parent"]), Hidden = hidden, Locked = locked, Icon = icon, IconColor = iconColor });
                     }
             if (document["actors"] is JsonArray actors)
                 foreach (JsonNode? item in actors)
@@ -180,7 +193,7 @@ namespace xg.editor
 
         private static SceneActorAsset ParseActor(JsonObject json)
         {
-            SceneActorAsset actor = new() { Id = Text(json["id"]), Name = Text(json["name"]), Parent = Text(json["parent"]), Folder = Text(json["folder"]) };
+            SceneActorAsset actor = new() { Id = Text(json["id"]), Name = Text(json["name"]), Parent = Text(json["parent"]), Group = Text(json["group"] ?? json["folder"]) };
             (actor.Hidden, actor.Locked) = EditorFlags(json["editor"]);
             (actor.Icon, actor.IconColor) = EditorIcon(json["editor"]);
             foreach ((string key, JsonNode? value) in json)
@@ -289,8 +302,8 @@ namespace xg.editor
                     ["name"] = actor.Name,
                     ["parent"] = actor.Parent.Length > 0 ? actor.Parent : null,
                 };
-                if (actor.Folder.Length > 0)
-                    json["folder"] = actor.Folder;
+                if (actor.Group.Length > 0)
+                    json["group"] = actor.Group;
                 if (EditorJSON(actor.Hidden, actor.Locked, actor.Icon, actor.IconColor) is JsonObject flags)
                     json["editor"] = flags;
                 if (actor.HasTransform)
@@ -318,17 +331,17 @@ namespace xg.editor
                 document[AssetMetaStore.EmbeddedKey] = Meta.DeepClone();
             if (EditorJSON(Hidden, Locked) is JsonObject sceneFlags)
                 document["editor"] = sceneFlags;
-            if (Folders.Count > 0)
+            if (Groups.Count > 0)
             {
-                JsonArray folders = new();
-                foreach (SceneFolderAsset folder in Folders)
+                JsonArray groups = new();
+                foreach (SceneGroupAsset group in Groups)
                 {
-                    JsonObject entry = new() { ["id"] = folder.Id, ["name"] = folder.Name, ["parent"] = folder.Parent.Length > 0 ? folder.Parent : null };
-                    if (EditorJSON(folder.Hidden, folder.Locked, folder.Icon, folder.IconColor) is JsonObject folderFlags)
-                        entry["editor"] = folderFlags;
-                    folders.Add(entry);
+                    JsonObject entry = new() { ["id"] = group.Id, ["name"] = group.Name, ["parent"] = group.Parent.Length > 0 ? group.Parent : null };
+                    if (EditorJSON(group.Hidden, group.Locked, group.Icon, group.IconColor) is JsonObject groupFlags)
+                        entry["editor"] = groupFlags;
+                    groups.Add(entry);
                 }
-                document["folders"] = folders;
+                document["groups"] = groups;
             }
             document["actors"] = actors;
             foreach ((string key, JsonNode? value) in Extra)

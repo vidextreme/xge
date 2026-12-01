@@ -13,6 +13,8 @@ namespace xgEditor.CoreCLR
         private readonly AssetDatabase _assets;
         private readonly Dictionary<string, (int Version, List<AssetChoice> List)> _lists = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, AssetEntry> _engineEntries = new(StringComparer.OrdinalIgnoreCase);
+
         public ProjectAssetBrowser(AssetDatabase assets) => _assets = assets;
 
         public string? PathOf(string guid) => _assets.PathOf(guid);
@@ -54,7 +56,21 @@ namespace xgEditor.CoreCLR
         public Color32 IconColorOf(string kind) =>
             AssetTags.TryParseType(kind, out AssetKind wanted) ? AssetIndex.IconColorOf(wanted) : Style.Color(StyleColor.Icon);
 
-        public Texture? ThumbnailOf(string guid) =>
-            _assets.PathOf(guid) is string path && _assets.Index.Find(path) is AssetEntry entry ? AssetThumbnails.Get(entry) : null;
+        public Texture? ThumbnailOf(string guid)
+        {
+            if (_assets.PathOf(guid) is not string path)
+                return null;
+            if (_assets.Index.Find(path) is AssetEntry entry)
+                return AssetThumbnails.Get(entry);
+            if (!EngineAssets.IsEnginePath(path))
+                return null;
+            if (!_engineEntries.TryGetValue(path, out AssetEntry? engine))
+            {
+                string full = _assets.FullPath(path);
+                engine = new AssetEntry(path, full, AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.')), File.GetLastWriteTime(full));
+                _engineEntries[path] = engine;
+            }
+            return AssetThumbnails.Get(engine);
+        }
     }
 }

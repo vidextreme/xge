@@ -61,6 +61,7 @@ namespace xgEditor.CoreCLR
         public static void Update()
         {
             _frames++;
+            SyncSelection();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_HIERARCHY_STATE") is { Length: > 0 } stateHook)
             {
                 if (_frames == 120)
@@ -164,7 +165,7 @@ namespace xgEditor.CoreCLR
                 Debug.LogError($"[Scenes] {path} can't be loaded: {string.Join("; ", errors)}");
                 return false;
             }
-            string guid = asset.Meta?["guid"]?.GetValue<string>() ?? assets.GuidOf(path) ?? AssetMeta.NewGuid();
+            string guid = (asset.Meta?["guid"] is JsonValue metaGuid && metaGuid.TryGetValue(out string? guidText) ? guidText : null) ?? assets.GuidOf(path) ?? AssetMeta.NewGuid();
             if (_scenes.Any(s => s.Guid == guid))
             {
                 Debug.LogWarning($"[Scenes] {path} is already loaded");
@@ -173,20 +174,20 @@ namespace xgEditor.CoreCLR
             if (!additive)
                 UnloadAll();
             EditorScene scene = new(path, guid) { Meta = asset.Meta, Extra = asset.Extra.DeepClone().AsObject(), Hidden = asset.Hidden, Locked = asset.Locked };
-            foreach (SceneFolderAsset saved in asset.Folders)
+            foreach (SceneGroupAsset saved in asset.Groups)
             {
-                if (!AssetMeta.IsValidGuid(saved.Id) || scene.FindFolder(saved.Id) is not null)
+                if (!AssetMeta.IsValidGuid(saved.Id) || scene.FindGroup(saved.Id) is not null)
                 {
                     Debug.LogWarning($"[Scenes] {path}: group \"{saved.Name}\" has no valid id; dropped");
                     continue;
                 }
-                scene.Folders.Add(new SceneFolder { Id = saved.Id, Name = saved.Name, Parent = saved.Parent, Hidden = saved.Hidden, Locked = saved.Locked, Icon = IconOf(saved.Icon, saved.IconColor) });
+                scene.Groups.Add(new SceneGroup { Id = saved.Id, Name = saved.Name, Parent = saved.Parent, Hidden = saved.Hidden, Locked = saved.Locked, Icon = IconOf(saved.Icon, saved.IconColor) });
             }
-            foreach (SceneFolder folder in scene.Folders)
-                if (folder.Parent.Length > 0 && (scene.FindFolder(folder.Parent) is null || scene.IsInFolder(folder.Parent, folder.Id)))
+            foreach (SceneGroup group in scene.Groups)
+                if (group.Parent.Length > 0 && (scene.FindGroup(group.Parent) is null || scene.IsInGroup(group.Parent, group.Id)))
                 {
-                    Debug.LogWarning($"[Scenes] {path}: group \"{folder.Name}\" names a missing or looping parent; moved to the scene root");
-                    folder.Parent = string.Empty;
+                    Debug.LogWarning($"[Scenes] {path}: group \"{group.Name}\" names a missing or looping parent; moved to the scene root");
+                    group.Parent = string.Empty;
                 }
             _scenes.Add(scene);
             if (!additive || Active is null)
@@ -203,10 +204,10 @@ namespace xgEditor.CoreCLR
                 ActorEditorState.RestoreIcon(actor.ID, IconOf(saved.Icon, saved.IconColor));
                 if (saved.Extra.Count > 0)
                     scene.ActorExtra[actor.ID.Value] = saved.Extra.DeepClone().AsObject();
-                if (saved.Parent.Length == 0 && saved.Folder.Length > 0)
+                if (saved.Parent.Length == 0 && saved.Group.Length > 0)
                 {
-                    if (scene.FindFolder(saved.Folder) is not null)
-                        scene.FolderOf[actor.ID.Value] = saved.Folder;
+                    if (scene.FindGroup(saved.Group) is not null)
+                        scene.GroupOf[actor.ID.Value] = saved.Group;
                     else
                         Debug.LogWarning($"[Scenes] {path}: {saved.Name} names a missing group; kept at the scene root");
                 }
@@ -342,7 +343,7 @@ namespace xgEditor.CoreCLR
             scene.Members.Clear();
             scene.ComponentOrder.Clear();
             scene.ActorExtra.Clear();
-            scene.FolderOf.Clear();
+            scene.GroupOf.Clear();
             ActorEditorState.ContainersChanged();
         }
 
@@ -355,58 +356,93 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Authoring
         // ------------------------------------------------------------
-        // The Hierarchy's selected folder (Hierarchy-only, not in Selection): new root actors go into it.
-        public static (EditorScene Scene, SceneFolder Folder)? FolderTarget { get; set; }
+        // The Hierarchy's selected group (Hierarchy-only, not in Selection); the panel keeps it current.
+        public static (EditorScene Scene, SceneGroup Group)? SelectedGroup { get; set; }
 
-        // Runs create with a given folder as the target instead of the Hierarchy's selection.
-        public static Actor? CreateInFolder(EditorScene scene, SceneFolder folder, Func<Actor?> create)
+        // Makes an open scene the one new actors go to when nothing more specific is selected.
+        public static void SetActive(EditorScene scene)
         {
-            (EditorScene, SceneFolder)? previous = FolderTarget;
-            FolderTarget = (scene, folder);
-            try
-            {
-                return create();
-            }
-            finally
-            {
-                FolderTarget = previous;
-            }
+            if (Active == scene || !_scenes.Contains(scene))
+                return;
+            Active = scene;
+            Subsystem.Get<Tools>()?.Invalidate();
         }
 
-        public static Actor? CreateActor(string name, ActorID? parent = null)
+        // A selected actor replaces the selected group and makes its scene the active one, also while the Hierarchy is
+        // closed or behind another tab.
+        public static void SyncSelection()
+        {
+            ActorID selected = Selection.ActiveActor;
+            if (selected.Value == 0)
+                return;
+            SelectedGroup = null;
+            if (SceneOf(selected) is { } scene)
+                SetActive(scene);
+        }
+
+        // Where new actors go for the current selection: next to the selected scene actor, next to the selected group,
+        // else the root of the active scene.
+        public static ActorPlace CurrentPlace()
+        {
+            if (Selection.ActiveActor.Value != 0)
+                return ActorPlace.Beside(Selection.ActiveActor);
+            return OpenSelectedGroup() is { } group ? ActorPlace.Beside(group.Scene, group.Group) : ActorPlace.Root(Active);
+        }
+
+        // Inside the selection: under the selected scene actor, or in the selected group; null for anything else.
+        public static ActorPlace? CurrentInside()
+        {
+            ActorID selected = Selection.ActiveActor;
+            if (selected.Value != 0)
+                return IsMember(selected) ? ActorPlace.Under(selected) : null;
+            return OpenSelectedGroup() is { } group ? ActorPlace.In(group.Scene, group.Group) : null;
+        }
+
+        private static (EditorScene Scene, SceneGroup Group)? OpenSelectedGroup() =>
+            SelectedGroup is { } group && _scenes.Contains(group.Scene) && group.Scene.FindGroup(group.Group.Id) is not null ? group : null;
+
+        // Under parent, else at the root of the active scene.
+        public static Actor? CreateActor(string name, ActorID? parent = null) =>
+            CreateActor(name, parent is { } p && p.Value != 0 ? ActorPlace.Under(p) : ActorPlace.Root(Active));
+
+        public static Actor? CreateActor(string name, ActorPlace place)
         {
             if (Blocked("add scene actors"))
                 return null;
-            bool hasParent = parent is { } p0 && p0.Value != 0;
-            (EditorScene Scene, SceneFolder Folder)? folder = hasParent ? null : FolderTarget;
-            if (folder is { } f && (!Scenes.Contains(f.Scene) || f.Scene.FindFolder(f.Folder.Id) is null))
-                folder = null;
-            EditorScene scene = (parent is { } p ? SceneOf(p) : null) ?? folder?.Scene ?? Active ?? NewUntitled();
-            if (scene.Locked || (hasParent && ActorEditorState.IsLockedInHierarchy(parent!.Value)) || (folder is { } lf && IsFolderLocked(scene, lf.Folder.Id)))
+            EditorScene scene = place.Scene ?? Active ?? NewUntitled();
+            if (!_scenes.Contains(scene) || (place.Group is { } group && scene.FindGroup(group.Id) is null))
+            {
+                Debug.LogWarning("[Scenes] The scene or the group no longer exists; no actor was added");
+                return null;
+            }
+            if (place.IsLocked)
             {
                 Debug.LogWarning($"[Scenes] {scene.Name}, the group or the parent is locked; unlock it to add actors");
                 return null;
             }
             Actor actor = Actor.Create(name);
-            if (hasParent)
-                ActorTree.SetParent(actor.ID, parent!.Value, false);
+            if (place.Parent is { } parent)
+                ActorTree.SetParent(actor.ID, parent, false);
             scene.Members[actor.ID.Value] = SceneAsset.NewActorId();
-            if (folder is { } into)
+            if (place.Group is { } into)
             {
-                scene.FolderOf[actor.ID.Value] = into.Folder.Id;
+                scene.GroupOf[actor.ID.Value] = into.Id;
                 ContainerEdited(scene);
             }
             Touch(scene);
-            Debug.Log($"[Scenes] Created {name} in {scene.Name}");
+            Debug.Log($"[Scenes] Created {name} in {place.Path}");
             return actor;
         }
 
         // An actor drawing an archetype: Transform + ArchetypeDriver, named after the object.
-        public static Actor? CreateFromArchetype(string objectPath, ActorID? parent = null)
+        public static Actor? CreateFromArchetype(string objectPath, ActorID? parent = null) =>
+            CreateFromArchetype(objectPath, parent is { } p && p.Value != 0 ? ActorPlace.Under(p) : ActorPlace.Root(Active));
+
+        public static Actor? CreateFromArchetype(string objectPath, ActorPlace place)
         {
             if (ProjectService.Assets?.GuidOf(objectPath) is not string guid)
                 return null;
-            Actor? actor = CreateActor(AssetNames.DisplayName(objectPath), parent);
+            Actor? actor = CreateActor(AssetNames.DisplayName(objectPath), place);
             if (actor is null)
                 return null;
             actor.AddTransform();
@@ -417,9 +453,12 @@ namespace xgEditor.CoreCLR
         }
 
         // A camera actor: Transform + Camera (main, perspective), named "Camera".
-        public static Actor? CreateCamera(ActorID? parent = null)
+        public static Actor? CreateCamera(ActorID? parent = null) =>
+            CreateCamera(parent is { } p && p.Value != 0 ? ActorPlace.Under(p) : ActorPlace.Root(Active));
+
+        public static Actor? CreateCamera(ActorPlace place)
         {
-            Actor? actor = CreateActor("Camera", parent);
+            Actor? actor = CreateActor("Camera", place);
             if (actor is null)
                 return null;
             actor.AddTransform();
@@ -477,7 +516,7 @@ namespace xgEditor.CoreCLR
             if (!ActorTree.SetParent(actor, hasParent ? parent : null, keepWorld))
                 return false;
             if (hasParent)
-                scene.FolderOf.Remove(actor.Value);
+                scene.GroupOf.Remove(actor.Value);
             ContainerEdited(scene);
             return true;
         }
@@ -509,12 +548,12 @@ namespace xgEditor.CoreCLR
                     scene.Members.Remove(id);
                     scene.ComponentOrder.Remove(id);
                     scene.ActorExtra.Remove(id);
-                    scene.FolderOf.Remove(id);
+                    scene.GroupOf.Remove(id);
                 }
         }
 
         // ------------------------------------------------------------
-        // Editor flags and folders
+        // Editor flags and groups
         // ------------------------------------------------------------
         // The scene an actor's tree belongs to (Composition Actors through their driver).
         public static EditorScene? SceneOfTree(ActorID actor)
@@ -532,7 +571,7 @@ namespace xgEditor.CoreCLR
         }
 
         private static (bool Hidden, bool Locked) ContainerState(ActorID root) =>
-            SceneOf(root) is { } scene ? scene.FolderState(scene.FolderIdOf(root)) : (false, false);
+            SceneOf(root) is { } scene ? scene.GroupState(scene.GroupIdOf(root)) : (false, false);
 
         private static void OnEditorStateChanged(IReadOnlyList<ActorID> actors)
         {
@@ -549,7 +588,7 @@ namespace xgEditor.CoreCLR
         // Sends the effectively hidden actors to the render systems when the set changes.
         private static void PushHidden()
         {
-            bool any = ActorEditorState.AnyHidden || _scenes.Any(s => s.Hidden || s.Folders.Any(f => f.Hidden));
+            bool any = ActorEditorState.AnyHidden || _scenes.Any(s => s.Hidden || s.Groups.Any(f => f.Hidden));
             if (!any && _pushedHidden.Count == 0)
                 return;
             _hidden.Clear();
@@ -584,112 +623,112 @@ namespace xgEditor.CoreCLR
             ContainerEdited(scene);
         }
 
-        public static void SetFolderHidden(EditorScene scene, SceneFolder folder, bool hidden)
+        public static void SetGroupHidden(EditorScene scene, SceneGroup group, bool hidden)
         {
-            if (folder.Hidden == hidden)
+            if (group.Hidden == hidden)
                 return;
-            folder.Hidden = hidden;
+            group.Hidden = hidden;
             ContainerEdited(scene);
         }
 
-        public static void SetFolderLocked(EditorScene scene, SceneFolder folder, bool locked)
+        public static void SetGroupLocked(EditorScene scene, SceneGroup group, bool locked)
         {
-            if (folder.Locked == locked)
+            if (group.Locked == locked)
                 return;
-            folder.Locked = locked;
+            group.Locked = locked;
             ContainerEdited(scene);
         }
 
-        public static void SetFolderIcon(EditorScene scene, SceneFolder folder, EditorIcon? icon)
+        public static void SetGroupIcon(EditorScene scene, SceneGroup group, EditorIcon? icon)
         {
-            if (folder.Icon == icon)
+            if (group.Icon == icon)
                 return;
-            folder.Icon = icon;
+            group.Icon = icon;
             Touch(scene);
         }
 
         private static EditorIcon? IconOf(string name, string color) =>
             name.Length > 0 ? new EditorIcon(name, color.Length > 0 ? color : null) : null;
 
-        // Locked by itself, a parent folder or the scene: no rename, delete or moves in or out.
-        public static bool IsFolderLocked(EditorScene scene, string? folderId) => scene.FolderState(folderId).Locked;
+        // Locked by itself, a parent group or the scene: no rename, delete or moves in or out.
+        public static bool IsGroupLocked(EditorScene scene, string? groupId) => scene.GroupState(groupId).Locked;
 
-        public static SceneFolder? CreateFolder(EditorScene scene, string? parentId, string name = "New Group")
+        public static SceneGroup? CreateGroup(EditorScene scene, string? parentId, string name = "New Group")
         {
             if (Blocked("add groups"))
                 return null;
-            if (IsFolderLocked(scene, parentId))
+            if (IsGroupLocked(scene, parentId))
             {
                 Debug.LogWarning($"[Scenes] {scene.Name} or the group is locked; unlock it to add groups");
                 return null;
             }
-            SceneFolder folder = new() { Id = AssetMeta.NewGuid(), Name = name, Parent = scene.FindFolder(parentId)?.Id ?? string.Empty };
-            scene.Folders.Add(folder);
+            SceneGroup group = new() { Id = AssetMeta.NewGuid(), Name = name, Parent = scene.FindGroup(parentId)?.Id ?? string.Empty };
+            scene.Groups.Add(group);
             ContainerEdited(scene);
             Debug.Log($"[Scenes] Created group {name} in {scene.Name}");
-            return folder;
+            return group;
         }
 
-        public static bool RenameFolder(EditorScene scene, SceneFolder folder, string name)
+        public static bool RenameGroup(EditorScene scene, SceneGroup group, string name)
         {
-            if (Blocked("rename groups") || name.Trim().Length == 0 || IsFolderLocked(scene, folder.Id))
+            if (Blocked("rename groups") || name.Trim().Length == 0 || IsGroupLocked(scene, group.Id))
                 return false;
-            folder.Name = name.Trim();
+            group.Name = name.Trim();
             Touch(scene);
             return true;
         }
 
-        // Removes the folder; its folders and actors move to its parent.
-        public static bool DeleteFolder(EditorScene scene, SceneFolder folder)
+        // Removes the group; its groups and actors move to its parent.
+        public static bool DeleteGroup(EditorScene scene, SceneGroup group)
         {
-            if (Blocked("delete groups") || IsFolderLocked(scene, folder.Id))
+            if (Blocked("delete groups") || IsGroupLocked(scene, group.Id))
                 return false;
-            foreach (SceneFolder child in scene.Folders.Where(f => string.Equals(f.Parent, folder.Id, StringComparison.OrdinalIgnoreCase)))
-                child.Parent = folder.Parent;
-            foreach ((ulong actor, string id) in scene.FolderOf.ToArray())
-                if (string.Equals(id, folder.Id, StringComparison.OrdinalIgnoreCase))
+            foreach (SceneGroup child in scene.Groups.Where(f => string.Equals(f.Parent, group.Id, StringComparison.OrdinalIgnoreCase)))
+                child.Parent = group.Parent;
+            foreach ((ulong actor, string id) in scene.GroupOf.ToArray())
+                if (string.Equals(id, group.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (folder.Parent.Length > 0)
-                        scene.FolderOf[actor] = folder.Parent;
+                    if (group.Parent.Length > 0)
+                        scene.GroupOf[actor] = group.Parent;
                     else
-                        scene.FolderOf.Remove(actor);
+                        scene.GroupOf.Remove(actor);
                 }
-            scene.Folders.Remove(folder);
+            scene.Groups.Remove(group);
             ContainerEdited(scene);
             return true;
         }
 
-        // Moves a root member into a folder of its scene (null or empty = the scene root).
-        public static bool MoveToFolder(ActorID actor, string? folderId)
+        // Moves a root member into a group of its scene (null or empty = the scene root).
+        public static bool MoveToGroup(ActorID actor, string? groupId)
         {
             if (Blocked("move actors") || SceneOf(actor) is not { } scene)
                 return false;
             if (ActorTree.GetParent(actor) is { } parent && parent.Value != 0)
                 return false;
-            string? from = scene.FolderIdOf(actor);
-            SceneFolder? target = scene.FindFolder(folderId);
+            string? from = scene.GroupIdOf(actor);
+            SceneGroup? target = scene.FindGroup(groupId);
             if (string.Equals(from, target?.Id, StringComparison.OrdinalIgnoreCase))
                 return false;
-            if (ActorEditorState.IsLockedInHierarchy(actor) || (target is not null && IsFolderLocked(scene, target.Id)) || scene.Locked)
+            if (ActorEditorState.IsLockedInHierarchy(actor) || (target is not null && IsGroupLocked(scene, target.Id)) || scene.Locked)
             {
                 Debug.LogWarning($"[Scenes] {ActorTree.GetName(actor)}: a locked actor, group or scene can't move");
                 return false;
             }
             if (target is null)
-                scene.FolderOf.Remove(actor.Value);
+                scene.GroupOf.Remove(actor.Value);
             else
-                scene.FolderOf[actor.Value] = target.Id;
+                scene.GroupOf[actor.Value] = target.Id;
             ContainerEdited(scene);
             return true;
         }
 
-        // Moves a folder under another folder of the same scene (null = the scene root).
-        public static bool MoveFolder(EditorScene scene, SceneFolder folder, string? parentId)
+        // Moves a group under another group of the same scene (null = the scene root).
+        public static bool MoveGroup(EditorScene scene, SceneGroup group, string? parentId)
         {
-            SceneFolder? target = scene.FindFolder(parentId);
-            if (Blocked("move groups") || IsFolderLocked(scene, folder.Id) || (target is not null && (IsFolderLocked(scene, target.Id) || scene.IsInFolder(target.Id, folder.Id))))
+            SceneGroup? target = scene.FindGroup(parentId);
+            if (Blocked("move groups") || IsGroupLocked(scene, group.Id) || (target is not null && (IsGroupLocked(scene, target.Id) || scene.IsInGroup(target.Id, group.Id))))
                 return false;
-            folder.Parent = target?.Id ?? string.Empty;
+            group.Parent = target?.Id ?? string.Empty;
             ContainerEdited(scene);
             return true;
         }
@@ -701,11 +740,11 @@ namespace xgEditor.CoreCLR
         {
             Prune(scene);
             SceneAsset asset = new() { Meta = scene.Meta, Extra = scene.Extra.DeepClone().AsObject(), Hidden = scene.Hidden, Locked = scene.Locked };
-            foreach (SceneFolder folder in scene.Folders)
-                asset.Folders.Add(new SceneFolderAsset
+            foreach (SceneGroup group in scene.Groups)
+                asset.Groups.Add(new SceneGroupAsset
                 {
-                    Id = folder.Id, Name = folder.Name, Parent = folder.Parent, Hidden = folder.Hidden, Locked = folder.Locked,
-                    Icon = folder.Icon?.Name ?? string.Empty, IconColor = folder.Icon?.Color ?? string.Empty,
+                    Id = group.Id, Name = group.Name, Parent = group.Parent, Hidden = group.Hidden, Locked = group.Locked,
+                    Icon = group.Icon?.Name ?? string.Empty, IconColor = group.Icon?.Color ?? string.Empty,
                 });
             List<ActorID> roots = new();
             ActorTree.GetRoots(roots);
@@ -733,7 +772,7 @@ namespace xgEditor.CoreCLR
             SceneActorAsset saved = new()
             {
                 Id = id, Name = ActorTree.GetName(actor), Parent = parentId,
-                Folder = parentId.Length == 0 ? scene.FolderIdOf(actor) ?? string.Empty : string.Empty,
+                Group = parentId.Length == 0 ? scene.GroupIdOf(actor) ?? string.Empty : string.Empty,
                 Hidden = ActorEditorState.IsHidden(actor), Locked = ActorEditorState.IsLocked(actor),
                 Icon = ActorEditorState.GetIcon(actor)?.Name ?? string.Empty, IconColor = ActorEditorState.GetIcon(actor)?.Color ?? string.Empty,
             };

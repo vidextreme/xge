@@ -72,6 +72,13 @@ namespace xg.editor
     public sealed class ContextMenu
     {
         public const float Width = 180.0f;
+        // The width of a menu with a List.
+        public const float ListWidth = 240.0f;
+        // The widest label a row of a ListWidth menu shows.
+        public const float LabelWidth = ListWidth - Padding * 2.0f - LabelInset;
+        // The room a row needs besides its label: icon, gaps and the right edge.
+        internal const float LabelInset = 34.0f;
+        public const float ListHeaderHeight = 18.0f;
         public const float RowHeight = 22.0f;
         public const float Padding = 4.0f;
         public const float Gap = 2.0f;
@@ -81,8 +88,12 @@ namespace xg.editor
         {
             Button,
             Separator,
-            Group
+            Group,
+            List
         }
+
+        // A row of a List. Text is cut to fit; Tooltip shows the rest (default: the text, when it was cut).
+        public sealed record ListItem(string Text, Icon Icon, Action Clicked, bool Enabled = true, string? Tooltip = null, Color32? IconColor = null);
 
         internal sealed class Entry
         {
@@ -94,6 +105,7 @@ namespace xg.editor
             public float Height;
             public Action<Painter, Rect>? Draw;
             public EntryType EntryType;
+            public IReadOnlyList<ListItem> Items = Array.Empty<ListItem>();
         }
 
         internal readonly List<Entry> Entries = new();
@@ -110,17 +122,30 @@ namespace xg.editor
                 Entries.Add(new Entry { EntryType = EntryType.Separator, Height = SeparatorHeight });
         }
 
+        // Many similar choices under one label ("Move to"): a scrollable list, at most maxRows tall, with alternating row
+        // colours. Adds nothing without items.
+        public void List(string header, IReadOnlyList<ListItem> items, int maxRows = 8)
+        {
+            if (items.Count == 0)
+                return;
+            bool disabled = Disabled;
+            Entries.Add(new Entry
+            {
+                Label = header,
+                Enabled = !disabled,
+                Height = Math.Clamp(items.Count, 1, Math.Max(maxRows, 1)) * RowHeight,
+                EntryType = EntryType.List,
+                Items = items,
+            });
+        }
+
         // A row drawn by the tool in rect (menu canvas space).
         public void Custom(float height, Action<Painter, Rect> draw) =>
             Entries.Add(new Entry { Height = Math.Max(height, 1.0f), Draw = draw });
 
-        internal float Height()
-        {
-            float height = Padding * 2.0f;
-            for (int i = 0; i < Entries.Count; i++)
-                height += Entries[i].Height + (i > 0 ? Gap : 0.0f);
-            return height;
-        }
+        // Wide enough for a List, or for labels that don't fit the normal width.
+        internal bool IsWide => Entries.Any(e => e.EntryType == EntryType.List
+            || (e.Label is not null && Gui.MeasureText(e.Label).x > Width - Padding * 2.0f - LabelInset));
     }
 
     // One context menu of a panel: Open it from the right-click, then call OnGUI every frame from the same ID scope (and
@@ -201,17 +226,49 @@ namespace xg.editor
                         Gui.OpenPopup(_id);
                 }
             }
-            using var popup = Gui.Popup(_id, _position, new Vector2(ContextMenu.Width, 0.0f));
+            if (menu is null && IsOpen && _context is not null)
+                menu = Build(_context);
+            float width = menu is { IsWide: true } ? ContextMenu.ListWidth : ContextMenu.Width;
+            using var popup = Gui.Popup(_id, _position, new Vector2(width, 0.0f));
             IsOpen = popup.IsOpen;
             if (!popup.IsOpen || _context is null)
                 return;
             menu ??= Build(_context);
-            using var canvas = Gui.Canvas(_id + "_rows", new Vector2(ContextMenu.Width, menu.Height()));
+            Action? clicked = null;
+            int index = 0;
+            while (index < menu.Entries.Count)
+            {
+                if (menu.Entries[index].EntryType == ContextMenu.EntryType.List)
+                {
+                    using (Gui.Id(index))
+                        clicked ??= DrawList(menu.Entries[index], width);
+                    index++;
+                    continue;
+                }
+                int end = index;
+                while (end < menu.Entries.Count && menu.Entries[end].EntryType != ContextMenu.EntryType.List)
+                    end++;
+                clicked ??= DrawRows(menu, index, end, width);
+                index = end;
+            }
+            if (clicked is null)
+                return;
+            Gui.ClosePopup();
+            clicked();
+        }
+
+        // Ordinary entries from first up to end in one canvas; returns the clicked one's action.
+        private Action? DrawRows(ContextMenu menu, int first, int end, float width)
+        {
+            float height = ContextMenu.Padding * 2.0f;
+            for (int i = first; i < end; i++)
+                height += menu.Entries[i].Height + (i > first ? ContextMenu.Gap : 0.0f);
+            using var canvas = Gui.Canvas($"{_id}_rows_{first}", new Vector2(width, height));
             Painter draw = canvas.Draw;
-            float inner = ContextMenu.Width - ContextMenu.Padding * 2.0f;
+            float inner = width - ContextMenu.Padding * 2.0f;
             float y = ContextMenu.Padding;
             Action? clicked = null;
-            for (int i = 0; i < menu.Entries.Count; i++)
+            for (int i = first; i < end; i++)
             {
                 ContextMenu.Entry entry = menu.Entries[i];
                 Rect rect = Rect.FromXYWH(ContextMenu.Padding, y, inner, entry.Height);
@@ -230,10 +287,58 @@ namespace xg.editor
                 }
                 y += entry.Height + ContextMenu.Gap;
             }
-            if (clicked is null)
-                return;
-            Gui.ClosePopup();
-            clicked();
+            return clicked;
+        }
+
+        // A List entry: its label, then the rows in a scroll area; returns the clicked row's action.
+        private static Action? DrawList(ContextMenu.Entry entry, float width)
+        {
+            using (var header = Gui.Canvas("##list_header", new Vector2(width, ContextMenu.ListHeaderHeight)))
+            using (Gui.Font(FontStyle.Bold))
+                header.Draw.Text(new Vector2(ContextMenu.Padding + 4.0f, MathF.Round((ContextMenu.ListHeaderHeight - Gui.MeasureText("A").y) * 0.5f)),
+                    Style.Color(StyleColor.TextDim), entry.Label ?? string.Empty);
+            Action? clicked = null;
+            using var area = Gui.ScrollArea("##list", new Vector2(width, entry.Height));
+            if (!area.IsOpen)
+                return null;
+            float row = MathF.Max(Gui.AvailableSize.x, 1.0f);
+            using var canvas = Gui.Canvas("##list_rows", new Vector2(row, entry.Items.Count * ContextMenu.RowHeight));
+            Painter draw = canvas.Draw;
+            for (int i = 0; i < entry.Items.Count; i++)
+            {
+                ContextMenu.ListItem item = entry.Items[i];
+                Rect rect = Rect.FromXYWH(0.0f, i * ContextMenu.RowHeight, row, ContextMenu.RowHeight);
+                if (!Gui.IsVisible(rect))
+                    continue;
+                bool enabled = item.Enabled && entry.Enabled;
+                Result hit;
+                using (Gui.Id(i))
+                    hit = Gui.HitArea("##list_row", rect);
+                string shown = Fit(item.Text, row - ContextMenu.Padding - 32.0f);
+                if ((item.Tooltip ?? (shown != item.Text ? item.Text : null)) is string tooltip)
+                    Gui.Tooltip(tooltip);
+                if (i % 2 == 1)
+                    draw.RectFilled(rect, new Color32(255, 255, 255, 14));
+                if (enabled && hit.Hovered())
+                    draw.RectFilled(rect, Style.Color(StyleColor.ButtonHover));
+                Color32 text = Style.Color(enabled ? StyleColor.Text : StyleColor.TextDim);
+                float cy = rect.Center.y;
+                draw.Icon(item.Icon, new Vector2(ContextMenu.Padding + 12.0f, cy), 12.0f, enabled ? item.IconColor ?? text : text);
+                draw.Text(new Vector2(ContextMenu.Padding + 24.0f, MathF.Round(cy - Gui.MeasureText(shown).y * 0.5f)), text, shown);
+                if (enabled && hit.Clicked())
+                    clicked = item.Clicked;
+            }
+            return clicked;
+        }
+
+        private static string Fit(string text, float width)
+        {
+            if (Gui.MeasureText(text).x <= width)
+                return text;
+            for (int length = text.Length - 1; length > 0; length--)
+                if (Gui.MeasureText(text[..length] + "...").x <= width)
+                    return text[..length] + "...";
+            return string.Empty;
         }
     }
 }

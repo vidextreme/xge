@@ -216,7 +216,7 @@ namespace xgEditor.CoreCLR
                 float cell = (width - 2.0f) / 4.0f;
                 (Icon Icon, string Tip, bool Enabled)[] tools =
                 {
-                    (Icon.Hand, "Select", true),
+                    (Icon.Cursor, "Select", true),
                     (Icon.Move, "Move (gizmos come later; edit the Jointer pose)", false),
                     (Icon.Rotate, "Rotate (gizmos come later; edit the Jointer pose)", false),
                     (Icon.Scale, "Scale (gizmos come later; edit the Jointer pose)", false),

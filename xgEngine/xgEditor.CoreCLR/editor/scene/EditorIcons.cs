@@ -24,8 +24,8 @@ namespace xgEditor.CoreCLR
         public static ComponentIcon OfActor(ActorID actor) =>
             Resolve(ActorEditorState.GetIcon(actor), Icon.Actor, Style.Color(StyleColor.IconObject));
 
-        public static ComponentIcon OfFolder(SceneFolder folder, bool open) =>
-            Resolve(folder.Icon, open ? Icon.GroupOpen : Icon.Group, HierarchyStyle.FolderIcon);
+        public static ComponentIcon OfGroup(SceneGroup group, bool open) =>
+            Resolve(group.Icon, open ? Icon.GroupOpen : Icon.Group, HierarchyStyle.GroupIcon);
 
         public static ComponentIcon WithAlpha(ComponentIcon icon, byte alpha) =>
             new(icon.Icon, icon.Texture, new Color32(icon.Color.r, icon.Color.g, icon.Color.b, alpha));
@@ -52,11 +52,11 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Debug] Icon set {Label(icon)} on {editable.Length} item(s)");
         }
 
-        public static void SetFolder(EditorScene scene, SceneFolder folder, EditorIcon? icon)
+        public static void SetGroup(EditorScene scene, SceneGroup group, EditorIcon? icon)
         {
-            if (SceneManager.IsFolderLocked(scene, folder.Id))
+            if (SceneManager.IsGroupLocked(scene, group.Id))
                 return;
-            SceneManager.SetFolderIcon(scene, folder, icon);
+            SceneManager.SetGroupIcon(scene, group, icon);
             Debug.Log($"[Debug] Icon set {Label(icon)} on 1 item(s)");
         }
     }

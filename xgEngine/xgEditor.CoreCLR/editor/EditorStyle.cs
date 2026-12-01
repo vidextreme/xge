@@ -37,11 +37,15 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 UnsetHover = new(150, 154, 162, 255);
         public static readonly Color32 Overridden = new(66, 69, 76, 255);
         public static readonly Color32 Composed = new(143, 209, 158, 255);
-        public static readonly Color32 FolderIcon = new(201, 168, 106, 255);
-        public static readonly Color32 FolderRow = new(110, 140, 200, 18);
+        public static readonly Color32 GroupIcon = new(201, 168, 106, 255);
+        public static readonly Color32 GroupRow = new(110, 140, 200, 18);
         public static readonly Color32 DescendantSelected = new(61, 139, 253, 28);
         public static readonly Color32 DescendantBar = new(61, 139, 253, 90);
         public static readonly Color32 DescendantHover = new(255, 255, 255, 8);
+        // The active scene (new actors go there): its chip, and the left edge of its rows.
+        public static readonly Color32 ActiveChip = new(156, 196, 255, 255);
+        public static readonly Color32 ActiveChipBorder = new(49, 82, 127, 255);
+        public static readonly Color32 ActiveEdge = new(61, 139, 253, 70);
         public static readonly Color32 CellDivider = new(0, 0, 0, 64);
         // Hierarchy tree lines, and the selected row's path (brighter, neutral).
         public static readonly Color32 TreeLine = new(255, 255, 255, 40);

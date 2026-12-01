@@ -294,11 +294,8 @@ namespace xgEditor.CoreCLR
                     driver.Revert();
                 else if (reimport)
                     driver.Reimport();
-                else if (archetype && AssetTemplates.CreateArchetypeFromModel(driver.Path) is string created)
-                {
-                    Debug.Log($"[Models] Created {created}");
-                    ArchetypeEditorPanel.Open(created);
-                }
+                else if (archetype)
+                    AssetCreate.ArchetypeFromModel(driver.Path);
                 else if (reveal && ProjectService.Assets is { } assets)
                     NavigatorPanel.RevealInExplorer(assets.FullPath(driver.Path));
                 else if (open)

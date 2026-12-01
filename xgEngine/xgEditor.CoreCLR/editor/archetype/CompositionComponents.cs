@@ -40,9 +40,11 @@ namespace xgEditor.CoreCLR
             int added = 0;
             foreach (JsonNode? entry in entries ?? new JsonArray())
             {
-                string? key = entry?["type"]?.GetValue<string>();
-                if (string.IsNullOrEmpty(key))
+                if (entry is not JsonObject authored || authored["type"] is not JsonValue typeValue || !typeValue.TryGetValue(out string? key) || key.Length == 0)
+                {
+                    Debug.LogWarning($"[Archetypes] {ActorTree.GetName(actor)}: skipped a malformed authored component");
                     continue;
+                }
                 if (!ActorTree.AddComponent(actor, key))
                 {
                     Debug.LogWarning($"[Archetypes] {ActorTree.GetName(actor)}: no module could add {key}");
@@ -55,9 +57,9 @@ namespace xgEditor.CoreCLR
                 object? component = _components.LastOrDefault(c => c.GetType().FullName == fullName);
                 if (component is null)
                     continue;
-                if (entry?["id"]?.GetValue<string>() is { Length: > 0 } id)
+                if (authored["id"] is JsonValue idValue && idValue.TryGetValue(out string? id) && id.Length > 0)
                     ComponentIds.Set(component, id);
-                foreach (string skipped in ReloadState.ApplyFields(component, entry?["fields"] as JsonObject))
+                foreach (string skipped in ReloadState.ApplyFields(component, authored["fields"] as JsonObject))
                     Debug.LogWarning($"[Archetypes] {ActorTree.GetName(actor)}: not applied: {skipped}");
             }
             Added += added;

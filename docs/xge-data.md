@@ -114,7 +114,7 @@ Readers reject a bad magic, a newer version, truncated data, zero or repeated it
   - JSON with the embedded meta, `shader`, `params` (by name) and `textures` (by name), built to `.xdm`.
   - Params stay keyed by name; the runtime maps them to the shader's slots once the shader and textures are loaded.
   - The **Material Editor** shows a live preview (shape, background, auto-rotate), one card per annotation group (number rows with notch tags and ranges, colour pickers, texture pickers), and Save, Revert and Save as. It can also be mounted inside other editors.
-- **Thumbnails:** materials render a sphere into `Library/Data/Materials/<guid>.thumb.png`, refreshed when the material, its shader or a texture rebuilds.
+- **Thumbnails:** materials render a sphere into `Library/Data/Materials/<guid>.thumb.png`, refreshed when the material, its shader or a texture rebuilds. Models render into `Library/Data/Models/<guid>.thumb.png` with their mapped materials; built-in meshes go to `Library/Thumbnails/`. Picker fields and drop-downs of materials, archetypes, models and textures show them large.
 
 ## Built-in assets
 
@@ -171,7 +171,7 @@ Scenes save the actors set up in the editor, with components, field values and p
 
 ## Editor tools
 
-- **Navigator:** browses `Assets/` by folder, tags or search, with thumbnails, kind filters, bookmarks, Details view, rename and context menus. Meta files never show. Models expand to list their imported items (hierarchy, submeshes); selecting one selects the model with that item. Searching by a tag also lists the model items that carry it.
+- **Navigator:** browses `Assets/` by folder, tags or search, with thumbnails, kind filters, bookmarks, Details view, rename and context menus. Meta files never show. Models expand to list their imported items (hierarchy, submeshes); selecting one selects the model with that item. Searching by a tag also lists the model items that carry it. Creating an asset or folder asks for its name first and writes nothing until Create.
 - **Inspectors** for textures (import settings), models (Model Import), materials and archetypes (summaries with an Open button).
 - **Model Editor** (and the compact Model Import Inspector tool): what an FBX holds, per data type (side tabs only for the types present), with the import settings draft, Save/Revert, the shared Mesh and Material table (the tick imports the mesh, the material is the submesh's starting material; FBX materials not extracted yet show in amber and are assigned once extracted; Edit Here), a Materials and Textures tab (the FBX's materials and texture files as two flat lists to extract, each with its complete destination and a folder override, default folders, Extract on Save and Extract; embedded textures are written out, textures already in the project are linked, materials get the built-in lit shader with the FBX colour and colour texture), file and item tags, and a preview with view modes (Materials, Isolate Selection, Material Slots, UV Checker), overlays (wireframe, normals, grid and shadow, a 1.8 m reference) and Studio/Flat light.
 - **Scene > Assets** ribbon group and context menus: create material, shader, object, scene; "Archetype from model"; edit the selected material, archetype or model.

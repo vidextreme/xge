@@ -9,7 +9,7 @@ namespace xg.editor
 
     // Editor-only per-actor state: hidden (skipped by the Scene view only) and locked (selectable and browsable, but tools,
     // context menu tools and the Inspector won't edit it). Both are inherited: an actor is effectively hidden or locked
-    // when it, an ancestor, or the container of its root (a Hierarchy folder or the scene, supplied by Containers) is.
+    // when it, an ancestor, or the container of its root (a Hierarchy group or the scene, supplied by Containers) is.
     // Children keep their own flags. Scenes save the flags of their members; runtime actors keep them for the session.
     public static class ActorEditorState
     {
@@ -18,7 +18,7 @@ namespace xg.editor
         private static readonly Dictionary<ulong, EditorIcon> _icons = new();
         private static bool _showHidden;
 
-        // Effective state of the container a root actor sits in (its folder chain and scene), or (false, false).
+        // Effective state of the container a root actor sits in (its group chain and scene), or (false, false).
         public static Func<ActorID, (bool Hidden, bool Locked)>? Containers { get; set; }
 
         // Bumped on every change (flags, containers, the override).
@@ -122,7 +122,7 @@ namespace xg.editor
                 Version++;
         }
 
-        // Folder or scene state changed (the container resolver answers differently now).
+        // Group or scene state changed (the container resolver answers differently now).
         public static void ContainersChanged() => Bump(Array.Empty<ActorID>());
 
         // Drops the flags of actors that no longer exist.

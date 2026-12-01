@@ -12,22 +12,19 @@ namespace xgEditor.CoreCLR
     // The Tools ribbon's Scene > Assets group: create a material in the Navigator's folder, or edit the selected one.
     public static partial class AssetCommands
     {
+        private static string NavigatorFolder => ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.Folder ?? AssetIndex.RootFolder;
+
+        [ToolButton("Create Folder", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Folder), Priority = 5,
+            Validate = nameof(HasProject), Tooltip = "Create a folder in the Navigator's folder")]
+        [ContextMenuButton("Create Folder", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Folder), Priority = 5,
+            Validate = nameof(HasProject), Tooltip = "Create a folder in the Navigator's folder")]
+        public static void CreateFolder() => AssetCreate.Folder(NavigatorFolder);
+
         [ToolButton("Create Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a material in the Navigator's folder and open it in the Material Editor")]
         [ContextMenuButton("Create Material", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a material in the Navigator's folder and open it in the Material Editor")]
-        public static void CreateMaterial()
-        {
-            NavigatorPanel? navigator = ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault();
-            string folder = navigator?.Folder ?? AssetIndex.RootFolder;            
-            if (AssetTemplates.CreateMaterial(folder) is not string path)
-                return;
-            navigator?.RenameCreated(path, ()=> 
-                {
-                    Selection.Set(path);
-                    MaterialEditorPanel.Open(path);
-                });
-        }
+        public static void CreateMaterial() => AssetCreate.Material(NavigatorFolder);
 
         [ToolButton("Edit Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Material), Priority = 20,
             Validate = nameof(MaterialSelected), Tooltip = "Open the selected material in the Material Editor")]
@@ -44,49 +41,20 @@ namespace xgEditor.CoreCLR
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
         [ContextMenuButton("Create Shader", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Code), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
-        public static void CreateShader()
-        {
-            NavigatorPanel? navigator = ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault();
-            string folder = navigator?.Folder ?? AssetIndex.RootFolder;
-            if (AssetTemplates.CreateShader(folder) is not string path)
-                return;
-            navigator?.RenameCreated(path, () =>
-            {
-                Selection.Set(path);
-                MaterialEditorPanel.Open(path);
-            });
-        }
+        public static void CreateShader() => AssetCreate.Shader(NavigatorFolder);
 
         [MenuSeparator]
         [ToolButton("Create Scene", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Scene), Priority = 28,
             Validate = nameof(HasProject), Tooltip = "Create an empty scene (.xcs) in the Navigator's folder")]
         [ContextMenuButton("Create Scene", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Scene), Priority = 28,
             Validate = nameof(HasProject), Tooltip = "Create an empty scene (.xcs) in the Navigator's folder")]
-        public static void CreateScene()
-        {
-            NavigatorPanel? navigator = ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault();
-            string folder = navigator?.Folder ?? AssetIndex.RootFolder;
-            if (AssetTemplates.CreateScene(folder) is not string path)
-                return;
-            navigator?.RenameCreated(path, () => Selection.Set(path));
-        }
+        public static void CreateScene() => AssetCreate.Scene(NavigatorFolder);
 
         [ToolButton("Create Archetype", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 30,
             Validate = nameof(HasProject), Tooltip = "Create an archetype in the Navigator's folder")]
         [ContextMenuButton("Create Archetype", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 30,
             Validate = nameof(HasProject), Tooltip = "Create an archetype in the Navigator's folder")]
-        public static void CreateObject()
-        {
-            NavigatorPanel? navigator = ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault();
-            string folder = navigator?.Folder ?? AssetIndex.RootFolder;
-            if (AssetTemplates.CreateObject(folder) is not string path)
-                return;
-            navigator?.RenameCreated(path, () =>
-            {
-                Selection.Set(path);
-                ArchetypeEditorPanel.Open(path);
-            });
-        }
+        public static void CreateObject() => AssetCreate.Archetype(NavigatorFolder);
 
         [ToolButton("Edit Archetype", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Blocks), Priority = 35,
             Validate = nameof(ArchetypeSelected), Tooltip = "Open the selected archetype in the Archetype Editor")]
@@ -118,19 +86,8 @@ namespace xgEditor.CoreCLR
             Validate = nameof(ModelSelected), Tooltip = "Create an archetype from the selected model, one Mesh Object per mesh")]
         public static void CreateArchetypeFromModel()
         {
-            if (SelectedModel() is not string model || AssetTemplates.CreateArchetypeFromModel(model) is not string path)
-                return;
-            NavigatorPanel? navigator = ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault();
-            Debug.Log($"[Archetypes] Created {path} from {model}");
-            void Opened()
-            {
-                Selection.Set(path);
-                ArchetypeEditorPanel.Open(path);
-            }
-            if (navigator is not null)
-                navigator.RenameCreated(path, Opened);
-            else
-                Opened();
+            if (SelectedModel() is string model)
+                AssetCreate.ArchetypeFromModel(model);
         }
 
         [ToolValidator]

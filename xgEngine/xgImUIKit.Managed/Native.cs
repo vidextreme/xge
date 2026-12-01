@@ -148,6 +148,12 @@ namespace xg.imui
         [LibraryImport(DLL, EntryPoint = "XG_ImUIFieldPicker")]
         public static partial Result FieldPicker(nint ctx, byte* label, byte* text, Icon icon, Color32 iconColor, nint thumbnail, byte* chip, byte open);
 
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIFieldPickerEx")]
+        public static partial Result FieldPickerEx(nint ctx, byte* label, byte* text, Icon icon, Color32 iconColor, nint thumbnail, byte* chip, byte open, float thumbnailSize);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsRectVisible")]
+        public static partial byte IsRectVisible(nint ctx, Rect* rect);
+
         [LibraryImport(DLL, EntryPoint = "XG_ImUIToggleButton")]
         public static partial Result ToggleButton(nint ctx, byte* label, byte* on);
 

@@ -81,6 +81,7 @@ namespace xg.imui
         Group, GroupOpen,
         Blocks,
         Actor,
+        Cursor,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.

@@ -253,7 +253,12 @@ namespace xg
                     skipped.Add($"{type.Name}.{name} (field removed or renamed)");
                     continue;
                 }
-                string? savedType = entry?["type"]?.GetValue<string>();
+                string? savedType = null;
+                if (entry is not JsonObject saving || saving["type"] is not JsonValue typeValue || !typeValue.TryGetValue(out savedType))
+                {
+                    skipped.Add($"{type.Name}.{name} (malformed: expected an object with a type and a value)");
+                    continue;
+                }
                 if (savedType != field.FieldType.FullName && !field.FieldType.GetCustomAttributes<FormerlyNamedAttribute>(false).Any(a => a.FullName == savedType))
                 {
                     skipped.Add($"{type.Name}.{name} (type changed)");
@@ -261,7 +266,7 @@ namespace xg
                 }
                 try
                 {
-                    field.SetValue(target, ReadValue(entry?["value"], field.FieldType, field.GetValue(target), 0));
+                    field.SetValue(target, ReadValue(saving["value"], field.FieldType, field.GetValue(target), 0));
                 }
                 catch (Exception e)
                 {
@@ -297,6 +302,8 @@ namespace xg
                         field.SetValue(boxed, ReadValue(inner, field.FieldType, field.GetValue(boxed), depth + 1));
                 return boxed;
             }
+            if (type.IsValueType && depth == 0)
+                throw new FormatException($"malformed: expected an object for {type.Name}");
             return current;
         }
     }

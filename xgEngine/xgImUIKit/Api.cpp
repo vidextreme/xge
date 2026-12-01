@@ -922,17 +922,21 @@ namespace xg
 
     namespace
     {
-        void InspectorLabel(const char* text)
+        void InspectorLabel(const char* text, float rowHeight = 0.0f)
         {
+            const float startY = ImGui::GetCursorScreenPos().y;
+            const float labelOffset = ImFloor((std::max)(rowHeight - ImGui::GetFrameHeight(), 0.0f) * 0.5f);
             const ImRect& content = ImGui::GetCurrentWindow()->ContentRegionRect;
             const float column = content.Min.x + (std::max)(imui::detail::PropertyLabelWidth, content.GetWidth() * 0.4f);
             const float startX = ImGui::GetCursorScreenPos().x;
+            if (labelOffset > 0.0f)
+                ImGui::SetCursorScreenPos(ImVec2(startX, startY + labelOffset));
             ImGui::AlignTextToFramePadding();
             ImGui::PushStyleColor(ImGuiCol_Text, imui::detail::ToVec4(imui::detail::TextDim));
             ImGui::TextUnformatted(text, ImGui::FindRenderedTextEnd(text));
             ImGui::PopStyleColor();
             ImGui::SameLine(0.0f, 0.0f);
-            ImGui::SetCursorScreenPos(ImVec2((std::max)(column, startX + 24.0f), ImGui::GetCursorScreenPos().y));
+            ImGui::SetCursorScreenPos(ImVec2((std::max)(column, startX + 24.0f), labelOffset > 0.0f ? startY : ImGui::GetCursorScreenPos().y));
             ImGui::SetNextItemWidth(-FLT_MIN);
         }
 
@@ -1618,7 +1622,7 @@ namespace xg
         // A label column plus the body's field(s), over a subtle row bar: white on hover, accent with a left edge while
         // one of the row's fields is focused. The bar is drawn on a channel behind the row's items.
         template <typename Body>
-        imui::Result PropertyRow(imui::Context* ctx, const char* label, Body body)
+        imui::Result PropertyRow(imui::Context* ctx, const char* label, Body body, float rowHeight = 0.0f)
         {
             const char* text = label ? label : "";
             LayoutItem(ctx);
@@ -1634,13 +1638,13 @@ namespace xg
             }
             const bool wasActive = imui::detail::_fieldActive;
             imui::detail::_fieldActive = false;
-            InspectorLabel(text);
+            InspectorLabel(text, rowHeight);
             const bool changed = body();
             imui::Result result = ItemResult(changed);
             const bool focused = imui::detail::_fieldActive;
             imui::detail::_fieldActive = wasActive;
             const ImRect row(ImVec2(ImFloor(start.x) - 4.0f, ImFloor(start.y) - 2.0f),
-                ImVec2(ImFloor(window->WorkRect.Max.x) + 4.0f, ImFloor(start.y + ImGui::GetFrameHeight()) + 2.0f));
+                ImVec2(ImFloor(window->WorkRect.Max.x) + 4.0f, ImFloor(start.y + (std::max)(ImGui::GetFrameHeight(), rowHeight)) + 2.0f));
             const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(row.Min, row.Max, false);
             if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
             {
@@ -1825,29 +1829,58 @@ namespace xg
     XG_MODULE_EXPORT imui::Result XG_ImUIFieldPicker(imui::Context* ctx, const char* label, const char* text, imui::Icon icon, Color32 iconColor,
         imui::TextureHandle thumbnail, const char* chip, bool open)
     {
+        return XG_ImUIFieldPickerEx(ctx, label, text, icon, iconColor, thumbnail, chip, open, 0.0f);
+    }
+
+    XG_MODULE_EXPORT imui::Result XG_ImUIFieldPickerEx(imui::Context* ctx, const char* label, const char* text, imui::Icon icon, Color32 iconColor,
+        imui::TextureHandle thumbnail, const char* chip, bool open, float thumbnailSize)
+    {
         if (!ctx)
             return imui::Result::None;
+        const bool large = thumbnailSize > 14.0f;
+        const float rowHeight = large ? (std::max)(ImGui::GetFrameHeight(), thumbnailSize + 4.0f) : 0.0f;
         return PropertyRow(ctx, label, [&]
         {
             using namespace imui::detail;
-            const float height = ImGui::GetFrameHeight();
-            const float width = ImMax(ImGui::GetContentRegionAvail().x, height * 3.0f);
+            const float frame = ImGui::GetFrameHeight();
+            const float height = large ? rowHeight : frame;
+            const float width = ImMax(ImGui::GetContentRegionAvail().x, frame * 3.0f);
             ImGui::InvisibleButton("##picker_field", ImVec2(width, height));
             const ImRect r(ImFloor(ImGui::GetItemRectMin()), ImFloor(ImGui::GetItemRectMax()));
             const bool hovered = ImGui::IsItemHovered();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->AddRectFilled(r.Min, r.Max, open ? FieldBgActive : (hovered ? FieldBgHover : FieldBg), 2.0f);
-            const float cell = height - 2.0f;
+            const float cell = frame - 2.0f;
             const ImVec2 arrowMin(r.Max.x - cell - 1.0f, r.Min.y + 1.0f);
             dl->AddRectFilled(arrowMin, ImVec2(r.Max.x - 1.0f, r.Max.y - 1.0f), (hovered || open) ? NotchTagHover : NotchTagBg, 2.0f, ImDrawFlags_RoundCornersRight);
             dl->AddLine(ImVec2(arrowMin.x - 0.5f, r.Min.y + 1.0f), ImVec2(arrowMin.x - 0.5f, r.Max.y - 1.0f), NotchDivider, 1.0f);
             const float arrowScale = 0.6f;
             const float arrowSize = ImGui::GetFontSize() * arrowScale;
-            ImGui::RenderArrow(dl, ImVec2(ImFloor(arrowMin.x + (cell - arrowSize) * 0.5f), ImFloor(arrowMin.y + (cell - arrowSize) * 0.5f + 1.0f)),
+            ImGui::RenderArrow(dl, ImVec2(ImFloor(arrowMin.x + (cell - arrowSize) * 0.5f), ImFloor(arrowMin.y + (height - 2.0f - arrowSize) * 0.5f + 1.0f)),
                 hovered || open ? TextColor : TextDim, ImGuiDir_Down, arrowScale);
             const float cy = (r.Min.y + r.Max.y) * 0.5f;
             float x = r.Min.x + 5.0f;
-            if (thumbnail && thumbnail->Data)
+            if (large)
+            {
+                const ImRect box(r.Min.x + 2.0f, r.Min.y + 2.0f, r.Min.x + 2.0f + thumbnailSize, r.Min.y + 2.0f + thumbnailSize);
+                dl->AddRectFilled(box.Min, box.Max, IM_COL32(0, 0, 0, 60), 2.0f);
+                if (thumbnail && thumbnail->Data)
+                {
+                    const float tw = static_cast<float>((std::max)(thumbnail->Data->Width, 1));
+                    const float th = static_cast<float>((std::max)(thumbnail->Data->Height, 1));
+                    const float scale = thumbnailSize / (std::max)(tw, th);
+                    const ImVec2 half(tw * scale * 0.5f, th * scale * 0.5f);
+                    const ImVec2 center = box.GetCenter();
+                    dl->AddImageRounded(thumbnail->Data->GetTexRef(), ImVec2(center.x - half.x, center.y - half.y), ImVec2(center.x + half.x, center.y + half.y),
+                        ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 2.0f);
+                }
+                else if (icon > imui::Icon::None && icon < imui::Icon::Count)
+                {
+                    DrawIcon(dl, static_cast<Icon>(icon), box.GetCenter(), ImFloor(thumbnailSize * 0.7f), ToImU32(iconColor));
+                }
+                x = box.Max.x + 8.0f;
+            }
+            else if (thumbnail && thumbnail->Data)
             {
                 dl->AddImageRounded(thumbnail->Data->GetTexRef(), ImVec2(x, cy - 7.0f), ImVec2(x + 14.0f, cy + 7.0f), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
                     IM_COL32_WHITE, 2.0f);
@@ -1882,7 +1915,15 @@ namespace xg
             if (hovered)
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             return false;
-        });
+        }, rowHeight);
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIIsRectVisible(imui::Context* ctx, const Rect* rect)
+    {
+        if (!ctx || !rect)
+            return false;
+        const Rect r = interop::Load(rect);
+        return ImGui::IsRectVisible(ctx->ToScreen(r.min), ctx->ToScreen(r.max));
     }
 
     XG_MODULE_EXPORT imui::Result XG_ImUIPropertyLabel(imui::Context* ctx, const char* label, const char* value)
@@ -2157,6 +2198,46 @@ namespace xg
             ImGui::CloseCurrentPopup();
     }
 
+    namespace
+    {
+        // Places the next popup at position, shifted up and left so it stays inside the main window (or the monitor, for
+        // popups of other OS windows and popups taller or wider than the window). The size comes from the popup's window,
+        // so the shift starts on its second frame; the first is hidden while it measures itself.
+        void PlacePopup(ImVec2 position, const Vec2& requested)
+        {
+            const float margin = 4.0f;
+            ImGuiContext& g = *ImGui::GetCurrentContext();
+            const bool viewports = (g.IO.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0;
+            const ImGuiViewport* main = ImGui::GetMainViewport();
+            ImGuiViewport* current = ImGui::GetWindowViewport();
+            const ImGuiPlatformMonitor* monitor = viewports ? ImGui::GetViewportPlatformMonitor(current) : nullptr;
+            const ImRect window(main->Pos, ImVec2(main->Pos.x + main->Size.x, main->Pos.y + main->Size.y));
+            const bool hasMonitor = monitor && monitor->WorkSize.x > 0.0f;
+            const ImRect screen = hasMonitor
+                ? ImRect(monitor->WorkPos, ImVec2(monitor->WorkPos.x + monitor->WorkSize.x, monitor->WorkPos.y + monitor->WorkSize.y))
+                : window;
+            ImRect area = current == main ? window : screen;
+            if (hasMonitor)
+                area.ClipWithFull(screen);
+
+            const float maxHeight = (std::max)(screen.GetHeight() - margin * 2.0f, 64.0f);
+            if (requested.x > 0.0f)
+                ImGui::SetNextWindowSizeConstraints(ImVec2(requested.x, requested.y > 0.0f ? requested.y : 0.0f),
+                    ImVec2(requested.x, requested.y > 0.0f ? requested.y : maxHeight));
+            const int index = g.BeginPopupStack.Size;
+            ImGuiWindow* popup = index < g.OpenPopupStack.Size ? g.OpenPopupStack[index].Window : nullptr;
+            if (popup)
+            {
+                const ImVec2 size = ImGui::CalcWindowNextAutoFitSize(popup);
+                if (size.x > area.GetWidth() - margin * 2.0f || size.y > area.GetHeight() - margin * 2.0f)
+                    area = screen;
+                position.x = (std::max)((std::min)(position.x, area.Max.x - margin - size.x), area.Min.x + margin);
+                position.y = (std::max)((std::min)(position.y, area.Max.y - margin - size.y), area.Min.y + margin);
+            }
+            ImGui::SetNextWindowPos(ImVec2(ImFloor(position.x), ImFloor(position.y)), ImGuiCond_Always);
+        }
+    }
+
     XG_MODULE_EXPORT bool XG_ImUIBeginPopup(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size)
     {
         if (!ctx || !id)
@@ -2165,10 +2246,7 @@ namespace xg
         if (!ImGui::IsPopupOpen(name.c_str()))
             return false;
         const Vec2 requested = LoadVec2(size);
-        ImGui::SetNextWindowPos(ctx->ToScreen(LoadVec2(position)), ImGuiCond_Always);
-        if (requested.x > 0.0f)
-            ImGui::SetNextWindowSizeConstraints(ImVec2(requested.x, requested.y > 0.0f ? requested.y : 0.0f),
-                ImVec2(requested.x, requested.y > 0.0f ? requested.y : FLT_MAX));
+        PlacePopup(ctx->ToScreen(LoadVec2(position)), requested);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);

@@ -43,50 +43,50 @@ namespace xgEditor.CoreCLR
         public bool Hidden { get; internal set; }
         public bool Locked { get; internal set; }
 
-        // Hierarchy folders in tree order, and the folder of each root member (absent = the scene root).
-        public List<SceneFolder> Folders { get; } = new();
-        public Dictionary<ulong, string> FolderOf { get; } = new();
+        // Hierarchy groups in tree order, and the group of each root member (absent = the scene root).
+        public List<SceneGroup> Groups { get; } = new();
+        public Dictionary<ulong, string> GroupOf { get; } = new();
 
-        public SceneFolder? FindFolder(string? id) =>
-            string.IsNullOrEmpty(id) ? null : Folders.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase));
+        public SceneGroup? FindGroup(string? id) =>
+            string.IsNullOrEmpty(id) ? null : Groups.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase));
 
-        public string? FolderIdOf(ActorID actor) => FolderOf.TryGetValue(actor.Value, out string? id) ? id : null;
+        public string? GroupIdOf(ActorID actor) => GroupOf.TryGetValue(actor.Value, out string? id) ? id : null;
 
-        // The folder's state with its parent folders and the scene (hidden or locked by any of them).
-        public (bool Hidden, bool Locked) FolderState(string? folderId)
+        // The group's state with its parent groups and the scene (hidden or locked by any of them).
+        public (bool Hidden, bool Locked) GroupState(string? groupId)
         {
             bool hidden = Hidden;
             bool locked = Locked;
-            SceneFolder? folder = FindFolder(folderId);
-            for (int guard = 0; folder is not null && guard < 256; guard++)
+            SceneGroup? group = FindGroup(groupId);
+            for (int guard = 0; group is not null && guard < 256; guard++)
             {
-                hidden |= folder.Hidden;
-                locked |= folder.Locked;
-                folder = FindFolder(folder.Parent);
+                hidden |= group.Hidden;
+                locked |= group.Locked;
+                group = FindGroup(group.Parent);
             }
             return (hidden, locked);
         }
 
-        // True when ancestor is folderId or one of its parent folders.
-        public bool IsInFolder(string? folderId, string ancestor)
+        // True when ancestor is groupId or one of its parent groups.
+        public bool IsInGroup(string? groupId, string ancestor)
         {
-            SceneFolder? folder = FindFolder(folderId);
-            for (int guard = 0; folder is not null && guard < 256; guard++)
+            SceneGroup? group = FindGroup(groupId);
+            for (int guard = 0; group is not null && guard < 256; guard++)
             {
-                if (string.Equals(folder.Id, ancestor, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(group.Id, ancestor, StringComparison.OrdinalIgnoreCase))
                     return true;
-                folder = FindFolder(folder.Parent);
+                group = FindGroup(group.Parent);
             }
             return false;
         }
     }
 
-    // A Hierarchy folder of a scene: editor-only (no actor). It holds root actors and other folders.
-    public sealed class SceneFolder
+    // A Hierarchy group of a scene: editor-only (no actor). It holds root actors and other groups.
+    public sealed class SceneGroup
     {
         public string Id { get; init; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        // The parent folder id, empty for the scene root.
+        // The parent group id, empty for the scene root.
         public string Parent { get; set; } = string.Empty;
         public bool Hidden { get; set; }
         public bool Locked { get; set; }

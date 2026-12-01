@@ -87,7 +87,7 @@ namespace xgEditor.CoreCLR
             {
                 width = 0;
                 height = 0;
-                if (ProjectService.Assets?.GuidOf(entry.RelPath) is not string guid || CompositionThumbnails.PathFor(guid) is not string path || !File.Exists(path))
+                if (CompositionThumbnails.GuidOf(entry) is not string guid || CompositionThumbnails.PathFor(guid) is not string path || !File.Exists(path))
                     return null;
                 return ImageFile.LoadRGBA(path, out width, out height);
             }

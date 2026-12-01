@@ -11,9 +11,9 @@ namespace xgEditor.CoreCLR
     // Editor Hierarchy: the engine's actor tree (every module's actors, read through ActorTree), with expand/collapse,
     // selection and a name search that shows matches as a flat list. Roots are grouped under a header per loaded scene
     // (its members; amber dot while unsaved), then "Not saved (runtime)" for actors no scene owns (script and test
-    // actors). Scenes hold editor-only folders (SceneFolder) that group root actors and other folders. State columns on
+    // actors). Scenes hold editor-only groups (SceneGroup) that group root actors and other groups. State columns on
     // the right (lock, then visibility; more can be added to _columns) are pinned while the name column clips and
-    // scrolls sideways. A hidden or locked scene, folder or actor overrides its descendants, which keep their own state
+    // scrolls sideways. A hidden or locked scene, group or actor overrides its descendants, which keep their own state
     // (shown subdued). The + button and right-click open the scene menu (SceneContextMenu, VisibilityContextMenu).
     [PanelTool("Hierarchy", Icon = "Hierarchy", Unique = true, Priority = 10, Tooltip = "Actor tree of the scene")]
     public sealed class HierarchyPanel : Panel, IPanelTool, IPersistentPanel
@@ -25,17 +25,18 @@ namespace xgEditor.CoreCLR
         private const float CellWidth = 22.0f;
         private const float HeaderHeight = 20.0f;
         private const float ScrollBarHeight = 12.0f;
+        private const float FooterHeight = 22.0f;
         // Tree lines start at this depth (scene headers and their direct rows draw none).
         private const int FirstLineDepth = 2;
         private const int MaxLineDepth = 63;
 
-        private const string RuntimeGroup = "runtime";
+        private const string RuntimeKey = "runtime";
 
         private enum RowKind
         {
             Actor,
-            Folder,
             Group,
+            Scene,
         }
 
         private struct Row
@@ -44,11 +45,11 @@ namespace xgEditor.CoreCLR
             public ulong Id;
             public int Depth;
             public bool HasChildren;
-            // A group header row: a scene (Scene set) or the runtime group.
+            // A header row: a scene (Scene set) or the runtime group.
             public EditorScene? Scene;
-            public string? Group;
-            public SceneFolder? Folder;
-            // Hidden or locked by an ancestor, folder or the scene (the row's own flag not included).
+            public string? Key;
+            public SceneGroup? Group;
+            // Hidden or locked by an ancestor, group or the scene (the row's own flag not included).
             public bool ParentHidden;
             public bool ParentLocked;
             // Index of the last visible row under this one (itself when it has none shown).
@@ -71,8 +72,8 @@ namespace xgEditor.CoreCLR
         private readonly List<ActorID> _roots = new();
         private readonly List<List<ActorID>> _childLists = new();
         private readonly HashSet<ulong> _expanded = new();
+        private readonly HashSet<string> _collapsedScenes = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> _collapsedFolders = new(StringComparer.OrdinalIgnoreCase);
         private readonly ContextMenuHost _contextMenu = new("hierarchy_context");
         private readonly IconPicker _iconPicker = new("hierarchy_icons");
         private readonly int[] _chain = new int[MaxLineDepth + 2];
@@ -89,29 +90,34 @@ namespace xgEditor.CoreCLR
 
         public System.Text.Json.Nodes.JsonObject? SaveState() => new()
         {
-            ["collapsedScenes"] = LayoutState.Array(_collapsedGroups),
-            ["collapsedGroups"] = LayoutState.Array(_collapsedFolders),
+            ["collapsedScenes"] = LayoutState.Array(_collapsedScenes),
+            ["collapsedGroups"] = LayoutState.Array(_collapsedGroups),
         };
 
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
         {
             foreach (string scene in LayoutState.Texts(state, "collapsedScenes"))
-                _collapsedGroups.Add(scene);
+                _collapsedScenes.Add(scene);
             foreach (string group in LayoutState.Texts(state, "collapsedGroups"))
-                _collapsedFolders.Add(group);
+                _collapsedGroups.Add(group);
         }
         private bool _expandAll;
         private string? _selectName;
         private string? _laterName;
         private int _laterFrames;
         private int _contextHookFrames;
-        private static string? _pendingFolder;
-        private string? _selectedFolder;
+        private static string? _pendingGroup;
+        private static string? _pendingScene;
+        // The selected group (id) or scene (GUID). Exactly one of actor, group and scene is selected while a scene is open.
+        private string? _selectedGroup;
+        private string? _selectedScene;
         private int _hoveredRow = -1;
         private float _listWidth;
         private float _nameWidth;
         private float _maxExtent;
         private float _scrollX;
+        // Height of everything under the list (scroll bar, footer and the spacing between them), from the last frame.
+        private float _belowList = FooterHeight;
 
         public override string Title => "Hierarchy";
 
@@ -159,23 +165,34 @@ namespace xgEditor.CoreCLR
                 _laterName = null;
             }
             _selected = Selection.ActiveActor;
-            if (_selected != 0)
-                _selectedFolder = null;
-            if (_pendingFolder is not null)
+            if (_selected != 0 || SceneManager.SelectedGroup is null)
+                _selectedGroup = null;
+            if (_pendingGroup is not null)
             {
-                _selectedFolder = _pendingFolder;
-                _pendingFolder = null;
+                _selectedGroup = _pendingGroup;
+                _pendingGroup = null;
             }
+            if (_pendingScene is not null)
+            {
+                _selectedGroup = null;
+                _selectedScene = _pendingScene;
+                _pendingScene = null;
+            }
+            SyncScene();
             if (_selected != 0 && _selected != _revealed)
                 Reveal(new ActorID(_selected));
-            SyncFolderTarget();
+            SyncGroupTarget();
             DrawToolbar();
 
             Rebuild();
             DrawHeader();
             DrawTree();
+            float listBottom = Gui.ItemRect.max.y;
             DrawScrollBar();
-            SyncFolderTarget();
+            DrawFooter();
+            _belowList = Gui.ItemRect.max.y - listBottom;
+            SyncScene();
+            SyncGroupTarget();
             ++_contextHookFrames;
             if (_contextHookFrames == 160 && Environment.GetEnvironmentVariable("XG_UI_TEST_HIERARCHY_SEARCH") is { Length: > 0 } searchHook)
                 _search.Text = searchHook;
@@ -197,11 +214,11 @@ namespace xgEditor.CoreCLR
             _iconPicker.Open(ActorEditorState.GetIcon(actor), Icon.Actor, icon => EditorIcons.SetActors(targets, icon), position);
         }
 
-        public void OpenIconPicker(EditorScene scene, SceneFolder folder, Vector2? position = null)
+        public void OpenIconPicker(EditorScene scene, SceneGroup group, Vector2? position = null)
         {
-            if (SceneManager.IsFolderLocked(scene, folder.Id))
+            if (SceneManager.IsGroupLocked(scene, group.Id))
                 return;
-            _iconPicker.Open(folder.Icon, Icon.Group, icon => EditorIcons.SetFolder(scene, folder, icon), position);
+            _iconPicker.Open(group.Icon, Icon.Group, icon => EditorIcons.SetGroup(scene, group, icon), position);
         }
 
         // Test hook (XG_UI_TEST_ICON_PICKER=hierarchy[:search=<text>][:pick=<name>]): opens the picker for the selected
@@ -211,8 +228,8 @@ namespace xgEditor.CoreCLR
             Vector2 position = new(60.0f, 120.0f);
             if (Selection.ActiveActor is { } actor && actor.Value != 0)
                 OpenIconPicker(actor, position);
-            else if (SceneManager.FolderTarget is { } target)
-                OpenIconPicker(target.Scene, target.Folder, position);
+            else if (SceneManager.SelectedGroup is { } target)
+                OpenIconPicker(target.Scene, target.Group, position);
             else
             {
                 Debug.LogWarning("[Debug] Icon picker hook: nothing selected in the Hierarchy");
@@ -229,8 +246,8 @@ namespace xgEditor.CoreCLR
                 Gui.SearchField("##hierarchy_search", _search, 0.0f);
                 if (ActorEditorState.ShowHidden)
                     DrawShownChip();
-                if (Gui.IconButton("##hierarchy_folder", Icon.Group, 22.0f, HierarchyStyle.FolderIcon))
-                    NewFolder();
+                if (Gui.IconButton("##hierarchy_group", Icon.Group, 22.0f, HierarchyStyle.GroupIcon))
+                    NewGroup();
                 Gui.Tooltip("Add a group to the active scene (inside the selected group)");
                 if (Gui.IconButton("##hierarchy_add", Icon.Plus, 22.0f, Style.Color(StyleColor.Text)))
                     _contextMenu.Open(new ContextMenuContext(SceneContextMenu.BackgroundSource, Array.Empty<object>(), this));
@@ -253,41 +270,75 @@ namespace xgEditor.CoreCLR
             Gui.Tooltip("Show Hidden Actors is on (Tools > Scene > Visibility): the Scene view draws hidden actors");
         }
 
-        private void SyncFolderTarget()
+        // Keeps one thing selected: an actor or group makes its scene the active one; with neither (nothing picked yet, or
+        // the selected one is gone) the active scene is selected.
+        private void SyncScene()
         {
-            SceneFolder? previous = SceneManager.FolderTarget?.Folder;
-            SceneManager.FolderTarget = null;
-            if (_selectedFolder is not null)
+            if (_selected != 0 || _selectedGroup is not null)
+            {
+                _selectedScene = null;
+                EditorScene? owner = _selected != 0 ? SceneManager.SceneOf(new ActorID(_selected))
+                    : SceneManager.Scenes.FirstOrDefault(s => s.FindGroup(_selectedGroup) is not null);
+                if (owner is not null)
+                    SceneManager.SetActive(owner);
+                return;
+            }
+            if (_selectedScene is null || SceneManager.Scenes.All(s => s.Guid != _selectedScene))
+                _selectedScene = SceneManager.Active?.Guid;
+        }
+
+        private void SelectScene(EditorScene scene)
+        {
+            Selection.Clear();
+            _selected = 0;
+            _selectedGroup = null;
+            _selectedScene = scene.Guid;
+            SceneManager.SetActive(scene);
+        }
+
+        private void SyncGroupTarget()
+        {
+            SceneGroup? previous = SceneManager.SelectedGroup?.Group;
+            SceneManager.SelectedGroup = null;
+            if (_selectedGroup is not null)
                 foreach (EditorScene scene in SceneManager.Scenes)
-                    if (scene.FindFolder(_selectedFolder) is { } folder)
+                    if (scene.FindGroup(_selectedGroup) is { } group)
                     {
-                        SceneManager.FolderTarget = (scene, folder);
+                        SceneManager.SelectedGroup = (scene, group);
                         break;
                     }
-            if (SceneManager.FolderTarget?.Folder != previous)
+            if (SceneManager.SelectedGroup?.Group != previous)
                 Subsystem.Get<Tools>()?.Invalidate();
         }
 
-        private void NewFolder()
+        private void NewGroup()
         {
             EditorScene? scene = SceneManager.Active;
-            string? parent = null;
-            if (_selectedFolder is not null && SceneManager.Scenes.FirstOrDefault(s => s.FindFolder(_selectedFolder) is not null) is { } owner)
+            SceneGroup? parent = null;
+            if (_selectedGroup is not null && SceneManager.Scenes.FirstOrDefault(s => s.FindGroup(_selectedGroup) is not null) is { } owner)
             {
                 scene = owner;
-                parent = _selectedFolder;
+                parent = owner.FindGroup(_selectedGroup);
             }
-            if (scene is not null && SceneManager.CreateFolder(scene, parent) is { } created)
-            {
-                _selectedFolder = created.Id;
-                VisibilityContextMenu.RenameFolder(scene, created);
-            }
+            if (scene is not null)
+                VisibilityContextMenu.PromptGroup(scene, parent, created =>
+                {
+                    Selection.Clear();
+                    _pendingGroup = created.Id;
+                });
         }
 
-        // Test hook (XG_UI_TEST_HIERARCHY_CONTEXT=<actor name>|background|rename:<actor name>): opens the scene menu at a
+        // Test hook (XG_UI_TEST_HIERARCHY_CONTEXT=<actor name>|group:<name>|scene:<name>|background|rename:<actor name>, ":bottom" opens
+        // the menu below the window's bottom edge, so it must move up): opens the scene menu at a
         // fixed spot, or the Rename dialog for an actor.
         private void OpenContextHook(string target)
         {
+            float y = 120.0f;
+            if (target.EndsWith(":bottom", StringComparison.Ordinal))
+            {
+                target = target[..^":bottom".Length];
+                y = 2000.0f;
+            }
             if (target.StartsWith("rename:", StringComparison.Ordinal))
             {
                 foreach (Row row in _rows)
@@ -295,17 +346,27 @@ namespace xgEditor.CoreCLR
                         SceneContextMenu.RenameActor(new ActorID(row.Id));
                 return;
             }
+            if (target.StartsWith("group:", StringComparison.Ordinal) && FindGroup(target[6..]) is { } hooked)
+            {
+                _contextMenu.Open(new ContextMenuContext(VisibilityContextMenu.GroupSource, new object[] { hooked.Group, hooked.Scene }, this), new Vector2(60.0f, y));
+                return;
+            }
+            if (target.StartsWith("scene:", StringComparison.Ordinal) && SceneManager.Scenes.FirstOrDefault(s => s.Name == target[6..]) is { } hookedScene)
+            {
+                _contextMenu.Open(new ContextMenuContext(SceneContextMenu.BackgroundSource, new object[] { hookedScene }, this), new Vector2(60.0f, y));
+                return;
+            }
             ActorID? actor = null;
             foreach (Row row in _rows)
                 if (row.Kind == RowKind.Actor && ActorTree.GetName(new ActorID(row.Id)) == target)
                     actor = new ActorID(row.Id);
             object[] targets = actor is { } found ? new object[] { found } : Array.Empty<object>();
-            _contextMenu.Open(new ContextMenuContext(actor is null ? SceneContextMenu.BackgroundSource : SceneContextMenu.ItemSource, targets, this), new Vector2(60.0f, 120.0f));
+            _contextMenu.Open(new ContextMenuContext(actor is null ? SceneContextMenu.BackgroundSource : SceneContextMenu.ItemSource, targets, this), new Vector2(60.0f, y));
         }
 
-        // Test hook (XG_UI_TEST_HIERARCHY_STATE=hide:<actor>,lock:<actor>,select:<actor>,showhidden,folder:<folder>=<actor>,
-        // hidefolder:<folder>,lockfolder:<folder>,selectfolder:<folder>,lockscene,hidescene,create:<name>,removeactor:<actor>,
-        // removegroup:<folder>,removecomponent:<actor>=<type name>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
+        // Test hook (XG_UI_TEST_HIERARCHY_STATE=hide:<actor>,lock:<actor>,select:<actor>,showhidden,group:<group>=<actor>,
+        // hidegroup:<group>,lockgroup:<group>,selectgroup:<group>,lockscene,hidescene,create:<name>,removeactor:<actor>,
+        // removegroup:<group>,removecomponent:<actor>=<type name>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
         // after start (SceneManager.Update); save writes the active scene, so restore it.
         public static void StateHook(string spec)
         {
@@ -325,30 +386,58 @@ namespace xgEditor.CoreCLR
                         break;
                     case "select" when FindActor(arg) is { } chosen:
                         Selection.Set(chosen);
+                        SceneManager.SyncSelection();
                         break;
                     case "showhidden":
                         ActorEditorState.ShowHidden = true;
                         break;
-                    case "folder" when arg.Split('=') is [var folderName, var actorName]:
+                    case "group" when arg.Split('=') is [var groupName, var actorName]:
                     {
                         ActorID? root = FindActor(actorName);
                         EditorScene? scene = root is { } r ? SceneManager.SceneOf(r) ?? active : active;
                         if (scene is null)
                             break;
-                        SceneFolder? folder = scene.Folders.FirstOrDefault(f => f.Name == folderName) ?? SceneManager.CreateFolder(scene, null, folderName);
-                        if (folder is not null && root is { } moved)
-                            SceneManager.MoveToFolder(moved, folder.Id);
+                        SceneGroup? group = scene.Groups.FirstOrDefault(f => f.Name == groupName) ?? SceneManager.CreateGroup(scene, null, groupName);
+                        if (group is not null && root is { } moved)
+                            SceneManager.MoveToGroup(moved, group.Id);
                         break;
                     }
-                    case "hidefolder" when FindFolder(arg) is { } hide:
-                        SceneManager.SetFolderHidden(hide.Scene, hide.Folder, true);
+                    case "hidegroup" when FindGroup(arg) is { } hide:
+                        SceneManager.SetGroupHidden(hide.Scene, hide.Group, true);
                         break;
-                    case "lockfolder" when FindFolder(arg) is { } lockFolder:
-                        SceneManager.SetFolderLocked(lockFolder.Scene, lockFolder.Folder, true);
+                    case "lockgroup" when FindGroup(arg) is { } lockGroup:
+                        SceneManager.SetGroupLocked(lockGroup.Scene, lockGroup.Group, true);
                         break;
-                    case "selectfolder" when FindFolder(arg) is { } select:
+                    case "loadscene" when arg.Length > 0:
+                        SceneManager.LoadAdditive(arg);
+                        break;
+                    case "selectscene" when SceneManager.Scenes.FirstOrDefault(s => s.Name == arg) is { } pickedScene:
                         Selection.Clear();
-                        _pendingFolder = select.Folder.Id;
+                        SceneManager.SelectedGroup = null;
+                        _pendingGroup = null;
+                        _pendingScene = pickedScene.Guid;
+                        SceneManager.SetActive(pickedScene);
+                        break;
+                    case "deselect":
+                        Selection.Clear();
+                        SceneManager.SelectedGroup = null;
+                        _pendingGroup = null;
+                        break;
+                    case "destroy" when FindActor(arg) is { } doomed:
+                        SceneManager.Destroy(doomed);
+                        Selection.Validate();
+                        break;
+                    case "createhere":
+                        LogPlace(SceneManager.CreateActor(arg.Length > 0 ? arg : "Here", SceneManager.CurrentPlace()));
+                        break;
+                    case "createin":
+                        LogPlace(SceneManager.CurrentInside() is { } inside ? SceneManager.CreateActor(arg.Length > 0 ? arg : "Inside", inside) : null);
+                        break;
+                    case "selectgroup" when FindGroup(arg) is { } select:
+                        Selection.Clear();
+                        SceneManager.SelectedGroup = (select.Scene, select.Group);
+                        SceneManager.SetActive(select.Scene);
+                        _pendingGroup = select.Group.Id;
                         break;
                     case "lockscene" when active is not null:
                         SceneManager.SetSceneLocked(active, true);
@@ -365,8 +454,8 @@ namespace xgEditor.CoreCLR
                     case "removeactor" when FindActor(arg) is { } removed:
                         SceneCommands.ConfirmRemoveActors(SceneCommands.RemovableActors(new[] { removed }));
                         break;
-                    case "removegroup" when FindFolder(arg) is { } group:
-                        SceneCommands.ConfirmRemoveGroup(group.Scene, group.Folder);
+                    case "removegroup" when FindGroup(arg) is { } removedGroup:
+                        SceneCommands.ConfirmRemoveGroup(removedGroup.Scene, removedGroup.Group);
                         break;
                     case "removecomponent" when arg.Split('=') is [var ownerName, var typeName] && FindActor(ownerName) is { } owner:
                     {
@@ -376,13 +465,23 @@ namespace xgEditor.CoreCLR
                             ComponentContextMenu.ConfirmRemove(owner, component);
                         break;
                     }
+                    case "createsibling" when FindActor(arg) is { } sibling:
+                    {
+                        Selection.Set(sibling);
+                        Actor? made = SceneManager.CreateActor("Sibling", ActorPlace.Beside(sibling));
+                        LogPlace(made);
+                        break;
+                    }
+                    case "createchild" when FindActor(arg) is { } parentActor:
+                        LogPlace(SceneManager.CreateActor("Child of " + arg, parentActor));
+                        break;
                     case "create" when arg.Length > 0:
                     {
-                        Actor? created = _pendingFolder is not null && active?.FindFolder(_pendingFolder) is { } into
-                            ? SceneManager.CreateInFolder(active, into, () => SceneManager.CreateActor(arg))
+                        Actor? created = _pendingGroup is not null && active?.FindGroup(_pendingGroup) is { } into
+                            ? SceneManager.CreateActor(arg, ActorPlace.In(active, into))
                             : SceneManager.CreateActor(arg);
                         if (created is not null)
-                            Debug.Log($"[Debug] Hierarchy created {arg} in group {(active?.FolderIdOf(created.ID) is { } id ? active.FindFolder(id)?.Name : "none")}");
+                            Debug.Log($"[Debug] Hierarchy created {arg} in group {(active?.GroupIdOf(created.ID) is { } id ? active.FindGroup(id)?.Name : "none")}");
                         break;
                     }
                     default:
@@ -391,6 +490,17 @@ namespace xgEditor.CoreCLR
                 }
                 Debug.Log($"[Debug] Hierarchy state hook: {raw}");
             }
+        }
+
+        private static void LogPlace(Actor? made)
+        {
+            if (made is null || SceneManager.SceneOf(made.ID) is not { } scene)
+            {
+                Debug.Log("[Debug] Hierarchy placed nothing");
+                return;
+            }
+            string parent = ActorTree.GetParent(made.ID) is { } p && p.Value != 0 ? ActorTree.GetName(p) : "none";
+            Debug.Log($"[Debug] Hierarchy placed {ActorTree.GetName(made.ID)}: scene {scene.Name}, parent {parent}, group {scene.FindGroup(scene.GroupIdOf(made.ID))?.Name ?? "none"}");
         }
 
         private static ActorID? FindActor(string name)
@@ -411,15 +521,15 @@ namespace xgEditor.CoreCLR
             return null;
         }
 
-        private static (EditorScene Scene, SceneFolder Folder)? FindFolder(string name)
+        private static (EditorScene Scene, SceneGroup Group)? FindGroup(string name)
         {
             foreach (EditorScene scene in SceneManager.Scenes)
-                if (scene.Folders.FirstOrDefault(f => f.Name == name) is { } folder)
-                    return (scene, folder);
+                if (scene.Groups.FirstOrDefault(f => f.Name == name) is { } group)
+                    return (scene, group);
             return null;
         }
 
-        // Expands the ancestors (and folders) of a newly selected actor, so a selection made elsewhere shows in the tree.
+        // Expands the ancestors (and groups) of a newly selected actor, so a selection made elsewhere shows in the tree.
         private void Reveal(ActorID actor)
         {
             _revealed = actor.Value;
@@ -433,9 +543,9 @@ namespace xgEditor.CoreCLR
             }
             if (SceneManager.SceneOf(root) is not { } scene)
                 return;
-            _collapsedGroups.Remove(scene.Guid);
-            for (SceneFolder? folder = scene.FindFolder(scene.FolderIdOf(root)); folder is not null; folder = scene.FindFolder(folder.Parent))
-                _collapsedFolders.Remove(folder.Id);
+            _collapsedScenes.Remove(scene.Guid);
+            for (SceneGroup? group = scene.FindGroup(scene.GroupIdOf(root)); group is not null; group = scene.FindGroup(group.Parent))
+                _collapsedGroups.Remove(group.Id);
         }
 
         // ------------------------------------------------------------
@@ -450,11 +560,11 @@ namespace xgEditor.CoreCLR
             if (search.Length > 0)
             {
                 foreach (EditorScene scene in SceneManager.Scenes)
-                    foreach (SceneFolder folder in scene.Folders)
-                        if (folder.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+                    foreach (SceneGroup group in scene.Groups)
+                        if (group.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
                         {
-                            (bool parentHidden, bool parentLocked) = scene.FolderState(folder.Parent);
-                            AddRow(new Row { Kind = RowKind.Folder, Scene = scene, Folder = folder, ParentHidden = parentHidden, ParentLocked = parentLocked });
+                            (bool parentHidden, bool parentLocked) = scene.GroupState(group.Parent);
+                            AddRow(new Row { Kind = RowKind.Group, Scene = scene, Group = group, ParentHidden = parentHidden, ParentLocked = parentLocked });
                         }
                 foreach (ActorID root in _roots)
                     Visit(root, 0, true, search, false, false);
@@ -463,16 +573,16 @@ namespace xgEditor.CoreCLR
             {
                 foreach (EditorScene scene in SceneManager.Scenes)
                 {
-                    bool open = !_collapsedGroups.Contains(scene.Guid);
-                    int index = AddRow(new Row { Kind = RowKind.Group, Depth = 0, HasChildren = true, Scene = scene, Group = scene.Guid });
-                    VisitFolder(scene, string.Empty, 1, open, scene.Hidden, scene.Locked);
+                    bool open = !_collapsedScenes.Contains(scene.Guid);
+                    int index = AddRow(new Row { Kind = RowKind.Scene, Depth = 0, HasChildren = true, Scene = scene, Key = scene.Guid });
+                    VisitGroup(scene, string.Empty, 1, open, scene.Hidden, scene.Locked);
                     CloseRow(index);
                 }
                 List<ActorID> runtime = _roots.Where(r => !SceneManager.IsMember(r)).ToList();
                 if (runtime.Count > 0)
                 {
-                    bool open = !_collapsedGroups.Contains(RuntimeGroup);
-                    int index = AddRow(new Row { Kind = RowKind.Group, Depth = 0, HasChildren = true, Group = RuntimeGroup });
+                    bool open = !_collapsedScenes.Contains(RuntimeKey);
+                    int index = AddRow(new Row { Kind = RowKind.Scene, Depth = 0, HasChildren = true, Key = RuntimeKey });
                     foreach (ActorID root in runtime)
                         Visit(root, 1, open, search, false, false);
                     CloseRow(index);
@@ -484,8 +594,8 @@ namespace xgEditor.CoreCLR
             _selectName = null;
             if (_selected != 0 && !_selectedSeen)
                 Select(ActorID.InvalidID);
-            if (_selectedFolder is not null && !SceneManager.Scenes.Any(s => s.FindFolder(_selectedFolder) is not null))
-                _selectedFolder = null;
+            if (_selectedGroup is not null && !SceneManager.Scenes.Any(s => s.FindGroup(_selectedGroup) is not null))
+                _selectedGroup = null;
         }
 
         // Last-sibling flags (backward pass) and the levels whose lines continue through each row (forward pass).
@@ -533,24 +643,24 @@ namespace xgEditor.CoreCLR
             _rows[index] = row;
         }
 
-        // A folder level of a scene (parentId empty = the scene root): its folders first, then its root actors.
-        private void VisitFolder(EditorScene scene, string parentId, int depth, bool visible, bool parentHidden, bool parentLocked)
+        // A group level of a scene (parentId empty = the scene root): its groups first, then its root actors.
+        private void VisitGroup(EditorScene scene, string parentId, int depth, bool visible, bool parentHidden, bool parentLocked)
         {
-            foreach (SceneFolder folder in scene.Folders)
+            foreach (SceneGroup group in scene.Groups)
             {
-                if (!string.Equals(folder.Parent, parentId, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(group.Parent, parentId, StringComparison.OrdinalIgnoreCase))
                     continue;
-                bool open = !_collapsedFolders.Contains(folder.Id);
-                bool hasChildren = scene.Folders.Any(f => string.Equals(f.Parent, folder.Id, StringComparison.OrdinalIgnoreCase))
-                    || scene.FolderOf.Values.Any(v => string.Equals(v, folder.Id, StringComparison.OrdinalIgnoreCase));
+                bool open = !_collapsedGroups.Contains(group.Id);
+                bool hasChildren = scene.Groups.Any(f => string.Equals(f.Parent, group.Id, StringComparison.OrdinalIgnoreCase))
+                    || scene.GroupOf.Values.Any(v => string.Equals(v, group.Id, StringComparison.OrdinalIgnoreCase));
                 int index = visible
-                    ? AddRow(new Row { Kind = RowKind.Folder, Depth = depth, HasChildren = hasChildren, Scene = scene, Folder = folder, ParentHidden = parentHidden, ParentLocked = parentLocked })
+                    ? AddRow(new Row { Kind = RowKind.Group, Depth = depth, HasChildren = hasChildren, Scene = scene, Group = group, ParentHidden = parentHidden, ParentLocked = parentLocked })
                     : -1;
-                VisitFolder(scene, folder.Id, depth + 1, visible && open, parentHidden || folder.Hidden, parentLocked || folder.Locked);
+                VisitGroup(scene, group.Id, depth + 1, visible && open, parentHidden || group.Hidden, parentLocked || group.Locked);
                 CloseRow(index);
             }
             foreach (ActorID root in _roots)
-                if (scene.Contains(root) && string.Equals(scene.FolderIdOf(root) ?? string.Empty, parentId, StringComparison.OrdinalIgnoreCase))
+                if (scene.Contains(root) && string.Equals(scene.GroupIdOf(root) ?? string.Empty, parentId, StringComparison.OrdinalIgnoreCase))
                     Visit(root, depth, visible, string.Empty, parentHidden, parentLocked);
         }
 
@@ -630,26 +740,29 @@ namespace xgEditor.CoreCLR
             _list.Flags = ListFlags.None;
 
             Vector2 avail = Gui.AvailableSize;
-            bool overflow = _maxExtent > _nameWidth + 1.0f && _nameWidth > 0.0f;
-            Vector2 size = overflow ? new Vector2(0.0f, MathF.Max(avail.y - ScrollBarHeight, RowHeight)) : default;
+            Vector2 size = new(0.0f, MathF.Max(avail.y - _belowList, RowHeight));
             using ListScope list = Gui.List("##hierarchy_list", ref _list, size);
             if (!list.IsOpen)
                 return;
 
             _listWidth = Gui.AvailableSize.x;
+            float listHeight = size.y;
+            int activeRow = SceneManager.Scenes.Count > 1 ? _rows.FindIndex(r => r.Kind == RowKind.Scene && r.Scene is not null && r.Scene == SceneManager.Active) : -1;
             _nameWidth = MathF.Max(_listWidth - ColumnsWidth, 40.0f);
             float maxScroll = MathF.Max(0.0f, _maxExtent - _nameWidth);
             _scrollX = Math.Clamp(_scrollX, 0.0f, maxScroll);
 
-            int selectedFolderRow = -1;
-            if (_selectedFolder is not null)
-                selectedFolderRow = _rows.FindIndex(r => r.Kind == RowKind.Folder && string.Equals(r.Folder!.Id, _selectedFolder, StringComparison.OrdinalIgnoreCase));
-            int hoveredFolderRow = _hoveredRow >= 0 && _hoveredRow < _rows.Count && _rows[_hoveredRow].Kind == RowKind.Folder ? _hoveredRow : -1;
+            int selectedContainerRow = -1;
+            if (_selectedGroup is not null)
+                selectedContainerRow = _rows.FindIndex(r => r.Kind == RowKind.Group && string.Equals(r.Group!.Id, _selectedGroup, StringComparison.OrdinalIgnoreCase));
+            else if (_selectedScene is not null && _selected == 0)
+                selectedContainerRow = _rows.FindIndex(r => r.Kind == RowKind.Scene && r.Scene?.Guid == _selectedScene);
+            int hoveredGroupRow = _hoveredRow >= 0 && _hoveredRow < _rows.Count && _rows[_hoveredRow].Kind == RowKind.Group ? _hoveredRow : -1;
             int hovered = -1;
             float maxExtent = 0.0f;
             float textY = (RowHeight - Gui.MeasureText("A").y) * 0.5f;
             int[] chain = _chain;
-            FillSelectedChain(chain, selectedFolderRow);
+            FillSelectedChain(chain, selectedContainerRow);
 
             for (int i = _list.First; i < _list.Last && i < _rows.Count; ++i)
             {
@@ -657,14 +770,14 @@ namespace xgEditor.CoreCLR
                 bool selected = row.Kind switch
                 {
                     RowKind.Actor => Selection.Contains(new ActorID(row.Id)),
-                    RowKind.Folder => i == selectedFolderRow,
-                    _ => false,
+                    RowKind.Group => i == selectedContainerRow,
+                    _ => i == selectedContainerRow,
                 };
                 bool expanded = row.Kind switch
                 {
                     RowKind.Actor => _expanded.Contains(row.Id),
-                    RowKind.Folder => !_collapsedFolders.Contains(row.Folder!.Id),
-                    _ => !_collapsedGroups.Contains(row.Group!),
+                    RowKind.Group => !_collapsedGroups.Contains(row.Group!.Id),
+                    _ => !_collapsedScenes.Contains(row.Key!),
                 };
                 TreeRowFlags flags = (row.HasChildren ? TreeRowFlags.HasChildren : TreeRowFlags.None)
                     | (expanded ? TreeRowFlags.Expanded : TreeRowFlags.None)
@@ -679,24 +792,26 @@ namespace xgEditor.CoreCLR
                 Painter draw = scope.Draw;
                 float left = -(TreeArrowOffset + row.Depth * TreeIndent);
                 Rect full = Rect.FromXYWH(left, 0.0f, _listWidth, RowHeight);
-                if (row.Kind == RowKind.Folder && !selected)
-                    draw.RectFilled(full, HierarchyStyle.FolderRow);
-                if (selectedFolderRow >= 0 && i > selectedFolderRow && i <= _rows[selectedFolderRow].LastDescendant && !selected)
+                if (row.Kind == RowKind.Group && !selected)
+                    draw.RectFilled(full, HierarchyStyle.GroupRow);
+                if (selectedContainerRow >= 0 && i > selectedContainerRow && i <= _rows[selectedContainerRow].LastDescendant && !selected)
                 {
                     draw.RectFilled(full, HierarchyStyle.DescendantSelected);
                     draw.RectFilled(Rect.FromXYWH(left, 0.0f, EditorStyle.SelectionBarWidth, RowHeight), HierarchyStyle.DescendantBar);
                 }
-                else if (hoveredFolderRow >= 0 && i > hoveredFolderRow && i <= _rows[hoveredFolderRow].LastDescendant && !selected)
+                else if (hoveredGroupRow >= 0 && i > hoveredGroupRow && i <= _rows[hoveredGroupRow].LastDescendant && !selected)
                 {
                     draw.RectFilled(full, HierarchyStyle.DescendantHover);
                 }
                 if (selected)
                     EditorStyle.SelectionBar(draw, left, RowHeight);
+                else if (activeRow >= 0 && i >= activeRow && i <= _rows[activeRow].LastDescendant)
+                    draw.RectFilled(Rect.FromXYWH(left, 0.0f, EditorStyle.SelectionBarWidth, RowHeight), HierarchyStyle.ActiveEdge);
                 if (_search.Text.Length == 0)
                     DrawTreeLines(draw, row, i, expanded, chain);
 
                 draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, MathF.Max(_nameWidth + left, 0.0f), RowHeight));
-                float extent = row.Kind == RowKind.Group ? DrawGroup(draw, row, textY, rowHovered) : DrawName(draw, row, i, textY, selected, rowHovered);
+                float extent = row.Kind == RowKind.Scene ? DrawSceneRow(draw, row, textY, rowHovered) : DrawName(draw, row, i, textY, selected, rowHovered);
                 draw.PopClip();
                 maxExtent = MathF.Max(maxExtent, -left + extent);
 
@@ -710,16 +825,53 @@ namespace xgEditor.CoreCLR
                         DrawCell(draw, cell, _columns[c], row, rowHovered);
                     x += _columns[c].Width;
                 }
+                if (i == _rows.Count - 1)
+                    HandleEmptyArea(Rect.FromXYWH(left, RowHeight, _listWidth, listHeight - _rows.Count * RowHeight - 1.0f));
             }
             _hoveredRow = hovered;
             _maxExtent = maxExtent;
         }
 
+        // The list below the last row (rect in that row's space): a click selects the active scene, a right-click opens its menu.
+        private void HandleEmptyArea(Rect rect)
+        {
+            if (rect.Height <= 0.0f || SceneManager.Active is not { } scene)
+                return;
+            Result hit = Gui.HitArea("##hierarchy_empty", rect);
+            if (hit.Clicked())
+                SelectScene(scene);
+            if ((hit & Result.RightClicked) != 0)
+                _contextMenu.Open(new ContextMenuContext(SceneContextMenu.BackgroundSource, new object[] { scene }, this));
+        }
+
+        // Where Create Actor puts new actors for the current selection; amber with a lock when that place is locked.
+        private void DrawFooter()
+        {
+            ActorPlace place = SceneManager.CurrentPlace();
+            bool locked = place.IsLocked;
+            using var canvas = Gui.Canvas("##hierarchy_footer", new Vector2(0.0f, FooterHeight));
+            Painter draw = canvas.Draw;
+            draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, canvas.Size.x, FooterHeight), Style.Color(StyleColor.PanelHeaderBg));
+            draw.Line(new Vector2(0.0f, 0.5f), new Vector2(canvas.Size.x, 0.5f), Style.Color(StyleColor.Border));
+            const string label = "New actors:";
+            float textY = MathF.Round((FooterHeight - Gui.MeasureText("A").y) * 0.5f);
+            draw.Icon(locked ? Icon.Lock : Icon.Plus, new Vector2(13.0f, FooterHeight * 0.5f), 11.0f, locked ? HierarchyStyle.Lock : Style.Color(StyleColor.Accent));
+            draw.Text(new Vector2(24.0f, textY), Style.Color(StyleColor.TextDim), label);
+            float x = 24.0f + Gui.MeasureText(label).x + 5.0f;
+            string path = place.Path;
+            string shown = path;
+            for (int cut = 1; cut < path.Length && Gui.MeasureText(shown).x > canvas.Size.x - x - 4.0f; cut++)
+                shown = "..." + path[cut..];
+            draw.Text(new Vector2(x, textY), locked ? HierarchyStyle.Lock : Style.Color(StyleColor.Text), shown);
+            if (Gui.HitArea("##footer_hit", Rect.FromXYWH(0.0f, 0.0f, canvas.Size.x, FooterHeight)).Hovered())
+                Gui.Tooltip(locked ? $"{path} is locked: unlock it to add actors" : $"Create Actor adds to {path}");
+        }
+
         // The rows on the path from the selected row up to its depth-0 header, by depth (-1 = none).
-        private void FillSelectedChain(int[] chain, int selectedFolderRow)
+        private void FillSelectedChain(int[] chain, int selectedContainerRow)
         {
             Array.Fill(chain, -1);
-            int selectedRow = selectedFolderRow;
+            int selectedRow = selectedContainerRow;
             if (selectedRow < 0 && _selected != 0)
                 selectedRow = _rows.FindIndex(r => r.Kind == RowKind.Actor && r.Id == _selected);
             if (selectedRow < 0 || _search.Text.Length > 0)
@@ -774,33 +926,39 @@ namespace xgEditor.CoreCLR
                     }
                     else if (scope.Clicked)
                     {
-                        _selectedFolder = null;
+                        _selectedGroup = null;
+                        _selectedScene = null;
                         Select(new ActorID(row.Id));
                     }
                     if (rightClicked)
                         _contextMenu.Open(new ContextMenuContext(SceneContextMenu.ItemSource, new object[] { new ActorID(row.Id) }, this));
                     break;
-                case RowKind.Folder:
-                    SceneFolder folder = row.Folder!;
+                case RowKind.Group:
+                    SceneGroup group = row.Group!;
                     if (scope.Toggled || scope.DoubleClicked)
                     {
-                        if (!_collapsedFolders.Remove(folder.Id))
-                            _collapsedFolders.Add(folder.Id);
+                        if (!_collapsedGroups.Remove(group.Id))
+                            _collapsedGroups.Add(group.Id);
                     }
                     else if (scope.Clicked)
                     {
                         Selection.Clear();
                         _selected = 0;
-                        _selectedFolder = folder.Id;
+                        _selectedScene = null;
+                        _selectedGroup = group.Id;
                     }
                     if (rightClicked)
-                        _contextMenu.Open(new ContextMenuContext(VisibilityContextMenu.FolderSource, new object[] { folder, row.Scene! }, this));
+                        _contextMenu.Open(new ContextMenuContext(VisibilityContextMenu.GroupSource, new object[] { group, row.Scene! }, this));
                     break;
                 default:
                     if (scope.Toggled || scope.DoubleClicked)
                     {
-                        if (!_collapsedGroups.Remove(row.Group!))
-                            _collapsedGroups.Add(row.Group!);
+                        if (!_collapsedScenes.Remove(row.Key!))
+                            _collapsedScenes.Add(row.Key!);
+                    }
+                    else if (scope.Clicked && row.Scene is { } clickedScene)
+                    {
+                        SelectScene(clickedScene);
                     }
                     if (rightClicked)
                         _contextMenu.Open(new ContextMenuContext(SceneContextMenu.BackgroundSource, row.Scene is { } scene ? new object[] { scene } : Array.Empty<object>(), this));
@@ -808,7 +966,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // An actor or folder: icon and name (dim when effectively hidden, bold when effectively locked). Clicking the icon
+        // An actor or group: icon and name (dim when effectively hidden, bold when effectively locked). Clicking the icon
         // opens the icon picker. Returns the drawn width from the row origin.
         private float DrawName(Painter draw, Row row, int index, float textY, bool selected, bool rowHovered)
         {
@@ -819,13 +977,13 @@ namespace xgEditor.CoreCLR
             ComponentIcon icon;
             bool editable;
             bool composed = false;
-            if (row.Kind == RowKind.Folder)
+            if (row.Kind == RowKind.Group)
             {
-                SceneFolder folder = row.Folder!;
-                hidden = row.ParentHidden || folder.Hidden;
-                locked = row.ParentLocked || folder.Locked;
-                name = folder.Name;
-                icon = EditorIcons.OfFolder(folder, row.HasChildren && !_collapsedFolders.Contains(folder.Id));
+                SceneGroup group = row.Group!;
+                hidden = row.ParentHidden || group.Hidden;
+                locked = row.ParentLocked || group.Locked;
+                name = group.Name;
+                icon = EditorIcons.OfGroup(group, row.HasChildren && !_collapsedGroups.Contains(group.Id));
                 editable = !locked;
             }
             else
@@ -849,9 +1007,9 @@ namespace xgEditor.CoreCLR
                 width = Gui.MeasureText(name).x;
             }
             float extent = 18.0f + width + 8.0f;
-            if (row.Kind == RowKind.Folder)
+            if (row.Kind == RowKind.Group)
             {
-                int count = CountChildren(row.Scene!, row.Folder!);
+                int count = CountChildren(row.Scene!, row.Group!);
                 if (count > 0)
                 {
                     string label = count.ToString();
@@ -863,7 +1021,7 @@ namespace xgEditor.CoreCLR
             {
                 if (composed)
                     Gui.Tooltip("A Composition Actor: added and removed by its object (.xco); its transform follows the composition");
-                else if (row.Kind == RowKind.Folder)
+                else if (row.Kind == RowKind.Group)
                     Gui.Tooltip("A group: holds root actors in the editor only (no actor, nothing at runtime)");
             }
             if (editable)
@@ -879,8 +1037,8 @@ namespace xgEditor.CoreCLR
                 }
                 if (hit.Clicked())
                 {
-                    if (row.Kind == RowKind.Folder)
-                        OpenIconPicker(row.Scene!, row.Folder!);
+                    if (row.Kind == RowKind.Group)
+                        OpenIconPicker(row.Scene!, row.Group!);
                     else
                         OpenIconPicker(new ActorID(row.Id));
                 }
@@ -888,12 +1046,12 @@ namespace xgEditor.CoreCLR
             return extent;
         }
 
-        private static int CountChildren(EditorScene scene, SceneFolder folder) =>
-            scene.Folders.Count(f => string.Equals(f.Parent, folder.Id, StringComparison.OrdinalIgnoreCase))
-            + scene.FolderOf.Values.Count(v => string.Equals(v, folder.Id, StringComparison.OrdinalIgnoreCase));
+        private static int CountChildren(EditorScene scene, SceneGroup group) =>
+            scene.Groups.Count(f => string.Equals(f.Parent, group.Id, StringComparison.OrdinalIgnoreCase))
+            + scene.GroupOf.Values.Count(v => string.Equals(v, group.Id, StringComparison.OrdinalIgnoreCase));
 
         // A scene (or runtime) header: icon, bold name and the unsaved dot.
-        private float DrawGroup(Painter draw, Row row, float textY, bool rowHovered)
+        private float DrawSceneRow(Painter draw, Row row, float textY, bool rowHovered)
         {
             EditorScene? scene = row.Scene;
             float x = -_scrollX;
@@ -906,12 +1064,21 @@ namespace xgEditor.CoreCLR
                 draw.Text(new Vector2(x + 18.0f, textY), Style.Color(scene is null || scene.Hidden ? StyleColor.TextDim : StyleColor.Text), label);
                 width = Gui.MeasureText(label).x;
             }
+            float extent = 18.0f + width + 20.0f;
             if (scene is { IsDirty: true })
                 draw.CircleFilled(new Vector2(x + 18.0f + width + 10.0f, RowHeight * 0.5f), 3.5f, Style.Color(StyleColor.IconWarning));
+            if (scene is not null && scene == SceneManager.Active && SceneManager.Scenes.Count > 1)
+            {
+                Vector2 text = Gui.MeasureText("active");
+                Rect chip = Rect.FromXYWH(x + extent, 2.0f, text.x + 10.0f, RowHeight - 4.0f);
+                draw.Rect(chip, HierarchyStyle.ActiveChipBorder, 3.0f);
+                draw.Text(new Vector2(chip.min.x + 5.0f, textY), HierarchyStyle.ActiveChip, "active");
+                extent += chip.Width + 6.0f;
+            }
             if (rowHovered)
                 Gui.Tooltip(scene is null ? "Actors no scene owns (created by scripts or tests); they aren't saved"
                     : (scene.Path ?? "Not saved to a file yet") + (scene == SceneManager.Active ? " (active: new actors go here)" : string.Empty));
-            return 18.0f + width + 20.0f;
+            return extent;
         }
 
         // One state cell (lock or visibility) of a row: the row's own state, subdued when a parent overrides it.
@@ -933,8 +1100,8 @@ namespace xgEditor.CoreCLR
                     own = column.IsLock ? ActorEditorState.IsLocked(actor) : ActorEditorState.IsHidden(actor);
                     overridden = column.IsLock ? row.ParentLocked : row.ParentHidden;
                     break;
-                case RowKind.Folder:
-                    own = column.IsLock ? row.Folder!.Locked : row.Folder!.Hidden;
+                case RowKind.Group:
+                    own = column.IsLock ? row.Group!.Locked : row.Group!.Hidden;
                     overridden = column.IsLock ? row.ParentLocked : row.ParentHidden;
                     break;
                 default:
@@ -977,7 +1144,7 @@ namespace xgEditor.CoreCLR
 
         private static string CellTooltip(Column column, Row row, bool own, bool overridden)
         {
-            string what = row.Kind switch { RowKind.Folder => "group", RowKind.Group => "scene", _ => "actor" };
+            string what = row.Kind switch { RowKind.Group => "group", RowKind.Scene => "scene", _ => "actor" };
             string state = column.IsLock ? (own ? $"Locked {what}: click to unlock" : $"Click to lock the {what}")
                 : (own ? $"Hidden {what}: click to show it in the Scene view" : $"Click to hide the {what} in the Scene view");
             return overridden ? state + (column.IsLock ? "\nA parent is locked, which locks it anyway" : "\nA parent is hidden, which hides it anyway") : state;
@@ -995,11 +1162,11 @@ namespace xgEditor.CoreCLR
                     else
                         ActorEditorState.SetHidden(targets, on);
                     break;
-                case RowKind.Folder:
+                case RowKind.Group:
                     if (column.IsLock)
-                        SceneManager.SetFolderLocked(row.Scene!, row.Folder!, on);
+                        SceneManager.SetGroupLocked(row.Scene!, row.Group!, on);
                     else
-                        SceneManager.SetFolderHidden(row.Scene!, row.Folder!, on);
+                        SceneManager.SetGroupHidden(row.Scene!, row.Group!, on);
                     break;
                 default:
                     if (row.Scene is not { } scene)

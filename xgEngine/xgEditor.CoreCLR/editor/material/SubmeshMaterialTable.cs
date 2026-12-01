@@ -97,12 +97,13 @@ namespace xgEditor.CoreCLR
     // One instance per edited item (it keeps the pickers, folds, list height and the driver).
     public sealed class SubmeshMaterialTable : IDisposable
     {
-        private const float RowHeight = 22.0f;
+        private const float RowHeight = AssetPicker.CompactThumbnail + 4.0f;
         // A row plus the item spacing under it.
         private const float RowPitch = RowHeight + 4.0f;
-        private const int DefaultListRows = 6;
-        private const int MinListRows = 3;
-        private const int MaxListRows = 24;
+        private const int DefaultListRows = 4;
+        private const int MinListRows = 2;
+        private const int MaxListRows = 16;
+        private const float CheckY = (RowHeight - 14.0f) * 0.5f;
         // The x of a depth-0 check (after the mesh rows' fold arrow).
         private const float CheckX = 20.0f;
 
@@ -214,8 +215,8 @@ namespace xgEditor.CoreCLR
             DrawMaterialEditor(editable);
         }
 
-        // The x of the Material column: names get the larger share, the picker keeps at least 40% (its own minimum).
-        private static float MaterialColumn(float width) => MathF.Round(MathF.Max(120.0f, width * 0.58f));
+        // The x of the Material column: half the row, so the picker fits its thumbnail and name.
+        private static float MaterialColumn(float width) => MathF.Round(MathF.Max(120.0f, width * 0.5f));
         // The picker places itself 24 px after the name canvas.
         private const float PickerGap = 24.0f;
 
@@ -246,9 +247,9 @@ namespace xgEditor.CoreCLR
                     else
                         _collapsed.Add(mesh);
                 }
-                Result check = Gui.HitArea("##mesh_check", Rect.FromXYWH(CheckX - 2.0f, 2.0f, 18.0f, 18.0f));
+                Result check = Gui.HitArea("##mesh_check", Rect.FromXYWH(CheckX - 2.0f, CheckY - 2.0f, 18.0f, 18.0f));
                 Gui.Tooltip(drawn == items.Count ? $"All {owner.IncludeVerb} (click to leave them out)" : $"Click to include every submesh ({owner.IncludeVerb})");
-                DrawTriCheck(draw, Rect.FromXYWH(CheckX, 4.0f, 14.0f, 14.0f), drawn, items.Count, check.Hovered());
+                DrawTriCheck(draw, Rect.FromXYWH(CheckX, CheckY, 14.0f, 14.0f), drawn, items.Count, check.Hovered());
                 if (check.Clicked())
                 {
                     bool on = drawn != items.Count;
@@ -288,10 +289,10 @@ namespace xgEditor.CoreCLR
                 {
                     Painter draw = canvas.Draw;
                     float check = CheckX + depth * 14.0f;
-                    Result hit = Gui.HitArea("##include_hit", Rect.FromXYWH(check - 2.0f, 2.0f, 18.0f, 18.0f));
+                    Result hit = Gui.HitArea("##include_hit", Rect.FromXYWH(check - 2.0f, CheckY - 2.0f, 18.0f, 18.0f));
                     string verb = owner.IncludeVerb;
                     Gui.Tooltip(drawn ? $"{char.ToUpperInvariant(verb[0])}{verb[1..]} (click to leave it out)" : $"Not {verb} (click to include it)");
-                    DrawCheck(draw, Rect.FromXYWH(check, 4.0f, 14.0f, 14.0f), drawn, hit.Hovered());
+                    DrawCheck(draw, Rect.FromXYWH(check, CheckY, 14.0f, 14.0f), drawn, hit.Hovered());
                     if (hit.Clicked() && canEdit)
                         owner.SetDrawn(item.Guid, !drawn);
                     if (Gui.HitArea("##select_hit", Rect.FromXYWH(check + 18.0f, 0.0f, MathF.Max(labelWidth - check - 18.0f, 1.0f), RowHeight)).Clicked())
@@ -317,7 +318,7 @@ namespace xgEditor.CoreCLR
                 Gui.Tooltip(item.Path);
                 if (!_materialPickers.TryGetValue(item.Guid, out AssetPicker? picker))
                 {
-                    picker = new AssetPicker();
+                    picker = new AssetPicker { ThumbnailSize = AssetPicker.CompactThumbnail };
                     _materialPickers[item.Guid] = picker;
                 }
                 string material = owner.MaterialOf(item.Guid);

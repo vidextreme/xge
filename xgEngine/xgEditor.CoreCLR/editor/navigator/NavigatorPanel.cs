@@ -260,12 +260,8 @@ namespace xgEditor.CoreCLR
             menu.Item("Reveal in Explorer", Icon.Folder, () => RevealInExplorer(entry!.FullPath), ContextMenu.EntryType.Button, entry is not null);
         }
 
-        // Selects an asset that was just created and opens its Rename modal once the grid has picked it up.
-        public void RenameCreated(string relPath, Action? onRename = null)
-        {
-            _selected = relPath;
-            RenameDialog.Open(relPath, new RenameOptions { DelayFrames = 2, Renamed = _ => onRename?.Invoke() });
-        }
+        // Selects an asset or folder in the grid (one that was just created).
+        public void SelectPath(string relPath) => _selected = relPath;
 
         // Opens the Edit tags modal for an asset.
         public void OpenEditTags(string relPath)

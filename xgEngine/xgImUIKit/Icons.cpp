@@ -346,6 +346,14 @@ namespace xg::imui::detail
             dl->AddQuadFilled(m, r, br, b, dark);
             break;
         }
+        case Icon::Cursor:
+        {
+            const auto at = [&](float x, float y) { return ImVec2(c.x + h * x, c.y + h * y); };
+            const ImVec2 tip = at(-0.5f, -0.9f);
+            dl->AddTriangleFilled(tip, at(0.65f, 0.25f), at(-0.5f, 0.7f), col);
+            dl->AddQuadFilled(at(-0.2f, 0.2f), at(0.1f, 0.08f), at(0.45f, 0.8f), at(0.15f, 0.93f), col);
+            break;
+        }
         case Icon::Component:
             dl->AddLine(ImVec2(c.x - h * 0.7f, c.y + h * 0.7f), ImVec2(c.x + h * 0.3f, c.y - h * 0.3f), col, 3.0f);
             dl->AddCircle(ImVec2(c.x + h * 0.4f, c.y - h * 0.4f), h * 0.4f, col, 10, 2.0f);

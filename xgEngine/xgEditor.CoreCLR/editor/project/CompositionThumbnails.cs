@@ -8,8 +8,9 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     // Rendered thumbnails of compositions, stored as Library/Data/<data folder>/<guid>.thumb.png next to the data they
-    // come from: materials as a sphere drawn with the built material, objects (.xco) as their saved tree (ArchetypeDrawList)
-    // framed by its bounds. The pipeline's orphan sweep deletes them with their asset, and they're never in a build
+    // come from: materials as a sphere drawn with the built material, archetypes (.xco) as their saved tree
+    // (ArchetypeDrawList) framed by its bounds, models as every mesh with its mapped material. Built-in assets' thumbnails
+    // go to Library/Thumbnails (the sweep would delete them from Library/Data). The pipeline's orphan sweep deletes them with their asset, and they're never in a build
     // manifest, so players don't ship them. A thumbnail is stale when it's missing or older than the composition's data
     // or the data it uses (shaders, textures, models, materials); stale ones are queued and rendered one at a time in a
     // hidden render view, then read back and written as PNG.
@@ -33,6 +34,8 @@ namespace xgEditor.CoreCLR
         private static readonly Queue<string> _queue = new();
         private static readonly HashSet<string> _queued = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, (long CheckedAt, DateTime Version)> _checks = new(StringComparer.OrdinalIgnoreCase);
+        // When a render failed (nothing to draw, timed out): not tried again until the data is newer.
+        private static readonly Dictionary<string, DateTime> _failed = new(StringComparer.OrdinalIgnoreCase);
         private static Job? _job;
         private static ulong _view;
 
@@ -40,14 +43,25 @@ namespace xgEditor.CoreCLR
         public static event Action<string, string>? Written;
 
         public static bool Supports(AssetEntry entry) =>
-            (entry.Kind == AssetKind.Material && MaterialAsset.IsMaterial(entry.RelPath)) || (entry.Kind == AssetKind.Archetype && ArchetypeAsset.IsArchetype(entry.RelPath));
+            (entry.Kind == AssetKind.Material && MaterialAsset.IsMaterial(entry.RelPath)) || (entry.Kind == AssetKind.Archetype && ArchetypeAsset.IsArchetype(entry.RelPath))
+            || IsModel(entry.RelPath);
+
+        private static bool IsModel(string path) => AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.')) == AssetKind.Mesh
+            && (EngineAssets.IsEnginePath(path) || ProjectService.Assets?.Pipeline.CanImport(path) == true);
+
+        // The GUID of a project or built-in asset.
+        public static string? GuidOf(AssetEntry entry) =>
+            EngineAssets.IsEnginePath(entry.RelPath) ? EngineAssets.GuidOf(entry.RelPath) : ProjectService.Assets?.GuidOf(entry.RelPath);
 
         // The thumbnail file of a composition, or null without a project.
         public static string? PathFor(string guid)
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
-            string folder = assets.PathOf(guid) is string path && ArchetypeAsset.IsArchetype(path) ? "Archetypes" : "Materials";
+            string? path = assets.PathOf(guid);
+            if (EngineAssets.IsEnginePath(path))
+                return Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(assets.Pipeline.Root))!, "Thumbnails", guid.ToLowerInvariant() + Suffix);
+            string folder = path is not null && ArchetypeAsset.IsArchetype(path) ? "Archetypes" : path is not null && IsModel(path) ? "Models" : "Materials";
             return Path.Combine(assets.Pipeline.Root, folder, guid.ToLowerInvariant() + Suffix);
         }
 
@@ -55,13 +69,14 @@ namespace xgEditor.CoreCLR
         // missing or stale (checked at most once a second per asset); an old thumbnail stays shown meanwhile.
         public static DateTime Version(AssetEntry entry)
         {
-            if (ProjectService.Assets?.GuidOf(entry.RelPath) is not string guid || PathFor(guid) is not string path)
+            if (GuidOf(entry) is not string guid || PathFor(guid) is not string path)
                 return DateTime.MinValue;
             long now = Environment.TickCount64;
             if (_checks.TryGetValue(guid, out var check) && now - check.CheckedAt < CheckIntervalMilliseconds)
                 return check.Version;
             DateTime version = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
-            if (Stale(entry, guid, version))
+            DateTime tried = _failed.TryGetValue(guid, out DateTime failed) && failed > version ? failed : version;
+            if (Newest(entry, guid) is DateTime newest && newest > tried)
                 Request(guid);
             _checks[guid] = (now, version);
             return version;
@@ -99,6 +114,11 @@ namespace xgEditor.CoreCLR
                     }
                     return;
                 }
+                if (ProjectService.Assets.PathOf(guid) is string modelPath && IsModel(modelPath))
+                {
+                    _job = new Job { Guid = guid, Archetype = ModelArchetype(guid, modelPath), Draws = new ArchetypeDrawList() };
+                    return;
+                }
                 uint type = Resources.FindType(Resources.MaterialType);
                 if (type == 0 || !ResourceID.TryParse(guid, out ResourceID id))
                     return;
@@ -115,6 +135,7 @@ namespace xgEditor.CoreCLR
             ResourceState state = job.Handle.State;
             if (state is ResourceState.Failed or ResourceState.Invalid || job.Frames > TimeoutFrames)
             {
+                _failed[job.Guid] = DateTime.UtcNow;
                 Debug.LogWarning($"[Thumbnails] Could not render {ProjectService.Assets.PathOf(job.Guid) ?? job.Guid} ({(job.Frames > TimeoutFrames ? "timed out" : state.ToString())})");
                 Finish(job);
                 return;
@@ -150,6 +171,7 @@ namespace xgEditor.CoreCLR
                     return;
                 if (job.Draws.Draws.Count == 0 || !EnsureView())
                 {
+                    _failed[job.Guid] = DateTime.UtcNow;
                     if (job.Draws.Draws.Count == 0)
                         Debug.LogWarning($"[Thumbnails] {ProjectService.Assets?.PathOf(job.Guid) ?? job.Guid} draws nothing; it keeps its icon");
                     Finish(job);
@@ -167,46 +189,50 @@ namespace xgEditor.CoreCLR
             Finish(job);
         }
 
-        private static bool Stale(AssetEntry entry, string guid, DateTime version)
+        // A model as an archetype: every submesh with its mapped material, or the whole model without submesh items.
+        private static ArchetypeAsset ModelArchetype(string guid, string path)
         {
-            if (ArchetypeAsset.IsArchetype(entry.RelPath))
-                return StaleObject(entry, guid, version);
-            AssetPipeline pipeline = ProjectService.Assets!.Pipeline;
-            if (pipeline.FindFile(guid, MaterialAssets.ProcessedExtension) is not string data)
-                return false;
-            if (version == DateTime.MinValue)
-                return true;
-            DateTime newest = File.GetLastWriteTimeUtc(data);
-            try
+            AssetDatabase assets = ProjectService.Assets!;
+            ArchetypeAsset asset = new();
+            if (AssetMetaStore.TryRead(assets.FullPath(path), out AssetMeta? meta) && meta is not null)
             {
-                MaterialAsset material = MaterialAsset.Read(entry.FullPath);
-                foreach (string reference in material.ReferencedGuids())
-                {
-                    string? file = pipeline.FindFile(reference, ShaderAssets.ProcessedExtension) ?? pipeline.FindFile(reference, TextureAssets.ProcessedExtension);
-                    if (file is not null && File.GetLastWriteTimeUtc(file) > newest)
-                        newest = File.GetLastWriteTimeUtc(file);
-                }
+                asset = ArchetypeAsset.FromModel("Model", guid, meta.Items);
+                foreach (ArchetypePartAsset part in asset.Objects.SelectMany(o => o.Parts))
+                    if (meta.Items.FirstOrDefault(i => i.Guid == part.Submesh) is AssetItem item)
+                        part.Material = ModelSubmeshes.MappedMaterial(guid, item);
             }
-            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException)
+            if (asset.Objects.All(o => o.Parts.Count == 0))
             {
+                asset.Objects.Clear();
+                ArchetypeNodeAsset node = new() { Id = AssetMeta.NewGuid(), Name = "Model", Kind = ArchetypeNodeKind.Mesh, Model = guid };
+                node.Parts.Add(new ArchetypePartAsset());
+                asset.Objects.Add(node);
             }
-            return newest > version;
+            return asset;
         }
 
-        // Newer than the thumbnail: the object's .xdo, or a model's .xdv or a material's .xdm it uses.
-        private static bool StaleObject(AssetEntry entry, string guid, DateTime version)
+        // The write time of the newest data a thumbnail shows (its own and what it uses), or null before it's built.
+        private static DateTime? Newest(AssetEntry entry, string guid)
         {
+            if (EngineAssets.IsEnginePath(entry.RelPath))
+                return entry.Modified.ToUniversalTime();
             AssetPipeline pipeline = ProjectService.Assets!.Pipeline;
-            if (pipeline.FindFile(guid, ArchetypeAssets.ProcessedExtension) is not string data)
-                return false;
-            if (version == DateTime.MinValue)
-                return true;
+            bool archetype = ArchetypeAsset.IsArchetype(entry.RelPath);
+            bool model = !archetype && IsModel(entry.RelPath);
+            if (pipeline.FindFile(guid, archetype ? ArchetypeAssets.ProcessedExtension : model ? MeshAssets.ProcessedExtension : MaterialAssets.ProcessedExtension) is not string data)
+                return null;
             DateTime newest = File.GetLastWriteTimeUtc(data);
+            string[] uses = archetype ? new[] { MeshAssets.ProcessedExtension, MaterialAssets.ProcessedExtension }
+                : model ? new[] { MaterialAssets.ProcessedExtension }
+                : new[] { ShaderAssets.ProcessedExtension, TextureAssets.ProcessedExtension };
             try
             {
-                foreach (string reference in ArchetypeAsset.Read(entry.FullPath).ReferencedGuids())
+                IEnumerable<string> references = archetype ? ArchetypeAsset.Read(entry.FullPath).ReferencedGuids()
+                    : model ? ModelArchetype(guid, entry.RelPath).Objects.SelectMany(o => o.Parts).Select(p => p.Material).Where(m => AssetMeta.IsValidGuid(m)).Distinct()
+                    : MaterialAsset.Read(entry.FullPath).ReferencedGuids();
+                foreach (string reference in references)
                 {
-                    string? file = pipeline.FindFile(reference, MeshAssets.ProcessedExtension) ?? pipeline.FindFile(reference, MaterialAssets.ProcessedExtension);
+                    string? file = uses.Select(extension => pipeline.FindFile(reference, extension)).FirstOrDefault(f => f is not null);
                     if (file is not null && File.GetLastWriteTimeUtc(file) > newest)
                         newest = File.GetLastWriteTimeUtc(file);
                 }
@@ -214,7 +240,7 @@ namespace xgEditor.CoreCLR
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException)
             {
             }
-            return newest > version;
+            return newest;
         }
 
         private static bool EnsureView()

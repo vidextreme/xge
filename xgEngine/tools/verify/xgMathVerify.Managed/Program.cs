@@ -1335,6 +1335,27 @@ internal static class Program
         Check(skipped.Count == 0 && float.IsNaN(read.F) && double.IsNegativeInfinity(read.D) && read.Plain == 0.1f
             && float.IsPositiveInfinity(read.V.x) && read.V.y == 1.5f && float.IsNaN(read.V.z), "non-finite fields survive a capture");
         Check(ReloadState.CaptureFields(read).ToJsonString() == text, "non-finite capture is stable");
+        foreach (string bad in new[] { "5", "\"text\"", "[1]", "null", "{}", "{\"type\":7,\"value\":1}", "{\"type\":\"System.Single\",\"value\":\"x\"}", "{\"type\":\"System.Single\",\"value\":{}}" })
+        {
+            NumberFields target = new() { F = 3 };
+            List<string> reported = ReloadState.ApplyFields(target, System.Text.Json.Nodes.JsonNode.Parse($"{{\"F\":{bad},\"Plain\":{{\"type\":\"System.Single\",\"value\":2}}}}")!.AsObject());
+            Check(reported.Count == 1 && target.F == 3 && target.Plain == 2, "malformed field skipped, the others apply: " + bad);
+        }
+        NumberFields shaped = new();
+        Check(ReloadState.ApplyFields(shaped, System.Text.Json.Nodes.JsonNode.Parse("{\"V\":{\"type\":\"xg.math.Vector3\",\"value\":\"1,2,3\"}}")!.AsObject()).Count == 1, "malformed struct value reported");
+        foreach (string bad in new[] { "{\"version\":\"x\"}", "{\"version\":1.5}", "{\"actors\":[{\"transform\":{\"position\":[\"x\",0,0]}}]}", "{\"actors\":[{\"transform\":{\"scale\":[{},0,0]}}]}", "{\"a\":1,\"a\":2}" })
+        {
+            bool refused = false;
+            try
+            {
+                SceneAsset.Parse(bad);
+            }
+            catch (Exception e) when (e is System.IO.InvalidDataException or System.Text.Json.JsonException)
+            {
+                refused = true;
+            }
+            Check(refused, "malformed scene refused: " + bad);
+        }
         SceneAsset scene = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() } };
         scene.Actors.Add(new SceneActorAsset { Id = SceneAsset.NewActorId(), Name = "Bad", HasTransform = true, Position = new[] { float.NaN, 2.0f, float.NegativeInfinity } });
         string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"xgverify.{Environment.ProcessId}.xcs");
@@ -1382,16 +1403,16 @@ internal static class Program
         List<SceneActorAsset> ordered = scene.Ordered(errors);
         Check(errors.Count == 0 && ordered[0].Id == root.Id && ordered[1].Id == child.Id, "Ordered puts parents first");
         Check(scene.ReferencedGuids().SequenceEqual(new[] { "0f2fa22886f649f7a94d567ea25e3059" }), "references come from captured { Hi, Lo } values");
-        Check(!json.Contains("\"editor\"") && !json.Contains("\"folders\"") && !json.Contains("\"folder\""), "no editor block or folders are written while nothing is set");
+        Check(!json.Contains("\"editor\"") && !json.Contains("\"groups\"") && !json.Contains("\"group\""), "no editor block or groups are written while nothing is set");
 
         SceneAsset flagged = scene.Clone();
         flagged.Hidden = true;
         flagged.Locked = true;
-        SceneFolderAsset props = new() { Id = AssetMeta.NewGuid(), Name = "Props", Locked = true };
-        SceneFolderAsset lamps = new() { Id = AssetMeta.NewGuid(), Name = "Lamps", Parent = props.Id, Hidden = true };
-        flagged.Folders.Add(props);
-        flagged.Folders.Add(lamps);
-        flagged.Find(root.Id)!.Folder = lamps.Id;
+        SceneGroupAsset props = new() { Id = AssetMeta.NewGuid(), Name = "Props", Locked = true };
+        SceneGroupAsset lamps = new() { Id = AssetMeta.NewGuid(), Name = "Lamps", Parent = props.Id, Hidden = true };
+        flagged.Groups.Add(props);
+        flagged.Groups.Add(lamps);
+        flagged.Find(root.Id)!.Group = lamps.Id;
         flagged.Find(root.Id)!.Locked = true;
         flagged.Find(child.Id)!.Hidden = true;
         flagged.Find(child.Id)!.Extra["future"] = new System.Text.Json.Nodes.JsonObject { ["x"] = 1 };
@@ -1399,10 +1420,13 @@ internal static class Program
         string flaggedJSON = flagged.ToJSON();
         SceneAsset reparsed = SceneAsset.Parse(flaggedJSON);
         Check(reparsed.SameAs(flagged) && reparsed.Hidden && reparsed.Locked, "the scene's editor flags round trip");
-        Check(reparsed.Folders.Count == 2 && reparsed.Folders[0].Locked && !reparsed.Folders[0].Hidden && reparsed.Folders[1].Parent == props.Id && reparsed.Folders[1].Hidden,
-            "folders round trip with their parent and flags, in order");
-        Check(reparsed.Find(root.Id)!.Folder == lamps.Id && reparsed.Find(root.Id)!.Locked && !reparsed.Find(root.Id)!.Hidden && reparsed.Find(child.Id)!.Hidden,
-            "actor folders and editor flags round trip");
+        Check(flaggedJSON.Contains("\"groups\"") && !flaggedJSON.Contains("\"folder"), "groups are written under their own names");
+        SceneAsset older = SceneAsset.Parse(flaggedJSON.Replace("\"groups\"", "\"folders\"").Replace("\"group\"", "\"folder\""));
+        Check(older.SameAs(flagged) && older.ToJSON() == flaggedJSON, "scenes that call groups folders load, and save with the new names");
+        Check(reparsed.Groups.Count == 2 && reparsed.Groups[0].Locked && !reparsed.Groups[0].Hidden && reparsed.Groups[1].Parent == props.Id && reparsed.Groups[1].Hidden,
+            "groups round trip with their parent and flags, in order");
+        Check(reparsed.Find(root.Id)!.Group == lamps.Id && reparsed.Find(root.Id)!.Locked && !reparsed.Find(root.Id)!.Hidden && reparsed.Find(child.Id)!.Hidden,
+            "actor groups and editor flags round trip");
         Check(reparsed.Find(child.Id)!.Extra["future"]?["x"]?.GetValue<int>() == 1, "unknown actor keys are kept");
         Check(reparsed.Find(root.Id)!.Compositions[0].Hidden, "a Composition Actor's hidden flag round trips");
         Check(!flaggedJSON.Contains("\"hidden\": false") && !flaggedJSON.Contains("\"locked\": false"), "only set flags are written");
@@ -1411,11 +1435,11 @@ internal static class Program
         iconed.Find(child.Id)!.Icon = "Camera";
         iconed.Find(child.Id)!.IconColor = "#7CC4FF";
         iconed.Find(root.Id)!.Icon = "Assets/UI/ICONS/enemy.png";
-        iconed.Folders.Add(new SceneFolderAsset { Id = AssetMeta.NewGuid(), Name = "Enemies", Icon = "Physics" });
+        iconed.Groups.Add(new SceneGroupAsset { Id = AssetMeta.NewGuid(), Name = "Enemies", Icon = "Physics" });
         string iconedJSON = iconed.ToJSON();
         SceneAsset iconedBack = SceneAsset.Parse(iconedJSON);
         Check(iconedBack.SameAs(iconed) && iconedBack.Find(child.Id)!.Icon == "Camera" && iconedBack.Find(child.Id)!.IconColor == "#7CC4FF"
-            && iconedBack.Find(root.Id)!.Icon == "Assets/UI/ICONS/enemy.png" && iconedBack.Find(root.Id)!.IconColor.Length == 0 && iconedBack.Folders[0].Icon == "Physics",
+            && iconedBack.Find(root.Id)!.Icon == "Assets/UI/ICONS/enemy.png" && iconedBack.Find(root.Id)!.IconColor.Length == 0 && iconedBack.Groups[0].Icon == "Physics",
             "actor and group icons round trip in the editor block");
         Check(!iconedJSON.Contains("\"hidden\"") && iconedJSON.Contains("\"iconColor\": \"#7CC4FF\""), "an icon alone writes an editor block without flags");
 

@@ -41,7 +41,7 @@ namespace xgMCP.CoreCLR
             string? component = arguments.Text("component");
             string? group = arguments.Text("group");
             bool runtime = arguments.Flag("runtime");
-            if (group is not null && !SceneManager.Scenes.Any(s => s.Folders.Any(f => Same(f.Name, group))))
+            if (group is not null && !SceneManager.Scenes.Any(s => s.Groups.Any(f => Same(f.Name, group))))
                 throw new MCPException($"There is no group named {group}.");
 
             List<JsonNode> found = new();
@@ -89,12 +89,12 @@ namespace xgMCP.CoreCLR
 
         private static bool InGroup(EditorScene? scene, ActorID actor, string group)
         {
-            SceneFolder? folder = scene?.FindFolder(scene.FolderIdOf(Root(actor)));
-            for (int guard = 0; folder is not null && guard < 256; guard++)
+            SceneGroup? current = scene?.FindGroup(scene.GroupIdOf(Root(actor)));
+            for (int guard = 0; current is not null && guard < 256; guard++)
             {
-                if (Same(folder.Name, group))
+                if (Same(current.Name, group))
                     return true;
-                folder = scene!.FindFolder(folder.Parent);
+                current = scene!.FindGroup(current.Parent);
             }
             return false;
         }
@@ -121,8 +121,8 @@ namespace xgMCP.CoreCLR
                 result["sceneId"] = sceneId;
             if (ActorTree.GetParent(actor) is { } parent && parent.Value != 0)
                 result["parent"] = parent.Value.ToString();
-            if (scene?.FindFolder(scene.FolderIdOf(actor)) is { } folder)
-                result["group"] = folder.Name;
+            if (scene?.FindGroup(scene.GroupIdOf(actor)) is { } current)
+                result["group"] = current.Name;
             if (ArchetypeDriver.IsCompositionActor(actor))
                 result["compositionActor"] = true;
             if (ActorEditorState.IsLockedInHierarchy(actor))

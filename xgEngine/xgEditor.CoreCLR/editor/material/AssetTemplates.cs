@@ -70,12 +70,12 @@ namespace xgEditor.CoreCLR
         }
 
         // An empty scene. Returns its path.
-        public static string? CreateScene(string folder)
+        public static string? CreateScene(string folder, string name = "New Scene.xcs")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
             SceneAsset scene = new() { Meta = NewMeta() };
-            return assets.CreateAsset(folder, "New Scene" + SceneAsset.Extension, scene.ToJSON());
+            return assets.CreateAsset(folder, name, scene.ToJSON());
         }
 
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>

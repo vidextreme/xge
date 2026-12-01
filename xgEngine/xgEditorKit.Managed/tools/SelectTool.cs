@@ -12,7 +12,7 @@ namespace xg.editor
     // The first editor tool and the default one. It's usable with any selection and, while active, lists the editor
     // selection in its ribbon group. Picking in the scene view comes once the scene view is wired to the tool system.
     // Like every tool it keeps no selection of its own: Items is the editor selection.
-    [EditorTool("Select", Category = "Scene", Group = "Select", Icon = "Hand", Style = ToolItemStyle.Icon, ActiveByDefault = true,
+    [EditorTool("Select", Category = "Scene", Group = "Select", Icon = "Cursor", Style = ToolItemStyle.Icon, ActiveByDefault = true,
         AllowLocked = true, Tooltip = "Select actors and assets")]
     [ToolGUI(Group = "Select")]
     public sealed class SelectTool : EditorTool, IEditorGUIDraw

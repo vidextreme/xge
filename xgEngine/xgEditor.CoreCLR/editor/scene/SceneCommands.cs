@@ -29,32 +29,37 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        [ToolButton("Create Empty Actor", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Actor), Priority = 10,
-            Tooltip = "Add an empty actor to the active scene (under the selected scene actor, or in the selected group)")]
-        public static void CreateEmpty()
+        [ToolButton("Create Actor", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Actor), Priority = 10,
+            Tooltip = "Add an empty actor next to the selected actor or group, else to the selected scene")]
+        public static void CreateEmpty() => Select(SceneManager.CreateActor("Actor", SceneManager.CurrentPlace()));
+
+        [ToolButton("Create Child Actor", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Actor), Priority = 12,
+            Validate = nameof(HasInside), Tooltip = "Add an empty actor under the selected actor, or in the selected group")]
+        public static void CreateChild()
         {
-            ActorID selected = Selection.ActiveActor;
-            ActorID? parent = selected.Value != 0 && SceneManager.IsMember(selected) ? selected : null;
-            if (SceneManager.CreateActor("Actor", parent) is { } actor)
-                Selection.Set(actor.ID);
+            if (SceneManager.CurrentInside() is { } place)
+                Select(SceneManager.CreateActor("Actor", place));
         }
 
         [ToolButton("Create Camera", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Camera), Priority = 15,
-            Tooltip = "Add a camera actor to the active scene (under the selected scene actor, or in the selected group)")]
-        public static void CreateCamera()
-        {
-            ActorID selected = Selection.ActiveActor;
-            ActorID? parent = selected.Value != 0 && SceneManager.IsMember(selected) ? selected : null;
-            if (SceneManager.CreateCamera(parent) is { } actor)
-                Selection.Set(actor.ID);
-        }
+            Tooltip = "Add a camera actor next to the selected actor or group, else to the selected scene")]
+        public static void CreateCamera() => Select(SceneManager.CreateCamera(SceneManager.CurrentPlace()));
 
         [ToolButton("Add Selected Archetype", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Blocks), Priority = 20,
             Validate = nameof(ArchetypeSelected), Tooltip = "Add an actor that draws the selected archetype (.xco)")]
         public static void AddSelectedObject()
         {
-            if (SelectedArchetype() is string path && SceneManager.CreateFromArchetype(path) is { } actor)
-                Selection.Set(actor.ID);
+            if (SelectedArchetype() is string path)
+                Select(SceneManager.CreateFromArchetype(path, SceneManager.CurrentPlace()));
+        }
+
+        [ToolValidator]
+        public static ToolUsability HasInside() => SceneManager.CurrentInside() is not null ? ToolUsability.Usable : ToolUsability.Unusable;
+
+        internal static void Select(Actor? created)
+        {
+            if (created is not null)
+                Selection.Set(created.ID);
         }
 
         [ToolButton("Remove Actor", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
@@ -65,8 +70,8 @@ namespace xgEditor.CoreCLR
             Validate = nameof(GroupRemovable), Tooltip = "Remove the group selected in the Hierarchy; its actors and groups move up (asks first)")]
         public static void RemoveSelectedGroup()
         {
-            if (SceneManager.FolderTarget is { } target)
-                ConfirmRemoveGroup(target.Scene, target.Folder);
+            if (SceneManager.SelectedGroup is { } target)
+                ConfirmRemoveGroup(target.Scene, target.Group);
         }
 
         [ToolValidator]
@@ -74,7 +79,7 @@ namespace xgEditor.CoreCLR
 
         [ToolValidator]
         public static ToolUsability GroupRemovable() =>
-            SceneManager.FolderTarget is { } target && !SceneManager.IsFolderLocked(target.Scene, target.Folder.Id) ? ToolUsability.Usable : ToolUsability.Unusable;
+            SceneManager.SelectedGroup is { } target && !SceneManager.IsGroupLocked(target.Scene, target.Group.Id) ? ToolUsability.Usable : ToolUsability.Unusable;
 
         // Scene members that can be removed (no Composition Actors, nothing locked), without those under another one.
         public static List<ActorID> RemovableActors(IEnumerable<ActorID> actors)
@@ -118,22 +123,22 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        public static void ConfirmRemoveGroup(EditorScene scene, SceneFolder folder)
+        public static void ConfirmRemoveGroup(EditorScene scene, SceneGroup group)
         {
-            SceneFolder? parent = scene.FindFolder(folder.Parent);
+            SceneGroup? parent = scene.FindGroup(group.Parent);
             ConfirmDialog.Open(new ConfirmRequest
             {
                 Title = "Remove Group",
-                Message = $"Remove the group {folder.Name}?",
+                Message = $"Remove the group {group.Name}?",
                 Detail = $"Its actors and groups move up to {parent?.Name ?? scene.Name}.",
-                DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.FolderIcon),
+                DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.GroupIcon),
                 Confirm = () =>
                 {
-                    if (SceneManager.DeleteFolder(scene, folder))
+                    if (SceneManager.DeleteGroup(scene, group))
                     {
-                        if (SceneManager.FolderTarget is { } target && target.Folder == folder)
-                            SceneManager.FolderTarget = null;
-                        Debug.Log($"[Debug] Removed group {folder.Name}");
+                        if (SceneManager.SelectedGroup is { } target && target.Group == group)
+                            SceneManager.SelectedGroup = null;
+                        Debug.Log($"[Debug] Removed group {group.Name}");
                     }
                 },
             });
@@ -146,7 +151,7 @@ namespace xgEditor.CoreCLR
             Selection.Objects.OfType<AssetRef>().Where(a => !string.IsNullOrEmpty(a.Path) && ArchetypeAsset.IsArchetype(a.Path)).Select(a => a.Path).LastOrDefault();
     }
 
-    // The Hierarchy's right-click menu: create actors in the scene (as children of a clicked scene actor), add the
+    // The Hierarchy's right-click menu: create actors in the scene (next to a clicked scene actor, or under it), add the
     // selected .xco, rename and delete scene actors.
     public sealed class SceneContextMenu : IContextMenuTool
     {
@@ -172,37 +177,69 @@ namespace xgEditor.CoreCLR
 
         public string ContextMenuGroup => "Scene";
 
+        // The name cut with "..." so the whole label fits a wide menu row and its end stays visible.
+        private static string Label(string prefix, string name, string suffix)
+        {
+            string label = prefix + name + suffix;
+            for (int length = name.Length - 1; length > 0 && Gui.MeasureText(label).x > ContextMenu.LabelWidth; length--)
+                label = prefix + name[..length].TrimEnd() + "..." + suffix;
+            return label;
+        }
+
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
         public ToolUsability OnContextMenu(ContextMenuContext context) =>
-            context.Source is ItemSource or BackgroundSource or VisibilityContextMenu.FolderSource ? ToolUsability.Usable : ToolUsability.NotApplicable;
+            context.Source is ItemSource or BackgroundSource or VisibilityContextMenu.GroupSource ? ToolUsability.Usable : ToolUsability.NotApplicable;
 
         public void OnContextMenuGUI(ContextMenu menu, ContextMenuContext context)
         {
             ActorID? target = context.Source == ItemSource && context.Targets.FirstOrDefault() is ActorID actor ? actor : null;
             bool member = target is { } t && SceneManager.IsMember(t);
-            ActorID? parent = member ? target : null;
-            (EditorScene Scene, SceneFolder Folder)? folder = context.Source == VisibilityContextMenu.FolderSource
-                && context.TryGet(out SceneFolder? clicked) && context.TryGet(out EditorScene? owner) ? (owner!, clicked!)
-                : parent is null && context.Source == BackgroundSource ? SceneManager.FolderTarget : null;
-            Actor? Create(Func<Actor?> create) => folder is { } f ? SceneManager.CreateInFolder(f.Scene, f.Folder, create) : create();
-            string label = parent is not null ? "Create Child Actor" : folder is { } named ? $"Create Actor in {named.Folder.Name}" : "Create Empty Actor";
-            menu.Item(label, Icon.Actor, () =>
+            ActorPlace place;
+            ActorPlace? inside = null;
+            string insideLabel = string.Empty;
+            if (target is { } row)
             {
-                if (Create(() => SceneManager.CreateActor("Actor", parent)) is { } created)
-                    Selection.Set(created.ID);
-            });
-            menu.Item("Create Camera", Icon.Camera, () =>
+                place = ActorPlace.Beside(row);
+                if (member)
+                    inside = ActorPlace.Under(row);
+            }
+            else if (context.Source == VisibilityContextMenu.GroupSource && context.TryGet(out SceneGroup? group) && context.TryGet(out EditorScene? owner)
+                && group is not null && owner is not null)
             {
-                if (Create(() => SceneManager.CreateCamera(parent)) is { } created)
-                    Selection.Set(created.ID);
-            });
+                place = ActorPlace.Beside(owner, group);
+                inside = ActorPlace.In(owner, group);
+            }
+            else if (context.TryGet(out EditorScene? scene))
+            {
+                place = ActorPlace.Root(scene);
+            }
+            else
+            {
+                place = SceneManager.CurrentPlace();
+                inside = SceneManager.CurrentInside();
+            }
+            if (inside is { Group: { } insideGroup })
+                insideLabel = Label("Create Actor in ", insideGroup.Name, " (Group)");
+            else if (inside is { Parent: { } parent })
+                insideLabel = Label("Create Child Actor of ", ActorTree.GetName(parent), " (Actor)");
+
+            bool open = !place.IsLocked;
+            string where = open ? $"Adds to {place.Path}" : $"{place.Path} is locked";
+            menu.Item("Create Actor", Icon.Actor, () => SceneCommands.Select(SceneManager.CreateActor("Actor", place)), enabled: open, tooltip: where);
+            if (inside is { } inner)
+            {
+                bool innerOpen = !inner.IsLocked;
+                menu.Item(insideLabel, Icon.Actor, () => SceneCommands.Select(SceneManager.CreateActor("Actor", inner)), enabled: innerOpen,
+                    tooltip: innerOpen ? $"Adds to {inner.Path}" : $"{inner.Path} is locked");
+            }
+            menu.Item("Create Camera", Icon.Camera, () => SceneCommands.Select(SceneManager.CreateCamera(place)), enabled: open, tooltip: where);
             string? objectPath = SceneCommands.SelectedArchetype();
             menu.Item(objectPath is null ? "Add Selected Archetype" : $"Add {AssetNames.DisplayName(objectPath)}", Icon.Blocks, () =>
             {
-                if (objectPath is not null && Create(() => SceneManager.CreateFromArchetype(objectPath, parent)) is { } created)
-                    Selection.Set(created.ID);
-            }, enabled: objectPath is not null, tooltip: objectPath is null ? "Select an archetype (.xco) in the Navigator first" : null);
+                if (objectPath is not null)
+                    SceneCommands.Select(SceneManager.CreateFromArchetype(objectPath, place));
+            }, enabled: open && objectPath is not null, tooltip: objectPath is null ? "Select an archetype (.xco) in the Navigator first" : where);
             if (target is not { } chosen)
                 return;
             bool composed = ArchetypeDriver.IsCompositionActor(chosen);

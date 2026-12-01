@@ -1373,6 +1373,8 @@ namespace xgEditor.CoreCLR
                 else if (saveAsLater == "archetype")
                     xg.imui.ImUI.RegisteredPanels.OfType<ArchetypeEditorPanel>().FirstOrDefault()?.View.SaveAs();
             }
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_CREATE") is { Length: > 0 } createTest)
+                AssetCreate.Hook(createTest, frame);
             if (Environment.GetEnvironmentVariable("XG_CAMERA_TEST") is { Length: > 0 } cameraTest)
                 CameraTest(frame, cameraTest);
             if (Environment.GetEnvironmentVariable("XG_ENGINE_ASSETS_TEST") == "1")

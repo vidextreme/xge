@@ -208,7 +208,7 @@ namespace xgHub.CoreCLR
                 if (previewHovered && !project.Missing)
                     Gui.Tooltip("Open project");
                 DrawThumbnail(draw, project, thumb, previewHovered && !project.Missing);
-                if ((preview & Result.Clicked) != 0)
+                if ((preview & Result.Clicked) != 0 || row.DoubleClicked)
                 {
                     _selected = project;
                     if (!project.Missing)

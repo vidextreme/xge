@@ -63,6 +63,7 @@ namespace xgEditor.CoreCLR
             DrawSceneName();
             DrawPlayCapsule();
             RenameDialog.OnGUI();
+            CreateDialog.OnGUI();
             SaveAsDialog.OnGUI();
             ConfirmDialog.OnGUI();
             SceneDialogs.OnGUI();

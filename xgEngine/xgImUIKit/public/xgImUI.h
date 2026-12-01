@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 29;
+    inline constexpr uint32_t ApiVersion = 31;
 
     struct Context;
     struct PanelEntry;
@@ -112,6 +112,8 @@ namespace xg::imui
         Blocks,
         // ApiVersion 28.
         Actor,
+        // ApiVersion 31.
+        Cursor,
         Count
     };
 
@@ -414,6 +416,12 @@ namespace xg
     // chip and a dropdown cell; open draws it focused (its popup is open). Clicked when the field is clicked.
     XG_MODULE_EXPORT imui::Result XG_ImUIFieldPicker(imui::Context* ctx, const char* label, const char* text, imui::Icon icon, Color32 iconColor,
         imui::TextureHandle thumbnail, const char* chip, bool open);
+    // The same row with a larger thumbnail (ApiVersion 30): thumbnailSize px square, the field 4 px taller and the label
+    // centred on it. A thumbnailSize up to 14 is the normal row.
+    XG_MODULE_EXPORT imui::Result XG_ImUIFieldPickerEx(imui::Context* ctx, const char* label, const char* text, imui::Icon icon, Color32 iconColor,
+        imui::TextureHandle thumbnail, const char* chip, bool open, float thumbnailSize);
+    // Whether any of a rect (draw space) is inside the current clip rect (ApiVersion 30).
+    XG_MODULE_EXPORT bool XG_ImUIIsRectVisible(imui::Context* ctx, const Rect* rect);
     // Icon toggle with optional text after it (e.g. a count). Dimmed while off.
     XG_MODULE_EXPORT imui::Result XG_ImUIIconToggle(imui::Context* ctx, const char* id, imui::Icon icon, bool* on, Color32 color, const char* text);
     // Single-line search box editing a UTF-8 buffer in place. Returns Changed when the text changed.

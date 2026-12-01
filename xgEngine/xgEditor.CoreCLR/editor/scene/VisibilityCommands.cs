@@ -46,12 +46,11 @@ namespace xgEditor.CoreCLR
         public static ToolUsability HasActors() => Selection.Actors.Count > 0 ? ToolUsability.Usable : ToolUsability.Unusable;
     }
 
-    // The Hierarchy's lock, visibility and folder entries: on actors (hierarchy.item), folders (hierarchy.folder: targets
-    // the SceneFolder and its EditorScene) and scene headers (hierarchy.background with the EditorScene as target).
+    // The Hierarchy's lock, visibility and group entries: on actors (hierarchy.item), groups (hierarchy.group: targets
+    // the SceneGroup and its EditorScene) and scene headers (hierarchy.background with the EditorScene as target).
     public sealed class VisibilityContextMenu : IContextMenuTool
     {
-        public const string FolderSource = "hierarchy.folder";
-        private const int MaxFolderEntries = 8;
+        public const string GroupSource = "hierarchy.group";
 
         public string ContextMenuGroup => "Visibility";
         public int ContextMenuPriority => 10;
@@ -60,17 +59,17 @@ namespace xgEditor.CoreCLR
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.NotApplicable;
 
         public ToolUsability OnContextMenu(ContextMenuContext context) =>
-            context.Source is SceneContextMenu.ItemSource or SceneContextMenu.BackgroundSource or FolderSource ? ToolUsability.Usable : ToolUsability.NotApplicable;
+            context.Source is SceneContextMenu.ItemSource or SceneContextMenu.BackgroundSource or GroupSource ? ToolUsability.Usable : ToolUsability.NotApplicable;
 
         public void OnContextMenuGUI(ContextMenu menu, ContextMenuContext context)
         {
             EditorScene? scene = context.Targets.OfType<EditorScene>().FirstOrDefault();
-            if (context.Source == FolderSource && context.Targets.OfType<SceneFolder>().FirstOrDefault() is { } folder && scene is not null)
-                FolderEntries(menu, scene, folder, context.Owner as HierarchyPanel);
+            if (context.Source == GroupSource && context.Targets.OfType<SceneGroup>().FirstOrDefault() is { } group && scene is not null)
+                GroupEntries(menu, scene, group, context.Owner as HierarchyPanel);
             else if (context.Source == SceneContextMenu.ItemSource && context.Targets.FirstOrDefault() is ActorID actor)
                 ActorEntries(menu, actor, context.Owner as HierarchyPanel);
             else if (context.Source == SceneContextMenu.BackgroundSource)
-                SceneEntries(menu, scene ?? SceneManager.Active);
+                SceneEntries(menu, scene ?? SceneManager.SelectedGroup?.Scene ?? SceneManager.Active, scene is null ? SceneManager.SelectedGroup?.Group : null);
         }
 
         // Lock and visibility apply to the selection when the clicked actor is part of it.
@@ -95,85 +94,103 @@ namespace xgEditor.CoreCLR
             string? why = movable ? null : "Unlock the actor, its group and the scene first";
             menu.Separator();
             ActorID[] roots = targets.Where(a => SceneManager.SceneOf(a) == scene && IsRoot(a)).ToArray();
-            menu.Item("Group Selected", Icon.Group, () =>
+            menu.Item("Group Selected", Icon.Group, () => PromptGroup(scene, scene.FindGroup(scene.GroupIdOf(actor)), created =>
             {
-                if (SceneManager.CreateFolder(scene, scene.FolderIdOf(actor)) is { } created)
-                    foreach (ActorID root in roots)
-                        SceneManager.MoveToFolder(root, created.Id);
-            }, enabled: movable, tooltip: why);
-            string? current = scene.FolderIdOf(actor);
-            int shown = 0;
-            foreach (SceneFolder folder in scene.Folders)
-            {
-                if (string.Equals(folder.Id, current, StringComparison.OrdinalIgnoreCase) || shown++ >= MaxFolderEntries)
-                    continue;
-                bool open = movable && !SceneManager.IsFolderLocked(scene, folder.Id);
-                menu.Item($"Move to {FolderPath(scene, folder)}", Icon.Group, () =>
-                {
-                    foreach (ActorID root in roots)
-                        SceneManager.MoveToFolder(root, folder.Id);
-                }, enabled: open, tooltip: open ? null : why ?? "The group is locked");
-            }
+                foreach (ActorID root in roots)
+                    SceneManager.MoveToGroup(root, created.Id);
+            }), enabled: movable, tooltip: why);
+            string? current = scene.GroupIdOf(actor);
             if (current is not null)
                 menu.Item("Remove from Group", Icon.Group, () =>
                 {
                     foreach (ActorID root in roots)
-                        SceneManager.MoveToFolder(root, null);
+                        SceneManager.MoveToGroup(root, null);
                 }, enabled: movable, tooltip: why);
+            List<ContextMenu.ListItem> groups = new();
+            foreach (SceneGroup group in scene.Groups)
+            {
+                if (string.Equals(group.Id, current, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                bool open = movable && !SceneManager.IsGroupLocked(scene, group.Id);
+                groups.Add(new ContextMenu.ListItem(GroupPath(scene, group), Icon.Group, () =>
+                {
+                    foreach (ActorID root in roots)
+                        SceneManager.MoveToGroup(root, group.Id);
+                }, open, open ? null : why ?? "The group is locked", HierarchyStyle.GroupIcon));
+            }
+            menu.List("Move to", groups);
         }
 
         private static bool IsRoot(ActorID actor) => ActorTree.GetParent(actor) is not { } parent || parent.Value == 0;
 
-        private static void FolderEntries(ContextMenu menu, EditorScene scene, SceneFolder folder, HierarchyPanel? hierarchy)
+        private static void GroupEntries(ContextMenu menu, EditorScene scene, SceneGroup group, HierarchyPanel? hierarchy)
         {
-            bool locked = SceneManager.IsFolderLocked(scene, folder.Id);
+            bool locked = SceneManager.IsGroupLocked(scene, group.Id);
             string? why = locked ? "The group, a parent group or the scene is locked" : null;
-            menu.Item("New Group Inside", Icon.Group, () =>
-            {
-                if (SceneManager.CreateFolder(scene, folder.Id) is { } created)
-                    RenameFolder(scene, created);
-            }, enabled: !locked, tooltip: why);
-            menu.Item("Rename...", Icon.File, () => RenameFolder(scene, folder), enabled: !locked, tooltip: why);
+            menu.Item("New Group Inside", Icon.Group, () => PromptGroup(scene, group), enabled: !locked, tooltip: why);
+            menu.Item("Rename...", Icon.File, () => RenameGroup(scene, group), enabled: !locked, tooltip: why);
             if (hierarchy is not null)
-                menu.Item("Change Icon...", Icon.Image, () => hierarchy.OpenIconPicker(scene, folder), enabled: !locked, tooltip: why);
-            menu.Item("Remove Group", Icon.Trash, () => SceneCommands.ConfirmRemoveGroup(scene, folder), enabled: !locked, tooltip: why ?? "Its actors and groups move up");
+                menu.Item("Change Icon...", Icon.Image, () => hierarchy.OpenIconPicker(scene, group), enabled: !locked, tooltip: why);
+            menu.Item("Remove Group", Icon.Trash, () => SceneCommands.ConfirmRemoveGroup(scene, group), enabled: !locked, tooltip: why ?? "Its actors and groups move up");
             menu.Separator();
-            menu.Item(folder.Locked ? "Unlock" : "Lock", folder.Locked ? Icon.Unlock : Icon.Lock, () => SceneManager.SetFolderLocked(scene, folder, !folder.Locked));
-            menu.Item(folder.Hidden ? "Show" : "Hide", folder.Hidden ? Icon.Eye : Icon.EyeOff, () => SceneManager.SetFolderHidden(scene, folder, !folder.Hidden));
+            menu.Item(group.Locked ? "Unlock" : "Lock", group.Locked ? Icon.Unlock : Icon.Lock, () => SceneManager.SetGroupLocked(scene, group, !group.Locked));
+            menu.Item(group.Hidden ? "Show" : "Hide", group.Hidden ? Icon.Eye : Icon.EyeOff, () => SceneManager.SetGroupHidden(scene, group, !group.Hidden));
         }
 
-        private static void SceneEntries(ContextMenu menu, EditorScene? scene)
+        private static void SceneEntries(ContextMenu menu, EditorScene? scene, SceneGroup? parent)
         {
             if (scene is null)
                 return;
-            menu.Item("New Group", Icon.Group, () =>
-            {
-                if (SceneManager.CreateFolder(scene, null) is { } created)
-                    RenameFolder(scene, created);
-            }, enabled: !scene.Locked, tooltip: scene.Locked ? "The scene is locked" : null);
+            menu.Item("New Group", Icon.Group, () => PromptGroup(scene, parent), enabled: !SceneManager.IsGroupLocked(scene, parent?.Id),
+                tooltip: SceneManager.IsGroupLocked(scene, parent?.Id) ? "The scene or the group is locked" : parent is not null ? $"Adds a group inside {parent.Name}" : null);
             menu.Item(scene.Locked ? "Unlock Scene" : "Lock Scene", scene.Locked ? Icon.Unlock : Icon.Lock, () => SceneManager.SetSceneLocked(scene, !scene.Locked));
             menu.Item(scene.Hidden ? "Show Scene" : "Hide Scene", scene.Hidden ? Icon.Eye : Icon.EyeOff, () => SceneManager.SetSceneHidden(scene, !scene.Hidden));
         }
 
-        public static string FolderPath(EditorScene scene, SceneFolder folder)
+        public static string GroupPath(EditorScene scene, SceneGroup group)
         {
-            List<string> names = new() { folder.Name };
-            for (SceneFolder? parent = scene.FindFolder(folder.Parent); parent is not null && names.Count < 16; parent = scene.FindFolder(parent.Parent))
+            List<string> names = new() { group.Name };
+            for (SceneGroup? parent = scene.FindGroup(group.Parent); parent is not null && names.Count < 16; parent = scene.FindGroup(parent.Parent))
                 names.Insert(0, parent.Name);
             return string.Join(" / ", names);
         }
 
-        // The shared Rename dialog for a folder (opened a couple of frames later, after the menu closes).
-        public static void RenameFolder(EditorScene scene, SceneFolder folder)
+        // Asks for a new group's name, then creates it under parent (null = the scene root); created runs on the new
+        // group. Cancelling creates nothing.
+        public static void PromptGroup(EditorScene scene, SceneGroup? parent, Action<SceneGroup>? created = null)
         {
-            SceneFolder? parent = scene.FindFolder(folder.Parent);
+            bool Taken(string name) => scene.Groups.Any(f => string.Equals(f.Parent, parent?.Id ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+            CreateDialog.Open(new CreateRequest
+            {
+                Title = "Create Group",
+                Context = parent is null ? scene.Name : scene.Name + " / " + GroupPath(scene, parent),
+                Name = CreateDialog.FreeName("New Group", Taken),
+                DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.GroupIcon),
+                Validate = name => Taken(name) ? $"A group named {name} is already here" : null,
+                Commit = name =>
+                {
+                    if (!SceneManager.Scenes.Contains(scene) || (parent is not null && scene.FindGroup(parent.Id) is null))
+                        return "The scene or the parent group no longer exists";
+                    if (SceneManager.CreateGroup(scene, parent?.Id, name) is not { } group)
+                        return "Groups can't be added now (locked, or playing)";
+                    created?.Invoke(group);
+                    return null;
+                },
+            });
+        }
+
+        // The shared Rename dialog for a group (opened a couple of frames later, after the menu closes).
+        public static void RenameGroup(EditorScene scene, SceneGroup group)
+        {
+            SceneGroup? parent = scene.FindGroup(group.Parent);
             RenameDialog.Open(new RenameRequest
             {
                 Title = "Rename Group",
-                Context = parent is null ? scene.Name : scene.Name + " / " + FolderPath(scene, parent),
-                Name = folder.Name,
-                DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.FolderIcon),
-                Commit = name => SceneManager.RenameFolder(scene, folder, name) ? null : "The group is locked",
+                Context = parent is null ? scene.Name : scene.Name + " / " + GroupPath(scene, parent),
+                Name = group.Name,
+                DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.GroupIcon),
+                Commit = name => SceneManager.RenameGroup(scene, group, name) ? null : "The group is locked",
             });
         }
     }
