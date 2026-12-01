@@ -133,6 +133,21 @@ namespace xg.editor
             return true;
         }
 
+        // Bit 0, 1, 2 of the index = the far end along the box's first, second, third axis.
+        public Vector3[] Corners()
+        {
+            Vector3[] corners = new Vector3[8];
+            for (int i = 0; i < 8; i++)
+            {
+                double[] p = [_center[0], _center[1], _center[2]];
+                for (int a = 0; a < 3; a++)
+                    for (int c = 0; c < 3; c++)
+                        p[c] += _axes[a][c] * ((i >> a & 1) != 0 ? _half[a] : -_half[a]);
+                corners[i] = new Vector3((float)p[0], (float)p[1], (float)p[2]);
+            }
+            return corners;
+        }
+
         // Boxes that only touch don't overlap.
         public bool Overlaps(WorldBox other)
         {

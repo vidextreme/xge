@@ -17,6 +17,7 @@ namespace xgEditor.CoreCLR
     {
         private const int DropSamples = 7;
 
+        private readonly bool _wait = true;
         private readonly Dictionary<ulong, List<WorldBox>> _boxes = new();
         private readonly Dictionary<string, (bool Known, Vector3 Min, Vector3 Max)> _models = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ArchetypeAsset?> _archetypes = new(StringComparer.OrdinalIgnoreCase);
@@ -27,6 +28,27 @@ namespace xgEditor.CoreCLR
             ActorTree.GetRoots(roots);
             foreach (ActorID root in roots)
                 Collect(root);
+        }
+
+        // Only these actors and their children, without waiting for models that are still loading.
+        public SceneQuery(IEnumerable<ActorID> actors)
+        {
+            _wait = false;
+            Refresh(actors);
+        }
+
+        // Collects again, keeping the models' bounds and the archetypes it already read.
+        public void Refresh(IEnumerable<ActorID> actors)
+        {
+            _boxes.Clear();
+            Unknown.Clear();
+            HashSet<ulong> done = new();
+            foreach (ActorID actor in actors)
+                if (Tree(actor).All(id => !done.Contains(id)))
+                {
+                    done.UnionWith(Tree(actor));
+                    Collect(actor);
+                }
         }
 
         // Actors that draw something whose model isn't available (missing, failed or no renderer): they have no boxes.
@@ -192,6 +214,8 @@ namespace xgEditor.CoreCLR
             if (type != 0 && ResourceID.TryParse(guid, out ResourceID id))
             {
                 using ResourceHandle handle = Resources.Acquire(type, id);
+                if (!_wait && handle.IsValid && handle.State == ResourceState.Pending)
+                    return result;
                 if (handle.IsValid && Resources.Wait(handle) == ResourceState.Ready && Resources.GetModel(handle, out ModelInfo info) && info.PartCount > 0)
                     result = (true, new Vector3(info.BoundsMin[0], info.BoundsMin[1], info.BoundsMin[2]), new Vector3(info.BoundsMax[0], info.BoundsMax[1], info.BoundsMax[2]));
             }

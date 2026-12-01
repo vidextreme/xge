@@ -22,7 +22,7 @@ namespace xg.editor
     // [ToolButton]/[ToolToggle] methods from the editor's assemblies and from a project's editor scripts. Selection calls
     // NotifySelection on every change; Tools then asks every tool (and every control validator) what it can do with the
     // selection. Many tools can be usable, but only one is active: the user picks it in the Tools ribbon, and the active
-    // tool receives the tool events and drives the editor's behaviour (its GUI, later its gizmo and pointer handling).
+    // tool receives the tool events and drives the editor's behaviour (its GUI, gizmo and pointer handling).
     // When the active tool stops being usable, the default tool ([EditorTool(ActiveByDefault = true)]) takes over.
     // Tools that don't implement IActivatableTool are passive (selection only, no ribbon item). Panel tools ([PanelTool]
     // IPanelTool panels) are passive tools listed under View > Tool Windows, where the ribbon opens or toggles them.
@@ -939,7 +939,7 @@ namespace xg.editor
         public bool GetToggle(string key) => _controls.FirstOrDefault(c => c.IsToggle && c.Key == key)?.State ?? false;
 
         // ------------------------------------------------------------
-        // Scene view events for the active tool (declared now; the scene view calls these once it's wired)
+        // Scene view events for the active tool
         // ------------------------------------------------------------
         public void DispatchPointer(PointerEventType type, PointerEventData data)
         {

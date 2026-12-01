@@ -11,7 +11,7 @@ namespace xg.editor
         void OnGUI();
     }
 
-    // Overlay drawing over a scene view (gizmos and handles). Declared now; the scene view is wired later.
+    // Overlay drawing over a scene view (gizmos and handles).
     public interface IEditorSceneDraw
     {
         void OnSceneGUI(SceneViewContext view);

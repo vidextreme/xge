@@ -114,6 +114,7 @@ namespace xg::imui
         {
             ImVec2 ContentOrigin;
             int CanvasDepth = 0;
+            ImVec2 CanvasOrigins[MaxCanvasDepth];
         };
         RegionFrame Regions[MaxRegionDepth];
         int RegionDepth = 0;
@@ -2692,6 +2693,7 @@ namespace xg
         imui::Context::RegionFrame& frame = ctx->Regions[depth];
         frame.ContentOrigin = ctx->ContentOrigin;
         frame.CanvasDepth = ctx->CanvasDepth;
+        std::copy(std::begin(ctx->CanvasOrigins), std::end(ctx->CanvasOrigins), std::begin(frame.CanvasOrigins));
 
         ImGui::SetCursorScreenPos(ctx->ToScreen(r.min));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -2722,6 +2724,7 @@ namespace xg
         const imui::Context::RegionFrame& frame = ctx->Regions[depth];
         ctx->ContentOrigin = frame.ContentOrigin;
         ctx->CanvasDepth = frame.CanvasDepth;
+        std::copy(std::begin(frame.CanvasOrigins), std::end(frame.CanvasOrigins), std::begin(ctx->CanvasOrigins));
         _regionCursors[depth].Restore();
     }
 

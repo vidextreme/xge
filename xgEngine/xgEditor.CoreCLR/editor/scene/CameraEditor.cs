@@ -265,74 +265,9 @@ namespace xgEditor.CoreCLR
 
         private static void Segment(Painter draw, in ViewProjector projector, Vector3 a, Vector3 b, Color32 color)
         {
-            if (projector.Clip(ref a, ref b) && projector.Project(a, out Vector2 pa) && projector.Project(b, out Vector2 pb))
+            System.Numerics.Vector3 from = GizmoMath.V(a), to = GizmoMath.V(b);
+            if (projector.Clip(ref from, ref to) && projector.Project(from, out Vector2 pa) && projector.Project(to, out Vector2 pb))
                 draw.Line(pa, pb, color, 1.5f);
-        }
-    }
-
-    // Projects world points into a view rect for a look-at camera (perspective, vertical field of view), with near-plane
-    // clipping for segments.
-    public readonly struct ViewProjector
-    {
-        private const float NearPlane = 0.01f;
-        private readonly Rect _rect;
-        private readonly Vector3 _eye;
-        private readonly Vector3 _forward;
-        private readonly Vector3 _right;
-        private readonly Vector3 _up;
-        private readonly float _tan;
-
-        public ViewProjector(Rect rect, Vector3 eye, Vector3 target, Vector3 up, float fovY)
-        {
-            _rect = rect;
-            _eye = eye;
-            _forward = Normalize(new Vector3(target.x - eye.x, target.y - eye.y, target.z - eye.z));
-            _right = Normalize(Cross(up, _forward));
-            _up = Cross(_forward, _right);
-            _tan = MathF.Tan(fovY * 0.5f);
-        }
-
-        private float Depth(Vector3 p) => Dot(new Vector3(p.x - _eye.x, p.y - _eye.y, p.z - _eye.z), _forward);
-
-        // Cuts the segment to the part in front of the camera; false when none is.
-        public bool Clip(ref Vector3 a, ref Vector3 b)
-        {
-            float da = Depth(a), db = Depth(b);
-            if (da < NearPlane && db < NearPlane)
-                return false;
-            if (da < NearPlane || db < NearPlane)
-            {
-                float t = (NearPlane - da) / (db - da);
-                Vector3 cut = new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
-                if (da < NearPlane)
-                    a = cut;
-                else
-                    b = cut;
-            }
-            return true;
-        }
-
-        public bool Project(Vector3 p, out Vector2 screen)
-        {
-            screen = default;
-            Vector3 d = new(p.x - _eye.x, p.y - _eye.y, p.z - _eye.z);
-            float z = Dot(d, _forward);
-            if (z < NearPlane * 0.5f || _rect.Height <= 0.0f)
-                return false;
-            float aspect = _rect.Width / _rect.Height;
-            float nx = Dot(d, _right) / (z * _tan * aspect);
-            float ny = Dot(d, _up) / (z * _tan);
-            screen = new Vector2(_rect.min.x + (nx * 0.5f + 0.5f) * _rect.Width, _rect.min.y + (0.5f - ny * 0.5f) * _rect.Height);
-            return true;
-        }
-
-        private static Vector3 Cross(Vector3 a, Vector3 b) => new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-        private static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
-
-        private static Vector3 Normalize(Vector3 v)
-        {
-            float length = MathF.Sqrt(Dot(v, v));
-            return length > 0.0f ? new Vector3(v.x / length, v.y / length, v.z / length) : new Vector3(0.0f, 0.0f, 1.0f);
         }
     }
 }

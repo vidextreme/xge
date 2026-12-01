@@ -91,6 +91,7 @@ internal static class Program
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestJSONNumber), TestJSONNumber);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
+        Run(nameof(TestSceneGizmos), TestSceneGizmos);
         Run(nameof(TestIconImage), TestIconImage);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
@@ -1285,6 +1286,61 @@ internal static class Program
         public double D = double.NegativeInfinity;
         public float Plain = 0.1f;
         public xg.math.Vector3 V = new(float.PositiveInfinity, 1.5f, float.NaN);
+    }
+
+    private static void TestSceneGizmos()
+    {
+        System.Numerics.Vector3 N(float x, float y, float z) => new(x, y, z);
+        bool Near(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => (a - b).Length() < 2e-3f;
+        bool Close(float a, float b) => MathF.Abs(a - b) < 2e-3f;
+
+        ViewProjector view = new(new Rect(new Vector2(10, 20), new Vector2(810, 620)), new Vector3(3, 4, -6), new Vector3(0, 0.5f, 0), new Vector3(0, 1, 0), 0.9f);
+        System.Numerics.Vector3 point = N(0.7f, -0.3f, 1.2f);
+        Check(view.Project(point, out Vector2 screen), "point in front projects");
+        System.Numerics.Vector3 ray = view.Ray(screen);
+        Check(Near(view.Eye + ray * (point - view.Eye).Length(), point), "ray through a projected point meets it");
+        Check(!view.Project(view.Eye - view.Forward, out _), "point behind doesn't project");
+        view.Project(point + view.Right * view.WorldPerPixel(point), out Vector2 next);
+        Check(Close(next.x - screen.x, 1.0f), "world per pixel");
+
+        view.Project(N(2, 0, 0), out Vector2 onAxis);
+        Check(GizmoMath.AxisPoint(view.Eye, view.Ray(onAxis), N(0, 0, 0), N(1, 0, 0), out float along) && Close(along, 2), "axis point");
+        Check(!GizmoMath.AxisPoint(N(0, 0, -5), N(0, 0, 1), N(0, 0, 0), N(0, 0, 1), out _), "axis along the ray");
+        view.Project(N(1, 0, 2), out Vector2 onPlane);
+        Check(GizmoMath.PlanePoint(view.Eye, view.Ray(onPlane), N(0, 0, 0), N(0, 1, 0), out var hit) && Near(hit, N(1, 0, 2)), "plane point");
+        Check(!GizmoMath.PlanePoint(N(0, 1, 0), N(0, 1, 0), N(0, 0, 0), N(0, 1, 0), out _), "plane behind");
+
+        float total = 0, last = 0;
+        for (int degrees = 10; degrees <= 400; degrees += 10)
+        {
+            float a = degrees * MathF.PI / 180;
+            float angle = GizmoMath.Angle(N(0, 1, 0), N(1, 0, 0), N(MathF.Cos(a), 0, -MathF.Sin(a)));
+            total = GizmoMath.Unwrap(total, last, angle);
+            last = angle;
+        }
+        Check(Close(total, 400 * MathF.PI / 180), "ring angle past a full turn");
+        Check(Close(GizmoMath.Snap(0.74f, 0.5f), 0.5f) && Close(GizmoMath.Snap(-0.8f, 0.5f), -1) && GizmoMath.Snap(0.3f, 0) == 0.3f, "snap");
+        Check(Close(GizmoMath.SegmentDistance(new Vector2(5, 3), new Vector2(0, 0), new Vector2(10, 0)), 3)
+            && Close(GizmoMath.SegmentDistance(new Vector2(13, 4), new Vector2(0, 0), new Vector2(10, 0)), 5), "segment distance");
+
+        foreach (float mirror in new[] { 1.0f, -1.0f })
+        {
+            var parent = System.Numerics.Matrix4x4.CreateScale(2, 2, 2 * mirror) * System.Numerics.Matrix4x4.CreateFromYawPitchRoll(0.7f, 0.3f, -0.4f)
+                * System.Numerics.Matrix4x4.CreateTranslation(5, 6, 7);
+            var local = System.Numerics.Quaternion.CreateFromYawPitchRoll(0.2f, 0.9f, 0.1f);
+            var axis = System.Numerics.Vector3.Normalize(N(1, 2, 3));
+            var turned = GizmoMath.RotateLocal(parent, local, axis, 0.6f);
+            var v = N(0.3f, -0.8f, 0.5f);
+            var before = System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.Transform(v, local), parent);
+            var after = System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.Transform(v, turned), parent);
+            var expected = System.Numerics.Vector3.Transform(before, System.Numerics.Quaternion.CreateFromAxisAngle(axis, 0.6f));
+            Check(Near(after, expected), $"world turn under a parent (mirror {mirror})");
+        }
+        var stretched = System.Numerics.Matrix4x4.CreateScale(2, 1, 4) * System.Numerics.Matrix4x4.CreateRotationY(0.7f) * System.Numerics.Matrix4x4.CreateTranslation(1, 2, 3);
+        Check(GizmoMath.ToLocalPoint(stretched, N(4, 4, 4), out var inside) && Near(System.Numerics.Vector3.Transform(inside, stretched), N(4, 4, 4)), "local point under a stretched parent");
+        Check(!GizmoMath.ToLocalPoint(System.Numerics.Matrix4x4.CreateScale(1, 0, 1), N(1, 1, 1), out _), "flat parent has no local point");
+        Vector3[] corners = WorldBox.From(new Vector3(-1, -2, -3), new Vector3(1, 2, 3), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).Corners();
+        Check(corners[0].x == -1 && corners[0].z == -3 && corners[7].y == 2 && corners[7].z == 3, "box corners");
     }
 
     private static void TestSceneGeometry()

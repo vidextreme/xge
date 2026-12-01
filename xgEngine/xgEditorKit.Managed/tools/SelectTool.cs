@@ -5,16 +5,16 @@ using xg.editor;
 using xg.imui;
 
 [assembly: ToolCategory("Scene", Icon = "Scene", Priority = 0, Tooltip = "Scene editing tools")]
-[assembly: ToolGroup("Scene", "Select", IconColumns = 4, Width = 170.0f, Priority = 0, Tooltip = "Selection tool and selection commands")]
+[assembly: ToolGroup("Scene", "Edit", IconColumns = 4, Width = 170.0f, Priority = 0, Tooltip = "Select, move, rotate and scale actors")]
 
 namespace xg.editor
 {
     // The first editor tool and the default one. It's usable with any selection and, while active, lists the editor
-    // selection in its ribbon group. Picking in the scene view comes once the scene view is wired to the tool system.
+    // selection in its ribbon group. The Scene view picks actors on a click no tool used, whatever tool is active.
     // Like every tool it keeps no selection of its own: Items is the editor selection.
-    [EditorTool("Select", Category = "Scene", Group = "Select", Icon = "Cursor", Style = ToolItemStyle.Icon, ActiveByDefault = true,
+    [EditorTool("Select", Category = "Scene", Group = "Edit", Icon = "Cursor", Style = ToolItemStyle.Icon, ActiveByDefault = true,
         AllowLocked = true, Tooltip = "Select actors and assets")]
-    [ToolGUI(Group = "Select")]
+    [ToolGUI(Group = "Edit")]
     public sealed class SelectTool : EditorTool, IEditorGUIDraw
     {
         private const int ListedItems = 5;

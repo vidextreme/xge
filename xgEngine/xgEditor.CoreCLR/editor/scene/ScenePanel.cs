@@ -20,7 +20,9 @@ namespace xgEditor.CoreCLR
         private float _yaw = -1.2f;
         private float _pitch = 0.3f;
         private float _distance = 5.0f;
+        private readonly GizmoTest? _test = GizmoTest.Create();
         private bool _leftDown;
+        private bool _hovered;
         private bool _dragging;
         private Vector2 _pressPosition;
         private Vector2 _lastPosition;
@@ -75,13 +77,27 @@ namespace xgEditor.CoreCLR
                 FillContext(view);
                 if (DispatchPointer(tools, view))
                     wheel = 0.0f;
+                Painter draw = Gui.Draw;
+                draw.PushClip(_context.ViewRect);
+                DrawSelection(draw);
                 tools.DrawScene(_context);
+                draw.PopClip();
             }
             if (wheel != 0.0f)
             {
                 _distance = Math.Clamp(_distance * MathF.Pow(0.9f, wheel), 0.5f, 200.0f);
                 UpdateCamera();
             }
+        }
+
+        private void DrawSelection(Painter draw)
+        {
+            if (SceneViews.HasRenderer() == 0)
+                return;
+            GizmoPainter paint = new(draw, new ViewProjector(_context.ViewRect, CameraEye, CameraTarget, CameraUp, CameraFovY));
+            foreach (WorldBox box in SelectionBoxes.Current)
+                paint.BoxOutline(box, GizmoPainter.Outline);
+            paint.AxisWidget(_context.ViewRect);
         }
 
         protected override void DrawOverlay(Rect rect) => CameraGizmos.Draw(rect, CameraEye, CameraTarget, CameraUp, CameraFovY);
@@ -129,12 +145,17 @@ namespace xgEditor.CoreCLR
         private bool DispatchPointer(Tools tools, in SceneViewState view)
         {
             Vector2 position = view.MousePosition;
+            bool down = (view.Flags & SceneViewFlags.LeftDown) != 0;
+            bool hovered = view.Hovered;
+            _test?.Override(_context, ref position, ref down, ref hovered);
             Vector2 delta = new(position.x - _lastPosition.x, position.y - _lastPosition.y);
             bool moved = delta.x != 0.0f || delta.y != 0.0f;
-            bool down = (view.Flags & SceneViewFlags.LeftDown) != 0;
             _lastPosition = position;
 
-            if (moved && (view.Hovered || _leftDown))
+            if (_hovered && !hovered && !down)
+                (tools.ActiveTool as TransformTool)?.PointerLeft();
+            _hovered = hovered;
+            if (moved && (hovered || _leftDown))
                 Send(tools, PointerEventType.Move, position, delta);
             if (down && !_leftDown)
             {
@@ -158,7 +179,10 @@ namespace xgEditor.CoreCLR
             else if (_leftDown)
             {
                 Send(tools, PointerEventType.Up, position, delta);
-                Send(tools, _dragging ? PointerEventType.EndDrag : PointerEventType.Click, position, delta);
+                bool used = Send(tools, _dragging ? PointerEventType.EndDrag : PointerEventType.Click, position, delta);
+                if (!_dragging && !used && SceneViews.HasRenderer() != 0)
+                    ScenePicking.Pick(_context, position);
+                (tools.ActiveTool as TransformTool)?.PointerReleased();
                 _dragging = false;
             }
             _leftDown = down;
