@@ -107,16 +107,21 @@ namespace xgEditor.CoreCLR
                         SceneManager.MoveToGroup(root, null);
                 }, enabled: movable, tooltip: why);
             List<ContextMenu.ListItem> groups = new();
+            if (roots.Any(root => scene.GroupIdOf(root) is not null))
+                groups.Add(new ContextMenu.ListItem($"{scene.Name} (scene root)", Icon.Globe, () =>
+                {
+                    foreach (ActorID root in roots)
+                        SceneManager.MoveToGroup(root, null);
+                }, movable, why));
             foreach (SceneGroup group in scene.Groups)
             {
-                if (string.Equals(group.Id, current, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                bool open = movable && !SceneManager.IsGroupLocked(scene, group.Id);
+                bool inside = roots.All(root => string.Equals(scene.GroupIdOf(root), group.Id, StringComparison.OrdinalIgnoreCase));
+                bool open = movable && !inside && !SceneManager.IsGroupLocked(scene, group.Id);
                 groups.Add(new ContextMenu.ListItem(GroupPath(scene, group), Icon.Group, () =>
                 {
                     foreach (ActorID root in roots)
                         SceneManager.MoveToGroup(root, group.Id);
-                }, open, open ? null : why ?? "The group is locked", HierarchyStyle.GroupIcon));
+                }, open, open ? null : why ?? (inside ? "Already in this group" : "The group is locked"), HierarchyStyle.GroupIcon));
             }
             menu.List("Move to", groups);
         }

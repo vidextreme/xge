@@ -78,7 +78,7 @@ namespace xg.editor
         public const float LabelWidth = ListWidth - Padding * 2.0f - LabelInset;
         // The room a row needs besides its label: icon, gaps and the right edge.
         internal const float LabelInset = 34.0f;
-        public const float ListHeaderHeight = 18.0f;
+        public const float ListHeaderHeight = 22.0f;
         public const float RowHeight = 22.0f;
         public const float Padding = 4.0f;
         public const float Gap = 2.0f;
@@ -290,15 +290,24 @@ namespace xg.editor
             return clicked;
         }
 
-        // A List entry: its label, then the rows in a scroll area; returns the clicked row's action.
+        // A List entry: a framed block with its label on a header strip, then the rows in a dark scrollable well; returns the clicked row's action.
         private static Action? DrawList(ContextMenu.Entry entry, float width)
         {
-            using (var header = Gui.Canvas("##list_header", new Vector2(width, ContextMenu.ListHeaderHeight)))
+            const float header = ContextMenu.ListHeaderHeight;
+            Rect block = Rect.FromXYWH(ContextMenu.Padding, 0.0f, width - ContextMenu.Padding * 2.0f, header + entry.Height + 2.0f);
+            using var frame = Gui.Canvas("##list_block", new Vector2(width, block.max.y + ContextMenu.Padding));
+            Painter back = frame.Draw;
+            back.RectFilled(block, Style.Color(StyleColor.TopBarBg), 3.0f);
+            back.RectFilled(Rect.FromXYWH(block.min.x, block.min.y, block.Width, header), Style.Color(StyleColor.PanelHeaderHover), 3.0f);
+            back.RectFilled(Rect.FromXYWH(block.min.x, block.min.y + header - 3.0f, block.Width, 3.0f), Style.Color(StyleColor.PanelHeaderHover));
             using (Gui.Font(FontStyle.Bold))
-                header.Draw.Text(new Vector2(ContextMenu.Padding + 4.0f, MathF.Round((ContextMenu.ListHeaderHeight - Gui.MeasureText("A").y) * 0.5f)),
-                    Style.Color(StyleColor.TextDim), entry.Label ?? string.Empty);
+                back.Text(new Vector2(block.min.x + 8.0f, MathF.Round(block.min.y + (header - Gui.MeasureText("A").y) * 0.5f)),
+                    Style.Color(StyleColor.Text), entry.Label ?? string.Empty);
+            back.Rect(block, Style.Color(StyleColor.Border), 3.0f);
+            Vector2 listSize = new(block.Width - 2.0f, entry.Height);
+            using var region = Gui.Region("##list_region", Rect.FromXYWH(block.min.x + 1.0f, block.min.y + header + 1.0f, listSize.x, listSize.y), out _);
             Action? clicked = null;
-            using var area = Gui.ScrollArea("##list", new Vector2(width, entry.Height));
+            using var area = Gui.ScrollArea("##list", listSize);
             if (!area.IsOpen)
                 return null;
             float row = MathF.Max(Gui.AvailableSize.x, 1.0f);

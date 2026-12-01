@@ -130,6 +130,15 @@ That logic lives in `xg::UIHostSession` (`xgEditorKit/public/xgUIHostSession.h`)
 
 Panels are then registered through the kit API: native `XG_ImUI*` / `xgImUIGui.hpp`, or managed `xg.imui.Panel`.
 
+### Edit tools and gizmos
+
+Tools > Scene > Edit holds Select, Move, Rotate and Scale, the selection commands, and the active tool's options (Space, Pivot, Snap, Step).
+
+- `TransformTool` (`xgEditor.CoreCLR/editor/scene/TransformTools.cs`) is the base of Move, Rotate and Scale. A drag computes every update from the poses at the press and writes `Transform.Local`, so a stretched parent never changes the rotation or scale of what is moved. Escape puts the poses back.
+- Locked actors and Composition Actors are never changed; a selection with only those shows a grey gizmo. An actor below another selected actor just follows it.
+- `GizmoPainter` projects shaded shapes and paints them over the view, so gizmos stay on top, keep their size and have smooth edges with every renderer. The math (`ViewProjector`, `GizmoMath`) is in `xgEditorKit.Managed/SceneGizmos.cs`.
+- A left click in the Scene view that the active tool didn't use selects the nearest actor by its model boxes (`ScenePicking`); empty space clears the selection. `SelectionBoxes` outlines the selected models.
+
 ### Remembered editor UI
 
 The editor keeps each user's UI in `UserSettings/EditorLayout.json` inside the project (never committed; the project template ignores `UserSettings/`), or in `%USERPROFILE%\ExtremeFocusGames\XGE\UserSettings\` without a project:
