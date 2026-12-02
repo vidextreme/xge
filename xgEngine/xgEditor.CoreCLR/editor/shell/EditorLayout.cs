@@ -89,7 +89,7 @@ namespace xgEditor.CoreCLR
                 if (type is null || (entry.Instance > 0 && IsUnique(type)))
                     continue;
                 Panel? panel = InstanceOf(type, entry.Instance);
-                if (panel is null && entry.Open && openMissing)
+                if (panel is null && entry.Open && openMissing && typeof(IPanelTool).IsAssignableFrom(type))
                     for (int guard = 0; guard < 8 && panel is null; guard++)
                     {
                         if (tools.OpenPanel(type) is null)
@@ -173,7 +173,8 @@ namespace xgEditor.CoreCLR
             layout.ImGuiText = _imguiText;
             foreach (Panel panel in ImUI.RegisteredPanels)
             {
-                if (panel is not IPanelTool tool || !panel.IsRegistered)
+                IPanelTool? tool = panel as IPanelTool;
+                if ((tool is null && panel is not IPersistentPanel) || !panel.IsRegistered)
                     continue;
                 JsonObject? panelState = null;
                 if (panel is IPersistentPanel persistent)
@@ -190,7 +191,7 @@ namespace xgEditor.CoreCLR
                 layout.Panels.Add(new EditorLayoutFile.PanelEntry
                 {
                     Type = panel.GetType().FullName ?? panel.GetType().Name,
-                    Instance = tool.InstanceIndex,
+                    Instance = tool?.InstanceIndex ?? 0,
                     Open = panel.IsOpen,
                     State = panelState,
                 });
@@ -223,12 +224,12 @@ namespace xgEditor.CoreCLR
             ?? ImUI.RegisteredPanels.Select(p => p.GetType()).FirstOrDefault(t => t.FullName == fullName);
 
         private static Panel? InstanceOf(Type type, int instance) =>
-            ImUI.RegisteredPanels.FirstOrDefault(p => p.GetType() == type && p is IPanelTool tool && tool.InstanceIndex == instance);
+            ImUI.RegisteredPanels.FirstOrDefault(p => p.GetType() == type && ((p as IPanelTool)?.InstanceIndex ?? 0) == instance);
 
         private static bool IsUnique(Type type) =>
             type.GetCustomAttributes(typeof(PanelToolAttribute), false).OfType<PanelToolAttribute>().Any(a => a.Unique);
 
-        // XG_UI_TEST_LAYOUT=move=<x>,<y>,<w>,<h>|maximize|fullscreen|open=<panel type>|editmaterial=<.xcm>|editmodel=<.fbx>|navfolder=<folder>|eye=<yaw>,<pitch>,<distance>|save
+        // XG_UI_TEST_LAYOUT=move=<x>,<y>,<w>,<h>|maximize|fullscreen|open=<panel type>|editmaterial=<.xcm>|editmodel=<.fbx>|navfolder=<folder>|eye=<yaw>,<pitch>,<distance>|float=<category>/<group>|save
         // (pipe-separated, applied at frame 60).
         private static class Test
         {
@@ -266,6 +267,9 @@ namespace xgEditor.CoreCLR
                             break;
                         case "navfolder":
                             ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.SetFolder(value);
+                            break;
+                        case "float":
+                            ImUI.RegisteredPanels.OfType<ToolsPanel>().FirstOrDefault()?.Dismount(value);
                             break;
                         case "eye" when numbers.Length == 3:
                             ImUI.RegisteredPanels.OfType<ScenePanel>().FirstOrDefault()?.SetEye(numbers[0], numbers[1], numbers[2]);

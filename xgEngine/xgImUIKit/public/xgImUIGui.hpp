@@ -205,6 +205,7 @@ namespace xg::imui
             return Clicked(XG_ImUIIconButton(_ctx, id, icon, &position, size, color));
         }
         Result HitArea(const char* id, const xg::Rect& rect) const { return XG_ImUIHitArea(_ctx, id, &rect); }
+        Result WindowDragArea(const char* id, const xg::Rect& rect) const { return XG_ImUIWindowDragArea(_ctx, id, &rect); }
         void Tooltip(const char* text) const { XG_ImUIItemTooltip(_ctx, text); }
 
         class ModalScope

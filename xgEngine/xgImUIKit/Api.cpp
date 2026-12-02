@@ -471,7 +471,8 @@ namespace
             return;
         }
 
-        if (entry->Slot != DockSlot::Floating && (entry->DockRequest || !ImGui::FindWindowByName(entry->WindowName.c_str())))
+        const bool palette = HasFlag(entry->Flags, PanelFlags::Palette);
+        if (!palette && entry->Slot != DockSlot::Floating && (entry->DockRequest || !ImGui::FindWindowByName(entry->WindowName.c_str())))
             if (const ImGuiID dock = SlotDockId(entry->Slot); dock != 0)
                 ImGui::SetNextWindowDockID(dock, entry->DockRequest ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
         entry->DockRequest = false;
@@ -485,13 +486,14 @@ namespace
         }
 
         const bool shellStyle = imui::detail::HostEditorShell();
-        if (shellStyle)
+        if (shellStyle && !palette)
         {
             ImGuiWindowClass windowClass;
             windowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton;
             ImGui::SetNextWindowClass(&windowClass);
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, imui::detail::GapBg);
         }
+        if (shellStyle)
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, imui::detail::GapBg);
         const Rect& initial = entry->InitialRect;
         if (initial.Width() > 0.0f && initial.Height() > 0.0f)
         {
@@ -503,15 +505,19 @@ namespace
         {
             ImGui::SetNextWindowSize(ImVec2(420.0f, 320.0f), ImGuiCond_FirstUseEver);
         }
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        const float paletteEdge = palette ? 2.0f : 0.0f;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(paletteEdge, paletteEdge));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, palette ? 0.0f : ImGui::GetStyle().WindowBorderSize);
 
         bool open = true;
-        const bool visible = ImGui::Begin(entry->WindowName.c_str(), &open,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
-        ImGui::PopStyleVar();
+        ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse;
+        if (palette)
+            windowFlags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoDocking;
+        const bool visible = ImGui::Begin(entry->WindowName.c_str(), palette ? nullptr : &open, windowFlags);
+        ImGui::PopStyleVar(2);
         if (shellStyle)
             ImGui::PopStyleColor();
-        if (entry->PanelIcon > imui::Icon::None && entry->PanelIcon < imui::Icon::Count)
+        if (!palette && entry->PanelIcon > imui::Icon::None && entry->PanelIcon < imui::Icon::Count)
             imui::detail::DrawPanelTabIcon(static_cast<imui::detail::Icon>(entry->PanelIcon));
         if (entry->SelectTabFrames > 0)
         {
@@ -525,7 +531,17 @@ namespace
 
         if (visible)
         {
-            if (shellStyle)
+            if (palette)
+            {
+                const ImGuiWindow* window = ImGui::GetCurrentWindow();
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const ImVec2 lo = window->Pos;
+                const ImVec2 hi(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
+                dl->AddRectFilled(lo, hi, imui::detail::PanelHeaderBg);
+                dl->AddRect(lo, hi, imui::detail::Outline);
+                dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), imui::detail::ButtonHover);
+            }
+            else if (shellStyle)
             {
                 const ImRect r = ImGui::GetCurrentWindow()->InnerRect;
                 ImGui::GetWindowDrawList()->AddRectFilled(r.Min, r.Max, imui::detail::HeaderBg, imui::detail::AreaRounding, ImDrawFlags_RoundCornersBottom);
@@ -731,7 +747,7 @@ namespace xg
         auto* entry = new imui::PanelEntry();
         entry->Title = desc->Title;
         entry->WindowName = imui::detail::PanelWindowName(desc->Title, desc->PanelIcon != imui::Icon::None
-            && !HasFlag(desc->Flags, imui::PanelFlags::FillViewport));
+            && !HasFlag(desc->Flags, imui::PanelFlags::FillViewport) && !HasFlag(desc->Flags, imui::PanelFlags::Palette));
         entry->MenuPath = desc->MenuPath ? desc->MenuPath : "";
         entry->Slot = (desc->Slot >= imui::DockSlot::Floating && desc->Slot <= imui::DockSlot::Bottom) ? desc->Slot : imui::DockSlot::Floating;
         entry->PanelIcon = desc->PanelIcon;
@@ -2190,6 +2206,24 @@ namespace xg
         ImGui::InvisibleButton(id ? id : "##hitarea", ImVec2(r.Width(), r.Height()),
             ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
         const imui::Result result = ItemResult(false);
+        restore.Restore();
+        return result;
+    }
+
+    XG_MODULE_EXPORT imui::Result XG_ImUIWindowDragArea(imui::Context* ctx, const char* id, const Rect* rect)
+    {
+        if (!ctx || !rect)
+            return imui::Result::None;
+        const Rect r = interop::Load(rect);
+        if (r.Width() <= 0.0f || r.Height() <= 0.0f)
+            return imui::Result::None;
+        const CursorState restore = CursorState::Save();
+        ImGui::SetCursorScreenPos(ctx->ToScreen(r.min));
+        ImGui::SetNextItemAllowOverlap();
+        ImGui::InvisibleButton(id ? id : "##dragarea", ImVec2(r.Width(), r.Height()), ImGuiButtonFlags_MouseButtonLeft);
+        const imui::Result result = ItemResult(false);
+        if (ImGui::IsItemActivated())
+            ImGui::StartMouseMovingWindow(ImGui::GetCurrentWindow());
         restore.Restore();
         return result;
     }

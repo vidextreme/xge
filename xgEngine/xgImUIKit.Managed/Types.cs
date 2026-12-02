@@ -26,6 +26,9 @@ namespace xg.imui
         StartClosed = 1 << 2,
         // Covers the main window's work area: no title, tab, docking, moving or resizing.
         FillViewport = 1 << 3,
+        // A floating tool palette: no title bar, never docked, resizable. The content draws its own header and moves the
+        // window with Gui.WindowDragArea (ApiVersion 33).
+        Palette = 1 << 4,
     }
 
     // Mirrors xg::imui::FontStyle. Order is part of the ABI: append only.
@@ -85,6 +88,7 @@ namespace xg.imui
         Actor,
         Cursor,
         Message,
+        Dismount, Mount,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.

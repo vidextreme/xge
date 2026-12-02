@@ -139,6 +139,7 @@ namespace xg::imui::detail
         Actor,
         Cursor,
         Message,
+        Dismount, Mount,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

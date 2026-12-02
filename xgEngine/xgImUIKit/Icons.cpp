@@ -365,6 +365,25 @@ namespace xg::imui::detail
             dl->AddLine(ImVec2(c.x - h * 0.5f, c.y + h * 0.02f), ImVec2(c.x + h * 0.15f, c.y + h * 0.02f), col, 1.2f);
             break;
         }
+        case Icon::Dismount:
+        case Icon::Mount:
+        {
+            const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.45f) + 0.5f);
+            const ImVec2 hi(ImFloor(c.x + h * 0.45f) + 0.5f, ImFloor(c.y + h * 0.85f) + 0.5f);
+            dl->PathLineTo(ImVec2(c.x - h * 0.1f, lo.y));
+            dl->PathLineTo(lo);
+            dl->PathLineTo(ImVec2(lo.x, hi.y));
+            dl->PathLineTo(hi);
+            dl->PathLineTo(ImVec2(hi.x, c.y + h * 0.1f));
+            dl->PathStroke(col, ImDrawFlags_None, 1.3f);
+            const ImVec2 inner(c.x - h * 0.15f, c.y + h * 0.15f);
+            const ImVec2 outer(c.x + h * 0.9f, c.y - h * 0.9f);
+            if (icon == Icon::Dismount)
+                Arrow(dl, inner, outer, col, h * 0.45f, 1.3f);
+            else
+                Arrow(dl, outer, inner, col, h * 0.45f, 1.3f);
+            break;
+        }
         case Icon::Component:
             dl->AddLine(ImVec2(c.x - h * 0.7f, c.y + h * 0.7f), ImVec2(c.x + h * 0.3f, c.y - h * 0.3f), col, 3.0f);
             dl->AddCircle(ImVec2(c.x + h * 0.4f, c.y - h * 0.4f), h * 0.4f, col, 10, 2.0f);

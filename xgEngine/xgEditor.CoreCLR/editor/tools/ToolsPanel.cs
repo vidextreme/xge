@@ -1,17 +1,35 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Globalization;
+using System.Text.Json.Nodes;
+using xg;
 using xg.editor;
 using xg.imui;
+using xg.math;
 
 namespace xgEditor.CoreCLR
 {
     // The Tools panel: hosts a Ribbon built by the tool system from the registered tools, buttons, toggles and tool GUIs,
-    // rebuilt whenever tools are registered. It also drives the tool system's per-frame upkeep.
-    public sealed class ToolsPanel : Panel
+    // rebuilt whenever tools are registered. It also drives the tool system's per-frame upkeep. Groups can be dismounted
+    // into floating palettes (ToolPalettePanel); which ones, and whether palettes are shown, is kept in the editor layout.
+    public sealed class ToolsPanel : Panel, IPersistentPanel
     {
-        private readonly Ribbon _ribbon = new();
+        private const float PaletteMaxHeight = 480.0f;
+
+        private readonly Ribbon _ribbon = new() { AllowDetach = true };
+        private readonly Dictionary<string, ToolPalettePanel> _palettes = new();
         private int _builtVersion = -1;
+        private bool _palettesVisible = true;
+        private int _paletteCount;
+        private long _frames;
+
+        public ToolsPanel()
+        {
+            _ribbon.DetachRequested += group => Dismount(group.Key);
+            _ribbon.AttachRequested += group => Mount(group.Key);
+            _ribbon.LocateRequested += group => Locate(group.Key);
+        }
 
         public override string Title => "Tools";
         public override string? MenuPath => "General/Tools";
@@ -21,22 +39,198 @@ namespace xgEditor.CoreCLR
         public override PanelFlags Flags => PanelFlags.NoPadding | PanelFlags.NoScrollbar;
 
         public Ribbon Ribbon => _ribbon;
+        public bool PalettesVisible => _palettesVisible;
+        public IEnumerable<string> PaletteKeys => _palettes.Keys;
 
         protected override void OnGUI()
         {
-            Tools? tools = xg.Subsystem.Get<Tools>();
-            if (tools is null)
+            if (!EnsureRibbon(true))
             {
                 Gui.Label("The tool system is not running.");
                 return;
             }
-            tools.Tick();
+            Test.Update(this, ++_frames);
+            _ribbon.OnGUI();
+        }
+
+        protected override void OnDestroy()
+        {
+            foreach (ToolPalettePanel palette in _palettes.Values.ToArray())
+                palette.Unregister();
+            _palettes.Clear();
+        }
+
+        // Runs the tool system's upkeep (tick) and rebuilds the ribbon when the tools changed. Palettes call it too, ticking
+        // only while the Tools panel is closed, so they stay current without it.
+        internal bool EnsureRibbon(bool tick)
+        {
+            Tools? tools = Subsystem.Get<Tools>();
+            if (tools is null)
+                return false;
+            if (tick)
+                tools.Tick();
             if (tools.Version != _builtVersion)
             {
                 tools.BuildRibbon(_ribbon);
                 _builtVersion = tools.Version;
+                foreach (RibbonCategory category in _ribbon.Categories)
+                    foreach (RibbonGroup group in category.Groups)
+                    {
+                        group.Key = KeyOf(category, group);
+                        group.Detached = _palettes.ContainsKey(group.Key);
+                    }
             }
-            _ribbon.OnGUI();
+            return true;
+        }
+
+        public static string KeyOf(RibbonCategory category, RibbonGroup group) => $"{category.Name}/{group.Name}";
+
+        internal RibbonGroup? FindGroup(string key)
+        {
+            foreach (RibbonCategory category in _ribbon.Categories)
+                foreach (RibbonGroup group in category.Groups)
+                    if (group.Key == key)
+                        return group;
+            return null;
+        }
+
+        // Moves the group (by "<category>/<group>") into a floating palette.
+        public void Dismount(string key)
+        {
+            if (_palettes.ContainsKey(key))
+            {
+                Locate(key);
+                return;
+            }
+            RibbonGroup? group = FindGroup(key);
+            if (group is not null)
+                group.Detached = true;
+            int index = _paletteCount++ % 8;
+            Rect initial = Rect.FromXYWH(260.0f + index * 24.0f, 90.0f + index * 24.0f, 180.0f, 200.0f);
+            if (group is not null && Gui.InContext)
+            {
+                float width = MathF.Max(Ribbon.PaletteMinWidth(group), 170.0f);
+                float height = MathF.Min(_ribbon.PaletteHeight(group, width) + 10.0f, PaletteMaxHeight);
+                initial = Rect.FromXYWH(initial.min.x, initial.min.y, width + 4.0f, height);
+            }
+            if (Test.InitialSize is Vector2 size)
+                initial = Rect.FromXYWH(initial.min.x, initial.min.y, size.x, size.y);
+            if (Test.InitialPosition is Vector2 at)
+                initial = Rect.FromXYWH(at.x, at.y, initial.Width, initial.Height);
+            ToolPalettePanel palette = new(this, key, group?.Name ?? key[(key.IndexOf('/') + 1)..], initial);
+            _palettes[key] = palette;
+            palette.Register();
+            if (!_palettesVisible)
+                palette.Close();
+            Debug.Log($"[Tools] palette {key} dismounted");
+        }
+
+        // Closes the palette and puts the group back into the ribbon.
+        public void Mount(string key)
+        {
+            if (!_palettes.Remove(key, out ToolPalettePanel? palette))
+                return;
+            palette.Unregister();
+            if (FindGroup(key) is { } group)
+                group.Detached = false;
+            Debug.Log($"[Tools] palette {key} mounted");
+        }
+
+        // Brings the palette to the front and makes it pulse, showing palettes first when they are hidden.
+        public void Locate(string key)
+        {
+            if (!_palettes.TryGetValue(key, out ToolPalettePanel? palette))
+                return;
+            if (!_palettesVisible)
+            {
+                SetPalettesVisible(true);
+                Subsystem.Get<Tools>()?.Invalidate();
+            }
+            palette.Open();
+            palette.Focus();
+            palette.Ping();
+            Debug.Log($"[Tools] palette {key} located");
+        }
+
+        // Shows or hides every palette; hidden palettes stay dismounted.
+        public void SetPalettesVisible(bool visible)
+        {
+            _palettesVisible = visible;
+            foreach (ToolPalettePanel palette in _palettes.Values)
+            {
+                if (visible)
+                    palette.Open();
+                else
+                    palette.Close();
+            }
+        }
+
+        public JsonObject? SaveState() => new()
+        {
+            ["palettes"] = LayoutState.Array(_palettes.Keys),
+            ["palettesVisible"] = _palettesVisible,
+        };
+
+        public void LoadState(JsonObject state)
+        {
+            _palettesVisible = LayoutState.Flag(state, "palettesVisible", true);
+            HashSet<string> keys = LayoutState.Texts(state, "palettes").ToHashSet();
+            foreach (string key in _palettes.Keys.Where(k => !keys.Contains(k)).ToArray())
+                Mount(key);
+            foreach (string key in keys)
+                if (!_palettes.ContainsKey(key))
+                    Dismount(key);
+            SetPalettesVisible(_palettesVisible);
+        }
+
+        // XG_UI_TEST_RIBBON_FLOAT=<category>/<group>[,<category>/<group>...][:locate][:size=<w>,<h>][:at=<x>,<y>][:header][:hide]:
+        // dismounts the groups at frame 30 (size and at set the palettes' first rect, relative to the main window), locates
+        // the first at frame 60 and hides every palette at frame 90; header keeps the palettes' headers shown.
+        private static class Test
+        {
+            private static readonly string[] _parts =
+                (Environment.GetEnvironmentVariable("XG_UI_TEST_RIBBON_FLOAT") ?? string.Empty).Split(':', StringSplitOptions.RemoveEmptyEntries);
+
+            public static Vector2? InitialSize { get; private set; }
+            public static Vector2? InitialPosition { get; private set; }
+
+            private static Vector2? Pair(string part, string prefix)
+            {
+                if (!part.StartsWith(prefix, StringComparison.Ordinal))
+                    return null;
+                string[] numbers = part[prefix.Length..].Split(',');
+                return numbers.Length == 2 && float.TryParse(numbers[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+                    && float.TryParse(numbers[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y) ? new Vector2(x, y) : null;
+            }
+
+            public static void Update(ToolsPanel panel, long frame)
+            {
+                if (_parts.Length == 0)
+                    return;
+                string[] keys = _parts[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (frame == 30)
+                {
+                    foreach (string part in _parts)
+                    {
+                        InitialSize = Pair(part, "size=") ?? InitialSize;
+                        InitialPosition = Pair(part, "at=") ?? InitialPosition;
+                    }
+                    foreach (string key in keys)
+                    {
+                        panel.Dismount(key);
+                        if (_parts.Contains("header") && panel._palettes.TryGetValue(key, out ToolPalettePanel? palette))
+                            palette.State.AlwaysShowHeader = true;
+                    }
+                }
+                if (frame == 60 && _parts.Contains("locate") && keys.Length > 0)
+                    panel.Locate(keys[0]);
+                if (frame == 90 && _parts.Contains("hide"))
+                {
+                    panel.SetPalettesVisible(false);
+                    Subsystem.Get<Tools>()?.Invalidate();
+                    Debug.Log("[Tools] palettes hidden");
+                }
+            }
         }
     }
 }

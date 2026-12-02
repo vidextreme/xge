@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 32;
+    inline constexpr uint32_t ApiVersion = 33;
 
     struct Context;
     struct PanelEntry;
@@ -68,6 +68,9 @@ namespace xg::imui
         StartClosed = 1 << 2,
         // Covers the main window's work area: no title, tab, docking, moving or resizing.
         FillViewport = 1 << 3,
+        // A floating tool palette (ApiVersion 33): no title bar, never docked, resizable; the content draws its own header
+        // and moves the window with XG_ImUIWindowDragArea.
+        Palette      = 1 << 4,
     };
     XG_ENABLE_FLAGS(PanelFlags)
 
@@ -118,6 +121,8 @@ namespace xg::imui
         Cursor,
         // ApiVersion 32.
         Message,
+        // ApiVersion 33.
+        Dismount, Mount,
         Count
     };
 
@@ -456,6 +461,8 @@ namespace xg
     // Invisible interactive rectangle in the current draw space (Hovered, Clicked, DoubleClicked, RightClicked). RightClicked
     // fires when the right button is released over the item, so a context menu opened then stays open.
     XG_MODULE_EXPORT imui::Result XG_ImUIHitArea(imui::Context* ctx, const char* id, const Rect* rect);
+    // A hit area that moves the window it is in while dragged, like a title bar (ApiVersion 33; PanelFlags::Palette).
+    XG_MODULE_EXPORT imui::Result XG_ImUIWindowDragArea(imui::Context* ctx, const char* id, const Rect* rect);
     // Tooltip shown while the previous item is hovered.
     XG_MODULE_EXPORT void XG_ImUIItemTooltip(imui::Context* ctx, const char* text);
     // Keyboard (ApiVersion 12): whether key went down this frame (repeat: also auto-repeats while held).

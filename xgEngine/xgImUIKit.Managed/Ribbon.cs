@@ -52,7 +52,13 @@ namespace xg.imui
 
     public sealed class RibbonGroup
     {
+        private string? _key;
+
         public string Name { get; set; } = "";
+        // Stable id of the group across rebuilds (a host's layout key); defaults to Name.
+        public string Key { get => _key ?? Name; set => _key = value; }
+        // The group is shown in its own palette window (Ribbon.DrawPalette); the ribbon keeps a placeholder card.
+        public bool Detached { get; set; }
         public string? Tooltip { get; set; }
         public bool Collapsed { get; set; }
         // Cells per row for runs of icon items; the subgroup keeps this shape in every layout.
@@ -70,6 +76,16 @@ namespace xg.imui
                 if (item.IsVisible?.Invoke() ?? true)
                     Visible.Add(item);
         }
+    }
+
+    // Per-window state of a palette drawn with Ribbon.DrawPalette (one per palette window).
+    public sealed class RibbonPaletteState
+    {
+        internal long HoverSince;
+        internal bool Revealed;
+
+        // Keeps the header shown without hovering (checks and screenshots).
+        public bool AlwaysShowHeader { get; set; }
     }
 
     public sealed class RibbonCategory
@@ -102,9 +118,15 @@ namespace xg.imui
         private const float CellGap = 2.0f;
         private const float CellHeight = 24.0f;
         private const float MoreHeight = 18.0f;
+        private const float HeaderButtonSize = 18.0f;
+        private const float PlaceholderHeight = 26.0f;
+        private const float MinCellWidth = 26.0f;
+        private const float GripHeight = 8.0f;
+        private const float RevealStrip = 12.0f;
+        private const long RevealDelayMilliseconds = 600;
         private const string OverflowPopupId = "ribbon_more";
 
-        private enum PlacedKind { Card, Header, Segment, Wide, Cell, More, Gui }
+        private enum PlacedKind { Card, Header, Segment, Wide, Cell, More, Gui, Placeholder }
 
         private struct Placed
         {
@@ -117,6 +139,8 @@ namespace xg.imui
 
         private readonly List<Placed> _placed = new();
         private readonly List<Placed> _popupPlaced = new();
+        private readonly List<Placed> _palettePlaced = new();
+        private readonly List<RibbonItem> _paletteItems = new();
         private RibbonGroup? _overflowGroup;
         private int _overflowStart;
         private Rect _overflowButton;
@@ -132,6 +156,13 @@ namespace xg.imui
         public List<RibbonCategory> Categories { get; } = new();
         public int SelectedIndex { get; set; }
         public RibbonSide Side { get; set; } = RibbonSide.Auto;
+        // Group headers get a Dismount button (a detached group shows Mount instead). The host owns the palette windows:
+        // it handles the requests below and sets RibbonGroup.Detached.
+        public bool AllowDetach { get; set; }
+        public event Action<RibbonGroup>? DetachRequested;
+        public event Action<RibbonGroup>? AttachRequested;
+        // A detached group's placeholder label or body was clicked: show where its palette is.
+        public event Action<RibbonGroup>? LocateRequested;
         // The side in effect this frame (never Auto).
         public RibbonSide ResolvedSide => _resolved;
         public bool IsVertical => _resolved is RibbonSide.Left or RibbonSide.Right;
@@ -362,6 +393,9 @@ namespace xg.imui
                             case PlacedKind.More:
                                 DrawMore(draw, placed);
                                 break;
+                            case PlacedKind.Placeholder:
+                                DrawPlaceholder(draw, placed);
+                                break;
                             case PlacedKind.Gui:
                                 DrawGuiItem(placed);
                                 break;
@@ -384,8 +418,12 @@ namespace xg.imui
             float cardWidth = MathF.Max(width - AreaPadding * 2.0f, 40.0f);
             float y = AreaPadding;
             foreach (RibbonGroup group in category.Groups)
-                if (group.Visible.Count > 0)
+            {
+                if (group.Detached)
+                    y += LayoutPlaceholder(group, AreaPadding, y, cardWidth, 0.0f) + CardGap;
+                else if (group.Visible.Count > 0)
                     y += LayoutGroup(group, AreaPadding, y, cardWidth, 0.0f) + CardGap;
+            }
             return new Vector2(width, y - CardGap + AreaPadding);
         }
 
@@ -397,10 +435,13 @@ namespace xg.imui
             float x = AreaPadding;
             foreach (RibbonGroup group in category.Groups)
             {
-                if (group.Visible.Count == 0)
+                if (!group.Detached && group.Visible.Count == 0)
                     continue;
                 float width = MathF.Max(group.Width, 60.0f);
-                LayoutGroup(group, x, AreaPadding, width, cardHeight);
+                if (group.Detached)
+                    LayoutPlaceholder(group, x, AreaPadding, width, cardHeight);
+                else
+                    LayoutGroup(group, x, AreaPadding, width, cardHeight);
                 x += width + CardGap;
             }
             return new Vector2(x - CardGap + AreaPadding, height);
@@ -417,7 +458,7 @@ namespace xg.imui
             if (!group.Collapsed)
             {
                 float maxBottom = fixedHeight > 0.0f ? top + fixedHeight - 1.0f - Inset : float.MaxValue;
-                int overflow = LayoutItems(_placed, group, 0, x + Inset, y, width - Inset * 2.0f, maxBottom, out y);
+                int overflow = LayoutItems(_placed, group, group.Visible, 0, x + Inset, y, width - Inset * 2.0f, maxBottom, out y);
                 if (overflow < group.Visible.Count)
                 {
                     Rect more = Rect.FromXYWH(x + Inset, maxBottom - MoreHeight, width - Inset * 2.0f, MoreHeight);
@@ -437,17 +478,28 @@ namespace xg.imui
             return height;
         }
 
+        // A detached group's card: its header (Mount button) and a "Floating" row that locates the palette.
+        private float LayoutPlaceholder(RibbonGroup group, float x, float top, float width, float fixedHeight)
+        {
+            float y = top + 1.0f + HeaderHeight + 1.0f;
+            float height = fixedHeight > 0.0f ? fixedHeight : y + Inset + PlaceholderHeight + Inset - top + 1.0f;
+            _placed.Add(new Placed { Kind = PlacedKind.Card, Rect = Rect.FromXYWH(x, top, width, height), Group = group });
+            _placed.Add(new Placed { Kind = PlacedKind.Header, Rect = Rect.FromXYWH(x + 1.0f, top + 1.0f, width - 2.0f, HeaderHeight), Group = group });
+            _placed.Add(new Placed { Kind = PlacedKind.Placeholder, Rect = Rect.FromXYWH(x + Inset, y + Inset, width - Inset * 2.0f, PlaceholderHeight), Group = group });
+            return height;
+        }
+
         // Height of the element starting at visible item index (a wide row, a GUI entry, or a whole run of icon items) and
         // the index after it.
-        private static float ElementHeight(RibbonGroup group, int index, out int end)
+        private static float ElementHeight(RibbonGroup group, List<RibbonItem> items, int index, out int end)
         {
             end = index + 1;
-            RibbonItem first = group.Visible[index];
+            RibbonItem first = items[index];
             if (first.OnGUI != null)
                 return RowGap + MathF.Max(first.GuiHeight, 4.0f);
             if (!first.IsCell)
                 return RowGap + RowHeight;
-            while (end < group.Visible.Count && group.Visible[end].IsCell)
+            while (end < items.Count && items[end].IsCell)
                 ++end;
             return Inset + SegmentHeight(group, end - index);
         }
@@ -461,26 +513,26 @@ namespace xg.imui
 
         // Places wide rows and icon segments from item start down to maxBottom (segments never split). Leaves room for the
         // more button unless everything left fits. Returns the first item that wasn't placed.
-        private int LayoutItems(List<Placed> target, RibbonGroup group, int start, float x, float y, float width, float maxBottom, out float bottom)
+        private int LayoutItems(List<Placed> target, RibbonGroup group, List<RibbonItem> items, int start, float x, float y, float width, float maxBottom, out float bottom)
         {
             float remaining = 0.0f;
-            for (int i = start; i < group.Visible.Count;)
-                remaining += ElementHeight(group, i, out i);
+            for (int i = start; i < items.Count;)
+                remaining += ElementHeight(group, items, i, out i);
             float limit = y + remaining <= maxBottom ? maxBottom : maxBottom - MoreHeight - RowGap;
 
             int index = start;
-            while (index < group.Visible.Count)
+            while (index < items.Count)
             {
-                float height = ElementHeight(group, index, out int end);
+                float height = ElementHeight(group, items, index, out int end);
                 if (y + height > limit)
                     break;
-                RibbonItem item = group.Visible[index];
+                RibbonItem item = items[index];
                 if (item.OnGUI != null)
                     target.Add(new Placed { Kind = PlacedKind.Gui, Rect = Rect.FromXYWH(x, y + RowGap, width, height - RowGap), Group = group, Item = item });
                 else if (!item.IsCell)
                     target.Add(new Placed { Kind = PlacedKind.Wide, Rect = Rect.FromXYWH(x, y + RowGap, width, RowHeight), Group = group, Item = item });
                 else
-                    LayoutSegment(target, group, index, end, x, y + Inset, width);
+                    LayoutSegment(target, group, items, index, end, x, y + Inset, width);
                 y += height;
                 index = end;
             }
@@ -488,7 +540,7 @@ namespace xg.imui
             return index;
         }
 
-        private static void LayoutSegment(List<Placed> target, RibbonGroup group, int begin, int end, float x, float y, float width)
+        private static void LayoutSegment(List<Placed> target, RibbonGroup group, List<RibbonItem> items, int begin, int end, float x, float y, float width)
         {
             int columns = Math.Max(group.IconColumns, 1);
             int count = end - begin;
@@ -502,7 +554,7 @@ namespace xg.imui
                 float left = MathF.Round(x + SegmentPadding + column * (cellWidth + CellGap));
                 float right = MathF.Round(x + SegmentPadding + column * (cellWidth + CellGap) + cellWidth);
                 float cellTop = y + SegmentPadding + row * (CellHeight + CellGap);
-                target.Add(new Placed { Kind = PlacedKind.Cell, Rect = new Rect(new Vector2(left, cellTop), new Vector2(right, cellTop + CellHeight)), Group = group, Item = group.Visible[begin + n] });
+                target.Add(new Placed { Kind = PlacedKind.Cell, Rect = new Rect(new Vector2(left, cellTop), new Vector2(right, cellTop + CellHeight)), Group = group, Item = items[begin + n] });
             }
         }
 
@@ -567,7 +619,7 @@ namespace xg.imui
 
             float width = _overflowButton.Width + Inset * 2.0f;
             _popupPlaced.Clear();
-            LayoutItems(_popupPlaced, group, _overflowStart, Inset, 0.0f, width - Inset * 2.0f, float.MaxValue, out float bottom);
+            LayoutItems(_popupPlaced, group, group.Visible, _overflowStart, Inset, 0.0f, width - Inset * 2.0f, float.MaxValue, out float bottom);
             float height = bottom + Inset;
             float left = _overflowButton.min.x - Inset;
             float cardBottom = _overflowButton.max.y + Inset + 1.0f;
@@ -607,14 +659,23 @@ namespace xg.imui
         private void DrawHeader(Painter draw, in Placed placed)
         {
             Rect rect = placed.Rect;
+            RibbonGroup group = placed.Group;
             Result hit = Gui.HitArea("##header", rect);
-            if (!string.IsNullOrEmpty(placed.Group.Tooltip))
-                Gui.Tooltip(placed.Group.Tooltip);
-            if (hit.Clicked())
-                placed.Group.Collapsed = !placed.Group.Collapsed;
-            Color32 fill = Style.Color(hit.Hovered() ? StyleColor.PanelHeaderHover : StyleColor.PanelHeaderBg);
+            if (group.Detached)
+                Gui.Tooltip("Show where this palette is");
+            else if (!string.IsNullOrEmpty(group.Tooltip))
+                Gui.Tooltip(group.Tooltip);
+            bool buttonHovered = AllowDetach && DrawHeaderButton(rect, group);
+            if (hit.Clicked() && !buttonHovered)
+            {
+                if (group.Detached)
+                    LocateRequested?.Invoke(group);
+                else
+                    group.Collapsed = !group.Collapsed;
+            }
+            Color32 fill = Style.Color(hit.Hovered() && !buttonHovered ? StyleColor.PanelHeaderHover : StyleColor.PanelHeaderBg);
             draw.RectFilled(rect, fill, CardRounding - 1.0f);
-            if (!placed.Group.Collapsed)
+            if (!group.Collapsed || group.Detached)
             {
                 draw.RectFilled(new Rect(new Vector2(rect.min.x, rect.min.y + rect.Height * 0.5f), rect.max), fill);
                 draw.Line(new Vector2(rect.min.x, rect.max.y + 0.5f), new Vector2(rect.max.x, rect.max.y + 0.5f), Style.Color(StyleColor.SegmentBg));
@@ -623,20 +684,223 @@ namespace xg.imui
             float cy = rect.min.y + rect.Height * 0.5f;
             float ax = rect.min.x + 8.0f;
             Color32 arrow = Style.Color(StyleColor.TextDim);
-            if (placed.Group.Collapsed)
+            if (group.Detached)
+                draw.Icon(Icon.Dismount, new Vector2(ax + 3.0f, cy), 11.0f, arrow);
+            else if (group.Collapsed)
                 draw.TriangleFilled(new Vector2(ax + 1.0f, cy - 4.0f), new Vector2(ax + 6.0f, cy), new Vector2(ax + 1.0f, cy + 4.0f), arrow);
             else
                 draw.TriangleFilled(new Vector2(ax - 1.0f, cy - 2.5f), new Vector2(ax + 7.0f, cy - 2.5f), new Vector2(ax + 3.0f, cy + 2.5f), arrow);
             using (Gui.Font(FontStyle.Bold))
-                draw.Text(new Vector2(rect.min.x + 22.0f, MathF.Round(cy - _lineHeight * 0.5f)), Style.Color(StyleColor.Text), placed.Group.Name);
+                draw.Text(new Vector2(rect.min.x + 22.0f, MathF.Round(cy - _lineHeight * 0.5f)), Style.Color(StyleColor.Text), group.Name);
+            if (AllowDetach)
+                DrawHeaderButtonIcon(draw, rect, group, buttonHovered);
+        }
+
+        private static Rect HeaderButtonRect(Rect header) =>
+            Rect.FromXYWH(header.max.x - HeaderButtonSize - 2.0f, header.min.y + (header.Height - HeaderButtonSize) * 0.5f, HeaderButtonSize, HeaderButtonSize);
+
+        // The Dismount or Mount button at the header's right end; returns whether the mouse is over it.
+        private bool DrawHeaderButton(Rect header, RibbonGroup group)
+        {
+            Result hit = Gui.HitArea("##detach", HeaderButtonRect(header));
+            Gui.Tooltip(group.Detached ? "Mount the group back into the ribbon" : "Dismount the group into a floating palette");
+            if (hit.Clicked())
+            {
+                if (group.Detached)
+                    AttachRequested?.Invoke(group);
+                else
+                    DetachRequested?.Invoke(group);
+            }
+            return hit.Hovered();
+        }
+
+        private static void DrawHeaderButtonIcon(Painter draw, Rect header, RibbonGroup group, bool hovered)
+        {
+            Rect button = HeaderButtonRect(header);
+            if (hovered)
+                draw.RectFilled(button, Style.Color(StyleColor.ButtonHover), ButtonRounding);
+            draw.Icon(group.Detached ? Icon.Mount : Icon.Dismount, button.Center, 12.0f, Style.Color(hovered ? StyleColor.TextSelected : StyleColor.TextDim));
+        }
+
+        private void DrawPlaceholder(Painter draw, in Placed placed)
+        {
+            Rect rect = placed.Rect;
+            Result hit = Gui.HitArea("##placeholder", rect);
+            Gui.Tooltip("Show where this palette is");
+            if (hit.Clicked())
+                LocateRequested?.Invoke(placed.Group);
+            if (hit.Hovered())
+                draw.RectFilled(rect, Style.Color(StyleColor.PanelHeaderHover), ButtonRounding);
+            DashedRect(draw, rect, Style.Color(StyleColor.Border));
+            const string Label = "Floating";
+            Vector2 size = Gui.MeasureText(Label);
+            float total = 12.0f + 6.0f + size.x;
+            float x = MathF.Round(rect.Center.x - total * 0.5f);
+            float cy = rect.min.y + rect.Height * 0.5f;
+            Color32 color = Style.Color(hit.Hovered() ? StyleColor.Text : StyleColor.TextDim);
+            draw.Icon(Icon.Dismount, new Vector2(x + 6.0f, cy), 12.0f, color);
+            draw.Text(new Vector2(x + 18.0f, MathF.Round(cy - _lineHeight * 0.5f)), color, Label);
+        }
+
+        private static void DashedRect(Painter draw, Rect rect, Color32 color)
+        {
+            const float Dash = 4.0f;
+            const float Gap = 3.0f;
+            float left = rect.min.x + 0.5f, right = rect.max.x - 0.5f, top = rect.min.y + 0.5f, bottom = rect.max.y - 0.5f;
+            for (float x = left; x < right; x += Dash + Gap)
+            {
+                float end = MathF.Min(x + Dash, right);
+                draw.Line(new Vector2(x, top), new Vector2(end, top), color);
+                draw.Line(new Vector2(x, bottom), new Vector2(end, bottom), color);
+            }
+            for (float y = top; y < bottom; y += Dash + Gap)
+            {
+                float end = MathF.Min(y + Dash, bottom);
+                draw.Line(new Vector2(left, y), new Vector2(left, end), color);
+                draw.Line(new Vector2(right, y), new Vector2(right, end), color);
+            }
+        }
+
+        // ------------------------------------------------------------
+        // Palette
+        // ------------------------------------------------------------
+        // Every item a palette shows: hidden items keep their slot (drawn disabled), except GUI entries that are hidden.
+        private static void PaletteItems(RibbonGroup group, List<RibbonItem> items)
+        {
+            items.Clear();
+            foreach (RibbonItem item in group.Items)
+                if (item.OnGUI == null || (item.IsVisible?.Invoke() ?? true))
+                    items.Add(item);
+        }
+
+        // The narrowest a palette's card can be: its icon cells at their minimum width and its widest wide label.
+        public static float PaletteMinWidth(RibbonGroup group)
+        {
+            int columns = Math.Max(group.IconColumns, 1);
+            float width = SegmentPadding * 2.0f + columns * MinCellWidth + (columns - 1) * CellGap;
+            foreach (RibbonItem item in group.Items)
+                if (item.OnGUI == null && !item.IsCell)
+                    width = MathF.Max(width, 8.0f + 14.0f + 8.0f + Gui.MeasureText(item.Label).x + 12.0f);
+            return MathF.Max(width + Inset * 2.0f, 100.0f);
+        }
+
+        // The palette window's height at the given width: header plus every item (for a host that sizes it to fit).
+        public float PaletteHeight(RibbonGroup group, float width)
+        {
+            PaletteItems(group, _paletteItems);
+            _palettePlaced.Clear();
+            LayoutItems(_palettePlaced, group, _paletteItems, 0, Inset, 0.0f, width - Inset * 2.0f, float.MaxValue, out float bottom);
+            return GripHeight + 1.0f + bottom + Inset;
+        }
+
+        // Draws a detached group as a palette filling the current panel (PanelFlags.Palette | NoPadding | NoScrollbar): a
+        // grip strip that moves the window and below it every item of the group in a scroll area. Items that don't apply
+        // to the selection stay in place, disabled. The header (group name, Mount, also a drag handle) slides over the top
+        // edge while the mouse is over the palette: at once over the top strip, after a delay elsewhere. highlight draws an
+        // Accent outline around the window (locating it).
+        public void DrawPalette(RibbonGroup group, RibbonPaletteState state, bool highlight)
+        {
+            _lineHeight = Gui.MeasureText("Ag").y;
+            Vector2 window = Gui.AvailableSize;
+            Vector2 mouse = Gui.MousePosition;
+            bool inside = mouse.x >= 0.0f && mouse.y >= 0.0f && mouse.x < window.x && mouse.y < window.y;
+            long now = Environment.TickCount64;
+            if (!inside)
+            {
+                state.HoverSince = 0;
+                state.Revealed = false;
+            }
+            else
+            {
+                if (state.HoverSince == 0)
+                    state.HoverSince = now;
+                if (mouse.y < RevealStrip || now - state.HoverSince >= RevealDelayMilliseconds)
+                    state.Revealed = true;
+            }
+            state.Revealed |= state.AlwaysShowHeader;
+
+            using (var grip = Gui.Canvas("##palette_grip", new Vector2(0.0f, GripHeight + 1.0f)))
+            {
+                Painter draw = grip.Draw;
+                Rect strip = Rect.FromXYWH(0.0f, 0.0f, grip.Size.x, GripHeight);
+                Gui.WindowDragArea("##palette_drag", strip);
+                draw.RectFilled(strip, Style.Color(StyleColor.PanelHeaderHover));
+                draw.Line(new Vector2(0.0f, strip.max.y + 0.5f), new Vector2(strip.max.x, strip.max.y + 0.5f), Style.Color(StyleColor.SegmentBg));
+                float cx = MathF.Round(strip.Center.x);
+                Color32 lines = Style.Color(StyleColor.TextDim);
+                draw.Line(new Vector2(cx - 11.0f, 2.5f), new Vector2(cx + 11.0f, 2.5f), lines);
+                draw.Line(new Vector2(cx - 11.0f, 5.5f), new Vector2(cx + 11.0f, 5.5f), lines);
+                if (highlight)
+                {
+                    draw.Layer(DrawLayer.Foreground);
+                    draw.Rect(Rect.FromXYWH(0.0f, 0.0f, window.x, window.y), Style.Color(StyleColor.Accent), 0.0f, 2.0f);
+                    draw.Layer(DrawLayer.Panel);
+                }
+            }
+
+            using (var area = Gui.ScrollArea("##palette_body", default, ScrollAreaFlags.Horizontal))
+            {
+                if (area.IsOpen)
+                    DrawPaletteItems(group);
+            }
+
+            if (state.Revealed)
+                DrawPaletteHeader(group, window.x);
+        }
+
+        private void DrawPaletteItems(RibbonGroup group)
+        {
+            float width = MathF.Max(Gui.AvailableSize.x, PaletteMinWidth(group));
+            PaletteItems(group, _paletteItems);
+            _palettePlaced.Clear();
+            LayoutItems(_palettePlaced, group, _paletteItems, 0, Inset, 0.0f, width - Inset * 2.0f, float.MaxValue, out float bottom);
+            using var body = Gui.Canvas("##palette_items", new Vector2(width, bottom + Inset));
+            Painter items = body.Draw;
+            for (int i = 0; i < _palettePlaced.Count; i++)
+            {
+                Placed placed = _palettePlaced[i];
+                using (Gui.Id(i))
+                {
+                    if (placed.Kind == PlacedKind.Segment)
+                        items.RectFilled(placed.Rect, Style.Color(StyleColor.SegmentBg), CardRounding);
+                    else if (placed.Kind == PlacedKind.Gui)
+                        DrawGuiItem(placed);
+                    else
+                        DrawItem(items, placed, !(placed.Item!.IsVisible?.Invoke() ?? true));
+                }
+            }
+        }
+
+        private void DrawPaletteHeader(RibbonGroup group, float width)
+        {
+            using var region = Gui.Region("##palette_header", Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight + 1.0f), out _);
+            if (!region.IsOpen)
+                return;
+            using var canvas = Gui.Canvas("##palette_header_bar", new Vector2(width, HeaderHeight + 1.0f));
+            Painter draw = canvas.Draw;
+            Rect header = Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight);
+            Rect button = HeaderButtonRect(header);
+            Gui.WindowDragArea("##palette_header_drag", new Rect(header.min, new Vector2(button.min.x - 2.0f, header.max.y)));
+            if (!string.IsNullOrEmpty(group.Tooltip))
+                Gui.Tooltip(group.Tooltip);
+            Result hit = Gui.HitArea("##attach", button);
+            Gui.Tooltip("Mount the group back into the ribbon");
+            draw.RectFilled(header, Style.Color(StyleColor.PanelHeaderHover));
+            draw.Line(new Vector2(0.0f, header.max.y + 0.5f), new Vector2(header.max.x, header.max.y + 0.5f), Style.Color(StyleColor.SegmentBg));
+            float cy = header.min.y + header.Height * 0.5f;
+            using (Gui.Font(FontStyle.Bold))
+                draw.Text(new Vector2(8.0f, MathF.Round(cy - _lineHeight * 0.5f)), Style.Color(StyleColor.Text), group.Name);
+            DrawHeaderButtonIcon(draw, header, group, hit.Hovered());
+            if (hit.Clicked())
+                AttachRequested?.Invoke(group);
         }
 
         // Returns true when the item was clicked (and run).
-        private bool DrawItem(Painter draw, in Placed placed)
+        private bool DrawItem(Painter draw, in Placed placed, bool forceDisabled = false)
         {
             RibbonItem item = placed.Item!;
             Rect rect = placed.Rect;
-            bool enabled = item.IsEnabled?.Invoke() ?? true;
+            bool enabled = !forceDisabled && (item.IsEnabled?.Invoke() ?? true);
             bool toggled = item.IsToggled?.Invoke() ?? false;
             Result hit = Gui.HitArea("##item", rect);
             string? tip = item.Tooltip ?? (placed.Kind == PlacedKind.Cell ? item.Label : null);

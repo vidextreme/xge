@@ -23,6 +23,9 @@ namespace xg.imui
             }
         }
 
+        // Whether the calling code runs inside Panel.OnGUI, where Gui can be used.
+        public static bool InContext => _context != 0;
+
         internal static nint Enter(nint context)
         {
             nint previous = _context;
@@ -398,6 +401,13 @@ namespace xg.imui
         {
             fixed (byte* p = Utf8.Encode(id.AsSpan()))
                 return Native.HitArea(Context, p, &rect);
+        }
+
+        // A hit area that moves the window it is in while dragged, like a title bar (PanelFlags.Palette windows).
+        public static Result WindowDragArea(string id, Rect rect)
+        {
+            fixed (byte* p = Utf8.Encode(id.AsSpan()))
+                return Native.WindowDragArea(Context, p, &rect);
         }
 
         // Tooltip shown while the previous item is hovered.
