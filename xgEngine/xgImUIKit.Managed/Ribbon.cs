@@ -81,7 +81,6 @@ namespace xg.imui
     // Per-window state of a palette drawn with Ribbon.DrawPalette (one per palette window).
     public sealed class RibbonPaletteState
     {
-        internal long HoverSince;
         internal bool Revealed;
 
         // Keeps the header shown without hovering (checks and screenshots).
@@ -123,7 +122,6 @@ namespace xg.imui
         private const float MinCellWidth = 26.0f;
         private const float GripHeight = 8.0f;
         private const float RevealStrip = 12.0f;
-        private const long RevealDelayMilliseconds = 600;
         private const string OverflowPopupId = "ribbon_more";
 
         private enum PlacedKind { Card, Header, Segment, Wide, Cell, More, Gui, Placeholder }
@@ -796,7 +794,7 @@ namespace xg.imui
         // Draws a detached group as a palette filling the current panel (PanelFlags.Palette | NoPadding | NoScrollbar): a
         // grip strip that moves the window and below it every item of the group in a scroll area. Items that don't apply
         // to the selection stay in place, disabled. The header (group name, Mount, also a drag handle) slides over the top
-        // edge while the mouse is over the palette: at once over the top strip, after a delay elsewhere. highlight draws an
+        // edge when the mouse enters the top strip and stays while the mouse is over it. highlight draws an
         // Accent outline around the window (locating it).
         public void DrawPalette(RibbonGroup group, RibbonPaletteState state, bool highlight)
         {
@@ -804,19 +802,7 @@ namespace xg.imui
             Vector2 window = Gui.AvailableSize;
             Vector2 mouse = Gui.MousePosition;
             bool inside = mouse.x >= 0.0f && mouse.y >= 0.0f && mouse.x < window.x && mouse.y < window.y;
-            long now = Environment.TickCount64;
-            if (!inside)
-            {
-                state.HoverSince = 0;
-                state.Revealed = false;
-            }
-            else
-            {
-                if (state.HoverSince == 0)
-                    state.HoverSince = now;
-                if (mouse.y < RevealStrip || now - state.HoverSince >= RevealDelayMilliseconds)
-                    state.Revealed = true;
-            }
+            state.Revealed = inside && (mouse.y < RevealStrip || (state.Revealed && mouse.y < HeaderHeight + 1.0f));
             state.Revealed |= state.AlwaysShowHeader;
 
             using (var grip = Gui.Canvas("##palette_grip", new Vector2(0.0f, GripHeight + 1.0f)))

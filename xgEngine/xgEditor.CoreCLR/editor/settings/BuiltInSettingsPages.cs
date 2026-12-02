@@ -10,6 +10,49 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
+    // Interface: how the editor looks, in every project and without one (~/ExtremeFocusGames/XGE/UserSettings/Editor.json).
+    [ProjectSettingsPage("Interface", Group = "Editor", Icon = "Settings", Priority = 100, Id = "Editor", Tooltip = "How the editor looks, in every project")]
+    internal sealed class InterfaceSettingsPage : ISettingsPage
+    {
+        internal const string HideLonePanelTabsKey = "hideLonePanelTabs";
+
+        private sealed class Driver : SettingsFileDriver
+        {
+            public Driver(string path, string label) : base(path) => Label = label;
+
+            public string Label { get; }
+
+            public override void Apply()
+            {
+                base.Apply();
+                ApplyToEditor(File);
+            }
+        }
+
+        // Reads the global Editor.json and applies it; ScriptEntry.Init calls it before the first frame.
+        internal static void Load() => ApplyToEditor(new SettingsFile(Path.Combine(SettingsPageContext.GlobalFolder, "Editor.json")));
+
+        private static void ApplyToEditor(SettingsFile file) => ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
+
+        public ISettingsDriver CreateDriver(SettingsPageContext context)
+        {
+            string path = context.DefaultPath(SettingsScope.Global);
+            return new Driver(path, context.Relative(path));
+        }
+
+        public IReadOnlyList<SettingsCard> Describe(ISettingsDriver data)
+        {
+            Driver driver = (Driver)data;
+            SettingsFile file = driver.File;
+            SettingsCard panels = new SettingsCard("Panels", SettingsScope.Global, driver.Label) { Icon = Icon.Cards }
+                .Add(Setting.Toggle(HideLonePanelTabsKey, "Hide Lone Panel Tabs", () => file.GetBool(HideLonePanelTabsKey, true),
+                    on => file.Set(HideLonePanelTabsKey, on),
+                    "A panel alone in its dock area hides its tab and shows a grip bar; hovering the grip shows the tab",
+                    "tab grip dock panel lone single hide"));
+            return [panels];
+        }
+    }
+
     // General: the manifest (read-only: renaming a project also renames its generated files) and the preview image the
     // Project Hub shows (ProjectSettings/project-thumb.png).
     [ProjectSettingsPage("General", Icon = "Settings", Priority = 0, Tooltip = "The project and its preview image")]

@@ -77,6 +77,13 @@ namespace xg.imui
                 Native.SetDockOutline(color);
         }
 
+        // Whether a docked panel alone in its dock area hides its tab behind a grip bar (default true).
+        public static void SetLonePanelGrip(bool enabled)
+        {
+            if (EnsureCompatible())
+                Native.SetLonePanelGrip(enabled ? (byte)1 : (byte)0);
+        }
+
         internal static void Track(IDisposable resource) => _resources.Add(resource);
         internal static void Untrack(IDisposable resource) => _resources.Remove(resource);
 

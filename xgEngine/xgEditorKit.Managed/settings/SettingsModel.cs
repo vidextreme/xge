@@ -7,11 +7,13 @@ using System.Text.Json.Nodes;
 namespace xg.editor
 {
     // Where a settings card is stored: Shared = ProjectSettings/ (committed with the project), Personal = UserSettings/
-    // (this machine and user only, ignored by git).
+    // (this machine and user only, ignored by git), Global = the user's own UserSettings folder outside any project
+    // (SettingsPageContext.GlobalFolder), used by every project.
     public enum SettingsScope
     {
         Shared,
         Personal,
+        Global,
     }
 
     // A settings file as a JSON object draft. Unknown keys are kept, an unreadable file is never overwritten, and Apply

@@ -987,6 +987,7 @@ namespace xgEditor.CoreCLR
             PlayMode.Initialize();
             ProjectService.Open();
             EditorLayout.Load();
+            InterfaceSettingsPage.Load();
             SceneCommands.RegisterMenus();
             SceneManager.Initialize();
 

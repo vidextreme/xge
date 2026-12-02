@@ -22,6 +22,7 @@ namespace xgEditor.CoreCLR
         private const float ButtonWidth = 80.0f;
         private static readonly Color32 _errorColor = new(232, 96, 84, 255);
         private static readonly Color32 _personalColor = new(158, 120, 220, 255);
+        private static readonly Color32 _globalColor = new(78, 176, 150, 255);
 
         private sealed class PageState
         {
@@ -449,22 +450,24 @@ namespace xgEditor.CoreCLR
 
         private static void DrawStorage(SettingsCard card)
         {
-            bool shared = card.Scope == SettingsScope.Shared;
-            string chip = shared ? "Shared" : "Personal";
+            (string chip, Color32 tint, string tooltip) = card.Scope switch
+            {
+                SettingsScope.Shared => ("Shared", Style.Color(StyleColor.Accent), "Stored in ProjectSettings/ and committed with the project"),
+                SettingsScope.Global => ("Global", _globalColor, "Stored in your user profile and used by every project"),
+                _ => ("Personal", _personalColor, "Stored in UserSettings/, only on this machine; git ignores it"),
+            };
             float lineHeight = Gui.MeasureText("A").y;
             using var canvas = Gui.Canvas("##settings_storage", new Vector2(0.0f, 20.0f));
             Painter draw = canvas.Draw;
             float width = Gui.MeasureText(chip).x + 12.0f;
             Rect rect = Rect.FromXYWH(0.0f, 1.0f, width, 18.0f);
-            Color32 tint = shared ? Style.Color(StyleColor.Accent) : _personalColor;
             Color32 fill = tint;
             fill.a = 45;
             draw.RectFilled(rect, fill, 3.0f);
             draw.Rect(rect, tint, 3.0f);
             draw.Text(new Vector2(6.0f, MathF.Round(10.0f - lineHeight * 0.5f)), Style.Color(StyleColor.Text), chip);
             if (Gui.HitArea("##storage_chip", rect).Hovered())
-                Gui.Tooltip(shared ? "Stored in ProjectSettings/ and committed with the project"
-                    : "Stored in UserSettings/, only on this machine; git ignores it");
+                Gui.Tooltip(tooltip);
             if (card.File is string file)
                 using (Gui.Font(FontStyle.Mono))
                     draw.Text(new Vector2(width + 8.0f, MathF.Round(10.0f - Gui.MeasureText("A").y * 0.5f)), Style.Color(StyleColor.TextDim), file);

@@ -33,6 +33,11 @@ namespace xg::imui::detail
     inline constexpr ImU32 DropdownBg     = IM_COL32( 27,  27,  27, 255);
     inline constexpr ImU32 DropdownHover  = IM_COL32( 38,  38,  38, 255);
     inline constexpr ImU32 DropdownBorder = IM_COL32( 50,  50,  50, 255);
+    // Cards sit on panel backgrounds of the tab colour (HeaderBg), one step lighter.
+    inline constexpr ImU32 CardBg         = IM_COL32( 43,  43,  43, 255);
+    inline constexpr ImU32 CardHeaderBg   = IM_COL32( 51,  51,  51, 255);
+    inline constexpr ImU32 CardHeaderHov  = IM_COL32( 59,  59,  59, 255);
+    inline constexpr ImU32 CardBorder     = IM_COL32( 60,  60,  60, 255);
     inline constexpr ImU32 OverlayBg      = IM_COL32( 29,  29,  29, 235);
     inline constexpr ImU32 ViewportBg     = IM_COL32( 48,  48,  48, 255);
     inline constexpr ImU32 Outline        = IM_COL32( 14,  14,  14, 255);

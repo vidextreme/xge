@@ -58,13 +58,29 @@ namespace xg.editor
         public string SharedFolder => Path.Combine(ProjectRoot, "ProjectSettings");
         public string PersonalFolder => Path.Combine(ProjectRoot, "UserSettings");
 
-        public string Folder(SettingsScope scope) => scope == SettingsScope.Shared ? SharedFolder : PersonalFolder;
+        // %USERPROFILE%/ExtremeFocusGames/XGE/UserSettings: the user's settings for every project (and without one).
+        public static string GlobalFolder { get; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "ExtremeFocusGames", "XGE", "UserSettings");
+
+        public string Folder(SettingsScope scope) => scope switch
+        {
+            SettingsScope.Shared => SharedFolder,
+            SettingsScope.Global => GlobalFolder,
+            _ => PersonalFolder,
+        };
 
         // <scope folder>/<page id>.json, for pages without a file of their own.
         public string DefaultPath(SettingsScope scope) => Path.Combine(Folder(scope), PageId + ".json");
 
-        // A path relative to the project, with forward slashes, for a card's File line.
-        public string Relative(string path) => System.IO.Path.GetRelativePath(ProjectRoot, path).Replace('\\', '/');
+        // A path relative to the project, with forward slashes, for a card's File line; under the user's profile it
+        // starts with ~/ instead.
+        public string Relative(string path)
+        {
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (path.StartsWith(GlobalFolder, StringComparison.OrdinalIgnoreCase))
+                return "~/" + System.IO.Path.GetRelativePath(profile, path).Replace('\\', '/');
+            return System.IO.Path.GetRelativePath(ProjectRoot, path).Replace('\\', '/');
+        }
     }
 
     public sealed class SettingsConfirm

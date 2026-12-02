@@ -166,6 +166,44 @@ namespace xg::imui::detail
             ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y), IM_COL32(58, 58, 58, 255));
     }
 
+    static ImGuiDockNode* LargestLeaf(ImGuiDockNode* node)
+    {
+        if (node->IsLeafNode())
+            return node;
+        ImGuiDockNode* first = LargestLeaf(node->ChildNodes[0]);
+        ImGuiDockNode* second = LargestLeaf(node->ChildNodes[1]);
+        return first->Size.x * first->Size.y >= second->Size.x * second->Size.y ? first : second;
+    }
+
+    static ImGuiID _centralWithWindows = 0;
+
+    // ImGui keeps a dockspace's central node even when its last window leaves, which shows as an empty hole. Once no
+    // window is being dragged, hand the central role to the largest leaf beside it and merge the empty node away. Only a
+    // central node that held windows is collapsed, so nodes loaded from the layout keep their place until panels bind.
+    static void CollapseEmptyCentralNode(ImGuiID dockspaceID)
+    {
+        ImGuiDockNode* root = ImGui::DockBuilderGetNode(dockspaceID);
+        ImGuiDockNode* central = root ? root->CentralNode : nullptr;
+        if (!central || !central->IsLeafNode())
+            return;
+        if (central->Windows.Size > 0)
+        {
+            _centralWithWindows = central->ID;
+            return;
+        }
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        if (central->ID != _centralWithWindows || !central->ParentNode || g.MovingWindow || g.DockContext.Requests.Size > 0)
+            return;
+        ImGuiDockNode* parent = central->ParentNode;
+        ImGuiDockNode* sibling = parent->ChildNodes[0] == central ? parent->ChildNodes[1] : parent->ChildNodes[0];
+        if (!sibling)
+            return;
+        ImGuiDockNode* heir = LargestLeaf(sibling);
+        central->SetLocalFlags(central->LocalFlags & ~ImGuiDockNodeFlags_CentralNode);
+        heir->SetLocalFlags(heir->LocalFlags | ImGuiDockNodeFlags_CentralNode);
+        ImGui::DockBuilderRemoveNode(central->ID);
+    }
+
     void DrawWindowFrame(Window* mainWindow)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -258,6 +296,7 @@ namespace xg::imui::detail
             ImGui::GetWindowDrawList()->AddRect(ImVec2(dockPos.x - 1.0f, dockPos.y - 1.0f),
                 ImVec2(dockPos.x + dockSize.x + 1.0f, dockPos.y + dockSize.y + 1.0f), detail::_dockOutline, 3.0f, 0, 2.0f);
         ImGui::SetCursorScreenPos(dockPos);
+        CollapseEmptyCentralNode(dockspaceID);
         ImGui::DockSpace(dockspaceID, dockSize, ImGuiDockNodeFlags_None);
 
         if (detail::_resetLayout)

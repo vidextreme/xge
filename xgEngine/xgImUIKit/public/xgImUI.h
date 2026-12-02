@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 33;
+    inline constexpr uint32_t ApiVersion = 34;
 
     struct Context;
     struct PanelEntry;
@@ -404,6 +404,9 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUIIsLayoutDirty();
     // Draws a 2 px outline in color around the editor shell's dock area (ApiVersion 17); a zero alpha removes it.
     XG_MODULE_EXPORT void XG_ImUISetDockOutline(Color32 color);
+    // Whether a docked panel alone in its dock area hides its tab behind a grip bar (ApiVersion 34; default true). False
+    // keeps the usual tab strip.
+    XG_MODULE_EXPORT void XG_ImUISetLonePanelGrip(bool enabled);
 
     // Identity
     XG_MODULE_EXPORT void XG_ImUIPushID(imui::Context* ctx, const char* id);

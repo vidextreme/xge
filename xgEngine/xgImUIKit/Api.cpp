@@ -40,6 +40,10 @@ namespace xg::imui
         int SelectTabFrames = 0;
         Rect InitialRect;
         bool Removed = false;
+        // A docked panel alone in its dock node has no tab bar; its tab is drawn over the top edge while hovered.
+        bool TabRevealed = false;
+        ImGuiID RevealTabId = 0;
+        float ResizeGrab = 0.0f;
     };
 
     struct MenuItemEntry
@@ -462,6 +466,245 @@ namespace
         return _dockIds[index];
     }
 
+    bool _lonePanelGrip = true;
+
+    bool IsLoneDocked(const ImGuiWindow* window)
+    {
+        const ImGuiDockNode* node = window ? window->DockNode : nullptr;
+        if (!_lonePanelGrip)
+            return false;
+        return node && node->IsLeafNode() && node->Windows.Size == 1 && ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode*>(node))->IsDockSpace();
+    }
+
+    bool TabRevealForced()
+    {
+        static const bool _forced = xg::EnvEquals("XG_UI_TEST_TAB_REVEAL", "1");
+        return _forced;
+    }
+
+    constexpr float LoneEdge = 2.0f;
+    constexpr float LoneGripHeight = 8.0f;
+    constexpr float LoneGripLineHalf = 24.0f;
+
+    // The vertical split whose splitter is the node's top edge, when both sides are shown and it can be resized.
+    ImGuiDockNode* SplitAbove(ImGuiDockNode* node)
+    {
+        for (ImGuiDockNode* child = node; child && child->ParentNode; child = child->ParentNode)
+        {
+            ImGuiDockNode* parent = child->ParentNode;
+            if (parent->SplitAxis != ImGuiAxis_Y || parent->ChildNodes[1] != child)
+                continue;
+            if (!parent->ChildNodes[0]->IsVisible || !child->IsVisible)
+                return nullptr;
+            const ImGuiDockNodeFlags flags = parent->ChildNodes[0]->MergedFlags | child->MergedFlags;
+            return (flags & (ImGuiDockNodeFlags_NoResize | ImGuiDockNodeFlags_NoResizeY)) ? nullptr : parent;
+        }
+        return nullptr;
+    }
+
+    void CollectTouching(ImGuiDockNode* node, int side, ImVector<ImGuiDockNode*>& out)
+    {
+        if (node->IsLeafNode())
+        {
+            out.push_back(node);
+            return;
+        }
+        if (node->ChildNodes[0]->IsVisible && (node->SplitAxis != ImGuiAxis_Y || side == 0 || !node->ChildNodes[1]->IsVisible))
+            CollectTouching(node->ChildNodes[0], side, out);
+        if (node->ChildNodes[1]->IsVisible && (node->SplitAxis != ImGuiAxis_Y || side == 1 || !node->ChildNodes[0]->IsVisible))
+            CollectTouching(node->ChildNodes[1], side, out);
+    }
+
+    // Moves split's splitter to y like ImGui's own splitter: within the minimum sizes of the nodes touching it, keeping
+    // the sizes of the nodes that don't touch it. Applied by the dockspace's layout on the next frame.
+    void MoveSplitter(ImGuiDockNode* split, float y)
+    {
+        ImGuiDockNode* top = split->ChildNodes[0];
+        ImGuiDockNode* bottom = split->ChildNodes[1];
+        const float minSize = ImGui::GetStyle().WindowMinSize.y;
+        ImVector<ImGuiDockNode*> touching[2];
+        CollectTouching(top, 1, touching[0]);
+        CollectTouching(bottom, 0, touching[1]);
+        float lo = top->Pos.y + minSize;
+        float hi = bottom->Pos.y + bottom->Size.y - minSize;
+        for (ImGuiDockNode* node : touching[0])
+            lo = (std::max)(lo, node->Pos.y + minSize);
+        for (ImGuiDockNode* node : touching[1])
+            hi = (std::min)(hi, node->Pos.y + node->Size.y - minSize);
+        if (hi < lo)
+            return;
+        const float total = top->Size.y + bottom->Size.y;
+        const float topSize = ImTrunc(ImClamp(y, lo, hi) - top->Pos.y);
+        if (topSize == top->Size.y)
+            return;
+        top->SizeRef.y = topSize;
+        bottom->SizeRef.y = total - topSize;
+        for (int side = 0; side < 2; side++)
+            for (ImGuiDockNode* node : touching[side])
+                for (; node->ParentNode != split; node = node->ParentNode)
+                    if (node->ParentNode->SplitAxis == ImGuiAxis_Y)
+                        node->ParentNode->ChildNodes[side]->WantLockSizeOnce = true;
+        ImGui::MarkIniSettingsDirty();
+    }
+
+    struct LoneFrame
+    {
+        bool GripHovered = false;
+        bool Resizable = false;
+        float GripTop = 0.0f;
+        float GripBottom = 0.0f;
+    };
+
+    bool GripButton(ImGuiWindow* window, const char* id, float x0, float x1, float y)
+    {
+        if (x1 - x0 < 1.0f)
+            return false;
+        ImGui::SetCursorScreenPos(ImVec2(x0, y));
+        ImGui::InvisibleButton(id, ImVec2(x1 - x0, LoneGripHeight));
+        if (ImGui::IsItemActivated())
+            ImGui::FocusWindow(window);
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+            ImGui::StartMouseMovingWindowOrNode(window, window->DockNode, true);
+        return ImGui::IsItemHovered() || ImGui::IsItemActive();
+    }
+
+    // The frame of a panel alone in its dock node, like a tool palette: an outline, a raised edge and a grip bar on top
+    // that moves (undocks) the panel and reveals its tab. With a resizable panel above, the grip lines resize the split.
+    LoneFrame DrawLoneFrame(PanelEntry* entry, ImGuiWindow* window)
+    {
+        ImDrawList* dl = window->DrawList;
+        const ImVec2 lo = window->Pos;
+        const ImVec2 hi(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
+        dl->AddRectFilled(lo, hi, imui::detail::PanelHeaderBg);
+        dl->AddRect(lo, hi, imui::detail::Outline);
+        dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), imui::detail::ButtonHover);
+
+        const ImRect grip(ImVec2(lo.x + LoneEdge, lo.y + LoneEdge), ImVec2(hi.x - LoneEdge, lo.y + LoneEdge + LoneGripHeight));
+        const ImVec2 bodyMin(grip.Min.x, grip.Max.y + 1.0f);
+        dl->AddRectFilled(bodyMin, ImVec2(hi.x - LoneEdge, hi.y - LoneEdge), imui::detail::HeaderBg, LoneEdge, ImDrawFlags_RoundCornersBottom);
+
+        const float cx = ImFloor(grip.GetCenter().x);
+        const ImRect lines(ImVec2((std::max)(cx - LoneGripLineHalf - 8.0f, grip.Min.x), grip.Min.y),
+            ImVec2((std::min)(cx + LoneGripLineHalf + 8.0f, grip.Max.x), grip.Max.y));
+        ImGuiDockNode* split = window->DockNode ? SplitAbove(window->DockNode) : nullptr;
+
+        LoneFrame frame;
+        frame.Resizable = split != nullptr;
+        frame.GripTop = grip.Min.y;
+        frame.GripBottom = grip.Max.y;
+        bool linesHot = false;
+        if (split)
+        {
+            const bool left = GripButton(window, "##gripleft", grip.Min.x, lines.Min.x, grip.Min.y);
+            const bool right = GripButton(window, "##gripright", lines.Max.x, grip.Max.x, grip.Min.y);
+            frame.GripHovered = left || right;
+
+            const float splitterY = split->ChildNodes[1]->Pos.y;
+            ImGui::SetCursorScreenPos(lines.Min);
+            ImGui::InvisibleButton("##gripresize", lines.GetSize());
+            if (ImGui::IsItemActivated())
+                entry->ResizeGrab = ImGui::GetIO().MousePos.y - splitterY;
+            linesHot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            if (linesHot)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+                const ImGuiDockNode* top = split->ChildNodes[0];
+                ImGui::GetForegroundDrawList(window->Viewport)->AddRectFilled(ImVec2(split->Pos.x, top->Pos.y + top->Size.y),
+                    ImVec2(split->Pos.x + split->Size.x, splitterY), imui::detail::Accent);
+            }
+            if (ImGui::IsItemActive())
+                MoveSplitter(split, ImGui::GetIO().MousePos.y - entry->ResizeGrab);
+        }
+        else
+        {
+            frame.GripHovered = GripButton(window, "##panelgrip", grip.Min.x, grip.Max.x, grip.Min.y);
+        }
+
+        dl->AddRectFilled(grip.Min, grip.Max, frame.GripHovered ? imui::detail::ButtonHover : imui::detail::PanelHeaderHov);
+        if (linesHot)
+            dl->AddRectFilled(lines.Min, lines.Max, imui::detail::ButtonHover);
+        dl->AddLine(ImVec2(grip.Min.x, grip.Max.y + 0.5f), ImVec2(grip.Max.x, grip.Max.y + 0.5f), imui::detail::SegmentBg);
+        const ImU32 lineColor = linesHot ? imui::detail::Accent : imui::detail::TextDim;
+        if (split)
+        {
+            dl->AddLine(ImVec2(cx - LoneGripLineHalf, grip.Min.y + 2.5f), ImVec2(cx + LoneGripLineHalf, grip.Min.y + 2.5f), lineColor);
+            dl->AddLine(ImVec2(cx - LoneGripLineHalf, grip.Min.y + 5.5f), ImVec2(cx + LoneGripLineHalf, grip.Min.y + 5.5f), lineColor);
+        }
+        else
+        {
+            dl->AddCircleFilled(ImVec2(cx, grip.Min.y + LoneGripHeight * 0.5f), 2.0f, lineColor, 12);
+        }
+
+        ImGui::SetCursorScreenPos(bodyMin);
+        return frame;
+    }
+
+    // The tab of a panel alone in its dock node: hidden, shown when the mouse is over the grip bar (over the grip, or under
+    // it when the grip lines resize) and kept while the mouse is over the grip and the strip. It focuses, closes and
+    // undocks the panel like the real tab.
+    void DrawRevealTab(PanelEntry* entry, ImGuiWindow* window, const LoneFrame& frame, bool& open)
+    {
+        constexpr float IconSize = 13.0f;
+        const float barHeight = ImGui::GetFrameHeight();
+        const float barTop = frame.Resizable ? frame.GripBottom + 1.0f : frame.GripTop;
+        const ImRect bar(ImVec2(window->Pos.x + LoneEdge, barTop), ImVec2(window->Pos.x + window->Size.x - LoneEdge, barTop + barHeight));
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const ImGuiID active = ImGui::GetActiveID();
+        const bool ownActive = active != 0 && active == entry->RevealTabId;
+        const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && mouse.x >= bar.Min.x && mouse.x < bar.Max.x
+            && mouse.y >= frame.GripTop;
+        if (ownActive)
+            entry->TabRevealed = true;
+        else if (!hovered || active != 0 || mouse.y >= bar.Max.y)
+            entry->TabRevealed = false;
+        else if (frame.GripHovered)
+            entry->TabRevealed = true;
+        if (!entry->TabRevealed && !TabRevealForced())
+            return;
+
+        ImGui::SetCursorScreenPos(bar.Min);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetColorU32(ImGuiCol_TitleBg));
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav
+            | ImGuiWindowFlags_NoSavedSettings;
+        if (ImGui::BeginChild("##revealtab", bar.GetSize(), ImGuiChildFlags_None, flags))
+        {
+            const ImGuiStyle& style = ImGui::GetStyle();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 size = ImGui::TabItemCalcSize(window);
+            const ImRect tab(bar.Min, ImVec2((std::min)(bar.Min.x + size.x, bar.Max.x), bar.Max.y));
+            dl->AddRectFilled(tab.Min, tab.Max, ImGui::GetColorU32(ImGuiCol_TabSelected), style.TabRounding, ImDrawFlags_RoundCornersTop);
+            dl->AddLine(ImVec2(bar.Min.x, bar.Max.y - 0.5f), ImVec2(bar.Max.x, bar.Max.y - 0.5f), imui::detail::GapBg);
+
+            float textRight = tab.Max.x - style.FramePadding.x;
+            if (window->HasCloseButton)
+            {
+                const ImVec2 closePos(tab.Max.x - style.FramePadding.x - ImGui::GetFontSize(), tab.Min.y + (barHeight - ImGui::GetFontSize()) * 0.5f);
+                textRight = closePos.x - style.ItemInnerSpacing.x;
+                if (ImGui::CloseButton(ImGui::GetID("##close"), closePos))
+                    open = false;
+            }
+            const ImRect textClip(tab.Min, ImVec2(textRight, tab.Max.y));
+            ImGui::RenderTextClipped(ImVec2(tab.Min.x + style.FramePadding.x, tab.Min.y), textClip.Max, window->Name, nullptr, nullptr,
+                ImVec2(0.0f, 0.5f), &textClip);
+            if (entry->PanelIcon > imui::Icon::None && entry->PanelIcon < imui::Icon::Count)
+                imui::detail::DrawIcon(dl, static_cast<imui::detail::Icon>(entry->PanelIcon),
+                    ImVec2(ImFloor(tab.Min.x + style.FramePadding.x + IconSize * 0.5f + 1.0f), ImFloor(tab.GetCenter().y)), IconSize,
+                    imui::detail::IconColor);
+
+            ImGui::SetCursorScreenPos(tab.Min);
+            ImGui::InvisibleButton("##tab", ImVec2((std::max)(textRight - tab.Min.x, 1.0f), tab.GetHeight()));
+            entry->RevealTabId = ImGui::GetItemID();
+            if (ImGui::IsItemActivated())
+                ImGui::FocusWindow(window);
+            if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+                ImGui::StartMouseMovingWindowOrNode(window, window->DockNode, true);
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+    }
+
     void DrawPanel(PanelEntry* entry)
     {
         if (HasFlag(entry->Flags, PanelFlags::FillViewport))
@@ -486,10 +729,14 @@ namespace
         }
 
         const bool shellStyle = imui::detail::HostEditorShell();
+        const bool lone = shellStyle && !palette && IsLoneDocked(ImGui::FindWindowByName(entry->WindowName.c_str()));
+        if (!lone)
+            entry->TabRevealed = false;
         if (shellStyle && !palette)
         {
             ImGuiWindowClass windowClass;
-            windowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton;
+            windowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton
+                | (lone ? static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoTabBar) : ImGuiDockNodeFlags_None);
             ImGui::SetNextWindowClass(&windowClass);
         }
         if (shellStyle)
@@ -505,9 +752,9 @@ namespace
         {
             ImGui::SetNextWindowSize(ImVec2(420.0f, 320.0f), ImGuiCond_FirstUseEver);
         }
-        const float paletteEdge = palette ? 2.0f : 0.0f;
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(paletteEdge, paletteEdge));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, palette ? 0.0f : ImGui::GetStyle().WindowBorderSize);
+        const float edge = palette || lone ? LoneEdge : 0.0f;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(edge, edge));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, palette || lone ? 0.0f : ImGui::GetStyle().WindowBorderSize);
 
         bool open = true;
         ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse;
@@ -541,12 +788,21 @@ namespace
                 dl->AddRect(lo, hi, imui::detail::Outline);
                 dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), imui::detail::ButtonHover);
             }
-            else if (shellStyle)
+            ImGuiWindow* window = ImGui::GetCurrentWindow();
+            const bool noTabBar = shellStyle && !palette && window->DockNode && window->DockNode->IsNoTabBar();
+            LoneFrame frame;
+            if (noTabBar)
             {
-                const ImRect r = ImGui::GetCurrentWindow()->InnerRect;
-                ImGui::GetWindowDrawList()->AddRectFilled(r.Min, r.Max, imui::detail::HeaderBg, imui::detail::AreaRounding, ImDrawFlags_RoundCornersBottom);
+                frame = DrawLoneFrame(entry, window);
+            }
+            else if (shellStyle && !palette)
+            {
+                ImGui::GetWindowDrawList()->AddRectFilled(window->InnerRect.Min, window->InnerRect.Max, imui::detail::HeaderBg,
+                    imui::detail::AreaRounding, ImDrawFlags_RoundCornersBottom);
             }
             DrawPanelBody(entry);
+            if (noTabBar)
+                DrawRevealTab(entry, window, frame, open);
         }
         ImGui::End();
 
@@ -845,6 +1101,11 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUISetDockOutline(Color32 color)
     {
         imui::detail::_dockOutline = ToImU32(color);
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetLonePanelGrip(bool enabled)
+    {
+        _lonePanelGrip = enabled;
     }
 
     XG_MODULE_EXPORT void XG_ImUIResetLayout()
@@ -2838,8 +3099,8 @@ namespace xg
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, imui::detail::HeaderBg);
-        ImGui::PushStyleColor(ImGuiCol_Border, imui::detail::DropdownBorder);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, imui::detail::CardBg);
+        ImGui::PushStyleColor(ImGuiCol_Border, imui::detail::CardBorder);
         ImGui::BeginChild(id ? id : "##card", ImVec2(width, 0.0f), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_Borders,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleColor(2);
@@ -2856,7 +3117,7 @@ namespace xg
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 q(p.x + headerWidth, p.y + HeaderHeight);
-        dl->AddRectFilled(p, q, hovered ? imui::detail::PanelHeaderHov : imui::detail::PanelHeaderBg, 4.0f,
+        dl->AddRectFilled(p, q, hovered ? imui::detail::CardHeaderHov : imui::detail::CardHeaderBg, 4.0f,
             bodyOpen ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll);
         if (bodyOpen)
             dl->AddLine(ImVec2(p.x, q.y - 0.5f), ImVec2(q.x, q.y - 0.5f), imui::detail::SegmentBg);

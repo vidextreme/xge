@@ -28,7 +28,7 @@ namespace xgEditor.CoreCLR
             if (!area.IsOpen)
                 return;
             Vector2 avail = Gui.AvailableSize;
-            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.ToolbarBg));
+            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.HeaderBg));
             using (Gui.Horizontal())
             {
                 using (Gui.Font(FontStyle.Bold))
