@@ -32,6 +32,8 @@ namespace xg.mcp
         public string Name { get; internal set; }
         // Name and version the client sent in initialize; empty until it does.
         public string Client { get; internal set; } = string.Empty;
+        // Added for a session by the prompt panel, not a connection from the settings file.
+        public bool IsPanel { get; init; }
         public volatile bool Accepted = true;
         public Permission[] Permissions { get; internal set; } = MCPProfiles.ReadOnly;
         public DateTime LastCall
@@ -169,7 +171,7 @@ namespace xg.mcp
         public MCPCaller AddCaller(string name, Permission[] permissions, out string token)
         {
             token = NewToken();
-            MCPCaller caller = new("session-" + Guid.NewGuid().ToString("N")[..8], name) { Permissions = permissions };
+            MCPCaller caller = new("session-" + Guid.NewGuid().ToString("N")[..8], name) { Permissions = permissions, IsPanel = true };
             _session[Hash(token)] = caller;
             Publish();
             return caller;

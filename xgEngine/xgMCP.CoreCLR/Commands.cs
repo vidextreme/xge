@@ -24,6 +24,11 @@ namespace xgMCP.CoreCLR
         private static long _nextCheck;
 
         public static CommandHost? Host => _host;
+        public static MCPConnections? Connections => _connections;
+        // The port the server listens on, or 0.
+        public static int ListeningPort => _transport is null ? 0 : _port;
+        // Why the port in the settings couldn't be opened, or null.
+        public static string? ListenError { get; private set; }
         public static nint Engine { get; private set; }
         public static uint ModuleID { get; private set; }
         // Smoothed seconds per frame.
@@ -57,17 +62,20 @@ namespace xgMCP.CoreCLR
             EngineCommands.Register(_host);
             SceneEditCommands.Register(_host);
             SceneQueryCommands.Register(_host);
+            ViewCaptureCommands.Register(_host);
             SceneFileCommands.Register(_host);
             ScriptCommands.Register(_host);
             ToolCommands.Register(_host);
             PlayCommands.Register(_host);
+            ModuleCommands.Register(_host);
             AssetEditCommands.Register(_host);
             JobCommands.Register(_host);
             ApprovalPanel.Start(_host);
+            PromptPanel.Start(_host);
             _host.Finished += (call, result) =>
             {
                 if (call.Tool.Kind != CommandKind.Read)
-                    Debug.Log($"[MCP] {call.Caller.Name}: {call.Tool.Name}{(result.IsError ? " failed" : string.Empty)}");
+                    Debug.Log($"[MCP] {call.Caller.Name}: {call.Tool.Name}{call.Refusal switch { CallRefusal.User => " denied", CallRefusal.Timeout => " timed out", _ => result.IsError ? " failed" : string.Empty }}");
             };
             _server = new MCPServer(_host, ScriptRuntime.EngineVersion, Instructions);
             _connections = new MCPConnections(Path.Combine(project.Root, "UserSettings"), Warn);
@@ -92,6 +100,7 @@ namespace xgMCP.CoreCLR
                 _connections.SaveState(false);
             }
             ApprovalPanel.Update();
+            PromptPanel.Update();
             ScriptCommands.Update();
             PlayCommands.Update();
             _host.Update(FrameBudget);
@@ -103,6 +112,7 @@ namespace xgMCP.CoreCLR
                 return;
             ApprovalPanel.Stop();
             _host.Stop();
+            PromptPanel.Stop();
             _transport?.Stop(TimeSpan.FromSeconds(1));
             _connections?.SaveState(true);
             _transport = null;
@@ -110,9 +120,16 @@ namespace xgMCP.CoreCLR
             Debug.Log("[MCP] Stopped");
         }
 
-        public static void OnMessage(string type, string payload)
+        // Reads UserSettings/MCP.json now (after the settings pages wrote it) and moves the listener if the port changed.
+        public static void ReloadSettings()
         {
+            if (_connections is null)
+                return;
+            if (_connections.Reload())
+                Listen();
         }
+
+        public static void OnMessage(string type, string payload) => ModuleCommands.Received(type, payload);
 
         internal static void Warn(string message) => Debug.LogWarning("[MCP] " + message);
 
@@ -136,9 +153,11 @@ namespace xgMCP.CoreCLR
             catch (HttpListenerException e)
             {
                 next.Dispose();
-                Debug.LogError($"[MCP] Port {port} can't be opened: {e.Message}");
+                ListenError = $"Port {port} can't be opened: {e.Message}";
+                Debug.LogError("[MCP] " + ListenError);
                 return;
             }
+            ListenError = null;
             _transport?.Dispose();
             _transport = next;
             _port = port;

@@ -9,6 +9,11 @@ namespace xgMCP.CoreCLR
     // job_status.
     internal static class JobCommands
     {
+        private sealed class Answer(CallResult result) : MCPWork
+        {
+            public override CallResult? Poll() => result;
+        }
+
         public static void Register(CommandHost host)
         {
             host.Add(new MCPTool("job_status",
@@ -16,7 +21,14 @@ namespace xgMCP.CoreCLR
                 CommandKind.Read, MCPTool.Arguments(
                     ("job", "integer", "The job number the call returned."),
                     ("cancel", "boolean", "Withdraw the call while it still waits, or stop the build (default false).")),
-                arguments => Status(host, arguments)));
+                MCPWork (arguments) => Begin(host, arguments)));
+        }
+
+        private static MCPWork Begin(CommandHost host, MCPArguments arguments)
+        {
+            string text = Status(host, arguments).ToJsonString(JSONRPC.Compact);
+            MCPCall? call = arguments.Caller is { } caller ? host.Job(caller, arguments.Integer("job", 0)) : null;
+            return new Answer(new CallResult(false, text, call is null ? null : CommandHost.OutcomeOf(call)?.Image));
         }
 
         private static JsonNode Status(CommandHost host, MCPArguments arguments)

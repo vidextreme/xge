@@ -93,6 +93,8 @@ internal static class Program
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
         Run(nameof(TestIconImage), TestIconImage);
+        Run(nameof(TestRichText), TestRichText);
+        Run(nameof(TestSettingsModel), TestSettingsModel);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
         return _failures == 0 ? 0 : 1;
@@ -1241,6 +1243,118 @@ internal static class Program
         ArchetypeAsset moved = asset.Clone();
         Check(moved.ReplaceGuid(model, "00000000000000000000000000000abc") && moved.Objects.Where(o => o.Kind == ArchetypeNodeKind.Mesh).All(o => o.Model == "00000000000000000000000000000abc"),
             "ReplaceGuid repairs model references");
+    }
+
+    private static void TestSettingsModel()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "xgVerify.Settings." + Environment.ProcessId);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string path = Path.Combine(folder, "Page.json");
+            SettingsFile missing = new(path);
+            Check(missing.Error is null && !missing.Exists && !missing.HasChanges, "a missing file starts empty");
+            missing.Set("speed", 2.5f);
+            missing.Set("name", "x");
+            Check(missing.HasChanges && missing.Apply() && File.Exists(path) && !missing.HasChanges, "the first Apply creates the file");
+            File.WriteAllText(path, "{\n    \"name\": \"x\",\n    \"speed\": 2.5,\n    \"future\": [1, 2]\n}\n");
+            SettingsFile file = new(path);
+            Check(!file.HasChanges && file.GetString("name") == "x" && file.GetFloat("speed") == 2.5f && file.GetInt("missing", 7) == 7, "values read, no changes after a reformat");
+            file.Set("name", "y");
+            file.Revert();
+            Check(!file.HasChanges && file.GetString("name") == "x", "Revert drops the draft");
+            file.Set("on", true);
+            Check(file.Apply() && File.ReadAllText(path).Contains("\"future\"") && file.GetBool("on"), "unknown keys kept on Apply");
+            File.WriteAllText(path, "{ not json");
+            byte[] before = File.ReadAllBytes(path);
+            SettingsFile broken = new(path);
+            broken.Set("name", "z");
+            Check(broken.Error is not null && !broken.HasChanges && !broken.Apply() && File.ReadAllBytes(path).SequenceEqual(before), "an unreadable file stays byte-identical");
+            File.WriteAllText(path, "[1, 2]");
+            Check(new SettingsFile(path).Error is not null, "a file without an object is an error");
+
+            string[] terms = SettingsSearch.Terms("  port  MCP ");
+            Check(terms.Length == 2 && !SettingsSearch.Matches(terms, "Server", "Server", "Port", "address")
+                && SettingsSearch.Matches(terms, "MCP Server", null, "Port", "") && !SettingsSearch.Matches([], "x"), "every term must match some text");
+            Check(SettingsSearch.Matches(SettingsSearch.Terms("TOKEN"), "Connections", "Access", "Token", null), "search ignores case");
+            List<(int Start, int Length)> marks = SettingsSearch.Highlights(SettingsSearch.Terms("con ion nn"), "Connections");
+            Check(marks.Count == 2 && marks[0] == (0, 4) && marks[1] == (7, 3), $"highlights: {string.Join(",", marks)}");
+            marks = SettingsSearch.Highlights(SettingsSearch.Terms("conn nec"), "Connections");
+            Check(marks.Count == 1 && marks[0] == (0, 6), $"overlapping highlights merge: {string.Join(",", marks)}");
+            marks = SettingsSearch.Highlights(SettingsSearch.Terms("port ser"), "Server > Port");
+            Check(marks.Count == 2 && marks[0] == (0, 3) && marks[1] == (9, 4), $"highlights in order: {string.Join(",", marks)}");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    private static void TestRichText()
+    {
+        static string Show(string text) => string.Join("|", xg.imui.RichTextParser.Parse(text).Select(b => $"{(b.SpaceBefore ? "_" : "")}{b.Kind.ToString()[0]}{b.Marker}{(b.Depth > 0 ? b.Depth : "")}:"
+            + string.Concat(b.Spans.Select(s => (s.Style switch { xg.imui.RichTextStyle.Bold => "B", xg.imui.RichTextStyle.Code => "C", _ => "" }) + $"<{s.Text.Replace("\n", "/")}>" + (s.Link is null ? "" : $"({s.Link})")))));
+        void Same(string text, string expected) => Check(Show(text) == expected, $"rich text {text.Replace("\n", "/")}: {Show(text)}");
+
+        Same("", "");
+        Same("plain", "P:<plain>");
+        Same("a\nb\n\nc", "P:<a>|P:<b>|_P:<c>");
+        Same("a\r\nb", "P:<a>|P:<b>");
+        Same("x **b** y", "P:<x >B<b>< y>");
+        Same("**a `c` b**", "P:B<a >C<c>B< b>");
+        Same("`**x**`", "P:C<**x**>");
+        Same("**open", "P:<**open>");
+        Same("`open", "P:<`open>");
+        Same("``", "P:<``>");
+        Same("****", "P:<****>");
+        Same("2 * 3 ** 4", "P:<2 * 3 ** 4>");
+        Same("\\*\\*a\\`\\\\", "P:<**a`\\>");
+        Same("[a](b) c", "P:<a>(b)< c>");
+        Same("**[a](b)**", "P:B<a>(b)");
+        Same("[a] (b) [c]( ) [d", "P:<[a] (b) [c]( ) [d>");
+        Same("[x [a](b)", "P:<[x ><a>(b)");
+        Same("# Title `c`", "H:B<Title >C<c>");
+        Same("#no", "P:<#no>");
+        Same("- a\n  - b\n12. c\n-no", "I\u2022:<a>|I\u20221:<b>|I12.:<c>|P:<-no>");
+        Same("* **b** c", "I\u2022:B<b>< c>");
+        Same("```cs\nint x;\n\n  y\n```\nafter", "C:C<int x;//  y>|_P:<after>");
+        Same("a\n```\nstill arriving\n**x", "P:<a>|_C:C<still arriving/**x>");
+        Same("```\n```", "C:C<>");
+        Same("  ```\n  a\n    b\n  ```", "C:C<a/  b>");
+        Same("```a``` b", "P:<``>C<a><`` b>");
+
+        static float Measure(string text, xg.imui.RichTextStyle style) => text.Length * (style == xg.imui.RichTextStyle.Bold ? 12.0f : 10.0f);
+        static xg.imui.RichTextLayout Lay(string text, float width) => xg.imui.RichTextLayout.Build(xg.imui.RichTextParser.Parse(text), width, 20.0f, Measure);
+        static string Runs(xg.imui.RichTextLayout l) => string.Join("|", l.Runs.Select(r => $"{r.X:0},{r.Y:0} {r.Text}"));
+        Check(Runs(Lay("one two three", 80.0f)) == "0,0 one two |0,20 three" && Lay("one two three", 80.0f).Height == 40.0f, "wraps at words: " + Runs(Lay("one two three", 80.0f)));
+        Check(Runs(Lay("abcdefghij", 40.0f)) == "0,0 abcd|0,20 efgh|0,40 ij", "breaks long words: " + Runs(Lay("abcdefghij", 40.0f)));
+        Check(Runs(Lay("- aa bb", 60.0f)) == "0,0 \u2022|16,0 aa |16,20 bb", "items hang: " + Runs(Lay("- aa bb", 60.0f)));
+        xg.imui.RichTextLayout code = Lay("```\nabcdef\ng\n```", 52.0f);
+        Check(Runs(code) == "6,6 abcd|6,26 ef|6,46 g" && code.Codes.Count == 1 && code.Codes[0].Text == "abcdef\ng" && code.Height == 72.0f, "code wraps and keeps its text: " + Runs(code));
+        xg.imui.RichTextLayout links = Lay("[aa bb](t) **c**", 45.0f);
+        Check(links.Links.Count == 1 && links.Runs.Count(r => r.Link == 0) == 2 && links.Runs[^1].Style == xg.imui.RichTextStyle.Bold, "a link over two lines: " + Runs(links));
+        Check(Lay("a\n\nb", 100.0f).Height == 40.0f + xg.imui.RichTextLayout.BlockSpacing, "paragraph spacing");
+        Check(Runs(Lay("\U0001F600\U0001F600", 5.0f)) == "0,0 \U0001F600|0,20 \U0001F600", "surrogate pairs stay together");
+        Check(Lay("", 100.0f).Height == 0.0f, "empty text");
+
+        Random random = new(7);
+        const string alphabet = "ab *`[]()#-1.\\\n \t";
+        bool sane = true;
+        for (int i = 0; i < 4000 && sane; i++)
+        {
+            string text = string.Concat(Enumerable.Range(0, random.Next(60)).Select(_ => alphabet[random.Next(alphabet.Length)]));
+            float width = random.Next(1, 120);
+            xg.imui.RichTextLayout layout = Lay(text, width);
+            sane = layout.Runs.All(r => r.Y >= 0.0f && r.Y + 20.0f <= layout.Height + 0.01f && (r.Text.Length <= 1 || r.X + r.Width <= width + 0.01f || r.Text.EndsWith('.') || r.X > 0.0f));
+            if (!sane)
+                Check(false, $"layout of '{text.Replace("\n", "/")}' at {width}");
+        }
+        Check(sane, "random texts lay out inside their height");
+        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        Lay(string.Concat(Enumerable.Repeat("Some **bold** text with `code` and a [link](x) that goes on.\n", 2000)), 400.0f);
+        Lay(new string('[', 20000), 400.0f);
+        Lay(new string('`', 20001) + "a", 400.0f);
+        Check(clock.ElapsedMilliseconds < 3000, $"long texts stay fast: {clock.ElapsedMilliseconds} ms");
     }
 
     private static void TestIconImage()

@@ -115,6 +115,7 @@ namespace xg.editor
         private readonly List<(IInspectorTool Tool, InspectorToolAttribute Attribute, int Order)> _inspectorTools = new();
         private readonly List<IPanelTool> _panels = new();
         private readonly List<(IContextMenuTool Tool, int Order)> _menuTools = new();
+        private readonly List<SettingsPageEntry> _settingsPages = new();
         private readonly HashSet<IPanelTool> _seenOpen = new();
         private ToolEntry? _active;
         private readonly Dictionary<string, ToolCategoryAttribute> _categories = new();
@@ -147,6 +148,10 @@ namespace xg.editor
         // The Inspector tools (one instance each), the ones tried first come first. Every Inspector draws these same
         // instances with its own selection, drivers and view state.
         public IReadOnlyList<IInspectorTool> InspectorTools { get; private set; } = Array.Empty<IInspectorTool>();
+
+        // The Project Settings pages, in dialog order: pages without a group by Priority, then each group (ordered by its
+        // lowest Priority) with its pages by Priority, ties in registration order.
+        public IReadOnlyList<SettingsPageEntry> SettingsPages { get; private set; } = Array.Empty<SettingsPageEntry>();
 
         // Every context menu tool: the tools above and the open panel tools that implement IContextMenuTool, plus one
         // instance of each other concrete IContextMenuTool class, lowest ContextMenuPriority first.
@@ -236,6 +241,11 @@ namespace xg.editor
             _panelTypes.Clear();
             _inspectorTools.Clear();
             InspectorTools = Array.Empty<IInspectorTool>();
+            foreach (SettingsPageEntry page in _settingsPages)
+                if (page.Page is IDisposable disposable)
+                    Safe(page.Name, disposable.Dispose);
+            _settingsPages.Clear();
+            SettingsPages = Array.Empty<SettingsPageEntry>();
             _panels.Clear();
             _seenOpen.Clear();
             _categories.Clear();
@@ -309,6 +319,7 @@ namespace xg.editor
             int panelTypes = _panelTypes.Count;
             int inspectorTools = _inspectorTools.Count;
             int menuTools = _menuTools.Count;
+            int settingsPages = _settingsPages.Count;
             foreach (Type type in types.OrderBy(t => t.MetadataToken))
             {
                 ToolEntry? tool = RegisterTool(type);
@@ -317,10 +328,13 @@ namespace xg.editor
                 RegisterPanelType(type);
                 RegisterInspectorTool(type);
                 RegisterContextMenuTool(type);
+                RegisterSettingsPage(type);
             }
+            if (_settingsPages.Count != settingsPages)
+                SortSettingsPages();
 
             if (_tools.Count != tools || _controls.Count != controls || _panelTypes.Count != panelTypes || _inspectorTools.Count != inspectorTools
-                || _menuTools.Count != menuTools)
+                || _menuTools.Count != menuTools || _settingsPages.Count != settingsPages)
             {
                 Version++;
                 if (log)
@@ -365,6 +379,13 @@ namespace xg.editor
                     Safe(menuTool.Tool.GetType().Name, disposable.Dispose);
                 _menuTools.Remove(menuTool);
             }
+            foreach (SettingsPageEntry page in _settingsPages.Where(p => Owned(p.Page.GetType())).ToArray())
+            {
+                if (page.Page is IDisposable disposable)
+                    Safe(page.Name, disposable.Dispose);
+                _settingsPages.Remove(page);
+            }
+            SortSettingsPages();
             foreach (IPanelTool panel in _panels.Where(p => Owned(p.GetType())).ToArray())
             {
                 _panels.Remove(panel);
@@ -450,6 +471,47 @@ namespace xg.editor
             }
             _inspectorTools.Add((tool, attribute, _order++));
             InspectorTools = _inspectorTools.OrderBy(t => t.Attribute.Priority).ThenBy(t => t.Order).Select(t => t.Tool).ToArray();
+        }
+
+        private void RegisterSettingsPage(Type type)
+        {
+            ProjectSettingsPageAttribute? attribute = type.GetCustomAttribute<ProjectSettingsPageAttribute>();
+            if (attribute is null)
+                return;
+            if (type.IsAbstract || !typeof(ISettingsPage).IsAssignableFrom(type) || type.GetConstructor(Type.EmptyTypes) is null)
+            {
+                Debug.LogError($"[Tools] {type.FullName}: [ProjectSettingsPage] needs a non-abstract ISettingsPage with a parameterless constructor");
+                return;
+            }
+            string id = editor.SettingsPages.IdOf(type, attribute);
+            if (_settingsPages.Any(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)))
+            {
+                Debug.LogError($"[Tools] {type.FullName}: another settings page already has the id \"{id}\"");
+                return;
+            }
+            try
+            {
+                _settingsPages.Add(new SettingsPageEntry((ISettingsPage)Activator.CreateInstance(type)!, attribute, id, _order++));
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[Tools] {type.FullName}: constructor threw: {(e as TargetInvocationException)?.InnerException ?? e}");
+            }
+        }
+
+        private void SortSettingsPages()
+        {
+            Dictionary<string, int> groupPriority = new(StringComparer.Ordinal);
+            foreach (SettingsPageEntry page in _settingsPages)
+                if (page.Group is string group)
+                    groupPriority[group] = groupPriority.TryGetValue(group, out int priority) ? Math.Min(priority, page.Attribute.Priority) : page.Attribute.Priority;
+            SettingsPages = _settingsPages
+                .OrderBy(p => p.Group is null ? 0 : 1)
+                .ThenBy(p => p.Group is null ? 0 : groupPriority[p.Group])
+                .ThenBy(p => p.Group ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(p => p.Attribute.Priority)
+                .ThenBy(p => p.Order)
+                .ToArray();
         }
 
         // A concrete IContextMenuTool that no other registration holds (not an [EditorTool], [InspectorTool] or panel).

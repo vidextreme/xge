@@ -14,6 +14,9 @@ namespace xgEditor.CoreCLR
         private float _speed = 2.5f;
         private int _clicks;
         private bool _reportedDraw;
+        private readonly TextBuffer _message = new(4096);
+        private readonly RichText _rich = new("## Rich text\nPlain, **bold**, `inline code` and a [link](actor:1). A long line wraps at the panel's width, also inside **bold text that goes on** and after it.\n\n" +
+            "- An item with `code`\n- A second, longer item whose text continues on the next line\n  - Nested\n1. Numbered\n\n```csharp\nvar speed = 90.0f;\nDebug.Log($\"A line that is too long for a narrow panel: {speed}\");\n```\nUnfinished **bold and [link stay as typed.");
         private readonly bool _throw = Environment.GetEnvironmentVariable("XG_UI_TEST_THROW") == "1";
 
         public override string Title => "Managed Test";
@@ -56,6 +59,22 @@ namespace xgEditor.CoreCLR
                     Debug.Log($"[Debug] Managed Test: drew canvas {size.x:F0}x{size.y:F0}");
                 }
             }
+
+            Result box = Gui.TextBox("##managed_box", _message, "Enter submits, Shift+Enter adds a line", new Vector2(0.0f, -120.0f), TextFieldFlags.SubmitOnEnter);
+            if ((box & Result.Changed) != 0)
+                Debug.Log($"[Debug] Managed Test: text box changed to '{_message.Text.Replace("\n", "|")}'");
+            if (box.Submitted())
+            {
+                Debug.Log($"[Debug] Managed Test: text box submitted '{_message.Text.Replace("\n", "|")}'");
+                _message.Text = string.Empty;
+            }
+            using (ScrollAreaScope area = Gui.ScrollArea("##managed_rich", new Vector2(0.0f, 320.0f)))
+                if (area.IsOpen)
+                {
+                    _rich.OnGUI("##managed_rich_text", out string? link);
+                    if (link is not null)
+                        Debug.Log($"[Debug] Managed Test: link {link}");
+                }
 
             if (_throw)
                 throw new InvalidOperationException("Managed Test: XG_UI_TEST_THROW");

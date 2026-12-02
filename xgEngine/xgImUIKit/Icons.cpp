@@ -354,6 +354,17 @@ namespace xg::imui::detail
             dl->AddQuadFilled(at(-0.2f, 0.2f), at(0.1f, 0.08f), at(0.45f, 0.8f), at(0.15f, 0.93f), col);
             break;
         }
+        case Icon::Message:
+        {
+            const ImVec2 points[] = {
+                ImVec2(c.x - h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.85f, c.y + h * 0.4f),
+                ImVec2(c.x - h * 0.1f, c.y + h * 0.4f), ImVec2(c.x - h * 0.45f, c.y + h * 0.85f), ImVec2(c.x - h * 0.45f, c.y + h * 0.4f),
+                ImVec2(c.x - h * 0.85f, c.y + h * 0.4f) };
+            dl->AddPolyline(points, 7, col, ImDrawFlags_Closed, 1.3f);
+            dl->AddLine(ImVec2(c.x - h * 0.5f, c.y - h * 0.32f), ImVec2(c.x + h * 0.5f, c.y - h * 0.32f), col, 1.2f);
+            dl->AddLine(ImVec2(c.x - h * 0.5f, c.y + h * 0.02f), ImVec2(c.x + h * 0.15f, c.y + h * 0.02f), col, 1.2f);
+            break;
+        }
         case Icon::Component:
             dl->AddLine(ImVec2(c.x - h * 0.7f, c.y + h * 0.7f), ImVec2(c.x + h * 0.3f, c.y - h * 0.3f), col, 3.0f);
             dl->AddCircle(ImVec2(c.x + h * 0.4f, c.y - h * 0.4f), h * 0.4f, col, 10, 2.0f);

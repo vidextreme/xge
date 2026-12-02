@@ -44,6 +44,7 @@
 #include <cstdlib>
 #include <set>
 #include <thread>
+#include <unordered_set>
 
 namespace xg
 {    
@@ -51,6 +52,8 @@ namespace xg
     struct ModuleStorage
     {
         std::unordered_map<std::string, ScriptModule*> Modules;
+        // Ids and groups handed to modules, which keep the pointers; elements stay in place until the engine is gone.
+        std::unordered_set<std::string> Names;
     };
 
     struct HostEntry
@@ -434,10 +437,18 @@ namespace xg
         if (!id)
             return nullptr;
 
+        auto* storage = static_cast<ModuleStorage*>(_moduleStorage);
+        if (storage->Modules.contains(id))
+        {
+            xg::Log(xg::MessageType::Error, "Cannot add script module %s: the id is taken", id);
+            return nullptr;
+        }
+        id = storage->Names.emplace(id).first->c_str();
+
         if(parent == nullptr)
 			parent = _rootModule;
 
-        const char* resolvedGroup = group ? group : GetDefaultGroupFor(path);
+        const char* resolvedGroup = storage->Names.emplace(group ? group : GetDefaultGroupFor(path)).first->c_str();
         ScriptBackendType backend = DetectBackend(path);
 
         // 1. Find or create host for this group + backend

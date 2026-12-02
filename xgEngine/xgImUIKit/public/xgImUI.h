@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 31;
+    inline constexpr uint32_t ApiVersion = 32;
 
     struct Context;
     struct PanelEntry;
@@ -46,6 +46,8 @@ namespace xg::imui
         Active        = 1 << 3,
         DoubleClicked = 1 << 4,
         RightClicked  = 1 << 5,
+        // A text box's Enter (TextFieldFlags::SubmitOnEnter). ApiVersion 32.
+        Submitted     = 1 << 6,
     };
     XG_ENABLE_FLAGS(Result)
 
@@ -114,6 +116,8 @@ namespace xg::imui
         Actor,
         // ApiVersion 31.
         Cursor,
+        // ApiVersion 32.
+        Message,
         Count
     };
 
@@ -125,6 +129,16 @@ namespace xg::imui
         Count
     };
 
+    // Modifier keys held down (XG_ImUIGetKeyModifiers, ApiVersion 32).
+    enum class KeyModifiers : uint8_t
+    {
+        None  = 0,
+        Ctrl  = 1 << 0,
+        Shift = 1 << 1,
+        Alt   = 1 << 2,
+    };
+    XG_ENABLE_FLAGS(KeyModifiers)
+
     enum class TextFieldFlags : uint8_t
     {
         None           = 0,
@@ -132,6 +146,8 @@ namespace xg::imui
         SetText        = 1 << 0,
         // Tab, Up and Down stay with the caller (autocomplete) instead of moving focus or navigating.
         CaptureNavKeys = 1 << 1,
+        // Text boxes: Enter reports Submitted and Shift+Enter or Ctrl+Enter adds a line. ApiVersion 32.
+        SubmitOnEnter  = 1 << 2,
     };
     XG_ENABLE_FLAGS(TextFieldFlags)
 
@@ -320,6 +336,8 @@ namespace xg::imui
         Horizontal = 1 << 0,
         // 6 px padding around the content.
         Padded     = 1 << 1,
+        // Stays scrolled to the bottom while it was at the bottom, so new content stays in view (ApiVersion 32).
+        FollowBottom = 1 << 2,
     };
     XG_ENABLE_FLAGS(ScrollAreaFlags)
 
@@ -442,6 +460,8 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUIItemTooltip(imui::Context* ctx, const char* text);
     // Keyboard (ApiVersion 12): whether key went down this frame (repeat: also auto-repeats while held).
     XG_MODULE_EXPORT bool XG_ImUIIsKeyPressed(imui::Context* ctx, imui::Key key, bool repeat);
+    // The modifier keys held down now (ApiVersion 32; Ctrl or Shift click for multi-selection).
+    XG_MODULE_EXPORT imui::KeyModifiers XG_ImUIGetKeyModifiers(imui::Context* ctx);
     // Whether the previous item is active (a text field being edited, a button being held).
     XG_MODULE_EXPORT bool XG_ImUIIsItemActive(imui::Context* ctx);
     // Gives keyboard focus to the next item (a text field starts editing).
@@ -473,6 +493,11 @@ namespace xg
 
     // Read-only, selectable multi-line text (Ctrl+A / Ctrl+C copy). size <= 0 fills the available space.
     XG_MODULE_EXPORT imui::Result XG_ImUITextArea(imui::Context* ctx, const char* id, const char* text, const Vec2* size);
+
+    // Multi-line, word-wrapped text box (ApiVersion 32); the hint shows while it is empty. size.x <= 0 fills. size.y > 0 is
+    // the height, 0 fills and a negative height grows with the text, from one line up to -size.y pixels. Escape ends the
+    // editing and keeps the text. Flags: SetText, SubmitOnEnter.
+    XG_MODULE_EXPORT imui::Result XG_ImUITextBox(imui::Context* ctx, const char* id, const char* hint, char* buffer, int capacity, const Vec2* size, imui::TextFieldFlags flags);
 
     // Fonts: affects widgets and Painter text until the matching PopFont.
     XG_MODULE_EXPORT void XG_ImUIPushFont(imui::Context* ctx, imui::FontStyle style);

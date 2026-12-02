@@ -340,6 +340,9 @@ namespace xg.imui
         // Whether key went down this frame (repeat: also while held).
         public static bool KeyPressed(Key key, bool repeat = true) => Native.IsKeyPressed(Context, key, repeat ? (byte)1 : (byte)0) != 0;
 
+        // The modifier keys held down now.
+        public static KeyModifiers KeyModifiers => Native.GetKeyModifiers(Context);
+
         // Whether the previous item is active (a text field being edited, a button being held).
         public static bool ItemActive => Native.IsItemActive(Context) != 0;
 
@@ -447,6 +450,21 @@ namespace xg.imui
             fixed (byte* p = Utf8.Encode(id.AsSpan()))
                 open = Native.BeginOverlay(ctx, p, &position, &size);
             return new OverlayScope(ctx, open != 0);
+        }
+
+        // Multi-line, word-wrapped text box; hint shows while empty. size.x <= 0 fills. size.y > 0 is the height, 0 fills
+        // and a negative height grows with the text up to -size.y pixels. Escape ends the editing and keeps the text. With
+        // SubmitOnEnter, Enter reports Submitted and the box loses focus (FocusNext before drawing it gives it back).
+        public static Result TextBox(string id, TextBuffer text, string? hint = null, Vector2 size = default, TextFieldFlags flags = TextFieldFlags.None)
+        {
+            Result result;
+            fixed (byte* p = Utf8.Encode(id.AsSpan(), 0))
+            fixed (byte* h = Utf8.Encode(hint, 1))
+            fixed (byte* buffer = text.Buffer)
+                result = Native.TextBox(Context, p, h, buffer, text.Buffer.Length, &size, flags);
+            if ((result & Result.Changed) != 0)
+                text.MarkEdited();
+            return result;
         }
 
         // Read-only, selectable text; size <= 0 fills the available space.

@@ -1471,58 +1471,65 @@ namespace xgEditor.CoreCLR
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         public static void OnMessage(nint typeName, nint payload, int payloadSize)
         {
-            string typeNameStr = Marshal.PtrToStringAnsi(typeName) ?? string.Empty;
-
-            if (payload == 0 || payloadSize == 0)
-                return;
-
-            if (ScriptRuntime.PayloadMode == PayloadMode.BINARY)
+            try
             {
-                // Build interop struct
-                var msg = new ScriptMessageInterop
-                {
-                    Payload = (byte*)payload,
-                    PayloadSize = payloadSize,
-                    TypeName = typeNameStr,
-                    SourceID = 0 // managed
-                };
+                string typeNameStr = Marshal.PtrToStringUTF8(typeName) ?? string.Empty;
 
-                var parser = new ScriptMessageParser(msg);
-
-                // Example decode for TestType
-                if (typeNameStr == "TestType")
-                {
-                    int health = parser.ReadPrimitive<int>();
-                    string name = parser.ReadString();
-
-                    var obj = new TestType { Health = health, Name = name };
-
-                    ScriptRuntime.DispatchMessage(typeNameStr, obj);
+                if (payload == 0 || payloadSize == 0)
                     return;
-                }
 
-                Console.WriteLine($"[Managed] Unknown binary type: {typeNameStr}");
-                return;
-            }
-            else
-            {
-                // JSON path (your existing logic)
-                byte[] data = new byte[payloadSize];
-                Marshal.Copy(payload, data, 0, payloadSize);
-
-                string json = Encoding.UTF8.GetString(data);
-                Console.WriteLine($"[Managed] Raw JSON: {json}");
-
-                if (typeNameStr == "TestType")
+                if (ScriptRuntime.PayloadMode == PayloadMode.BINARY)
                 {
-                    var obj2 = JsonSerializer.Deserialize<TestType>(json);
-                    if (obj2 is not null)
-                        ScriptRuntime.DispatchMessage(typeNameStr, obj2);
+                    // Build interop struct
+                    var msg = new ScriptMessageInterop
+                    {
+                        Payload = (byte*)payload,
+                        PayloadSize = payloadSize,
+                        TypeName = typeNameStr,
+                        SourceID = 0 // managed
+                    };
+
+                    var parser = new ScriptMessageParser(msg);
+
+                    // Example decode for TestType
+                    if (typeNameStr == "TestType")
+                    {
+                        int health = parser.ReadPrimitive<int>();
+                        string name = parser.ReadString();
+
+                        var obj = new TestType { Health = health, Name = name };
+
+                        ScriptRuntime.DispatchMessage(typeNameStr, obj);
+                        return;
+                    }
+
+                    Console.WriteLine($"[Managed] Unknown binary type: {typeNameStr}");
+                    return;
                 }
                 else
                 {
-                    Console.WriteLine($"Unknown type {typeNameStr}: {json}");
+                    // JSON path (your existing logic)
+                    byte[] data = new byte[payloadSize];
+                    Marshal.Copy(payload, data, 0, payloadSize);
+
+                    string json = Encoding.UTF8.GetString(data);
+                    Console.WriteLine($"[Managed] Raw JSON: {json}");
+
+                    if (typeNameStr == "TestType")
+                    {
+                        var obj2 = JsonSerializer.Deserialize<TestType>(json);
+                        if (obj2 is not null)
+                            ScriptRuntime.DispatchMessage(typeNameStr, obj2);
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Unknown type {typeNameStr}: {json}");
+                    }
                 }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
             }
         }
 

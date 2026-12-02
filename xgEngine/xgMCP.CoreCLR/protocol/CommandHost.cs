@@ -16,14 +16,34 @@ namespace xg.mcp
         Canceled,
     }
 
-    public sealed record CallResult(bool IsError, string Text);
+    // Why a call never ran.
+    public enum CallRefusal
+    {
+        None,
+        Policy,
+        User,
+        Timeout,
+    }
+
+    // Image is a PNG shown next to the text.
+    public sealed record CallResult(bool IsError, string Text, byte[]? Image = null);
+
+    // A command that takes several updates. Poll runs once per update on the Update thread until it returns a result (or
+    // throws, which fails the call); Dispose follows, also when the call is canceled.
+    public abstract class MCPWork : IDisposable
+    {
+        public abstract CallResult? Poll();
+
+        public virtual void Dispose()
+        {
+        }
+    }
 
     // One submitted command. Result completes exactly once.
     public sealed class MCPCall
     {
         internal readonly TaskCompletionSource<CallResult> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool Approved;
-        internal DateTime AskedAt;
         internal CallResult? Outcome;
 
         internal MCPCall(long id, MCPCaller caller, MCPTool tool, JsonObject? arguments, string? turn)
@@ -42,6 +62,9 @@ namespace xg.mcp
         // Groups the calls of one prompt; null when the caller doesn't say.
         public string? Turn { get; }
         public CallState State { get; internal set; }
+        public CallRefusal Refusal { get; internal set; }
+        // When the user was asked; the call is denied ApprovalTimeout later.
+        public DateTime AskedAt { get; internal set; }
         public string Stage { get; internal set; } = string.Empty;
         // What the user is asked to approve.
         public string Summary { get; internal set; } = string.Empty;
@@ -76,6 +99,7 @@ namespace xg.mcp
         private readonly List<MCPCaller> _turns = new();
         private readonly Dictionary<long, MCPCall> _asked = new();
         private readonly Dictionary<long, MCPCall> _jobs = new();
+        private readonly List<(MCPCall Call, MCPWork Work)> _working = new();
         private readonly Dictionary<string, MCPTool> _tools = new(StringComparer.Ordinal);
         private int _queued;
         private int _next;
@@ -89,6 +113,7 @@ namespace xg.mcp
         public Action<string>? Log { get; set; }
 
         // Activity, raised on the Update thread.
+        public event Action<MCPCall>? Asked;
         public event Action<MCPCall>? Started;
         public event Action<MCPCall>? Progress;
         public event Action<MCPCall, CallResult>? Finished;
@@ -162,6 +187,8 @@ namespace xg.mcp
         public void Update(double budgetMilliseconds)
         {
             Expire();
+            foreach ((MCPCall call, MCPWork work) in _working.ToArray())
+                Advance(call, work);
             long start = Stopwatch.GetTimestamp();
             while (Take() is { } call)
             {
@@ -172,7 +199,9 @@ namespace xg.mcp
         }
 
         // The user's answer to an approval. False when the call is no longer waiting.
-        public bool Answer(long id, bool allow)
+        public bool Answer(long id, bool allow) => Answer(id, allow, CallRefusal.User);
+
+        private bool Answer(long id, bool allow, CallRefusal refusal)
         {
             MCPCall? call;
             lock (_lock)
@@ -187,7 +216,10 @@ namespace xg.mcp
                     return true;
                 }
             }
-            Finish(call, CallState.Failed, new CallResult(true, $"{call.Tool.Name} was denied by the user."));
+            call.Refusal = refusal;
+            Finish(call, CallState.Failed, new CallResult(true, refusal == CallRefusal.Timeout
+                ? $"{call.Tool.Name} wasn't approved in time, so it was denied."
+                : $"{call.Tool.Name} was denied by the user."));
             return true;
         }
 
@@ -206,6 +238,11 @@ namespace xg.mcp
                     dropped.Add(call);
                 }
             }
+            foreach ((MCPCall call, MCPWork work) in _working.Where(w => w.Call.Caller == caller).ToArray())
+            {
+                End(call, work);
+                dropped.Add(call);
+            }
             foreach (MCPCall call in dropped)
                 Finish(call, CallState.Canceled, new CallResult(true, reason));
             return dropped.Count;
@@ -217,7 +254,7 @@ namespace xg.mcp
             lock (_lock)
             {
                 _stopped = true;
-                callers = _queues.Keys.Concat(_asked.Values.Select(c => c.Caller)).Distinct().ToList();
+                callers = _queues.Keys.Concat(_asked.Values.Select(c => c.Caller)).Concat(_working.Select(w => w.Call.Caller)).Distinct().ToList();
             }
             foreach (MCPCaller caller in callers)
                 Cancel(caller, "The editor is closing.");
@@ -305,29 +342,63 @@ namespace xg.mcp
             }
             if (permission == Permission.Deny)
             {
+                call.Refusal = CallRefusal.Policy;
                 Finish(call, CallState.Failed, new CallResult(true, $"This connection isn't allowed to use {call.Tool.Name}."));
                 return;
             }
 
             Raise(() => Started?.Invoke(call));
-            CallResult result;
+            CallResult? result = Try(call, () =>
+            {
+                MCPArguments arguments = ArgumentsOf(call);
+                if (call.Tool.Begin is not { } begin)
+                    return new CallResult(false, call.Tool.Run(arguments).ToJsonString(JSONRPC.Compact));
+                _working.Add((call, begin(arguments)));
+                return null;
+            });
+            if (result is not null)
+                Finish(call, result.IsError ? CallState.Failed : CallState.Done, result);
+        }
+
+        private void Advance(MCPCall call, MCPWork work)
+        {
+            if (call.State != CallState.Running || Try(call, work.Poll) is not { } result)
+                return;
+            End(call, work);
+            Finish(call, result.IsError ? CallState.Failed : CallState.Done, result);
+        }
+
+        private void End(MCPCall call, MCPWork work)
+        {
+            _working.RemoveAll(w => w.Work == work);
             try
             {
-                string text = call.Tool.Run(ArgumentsOf(call)).ToJsonString(JSONRPC.Compact);
-                result = text.Length > MaxResult
-                    ? new CallResult(true, $"The result has {text.Length} characters, more than the limit of {MaxResult}. Ask for less, for example with limit or a filter.")
-                    : new CallResult(false, text);
+                work.Dispose();
+            }
+            catch (Exception e)
+            {
+                Log?.Invoke($"{call.Tool.Name} could not clean up: {e}");
+            }
+        }
+
+        private CallResult? Try(MCPCall call, Func<CallResult?> step)
+        {
+            try
+            {
+                CallResult? result = step();
+                return result?.Text.Length > MaxResult
+                    ? new CallResult(true, $"The result has {result.Text.Length} characters, more than the limit of {MaxResult}. Ask for less, for example with limit or a filter.")
+                    : result;
             }
             catch (MCPException e)
             {
-                result = new CallResult(true, e.Message);
+                return new CallResult(true, e.Message);
             }
             catch (Exception e)
             {
                 Log?.Invoke($"{call.Tool.Name} failed: {e}");
-                result = new CallResult(true, $"{call.Tool.Name} failed: {e.Message}");
+                return new CallResult(true, $"{call.Tool.Name} failed: {e.Message}");
             }
-            Finish(call, result.IsError ? CallState.Failed : CallState.Done, result);
         }
 
         private static MCPArguments ArgumentsOf(MCPCall call) => new(call.Arguments, call.Tool.Schema) { Caller = call.Caller };
@@ -336,6 +407,7 @@ namespace xg.mcp
         {
             if (Approver is not { } approver)
             {
+                call.Refusal = CallRefusal.Policy;
                 Finish(call, CallState.Failed, new CallResult(true, $"{call.Tool.Name} needs the user's approval, and nothing can ask for it yet."));
                 return;
             }
@@ -348,6 +420,7 @@ namespace xg.mcp
                 if (_jobs.Count > MaxJobs)
                     _jobs.Remove(_jobs.Where(j => j.Value.Outcome is not null).Select(j => j.Key).DefaultIfEmpty(_jobs.Keys.Min()).Min());
             }
+            Raise(() => Asked?.Invoke(call));
             Raise(() => approver(call));
         }
 
@@ -361,7 +434,7 @@ namespace xg.mcp
                 expired = _asked.Values.Where(c => DateTime.UtcNow - c.AskedAt >= ApprovalTimeout).ToArray();
             }
             foreach (MCPCall call in expired)
-                Answer(call.Id, false);
+                Answer(call.Id, false, CallRefusal.Timeout);
         }
 
         private void Finish(MCPCall call, CallState state, CallResult result)

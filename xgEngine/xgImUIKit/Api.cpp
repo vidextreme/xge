@@ -107,6 +107,7 @@ namespace xg::imui
 
         static constexpr int MaxScrollDepth = 4;
         ImVec2 ScrollOrigins[MaxScrollDepth];
+        bool ScrollFollow[MaxScrollDepth] = {};
         int ScrollDepth = 0;
 
         static constexpr int MaxRegionDepth = 4;
@@ -2049,10 +2050,66 @@ namespace xg
         return result;
     }
 
+    XG_MODULE_EXPORT imui::Result XG_ImUITextBox(imui::Context* ctx, const char* id, const char* hint, char* buffer, int capacity, const Vec2* size, imui::TextFieldFlags flags)
+    {
+        if (!ctx || !buffer || capacity <= 0)
+            return imui::Result::None;
+        const Vec2 requested = LoadVec2(size);
+        LayoutItem(ctx);
+        const ImVec2 padding(6.0f, 4.0f);
+        ImVec2 boxSize(requested.x > 0.0f ? requested.x : LayoutFill(ctx, true), requested.y);
+        if (requested.y == 0.0f)
+        {
+            boxSize.y = LayoutFill(ctx, false);
+        }
+        else if (requested.y < 0.0f)
+        {
+            const float line = ImGui::GetFontSize();
+            const float wrap = (std::max)(boxSize.x - padding.x * 2.0f - ImGui::GetStyle().ScrollbarSize, 1.0f);
+            const size_t length = std::strlen(buffer);
+            float height = (std::max)(ImGui::CalcTextSize(buffer, buffer + length, false, wrap).y, line);
+            if (length > 0 && buffer[length - 1] == '\n')
+                height += line;
+            boxSize.y = (std::min)(height + padding.y * 2.0f, (std::max)(-requested.y, line + padding.y * 2.0f));
+        }
+        const std::string source(buffer);
+        TextFieldCallbackData user{ source.c_str(), flags };
+        const bool submit = HasFlag(flags, imui::TextFieldFlags::SubmitOnEnter);
+        ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_Multiline | ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackAlways;
+        if (submit)
+            inputFlags |= ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine;
+        const char* boxId = id ? id : "##textbox";
+        if (ImGui::GetActiveID() == ImGui::GetID(boxId) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            ImGui::ClearActiveID();
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+        const bool returned = ImGui::InputTextEx(boxId, hint ? hint : "", buffer, capacity, boxSize, inputFlags, TextFieldCallback, &user);
+        imui::Result result = ItemResult(source != buffer);
+        if (submit && returned)
+            result = result | imui::Result::Submitted;
+        ImGui::PopStyleVar();
+        imui::detail::DrawFieldFrame(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::IsItemHovered(), ImGui::IsItemActive());
+        return result;
+    }
+
     XG_MODULE_EXPORT bool XG_ImUIIsKeyPressed(imui::Context* ctx, imui::Key key, bool repeat)
     {
         const ImGuiKey imKey = ToImGuiKey(key);
         return ctx && imKey != ImGuiKey_None && ImGui::IsKeyPressed(imKey, repeat);
+    }
+
+    XG_MODULE_EXPORT imui::KeyModifiers XG_ImUIGetKeyModifiers(imui::Context* ctx)
+    {
+        if (!ctx)
+            return imui::KeyModifiers::None;
+        const ImGuiIO& io = ImGui::GetIO();
+        imui::KeyModifiers result = imui::KeyModifiers::None;
+        if (io.KeyCtrl)
+            result = result | imui::KeyModifiers::Ctrl;
+        if (io.KeyShift)
+            result = result | imui::KeyModifiers::Shift;
+        if (io.KeyAlt)
+            result = result | imui::KeyModifiers::Alt;
+        return result;
     }
 
     XG_MODULE_EXPORT bool XG_ImUIIsItemActive(imui::Context* ctx)
@@ -2665,6 +2722,7 @@ namespace xg
                 ImGui::SetScrollX(ImGui::GetScrollX() - wheel * ImGui::GetFontSize() * 4.0f);
         }
 
+        ctx->ScrollFollow[ctx->ScrollDepth] = HasFlag(flags, imui::ScrollAreaFlags::FollowBottom) && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
         ctx->ScrollOrigins[ctx->ScrollDepth++] = ctx->ContentOrigin;
         ctx->ContentOrigin = ImGui::GetCursorScreenPos();
         BeginLayout(ctx, horizontal, -1.0f, false);
@@ -2676,6 +2734,8 @@ namespace xg
         if (!ctx || ctx->ScrollDepth <= 0)
             return;
         EndLayout(ctx);
+        if (ctx->ScrollFollow[ctx->ScrollDepth - 1])
+            ImGui::SetScrollHereY(1.0f);
         ImGui::EndChild();
         ctx->ContentOrigin = ctx->ScrollOrigins[--ctx->ScrollDepth];
     }

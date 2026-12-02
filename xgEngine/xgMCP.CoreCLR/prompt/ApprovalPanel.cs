@@ -19,6 +19,8 @@ namespace xgMCP.CoreCLR
         private static readonly List<MCPCall> _waiting = new();
         private static readonly HashSet<(MCPCaller, CommandKind)> _allowed = new();
         private static bool _show;
+        // Takes the prompt panel's own calls, which it asks about in its chat.
+        public static Action<MCPCall>? Inline;
         private static int _shownFrames;
 
         public override string Title => "MCP Approval";
@@ -47,6 +49,7 @@ namespace xgMCP.CoreCLR
             _panel?.Unregister();
             _panel = null;
             _host = null;
+            Inline = null;
         }
 
         public static void Update()
@@ -120,6 +123,11 @@ namespace xgMCP.CoreCLR
 
         private static void Ask(MCPCall call)
         {
+            if (call.Caller.IsPanel && Inline is { } inline)
+            {
+                inline(call);
+                return;
+            }
             if (_allowed.Contains((call.Caller, call.Tool.Kind)))
             {
                 _host?.Answer(call.Id, true);

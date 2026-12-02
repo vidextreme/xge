@@ -182,8 +182,13 @@ namespace xg::imui
         {
             return XG_ImUITextFieldEx(_ctx, id, hint, buffer, capacity, width, flags);
         }
+        Result TextBox(const char* id, const char* hint, char* buffer, int capacity, const Vec2& size = Vec2(0.0f, 0.0f), TextFieldFlags flags = TextFieldFlags::None) const
+        {
+            return XG_ImUITextBox(_ctx, id, hint, buffer, capacity, &size, flags);
+        }
         Result TextArea(const char* id, const char* text, const Vec2& size = Vec2(0.0f, 0.0f)) const { return XG_ImUITextArea(_ctx, id, text, &size); }
         bool KeyPressed(imui::Key key, bool repeat = true) const { return XG_ImUIIsKeyPressed(_ctx, key, repeat); }
+        imui::KeyModifiers KeyModifiers() const { return XG_ImUIGetKeyModifiers(_ctx); }
         bool ItemActive() const { return XG_ImUIIsItemActive(_ctx); }
         void FocusNext() const { XG_ImUISetKeyboardFocusHere(_ctx); }
         void SetClipboard(const char* text) const { XG_ImUISetClipboardText(_ctx, text); }

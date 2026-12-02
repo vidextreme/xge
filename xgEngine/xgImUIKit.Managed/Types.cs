@@ -54,6 +54,8 @@ namespace xg.imui
         Active = 1 << 3,
         DoubleClicked = 1 << 4,
         RightClicked = 1 << 5,
+        // A text box's Enter (TextFieldFlags.SubmitOnEnter).
+        Submitted = 1 << 6,
     }
 
     // Mirrors xg::imui::Icon. Order is part of the ABI: append only.
@@ -82,6 +84,7 @@ namespace xg.imui
         Blocks,
         Actor,
         Cursor,
+        Message,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.
@@ -89,6 +92,16 @@ namespace xg.imui
     {
         None = 0,
         Tab, Left, Right, Up, Down, PageUp, PageDown, Home, End, Delete, Backspace, Enter, Escape,
+    }
+
+    // Mirrors xg::imui::KeyModifiers.
+    [Flags]
+    public enum KeyModifiers : byte
+    {
+        None = 0,
+        Ctrl = 1 << 0,
+        Shift = 1 << 1,
+        Alt = 1 << 2,
     }
 
     // Mirrors xg::imui::TextFieldFlags.
@@ -100,6 +113,8 @@ namespace xg.imui
         SetText = 1 << 0,
         // Tab, Up and Down stay with the caller (autocomplete) instead of moving focus.
         CaptureNavKeys = 1 << 1,
+        // Text boxes: Enter reports Submitted and Shift+Enter or Ctrl+Enter adds a line.
+        SubmitOnEnter = 1 << 2,
     }
 
     // Mirrors xg::imui::StyleColor. Order is part of the ABI: append only.
@@ -171,6 +186,8 @@ namespace xg.imui
         None = 0,
         Horizontal = 1 << 0,
         Padded = 1 << 1,
+        // Stays scrolled to the bottom while it was at the bottom.
+        FollowBottom = 1 << 2,
     }
 
     // Mirrors xg::imui::PanelPlacementFlags.
@@ -286,6 +303,7 @@ namespace xg.imui
     {
         public static bool Clicked(this Result result) => (result & Result.Clicked) != 0;
         public static bool Changed(this Result result) => (result & Result.Changed) != 0;
+        public static bool Submitted(this Result result) => (result & Result.Submitted) != 0;
         public static bool Hovered(this Result result) => (result & Result.Hovered) != 0;
     }
 }

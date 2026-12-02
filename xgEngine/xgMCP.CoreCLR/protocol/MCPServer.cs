@@ -117,9 +117,17 @@ namespace xg.mcp
 
         private static JsonObject Content(JsonNode? id, CallResult result) => JSONRPC.Result(id, new JsonObject
             {
-                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Text }),
+                ["content"] = Blocks(result),
                 ["isError"] = result.IsError,
             });
+
+        private static JsonArray Blocks(CallResult result)
+        {
+            JsonArray blocks = new(new JsonObject { ["type"] = "text", ["text"] = result.Text });
+            if (result.Image is { } image)
+                blocks.Add((JsonNode)new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(image), ["mimeType"] = "image/png" });
+            return blocks;
+        }
 
         private static string Clean(string text)
         {

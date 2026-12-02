@@ -70,7 +70,12 @@ namespace xgMCP.CoreCLR
             return count;
         }
 
-        private static JsonNode Modules()
+        private static JsonNode Modules() => new JsonObject { ["modules"] = new JsonArray(Visited().ToArray()) };
+
+        internal static List<ModuleRow> Rows() => Visited().Select(m => new ModuleRow((string)m["id"]!, (uint)m["moduleId"]!, (string?)m["parent"],
+            (string?)m["group"], (bool)m["paused"]!)).ToList();
+
+        private static List<JsonNode> Visited()
         {
             List<JsonNode> modules = new();
             GCHandle handle = GCHandle.Alloc(modules);
@@ -82,7 +87,7 @@ namespace xgMCP.CoreCLR
             {
                 handle.Free();
             }
-            return new JsonObject { ["modules"] = new JsonArray(modules.ToArray()) };
+            return modules;
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

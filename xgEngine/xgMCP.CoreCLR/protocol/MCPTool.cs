@@ -28,11 +28,16 @@ namespace xg.mcp
             Run = run;
         }
 
+        public MCPTool(string name, string description, CommandKind kind, JsonObject schema, Func<MCPArguments, MCPWork> begin)
+            : this(name, description, kind, schema, JsonNode (_) => throw new InvalidOperationException($"{name} takes several updates.")) => Begin = begin;
+
         public string Name { get; }
         public string Description { get; }
         public CommandKind Kind { get; }
         public JsonObject Schema { get; }
         public Func<MCPArguments, JsonNode> Run { get; }
+        // Set for a command that takes several updates or returns an image; Run isn't used then.
+        public Func<MCPArguments, MCPWork>? Begin { get; }
         // What the call would do, shown to the user when it needs approval. Throws MCPException when it can't work.
         public Func<MCPArguments, string>? Preview { get; init; }
 

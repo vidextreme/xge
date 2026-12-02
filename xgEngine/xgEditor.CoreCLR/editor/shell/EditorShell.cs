@@ -39,6 +39,7 @@ namespace xgEditor.CoreCLR
         {
             ImUI.SetShellBar(ShellBar.Toolbar, DrawToolbar);
             ImUI.SetShellBar(ShellBar.StatusBar, DrawStatusBar);
+            Menu.Add("File/Project Settings...", () => ProjectSettingsDialog.Open());
         }
 
         // "/ <scene>" after the project name, with an amber dot while the active scene has unsaved changes.
@@ -63,15 +64,25 @@ namespace xgEditor.CoreCLR
             DrawSceneName();
             DrawPlayCapsule();
             RenameDialog.OnGUI();
-            CreateDialog.OnGUI();
+            ProjectSettingsDialog.OnGUI();
+            if (!ProjectSettingsDialog.HostsDialogs)
+                CreateDialog.OnGUI();
             SaveAsDialog.OnGUI();
-            ConfirmDialog.OnGUI();
+            if (!ProjectSettingsDialog.HostsDialogs)
+                ConfirmDialog.OnGUI();
             SceneDialogs.OnGUI();
             Gui.FlexibleSpace();
 
             float buildWidth = ToggleButton.Measure("Build Scripts", null, false);
             float layoutWidth = ToggleButton.Measure("Layout", null, false);
+            float settingsWidth = ButtonHeight + 4.0f;
             bool openLayout;
+            using (var gear = Gui.Canvas("##shell_settings", new Vector2(settingsWidth, ButtonHeight)))
+            {
+                if (ToggleButton.Draw(gear.Draw, "##settings", Rect.FromXYWH(0.0f, 0.0f, settingsWidth, ButtonHeight), Icon.Settings, null, null, null,
+                    project is null ? "Open a project first" : "Project settings", false, project is not null, ToggleDot.None).Clicked())
+                    ProjectSettingsDialog.Open();
+            }
             using (var canvas = Gui.Canvas("##shell_actions", new Vector2(buildWidth + ButtonGap + layoutWidth, ButtonHeight)))
             {
                 Painter draw = canvas.Draw;

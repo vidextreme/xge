@@ -28,6 +28,7 @@
 #include "xgPlatformServices.h"
 #include "xgUIHostSession.h"
 #include <limits>
+#include <cstring>
 
 namespace xg
 {
@@ -212,10 +213,13 @@ namespace xg
 
     void EditorKernelModule::OnMessage(const ScriptMessage& msg)
     {    
+        if (!_engine || !msg.TypeName || std::strcmp(msg.TypeName, TestSchema.Name) != 0 || !msg.Payload || msg.PayloadSize <= 0)
+            return;
+
 		xg::CodecRegistry* codecs = _host->GetCodecRegistry();
         auto obj2 = _engine->CreateDynamic(&TestSchema);
 
-        bool ok2 = codecs->Decode("TestType", msg, &TestSchema, &obj2);
+        bool ok2 = codecs->Decode("TestType", msg, &TestSchema, obj2.get());
 
         if (!ok2)
             printf("Decode failed\n");

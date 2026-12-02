@@ -18,9 +18,11 @@
   <ItemGroup>
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\JSONFile.cs" Link="assets\JSONFile.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\IconImage.cs" Link="IconImage.cs" />
+    <Compile Include="..\..\..\xgImUIKit.Managed\RichTextLayout.cs" Link="RichTextLayout.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGeometry.cs" Link="SceneGeometry.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGizmos.cs" Link="SceneGizmos.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\EditorLayoutFile.cs" Link="EditorLayoutFile.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\settings\SettingsModel.cs" Link="settings\SettingsModel.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMeta.cs" Link="assets\AssetMeta.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMetaStore.cs" Link="assets\AssetMetaStore.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetReconciler.cs" Link="assets\AssetReconciler.cs" />

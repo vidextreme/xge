@@ -135,6 +135,7 @@ namespace xgEditor.CoreCLR
         private readonly AssetDatabase _db;
         private readonly string _settingsPath;
         private readonly SettingsFile _settings = new();
+        private bool _settingsReadable = true;
         private List<TagCount>? _userTags;
         private int _userVersion = -1;
         private List<TagCount>? _attributeTags;
@@ -155,11 +156,28 @@ namespace xgEditor.CoreCLR
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
             {
+                _settingsReadable = false;
                 Debug.LogError($"[Navigator] Could not read {_settingsPath}: {e.Message}");
             }
         }
 
         public string SettingsPath => _settingsPath;
+        // False when Tags.json exists but couldn't be read; it's then never written.
+        public bool SettingsReadable => _settingsReadable;
+
+        // Every tag with a description or a colour.
+        public IReadOnlyList<(string Tag, string Description, string? Color)> TagSettings() =>
+            _settings.Tags.Select(p => (p.Key, p.Value.Description, p.Value.Color)).ToList();
+
+        // Replaces every tag's description and colour ("#RRGGBB" or null) and saves Tags.json.
+        public void SetTagSettings(IEnumerable<(string Tag, string Description, string? Color)> tags)
+        {
+            _settings.Tags.Clear();
+            foreach ((string tag, string description, string? color) in tags)
+                if (description.Trim().Length > 0 || color is not null)
+                    _settings.Tags[NormalizeTag(tag)] = new TagInfo { Description = description.Trim(), Color = color };
+            SaveSettings();
+        }
 
         public static string NormalizeTag(string tag) => tag.Trim().ToLowerInvariant().Replace(' ', '_');
 
@@ -389,6 +407,11 @@ namespace xgEditor.CoreCLR
 
         private void SaveSettings()
         {
+            if (!_settingsReadable)
+            {
+                Debug.LogError($"[Navigator] {_settingsPath} wasn't changed, because it couldn't be read. Fix or delete it first.");
+                return;
+            }
             try
             {
                 JSONFile.Write(_settingsPath, _settings);
