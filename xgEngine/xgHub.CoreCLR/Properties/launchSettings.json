@@ -19,6 +19,13 @@
       "commandLineArgs": "--project ../../samples/SampleGame",
       "workingDirectory": "$(TargetDir)",
       "nativeDebugging": true
+    },
+    "XGE Sample Project MCP": {
+      "commandName": "Executable",
+      "executablePath": "$(TargetDir)xge.exe",
+      "commandLineArgs": "--config ../../samples/SampleGame/UserSettings/MCP.config --project ../../samples/SampleGame",
+      "workingDirectory": "$(TargetDir)",
+      "nativeDebugging": true
     }
     
   }

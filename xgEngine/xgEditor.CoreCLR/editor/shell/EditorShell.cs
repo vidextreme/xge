@@ -65,11 +65,9 @@ namespace xgEditor.CoreCLR
             DrawPlayCapsule();
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
-            if (!ProjectSettingsDialog.HostsDialogs)
-                CreateDialog.OnGUI();
+            CreateDialog.OnGUI();
             SaveAsDialog.OnGUI();
-            if (!ProjectSettingsDialog.HostsDialogs)
-                ConfirmDialog.OnGUI();
+            ConfirmDialog.OnGUI();
             SceneDialogs.OnGUI();
             Gui.FlexibleSpace();
 

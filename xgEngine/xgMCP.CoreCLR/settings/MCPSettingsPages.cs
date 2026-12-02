@@ -283,6 +283,8 @@ namespace xgMCP.CoreCLR
                 });
             Gui.Space(4.0f);
             List<string> names = draft.ProfileNames.ToList();
+            float rowHeight = MCPSettingsGUI.Row + 4.0f;
+            float textY = MathF.Round((rowHeight - Gui.MeasureText("A").y) * 0.5f);
             float height = 56.0f + MCPSettingsDraft.Kinds.Length * (MCPSettingsGUI.Row + 6.0f) + 20.0f;
             using ScrollAreaScope area = Gui.ScrollArea("##profiles_table", new Vector2(0.0f, height), ScrollAreaFlags.Horizontal);
             if (!area.IsOpen)
@@ -293,8 +295,8 @@ namespace xgMCP.CoreCLR
                     header.Draw.Text(new Vector2(0.0f, 4.0f), Style.Color(StyleColor.TextDim), "Profile");
                 foreach (string label in MCPSettingsDraft.KindLabels)
                 {
-                    using var row = Gui.Canvas("##kind_" + label, new Vector2(LabelWidth, MCPSettingsGUI.Row + 2.0f));
-                    row.Draw.Text(new Vector2(0.0f, 4.0f), Style.Color(StyleColor.Text), label);
+                    using var row = Gui.Canvas("##kind_" + label, new Vector2(LabelWidth, rowHeight));
+                    row.Draw.Text(new Vector2(0.0f, textY), Style.Color(StyleColor.Text), label);
                 }
             }
             for (int column = 0; column < names.Count; column++)
@@ -429,7 +431,7 @@ namespace xgMCP.CoreCLR
         {
             MCPSettingsDraft draft = driver.Data.Draft;
             driver.Selected.RemoveWhere(id => draft.Connections.All(c => c.Id != id));
-            float height = MathF.Max(Gui.AvailableSize.y - 10.0f, MinBodyHeight);
+            float height = MathF.Max(driver.Context.FillHeight, MinBodyHeight);
             using (Gui.Horizontal(8.0f))
             {
                 using (ScrollAreaScope left = Gui.ScrollArea("##connections_left", new Vector2(ListWidth, height)))
@@ -476,14 +478,21 @@ namespace xgMCP.CoreCLR
                     });
             }
             string[] labels = ["Connected", "Waiting", "Disconnected"];
+            string[] states = ["connected", "waiting", "disconnected"];
+            Icon[] icons = [Icon.Link, Icon.Clock, Icon.WinClose];
             int[] counts = new int[3];
             foreach (MCPSettingsDraft.Connection connection in draft.Connections)
                 counts[StateIndex(StateOf(connection))]++;
-            using (var toggles = Gui.Canvas("##state_toggles", new Vector2(ListWidth - 12.0f, 3.0f * (MCPSettingsGUI.Row + 2.0f))))
+            float togglesWidth = MathF.Max(Gui.AvailableSize.x, 60.0f);
+            float cellWidth = MathF.Floor((togglesWidth - 8.0f) / 3.0f);
+            using (var toggles = Gui.Canvas("##state_toggles", new Vector2(togglesWidth, MCPSettingsGUI.Row + 2.0f)))
             {
+                Painter draw = toggles.Draw;
+                draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, togglesWidth, MCPSettingsGUI.Row + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
                 for (int i = 0; i < 3; i++)
-                    if (ToggleButton.Draw(toggles.Draw, "##state" + i, Rect.FromXYWH(0.0f, i * (MCPSettingsGUI.Row + 2.0f), ListWidth - 12.0f, MCPSettingsGUI.Row),
-                        Icon.None, null, labels[i], counts[i].ToString(), $"Show {labels[i].ToLowerInvariant()} connections", driver.ShowStates[i], true, ToggleDot.Check).Clicked())
+                    if (ToggleButton.Draw(draw, "##state" + i, Rect.FromXYWH(2.0f + i * (cellWidth + 2.0f), 1.0f, cellWidth, MCPSettingsGUI.Row),
+                        icons[i], MCPSettingsGUI.StateColor(states[i]), null, counts[i].ToString(),
+                        $"{labels[i]}: {counts[i]}. Click to {(driver.ShowStates[i] ? "hide" : "show")} them", driver.ShowStates[i], true, ToggleDot.Check).Clicked())
                         driver.ShowStates[i] = !driver.ShowStates[i];
             }
             string filter = driver.Filter.Text.Trim();
@@ -691,14 +700,17 @@ namespace xgMCP.CoreCLR
             MCPSettingsDraft.Connection one = connections[0];
             bool custom = one.Profile == MCPSettingsDraft.Custom;
             Permission[] permissions = draft.PermissionsOf(one);
+            float rowHeight = MCPSettingsGUI.Row + 4.0f;
+            float textY = MathF.Round((rowHeight - Gui.MeasureText("A").y) * 0.5f);
+            float labelWidth = MathF.Max(Gui.AvailableSize.x * 0.4f, 92.0f) - 6.0f;
             Gui.Space(2.0f);
             for (int kind = 0; kind < MCPSettingsDraft.Kinds.Length; kind++)
             {
                 using (Gui.Id(kind))
                 using (Gui.Horizontal(6.0f))
                 {
-                    using (var label = Gui.Canvas("##label", new Vector2(110.0f, MCPSettingsGUI.Row + 4.0f)))
-                        label.Draw.Text(new Vector2(0.0f, 5.0f), Style.Color(custom ? StyleColor.Text : StyleColor.TextDim), MCPSettingsDraft.KindLabels[kind]);
+                    using (var label = Gui.Canvas("##label", new Vector2(labelWidth, rowHeight)))
+                        label.Draw.Text(new Vector2(0.0f, textY), Style.Color(custom ? StyleColor.Text : StyleColor.TextDim), MCPSettingsDraft.KindLabels[kind]);
                     int choice = MCPSettingsGUI.Radio("##perm", MCPSettingsGUI.PermissionLabels, (int)permissions[kind], custom, 0.0f, 52.0f);
                     if (choice >= 0 && custom)
                         one.Permissions[kind] = (Permission)choice;

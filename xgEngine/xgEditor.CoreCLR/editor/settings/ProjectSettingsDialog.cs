@@ -8,18 +8,18 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // File > Project Settings... (and the toolbar gear): a modal with a search field, labelled side tabs (one per
-    // [ProjectSettingsPage], grouped), the page's cards and a footer. Every page edits a draft through its driver; Apply
-    // writes all of them once every setting validates, Revert drops the drafts, and Close with changes asks first. The
-    // shell draws it before its other dialogs, and while it's open it hosts ConfirmDialog and CreateDialog inside itself,
-    // so they open on top of it.
+    // File > Project Settings... (and the toolbar gear): a dockable window with a search field, labelled side tabs (one
+    // per [ProjectSettingsPage], grouped), the page's cards and a footer. Every page edits a draft through its driver;
+    // Apply writes all of them once every setting validates, Revert drops the drafts, and closing with changes asks
+    // first (the window reopens until the answer). The shell calls OnGUI every frame to run requests and the close check.
     public static class ProjectSettingsDialog
     {
-        private const string ModalId = "xg_project_settings";
         private const float TabsWidth = 190.0f;
         private const float FooterHeight = 24.0f;
+        private const float FooterPadding = 8.0f;
+        private const float CardChrome = 48.0f;
+        private const float StorageHeight = 24.0f;
         private const float ButtonWidth = 80.0f;
-        private static readonly Vector2 _size = new(880.0f, 580.0f);
         private static readonly Color32 _errorColor = new(232, 96, 84, 255);
         private static readonly Color32 _personalColor = new(158, 120, 220, 255);
 
@@ -27,6 +27,7 @@ namespace xgEditor.CoreCLR
         {
             public required SettingsPageEntry Entry;
             public ISettingsDriver? Driver;
+            public SettingsPageContext? Context;
             public string? Error;
             public IReadOnlyList<SettingsCard> Cards = Array.Empty<SettingsCard>();
             public int Errors;
@@ -34,26 +35,34 @@ namespace xgEditor.CoreCLR
             public bool Dirty => Driver is { } driver && Safe(() => driver.HasPendingChanges);
         }
 
+        private sealed class SettingsPanel : Panel
+        {
+            public override string Title => "Project Settings";
+            public override DockSlot Slot => DockSlot.Floating;
+            public override Rect? InitialRect => Rect.FromXYWH(200.0f, 80.0f, 900.0f, 600.0f);
+            public override Icon PanelIcon => Icon.Settings;
+            public override PanelFlags Flags => PanelFlags.NoPadding | PanelFlags.NoScrollbar;
+
+            protected override void OnGUI() => DrawWindow();
+        }
+
         private static readonly List<PageState> _pages = new();
         private static readonly TextBuffer _search = new(256);
+        private static SettingsPanel? _panel;
         private static int _toolsVersion = -1;
         private static bool _open;
-        private static bool _openPopup;
         private static bool _requested;
         private static string? _requestedPage;
         private static string? _requestedSearch;
         private static bool _closeNow;
-        private static bool _setSearch;
         private static int _selected;
         private static string? _applyMessage;
         private static int _hookFrames;
         private static string? _hook = Environment.GetEnvironmentVariable("XG_UI_TEST_SETTINGS");
 
         public static bool IsOpen => _open;
-        // True while the dialog draws ConfirmDialog and CreateDialog itself (the shell skips them then).
-        public static bool HostsDialogs { get; private set; }
 
-        // Opens the dialog, on the named page (or its id) and with a search when given.
+        // Opens the window (or brings it to front), on the named page (or its id) and with a search when given.
         public static void Open(string? page = null, string? search = null)
         {
             if (ProjectService.Current is null)
@@ -68,7 +77,6 @@ namespace xgEditor.CoreCLR
 
         public static void OnGUI()
         {
-            HostsDialogs = false;
             RunHook();
             if (_requested)
             {
@@ -79,22 +87,26 @@ namespace xgEditor.CoreCLR
                     _selected = Math.Max(0, _pages.FindIndex(p => string.Equals(p.Entry.Name, name, StringComparison.OrdinalIgnoreCase)
                         || string.Equals(p.Entry.Id, name, StringComparison.OrdinalIgnoreCase)));
                 _search.Text = _requestedSearch ?? string.Empty;
-                _setSearch = true;
-                _openPopup = true;
+                _panel ??= new SettingsPanel();
+                if (!_panel.IsRegistered)
+                    _panel.Register();
+                _panel.Open();
+                _panel.Focus();
+                return;
             }
             if (!_open)
                 return;
-            if (_openPopup)
+            if (_closeNow)
             {
-                _openPopup = false;
-                Gui.OpenPopup(ModalId);
+                _panel?.Close();
+                End();
+                return;
             }
-            using var modal = Gui.Modal(ModalId, "Project Settings", _size);
-            if (!modal.IsOpen)
+            if (_panel is { IsOpen: false })
             {
                 if (AnyDirty())
                 {
-                    _openPopup = true;
+                    _panel.Open();
                     AskClose();
                 }
                 else
@@ -103,17 +115,17 @@ namespace xgEditor.CoreCLR
                 }
                 return;
             }
-            HostsDialogs = true;
-            if (_closeNow)
-            {
-                Gui.ClosePopup();
-                End();
+            SyncPages();
+        }
+
+        private static void DrawWindow()
+        {
+            if (!_open)
                 return;
-            }
             SyncPages();
             Refresh();
             DrawSearch();
-            float bodyHeight = MathF.Max(Gui.AvailableSize.y - FooterHeight - 8.0f, 100.0f);
+            float bodyHeight = MathF.Max(Gui.AvailableSize.y - FooterHeight - FooterPadding * 2.0f, 100.0f);
             using (Gui.Horizontal(0.0f))
             {
                 DrawTabs(bodyHeight);
@@ -128,9 +140,13 @@ namespace xgEditor.CoreCLR
                         Gui.Label("No settings pages are registered.");
                 }
             }
-            DrawFooter();
-            ConfirmDialog.OnGUI();
-            CreateDialog.OnGUI();
+            Gui.Space(2.0f);
+            using (Gui.Horizontal(0.0f))
+            {
+                Gui.Space(FooterPadding);
+                DrawFooter();
+                Gui.Space(FooterPadding);
+            }
         }
 
         private static void Begin()
@@ -196,7 +212,7 @@ namespace xgEditor.CoreCLR
         {
             if (ProjectService.Current is not ProjectInfo project)
                 return;
-            SettingsPageContext context = new()
+            SettingsPageContext context = state.Context = new()
             {
                 ProjectRoot = project.Root,
                 PageId = state.Entry.Id,
@@ -225,7 +241,6 @@ namespace xgEditor.CoreCLR
                         return;
                     _selected = index;
                     _search.Text = string.Empty;
-                    _setSearch = true;
                 },
             };
             try
@@ -274,10 +289,11 @@ namespace xgEditor.CoreCLR
 
         private static void DrawSearch()
         {
-            TextFieldFlags flags = _setSearch ? TextFieldFlags.SetText : TextFieldFlags.None;
-            _setSearch = false;
-            Gui.TextField("##settings_search", _search, "Search settings: page, card, setting or connection name", 0.0f, flags);
-            Gui.Space(2.0f);
+            using (Gui.Toolbar())
+            {
+                Gui.SearchField("##settings_search", _search, 0.0f);
+                Gui.Tooltip("Search settings: page, card, setting or connection name");
+            }
         }
 
         private static void DrawTabs(float height)
@@ -310,7 +326,6 @@ namespace xgEditor.CoreCLR
                 if (searching)
                 {
                     _search.Text = string.Empty;
-                    _setSearch = true;
                 }
             }
         }
@@ -386,6 +401,11 @@ namespace xgEditor.CoreCLR
         {
             using (Gui.Id(card.Title))
             {
+                if (page.Context is { } context)
+                {
+                    float description = card.Description.Length > 0 ? Gui.MeasureText("A").y + 4.0f : 0.0f;
+                    context.FillHeight = MathF.Max(Gui.AvailableSize.y - CardChrome - StorageHeight - description, 0.0f);
+                }
                 using (var scope = Gui.Card("##settings_card", card.Title, card.Icon, null, Style.Color(StyleColor.Icon)))
                 {
                     if (scope.IsOpen)
@@ -481,7 +501,7 @@ namespace xgEditor.CoreCLR
             string status = _applyMessage
                 ?? (errors > 0 ? $"{errors} setting{(errors == 1 ? " needs" : "s need")} fixing before Apply"
                 : dirty == 0 ? "No unsaved changes" : $"{dirty} page{(dirty == 1 ? " has" : "s have")} unsaved changes");
-            float width = Gui.AvailableSize.x;
+            float width = Gui.AvailableSize.x - FooterPadding * 2.0f;
             float lineHeight = Gui.MeasureText("A").y;
             using var canvas = Gui.Canvas("##settings_footer", new Vector2(width, FooterHeight));
             Painter draw = canvas.Draw;
@@ -494,22 +514,12 @@ namespace xgEditor.CoreCLR
             bool apply = ToggleButton.Draw(draw, "##settings_apply", Rect.FromXYWH(x, y, ButtonWidth, 22.0f), Icon.None, null, "Apply", null,
                 "Write every page's changes", true, dirty > 0, ToggleDot.None).Clicked();
             x -= ButtonWidth + 4.0f;
-            bool close = ToggleButton.Draw(draw, "##settings_close", Rect.FromXYWH(x, y, ButtonWidth, 22.0f), Icon.None, null, "Close", null,
-                null, false, true, ToggleDot.None).Clicked();
-            x -= ButtonWidth + 4.0f;
             bool revert = ToggleButton.Draw(draw, "##settings_revert", Rect.FromXYWH(x, y, ButtonWidth, 22.0f), Icon.None, null, "Revert", null,
                 "Drop the changes on every page", false, dirty > 0, ToggleDot.None).Clicked();
             if (apply)
                 ApplyAll();
             if (revert)
                 RevertAll();
-            if (close)
-            {
-                if (AnyDirty())
-                    AskClose();
-                else
-                    _closeNow = true;
-            }
         }
 
         private static void AskClose()
@@ -540,7 +550,6 @@ namespace xgEditor.CoreCLR
                 int first = _pages.FindIndex(p => p.Errors > 0);
                 _selected = first;
                 _search.Text = string.Empty;
-                _setSearch = true;
                 _applyMessage = $"Nothing was written: {errors} setting{(errors == 1 ? " needs" : "s need")} fixing";
                 Debug.LogWarning($"[Settings] Apply refused: {errors} invalid setting(s)");
                 return;

@@ -51,6 +51,9 @@ namespace xg.editor
         public Action<SettingsNamePrompt> PromptName { get; init; } = _ => { };
         // Shows this page in the dialog (clears the search), e.g. from a search result.
         public Action Show { get; init; } = () => { };
+        // While a card's DrawBody runs: the height its body may take to fill the dialog down to the footer (0 without
+        // the dialog). Bodies with their own scroll areas use it to grow with the window.
+        public float FillHeight { get; set; }
 
         public string SharedFolder => Path.Combine(ProjectRoot, "ProjectSettings");
         public string PersonalFolder => Path.Combine(ProjectRoot, "UserSettings");
