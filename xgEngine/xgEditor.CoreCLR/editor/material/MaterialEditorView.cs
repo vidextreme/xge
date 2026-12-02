@@ -14,6 +14,7 @@ namespace xgEditor.CoreCLR
     // calls OnGUI from a panel with NoPadding | NoScrollbar. Two columns when there's room (preview and tools on the
     // left, properties on the right), one stacked column otherwise, so a narrower pane (the future .xco editor) can host
     // it too. Properties: the shader, one card per annotation group (params and textures in declaration order), tags.
+    // OnCompactGUI is the Inspector layout, OnEmbeddedGUI the one the Archetype Editor mounts.
     public sealed class MaterialEditorView : IDisposable
     {
         private const float TwoColumnWidth = 560.0f;
@@ -30,6 +31,8 @@ namespace xgEditor.CoreCLR
         private float _leftWidth = 800.0f;
         private bool _previewOpen = true;
         private bool _embedded;
+        private bool _compact;
+        private int _compactTab;
 
         public MaterialEditorView(string id)
         {
@@ -113,10 +116,126 @@ namespace xgEditor.CoreCLR
             DrawTools(driver);
         }
 
-        private static void FillBackground()
+        // The Inspector layout: one column with side tabs (All, Shader, one per property group, Tags) next to the cards.
+        // The title row carries the host's lock; the Tools card opens the material in the Material Editor.
+        public void OnCompactGUI(Action? drawLock)
+        {
+            Vector2 size = Gui.AvailableSize;
+            if (size.x <= 1.0f || size.y <= 1.0f)
+                return;
+            MaterialDriver? driver = Driver;
+            driver?.RefreshAnnotations();
+            _compact = true;
+            bool tabs = driver is not null && driver.Error is null;
+            bool stripRight = TabStrip.Detect(Gui.PanelPlacement) == PanelSide.Left;
+            using (Gui.Horizontal(0.0f))
+            {
+                if (tabs && !stripRight)
+                    DrawCompactTabs(driver!, TabEdge.Left, size.y);
+                using (var area = Gui.ScrollArea("##material_compact", new Vector2(0.0f, size.y), ScrollAreaFlags.Padded))
+                {
+                    if (area.IsOpen)
+                    {
+                        FillBackground();
+                        DrawCompactTitle(driver, drawLock);
+                        if (driver is null)
+                            Gui.Label("Select a material (.xcm) to edit it.");
+                        else if (driver.Error is not null)
+                            Gui.Label(driver.Error);
+                        else
+                        {
+                            DrawTools(driver);
+                            DrawPreview(driver);
+                            DrawCompactCards(driver);
+                        }
+                    }
+                }
+                if (tabs && stripRight)
+                    DrawCompactTabs(driver!, TabEdge.Right, size.y);
+            }
+        }
+
+        private void DrawCompactTitle(MaterialDriver? driver, Action? drawLock)
+        {
+            using (Gui.Horizontal(EditorStyle.BarGap))
+            {
+                using (var icon = Gui.Canvas("##material_icon", new Vector2(16.0f, 18.0f)))
+                    icon.Draw.Icon(Icon.Material, new Vector2(8.0f, 9.0f), 14.0f, Style.Color(StyleColor.IconMaterial));
+                using (Gui.Font(FontStyle.Bold))
+                    Gui.Label(driver?.Name ?? "Material");
+                if (driver is { HasPendingChanges: true })
+                {
+                    using (var dot = Gui.Canvas("##unsaved", new Vector2(8.0f, 18.0f)))
+                        dot.Draw.CircleFilled(new Vector2(4.0f, 9.0f), 3.5f, Style.Color(StyleColor.IconWarning));
+                    Gui.Tooltip("Unsaved changes");
+                }
+                if (driver is not null)
+                    DrawStatusChip(driver.Guid);
+                Gui.FlexibleSpace();
+                drawLock?.Invoke();
+            }
+            if (driver is null)
+                return;
+            using (Gui.Font(FontStyle.Mono))
+            {
+                Vector2 size = Gui.MeasureText(driver.Path);
+                using var path = Gui.Canvas("##path", new Vector2(0.0f, size.y + 2.0f));
+                path.Draw.Text(new Vector2(0.0f, 1.0f), Style.Color(StyleColor.TextDim), driver.Path);
+            }
+            Gui.Space(EditorStyle.BarGap);
+        }
+
+        private static List<string> CompactGroups(MaterialDriver driver) => driver.Annotations?.Groups ?? new List<string>();
+
+        private void DrawCompactTabs(MaterialDriver driver, TabEdge edge, float height)
+        {
+            List<string> groups = CompactGroups(driver);
+            List<SideTab> tabs = new(groups.Count + 3)
+            {
+                new SideTab("All", Icon.Cards, null),
+                new SideTab("Shader", Icon.Code, Style.Color(StyleColor.IconData)) { DividerBefore = true },
+            };
+            foreach (string group in groups)
+                tabs.Add(new SideTab(group, Icon.Data, null));
+            tabs.Add(new SideTab("Tags", Icon.Tag, null) { DividerBefore = true });
+            int selected = Math.Clamp(_compactTab, 0, tabs.Count - 1);
+            SideTabs.Draw("##material_tabs", height, edge, tabs, ref selected);
+            _compactTab = selected;
+        }
+
+        private void DrawCompactCards(MaterialDriver driver)
+        {
+            List<string> groups = CompactGroups(driver);
+            int tagsTab = groups.Count + 2;
+            int tab = Math.Clamp(_compactTab, 0, tagsTab);
+            bool all = tab == 0;
+            if (all || tab == 1)
+                DrawShader(driver);
+            if (driver.Annotations is { } annotations)
+            {
+                for (int i = 0; i < groups.Count; i++)
+                {
+                    if (all || tab == i + 2)
+                        DrawGroup(driver, annotations, groups[i]);
+                }
+                if (all && annotations.Errors.Count > 0)
+                    DrawAnnotationErrors(annotations.Errors);
+            }
+            if (all || tab == tagsTab)
+            {
+                using (Gui.Card("##material_tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
+                {
+                    if (ProjectService.Assets is { } assets)
+                        _tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                }
+            }
+        }
+
+        private void FillBackground()
         {
             Vector2 avail = Gui.AvailableSize;
-            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.ToolbarBg));
+            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)),
+                Style.Color(_compact ? StyleColor.HeaderBg : StyleColor.ToolbarBg));
         }
 
         // The preview card folds, and its size follows the column width (drag the splitter to enlarge it).
@@ -155,9 +274,15 @@ namespace xgEditor.CoreCLR
                     null, dirty ? "Write the material and rebuild it" : "No unsaved changes", false, dirty, dirty ? ToggleDot.Accent : ToggleDot.None).Clicked();
                 bool revert = ToggleButton.Draw(draw, "##revert", Rect.FromXYWH(cell + 1.0f, top, cell - 2.0f, ActionRowHeight), Icon.None, null, "Revert",
                     null, "Drop the unsaved changes", false, dirty, ToggleDot.None).Clicked();
-                bool saveAs = ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(1.0f, top + ActionRowHeight + 2.0f, width - 2.0f, ActionRowHeight), Icon.File, null,
+                float saveAsWidth = _compact ? cell : width;
+                bool saveAs = ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(1.0f, top + ActionRowHeight + 2.0f, saveAsWidth - 2.0f, ActionRowHeight), Icon.File, null,
                     "Save As...", null, "Save a copy and edit it", false, driver is not null, ToggleDot.None).Clicked();
-                if (save && dirty)
+                bool openEditor = _compact && ToggleButton.Draw(draw, "##open_editor", Rect.FromXYWH(cell + 1.0f, top + ActionRowHeight + 2.0f, cell - 2.0f, ActionRowHeight),
+                    Icon.Material, Style.Color(StyleColor.IconMaterial), "Material Editor", null, "Edit the material in the Material Editor", false, driver is not null,
+                    ToggleDot.None).Clicked();
+                if (openEditor && driver is not null)
+                    MaterialEditorPanel.Open(driver.Path);
+                else if (save && dirty)
                     driver!.Apply();
                 else if (revert && dirty)
                     driver!.Revert();

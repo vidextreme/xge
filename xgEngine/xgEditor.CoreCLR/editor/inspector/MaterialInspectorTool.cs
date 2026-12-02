@@ -8,8 +8,8 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // A summary of the selected .xcm material (shader, groups, tags) with a button that opens it in the Material Editor,
-    // where it's edited.
+    // The selected .xcm material in the Inspector: the Material Editor view's compact layout (tools, preview, shader,
+    // property groups and tags behind side tabs), editing the selection's driver.
     [InspectorTool("Material", Icon = "Material", Priority = 0, Tooltip = "The selected material")]
     public sealed class MaterialInspectorTool : IInspectorTool
     {
@@ -23,43 +23,22 @@ namespace xgEditor.CoreCLR
 
         public void OnInspectorGUI(InspectorToolContext context)
         {
-            MaterialDriver? driver = context.Driver as MaterialDriver;
-            using var area = Gui.ScrollArea("##material_inspector", default, ScrollAreaFlags.Padded);
-            if (!area.IsOpen)
-                return;
-            Vector2 avail = Gui.AvailableSize;
-            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.HeaderBg));
-            using (Gui.Horizontal())
-            {
-                using (Gui.Font(FontStyle.Bold))
-                    Gui.Label(driver?.Name ?? "Material");
-                Gui.FlexibleSpace();
-                context.DrawLock();
-            }
-            if (driver is null)
-                return;
-            if (driver.Error is not null)
-            {
-                Gui.Label(driver.Error);
-                return;
-            }
-            driver.RefreshAnnotations();
-            using (Gui.Card("##material_summary", "Material", Icon.Material, null, Style.Color(StyleColor.IconMaterial)))
-            {
-                Gui.PropertyLabel("Shader", driver.ShaderPath is null ? AssetBrowser.NameOf(driver.Draft.Shader) : AssetNames.DisplayName(driver.ShaderPath));
-                if (driver.Annotations is { } annotations)
-                {
-                    foreach (string group in annotations.Groups)
-                    {
-                        int count = annotations.Entries(group).Count();
-                        Gui.PropertyLabel(group, $"{count} propert{(count == 1 ? "y" : "ies")}");
-                    }
-                }
-                Gui.PropertyLabel("Textures", driver.Draft.Textures.Count.ToString());
-            }
-            Gui.Space(2.0f);
-            if (Gui.Button("Open in material editor"))
-                MaterialEditorPanel.Open(driver.Path);
+            MaterialEditorView view = context.View.State<MaterialInspectorViewState>().View;
+            view.Driver = context.Driver as MaterialDriver;
+            view.OnCompactGUI(context.DrawLock);
         }
+    }
+
+    // Per-Inspector state of the Material tool: its own Material Editor view (preview, pickers, folds, tab).
+    public sealed class MaterialInspectorViewState : IDisposable
+    {
+        public readonly MaterialEditorView View = new("material_inspector");
+
+        public MaterialInspectorViewState()
+        {
+            View.SavedAs += path => Selection.Set(new AssetRef(path));
+        }
+
+        public void Dispose() => View.Dispose();
     }
 }

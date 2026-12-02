@@ -133,7 +133,8 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // A summary of the selected .xco (Objects, meshes, exposed ones) with a button that opens it in the Archetype Editor.
+    // The selected .xco in the Inspector: the Archetype Editor view's compact layout (tools, preview, Objects tree, the
+    // selected Object's cards behind side tabs, tags), editing the selection's driver.
     [InspectorTool("Archetype", Icon = "Blocks", Priority = 0, Tooltip = "The selected archetype")]
     public sealed class ArchetypeInspectorTool : IInspectorTool
     {
@@ -145,40 +146,20 @@ namespace xgEditor.CoreCLR
         public IToolDriver? CreateDriver(ToolSelection selection) =>
             selection.ActiveObject is AssetRef asset ? new ArchetypeToolDriver(asset.Path) : null;
 
-        public void OnInspectorGUI(InspectorToolContext context)
+        public void OnInspectorGUI(InspectorToolContext context) =>
+            context.View.State<ArchetypeInspectorViewState>().View.OnCompactGUI(context.Driver as ArchetypeToolDriver, context.DrawLock);
+    }
+
+    // Per-Inspector state of the Archetype tool: its own Archetype Editor view (preview, tree, tab, pickers).
+    public sealed class ArchetypeInspectorViewState : IDisposable
+    {
+        public readonly ArchetypeEditorView View = new("object_inspector");
+
+        public ArchetypeInspectorViewState()
         {
-            ArchetypeToolDriver? driver = context.Driver as ArchetypeToolDriver;
-            using var area = Gui.ScrollArea("##object_inspector", default, ScrollAreaFlags.Padded);
-            if (!area.IsOpen)
-                return;
-            Vector2 avail = Gui.AvailableSize;
-            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.ToolbarBg));
-            using (Gui.Horizontal())
-            {
-                using (Gui.Font(FontStyle.Bold))
-                    Gui.Label(driver?.Name ?? "Archetype");
-                Gui.FlexibleSpace();
-                context.DrawLock();
-            }
-            if (driver is null)
-                return;
-            if (driver.Error is not null)
-            {
-                Gui.Label(driver.Error);
-                return;
-            }
-            List<ArchetypeNodeAsset> objects = driver.Draft.Objects;
-            using (Gui.Card("##object_summary", "Archetype", Icon.Blocks, null, Style.Color(StyleColor.IconWarning)))
-            {
-                Gui.PropertyLabel("Objects", objects.Count.ToString());
-                Gui.PropertyLabel("Meshes", objects.Count(o => o.Kind == ArchetypeNodeKind.Mesh).ToString());
-                Gui.PropertyLabel("Parts", objects.Sum(o => o.Parts.Count(p => !p.Hidden)).ToString());
-                Gui.PropertyLabel("Actors", objects.Count(o => o.Expose == ArchetypeNodeExpose.Actor).ToString());
-                Gui.PropertyLabel("Proxies", objects.Count(o => o.Expose == ArchetypeNodeExpose.Proxy).ToString());
-            }
-            Gui.Space(2.0f);
-            if (Gui.Button("Open in Archetype Editor"))
-                ArchetypeEditorPanel.Open(driver.Path);
+            View.SavedAs += path => Selection.Set(new AssetRef(path));
         }
+
+        public void Dispose() => View.Dispose();
     }
 }

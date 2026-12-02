@@ -13,7 +13,8 @@ namespace xgEditor.CoreCLR
     // The Archetype Editor as a mountable control (no panel base class, like MaterialEditorView): a host owns
     // one, sets Driver and calls OnGUI from a panel with NoPadding | NoScrollbar. Header on top; then the left column
     // (Tools card, Objects tree), the preview and the Inspector-style properties (a tab strip with All, Naming, Jointer,
-    // Mesh and Material, Components); the Timeline strip (a future feature) spans the bottom.
+    // Mesh and Material, Components); the Timeline strip (a future feature) spans the bottom. OnCompactGUI is the
+    // one-column Inspector layout.
     public sealed class ArchetypeEditorView : IDisposable
     {
         private const float LeftWidth = 220.0f;
@@ -46,6 +47,9 @@ namespace xgEditor.CoreCLR
         private Vector3 _euler;
         private bool _previewOpen = true;
         private bool _timelineOpen;
+        private bool _compact;
+        private float _treeWidth = LeftWidth;
+        private ArchetypeToolDriver? _shown;
 
         public ArchetypeEditorView(string id)
         {
@@ -142,10 +146,165 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void FillBackground()
+        // The Inspector layout: one column (title with the host's lock, Tools, preview, Objects tree, the selected
+        // Object's cards, Tags) with the property tabs beside it. A different driver starts with a fresh tree selection.
+        public void OnCompactGUI(ArchetypeToolDriver? driver, Action? drawLock)
+        {
+            if (!ReferenceEquals(driver, _shown))
+            {
+                _shown = driver;
+                _selected = null;
+                _collapsed.Clear();
+                _prototypes.Clear();
+                _meshTable.EditMaterial = string.Empty;
+            }
+            Driver = driver;
+            _compact = true;
+            Vector2 size = Gui.AvailableSize;
+            if (size.x <= 1.0f || size.y <= 1.0f)
+                return;
+            if (driver is not null && _selected is not null && driver.Find(_selected) is null)
+                _selected = null;
+            if (driver is not null && _selected is null && driver.Draft.Objects.Count > 0)
+                _selected = driver.Draft.Objects[0].Id;
+            bool tabs = driver is not null && driver.Error is null;
+            bool stripRight = TabStrip.Detect(Gui.PanelPlacement) == PanelSide.Left;
+            using (Gui.Horizontal(0.0f))
+            {
+                if (tabs && !stripRight)
+                    DrawTabs(TabEdge.Left, size.y);
+                using (var area = Gui.ScrollArea("##object_compact", new Vector2(0.0f, size.y), ScrollAreaFlags.Padded))
+                {
+                    if (area.IsOpen)
+                    {
+                        FillBackground();
+                        DrawCompactTitle(driver, drawLock);
+                        if (driver is null)
+                            Gui.Label("Select an archetype (.xco) to edit it.");
+                        else if (driver.Error is not null)
+                            Gui.Label(driver.Error);
+                        else
+                        {
+                            DrawCompactTools(driver);
+                            float width = MathF.Max(Gui.AvailableSize.x, 64.0f);
+                            DrawPreview(driver, new Vector2(width, Math.Clamp(MathF.Round(width * 0.75f), 120.0f, 280.0f)));
+                            DrawTree(driver);
+                            Gui.Space(EditorStyle.BarGap);
+                            DrawProperties(driver);
+                            DrawTags(driver);
+                        }
+                    }
+                }
+                if (tabs && stripRight)
+                    DrawTabs(TabEdge.Right, size.y);
+            }
+        }
+
+        private static void DrawCompactTitle(ArchetypeToolDriver? driver, Action? drawLock)
+        {
+            using (Gui.Horizontal(EditorStyle.BarGap))
+            {
+                using (var icon = Gui.Canvas("##icon", new Vector2(16.0f, 18.0f)))
+                    icon.Draw.Icon(Icon.Blocks, new Vector2(8.0f, 9.0f), 14.0f, Style.Color(StyleColor.IconWarning));
+                using (Gui.Font(FontStyle.Bold))
+                    Gui.Label(driver?.Name ?? "Archetype");
+                if (driver is { HasPendingChanges: true })
+                {
+                    using (var dot = Gui.Canvas("##unsaved", new Vector2(8.0f, 18.0f)))
+                        dot.Draw.CircleFilled(new Vector2(4.0f, 9.0f), 3.5f, Style.Color(StyleColor.IconWarning));
+                    Gui.Tooltip("Unsaved changes");
+                }
+                if (driver is not null)
+                {
+                    MaterialEditorView.DrawStatusChip(driver.Guid);
+                    List<string> problems = driver.Problems();
+                    if (problems.Count > 0)
+                    {
+                        using (var warn = Gui.Canvas("##problems", new Vector2(16.0f, 18.0f)))
+                            warn.Draw.Icon(Icon.Warning, new Vector2(8.0f, 9.0f), 13.0f, Style.Color(StyleColor.IconWarning));
+                        Gui.Tooltip(string.Join("\n", problems));
+                    }
+                }
+                Gui.FlexibleSpace();
+                drawLock?.Invoke();
+            }
+            if (driver is null)
+                return;
+            using (Gui.Font(FontStyle.Mono))
+            {
+                Vector2 size = Gui.MeasureText(driver.Path);
+                using var path = Gui.Canvas("##path", new Vector2(0.0f, size.y + 2.0f));
+                path.Draw.Text(new Vector2(0.0f, 1.0f), Style.Color(StyleColor.TextDim), driver.Path);
+            }
+            Gui.Space(EditorStyle.BarGap);
+        }
+
+        private void DrawCompactTools(ArchetypeToolDriver driver)
+        {
+            using (Gui.Card("##object_tools", "Tools", Icon.Settings, null, Style.Color(StyleColor.Icon)))
+            {
+                bool dirty = driver.HasPendingChanges;
+                bool hasSelection = driver.Find(_selected) is not null;
+                float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
+                float half = width * 0.5f;
+                float step = RowHeight + 2.0f;
+                using var canvas = Gui.Canvas("##object_tool_buttons", new Vector2(width, step * 4.0f));
+                Painter draw = canvas.Draw;
+                float y = 0.0f;
+                bool save = ToggleButton.Draw(draw, "##save", Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight), Icon.Save, null, "Save", null,
+                    dirty ? "Write the archetype and rebuild it" : "No unsaved changes", false, dirty, dirty ? ToggleDot.Accent : ToggleDot.None).Clicked();
+                bool revert = ToggleButton.Draw(draw, "##revert", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.None, null, "Revert", null,
+                    "Drop the unsaved changes", false, dirty, ToggleDot.None).Clicked();
+                y += step;
+                bool addMesh = ToggleButton.Draw(draw, "##add_mesh", Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight), Icon.Mesh, Style.Color(StyleColor.IconComponent),
+                    "Add Mesh", null, "Add a Mesh Object under the selected Object", false, true, ToggleDot.None).Clicked();
+                bool addProxy = ToggleButton.Draw(draw, "##add_proxy", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.Gizmo, new Color32(230, 160, 208, 255),
+                    "Add Proxy", null, "Add a proxy (a named point) under the selected Object", false, true, ToggleDot.None).Clicked();
+                y += step;
+                bool remove = ToggleButton.Draw(draw, "##remove", Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight), Icon.Trash, null, "Remove", null,
+                    "Remove the selected Object and its children", false, hasSelection, ToggleDot.None).Clicked();
+                bool saveAs = ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.File, null, "Save As...", null,
+                    "Save a copy and edit it", false, true, ToggleDot.None).Clicked();
+                y += step;
+                bool open = ToggleButton.Draw(draw, "##open_editor", Rect.FromXYWH(1.0f, y, width - 2.0f, RowHeight), Icon.Blocks, Style.Color(StyleColor.IconWarning),
+                    "Open in Archetype Editor", null, "Edit the archetype in the Archetype Editor", false, true, ToggleDot.None).Clicked();
+                if (open)
+                    ArchetypeEditorPanel.Open(driver.Path);
+                else
+                    RunTool(driver, save, revert, saveAs, addMesh, addProxy, remove);
+            }
+            Gui.Space(EditorStyle.BarGap);
+        }
+
+        private void RunTool(ArchetypeToolDriver driver, bool save, bool revert, bool saveAs, bool addMesh, bool addProxy, bool remove)
+        {
+            bool dirty = driver.HasPendingChanges;
+            if (save && dirty)
+                driver.Apply();
+            else if (revert && dirty)
+                driver.Revert();
+            else if (saveAs)
+                OpenSaveAs(driver);
+            else if (addMesh || addProxy)
+            {
+                ArchetypeNodeAsset node = driver.Add(addMesh ? ArchetypeNodeKind.Mesh : ArchetypeNodeKind.Proxy, _selected ?? string.Empty);
+                if (_selected is not null)
+                    _collapsed.Remove(_selected);
+                _selected = node.Id;
+            }
+            else if (remove && _selected is not null)
+            {
+                string parent = driver.Find(_selected)?.Parent ?? string.Empty;
+                driver.Remove(_selected);
+                _selected = parent.Length > 0 ? parent : null;
+            }
+        }
+
+        private void FillBackground()
         {
             Vector2 avail = Gui.AvailableSize;
-            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.ToolbarBg));
+            Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)),
+                Style.Color(_compact ? StyleColor.HeaderBg : StyleColor.ToolbarBg));
         }
 
         // ------------------------------------------------------------
@@ -234,29 +393,8 @@ namespace xgEditor.CoreCLR
                 bool remove = ToggleButton.Draw(draw, "##remove", Rect.FromXYWH(1.0f, y, width - 2.0f, RowHeight), Icon.Trash, null, "Remove", null,
                     "Remove the selected Object and its children", false, hasSelection, ToggleDot.None).Clicked();
 
-                if (driver is null)
-                    return;
-                if (save && dirty)
-                    driver.Apply();
-                else if (revert && dirty)
-                    driver.Revert();
-                else if (saveAs)
-                {
-                    OpenSaveAs(driver);
-                }
-                else if (addMesh || addProxy)
-                {
-                    ArchetypeNodeAsset node = driver.Add(addMesh ? ArchetypeNodeKind.Mesh : ArchetypeNodeKind.Proxy, _selected ?? string.Empty);
-                    if (_selected is not null)
-                        _collapsed.Remove(_selected);
-                    _selected = node.Id;
-                }
-                else if (remove && _selected is not null)
-                {
-                    string parent = driver.Find(_selected)?.Parent ?? string.Empty;
-                    driver.Remove(_selected);
-                    _selected = parent.Length > 0 ? parent : null;
-                }
+                if (driver is not null)
+                    RunTool(driver, save, revert, saveAs, addMesh, addProxy, remove);
             }
             Gui.Space(EditorStyle.BarGap);
         }
@@ -282,6 +420,7 @@ namespace xgEditor.CoreCLR
             using var card = Gui.Card("##object_tree", "Objects", Icon.Hierarchy, null, Style.Color(StyleColor.Icon));
             if (driver is null)
                 return;
+            _treeWidth = _compact ? Gui.AvailableSize.x + 10.0f : LeftWidth;
             _rows.Clear();
             Flatten(driver, string.Empty, 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             _list.Count = _rows.Count;
@@ -320,7 +459,7 @@ namespace xgEditor.CoreCLR
                 draw.Text(new Vector2(18.0f, textY), selected ? textSelected : text, node.Name.Length > 0 ? node.Name : "(unnamed)");
                 if (node.Expose != ArchetypeNodeExpose.None)
                 {
-                    float right = LeftWidth - 30.0f - (TreeArrowOffset + depth * TreeIndent);
+                    float right = _treeWidth - 30.0f - (TreeArrowOffset + depth * TreeIndent);
                     bool actor = node.Expose == ArchetypeNodeExpose.Actor;
                     draw.Icon(actor ? Icon.Actor : Icon.Gizmo, new Vector2(right, RowHeight * 0.5f), 12.0f,
                         actor ? new Color32(143, 209, 158, 255) : new Color32(230, 160, 208, 255));
@@ -341,13 +480,18 @@ namespace xgEditor.CoreCLR
                 _tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
         }
 
-        private void DrawPreview(ArchetypeToolDriver? driver, float height)
+        private void DrawPreview(ArchetypeToolDriver? driver, float height) =>
+            DrawPreview(driver, new Vector2(MathF.Max(Gui.AvailableSize.x, 64.0f), MathF.Max(height - 52.0f, 80.0f)));
+
+        private void DrawPreview(ArchetypeToolDriver? driver, Vector2 size)
         {
-            using var card = Gui.Card("##object_preview", "Preview", Icon.Sphere, null, Style.Color(StyleColor.Icon), ref _previewOpen);
-            if (!card.IsOpen)
-                return;
-            float width = MathF.Max(Gui.AvailableSize.x, 64.0f);
-            _preview.OnGUI(driver, _selected, new Vector2(width, MathF.Max(height - 52.0f, 80.0f)));
+            using (var card = Gui.Card("##object_preview", "Preview", Icon.Sphere, null, Style.Color(StyleColor.Icon), ref _previewOpen))
+            {
+                if (card.IsOpen)
+                    _preview.OnGUI(driver, _selected, size);
+            }
+            if (_compact)
+                Gui.Space(EditorStyle.BarGap);
         }
 
         // ------------------------------------------------------------
