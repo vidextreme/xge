@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 34;
+    inline constexpr uint32_t ApiVersion = 35;
 
     struct Context;
     struct PanelEntry;
@@ -512,6 +512,8 @@ namespace xg
     // Fonts: affects widgets and Painter text until the matching PopFont.
     XG_MODULE_EXPORT void XG_ImUIPushFont(imui::Context* ctx, imui::FontStyle style);
     XG_MODULE_EXPORT void XG_ImUIPopFont(imui::Context* ctx);
+    // The font at size pixels (unscaled; <= 0 = the font's own size), popped with XG_ImUIPopFont (ApiVersion 35).
+    XG_MODULE_EXPORT void XG_ImUIPushFontSized(imui::Context* ctx, imui::FontStyle style, float size);
     // Items between Begin/EndDisabled don't react to input and draw dimmed (still readable) while disabled is true
     // (ApiVersion 24). Property rows still report RightClicked, so a read-only row can offer Copy value.
     XG_MODULE_EXPORT void XG_ImUIBeginDisabled(imui::Context* ctx, bool disabled);

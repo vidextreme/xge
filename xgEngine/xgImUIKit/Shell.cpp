@@ -117,7 +117,7 @@ namespace xg::imui::detail
     static void DrawToolbar()
     {
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ToolbarBg);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 5.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 3.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
         ImGui::BeginChild("##maintoolbar", ImVec2(0.0f, ToolbarHeight), ImGuiChildFlags_AlwaysUseWindowPadding,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);

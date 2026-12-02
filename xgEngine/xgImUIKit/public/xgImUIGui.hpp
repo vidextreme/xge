@@ -342,6 +342,7 @@ namespace xg::imui
         {
         public:
             FontScope(Context* ctx, FontStyle style) : _ctx(ctx) { XG_ImUIPushFont(_ctx, style); }
+            FontScope(Context* ctx, FontStyle style, float size) : _ctx(ctx) { XG_ImUIPushFontSized(_ctx, style, size); }
             ~FontScope() { if (_ctx) XG_ImUIPopFont(_ctx); }
             FontScope(const FontScope&) = delete;
             FontScope& operator=(const FontScope&) = delete;
@@ -460,6 +461,7 @@ namespace xg::imui
         void FlexibleSpace() const { XG_ImUIFlexibleSpace(_ctx); }
         void Space(float pixels) const { XG_ImUISpace(_ctx, pixels); }
         [[nodiscard]] FontScope Font(FontStyle style) const { return FontScope(_ctx, style); }
+        [[nodiscard]] FontScope Font(FontStyle style, float size) const { return FontScope(_ctx, style, size); }
         [[nodiscard]] DisabledScope Disabled(bool disabled) const { return DisabledScope(_ctx, disabled); }
         bool TakeRowRightClick() const { return XG_ImUITakeRowRightClick(_ctx); }
         bool TakeCardRightClick() const { return XG_ImUITakeCardRightClick(_ctx); }

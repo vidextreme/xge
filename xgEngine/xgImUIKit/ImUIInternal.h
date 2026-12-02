@@ -87,7 +87,7 @@ namespace xg::imui::detail
     inline constexpr ImU32 CloseHover     = IM_COL32(196,  49,  75, 255);
 
     inline constexpr float TopBarHeight       = 34.0f;
-    inline constexpr float ToolbarHeight      = 30.0f;
+    inline constexpr float ToolbarHeight      = 34.0f;
             inline constexpr float HeaderHeight       = 26.0f;
     inline constexpr float AreaRounding       = 4.0f;
     inline constexpr float VTabWidth          = 28.0f;

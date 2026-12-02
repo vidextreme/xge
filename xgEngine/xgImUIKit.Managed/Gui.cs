@@ -496,6 +496,14 @@ namespace xg.imui
             return new FontScope(ctx);
         }
 
+        // The same at size pixels (unscaled; <= 0 = the font's own size).
+        public static FontScope Font(FontStyle style, float size)
+        {
+            nint ctx = Context;
+            Native.PushFontSized(ctx, style, size);
+            return new FontScope(ctx);
+        }
+
         // Items inside don't react to input and draw dimmed (still readable) while disabled is true; property rows still
         // report RightClicked.
         public static DisabledScope Disabled(bool disabled)

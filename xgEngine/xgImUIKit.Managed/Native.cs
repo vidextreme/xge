@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 34;
+        public const uint ApiVersion = 35;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -240,6 +240,9 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIPopFont")]
         public static partial void PopFont(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIPushFontSized")]
+        public static partial void PushFontSized(nint ctx, FontStyle style, float size);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginDisabled")]
         public static partial void BeginDisabled(nint ctx, byte disabled);

@@ -2677,7 +2677,7 @@ namespace xg
     // ------------------------------------------------------------
     // Fonts
     // ------------------------------------------------------------
-    XG_MODULE_EXPORT void XG_ImUIPushFont(imui::Context* ctx, imui::FontStyle style)
+    XG_MODULE_EXPORT void XG_ImUIPushFontSized(imui::Context* ctx, imui::FontStyle style, float size)
     {
         if (!ctx)
             return;
@@ -2685,7 +2685,12 @@ namespace xg
         const int slot = (style >= imui::FontStyle::Default && style <= imui::FontStyle::Mono) ? FontIndex[static_cast<int>(style)] : 0;
         ImFontAtlas* atlas = ImGui::GetIO().Fonts;
         ImFont* font = slot < atlas->Fonts.Size ? atlas->Fonts[slot] : ImGui::GetFont();
-        ImGui::PushFont(font, font ? font->LegacySize : 0.0f);
+        ImGui::PushFont(font, size > 0.0f ? size : (font ? font->LegacySize : 0.0f));
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIPushFont(imui::Context* ctx, imui::FontStyle style)
+    {
+        XG_ImUIPushFontSized(ctx, style, 0.0f);
     }
 
     XG_MODULE_EXPORT void XG_ImUIPopFont(imui::Context* ctx)

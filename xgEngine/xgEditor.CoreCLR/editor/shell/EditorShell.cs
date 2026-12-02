@@ -16,12 +16,14 @@ namespace xgEditor.CoreCLR
         private const float ButtonHeight = 20.0f;
         private const float ButtonGap = 4.0f;
         private const float LayoutPopupWidth = 150.0f;
-        private const float CapsuleHeight = 24.0f;
+        private const float CapsuleHeight = 28.0f;
+        private const float ButtonTop = (CapsuleHeight - ButtonHeight) * 0.5f;
+        private const float TimerFontSize = 15.0f;
         private const float CapsulePad = 2.0f;
-        private const float RoundSize = 20.0f;
+        private const float RoundSize = 24.0f;
         private const float PillGap = 4.0f;
-        private const float StepWidth = 26.0f;
-        private const float IconPillWidth = 22.0f;
+        private const float StepWidth = 30.0f;
+        private const float IconPillWidth = 26.0f;
         private const float TaskBarWidth = 90.0f;
         private const float TaskPanelWidth = 330.0f;
         private const float TaskHeaderHeight = 28.0f;
@@ -47,22 +49,34 @@ namespace xgEditor.CoreCLR
         {
             if (SceneManager.Active is not EditorScene scene)
                 return;
-            Gui.Label("/ " + scene.Name);
+            BarLabel("##scene_name", "/ " + scene.Name);
             Gui.Tooltip(scene.Path ?? "Not saved to a file yet (File > Save Scene)");
             if (scene.IsDirty)
             {
-                using (var dot = Gui.Canvas("##scene_dirty", new Vector2(8.0f, 18.0f)))
-                    dot.Draw.CircleFilled(new Vector2(4.0f, 9.0f), 3.5f, Style.Color(StyleColor.IconWarning));
+                using (var dot = Gui.Canvas("##scene_dirty", new Vector2(8.0f, CapsuleHeight)))
+                    dot.Draw.CircleFilled(new Vector2(4.0f, CapsuleHeight * 0.5f), 3.5f, Style.Color(StyleColor.IconWarning));
                 Gui.Tooltip("Unsaved scene changes");
             }
+        }
+
+        private static void BarLabel(string id, string text)
+        {
+            Vector2 size = Gui.MeasureText(text);
+            using var canvas = Gui.Canvas(id, new Vector2(MathF.Ceiling(size.x), CapsuleHeight));
+            canvas.Draw.Text(new Vector2(0.0f, MathF.Round((CapsuleHeight - size.y) * 0.5f)), Style.Color(StyleColor.Text), text);
         }
 
         private static void DrawToolbar()
         {
             ProjectInfo? project = ProjectService.Current;
-            Gui.Label(project?.Name ?? "No project");
+            float full = Gui.AvailableSize.x;
+            BarLabel("##project_name", project?.Name ?? "No project");
+            float left = Gui.ItemRect.min.x;
             DrawSceneName();
-            DrawPlayCapsule();
+            float capsuleWidth = PlayCapsuleWidth();
+            float used = Gui.ItemRect.max.x - left + ButtonGap;
+            Gui.Space(MathF.Max(full * 0.5f - CollapsedCapsuleWidth * 0.5f - used, 0.0f));
+            DrawPlayCapsule(capsuleWidth);
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
             CreateDialog.OnGUI();
@@ -75,21 +89,21 @@ namespace xgEditor.CoreCLR
             float layoutWidth = ToggleButton.Measure("Layout", null, false);
             float settingsWidth = ButtonHeight + 4.0f;
             bool openLayout;
-            using (var gear = Gui.Canvas("##shell_settings", new Vector2(settingsWidth, ButtonHeight)))
+            using (var gear = Gui.Canvas("##shell_settings", new Vector2(settingsWidth, CapsuleHeight)))
             {
-                if (ToggleButton.Draw(gear.Draw, "##settings", Rect.FromXYWH(0.0f, 0.0f, settingsWidth, ButtonHeight), Icon.Settings, null, null, null,
+                if (ToggleButton.Draw(gear.Draw, "##settings", Rect.FromXYWH(0.0f, ButtonTop, settingsWidth, ButtonHeight), Icon.Settings, null, null, null,
                     project is null ? "Open a project first" : "Project settings", false, project is not null, ToggleDot.None).Clicked())
                     ProjectSettingsDialog.Open();
             }
-            using (var canvas = Gui.Canvas("##shell_actions", new Vector2(buildWidth + ButtonGap + layoutWidth, ButtonHeight)))
+            using (var canvas = Gui.Canvas("##shell_actions", new Vector2(buildWidth + ButtonGap + layoutWidth, CapsuleHeight)))
             {
                 Painter draw = canvas.Draw;
                 bool building = ProjectService.IsBuilding;
                 string? buildTip = project is null ? "Open a project first" : building ? "Building..." : "Build the project's scripts";
-                if (ToggleButton.Draw(draw, "##build", Rect.FromXYWH(0.0f, 0.0f, buildWidth, ButtonHeight), Icon.Script, null, "Build Scripts", null,
+                if (ToggleButton.Draw(draw, "##build", Rect.FromXYWH(0.0f, ButtonTop, buildWidth, ButtonHeight), Icon.Script, null, "Build Scripts", null,
                     buildTip, false, project is not null && !building, ToggleDot.None).Clicked())
                     _ = ProjectService.BuildScripts();
-                openLayout = ToggleButton.Draw(draw, "##layout", Rect.FromXYWH(buildWidth + ButtonGap, 0.0f, layoutWidth, ButtonHeight), Icon.View, null, "Layout", null,
+                openLayout = ToggleButton.Draw(draw, "##layout", Rect.FromXYWH(buildWidth + ButtonGap, ButtonTop, layoutWidth, ButtonHeight), Icon.View, null, "Layout", null,
                     "Window layout", false, true, ToggleDot.None).Clicked();
             }
             Rect actions = Gui.ItemRect;
@@ -98,7 +112,7 @@ namespace xgEditor.CoreCLR
             if (openLayout)
                 Gui.OpenPopup(LayoutPopupId);
 
-            using var popup = Gui.Popup(LayoutPopupId, new Vector2(actions.max.x - LayoutPopupWidth, actions.max.y + 3.0f), new Vector2(LayoutPopupWidth, 0.0f));
+            using var popup = Gui.Popup(LayoutPopupId, new Vector2(actions.max.x - LayoutPopupWidth, actions.max.y - ButtonTop + 3.0f), new Vector2(LayoutPopupWidth, 0.0f));
             if (!popup.IsOpen)
                 return;
             float inner = LayoutPopupWidth - 8.0f;
@@ -111,22 +125,28 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // The transport capsule. Edit mode: [Play] [Standalone]. Play mode expands it to the right:
+        private const float CollapsedCapsuleWidth = CapsulePad + RoundSize + PillGap + IconPillWidth + CapsulePad;
+
+        private static float PlayCapsuleWidth()
+        {
+            float width = CollapsedCapsuleWidth;
+            if (PlayMode.State == PlayState.Edit)
+                return width;
+            float timerWidth;
+            using (Gui.Font(FontStyle.Mono, TimerFontSize))
+                timerWidth = MathF.Ceiling(Gui.MeasureText(PlayMode.TimerText).x);
+            return width + StepWidth + PillGap + IconPillWidth + 6.0f + timerWidth + 6.0f + 1.0f + PillGap;
+        }
+
+        // The transport capsule. Its edit-mode form is centred on the toolbar (after the scene name when there isn't
+        // room), and play mode keeps its left edge, so Play/Pause stays under the cursor and the timer never shifts it.
+        // Edit mode: [Play] [Standalone]. Play mode expands it to the right:
         // [Pause/Resume] [+1] [Stop] timer | [Standalone], tinted green while playing and amber while paused.
-        private static void DrawPlayCapsule()
+        private static void DrawPlayCapsule(float width)
         {
             PlayState state = PlayMode.State;
             bool session = state != PlayState.Edit;
             string timer = session ? PlayMode.TimerText : string.Empty;
-            float timerWidth = 0.0f;
-            if (session)
-            {
-                using (Gui.Font(FontStyle.Mono))
-                    timerWidth = MathF.Ceiling(Gui.MeasureText(timer).x);
-            }
-            float width = CapsulePad + RoundSize + PillGap + IconPillWidth + CapsulePad;
-            if (session)
-                width += StepWidth + PillGap + IconPillWidth + 6.0f + timerWidth + 6.0f + 1.0f + PillGap;
 
             using var canvas = Gui.Canvas("##play_capsule", new Vector2(width, CapsuleHeight));
             Painter draw = canvas.Draw;
@@ -163,7 +183,7 @@ namespace xgEditor.CoreCLR
                 draw.Circle(center, RoundSize * 0.5f - 0.5f, tint, 1.0f);
             Color32 glyph = !canToggle ? Dim() : session ? tint : Style.Color(StyleColor.Text);
             Icon icon = state == PlayState.Playing ? Icon.Pause : Icon.Play;
-            draw.Icon(icon, new Vector2(center.x + (icon == Icon.Play ? 1.0f : 0.0f), center.y), 12.0f, glyph);
+            draw.Icon(icon, new Vector2(center.x + (icon == Icon.Play ? 1.0f : 0.0f), center.y), 14.0f, glyph);
             if (canToggle && hit.Clicked())
                 PlayMode.TogglePlayPause();
             x += RoundSize + PillGap;
@@ -184,16 +204,16 @@ namespace xgEditor.CoreCLR
                 if (Pill(draw, "##play_stop", stop, "Stop", true))
                     PlayMode.Stop();
                 Vector2 stopCenter = new(stop.min.x + IconPillWidth * 0.5f, stop.min.y + RoundSize * 0.5f);
-                draw.RectFilled(Rect.FromXYWH(stopCenter.x - 4.0f, stopCenter.y - 4.0f, 8.0f, 8.0f), Style.Color(StyleColor.Text), 1.0f);
+                draw.RectFilled(Rect.FromXYWH(stopCenter.x - 5.0f, stopCenter.y - 5.0f, 10.0f, 10.0f), Style.Color(StyleColor.Text), 1.0f);
                 x += IconPillWidth + 6.0f;
 
-                using (Gui.Font(FontStyle.Mono))
+                using (Gui.Font(FontStyle.Mono, TimerFontSize))
                 {
                     float lineHeight = Gui.MeasureText("0").y;
                     draw.Text(new Vector2(x, MathF.Round((CapsuleHeight - lineHeight) * 0.5f)), Style.Color(StyleColor.TextDim), timer);
                 }
-                x += timerWidth + 6.0f;
-                draw.Line(new Vector2(x + 0.5f, 5.0f), new Vector2(x + 0.5f, CapsuleHeight - 5.0f), Style.Color(StyleColor.Border), 1.0f);
+                x = width - CapsulePad - IconPillWidth - PillGap - 1.0f;
+                draw.Line(new Vector2(x + 0.5f, 6.0f), new Vector2(x + 0.5f, CapsuleHeight - 6.0f), Style.Color(StyleColor.Border), 1.0f);
                 x += 1.0f + PillGap;
             }
 
@@ -206,7 +226,7 @@ namespace xgEditor.CoreCLR
             string blocked = ProjectService.Current is null ? "Open a project to play standalone" : "Build the scripts to play standalone";
             if (Pill(draw, "##play_standalone", standalone, canLaunch ? standaloneTip : blocked, canLaunch))
                 StandaloneLauncher.Launch();
-            draw.Icon(Icon.PlayWindow, new Vector2(standalone.min.x + IconPillWidth * 0.5f, standalone.min.y + RoundSize * 0.5f), 14.0f,
+            draw.Icon(Icon.PlayWindow, new Vector2(standalone.min.x + IconPillWidth * 0.5f, standalone.min.y + RoundSize * 0.5f), 16.0f,
                 canLaunch ? Style.Color(StyleColor.Icon) : Dim());
         }
 
