@@ -72,6 +72,8 @@ namespace xg.mcp
 
         public const string DefaultResumeArguments = "--resume {session}";
 
+        public const string DefaultPlanArguments = "--permission-mode plan";
+
         public static List<string> Split(string text)
         {
             List<string> result = new();
@@ -110,12 +112,14 @@ namespace xg.mcp
             return result;
         }
 
-        // resume is added only when there is a session to resume.
-        public static List<string> Build(string arguments, string resume, IReadOnlyDictionary<string, string> values)
+        // resume is added only when there is a session to resume, plan only while Plan First is on.
+        public static List<string> Build(string arguments, string resume, IReadOnlyDictionary<string, string> values, string? plan = null)
         {
             List<string> result = Split(arguments);
             if (values.TryGetValue("session", out string? session) && !string.IsNullOrEmpty(session))
                 result.AddRange(Split(resume));
+            if (!string.IsNullOrWhiteSpace(plan))
+                result.AddRange(Split(plan));
             for (int i = 0; i < result.Count; i++)
                 foreach ((string name, string value) in values)
                     result[i] = result[i].Replace("{" + name + "}", value, StringComparison.Ordinal);

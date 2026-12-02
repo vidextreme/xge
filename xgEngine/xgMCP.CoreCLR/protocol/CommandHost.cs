@@ -23,6 +23,8 @@ namespace xg.mcp
         Policy,
         User,
         Timeout,
+        // Plan First was on in the prompt panel: edits wait until the user runs the plan.
+        Plan,
     }
 
     // Image is a PNG shown next to the text.
@@ -201,7 +203,10 @@ namespace xg.mcp
         // The user's answer to an approval. False when the call is no longer waiting.
         public bool Answer(long id, bool allow) => Answer(id, allow, CallRefusal.User);
 
-        private bool Answer(long id, bool allow, CallRefusal refusal)
+        // Denies a waiting call for another reason than the user's answer; message is what the caller is told.
+        public bool Refuse(long id, CallRefusal refusal, string message) => Answer(id, false, refusal, message);
+
+        private bool Answer(long id, bool allow, CallRefusal refusal, string? message = null)
         {
             MCPCall? call;
             lock (_lock)
@@ -217,9 +222,9 @@ namespace xg.mcp
                 }
             }
             call.Refusal = refusal;
-            Finish(call, CallState.Failed, new CallResult(true, refusal == CallRefusal.Timeout
+            Finish(call, CallState.Failed, new CallResult(true, message ?? (refusal == CallRefusal.Timeout
                 ? $"{call.Tool.Name} wasn't approved in time, so it was denied."
-                : $"{call.Tool.Name} was denied by the user."));
+                : $"{call.Tool.Name} was denied by the user.")));
             return true;
         }
 

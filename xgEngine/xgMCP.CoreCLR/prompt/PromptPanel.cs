@@ -11,13 +11,14 @@ using xgEditor.CoreCLR;
 
 namespace xgMCP.CoreCLR
 {
-    // The prompt panel: tabs on its left edge for Chat, Activity (every call of every connection) and Settings.
+    // The prompt panel: tabs on its left edge for Chat, Plan, Activity (every call of every connection) and Settings.
     [PanelTool("Prompt", Icon = "Message", Unique = true, Priority = 60, Tooltip = "Talk to an agent that works in the editor, and see what connected clients do")]
     public sealed class PromptPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const int ChatTab = 0;
-        private const int ActivityTab = 1;
-        private const int SettingsTab = 2;
+        private const int PlanTab = 1;
+        private const int ActivityTab = 2;
+        private const int SettingsTab = 3;
 
         private static ActivityLog? _log;
         private static AgentSession? _session;
@@ -26,20 +27,24 @@ namespace xgMCP.CoreCLR
         private readonly List<SideTab> _tabs =
         [
             new SideTab("Chat", Icon.Message),
+            new SideTab("Plan", Icon.Cards),
             new SideTab("Activity", Icon.Stack),
             new SideTab("Settings", Icon.Settings) { DividerBefore = true },
         ];
         private readonly ChatView _chat = new();
+        private readonly PlanView _plan = new();
         private readonly ActivityView _activity = new();
         private readonly PromptSettingsView _settings = new();
         private int _tab;
         private int _waiting;
+        private int _planReady;
 
         public PromptPanel()
         {
 #if DEBUG
             _tab = Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_TAB") switch
             {
+                "plan" => PlanTab,
                 "activity" => ActivityTab,
                 "settings" => SettingsTab,
                 _ => ChatTab,
@@ -83,6 +88,15 @@ namespace xgMCP.CoreCLR
             }
             if (_panel is not null)
                 _panel._waiting = waiting;
+            if (_panel is { } planPanel && _session.PlanReady != planPanel._planReady)
+            {
+                planPanel._planReady = _session.PlanReady;
+                if (waiting == 0)
+                {
+                    planPanel._tab = PlanTab;
+                    planPanel.Open();
+                }
+            }
         }
 
         // The panel stays registered: this module stops before the editor saves its layout, and the editor's own shutdown
@@ -118,6 +132,9 @@ namespace xgMCP.CoreCLR
         {
             _tabs[ChatTab].Dot = _waiting > 0 && _tab != ChatTab ? ChatView.Amber : null;
             _tabs[ChatTab].Tooltip = _waiting > 0 ? $"Chat ({_waiting} waiting for approval)" : "Chat";
+            bool review = _session is { PlanFirst: true, Busy: false } s && s.Current.Plan is { IsEmpty: false, Status: PlanStatus.Draft };
+            _tabs[PlanTab].Dot = review && _tab != PlanTab ? ChatView.PlanBlue : null;
+            _tabs[PlanTab].Tooltip = review ? "Plan (waiting for Run Plan)" : "Plan";
             using (Gui.Horizontal(0.0f))
             {
                 SideTabs.Draw("##prompt_tabs", 0.0f, TabEdge.Left, _tabs, ref _tab);
@@ -127,6 +144,13 @@ namespace xgMCP.CoreCLR
                     {
                         case ChatTab when _session is { } session:
                             _chat.OnGUI(session, () => _tab = SettingsTab);
+                            break;
+                        case PlanTab when _session is { } session:
+                            _plan.OnGUI(session, () =>
+                            {
+                                _tab = ChatTab;
+                                _chat.FocusInput();
+                            });
                             break;
                         case ActivityTab when _log is { } log:
                             _activity.OnGUI(log);

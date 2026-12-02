@@ -17,12 +17,14 @@ namespace xgMCP.CoreCLR
         public string Program = string.Empty;
         public string Arguments = AgentCommandLine.DefaultArguments;
         public string ResumeArguments = AgentCommandLine.DefaultResumeArguments;
+        public string PlanArguments = AgentCommandLine.DefaultPlanArguments;
         public int KeepDays = 30;
 
         public PromptSettings Clone() => (PromptSettings)MemberwiseClone();
 
         public bool SameAs(PromptSettings other) =>
-            Program == other.Program && Arguments == other.Arguments && ResumeArguments == other.ResumeArguments && KeepDays == other.KeepDays;
+            Program == other.Program && Arguments == other.Arguments && ResumeArguments == other.ResumeArguments && PlanArguments == other.PlanArguments
+            && KeepDays == other.KeepDays;
 
         // A missing file gives the defaults; an unreadable one too, and readable is false so it's never overwritten.
         public static PromptSettings Load(string path, out bool readable)
@@ -38,6 +40,7 @@ namespace xgMCP.CoreCLR
                 settings.Program = JSONRPC.Text(root["program"]) ?? string.Empty;
                 settings.Arguments = JSONRPC.Text(root["arguments"]) ?? settings.Arguments;
                 settings.ResumeArguments = JSONRPC.Text(root["resumeArguments"]) ?? settings.ResumeArguments;
+                settings.PlanArguments = JSONRPC.Text(root["planArguments"]) ?? settings.PlanArguments;
                 if (root["keepDays"] is JsonValue days && days.TryGetValue(out int keep))
                     settings.KeepDays = Math.Clamp(keep, 0, 3650);
             }
@@ -59,6 +62,7 @@ namespace xgMCP.CoreCLR
                     ["program"] = Program,
                     ["arguments"] = Arguments,
                     ["resumeArguments"] = ResumeArguments,
+                    ["planArguments"] = PlanArguments,
                     ["keepDays"] = KeepDays,
                 });
                 return true;
@@ -76,6 +80,7 @@ namespace xgMCP.CoreCLR
     internal sealed class AgentSession
     {
         private const string ServerName = "xge";
+        public const string RunPlanMessage = "Run the plan. Report each step with plan_update as it starts and finishes.";
 
         private readonly string _folder;
         private readonly ConversationStore _store;
@@ -83,6 +88,9 @@ namespace xgMCP.CoreCLR
         private IAgent? _agent;
         private MCPCaller? _caller;
         private string? _agentConversation;
+        private bool _agentPlanning;
+        private bool _planFirst;
+        private int _planVersion = -1;
         private bool _settingsReadable;
         private int _listVersion;
 #if DEBUG
@@ -95,6 +103,8 @@ namespace xgMCP.CoreCLR
         private string? _testSend = Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_SEND");
         private int _testStop = int.TryParse(Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_STOP"), out int stop) ? stop : -1;
         private int _testFrames;
+        private readonly string? _testPlan = Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_PLAN");
+        private int _testPlanFrames = -1;
 #endif
 
         public AgentSession(string projectRoot, CommandHost? host)
@@ -106,6 +116,8 @@ namespace xgMCP.CoreCLR
                 host.ApprovalTimeout = TimeSpan.FromSeconds(seconds);
             if (Approvals is not null && Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_POLICY") == "allow")
                 Approvals.Policy = EditPolicy.Allow;
+            if (_testPlan is not null)
+                PlanFirst = true;
 #endif
             _folder = Path.Combine(projectRoot, "UserSettings", "Prompt");
             _store = new ConversationStore(Path.Combine(_folder, "Conversations"), Commands.Warn);
@@ -125,6 +137,24 @@ namespace xgMCP.CoreCLR
         // Bumped when conversations are added or removed.
         public int ListVersion => _listVersion;
         public string SettingsPath => Path.Combine(_folder, "settings.json");
+        // Bumped when a planning turn ends with a plan to review.
+        public int PlanReady { get; private set; }
+
+        // Plan First: the agent starts in its planning mode (the planning arguments) and the editor refuses edits until Run
+        // Plan. Not saved; a change takes effect with the next message.
+        public bool PlanFirst
+        {
+            get => _planFirst;
+            set
+            {
+                _planFirst = value;
+                if (Approvals is not null)
+                    Approvals.PlanGate = value;
+            }
+        }
+
+        // Run Plan: allowed once a planning turn left a plan and no turn runs.
+        public bool CanRunPlan => PlanFirst && !Busy && !Current.Plan.IsEmpty && NotReady is null;
 
         // Why the panel can't start the agent, or null.
         public string? NotReady
@@ -157,7 +187,8 @@ namespace xgMCP.CoreCLR
             if (!settings.Save(SettingsPath))
                 return false;
             _settingsReadable = true;
-            bool restart = settings.Program != Settings.Program || settings.Arguments != Settings.Arguments || settings.ResumeArguments != Settings.ResumeArguments;
+            bool restart = settings.Program != Settings.Program || settings.Arguments != Settings.Arguments || settings.ResumeArguments != Settings.ResumeArguments
+                || settings.PlanArguments != Settings.PlanArguments;
             Settings = settings.Clone();
             if (restart && !Busy)
                 StopAgent();
@@ -196,17 +227,20 @@ namespace xgMCP.CoreCLR
             _listVersion++;
         }
 
-        public void Send(string text)
+        // context: what the user attached; the agent gets it after the text, the chat shows it as chips.
+        public void Send(string text, IReadOnlyList<ContextItem>? context = null)
         {
             text = text.Trim();
             if (text.Length == 0 || Busy || NotReady is not null)
                 return;
             bool first = Current.Entries.Count == 0;
+            if (PlanFirst && Current.Plan.Status != PlanStatus.Draft)
+                Current.ClearPlan();
             try
             {
                 EnsureAgent();
-                Current.AddUser(text);
-                _agent!.Send(text);
+                Current.AddUser(text, context);
+                _agent!.Send(PromptContext.Compose(text, context));
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
             {
@@ -217,6 +251,18 @@ namespace xgMCP.CoreCLR
             }
             if (first)
                 _listVersion++;
+        }
+
+        // Turns Plan First off, so the agent restarts without its planning mode and edits are allowed, and asks it to run
+        // the plan.
+        public void RunPlan()
+        {
+            if (!CanRunPlan)
+                return;
+            PlanFirst = false;
+            Current.ApprovePlan();
+            Send(RunPlanMessage);
+            Debug.Log($"[MCP] Plan run: {Current.Plan.Steps.Count} step(s)");
         }
 
         // Ends the turn now and says which edits were already made, since there is no undo yet.
@@ -268,6 +314,12 @@ namespace xgMCP.CoreCLR
                 save |= e.Kind is AgentEventKind.TurnEnded or AgentEventKind.Exited;
                 if (e.Kind is AgentEventKind.TurnEnded or AgentEventKind.Exited)
                     Approvals?.EndTurn();
+                if (e.Kind == AgentEventKind.TurnEnded && _agentConversation == Current.Id && _agentPlanning && !e.IsError)
+                {
+                    Current.TakePlanFromReply();
+                    if (!Current.Plan.IsEmpty && Current.Plan.Status == PlanStatus.Draft)
+                        PlanReady++;
+                }
                 if (e.Kind == AgentEventKind.Exited)
                 {
                     StopAgent();
@@ -276,8 +328,21 @@ namespace xgMCP.CoreCLR
             }
             FinishSimulated();
             MarkRefusals();
+            LogPlan();
             if (save)
                 _store.Save(Current);
+        }
+
+        private void LogPlan()
+        {
+            AgentPlan plan = Current.Plan;
+            if (plan.Version == _planVersion)
+                return;
+            bool first = _planVersion < 0;
+            _planVersion = plan.Version;
+            if (first || plan.IsEmpty)
+                return;
+            Debug.Log($"[MCP] Plan {plan.Status}: {plan.DoneCount} of {plan.Steps.Count} done{(plan.FromText ? " (from the reply)" : string.Empty)}");
         }
 
         public void Shutdown()
@@ -298,7 +363,12 @@ namespace xgMCP.CoreCLR
             {
                 CallRefusal refusal = approvals.TakeRefusal(tool.ToolName, tool.Input);
                 if (refusal != CallRefusal.None)
-                    Current.SetToolState(tool, refusal == CallRefusal.Timeout ? ToolState.TimedOut : ToolState.Denied);
+                    Current.SetToolState(tool, refusal switch
+                    {
+                        CallRefusal.Timeout => ToolState.TimedOut,
+                        CallRefusal.Plan => ToolState.Planning,
+                        _ => ToolState.Denied,
+                    });
             }
         }
 
@@ -307,16 +377,25 @@ namespace xgMCP.CoreCLR
 
         private void EnsureAgent()
         {
-            if (_agent is { IsRunning: true } && _agentConversation == Current.Id)
+#if DEBUG
+            if (_agent is ReplayAgent { IsRunning: true } && _agentConversation == Current.Id)
+            {
+                _agentPlanning = PlanFirst;
+                return;
+            }
+#endif
+            if (_agent is { IsRunning: true } && _agentConversation == Current.Id && _agentPlanning == PlanFirst)
                 return;
             StopAgent();
-            IAgent agent = CreateAgent();
+            bool planning = PlanFirst;
+            IAgent agent = CreateAgent(planning);
             agent.Start();
             _agent = agent;
             _agentConversation = Current.Id;
+            _agentPlanning = planning;
         }
 
-        private IAgent CreateAgent()
+        private IAgent CreateAgent(bool planning)
         {
 #if DEBUG
             if (_replay is not null)
@@ -356,7 +435,7 @@ namespace xgMCP.CoreCLR
             return new StdioAgent(new AgentLaunch
             {
                 Program = Settings.Program.Trim().Trim('"'),
-                Arguments = AgentCommandLine.Build(Settings.Arguments, Settings.ResumeArguments, values),
+                Arguments = AgentCommandLine.Build(Settings.Arguments, Settings.ResumeArguments, values, planning ? Settings.PlanArguments : null),
                 WorkingDirectory = project.Root,
             });
         }
@@ -370,6 +449,7 @@ namespace xgMCP.CoreCLR
             _agent?.Dispose();
             _agent = null;
             _agentConversation = null;
+            _agentPlanning = false;
             if (_caller is not null)
             {
                 Commands.Connections?.RemoveCaller(_caller);
@@ -420,9 +500,14 @@ namespace xgMCP.CoreCLR
 
         // XG_UI_TEST_PROMPT_SEND=<text>: sends it 60 updates after start (with XG_UI_TEST_PROMPT_REPLAY=<file> to play recorded
         // output instead of a program); XG_UI_TEST_PROMPT_STOP=<n> presses Stop n updates after that.
+        // XG_UI_TEST_PROMPT_PLAN=first|run: starts with Plan First on; run also presses Run Plan 60 updates after a plan is ready.
         private void RunTest()
         {
 #if DEBUG
+            if (_testPlan == "run" && PlanReady > 0 && _testPlanFrames < 0)
+                _testPlanFrames = 0;
+            if (_testPlanFrames >= 0 && ++_testPlanFrames == 60)
+                RunPlan();
             if (_testSend is null && _testStop >= 0 && ++_testFrames >= 60 + _testStop)
             {
                 _testStop = -1;

@@ -16,11 +16,13 @@ namespace xgMCP.CoreCLR
             "The program is started in the project folder and talks over stdin and stdout, one JSON object per line. " +
             "It signs in with its own account; the panel stores no credentials.\n" +
             "Placeholders: `{mcpConfig}` (a file with this editor's address and a token that lasts while the program runs), " +
-            "`{session}` (the conversation to resume) and `{project}`.";
+            "`{session}` (the conversation to resume) and `{project}`. " +
+            "The planning arguments are added while Plan First is on; the editor refuses edits then either way.";
 
         private readonly TextBuffer _program = new(1024);
         private readonly TextBuffer _arguments = new(4096);
         private readonly TextBuffer _resume = new(1024);
+        private readonly TextBuffer _plan = new(1024);
         private readonly RichText _help = new(Help);
         private PromptSettings? _draft;
         private PromptSettings? _base;
@@ -61,6 +63,9 @@ namespace xgMCP.CoreCLR
                     Gui.Space(4.0f);
                     Gui.Label("Arguments to Resume a Conversation");
                     Gui.TextField("##prompt_resume", _resume, null, 0.0f, flags);
+                    Gui.Space(4.0f);
+                    Gui.Label("Arguments for Plan First");
+                    Gui.TextField("##prompt_plan", _plan, "None: the editor's refusal alone keeps the agent from editing", 0.0f, flags);
                     Gui.Space(6.0f);
                     _help.OnGUI("##prompt_settings_help", out _);
                 }
@@ -79,6 +84,7 @@ namespace xgMCP.CoreCLR
             draft.Program = _program.Text;
             draft.Arguments = _arguments.Text;
             draft.ResumeArguments = _resume.Text;
+            draft.PlanArguments = _plan.Text;
             bool changed = !draft.SameAs(session.Settings);
             Gui.Space(6.0f);
             using (Gui.Horizontal(4.0f))
@@ -95,6 +101,7 @@ namespace xgMCP.CoreCLR
                 {
                     _arguments.Text = AgentCommandLine.DefaultArguments;
                     _resume.Text = AgentCommandLine.DefaultResumeArguments;
+                    _plan.Text = AgentCommandLine.DefaultPlanArguments;
                     _setText = true;
                 }
                 Gui.Tooltip("Put the default arguments back into the draft");
@@ -110,6 +117,7 @@ namespace xgMCP.CoreCLR
             _program.Text = settings.Program;
             _arguments.Text = settings.Arguments;
             _resume.Text = settings.ResumeArguments;
+            _plan.Text = settings.PlanArguments;
             _setText = true;
         }
     }

@@ -31,6 +31,7 @@ namespace xg.mcp
         private readonly HashSet<CommandKind> _turn = new();
         private readonly List<MCPCall> _refused = new();
         private EditPolicy _policy;
+        private bool _planGate;
 
         public PanelApprovals(CommandHost host)
         {
@@ -38,8 +39,30 @@ namespace xg.mcp
             _host.Finished += OnFinished;
         }
 
+        public const string PlanGateMessage =
+            "Plan First is on: edits are refused until the user runs the plan. Finish planning, report the plan with plan_update and wait for the user.";
+
         public IReadOnlyList<MCPCall> Waiting => _waiting;
         public int Version { get; private set; }
+
+        // Plan First: every call that needs approval is refused, whatever the policy. Turning it on refuses what waits.
+        public bool PlanGate
+        {
+            get => _planGate;
+            set
+            {
+                if (_planGate == value)
+                    return;
+                _planGate = value;
+                Version++;
+                if (value)
+                    foreach (MCPCall call in _waiting.ToArray())
+                    {
+                        _waiting.Remove(call);
+                        _host.Refuse(call.Id, CallRefusal.Plan, PlanGateMessage);
+                    }
+            }
+        }
 
         // Switching to Allow allows what waits.
         public EditPolicy Policy
@@ -59,9 +82,15 @@ namespace xg.mcp
 
         public bool AllowedForTurn(CommandKind kind) => _turn.Contains(kind);
 
-        // Takes a call that needs approval: allowed at once by the policy or an earlier Allow for This Turn, else it waits.
+        // Takes a call that needs approval: refused while Plan First is on, allowed at once by the policy or an earlier Allow
+        // for This Turn, else it waits.
         public void Ask(MCPCall call)
         {
+            if (_planGate)
+            {
+                _host.Refuse(call.Id, CallRefusal.Plan, PlanGateMessage);
+                return;
+            }
             if (_policy == EditPolicy.Allow || _turn.Contains(call.Tool.Kind))
             {
                 _host.Answer(call.Id, true);
@@ -147,7 +176,7 @@ namespace xg.mcp
         {
             if (_waiting.Remove(call))
                 Version++;
-            if (!call.Caller.IsPanel || call.Refusal is not (CallRefusal.User or CallRefusal.Timeout))
+            if (!call.Caller.IsPanel || call.Refusal is not (CallRefusal.User or CallRefusal.Timeout or CallRefusal.Plan))
                 return;
             _refused.Add(call);
             if (_refused.Count > MaxRefusals)

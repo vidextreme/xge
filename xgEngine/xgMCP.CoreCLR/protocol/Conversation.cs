@@ -26,6 +26,8 @@ namespace xg.mcp
         // The user denied the call, or didn't answer in time.
         Denied,
         TimedOut,
+        // Refused while Plan First was on.
+        Planning,
     }
 
     public sealed class ChatEntry
@@ -42,6 +44,8 @@ namespace xg.mcp
         public ToolState State { get; set; }
         // Bumped on every change, for views that cache a layout per entry.
         public int Version { get; set; }
+        // User messages: what was attached (chips and @ mentions).
+        public IReadOnlyList<ContextItem> Context { get; init; } = [];
     }
 
     // One conversation with the agent: what was said, the tool calls and the session that resumes it.
@@ -57,18 +61,22 @@ namespace xg.mcp
         public string Session { get; set; } = string.Empty;
         public double Cost { get; set; }
         public List<ChatEntry> Entries { get; } = new();
+        public AgentPlan Plan { get; private set; } = new();
+        // plan_update was called in the current turn; not saved.
+        public bool PlanUpdatedInTurn { get; private set; }
         // A turn runs; not saved.
         public bool Busy { get; set; }
         public int Version { get; private set; }
 
         public string DisplayTitle => string.IsNullOrEmpty(Title) ? "New conversation" : Title;
 
-        public void AddUser(string text)
+        public void AddUser(string text, IReadOnlyList<ContextItem>? context = null)
         {
             if (string.IsNullOrEmpty(Title))
                 Title = TitleOf(text);
-            Add(new ChatEntry { Kind = ChatKind.User, Text = text });
+            Add(new ChatEntry { Kind = ChatKind.User, Text = text, Context = context?.ToArray() ?? [] });
             Busy = true;
+            PlanUpdatedInTurn = false;
         }
 
         public void AddNotice(string text, bool error = false) => Add(new ChatEntry { Kind = error ? ChatKind.Error : ChatKind.Notice, Text = text });
@@ -93,6 +101,11 @@ namespace xg.mcp
                     break;
                 case AgentEventKind.ToolUse:
                     Add(new ChatEntry { Kind = ChatKind.Tool, ToolId = e.ToolId, ToolName = e.ToolName, Input = e.Input, State = ToolState.Running });
+                    if (AgentPlan.IsUpdate(e.ToolName) && Plan.ApplyUpdate(e.Input))
+                    {
+                        PlanUpdatedInTurn = true;
+                        Version++;
+                    }
                     break;
                 case AgentEventKind.ToolResult:
                     if (Entries.FindLast(x => x.Kind == ChatKind.Tool && x.ToolId == e.ToolId) is { } tool)
@@ -137,9 +150,36 @@ namespace xg.mcp
             Touch(tool);
         }
 
+        // The plan from the numbered list of this turn's last reply, when the agent didn't report one with plan_update.
+        public bool TakePlanFromReply()
+        {
+            if (PlanUpdatedInTurn || CurrentTurn().LastOrDefault(x => x.Kind == ChatKind.Text) is not { } reply || !Plan.ApplyText(reply.Text))
+                return false;
+            Plan.Approved = false;
+            Version++;
+            return true;
+        }
+
+        public void ApprovePlan()
+        {
+            if (Plan.IsEmpty || Plan.Approved)
+                return;
+            Plan.Approved = true;
+            Plan.Touch();
+            Version++;
+        }
+
+        public void ClearPlan()
+        {
+            Plan.Clear();
+            Version++;
+        }
+
         // Ends the turn: tools still running get state.
         public void EndTurn(ToolState state)
         {
+            if (state == ToolState.Stopped)
+                Plan.ResetRunning();
             foreach (ChatEntry tool in CurrentTurn().Where(x => x.Kind == ChatKind.Tool && x.State == ToolState.Running))
             {
                 tool.State = state;
@@ -165,9 +205,11 @@ namespace xg.mcp
                 }
                 else
                     item["text"] = entry.Text;
+                if (entry.Context.Count > 0)
+                    item["context"] = PromptContext.ToJSON(entry.Context);
                 entries.Add(item);
             }
-            return new JsonObject
+            JsonObject root = new()
             {
                 ["version"] = 1,
                 ["id"] = Id,
@@ -178,6 +220,9 @@ namespace xg.mcp
                 ["cost"] = JSONNumberOf(Cost),
                 ["entries"] = entries,
             };
+            if (Plan.ToJSON() is { } plan)
+                root.Insert(root.Count - 1, "plan", plan);
+            return root;
         }
 
         public static Conversation FromJSON(JsonObject root)
@@ -190,6 +235,7 @@ namespace xg.mcp
                 Updated = TimeOf(root["updated"]),
                 Session = JSONRPC.Text(root["session"]) ?? string.Empty,
                 Cost = root["cost"] is JsonValue cost && cost.TryGetValue(out double usd) ? usd : 0.0,
+                Plan = AgentPlan.FromJSON(root["plan"] as JsonObject),
             };
             if (root["entries"] is JsonArray entries)
                 foreach (JsonObject item in entries.OfType<JsonObject>())
@@ -207,6 +253,7 @@ namespace xg.mcp
                         Input = JSONRPC.Text(item["input"]) ?? string.Empty,
                         Result = JSONRPC.Text(item["result"]) ?? string.Empty,
                         State = state == ToolState.Running ? ToolState.Stopped : state,
+                        Context = PromptContext.FromJSON(item["context"]),
                     });
                 }
             return conversation;

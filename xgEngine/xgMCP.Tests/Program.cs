@@ -38,6 +38,8 @@ try
     TestScale();
     TestAgent();
     TestConversation();
+    TestPlan();
+    TestPromptContext();
     TestSettingsDraft();
     await TestHTTP();
     if (args is ["client", ..])
@@ -284,6 +286,113 @@ void TestAgent()
         late = true;
     }
     Check(late, "send after the process ended");
+}
+
+void TestPromptContext()
+{
+    Check(PromptContext.MentionAtEnd("move @Cub", out int start, out string query) && start == 5 && query == "Cub", "mention at the end");
+    Check(PromptContext.MentionAtEnd("@", out start, out query) && start == 0 && query.Length == 0, "a bare @ opens the list");
+    Check(!PromptContext.MentionAtEnd("mail me@host", out _, out _) && !PromptContext.MentionAtEnd("@Cube done", out _, out _)
+        && !PromptContext.MentionAtEnd("no mention", out _, out _), "not a mention");
+    Check(PromptContext.MentionAtEnd("a\n@x", out start, out _) && start == 2, "after a line break");
+    Check(PromptContext.ReplaceMention("move @Cub", 5, "Cube 1") == "move Cube 1 ", "the pick replaces the mention");
+
+    string[] names = ["Tower Ring", "Cube 10", "SampleCube", "Cube 1", "Light"];
+    Check(string.Join("|", PromptContext.Rank("cube", names, n => n)) == "Cube 1|Cube 10|SampleCube", "ranking: " + string.Join("|", PromptContext.Rank("cube", names, n => n)));
+    Check(string.Join("|", PromptContext.Rank("ring", names, n => n)) == "Tower Ring", "word starts");
+    Check(PromptContext.Rank("", names, n => n, 2).Count == 2, "empty query keeps the order");
+
+    List<ContextItem> items = new();
+    ContextItem cube = new(ContextKind.Actor, "12", "Cube 1", "Actor \"Cube 1\" (id 12)");
+    Check(PromptContext.Add(items, cube) && !PromptContext.Add(items, cube with { Label = "again" }) && items.Count == 1, "no duplicates");
+    Check(PromptContext.Add(items, new ContextItem(ContextKind.Console, "7", "Error", "Error at 10:00: boom\nat Foo()")), "console item");
+    for (int i = 0; i < PromptContext.MaxItems; i++)
+        PromptContext.Add(items, new ContextItem(ContextKind.Asset, "Assets/" + i, "a" + i, ""));
+    Check(items.Count == PromptContext.MaxItems, "at most MaxItems");
+    string composed = PromptContext.Compose("Fix it", items.Take(3).ToList());
+    Check(composed == "Fix it\n\nAttached context:\n- Actor \"Cube 1\" (id 12)\n- Error at 10:00: boom\n  at Foo()\n- a0", "composed: " + composed);
+    Check(PromptContext.Compose("plain", null) == "plain" && PromptContext.Compose("plain", []) == "plain", "nothing attached");
+
+    Conversation c = new();
+    c.AddUser("Fix it", items.Take(2).ToList());
+    Conversation loaded = Conversation.FromJSON(JsonNode.Parse(c.ToJSON().ToJsonString())!.AsObject());
+    Check(loaded.Entries[0].Context.Count == 2 && loaded.Entries[0].Context[0] is { Kind: ContextKind.Actor, Key: "12", Label: "Cube 1", Detail: "" }, "attachments are saved without the detail");
+    c.AddUser("again");
+    Check(c.ToJSON()["entries"]![1]!["context"] is null, "no attachments, no key");
+}
+
+void TestPlan()
+{
+    JsonObject Update(params (string Text, string? State)[] steps)
+    {
+        JsonArray items = new();
+        foreach ((string text, string? state) in steps)
+            items.Add(state is null ? new JsonObject { ["text"] = text } : new JsonObject { ["text"] = text, ["state"] = state });
+        return new JsonObject { ["title"] = "Light the room", ["steps"] = items };
+    }
+
+    (string title, List<PlanStep> steps) = AgentPlan.ParseUpdate(Update(("Find the lights", null), ("Move them\nleft", "in_progress"), ("Save", "done")));
+    Check(title == "Light the room" && steps.Count == 3 && steps[0].State == PlanStepState.Pending && steps[1] is { Text: "Move them left", State: PlanStepState.Running }
+        && steps[2].State == PlanStepState.Done, "plan_update arguments");
+    Check(Throws(() => AgentPlan.ParseUpdate(new JsonObject())) && Throws(() => AgentPlan.ParseUpdate(Update()))
+        && Throws(() => AgentPlan.ParseUpdate(Update(("x", "maybe")))) && Throws(() => AgentPlan.ParseUpdate(Update(("  ", null)))), "bad plans are refused");
+    JsonArray many = new();
+    for (int i = 0; i <= AgentPlan.MaxSteps; i++)
+        many.Add("step " + i);
+    Check(Throws(() => AgentPlan.ParseUpdate(new JsonObject { ["steps"] = many })), "too many steps");
+
+    string reply = "Here is the plan:\n\n1. **Check** that foo.txt exists\n2) Rename it\n   - a detail\n```\n3. not a step\n```\n3. Verify\n\nAlternatives:\n1. Do nothing";
+    List<PlanStep> fromText = AgentPlan.StepsOf(reply);
+    Check(string.Join("|", fromText.Select(x => x.Text)) == "Check: that foo.txt exists|Rename it|Verify", "numbered list from a reply: " + string.Join("|", fromText.Select(x => x.Text)));
+    Check(AgentPlan.StepsOf("1. only one").Count == 1 && !new AgentPlan().ApplyText("1. only one"), "one item isn't a plan");
+
+    Conversation c = new();
+    c.AddUser("Plan it");
+    string input = Update(("A", null), ("B", null)).ToJsonString();
+    c.Apply(new AgentEvent { Kind = AgentEventKind.ToolUse, ToolId = "p1", ToolName = "mcp__xge__plan_update", Input = input });
+    Check(c.PlanUpdatedInTurn && c.Plan.Steps.Count == 2 && c.Plan.Title == "Light the room" && c.Plan.Status == PlanStatus.Draft && !c.Plan.FromText, "plan from plan_update");
+    c.Apply(new AgentEvent { Kind = AgentEventKind.Text, MessageId = "m", Final = true, Text = "1. X\n2. Y\n3. Z" });
+    Check(!c.TakePlanFromReply() && c.Plan.Steps.Count == 2, "the reported plan wins over the reply");
+    c.Apply(new AgentEvent { Kind = AgentEventKind.TurnEnded });
+    c.ApprovePlan();
+    c.AddUser("Run it");
+    c.Apply(new AgentEvent { Kind = AgentEventKind.ToolUse, ToolId = "p2", ToolName = "mcp__xge__plan_update", Input = Update(("A", "done"), ("B", "running")).ToJsonString() });
+    Check(c.Plan.Status == PlanStatus.Running && c.Plan.DoneCount == 1 && c.Plan.Title == "Light the room", "progress keeps the approval");
+    c.EndTurn(ToolState.Stopped);
+    Check(c.Plan.Steps[1].State == PlanStepState.Pending, "stopping puts the running step back");
+    Conversation loaded = Conversation.FromJSON(JsonNode.Parse(c.ToJSON().ToJsonString())!.AsObject());
+    Check(loaded.Plan.Steps.Count == 2 && loaded.Plan.Approved && loaded.Plan.Steps[0].State == PlanStepState.Done && loaded.Plan.Title == "Light the room", "the plan is saved");
+    Check(new Conversation().ToJSON()["plan"] is null, "no plan, no key");
+    c.ClearPlan();
+    c.AddUser("Plan again");
+    c.Apply(new AgentEvent { Kind = AgentEventKind.Text, MessageId = "n", Final = true, Text = reply });
+    Check(c.TakePlanFromReply() && c.Plan.FromText && c.Plan.Steps.Count == 3 && !c.Plan.Approved, "plan from the reply");
+
+    CommandHost host = new();
+    int runs = 0;
+    host.Add(Tool("edit", CommandKind.SceneEdit, _ => { runs++; return new JsonObject(); }));
+    MCPCaller panel = new("session-1", "Prompt panel") { IsPanel = true, Permissions = MCPProfiles.BuiltIn(MCPProfiles.Default)! };
+    using PanelApprovals approvals = new(host);
+    host.Approver = approvals.Ask;
+    MCPCall waiting = host.Submit(panel, host.Find("edit")!, new JsonObject { ["count"] = 1 });
+    host.Update(1000);
+    approvals.PlanGate = true;
+    host.Update(1000);
+    Check(approvals.Waiting.Count == 0 && waiting.Refusal == CallRefusal.Plan && CommandHost.OutcomeOf(waiting)?.Text == PanelApprovals.PlanGateMessage, "the gate refuses what waits");
+    approvals.Policy = EditPolicy.Allow;
+    MCPCall gated = host.Submit(panel, host.Find("edit")!, new JsonObject { ["count"] = 2 });
+    host.Update(1000);
+    Check(gated.Refusal == CallRefusal.Plan && runs == 0, "the gate wins over Allow");
+    Check(approvals.TakeRefusal("mcp__xge__edit", "{\"count\":2}") == CallRefusal.Plan, "a gated row is marked");
+    approvals.PlanGate = false;
+    MCPCall allowed = host.Submit(panel, host.Find("edit")!, new JsonObject { ["count"] = 3 });
+    host.Update(1000);
+    host.Update(1000);
+    Check(allowed.State == CallState.Done && runs == 1, "after Run Plan the policy decides again");
+
+    Dictionary<string, string> values = new() { ["session"] = "s1" };
+    Check(string.Join("|", AgentCommandLine.Build("-p", "--resume {session}", values, AgentCommandLine.DefaultPlanArguments)) == "-p|--resume|s1|--permission-mode|plan", "planning arguments");
+    Check(string.Join("|", AgentCommandLine.Build("-p", "--resume {session}", values, " ")) == "-p|--resume|s1", "no planning arguments");
 }
 
 void TestConversation()

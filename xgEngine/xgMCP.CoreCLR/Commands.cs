@@ -70,6 +70,7 @@ namespace xgMCP.CoreCLR
             ModuleCommands.Register(_host);
             AssetEditCommands.Register(_host);
             JobCommands.Register(_host);
+            PlanCommands.Register(_host);
             ApprovalPanel.Start(_host);
             PromptPanel.Start(_host);
             _host.Finished += (call, result) =>
@@ -190,6 +191,7 @@ namespace xgMCP.CoreCLR
             $"The xge editor with the project \"{ProjectService.Current?.Name}\" open at {ProjectService.Current?.Root}. " +
             "Read project_info first. Asset paths are project-relative and start with Assets/. Scripts are the .cs files under Assets; " +
             "those in a folder named Editor are editor-only. Space is left-handed, Y up, in meters; rotations are degrees (x pitch, y yaw, z roll). " +
-            "After changing scripts, call scripts_build and wait for the job before using them. [ToolButton] and [ToolToggle] methods in editor scripts appear in tool_list. Actor ids last for the session; sceneId is stable across saving and loading.";
+            "After changing scripts, call scripts_build and wait for the job before using them. [ToolButton] and [ToolToggle] methods in editor scripts appear in tool_list. Actor ids last for the session; sceneId is stable across saving and loading. " +
+            "For work with several steps, report your plan with plan_update and update it as steps start and finish.";
     }
 }

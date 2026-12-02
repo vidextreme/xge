@@ -127,7 +127,7 @@ namespace xg.mcp
             entry.State = call.Refusal switch
             {
                 CallRefusal.User => ActivityState.Denied,
-                CallRefusal.Policy => ActivityState.NotAllowed,
+                CallRefusal.Policy or CallRefusal.Plan => ActivityState.NotAllowed,
                 CallRefusal.Timeout => ActivityState.TimedOut,
                 _ when call.State == CallState.Canceled => ActivityState.Canceled,
                 _ => result.IsError ? ActivityState.Failed : ActivityState.Done,

@@ -23,6 +23,9 @@ namespace xgMCP.CoreCLR
         private const float InputMaxHeight = 140.0f;
         private const float PickerWidth = 300.0f;
         private const string PickerId = "##prompt_conversations";
+        private const string MenuId = "##prompt_context_menu";
+        private const float MenuWidth = 320.0f;
+        private const float MentionRowHeight = 22.0f;
 
         private static readonly Color32 _green = new(106, 154, 72, 255);
         private static readonly Color32 _red = new(196, 74, 74, 255);
@@ -35,6 +38,7 @@ namespace xgMCP.CoreCLR
         private static readonly Color32 _timedOut = new(150, 132, 96, 255);
 
         public static readonly Color32 Amber = new(214, 160, 60, 255);
+        public static readonly Color32 PlanBlue = new(110, 150, 214, 255);
 
         private readonly TextBuffer _input = new(8192);
         private readonly Dictionary<ChatEntry, (int Version, RichText Text)> _texts = new();
@@ -45,6 +49,36 @@ namespace xgMCP.CoreCLR
         private int _conversationsVersion = -1;
         private string _conversationId = string.Empty;
         private Vector2 _pickerAt;
+        private bool _focusInput;
+        private int _setTextFrames;
+        private bool _boxActive;
+        private bool _boxWasActive;
+        private Rect _attachRect;
+        private float _chipsTop = float.MaxValue;
+        private readonly List<ContextItem> _context = new();
+        private List<(string Section, List<ContextChoice> Choices)> _menu = new();
+        private List<ContextChoice> _candidates = new();
+        private List<ContextChoice> _suggestions = new();
+        private ListState _mentionList;
+        private bool _mentionOpen;
+        private bool _mentionHovered;
+        private int _mentionStart = -1;
+        private string _mentionQuery = string.Empty;
+        private int _mentionSelected;
+        private string? _mentionDismissed;
+#if DEBUG
+        private int _testFrame = Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_CONTEXT") is not null
+            || Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_INPUT") is not null ? 0 : -1;
+        private bool _testPick = Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_MENTION")?.StartsWith("pick", StringComparison.Ordinal) == true;
+        private readonly bool _testSend = Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_MENTION") == "pick,send";
+        private int _testPickFrames;
+        private int _testSendFrames = -1;
+#endif
+        private bool _testSendNow;
+#if DEBUG
+#endif
+
+        public void FocusInput() => _focusInput = true;
 
         public void OnGUI(AgentSession session, Action openSettings)
         {
@@ -334,12 +368,16 @@ namespace xgMCP.CoreCLR
             RichText text = TextOf(entry);
             float width = MathF.Max(Gui.AvailableSize.x, 40.0f);
             float inner = width - 18.0f;
-            float height = MathF.Ceiling(text.Measure(inner)) + 12.0f;
+            float textHeight = MathF.Ceiling(text.Measure(inner));
+            float chips = entry.Context.Count > 0 ? ContextSources.MeasureChips(entry.Context, inner, false) + 6.0f : 0.0f;
+            float height = textHeight + chips + 12.0f;
             using CanvasScope canvas = Gui.Canvas("##box", new Vector2(width, height));
             canvas.Draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, height), back, 3.0f);
             canvas.Draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, 2.0f, height), bar);
+            if (chips > 0.0f)
+                ContextSources.DrawChips(canvas.Draw, "##box_chip", new Vector2(10.0f, 6.0f + textHeight + 6.0f), entry.Context, inner, false);
             string? link = null;
-            using (Gui.Region("##box_text", Rect.FromXYWH(10.0f, 6.0f, inner, height - 12.0f), out _))
+            using (Gui.Region("##box_text", Rect.FromXYWH(10.0f, 6.0f, inner, textHeight), out _))
                 text.OnGUI("##text", out link, inner);
             if (link is not null)
                 Follow(link);
@@ -391,27 +429,280 @@ namespace xgMCP.CoreCLR
 
         private void DrawInput(AgentSession session, string? notReady)
         {
+            RunInputTest();
             bool enabled = notReady is null && !session.Busy;
+            _chipsTop = float.MaxValue;
+            if (_context.Count > 0)
+                DrawAttached();
             Gui.Space(2.0f);
+            bool listOpen = _mentionOpen && _suggestions.Count > 0;
+            bool pick = false;
+            if (listOpen && (_boxActive || _boxWasActive))
+            {
+                if (Gui.KeyPressed(Key.Down))
+                    _mentionSelected = Math.Min(_mentionSelected + 1, _suggestions.Count - 1);
+                else if (Gui.KeyPressed(Key.Up))
+                    _mentionSelected = Math.Max(_mentionSelected - 1, 0);
+                else if (Gui.KeyPressed(Key.Tab, false))
+                    pick = true;
+                else if (Gui.KeyPressed(Key.Escape, false))
+                {
+                    _mentionDismissed = _input.Text;
+                    _mentionOpen = false;
+                    listOpen = false;
+                }
+            }
+            bool openMenu = false;
+            Rect box;
+            bool send;
             using (Gui.Horizontal(4.0f))
             {
                 Gui.Space(2.0f);
-                Result typed = Gui.TextBox("##prompt_input", _input, notReady is not null ? "Set up the agent first" : "Message the agent",
-                    new Vector2(0.0f, -InputMaxHeight), TextFieldFlags.SubmitOnEnter);
+                using (Gui.Disabled(_context.Count >= PromptContext.MaxItems))
+                    openMenu = Gui.IconButton("##prompt_attach", Icon.Plus, 22.0f, Style.Color(StyleColor.Icon));
+                Gui.Tooltip("Attach context: the selection, a scene or a Console entry. Type @ to mention an actor or asset.");
+                _attachRect = Gui.ItemRect;
+                if (_focusInput)
+                {
+                    _focusInput = false;
+                    Gui.FocusNext();
+                }
+                TextFieldFlags flags = TextFieldFlags.SubmitOnEnter | (_setTextFrames > 0 ? TextFieldFlags.SetText : TextFieldFlags.None);
+                Result typed = Gui.TextBox("##prompt_input", _input, notReady is not null ? "Set up the agent first" : "Message the agent, @ to mention",
+                    new Vector2(0.0f, -InputMaxHeight), flags);
+                if (_setTextFrames > 0)
+                    _setTextFrames--;
+                box = Gui.ItemRect;
+                _boxWasActive = _boxActive;
+                _boxActive = (typed & Result.Active) != 0;
                 if (session.Approvals is { } approvals)
+                {
+                    DrawPlanFirst(session);
                     DrawPolicy(approvals);
-                bool send = (typed & Result.Submitted) != 0;
+                }
+                bool submitted = (typed & Result.Submitted) != 0;
+                if (submitted && listOpen)
+                {
+                    pick = true;
+                    submitted = false;
+                }
+                send = submitted || _testSendNow;
+                _testSendNow = false;
                 using (Gui.Disabled(!enabled || _input.Text.Trim().Length == 0))
                     send |= Gui.IconButton("##prompt_send", Icon.Play, 22.0f, Style.Color(StyleColor.Accent));
                 Gui.Tooltip("Send");
                 Gui.Space(6.0f);
-                if (send && enabled && _input.Text.Trim().Length > 0)
-                {
-                    session.Send(_input.Text);
-                    _input.Text = string.Empty;
-                }
             }
             Gui.Space(4.0f);
+            if (openMenu)
+            {
+                _menu = ContextSources.MenuChoices();
+                Gui.OpenPopup(MenuId);
+            }
+            DrawAttachMenu();
+            UpdateMention();
+            if (pick && _mentionOpen && _mentionSelected >= 0 && _mentionSelected < _suggestions.Count)
+                Pick(_suggestions[_mentionSelected]);
+            else if (DrawMentionList(box) is { } clicked)
+                Pick(clicked);
+            if (send && enabled && _input.Text.Trim().Length > 0)
+            {
+                if (_context.Count > 0)
+                    Debug.Log($"[MCP] Prompt sent with {_context.Count} attachment(s)");
+                session.Send(_input.Text, _context.ToList());
+                _input.Text = string.Empty;
+                _setTextFrames = 2;
+                _context.Clear();
+                _mentionOpen = false;
+            }
+        }
+
+        private void DrawAttached()
+        {
+            float width = MathF.Max(Gui.AvailableSize.x - 12.0f, 60.0f);
+            float height = ContextSources.MeasureChips(_context, width, true);
+            Gui.Space(4.0f);
+            int removed;
+            using (Gui.Horizontal(0.0f))
+            {
+                Gui.Space(6.0f);
+                using CanvasScope canvas = Gui.Canvas("##prompt_attached", new Vector2(width, height));
+                removed = ContextSources.DrawChips(canvas.Draw, "##prompt_chip", default, _context, width, true);
+            }
+            _chipsTop = Gui.ItemRect.min.y;
+            if (removed >= 0)
+                _context.RemoveAt(removed);
+        }
+
+        // The + menu: the selection, the open scenes and the latest Console warnings and errors, opened above the button.
+        private void DrawAttachMenu()
+        {
+            int rows = _menu.Sum(s => s.Choices.Count + 1);
+            float height = MathF.Max(rows, 1) * (ButtonHeight + 2.0f) + 8.0f;
+            Vector2 at = new(_attachRect.min.x, _attachRect.min.y - height - 6.0f);
+            using PopupScope popup = Gui.Popup(MenuId, at, new Vector2(MenuWidth, 0.0f));
+            if (!popup.IsOpen)
+                return;
+            using CanvasScope canvas = Gui.Canvas("##prompt_context_rows", new Vector2(MenuWidth, height));
+            Painter draw = canvas.Draw;
+            if (_menu.Count == 0)
+            {
+                draw.Text(new Vector2(8.0f, 7.0f), Style.Color(StyleColor.TextDim), "Nothing to attach: select something first.");
+                return;
+            }
+            float y = 4.0f;
+            float textY = MathF.Round((ButtonHeight - Gui.MeasureText("A").y) * 0.5f);
+            int index = 0;
+            foreach ((string section, List<ContextChoice> choices) in _menu)
+            {
+                using (Gui.Font(FontStyle.Bold))
+                    draw.Text(new Vector2(8.0f, y + textY), Style.Color(StyleColor.TextDim), section);
+                y += ButtonHeight + 2.0f;
+                foreach (ContextChoice choice in choices)
+                {
+                    bool attached = _context.Any(c => c.Kind == choice.Item.Kind && c.Key == choice.Item.Key);
+                    if (ToggleButton.Draw(draw, "##prompt_context" + index++, Rect.FromXYWH(4.0f, y, MenuWidth - 8.0f, ButtonHeight), choice.Icon, choice.IconColor,
+                        ContextSources.Fit(choice.Item.Label, MenuWidth - 120.0f), choice.Kind, attached ? "Already attached" : choice.Item.Detail, attached, !attached, ToggleDot.None).Clicked())
+                    {
+                        PromptContext.Add(_context, choice.Item);
+                        Gui.ClosePopup();
+                    }
+                    y += ButtonHeight + 2.0f;
+                }
+            }
+        }
+
+        // The @ list follows a mention at the end of the text while the box is being edited.
+        private void UpdateMention()
+        {
+            bool editing = _boxActive || _boxWasActive || _focusInput || _setTextFrames > 0 || _mentionHovered;
+            if (!PromptContext.MentionAtEnd(_input.Text, out int start, out string query) || !editing || _input.Text == _mentionDismissed)
+            {
+                _mentionOpen = false;
+                return;
+            }
+            _mentionDismissed = null;
+            if (!_mentionOpen || start != _mentionStart)
+                _candidates = ContextSources.MentionCandidates();
+            if (!_mentionOpen || start != _mentionStart || query != _mentionQuery)
+            {
+                _suggestions = PromptContext.Rank(query, _candidates, c => c.Item.Label);
+                _mentionSelected = 0;
+                _mentionQuery = query;
+                _mentionStart = start;
+            }
+            _mentionOpen = true;
+        }
+
+        private ContextChoice? DrawMentionList(Rect box)
+        {
+            _mentionHovered = false;
+            if (!_mentionOpen || _suggestions.Count == 0)
+                return null;
+            int rows = Math.Min(_suggestions.Count, 8);
+            float width = MathF.Min(MathF.Max(box.Width, 220.0f), 420.0f);
+            Vector2 size = new(width, rows * MentionRowHeight + 2.0f);
+            float top = MathF.Min(box.min.y, _chipsTop);
+            using OverlayScope overlay = Gui.Overlay("##prompt_mention", new Vector2(box.min.x, top - size.y - 2.0f), size);
+            if (!overlay.IsOpen)
+                return null;
+            _mentionList.Count = _suggestions.Count;
+            _mentionList.RowHeight = MentionRowHeight;
+            _mentionList.Flags = ListFlags.None;
+            using ListScope list = Gui.List("##prompt_mention_rows", ref _mentionList, size);
+            if (!list.IsOpen)
+                return null;
+            float textY = MathF.Round((MentionRowHeight - Gui.MeasureText("A").y) * 0.5f);
+            ContextChoice? clicked = null;
+            for (int i = _mentionList.First; i < _mentionList.Last && i < _suggestions.Count; i++)
+            {
+                ContextChoice choice = _suggestions[i];
+                using ListRowScope row = Gui.ListRow(i, false);
+                if ((row.Interaction & Result.Hovered) != 0)
+                {
+                    _mentionHovered = true;
+                    _mentionSelected = i;
+                }
+                if (row.Clicked)
+                    clicked = choice;
+                bool selected = i == _mentionSelected;
+                Painter draw = row.Draw;
+                Color32 text = selected ? Style.Color(StyleColor.TextOnAccent) : Style.Color(StyleColor.Text);
+                if (selected)
+                    draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, MentionRowHeight), Style.Color(StyleColor.Accent));
+                draw.Icon(choice.Icon, new Vector2(13.0f, MentionRowHeight * 0.5f), 13.0f, selected ? text : choice.IconColor);
+                float kindWidth = Gui.MeasureText(choice.Kind).x;
+                draw.Text(new Vector2(width - kindWidth - 14.0f, textY), selected ? text : Style.Color(StyleColor.TextDim), choice.Kind);
+                draw.Text(new Vector2(26.0f, textY), text, ContextSources.Fit(choice.Item.Label, width - kindWidth - 50.0f));
+            }
+            return clicked;
+        }
+
+        private void Pick(ContextChoice choice)
+        {
+            _input.Text = PromptContext.ReplaceMention(_input.Text, _mentionStart, choice.Item.Label);
+            PromptContext.Add(_context, choice.Item);
+            _setTextFrames = 2;
+            _focusInput = true;
+            _mentionOpen = false;
+            Debug.Log($"[MCP] Prompt mention: {choice.Kind} {choice.Item.Label}");
+        }
+
+        // XG_UI_TEST_PROMPT_CONTEXT=scene,console,selection,menu attaches those (menu opens the + menu) and
+        // XG_UI_TEST_PROMPT_INPUT=<text> types into the input, 90 frames after the chat shows; XG_UI_TEST_PROMPT_MENTION=pick
+        // picks the first @ suggestion 40 frames after the list opens, and pick,send also sends 30 frames later.
+        private void RunInputTest()
+        {
+#if DEBUG
+            if (_testFrame < 0)
+                return;
+            _testFrame++;
+            if (_testFrame == 90)
+            {
+                string[] attach = (Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_CONTEXT") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+                List<(string Section, List<ContextChoice> Choices)> menu = ContextSources.MenuChoices();
+                foreach (string name in attach)
+                {
+                    string section = name switch { "scene" => "Scenes", "console" => "Console", "selection" => "Selection", _ => string.Empty };
+                    if (section.Length > 0 && menu.FirstOrDefault(s => s.Section.StartsWith(section, StringComparison.Ordinal)).Choices is { Count: > 0 } choices)
+                        PromptContext.Add(_context, choices[0].Item);
+                }
+                if (attach.Contains("menu"))
+                {
+                    _menu = menu;
+                    Gui.OpenPopup(MenuId);
+                }
+                if (Environment.GetEnvironmentVariable("XG_UI_TEST_PROMPT_INPUT") is { Length: > 0 } typed)
+                {
+                    _input.Text = typed;
+                    _setTextFrames = 2;
+                    _focusInput = true;
+                }
+                Debug.Log($"[MCP] Prompt test input: {_context.Count} attachment(s)");
+            }
+            if (_mentionOpen && _testPick && ++_testPickFrames == 40 && _suggestions.Count > 0)
+            {
+                _testPick = false;
+                Pick(_suggestions[0]);
+                _testSendFrames = _testSend ? 0 : -1;
+            }
+            if (_testSendFrames >= 0 && ++_testSendFrames == 30)
+                _testSendNow = true;
+#endif
+        }
+
+        // Plan First: the agent plans and the editor refuses its edits until Run Plan; icon only when the panel is narrow.
+        public static void DrawPlanFirst(AgentSession session)
+        {
+            bool on = session.PlanFirst;
+            bool narrow = Gui.AvailableSize.x < 420.0f;
+            const string tip = "The agent plans first: its edits are refused until you press Run Plan in the Plan tab";
+            float width = ToggleButton.Measure("Plan First", null, narrow);
+            using CanvasScope canvas = Gui.Canvas("##prompt_plan_first", new Vector2(width, ButtonHeight));
+            if (ToggleButton.Draw(canvas.Draw, "##plan_first", Rect.FromXYWH(0.0f, 0.0f, width, ButtonHeight), Icon.Cards, on ? null : PlanBlue,
+                narrow ? null : "Plan First", null, on ? $"Plan First is on. {tip}. Click to turn it off." : $"{tip}. Takes effect with the next message.",
+                on, !session.Busy, ToggleDot.Check).Clicked())
+                session.PlanFirst = !on;
         }
 
         // Ask or Allow for the panel's edits; one lock button when the panel is narrow.
@@ -449,6 +740,12 @@ namespace xgMCP.CoreCLR
         {
             if (entry.State is ToolState.Failed && entry.Result.Length > 0)
                 return FirstLine(entry.Result);
+            if (AgentPlan.IsUpdate(entry.ToolName))
+            {
+                AgentPlan plan = new();
+                if (plan.ApplyUpdate(entry.Input))
+                    return $"{(plan.Title.Length > 0 ? plan.Title + ": " : string.Empty)}{plan.DoneCount} of {plan.Steps.Count} done";
+            }
             try
             {
                 return ActivityLog.Summarize(JsonNode.Parse(entry.Input.Length > 0 ? entry.Input : "{}") as JsonObject);
@@ -486,10 +783,16 @@ namespace xgMCP.CoreCLR
             ToolState.Stopped => _grey,
             ToolState.Denied => _denied,
             ToolState.TimedOut => _timedOut,
+            ToolState.Planning => PlanBlue,
             _ => _red,
         };
 
-        private static string StateLabel(ToolState state) => state == ToolState.TimedOut ? "Timed Out" : state.ToString();
+        private static string StateLabel(ToolState state) => state switch
+        {
+            ToolState.TimedOut => "Timed Out",
+            ToolState.Planning => "Plan First",
+            _ => state.ToString(),
+        };
 
         private static string Fit(string text, float width)
         {
