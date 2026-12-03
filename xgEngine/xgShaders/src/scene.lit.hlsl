@@ -3,6 +3,7 @@
 //
 // Imported meshes in render views (xg::shaders::SceneLitVertex, the .xdv vertex layout): texture times vertex color,
 // lit by a fixed directional light plus ambient. Colors are linear (render views write through an sRGB target).
+// On Vulkan Padding.x is the bindless texture index.
 
 struct LitConstants
 {
@@ -46,8 +47,15 @@ PSInput VSMain(VSInput input)
     return output;
 }
 
-[[vk::binding(0, 0)]] Texture2D Texture0 : register(t0);
-[[vk::binding(1, 0)]] SamplerState Sampler0 : register(s0);
+#ifdef __spirv__
+[[vk::binding(0, 0)]] Texture2D XGTextures[];
+[[vk::binding(1, 0)]] SamplerState XGSamplers[2];
+#define Texture0 XGTextures[_constants.Padding.x]
+#define Sampler0 XGSamplers[1]
+#else
+Texture2D Texture0 : register(t0);
+SamplerState Sampler0 : register(s0);
+#endif
 
 float4 PSMain(PSInput input) : SV_Target
 {

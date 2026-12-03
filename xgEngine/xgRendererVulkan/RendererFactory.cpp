@@ -1,7 +1,8 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
-#include "RendererVulkan.h"
+#include "RendererCore.h"
+#include "VulkanDevice.h"
 #include "xgLog.h"
 
 XG_MODULE_EXPORT void XG_RendererSetLogger(xg::Logger* logger)
@@ -11,7 +12,7 @@ XG_MODULE_EXPORT void XG_RendererSetLogger(xg::Logger* logger)
 
 XG_MODULE_EXPORT xg::Renderer* XG_CreateRenderer(xg::Window& window)
 {
-    auto* renderer = new xg::RendererVulkan();
+    auto* renderer = new xg::RendererCore(std::make_unique<xg::rhi::VulkanDevice>(), "RendererVulkan");
     if (!renderer->Initialize(window))
     {
         delete renderer;

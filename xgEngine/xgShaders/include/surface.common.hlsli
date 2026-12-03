@@ -7,11 +7,14 @@
 //   PSInput VSMain(VSInput input) { return XGSurfaceVS(input); }
 //   float4 PSMain(PSInput input) : SV_Target { ... }
 //
-// Bindings, shared by DX12 and Vulkan:
+// Bindings:
 //   b0 (push constants)  engine constants: world-view-projection, world rows, mode (xg::shaders::SceneLitConstants)
-//   b1 (set 0, slot 0)   XGMaterial: float4 Params[4], filled from the material by the //@param annotations
-//   t0..t3 (slots 1..4)  material textures, by the //@texture annotations (white when a material leaves one empty)
-//   s0 (slot 5)          linear, wrap
+//   b1                   XGMaterial: float4 Params[4], filled from the material by the //@param annotations
+//   t0..t3               material textures, by the //@texture annotations (white when a material leaves one empty)
+//   s0                   linear, wrap
+// On Vulkan the textures are bindless: XGMaterial (set 1) also carries their indices into the global texture array
+// (set 0), and Texture0..3 and Sampler0 are names for those entries. Shaders use the names only, so one source
+// compiles for both.
 //
 // Annotations (one per line, in declaration order; at most 4 params and 4 textures):
 //   //@group Surface                  following params and textures go in this group (default "General")
@@ -36,16 +39,33 @@ struct XGSurfaceConstants
 
 [[vk::push_constant]] ConstantBuffer<XGSurfaceConstants> XGEngine : register(b0);
 
-[[vk::binding(0, 0)]] cbuffer XGMaterial : register(b1)
+#ifdef __spirv__
+[[vk::binding(0, 1)]] cbuffer XGMaterial
+{
+    float4 Params[4];
+    uint4 XGTextureIndices;
+};
+
+[[vk::binding(0, 0)]] Texture2D XGTextures[];
+[[vk::binding(1, 0)]] SamplerState XGSamplers[2];
+
+#define Texture0 XGTextures[XGTextureIndices.x]
+#define Texture1 XGTextures[XGTextureIndices.y]
+#define Texture2 XGTextures[XGTextureIndices.z]
+#define Texture3 XGTextures[XGTextureIndices.w]
+#define Sampler0 XGSamplers[1]
+#else
+cbuffer XGMaterial : register(b1)
 {
     float4 Params[4];
 };
 
-[[vk::binding(1, 0)]] Texture2D Texture0 : register(t0);
-[[vk::binding(2, 0)]] Texture2D Texture1 : register(t1);
-[[vk::binding(3, 0)]] Texture2D Texture2 : register(t2);
-[[vk::binding(4, 0)]] Texture2D Texture3 : register(t3);
-[[vk::binding(5, 0)]] SamplerState Sampler0 : register(s0);
+Texture2D Texture0 : register(t0);
+Texture2D Texture1 : register(t1);
+Texture2D Texture2 : register(t2);
+Texture2D Texture3 : register(t3);
+SamplerState Sampler0 : register(s0);
+#endif
 
 struct VSInput
 {

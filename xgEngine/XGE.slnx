@@ -25,8 +25,13 @@
       <BuildDependency Project="xgBase/xgBase.vcxproj" />
       <BuildDependency Project="xgShaders/xgShaders.vcxproj" />
     </Project>
+    <Project Path="xgRenderGraph/xgRenderGraph.vcxproj" Id="133c01b5-583d-46c8-9f96-0df39c67edc4">
+      <BuildDependency Project="xgBase/xgBase.vcxproj" />
+      <BuildDependency Project="xgShaders/xgShaders.vcxproj" />
+    </Project>
     <Project Path="xgRendererVulkan/xgRendererVulkan.vcxproj" Id="b4e7c2d9-3f61-4a8e-9c05-7d2a1e6f8b34">
       <BuildDependency Project="xgBase/xgBase.vcxproj" />
+      <BuildDependency Project="xgRenderGraph/xgRenderGraph.vcxproj" />
       <BuildDependency Project="xgShaders/xgShaders.vcxproj" />
     </Project>
     <Project Path="xgShaders/xgShaders.vcxproj" Id="6d3a8f21-4c2e-4b7a-9e15-2f8c0b9d4a63" />

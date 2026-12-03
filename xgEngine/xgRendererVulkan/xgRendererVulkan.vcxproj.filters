@@ -23,7 +23,10 @@
     <ClInclude Include="pch.h">
       <Filter>private\headers</Filter>
     </ClInclude>
-    <ClInclude Include="RendererVulkan.h">
+    <ClInclude Include="VulkanDevice.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="VulkanMemory.h">
       <Filter>private\headers</Filter>
     </ClInclude>
   </ItemGroup>
@@ -31,10 +34,10 @@
     <ClCompile Include="pch.cpp">
       <Filter>private\sources</Filter>
     </ClCompile>
-    <ClCompile Include="RendererVulkan.cpp">
+    <ClCompile Include="VulkanDevice.cpp">
       <Filter>private\sources</Filter>
     </ClCompile>
-    <ClCompile Include="RendererVulkanViews.cpp">
+    <ClCompile Include="VulkanMemory.cpp">
       <Filter>private\sources</Filter>
     </ClCompile>
     <ClCompile Include="RendererFactory.cpp">

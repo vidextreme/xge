@@ -1,0 +1,299 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+//
+// The internal render hardware interface. Renderer features (xgRenderGraph) record through it; each backend DLL
+// implements it. It never crosses a module boundary: renderer DLLs link xgRenderGraph statically.
+//
+// Model:
+//   - Objects are generation-checked handles. Destroy* is deferred: the backend frees the object once the GPU has passed
+//     the frame that last used it.
+//   - Every texture created with TextureUsage::Sampled has a bindless index (BindlessIndex) into the global texture array
+//     that shaders index (set 0 binding 0 on Vulkan). Samplers are fixed: 0 linear clamp, 1 linear wrap.
+//   - One pipeline layout for every graphics pipeline: 128 bytes of push constants, the bindless set, and one per-draw
+//     constants block (SetConstants, set 1 binding 0 on Vulkan, b1 on DX12) carved from the frame's upload memory.
+//   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan).
+//   - Viewports are given in top-left pixel space; the backend applies its own clip-space convention.
+#pragma once
+#include <cstdint>
+#include <map>
+#include <string>
+#include <type_traits>
+#include "xgRenderer.h"
+
+namespace xg::rhi {
+
+    inline constexpr uint32_t FramesInFlight = 2;
+    inline constexpr uint32_t PushConstantBytes = 128;
+    inline constexpr uint32_t MaxConstantsBytes = 256;
+    inline constexpr uint32_t SamplerLinearClamp = 0;
+    inline constexpr uint32_t SamplerLinearWrap = 1;
+    inline constexpr uint32_t InvalidBindless = UINT32_MAX;
+
+    enum class Format : uint32_t
+    {
+        Unknown = 0,
+        RGBA8Unorm,
+        RGBA8Srgb,
+        BGRA8Unorm,
+        BGRA8Srgb,
+        BC1Unorm,
+        BC1Srgb,
+        BC3Unorm,
+        BC3Srgb,
+        BC4Unorm,
+        BC5Unorm,
+        D32Float,
+        R32G32Float,
+        R32G32B32Float,
+        R32G32B32A32Float,
+    };
+
+    enum class BufferUsage : uint32_t
+    {
+        None = 0,
+        Vertex = 1u << 0,
+        Index = 1u << 1,
+        Uniform = 1u << 2,
+        Storage = 1u << 3,
+        Indirect = 1u << 4,
+        CopySrc = 1u << 5,
+        CopyDst = 1u << 6,
+        AccelerationStructure = 1u << 7,
+    };
+
+    enum class TextureUsage : uint32_t
+    {
+        None = 0,
+        Sampled = 1u << 0,
+        ColorTarget = 1u << 1,
+        DepthTarget = 1u << 2,
+        CopySrc = 1u << 3,
+        CopyDst = 1u << 4,
+        Storage = 1u << 5,
+    };
+
+    template <typename T> requires std::is_enum_v<T>
+    constexpr T operator|(T a, T b) { return static_cast<T>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b)); }
+    template <typename T> requires std::is_enum_v<T>
+    constexpr bool Any(T value, T flag) { return (static_cast<uint32_t>(value) & static_cast<uint32_t>(flag)) != 0; }
+
+    // Device: GPU only (filled through copies). Upload: CPU-written, persistently mapped. Readback: CPU-read, mapped.
+    enum class MemoryKind : uint32_t
+    {
+        Device = 0,
+        Upload = 1,
+        Readback = 2,
+    };
+
+    enum class TextureState : uint32_t
+    {
+        Undefined = 0,
+        ShaderRead,
+        ColorTarget,
+        DepthTarget,
+        CopySrc,
+        CopyDst,
+    };
+
+    enum class BufferState : uint32_t
+    {
+        Undefined = 0,
+        Vertex,
+        Index,
+        Uniform,
+        CopySrc,
+        CopyDst,
+        HostRead,
+        Indirect,
+    };
+
+    enum class LoadOp : uint32_t { Load = 0, Clear, DontCare };
+    enum class StoreOp : uint32_t { Store = 0, DontCare };
+    enum class Topology : uint32_t { TriangleList = 0, LineList };
+
+    // Opaque: source alpha blending of colour, then Alpha keeps one-minus-source-alpha in the target's alpha (UI), and
+    // AlphaReplaceAlpha writes the source alpha (scene lines).
+    enum class BlendMode : uint32_t { Opaque = 0, Alpha, AlphaReplaceAlpha };
+
+    struct BufferHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const BufferHandle&) const = default; };
+    struct TextureHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const TextureHandle&) const = default; };
+    struct PipelineHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const PipelineHandle&) const = default; };
+    struct SurfaceHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const SurfaceHandle&) const = default; };
+
+    struct BufferDesc
+    {
+        uint64_t Size = 0;
+        BufferUsage Usage = BufferUsage::None;
+        MemoryKind Memory = MemoryKind::Device;
+        const char* DebugName = nullptr;
+    };
+
+    // TargetFormat: the format the colour target view uses when it differs from Format (an sRGB target over a UNORM
+    // texture the UI samples). Unknown = Format.
+    struct TextureDesc
+    {
+        uint32_t Width = 1;
+        uint32_t Height = 1;
+        uint32_t MipCount = 1;
+        rhi::Format Format = rhi::Format::RGBA8Unorm;
+        rhi::Format TargetFormat = rhi::Format::Unknown;
+        TextureUsage Usage = TextureUsage::Sampled;
+        const char* DebugName = nullptr;
+    };
+
+    struct ShaderBytecode
+    {
+        const void* Code = nullptr;
+        uint64_t Size = 0;
+    };
+
+    struct VertexAttribute
+    {
+        uint32_t Location = 0;
+        rhi::Format Format = rhi::Format::Unknown;
+        uint32_t Offset = 0;
+    };
+
+    struct GraphicsPipelineDesc
+    {
+        ShaderBytecode VS;
+        ShaderBytecode PS;
+        uint32_t VertexStride = 0;
+        const VertexAttribute* Attributes = nullptr;
+        uint32_t AttributeCount = 0;
+        rhi::Topology Topology = rhi::Topology::TriangleList;
+        rhi::Format ColorFormat = rhi::Format::Unknown;
+        rhi::Format DepthFormat = rhi::Format::Unknown;
+        bool DepthTest = false;
+        bool DepthWrite = false;
+        BlendMode Blend = BlendMode::Opaque;
+        const char* DebugName = nullptr;
+    };
+
+    // A colour attachment is either a texture (through its target view) or the image acquired from a surface. Surface
+    // images are transitioned by the backend (to the target layout at BeginRenderPass, to present at EndRenderPass).
+    struct ColorAttachment
+    {
+        TextureHandle Texture;
+        SurfaceHandle Surface;
+        LoadOp Load = LoadOp::Clear;
+        StoreOp Store = StoreOp::Store;
+        float Clear[4] = {};
+    };
+
+    struct DepthAttachment
+    {
+        TextureHandle Texture;
+        LoadOp Load = LoadOp::Clear;
+        StoreOp Store = StoreOp::DontCare;
+        float Clear = 1.0f;
+    };
+
+    struct RenderPassDesc
+    {
+        ColorAttachment Color;
+        DepthAttachment Depth;
+        uint32_t Width = 0;
+        uint32_t Height = 0;
+    };
+
+    // Frame upload memory: valid until the frame's work completes. Buffer can be bound or used as a copy source.
+    struct TransientSlice
+    {
+        uint8_t* Cpu = nullptr;
+        BufferHandle Buffer;
+        uint64_t Offset = 0;
+    };
+
+    // What the device can do. Later phases read the reserved fields; backends report false until they implement them.
+    struct Capabilities
+    {
+        ShaderFormat Shaders = ShaderFormat::None;
+        bool Bindless = false;
+        bool TextureCompressionBC = false;
+        bool IndirectDraw = false;
+        bool IndirectCount = false;
+        bool RayQuery = false;
+        bool AccelerationStructures = false;
+        bool MeshShaders = false;
+        bool Multiview = false;
+        uint32_t MaxBindlessTextures = 0;
+        char AdapterName[128] = {};
+    };
+
+    class CommandList
+    {
+    public:
+        virtual ~CommandList() = default;
+
+        virtual void BeginEvent(const char* name) = 0;
+        virtual void EndEvent() = 0;
+
+        // discard: the old contents aren't needed (the layout transition starts from undefined), but the barrier still
+        // waits for the before state's accesses.
+        virtual void TextureBarrier(TextureHandle texture, TextureState before, TextureState after, bool discard = false) = 0;
+        virtual void BufferBarrier(BufferHandle buffer, BufferState before, BufferState after) = 0;
+
+        virtual void BeginRenderPass(const RenderPassDesc& desc) = 0;
+        virtual void EndRenderPass() = 0;
+        virtual void SetViewport(float x, float y, float width, float height) = 0;
+        virtual void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) = 0;
+
+        virtual void BindPipeline(PipelineHandle pipeline) = 0;
+        virtual void PushConstants(const void* data, uint32_t size, uint32_t offset = 0) = 0;
+        virtual bool SetConstants(const void* data, uint32_t size) = 0;
+        virtual void BindVertexBuffer(BufferHandle buffer, uint64_t offset) = 0;
+        virtual void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) = 0;
+        virtual void Draw(uint32_t vertexCount, uint32_t firstVertex = 0) = 0;
+        virtual void DrawIndexed(uint32_t indexCount, uint32_t firstIndex = 0, int32_t vertexOffset = 0) = 0;
+
+        virtual void CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size) = 0;
+        // Tightly packed rows (blocks for BC formats).
+        virtual void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
+            int32_t x, int32_t y, uint32_t width, uint32_t height) = 0;
+        virtual void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) = 0;
+    };
+
+    class Device
+    {
+    public:
+        virtual ~Device() = default;
+
+        virtual bool Initialize() = 0;
+        virtual const Capabilities& GetCapabilities() const = 0;
+        virtual void* GetNativeHandle() const = 0;
+
+        virtual BufferHandle CreateBuffer(const BufferDesc& desc) = 0;
+        virtual void DestroyBuffer(BufferHandle buffer) = 0;
+        // Upload and Readback buffers only; nullptr otherwise.
+        virtual void* MappedPointer(BufferHandle buffer) = 0;
+
+        virtual TextureHandle CreateTexture(const TextureDesc& desc) = 0;
+        virtual void DestroyTexture(TextureHandle texture) = 0;
+        virtual uint32_t BindlessIndex(TextureHandle texture) const = 0;
+
+        virtual PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) = 0;
+        virtual void DestroyPipeline(PipelineHandle pipeline) = 0;
+
+        // Presentation targets for native windows (HWND on Windows). lowLatency prefers mailbox/immediate presentation.
+        virtual SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) = 0;
+        virtual void DestroySurface(SurfaceHandle surface) = 0;
+        // Resizes when the window changed and acquires the next image. False = nothing to draw this frame (minimised,
+        // out of date); failed = a device error.
+        virtual bool AcquireSurface(SurfaceHandle surface, uint32_t& width, uint32_t& height, Format& format, bool& failed) = 0;
+
+        // A command list from the current frame. Submit it once; present presents the surface acquired for it.
+        virtual CommandList* BeginCommands() = 0;
+        virtual bool Submit(CommandList* commands, SurfaceHandle present = {}) = 0;
+        // Commands for resource uploads, opened on demand and submitted before the next Submit or Flush.
+        virtual CommandList* UploadCommands() = 0;
+        // Submits pending uploads and waits for all submitted work (readback).
+        virtual bool Flush() = 0;
+
+        virtual bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice) = 0;
+        // Ends the frame: signals its work and moves to the next frame context, waiting until the GPU released it.
+        virtual void EndFrame() = 0;
+        virtual double LastFrameWaitMs() const = 0;
+    };
+
+}

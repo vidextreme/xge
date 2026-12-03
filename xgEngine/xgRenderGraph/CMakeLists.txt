@@ -1,0 +1,8 @@
+# Copyright (c) 2026 John David Uy
+# Licensed under the MIT License. See LICENSE for details.
+# Mirrors xgRenderGraph.vcxproj (static library linked into the renderer modules).
+xge_target(xgRenderGraph STATIC
+    SOURCES RendererCore.cpp
+    INCLUDES ${XGE_ROOT}/xgCore/public ${XGE_ROOT}/xgShaders ${XGE_ROOT}/xgShaders/compiled
+    LINKS xgBase)
+target_include_directories(xgRenderGraph PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -59,7 +59,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled;..\3rdparty\vulkan\include;..\3rdparty\volk</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled;..\3rdparty\vulkan\include;..\3rdparty\volk;..\3rdparty\VulkanMemoryAllocator\include;..\xgRenderGraph</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -80,7 +80,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled;..\3rdparty\vulkan\include;..\3rdparty\volk</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled;..\3rdparty\vulkan\include;..\3rdparty\volk;..\3rdparty\VulkanMemoryAllocator\include;..\xgRenderGraph</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -92,15 +92,16 @@
   <ItemGroup>
     <ClInclude Include="framework.h" />
     <ClInclude Include="pch.h" />
-    <ClInclude Include="RendererVulkan.h" />
+    <ClInclude Include="VulkanDevice.h" />
+    <ClInclude Include="VulkanMemory.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="RendererVulkan.cpp" />
-    <ClCompile Include="RendererVulkanViews.cpp" />
+    <ClCompile Include="VulkanDevice.cpp" />
+    <ClCompile Include="VulkanMemory.cpp" />
     <ClCompile Include="RendererFactory.cpp" />
     <ClCompile Include="..\3rdparty\volk\volk.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -111,6 +112,9 @@
   <ItemGroup>
     <ProjectReference Include="..\xgBase\xgBase.vcxproj">
       <Project>{caa21a27-7e4b-45ca-8915-bf017af8f3af}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\xgRenderGraph\xgRenderGraph.vcxproj">
+      <Project>{133c01b5-583d-46c8-9f96-0df39c67edc4}</Project>
     </ProjectReference>
     <ProjectReference Include="..\xgShaders\xgShaders.vcxproj">
       <Project>{6d3a8f21-4c2e-4b7a-9e15-2f8c0b9d4a63}</Project>
