@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "0f8a1e50c1ab4655bc28d9db5ea2f983",
+    "tags": [],
+    "items": [
+      {
+        "kind": "object",
+        "path": "",
+        "guid": "f7e5cdd58aec4f9d8ca88379266d7e0b"
+      }
+    ],
+    "names": {
+      "3f07a05f8ea24328899d85e525f8f845": "Assets/Materials/Blue.xcm",
+      "8bf14d2e274d44d9a81e4533a613f5de": "Assets/Materials/Red.xcm",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp"
+    }
+  },
+  "objects": [
+    {
+      "id": "f9e2c93e8bf84dec9a83e52ed4141fc0",
+      "name": "Root",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": null,
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "20b35467071946b6b7cd69740dd5fcf8",
+      "name": "Base",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "f9e2c93e8bf84dec9a83e52ed4141fc0",
+        "type": "fixed",
+        "position": [
+          0,
+          0.2,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1.2,
+          0.4,
+          1.2
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "3f07a05f8ea24328899d85e525f8f845"
+          }
+        ]
+      }
+    },
+    {
+      "id": "11b42e3a5d3642279890b05d9afd3231",
+      "name": "Lower",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "f9e2c93e8bf84dec9a83e52ed4141fc0",
+        "type": "fixed",
+        "position": [
+          0,
+          0.8,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "8bf14d2e274d44d9a81e4533a613f5de"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bed5b78d80b449d5a88d253b08569b4d",
+      "name": "Upper",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "f9e2c93e8bf84dec9a83e52ed4141fc0",
+        "type": "fixed",
+        "position": [
+          0,
+          1.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.6,
+          0.6,
+          0.6
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "3f07a05f8ea24328899d85e525f8f845"
+          }
+        ]
+      }
+    },
+    {
+      "id": "2e69408e5a314be5bb33a1c6c4646775",
+      "name": "Cap",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "f9e2c93e8bf84dec9a83e52ed4141fc0",
+        "type": "fixed",
+        "position": [
+          0,
+          1.9,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.9,
+          0.2,
+          0.9
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "8bf14d2e274d44d9a81e4533a613f5de"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -154,6 +154,8 @@ namespace xgEditor.CoreCLR
             TypeBridge.Clear();
             ComponentIcons.Clear();
             ComponentCatalog.Invalidate();
+            InspectorButtons.Clear();
+            DataSetAccess.Clear();
             WeakReference? editorContext = UnloadEditorAssembly();
             Selection.Refresh();
             if (restore is not null && _scripts is not null)
@@ -214,8 +216,9 @@ namespace xgEditor.CoreCLR
                 _editorAssembly = assembly;
                 TypeBridge.AddContext(context);
                 int drawers = DrawerRegistry.Register(assembly);
+                int editors = ComponentEditors.RegisterAssembly(assembly);
                 Subsystem.Get<Tools>()?.RegisterAssembly(assembly);
-                Debug.LogSuccess($"[Project] {project.Name}: loaded editor scripts ({drawers} property drawer(s)) from {project.EditorAssemblyPath}");
+                Debug.LogSuccess($"[Project] {project.Name}: loaded editor scripts ({drawers} property drawer(s), {editors} component editor(s)) from {project.EditorAssemblyPath}");
             }
             catch (Exception e)
             {
@@ -231,7 +234,10 @@ namespace xgEditor.CoreCLR
             if (_editorContext is null || _editorAssembly is null)
                 return null;
             Subsystem.Get<Tools>()?.UnregisterAssembly(_editorAssembly);
+            foreach (ToolsPanel panel in ImUI.RegisteredPanels.OfType<ToolsPanel>())
+                panel.EnsureRibbon(false);
             DrawerRegistry.Unregister(_editorAssembly);
+            ComponentEditors.UnregisterAssembly(_editorAssembly);
             ImUI.UnregisterFrom(_editorContext);
             TypeBridge.RemoveContext(_editorContext);
             _editorContext.Unload();

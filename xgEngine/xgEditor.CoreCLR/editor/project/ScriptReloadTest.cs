@@ -5,8 +5,8 @@ using xg;
 
 namespace xgEditor.CoreCLR
 {
-    // XG_SCRIPT_TEST_RELOAD hook: before each reload, sets Health.Current on "SampleGame Player" to a new value and
-    // remembers it; after the reload, logs whether the actor id and the value came through.
+    // XG_SCRIPT_TEST_RELOAD hook: before each reload, sets Orbiter.Speed on "Planet" (SampleGame's Showcase scene) to a
+    // new value and remembers it; after the reload, logs whether the actor id and the value came through.
     internal static class ScriptReloadTest
     {
         private static ActorID _actor = ActorID.InvalidID;
@@ -15,25 +15,26 @@ namespace xgEditor.CoreCLR
 
         public static void BeforeReload()
         {
-            _actor = FindActor("SampleGame Player");
-            object? health = FindComponent(_actor, "Health");
-            if (health is null)
+            _actor = FindActor("Planet");
+            object? orbiter = FindComponent(_actor, "Orbiter");
+            if (orbiter is null)
             {
-                Debug.Log("[Debug] Reload test: no SampleGame Player with Health");
+                Debug.Log("[Debug] Reload test: no Planet with an Orbiter");
+                _actor = ActorID.InvalidID;
                 return;
             }
             _expected = 10.0f + ++_round;
-            health.GetType().GetField("Current")?.SetValue(health, _expected);
-            Debug.Log($"[Debug] Reload test {_round}: actor {(ulong)_actor} Health.Current set to {_expected}");
+            orbiter.GetType().GetField("Speed")?.SetValue(orbiter, _expected);
+            Debug.Log($"[Debug] Reload test {_round}: actor {(ulong)_actor} Orbiter.Speed set to {_expected}");
         }
 
         public static void AfterReload()
         {
             if (_actor == ActorID.InvalidID)
                 return;
-            object? health = FindComponent(_actor, "Health");
-            object? value = health?.GetType().GetField("Current")?.GetValue(health);
-            Debug.Log($"[Debug] Reload test {_round}: actor {(ulong)_actor} {(health is null ? "lost its Health" : $"Health.Current = {value} (expected {_expected})")}, " +
+            object? orbiter = FindComponent(_actor, "Orbiter");
+            object? value = orbiter?.GetType().GetField("Speed")?.GetValue(orbiter);
+            Debug.Log($"[Debug] Reload test {_round}: actor {(ulong)_actor} {(orbiter is null ? "lost its Orbiter" : $"Orbiter.Speed = {value} (expected {_expected})")}, " +
                 $"{System.Runtime.Loader.AssemblyLoadContext.All.Count(c => c.Name == ProjectService.ProjectModuleId)} game.project context(s) alive");
         }
 

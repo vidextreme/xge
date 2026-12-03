@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "1ea527cd0f6d4f499d0a5fd9770df001",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "2b455cefad894ea08916850aaf35a20c"
+      }
+    ],
+    "names": {
+      "c4f5e1a8727e4c4090f988d5ab0c93b0": "Assets/Shaders/surface.tinted.hlsl"
+    }
+  },
+  "shader": "c4f5e1a8727e4c4090f988d5ab0c93b0",
+  "params": {
+    "Roughness": [
+      0.3,
+      0,
+      0,
+      0
+    ],
+    "Tint_color": [
+      0.55,
+      0.3,
+      0.9,
+      1
+    ],
+    "Mask_strength": [
+      1,
+      0,
+      0,
+      0
+    ]
+  },
+  "textures": {}
+}

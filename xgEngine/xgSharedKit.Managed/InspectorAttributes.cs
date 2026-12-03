@@ -77,6 +77,21 @@ namespace xg
         public string Kind { get; }
     }
 
+    // Draws a button under the component's card in the Inspector that calls this method on the live component, in edit
+    // and play mode. Put it on a parameterless instance method (any access) of a component class:
+    //     [InspectorButton("Reset Phase", Tooltip = "Start the orbit over")] void ResetPhase() { Phase = 0; }
+    // Label defaults to the method name ("ResetPhase" -> "Reset Phase"). Metadata only: the editor draws it, and the
+    // compiler drops it from player builds (XGE_EDITOR undefined). Wrap a method that only the editor needs in
+    // #if XGE_EDITOR.
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+    [System.Diagnostics.Conditional("XGE_EDITOR")]
+    public sealed class InspectorButtonAttribute : Attribute
+    {
+        public InspectorButtonAttribute(string? label = null) => Label = label;
+        public string? Label { get; }
+        public string? Tooltip { get; set; }
+    }
+
     // What a component class is for, in a sentence or two: what it does, what it needs and what its fields mean together.
     [AttributeUsage(AttributeTargets.Class, Inherited = false)]
     public sealed class ComponentDescriptionAttribute : Attribute

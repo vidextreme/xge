@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "3f07a05f8ea24328899d85e525f8f845",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "7a2a13a602c44ea19a79b62b856aabab"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      0.06,
+      0.2,
+      0.85,
+      1
+    ]
+  },
+  "textures": {}
+}

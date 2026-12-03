@@ -221,20 +221,20 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    public struct SpinData : IComponentData
+    internal struct SpinData : IComponentData
     {
         public float Angle;
         public float Speed;
         public int Doomed;
     }
 
-    public struct LiftData : IComponentData
+    internal struct LiftData : IComponentData
     {
         public float Height;
     }
 
     // Test component for XG_DATA_TEST: two data structs, one plain data update and one that reads the native transform.
-    public sealed class DataSpinner : ComponentDataSet<SpinData, LiftData>,
+    internal sealed class DataSpinner : ComponentDataSet<SpinData, LiftData>,
                                       IComponentDataUpdate<DataSpinner, SpinData>,
                                       IComponentDataUpdate<DataSpinner, LiftData, TransformData>
     {
@@ -547,12 +547,12 @@ namespace xgEditor.CoreCLR
                     body.Components = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
                     {
                         ["id"] = "a0a0a0a0a0a0a0a0",
-                        ["type"] = "xgEditor.CoreCLR.WeaponSample, xgEditor.CoreCLR",
+                        ["type"] = "xgEditor.CoreCLR.HookComponent, xgEditor.CoreCLR",
                         ["fields"] = new System.Text.Json.Nodes.JsonObject { ["Ammo"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "System.Int32", ["value"] = 7 } },
                     });
                     asset.Write(assets.FullPath(objectPath));
                     _actorName = body.Name;
-                    Debug.Log($"[Archetypes] test: exposed {body.Name} as an actor with an authored WeaponSample (Ammo 7)");
+                    Debug.Log($"[Archetypes] test: exposed {body.Name} as an actor with an authored HookComponent (Ammo 7)");
                 }
             }
             assets.RequestBuild(objectPath);
@@ -600,15 +600,22 @@ namespace xgEditor.CoreCLR
                     List<object> components = new();
                     if (composed.Value != 0)
                         ActorTree.GetComponents(composed, components);
-                    string weapon = components.OfType<WeaponSample>().FirstOrDefault() is WeaponSample sample ? $"WeaponSample Ammo {sample.Ammo}" : "no WeaponSample";
+                    string weapon = components.OfType<HookComponent>().FirstOrDefault() is HookComponent sample ? $"HookComponent Ammo {sample.Ammo}" : "no HookComponent";
                     Debug.Log($"[Archetypes] test: Composition Actor {_actorName} = {composed.Value} (parent {ActorTree.GetParent(composed)?.Value ?? 0}, owner {ArchetypeDriver.CompositionOwner(composed).Value}, driver {_actor.ID.Value}), {components.Count} component(s), {weapon}");
                 }
             }
         }
     }
 
+    // Test hooks only (XG_RESOURCE_TEST_ARCHETYPE=<model>:actors, XG_SCENE_TEST): the component they author on a
+    // Composition Actor. Internal, so Add Component never lists it.
+    internal sealed class HookComponent
+    {
+        public int Ammo;
+    }
+
     // Test hook (XG_SCENE_TEST=<scene path>): when the scene file is missing, builds a scene after 30 frames (an empty
-    // actor with a child, and an actor drawing Assets/Models/bear.xco), changes the authored WeaponSample of its
+    // actor with a child, and an actor drawing Assets/Models/bear.xco), changes the authored HookComponent of its
     // Composition Actor (Ammo 11) once it spawned, saves the scene and logs [Scenes] lines. When the file exists it is
     // opened (as the last scene, or explicitly) and the members and the reapplied override are logged at frame 200.
     internal static class SceneSmoke
@@ -649,9 +656,9 @@ namespace xgEditor.CoreCLR
                 ActorID composed = ArchetypeDriver.GetCompositionActor(_gun.ID, "Bear");
                 List<object> components = new();
                 ActorTree.GetComponents(composed, components);
-                if (components.OfType<WeaponSample>().FirstOrDefault() is WeaponSample weapon)
-                    weapon.Ammo = 11;
-                Debug.Log($"[Scenes] test: Composition Actor Bear = {composed.Value}, WeaponSample {(components.OfType<WeaponSample>().Any() ? "set to Ammo 11" : "missing")}");
+                if (components.OfType<HookComponent>().FirstOrDefault() is HookComponent hooked)
+                    hooked.Ammo = 11;
+                Debug.Log($"[Scenes] test: Composition Actor Bear = {composed.Value}, HookComponent {(components.OfType<HookComponent>().Any() ? "set to Ammo 11" : "missing")}");
                 SceneManager.Touch(scene);
                 SceneManager.Update();
                 SceneManager.SaveAs(scene, path);
@@ -674,8 +681,8 @@ namespace xgEditor.CoreCLR
                         ActorID composed = ArchetypeDriver.GetCompositionActor(actor, "Bear");
                         List<object> composedComponents = new();
                         ActorTree.GetComponents(composed, composedComponents);
-                        string ammo = composedComponents.OfType<WeaponSample>().FirstOrDefault() is WeaponSample weapon ? weapon.Ammo.ToString() : "none";
-                        Debug.Log($"[Scenes] test: Composition Actor Bear = {composed.Value}, WeaponSample Ammo {ammo}");
+                        string ammo = composedComponents.OfType<HookComponent>().FirstOrDefault() is HookComponent hooked ? hooked.Ammo.ToString() : "none";
+                        Debug.Log($"[Scenes] test: Composition Actor Bear = {composed.Value}, HookComponent Ammo {ammo}");
                     }
                 }
                 Debug.Log($"[Scenes] test: {loaded.Name} dirty: {loaded.IsDirty}");
@@ -993,7 +1000,6 @@ namespace xgEditor.CoreCLR
 
             // Example: register a managed log callback
             ScriptRuntime.AddLogCallback(OnLog);
-            Console.WriteLine("wow");
             TestVector3();
             TestVector2();
             TestQuaternion();
@@ -1003,43 +1009,6 @@ namespace xgEditor.CoreCLR
             Subsystem.Register(new SampleSubsystem { Name = "managed.temp" }, "managed.temp");
             Debug.Log($"[Debug] Subsystem managed.temp unregistered: {Subsystem.Unregister("managed.temp")}, registered: [{string.Join(", ", Subsystem.Names)}]");
             Subsystem.Register<SampleSubsystem>("managed.system");
-
-            var actor = xg.Actor.Create("walaweh!");
-            Console.WriteLine(actor.Name);
-            actor.Name = "REALLY AWWESOMEH!!!";
-            Console.WriteLine(actor.Name);
-
-            _player = actor.AddComponent<PlayerComponent>();
-            _player.Data1.Stats.Health = 100;
-
-            _temporary = xg.Actor.Create("temporary");
-            _temporaryEnemy = _temporary.AddComponent<EnemyComponent>();
-
-            Debug.Log("[Debug] editor module initialized", actor);
-            Debug.LogSuccess("[Debug] success level");
-            Debug.LogWarningFormat("[Debug] {0} actor(s) registered, 100% {1}", ActorRegistry.Count, "ok");
-            Debug.LogError("[Debug] sample error with caller stack");
-            try
-            {
-                throw new InvalidOperationException("sample exception");
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e, _temporary);
-            }
-            Debug.Assert(ActorRegistry.Count == 2, "expected two actors");
-            Debug.Log(null);
-
-            xg.Actor body = xg.Actor.Create("Body");
-            xg.Actor weapon = xg.Actor.Create("Weapon");
-            xg.Actor muzzle = xg.Actor.Create("Muzzle");
-            body.Parent = actor;
-            weapon.Parent = actor;
-            muzzle.Parent = weapon;
-            weapon.AddComponent<WeaponSample>();
-            List<ActorID> children = new();
-            ActorTree.GetChildren(actor.ID, children);
-            Debug.Log($"[Debug] Hierarchy sample: {actor.Name} children [{string.Join(", ", children.Select(ActorTree.GetName))}], Muzzle parent {muzzle.Parent?.Name}");
 
             EditorShell.Install();
             ScenePanel scene = xg.imui.Panel.Open<ScenePanel>();
@@ -1054,7 +1023,8 @@ namespace xgEditor.CoreCLR
             {
                 hierarchy.Focus();
                 hierarchy.ExpandAll();
-                hierarchy.SelectByName("Weapon");
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XG_UI_TEST_INSPECT")))
+                    hierarchy.SelectByName(Environment.GetEnvironmentVariable("XG_UI_TEST_INSPECT")!);
             }
 
             InspectorPanel inspector = xg.imui.Panel.Open<InspectorPanel>();
@@ -1070,7 +1040,8 @@ namespace xgEditor.CoreCLR
             {
                 inspector.Focus();
                 hierarchy.ExpandAll();
-                hierarchy.SelectByName(string.IsNullOrEmpty(inspectTarget) ? "Weapon" : inspectTarget);
+                if (!string.IsNullOrEmpty(inspectTarget))
+                    hierarchy.SelectByName(inspectTarget);
             }
 
             ConsolePanel console = xg.imui.Panel.Open<ConsolePanel>();
@@ -1240,13 +1211,7 @@ namespace xgEditor.CoreCLR
 
         static ManagedTestWindow _testWindow = null!;
 
-        static PlayerComponent _player = null!;
-        static xg.Actor _temporary = null!;
-        static EnemyComponent _temporaryEnemy = null!;
-        static bool _reported;
 
-        static readonly System.Diagnostics.Stopwatch _clock = new();
-        static float _elapsedAtStart;
         static int _selectionFrames;
         static long _updateFrames;
 
@@ -1422,27 +1387,6 @@ namespace xgEditor.CoreCLR
             TransformSmoke.Update();
             DataSmoke.Update();
             EditorLayout.Tick();
-            if (frames == 1 && !_clock.IsRunning)
-            {
-                _elapsedAtStart = _player.ElapsedTime;
-                _clock.Start();
-            }
-            if (_temporary.IsValid && frames >= 30)
-            {
-                _temporary.Destroy();
-                Debug.Log($"[Actors] destroyed 'temporary' after {frames} frames (EnemyComponent updated {_temporaryEnemy.UpdateCount} times)");
-            }
-            if (!_reported && frames >= 61)
-            {
-                _reported = true;
-                double wall = _clock.Elapsed.TotalSeconds;
-                double summed = _player.ElapsedTime - _elapsedAtStart;
-                Debug.Log($"[Actors] CoreCLR: {ActorRegistry.Count} actor(s) after {frames} frames: " +
-                    $"PlayerComponent updated {_player.UpdateCount} times, destroyed actor's EnemyComponent {_temporaryEnemy.UpdateCount} times");
-                if (_player.UpdateCount > 0)
-                    Debug.Log($"[Actors] delta time over 60 frames: summed dt {summed:F4} s, wall clock {wall:F4} s, " +
-                        $"difference {(summed - wall) * 1000.0:F2} ms, average frame {wall / 60.0 * 1000.0:F2} ms");
-            }
         }
 
         [UnmanagedCallersOnly]

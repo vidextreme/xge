@@ -9,7 +9,6 @@ namespace __NAME__
         public static void Init()
         {
             Debug.Log("[Project] __NAME__ initialized");
-            Actor.Create("__NAME__ Player");
         }
     }
 }

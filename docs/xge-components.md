@@ -77,6 +77,43 @@ public class Follower : Component
 
 The editor's Add Component list shows public, non-abstract types with a parameterless constructor that have `[ComponentIcon]` or implement `IComponent` / `IComponentUpdate`, plus `Transform`. Other types can still be attached from code.
 
+### Inspector extensions
+
+Runtime code only sees `xgSharedKit.Managed`, so it describes how a component is shown through attributes, which are metadata only. Drawing code lives in a project's `Editor` folders (`Assets/**/Editor/`), which build into `<Name>.Editor.dll`, load only in the editor and never ship.
+
+| Where | What |
+|---|---|
+| Runtime | `[Tooltip]`, `[Header]`, `[Range]`, `[NotchTags]`, `[ColorField]`, `[HideInInspector]`, `[SerializeField]` on fields; `[ComponentIcon]`, `[ComponentDescription]` on the class. |
+| Runtime | `[InspectorButton("Label", Tooltip = ...)]` on a parameterless instance method (any access): the Inspector draws a button under the component's fields that calls it on the live component, in edit and play mode. Label defaults to the nicified method name. The attribute is `[Conditional("XGE_EDITOR")]`, so player builds drop it. |
+| Runtime | Your own `PropertyAttribute` subclass, as a marker for a drawer. |
+| Editor | `[CustomPropertyDrawer(typeof(MyAttribute))]` or `[CustomPropertyDrawer(typeof(MyStruct))]` on a `PropertyDrawer`: draws every field with that attribute, or of that type. |
+| Editor | A class implementing `IComponentPreview` (an extra card under a component, by its full type name) or `IComponentDataEditor` (replaces a data struct's field list): registered automatically when the editor scripts load, and dropped on reload. |
+
+```csharp
+// Scripts/Orbiter.cs (runtime)
+public sealed class Orbiter : Component, IComponentUpdate<Orbiter>
+{
+    public float Speed = 30.0f;
+    [Angle] public float Phase;
+    [InspectorButton(Tooltip = "Flip the sign of Speed")]
+    private void Reverse() => Speed = -Speed;
+}
+
+// Editor/OrbiterPreview.cs (editor only)
+public sealed class OrbiterPreview : IComponentPreview
+{
+    public string ComponentType => "SampleGame.Orbiter";
+    public string Title => "Orbit";
+    public void OnGUI(ActorID actor, object component)
+    {
+        SerializedObject orbiter = new(component);   // not a cast: the component comes from the game's load context
+        float phase = orbiter.FindProperty("Phase")!.FloatValue;
+    }
+}
+```
+
+Editor scripts get the game's components from another load context, so they read and write them through `SerializedObject` / `SerializedProperty`, never by casting. `samples/SampleGame` uses each of these (see its `Assets/README.txt`).
+
 ---
 
 ## Behaviour updates (CRTP)
@@ -154,7 +191,7 @@ public class NPCComponent : ComponentDataSet<NPCData>
 - `Data1` … `Data4` return `ref Ti` straight into the pool. Elements move when others are removed, so don't keep pointers or `ref` locals across frames; reading `DataN` again is cheap.
 - Structs are `unmanaged` and implement `IComponentData`. The type registers itself on first use in each module (key `"Full.Name, Assembly"`, with its field layout). `[ComponentDataKey("xg.Name")]` gives it a fixed pool name instead: it binds to the engine's pool of that name (`TransformData` is `"xg.Transform"`) or registers a shared pool under it, so every module reads the same pool (`CameraData` is `"xg.Camera"`).
 - Raw API without a component: `ComponentData.Get<T>(actor)` (ref), `Has`, `TryGet`, `Add` (one reference), `Release`, `Remove` (whatever the count) and `All<T>(out owners)` (the whole pool as a span).
-- The Inspector draws each data struct under the component's own fields and writes edits back. An editor can replace that list for one struct with an `IComponentDataEditor`, or add a card under a component with an `IComponentPreview` (`xg.editor.ComponentEditors.Register`; see Camera below).
+- The Inspector draws each data struct under the component's own fields and writes edits back, for components from any module (a project's included). An editor can replace that list for one struct with an `IComponentDataEditor`, or add a card under a component with an `IComponentPreview` (`xg.editor.ComponentEditors.Register`, or any such class in a project's Editor scripts; see Camera below and Inspector extensions above).
 - **Hot reload:** pools are shared, so data survives. If a struct's layout changes, the registry migrates the pool in place: fields matched by name, type and size are kept, the others start at zero, and a warning lists dropped fields.
 - **Play mode:** every script data pool is captured at Play and restored at Stop; elements created during play are removed.
 

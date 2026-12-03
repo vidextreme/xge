@@ -47,7 +47,8 @@ namespace xgEditor.CoreCLR
             if (driver is null)
             {
                 view.Shown = 0;
-                view.Tab = 0;
+                if (!view.KeepTab)
+                    view.Tab = 0;
             }
             else
             {
@@ -72,7 +73,7 @@ namespace xgEditor.CoreCLR
                 }
             }
             IReadOnlyList<object> components = driver?.Components ?? _none;
-            if (view.Tab > components.Count)
+            if (driver is not null && view.Tab > components.Count)
                 view.Tab = 0;
             if (view.OpenAddDelay >= 0 && view.OpenAddDelay-- == 0 && hasActor)
                 view.OpenAdd = true;
@@ -287,7 +288,7 @@ namespace xgEditor.CoreCLR
                         }
                         view.Open[key] = open;
                         if (open)
-                            DrawPreview(type, component);
+                            DrawPreview(type, component, driver.Actor);
                     }
                     else
                     {
@@ -297,21 +298,22 @@ namespace xgEditor.CoreCLR
                         DrawBody(view, driver, component, readOnly);
                     }
                     if (view.Tab != 0)
-                        DrawPreview(type, component);
+                        DrawPreview(type, component, driver.Actor);
                 }
                 Gui.Space(2.0f);
             }
         }
 
-        // The optional preview card under a component's card (ComponentEditors.Preview).
-        private static void DrawPreview(Type type, object component)
+        // The optional preview card under a component's card (ComponentEditors.Preview). The component may come from
+        // another load context (a project's), so the actor comes from the driver rather than a cast to Component.
+        private static void DrawPreview(Type type, object component, ActorID actor)
         {
             IComponentPreview? preview = ComponentEditors.Preview(type);
-            if (preview is null || component is not Component owned || !owned.IsAttached)
+            if (preview is null || actor == ActorID.InvalidID)
                 return;
             Gui.Space(2.0f);
             using var card = Gui.Card("##preview", preview.Title, preview.Icon, null, Style.Color(StyleColor.TextDim));
-            preview.OnGUI(owned.ActorID, component);
+            preview.OnGUI(actor, component);
         }
 
         // The amber lock in front of a locked actor's name.
@@ -331,19 +333,22 @@ namespace xgEditor.CoreCLR
                 return;
             }
             SerializedObject serialized = driver.Serialized(component);
-            if (component is ComponentDataSet set)
+            if (DataSetAccess.Of(component) is DataSetAccess set)
             {
                 if (serialized.Properties.Count > 0)
                     EditorGUI.ObjectFields(serialized);
-                DrawData(set, readOnly);
+                DrawData(set, driver.Actor, readOnly);
+                InspectorButtons.Draw(driver.Actor, component, readOnly);
                 return;
             }
             DrawFields(serialized);
+            InspectorButtons.Draw(driver.Actor, component, readOnly);
         }
 
-        private static void DrawData(ComponentDataSet set, bool readOnly)
+        private static void DrawData(DataSetAccess set, ActorID actor, bool readOnly)
         {
-            for (int i = 0; i < set.DataCount; i++)
+            int count = set.Count;
+            for (int i = 0; i < count; i++)
             {
                 object? boxed = set.GetData(i);
                 IComponentDataEditor? editor = ComponentEditors.DataEditor(set.DataType(i));
@@ -351,7 +356,7 @@ namespace xgEditor.CoreCLR
                 {
                     object result;
                     using (Gui.Id(1000 + i))
-                        result = editor.OnGUI(set.ActorID, boxed);
+                        result = editor.OnGUI(actor, boxed);
                     if (!readOnly && !ReferenceEquals(result, boxed))
                         set.SetData(i, result);
                     continue;
@@ -446,7 +451,7 @@ namespace xgEditor.CoreCLR
 
         private static void DrawFields(SerializedObject serialized)
         {
-            if (serialized.Properties.Count == 0)
+            if (serialized.Properties.Count == 0 && !InspectorButtons.Has(serialized.Target.GetType()))
                 Gui.Label("No visible fields.");
             EditorGUI.ObjectFields(serialized);
         }

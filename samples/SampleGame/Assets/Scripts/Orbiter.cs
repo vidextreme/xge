@@ -1,0 +1,68 @@
+﻿using xg;
+using xg.math;
+
+namespace SampleGame
+{
+    // Orbits its actor around its parent: the position is local, so a child orbits wherever the parent goes (the Moon
+    // orbits the Planet, which orbits the Sun). Also shows the Inspector extensions game code can use:
+    // - [InspectorButton] on a parameterless method draws a button that calls it, in edit and play mode. The attribute
+    //   is metadata only and is compiled out of player builds.
+    // - [Angle] on Phase picks the custom drawer in Editor/AngleDrawer.cs.
+    // - Editor/OrbiterPreview.cs adds a card under this component (IComponentPreview). Game code never references it.
+    [ComponentIcon("Globe", Color = "#4FA3E0")]
+    [ComponentDescription("Moves its actor on a circle around its parent during play. Radius and Height are in the parent's space; Speed is in degrees per second.")]
+    [RequireComponent(typeof(Transform))]
+    public sealed class Orbiter : Component, IComponentUpdate<Orbiter>
+    {
+        [NotchTags("m")]
+        [Tooltip("Distance from the parent")]
+        public float Radius = 3.0f;
+
+        [NotchTags("m")]
+        [Tooltip("Height above the parent")]
+        public float Height = 0.0f;
+
+        [NotchTags("deg/s")]
+        [Tooltip("Degrees per second; negative orbits the other way")]
+        public float Speed = 30.0f;
+
+        [Angle]
+        [Tooltip("Current angle on the orbit")]
+        public float Phase = 0.0f;
+
+        public Vector3 OrbitPosition
+        {
+            get
+            {
+                float radians = Phase * MathF.PI / 180.0f;
+                return new Vector3(MathF.Cos(radians) * Radius, Height, MathF.Sin(radians) * Radius);
+            }
+        }
+
+        public static void OnUpdate(Orbiter component, float deltaTime)
+        {
+            component.Phase = SampleMath.Wrap360(component.Phase + component.Speed * deltaTime);
+            component.SnapToOrbit();
+        }
+
+        // Back to the start of the orbit.
+        [InspectorButton(Tooltip = "Set the phase to 0 and move the actor there")]
+        private void ResetPhase()
+        {
+            Phase = 0.0f;
+            SnapToOrbit();
+        }
+
+        // Orbit the other way.
+        [InspectorButton(Tooltip = "Flip the sign of Speed")]
+        private void Reverse() => Speed = -Speed;
+
+        // Puts the actor where Phase says, which is handy in edit mode, where OnUpdate doesn't run.
+        [InspectorButton("Snap to Orbit", Tooltip = "Move the actor to its place on the orbit now")]
+        public void SnapToOrbit()
+        {
+            if (Transform is Transform transform)
+                transform.LocalPosition = OrbitPosition;
+        }
+    }
+}

@@ -4,6 +4,14 @@ using xg;
 
 namespace GameDemoModule
 {
+    // The NativeAOT test module's own component: counts its updates for the [Actors] check.
+    internal sealed class DemoEnemy : IComponentUpdate<DemoEnemy>
+    {
+        public int UpdateCount;
+
+        public static void OnUpdate(DemoEnemy component, float deltaTime) => component.UpdateCount++;
+    }
+
     public static class GameDemoModuleEntry
     {
         [UnmanagedCallersOnly(EntryPoint = "XG_Init", CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -15,7 +23,7 @@ namespace GameDemoModule
             ScriptRuntime.AddLogCallback(OnLog);
             Console.WriteLine("wow");
 
-            _enemy = Actor.Create("demo enemy").AddComponent<EnemyComponent>();
+            _enemy = Actor.Create("demo enemy").AddComponent<DemoEnemy>();
             if (Environment.GetEnvironmentVariable("XG_RESOURCE_TEST") == "1")
             {
                 Resources.RegisterTestType("test.demo");
@@ -25,7 +33,7 @@ namespace GameDemoModule
             return 1;
         }
 
-        static EnemyComponent _enemy = null!;
+        static DemoEnemy _enemy = null!;
         static bool _reported;
         static long _frames;
 
@@ -36,7 +44,7 @@ namespace GameDemoModule
             if (!_reported && frames >= 60)
             {
                 _reported = true;
-                Debug.Log($"[Actors] NativeAOT: {ActorRegistry.Count} actor(s) after {frames} frames: EnemyComponent updated {_enemy.UpdateCount} times");
+                Debug.Log($"[Actors] NativeAOT: {ActorRegistry.Count} actor(s) after {frames} frames: DemoEnemy updated {_enemy.UpdateCount} times");
             }
         }
 

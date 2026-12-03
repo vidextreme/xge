@@ -1,0 +1,485 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "08ce8486ed31463992a249a45dd184be",
+    "tags": [],
+    "items": [
+      {
+        "kind": "object",
+        "path": "",
+        "guid": "53ea252bfd994e89937080c39ed02b69"
+      }
+    ],
+    "names": {
+      "05d0e0a551fb4b6e81bbd226af1a19be": "Assets/Characters/Blocky/BlockyShirt.xcm",
+      "2d3d5b88dddc4ffaa95c34f49a72f858": "Assets/Characters/Blocky/BlockySkin.xcm",
+      "66beea8bc7ad41a8bfb21a45ae05c381": "Assets/Characters/Blocky/BlockyFace.xcm",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
+      "90afd376cb4c466fb0abb8b8f8abd475": "Assets/Characters/Blocky/BlockyPants.xcm"
+    }
+  },
+  "objects": [
+    {
+      "id": "0f2b10460a714c518bec2a64041259c2",
+      "name": "Root",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": null,
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "cad84ff77fed4e22a4bb74c9922d4a0c",
+      "name": "Neck",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "0f2b10460a714c518bec2a64041259c2",
+        "type": "fixed",
+        "position": [
+          0,
+          1.4,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "cacac13f11ac45b4a50f9e4a11ab4809",
+      "name": "LeftShoulder",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "0f2b10460a714c518bec2a64041259c2",
+        "type": "fixed",
+        "position": [
+          -0.525,
+          1.4,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "9bd1dc01977d4a648e6802f0ebd96152",
+      "name": "RightShoulder",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "0f2b10460a714c518bec2a64041259c2",
+        "type": "fixed",
+        "position": [
+          0.525,
+          1.4,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "d10dd628fd9d4f418ce7e8c99f1ed0fe",
+      "name": "LeftHip",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "0f2b10460a714c518bec2a64041259c2",
+        "type": "fixed",
+        "position": [
+          -0.175,
+          0.7,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "333965c818ae4940b09b2eca3f3e863f",
+      "name": "RightHip",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "0f2b10460a714c518bec2a64041259c2",
+        "type": "fixed",
+        "position": [
+          0.175,
+          0.7,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "dad180459a3048c5a7eba3ee955f9c8f",
+      "name": "Head",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "cad84ff77fed4e22a4bb74c9922d4a0c",
+        "type": "fixed",
+        "position": [
+          0,
+          0.21,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.42,
+          0.42,
+          0.42
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "2d3d5b88dddc4ffaa95c34f49a72f858"
+          }
+        ]
+      }
+    },
+    {
+      "id": "8390f82469e1484a9bf39d4ae590c6e5",
+      "name": "Torso",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "0f2b10460a714c518bec2a64041259c2",
+        "type": "fixed",
+        "position": [
+          0,
+          1.05,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.7,
+          0.7,
+          0.35
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "05d0e0a551fb4b6e81bbd226af1a19be"
+          }
+        ]
+      }
+    },
+    {
+      "id": "5e054e6f75ff47c18257f3a326cbaa65",
+      "name": "LeftEye",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "cad84ff77fed4e22a4bb74c9922d4a0c",
+        "type": "fixed",
+        "position": [
+          -0.08,
+          0.25,
+          0.215
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.05,
+          0.08,
+          0.02
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "66beea8bc7ad41a8bfb21a45ae05c381"
+          }
+        ]
+      }
+    },
+    {
+      "id": "19a2f251b1ef42d7b418b91d9604dd44",
+      "name": "RightEye",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "cad84ff77fed4e22a4bb74c9922d4a0c",
+        "type": "fixed",
+        "position": [
+          0.08,
+          0.25,
+          0.215
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.05,
+          0.08,
+          0.02
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "66beea8bc7ad41a8bfb21a45ae05c381"
+          }
+        ]
+      }
+    },
+    {
+      "id": "23279ef5ed7c4d7b847c09a56ebe0151",
+      "name": "LeftArm",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "cacac13f11ac45b4a50f9e4a11ab4809",
+        "type": "fixed",
+        "position": [
+          0,
+          -0.35,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.35,
+          0.7,
+          0.35
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "2d3d5b88dddc4ffaa95c34f49a72f858"
+          }
+        ]
+      }
+    },
+    {
+      "id": "314bb8689384478484324f4fc3133900",
+      "name": "RightArm",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "9bd1dc01977d4a648e6802f0ebd96152",
+        "type": "fixed",
+        "position": [
+          0,
+          -0.35,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.35,
+          0.7,
+          0.35
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "2d3d5b88dddc4ffaa95c34f49a72f858"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fd44bb8f487c490290e3c1440aca8908",
+      "name": "LeftLeg",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "d10dd628fd9d4f418ce7e8c99f1ed0fe",
+        "type": "fixed",
+        "position": [
+          0,
+          -0.35,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.35,
+          0.7,
+          0.35
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "90afd376cb4c466fb0abb8b8f8abd475"
+          }
+        ]
+      }
+    },
+    {
+      "id": "7d02133b7e6d4870a1cd81187effa86a",
+      "name": "RightLeg",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "333965c818ae4940b09b2eca3f3e863f",
+        "type": "fixed",
+        "position": [
+          0,
+          -0.35,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.35,
+          0.7,
+          0.35
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "90afd376cb4c466fb0abb8b8f8abd475"
+          }
+        ]
+      }
+    },
+    {
+      "id": "09f3273d1c8b4d36881c539b88dd651a",
+      "name": "RightGrip",
+      "kind": "proxy",
+      "expose": "proxy",
+      "jointer": {
+        "parent": "9bd1dc01977d4a648e6802f0ebd96152",
+        "type": "fixed",
+        "position": [
+          0,
+          -0.7,
+          0.1
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}
