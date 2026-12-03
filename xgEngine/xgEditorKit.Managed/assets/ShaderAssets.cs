@@ -455,7 +455,7 @@ namespace xg.editor
                 File.WriteAllBytes(input, source);
                 List<string> arguments = new()
                 {
-                    "-nologo", "-T", stage == ShaderAssets.StageVertex ? "vs_6_0" : "ps_6_0", "-E", stage == ShaderAssets.StageVertex ? "VSMain" : "PSMain",
+                    "-nologo", "-HV", "2021", "-T", stage == ShaderAssets.StageVertex ? "vs_6_0" : "ps_6_0", "-E", stage == ShaderAssets.StageVertex ? "VSMain" : "PSMain",
                     "-O3", "-I", sourceDirectory, "-I", _includeDirectory,
                 };
                 if (backend == ShaderAssets.BackendSPIRV)

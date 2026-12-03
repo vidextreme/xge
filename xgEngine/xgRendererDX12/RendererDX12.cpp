@@ -5,6 +5,10 @@
 #include "xgWindow.h"
 #include "xgLog.h"
 #include "dxil.ui.textured.h"
+#include <chrono>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace xg {
@@ -22,10 +26,11 @@ namespace xg {
             return barrier;
         }
 
-        bool CreateUploadBuffer(ID3D12Device* device, size_t size, Microsoft::WRL::ComPtr<ID3D12Resource>& buffer)
+        bool CreateBufferResource(ID3D12Device* device, D3D12_HEAP_TYPE type, size_t size, D3D12_RESOURCE_STATES state,
+            Microsoft::WRL::ComPtr<ID3D12Resource>& buffer)
         {
             D3D12_HEAP_PROPERTIES heap = {};
-            heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+            heap.Type = type;
 
             D3D12_RESOURCE_DESC desc = {};
             desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
@@ -38,8 +43,43 @@ namespace xg {
 
             buffer.Reset();
             return SUCCEEDED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
-                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&buffer)));
+                state, nullptr, IID_PPV_ARGS(&buffer)));
         }
+
+        bool CreateUploadBuffer(ID3D12Device* device, size_t size, Microsoft::WRL::ComPtr<ID3D12Resource>& buffer)
+        {
+            return CreateBufferResource(device, D3D12_HEAP_TYPE_UPLOAD, size, D3D12_RESOURCE_STATE_GENERIC_READ, buffer);
+        }
+
+        UINT64 AlignUp(UINT64 value, UINT64 alignment)
+        {
+            return (value + alignment - 1) & ~(alignment - 1);
+        }
+
+        double MillisecondsSince(std::chrono::steady_clock::time_point start)
+        {
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        }
+    }
+
+    GpuEvent::GpuEvent(ID3D12GraphicsCommandList* list, const char* format, ...) : _list(list)
+    {
+        char text[128];
+        va_list args;
+        va_start(args, format);
+        std::vsnprintf(text, sizeof(text), format, args);
+        va_end(args);
+        wchar_t wide[128];
+        size_t length = 0;
+        for (; text[length] && length + 1 < 128; ++length)
+            wide[length] = static_cast<wchar_t>(static_cast<unsigned char>(text[length]));
+        wide[length] = 0;
+        _list->BeginEvent(0, wide, static_cast<UINT>((length + 1) * sizeof(wchar_t)));
+    }
+
+    GpuEvent::~GpuEvent()
+    {
+        _list->EndEvent();
     }
 
     RendererDX12::~RendererDX12()
@@ -50,6 +90,7 @@ namespace xg {
         _surfaces.clear();
         _renderViews.clear();
         _textures.clear();
+        _retired.clear();
         ReleaseRenderTargets(_main);
 
         if (_fenceEvent)
@@ -57,6 +98,16 @@ namespace xg {
             CloseHandle(_fenceEvent);
             _fenceEvent = nullptr;
         }
+    }
+
+    void __stdcall RendererDX12::OnDebugMessage(D3D12_MESSAGE_CATEGORY, D3D12_MESSAGE_SEVERITY severity, D3D12_MESSAGE_ID id,
+        LPCSTR description, void*)
+    {
+        if (severity > D3D12_MESSAGE_SEVERITY_WARNING || id == D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE
+            || id == D3D12_MESSAGE_ID_CLEARDEPTHSTENCILVIEW_MISMATCHINGCLEARVALUE)
+            return;
+        xg::Log(severity == D3D12_MESSAGE_SEVERITY_WARNING ? xg::MessageType::Warning : xg::MessageType::Error,
+            "[D3D12] %s (id %d)", description ? description : "", static_cast<int>(id));
     }
 
     bool RendererDX12::Check(HRESULT hr, const char* what)
@@ -76,8 +127,14 @@ namespace xg {
             return false;
         }
 
+        char stats[8] = {};
+        _statsEnabled = GetEnvironmentVariableA("XG_RENDER_STATS", stats, sizeof(stats)) > 0 && stats[0] != '0';
+
         if (!CreateDevice() || !CreateSwapChain(_main) || !CreateCommandObjects()
-            || !CreateFenceObjects() || !CreateUIPipeline())
+            || !CreateFenceObjects())
+            return false;
+        BeginFrame();
+        if (!CreateUIPipeline())
             return false;
         if (!CreateScenePipeline())
             xg::Log(xg::MessageType::Warning, "RendererDX12: scene pipeline unavailable, render views disabled");
@@ -117,8 +174,17 @@ namespace xg {
         queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
         if (!Check(_device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&_commandQueue)), "CreateCommandQueue"))
             return false;
+        _commandQueue->SetName(L"Direct Queue");
 
         _rtvDescriptorSize = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+#ifdef _DEBUG
+        ComPtr<ID3D12InfoQueue1> infoQueue;
+        if (SUCCEEDED(_device.As(&infoQueue)))
+        {
+            DWORD cookie = 0;
+            infoQueue->RegisterMessageCallback(&RendererDX12::OnDebugMessage, D3D12_MESSAGE_CALLBACK_FLAG_NONE, nullptr, &cookie);
+        }
+#endif
         return true;
     }
 
@@ -165,6 +231,7 @@ namespace xg {
         {
             if (!Check(surface.SwapChain->GetBuffer(i, IID_PPV_ARGS(&surface.RenderTargets[i])), "GetBuffer"))
                 return false;
+            surface.RenderTargets[i]->SetName(surface.Id == 0 ? L"Main Back Buffer" : L"Viewport Back Buffer");
             _device->CreateRenderTargetView(surface.RenderTargets[i].Get(), nullptr, rtvHandle);
             rtvHandle.ptr += _rtvDescriptorSize;
         }
@@ -179,15 +246,24 @@ namespace xg {
 
     bool RendererDX12::CreateCommandObjects()
     {
-        if (!Check(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&_commandAllocator)), "CreateCommandAllocator")
-            || !Check(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, _commandAllocator.Get(), nullptr, IID_PPV_ARGS(&_commandList)), "CreateCommandList")
+        for (UINT i = 0; i < FrameCount; ++i)
+        {
+            FrameContext& frame = _frames[i];
+            if (!Check(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&frame.Allocator)), "CreateCommandAllocator")
+                || !Check(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&frame.UploadAllocator)), "CreateCommandAllocator (upload)"))
+                return false;
+            frame.Allocator->SetName(i == 0 ? L"Frame 0 Allocator" : L"Frame 1 Allocator");
+            frame.UploadAllocator->SetName(i == 0 ? L"Frame 0 Upload Allocator" : L"Frame 1 Upload Allocator");
+        }
+
+        if (!Check(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, _frames[0].Allocator.Get(), nullptr, IID_PPV_ARGS(&_commandList)), "CreateCommandList")
             || !Check(_commandList->Close(), "CommandList Close"))
             return false;
-
-        if (!Check(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&_uploadAllocator)), "CreateCommandAllocator (upload)")
-            || !Check(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, _uploadAllocator.Get(), nullptr, IID_PPV_ARGS(&_uploadList)), "CreateCommandList (upload)")
+        if (!Check(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, _frames[0].UploadAllocator.Get(), nullptr, IID_PPV_ARGS(&_uploadList)), "CreateCommandList (upload)")
             || !Check(_uploadList->Close(), "CommandList Close (upload)"))
             return false;
+        _commandList->SetName(L"Frame Commands");
+        _uploadList->SetName(L"Upload Commands");
         return true;
     }
 
@@ -195,7 +271,8 @@ namespace xg {
     {
         if (!Check(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&_fence)), "CreateFence"))
             return false;
-        _fenceValue = 1;
+        _fence->SetName(L"Frame Fence");
+        _nextFence = 1;
         _fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
         if (!_fenceEvent)
         {
@@ -297,29 +374,237 @@ namespace xg {
         srvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!Check(_device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&_srvHeap)), "CreateDescriptorHeap (SRV)"))
             return false;
+        _srvHeap->SetName(L"Texture SRV Heap");
         _srvDescriptorSize = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-        _textures.resize(SrvHeapSize);
-        _freeTextureSlots.reserve(SrvHeapSize);
-        for (UINT i = SrvHeapSize; i > 0; --i)
+        _textures.resize(MaxTextures);
+        _freeTextureSlots.reserve(MaxTextures);
+        for (UINT i = MaxTextures; i > 0; --i)
             _freeTextureSlots.push_back(i - 1);
+        _freeSrvs.reserve(SrvHeapSize);
+        for (UINT i = SrvHeapSize; i > 0; --i)
+            _freeSrvs.push_back(i - 1);
+        return true;
+    }
+
+    UINT64 RendererDX12::Signal()
+    {
+        FlushUploads();
+        const UINT64 value = _nextFence;
+        if (FAILED(_commandQueue->Signal(_fence.Get(), value)))
+            return 0;
+        ++_nextFence;
+        return value;
+    }
+
+    bool RendererDX12::WaitForFence(UINT64 value)
+    {
+        if (value == 0 || _fence->GetCompletedValue() >= value)
+            return true;
+        if (FAILED(_fence->SetEventOnCompletion(value, _fenceEvent)))
+            return false;
+        WaitForSingleObject(_fenceEvent, INFINITE);
         return true;
     }
 
     bool RendererDX12::WaitForGPU()
     {
-        const UINT64 fenceToWait = _fenceValue;
-        if (FAILED(_commandQueue->Signal(_fence.Get(), fenceToWait)))
+        const UINT64 value = Signal();
+        if (value == 0 || !WaitForFence(value))
             return false;
-        _fenceValue++;
-
-        if (_fence->GetCompletedValue() < fenceToWait)
-        {
-            if (FAILED(_fence->SetEventOnCompletion(fenceToWait, _fenceEvent)))
-                return false;
-            WaitForSingleObject(_fenceEvent, INFINITE);
-        }
+        ReleaseRetired();
         return true;
+    }
+
+    void RendererDX12::BeginFrame()
+    {
+        FrameContext& frame = _frames[_frame];
+        const auto start = std::chrono::steady_clock::now();
+        WaitForFence(frame.FenceValue);
+        _lastWaitMs = MillisecondsSince(start);
+        frame.Allocator->Reset();
+        frame.UploadAllocator->Reset();
+        frame.Arena.Offset = 0;
+        ++_frameSerial;
+        ReleaseRetired();
+    }
+
+    void RendererDX12::EndFrame()
+    {
+        _frames[_frame].FenceValue = Signal();
+        _frame = (_frame + 1) % FrameCount;
+        BeginFrame();
+    }
+
+    void RendererDX12::ReleaseRetired()
+    {
+        const UINT64 completed = _fence->GetCompletedValue();
+        size_t kept = 0;
+        for (size_t i = 0; i < _retired.size(); ++i)
+        {
+            if (_retired[i].Fence > completed)
+                _retired[kept++] = std::move(_retired[i]);
+        }
+        _retired.resize(kept);
+
+        kept = 0;
+        for (size_t i = 0; i < _retiredSrvs.size(); ++i)
+        {
+            if (_retiredSrvs[i].Fence > completed)
+                _retiredSrvs[kept++] = _retiredSrvs[i];
+            else
+                _freeSrvs.push_back(_retiredSrvs[i].Index);
+        }
+        _retiredSrvs.resize(kept);
+    }
+
+    void RendererDX12::Retire(ComPtr<ID3D12Pageable> object)
+    {
+        if (object)
+            _retired.push_back({ _nextFence, std::move(object) });
+    }
+
+    UINT RendererDX12::AllocateSrv()
+    {
+        if (_freeSrvs.empty())
+            ReleaseRetired();
+        if (_freeSrvs.empty())
+        {
+            xg::Log(xg::MessageType::Error, "RendererDX12: out of texture descriptors");
+            return UINT_MAX;
+        }
+        const UINT index = _freeSrvs.back();
+        _freeSrvs.pop_back();
+        return index;
+    }
+
+    void RendererDX12::RetireSrv(UINT index)
+    {
+        if (index != UINT_MAX)
+            _retiredSrvs.push_back({ _nextFence, index });
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE RendererDX12::SrvCpu(UINT index) const
+    {
+        D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
+        cpu.ptr += static_cast<SIZE_T>(index) * _srvDescriptorSize;
+        return cpu;
+    }
+
+    D3D12_GPU_DESCRIPTOR_HANDLE RendererDX12::TextureSrv(uint64_t id)
+    {
+        const UITexture* texture = FindTexture(id);
+        if (!texture)
+            texture = FindTexture(_whiteTexture);
+        D3D12_GPU_DESCRIPTOR_HANDLE gpu = _srvHeap->GetGPUDescriptorHandleForHeapStart();
+        if (texture)
+            gpu.ptr += static_cast<UINT64>(texture->Srv) * _srvDescriptorSize;
+        return gpu;
+    }
+
+    bool RendererDX12::AllocateFrame(UINT64 size, UINT64 alignment, ArenaSlice& slice)
+    {
+        FrameArena& arena = _frames[_frame].Arena;
+        UINT64 offset = AlignUp(arena.Offset, alignment);
+        if (!arena.Buffer || offset + size > arena.Size)
+        {
+            const UINT64 grown = (std::max)((std::max)(arena.Size * 2, AlignUp(size, 65536)), static_cast<UINT64>(1) << 20);
+            ComPtr<ID3D12Resource> buffer;
+            void* mapped = nullptr;
+            D3D12_RANGE noRead = { 0, 0 };
+            if (!CreateUploadBuffer(_device.Get(), static_cast<size_t>(grown), buffer) || FAILED(buffer->Map(0, &noRead, &mapped)))
+            {
+                xg::Log(xg::MessageType::Error, "RendererDX12: frame upload arena of %llu bytes failed", static_cast<unsigned long long>(grown));
+                return false;
+            }
+            buffer->SetName(L"Frame Upload Arena");
+            Retire(arena.Buffer);
+            arena.Buffer = buffer;
+            arena.Mapped = static_cast<uint8_t*>(mapped);
+            arena.Gpu = buffer->GetGPUVirtualAddress();
+            arena.Size = grown;
+            offset = 0;
+        }
+        slice.Cpu = arena.Mapped + offset;
+        slice.Gpu = arena.Gpu + offset;
+        slice.Resource = arena.Buffer.Get();
+        slice.Offset = offset;
+        arena.Offset = offset + size;
+        return true;
+    }
+
+    bool RendererDX12::AllocateStaging(UINT64 size, UINT64 alignment, ArenaSlice& slice)
+    {
+        if (size <= StagingArenaLimit)
+            return AllocateFrame(size, alignment, slice);
+        ComPtr<ID3D12Resource> buffer;
+        void* mapped = nullptr;
+        D3D12_RANGE noRead = { 0, 0 };
+        if (!CreateUploadBuffer(_device.Get(), static_cast<size_t>(size), buffer) || FAILED(buffer->Map(0, &noRead, &mapped)))
+        {
+            xg::Log(xg::MessageType::Error, "RendererDX12: staging buffer of %llu bytes failed", static_cast<unsigned long long>(size));
+            return false;
+        }
+        buffer->SetName(L"Staging Buffer");
+        slice.Cpu = static_cast<uint8_t*>(mapped);
+        slice.Gpu = buffer->GetGPUVirtualAddress();
+        slice.Resource = buffer.Get();
+        slice.Offset = 0;
+        Retire(buffer);
+        return true;
+    }
+
+    ID3D12GraphicsCommandList* RendererDX12::UploadList()
+    {
+        if (!_uploadOpen)
+        {
+            if (!Check(_uploadList->Reset(_frames[_frame].UploadAllocator.Get(), nullptr), "upload list Reset"))
+                return nullptr;
+            _uploadOpen = true;
+        }
+        return _uploadList.Get();
+    }
+
+    bool RendererDX12::FlushUploads()
+    {
+        if (!_uploadOpen)
+            return true;
+        _uploadOpen = false;
+        if (!Check(_uploadList->Close(), "upload list Close"))
+            return false;
+        ID3D12CommandList* lists[] = { _uploadList.Get() };
+        _commandQueue->ExecuteCommandLists(1, lists);
+        return true;
+    }
+
+    bool RendererDX12::CreateStaticBuffer(const void* data, size_t size, D3D12_RESOURCE_STATES state, const wchar_t* name, ComPtr<ID3D12Resource>& buffer)
+    {
+        ArenaSlice staging;
+        ID3D12GraphicsCommandList* list = nullptr;
+        if (!CreateBufferResource(_device.Get(), D3D12_HEAP_TYPE_DEFAULT, size, D3D12_RESOURCE_STATE_COMMON, buffer)
+            || !AllocateStaging(size, 16, staging) || !(list = UploadList()))
+            return false;
+        buffer->SetName(name);
+        std::memcpy(staging.Cpu, data, size);
+        list->CopyBufferRegion(buffer.Get(), 0, staging.Resource, staging.Offset, size);
+        D3D12_RESOURCE_BARRIER toRead = Transition(buffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, state);
+        list->ResourceBarrier(1, &toRead);
+        return true;
+    }
+
+    void RendererDX12::LogFrameStats(double cpuMs)
+    {
+        if (!_statsEnabled)
+            return;
+        ++_statsFrames;
+        _statsCpuMs += cpuMs;
+        _statsWaitMs += _lastWaitMs;
+        if (_statsFrames % 120 != 0)
+            return;
+        xg::Log(xg::MessageType::Info, "[Render] DX12 frame %llu: CPU %.2f ms, frame fence wait %.2f ms (average of 120), %u frames in flight",
+            static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsWaitMs / 120.0, FrameCount);
+        _statsCpuMs = 0.0;
+        _statsWaitMs = 0.0;
     }
 
     bool RendererDX12::ResizeIfNeeded(Surface& surface, bool& skipFrame)
@@ -349,45 +634,21 @@ namespace xg {
         return CreateRenderTargets(surface);
     }
 
-    bool RendererDX12::EnsureUIBuffers(Surface& surface, size_t vertexCount, size_t indexCount)
-    {
-        if (vertexCount > surface.VertexCapacity)
-        {
-            const size_t capacity = vertexCount + 5000;
-            if (!CreateUploadBuffer(_device.Get(), capacity * sizeof(UIVertex), surface.VertexBuffer))
-                return Check(E_OUTOFMEMORY, "UI vertex buffer");
-            surface.VertexCapacity = capacity;
-        }
-        if (indexCount > surface.IndexCapacity)
-        {
-            const size_t capacity = indexCount + 10000;
-            if (!CreateUploadBuffer(_device.Get(), capacity * sizeof(uint16_t), surface.IndexBuffer))
-                return Check(E_OUTOFMEMORY, "UI index buffer");
-            surface.IndexCapacity = capacity;
-        }
-        return true;
-    }
-
     void RendererDX12::RecordUI(Surface& surface)
     {
         if (surface.Commands.empty() || surface.Vertices.empty() || surface.Indices.empty())
             return;
         if (surface.Display[2] <= 0.0f || surface.Display[3] <= 0.0f)
             return;
-        if (!EnsureUIBuffers(surface, surface.Vertices.size(), surface.Indices.size()))
+        const UINT64 vertexBytes = surface.Vertices.size() * sizeof(UIVertex);
+        const UINT64 indexBytes = surface.Indices.size() * sizeof(uint16_t);
+        ArenaSlice vertices;
+        ArenaSlice indices;
+        if (!AllocateFrame(vertexBytes, 16, vertices) || !AllocateFrame(indexBytes, 16, indices))
             return;
-
-        void* mapped = nullptr;
-        D3D12_RANGE noRead = { 0, 0 };
-        if (FAILED(surface.VertexBuffer->Map(0, &noRead, &mapped)))
-            return;
-        std::memcpy(mapped, surface.Vertices.data(), surface.Vertices.size() * sizeof(UIVertex));
-        surface.VertexBuffer->Unmap(0, nullptr);
-
-        if (FAILED(surface.IndexBuffer->Map(0, &noRead, &mapped)))
-            return;
-        std::memcpy(mapped, surface.Indices.data(), surface.Indices.size() * sizeof(uint16_t));
-        surface.IndexBuffer->Unmap(0, nullptr);
+        std::memcpy(vertices.Cpu, surface.Vertices.data(), static_cast<size_t>(vertexBytes));
+        std::memcpy(indices.Cpu, surface.Indices.data(), static_cast<size_t>(indexBytes));
+        GpuEvent event(_commandList.Get(), "UI");
 
         const float left = surface.Display[0];
         const float right = surface.Display[0] + surface.Display[2];
@@ -408,14 +669,14 @@ namespace xg {
         _commandList->RSSetViewports(1, &viewport);
 
         D3D12_VERTEX_BUFFER_VIEW vbv = {};
-        vbv.BufferLocation = surface.VertexBuffer->GetGPUVirtualAddress();
-        vbv.SizeInBytes = static_cast<UINT>(surface.Vertices.size() * sizeof(UIVertex));
+        vbv.BufferLocation = vertices.Gpu;
+        vbv.SizeInBytes = static_cast<UINT>(vertexBytes);
         vbv.StrideInBytes = sizeof(UIVertex);
         _commandList->IASetVertexBuffers(0, 1, &vbv);
 
         D3D12_INDEX_BUFFER_VIEW ibv = {};
-        ibv.BufferLocation = surface.IndexBuffer->GetGPUVirtualAddress();
-        ibv.SizeInBytes = static_cast<UINT>(surface.Indices.size() * sizeof(uint16_t));
+        ibv.BufferLocation = indices.Gpu;
+        ibv.SizeInBytes = static_cast<UINT>(indexBytes);
         ibv.Format = DXGI_FORMAT_R16_UINT;
         _commandList->IASetIndexBuffer(&ibv);
         _commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -430,7 +691,6 @@ namespace xg {
         const float blendFactor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
         _commandList->OMSetBlendFactor(blendFactor);
 
-        const D3D12_GPU_DESCRIPTOR_HANDLE heapStart = _srvHeap->GetGPUDescriptorHandleForHeapStart();
         for (const UIDrawCommand& command : surface.Commands)
         {
             if (command.IndexCount == 0 || !FindTexture(command.TextureId))
@@ -446,15 +706,14 @@ namespace xg {
             const D3D12_RECT scissor = { static_cast<LONG>(minX), static_cast<LONG>(minY), static_cast<LONG>(maxX), static_cast<LONG>(maxY) };
             _commandList->RSSetScissorRects(1, &scissor);
 
-            D3D12_GPU_DESCRIPTOR_HANDLE srv = heapStart;
-            srv.ptr += static_cast<UINT64>(command.TextureId - 1) * _srvDescriptorSize;
-            _commandList->SetGraphicsRootDescriptorTable(1, srv);
+            _commandList->SetGraphicsRootDescriptorTable(1, TextureSrv(command.TextureId));
             _commandList->DrawIndexedInstanced(command.IndexCount, 1, command.IndexOffset, static_cast<INT>(command.VertexOffset), 0);
         }
     }
 
     void RendererDX12::RecordSurface(Surface& surface)
     {
+        GpuEvent event(_commandList.Get(), surface.Id == 0 ? "Main Window" : "Viewport Window %llu", static_cast<unsigned long long>(surface.Id));
         ID3D12Resource* backBuffer = surface.RenderTargets[surface.FrameIndex].Get();
         D3D12_RESOURCE_BARRIER toTarget = Transition(backBuffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
         _commandList->ResourceBarrier(1, &toTarget);
@@ -474,6 +733,7 @@ namespace xg {
     {
         if (_failed)
             return;
+        const auto start = std::chrono::steady_clock::now();
 
         if (!ResizeIfNeeded(_main, _main.Skip))
         {
@@ -481,10 +741,12 @@ namespace xg {
             return;
         }
         if (_main.Skip)
+        {
+            EndFrame();
             return;
+        }
 
-        if (!Check(_commandAllocator->Reset(), "CommandAllocator Reset")
-            || !Check(_commandList->Reset(_commandAllocator.Get(), nullptr), "CommandList Reset"))
+        if (!Check(_commandList->Reset(_frames[_frame].Allocator.Get(), nullptr), "CommandList Reset"))
         {
             _failed = true;
             return;
@@ -493,7 +755,7 @@ namespace xg {
         RecordRenderViews();
         RecordSurface(_main);
 
-        if (!Check(_commandList->Close(), "CommandList Close"))
+        if (!Check(_commandList->Close(), "CommandList Close") || !FlushUploads())
         {
             _failed = true;
             return;
@@ -503,12 +765,15 @@ namespace xg {
         _commandQueue->ExecuteCommandLists(1, lists);
 
         const HRESULT presentResult = _main.SwapChain->Present(1, 0);
-        if (!Check(presentResult, "Present") || !WaitForGPU())
+        if (!Check(presentResult, "Present"))
         {
             _failed = true;
             return;
         }
+        const double cpuMs = MillisecondsSince(start);
+        EndFrame();
         _main.FrameIndex = _main.SwapChain->GetCurrentBackBufferIndex();
+        LogFrameStats(cpuMs);
     }
 
     void RendererDX12::PresentSurfaceNow(Surface& surface)
@@ -519,17 +784,15 @@ namespace xg {
         if (!ResizeIfNeeded(surface, skip) || skip)
             return;
 
-        if (!Check(_commandAllocator->Reset(), "CommandAllocator Reset (surface)")
-            || !Check(_commandList->Reset(_commandAllocator.Get(), nullptr), "CommandList Reset (surface)"))
+        if (!Check(_commandList->Reset(_frames[_frame].Allocator.Get(), nullptr), "CommandList Reset (surface)"))
             return;
         RecordSurface(surface);
-        if (!Check(_commandList->Close(), "CommandList Close (surface)"))
+        if (!Check(_commandList->Close(), "CommandList Close (surface)") || !FlushUploads())
             return;
 
         ID3D12CommandList* lists[] = { _commandList.Get() };
         _commandQueue->ExecuteCommandLists(1, lists);
         surface.SwapChain->Present(0, 0);
-        WaitForGPU();
         surface.FrameIndex = surface.SwapChain->GetCurrentBackBufferIndex();
     }
 
@@ -546,33 +809,24 @@ namespace xg {
         return texture.Resource ? &texture : nullptr;
     }
 
-    bool RendererDX12::UploadTextureRegion(ID3D12Resource* texture, int32_t x, int32_t y, int32_t width, int32_t height,
+    void RendererDX12::UploadTextureRegion(ID3D12Resource* texture, int32_t x, int32_t y, int32_t width, int32_t height,
         const void* rgba, int32_t pitch, bool firstUpload)
     {
         const UINT rowBytes = static_cast<UINT>(width) * 4;
         const UINT rowPitch = (rowBytes + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u);
 
-        ComPtr<ID3D12Resource> upload;
-        if (!CreateUploadBuffer(_device.Get(), static_cast<size_t>(rowPitch) * height, upload))
-            return Check(E_OUTOFMEMORY, "texture upload buffer");
-
-        void* mapped = nullptr;
-        D3D12_RANGE noRead = { 0, 0 };
-        if (!Check(upload->Map(0, &noRead, &mapped), "texture upload Map"))
-            return false;
+        ArenaSlice staging;
+        ID3D12GraphicsCommandList* list = nullptr;
+        if (!AllocateStaging(static_cast<UINT64>(rowPitch) * height, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT, staging) || !(list = UploadList()))
+            return;
         const uint8_t* source = static_cast<const uint8_t*>(rgba);
         for (int32_t row = 0; row < height; ++row)
-            std::memcpy(static_cast<uint8_t*>(mapped) + static_cast<size_t>(row) * rowPitch, source + static_cast<size_t>(row) * pitch, rowBytes);
-        upload->Unmap(0, nullptr);
-
-        if (!Check(_uploadAllocator->Reset(), "upload allocator Reset")
-            || !Check(_uploadList->Reset(_uploadAllocator.Get(), nullptr), "upload list Reset"))
-            return false;
+            std::memcpy(staging.Cpu + static_cast<size_t>(row) * rowPitch, source + static_cast<size_t>(row) * pitch, rowBytes);
 
         if (!firstUpload)
         {
             D3D12_RESOURCE_BARRIER toCopy = Transition(texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-            _uploadList->ResourceBarrier(1, &toCopy);
+            list->ResourceBarrier(1, &toCopy);
         }
 
         D3D12_TEXTURE_COPY_LOCATION destination = {};
@@ -581,29 +835,24 @@ namespace xg {
         destination.SubresourceIndex = 0;
 
         D3D12_TEXTURE_COPY_LOCATION sourceLocation = {};
-        sourceLocation.pResource = upload.Get();
+        sourceLocation.pResource = staging.Resource;
         sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        sourceLocation.PlacedFootprint.Offset = staging.Offset;
         sourceLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         sourceLocation.PlacedFootprint.Footprint.Width = static_cast<UINT>(width);
         sourceLocation.PlacedFootprint.Footprint.Height = static_cast<UINT>(height);
         sourceLocation.PlacedFootprint.Footprint.Depth = 1;
         sourceLocation.PlacedFootprint.Footprint.RowPitch = rowPitch;
 
-        _uploadList->CopyTextureRegion(&destination, static_cast<UINT>(x), static_cast<UINT>(y), 0, &sourceLocation, nullptr);
+        list->CopyTextureRegion(&destination, static_cast<UINT>(x), static_cast<UINT>(y), 0, &sourceLocation, nullptr);
 
         D3D12_RESOURCE_BARRIER toShader = Transition(texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        _uploadList->ResourceBarrier(1, &toShader);
-
-        if (!Check(_uploadList->Close(), "upload list Close"))
-            return false;
-        ID3D12CommandList* lists[] = { _uploadList.Get() };
-        _commandQueue->ExecuteCommandLists(1, lists);
-        return WaitForGPU();
+        list->ResourceBarrier(1, &toShader);
     }
 
     uint64_t RendererDX12::CreateUITexture(int32_t width, int32_t height, const void* rgba)
     {
-        if (width <= 0 || height <= 0 || !rgba || _freeTextureSlots.empty())
+        if (_failed || width <= 0 || height <= 0 || !rgba || _freeTextureSlots.empty())
             return 0;
 
         D3D12_HEAP_PROPERTIES heap = {};
@@ -623,9 +872,12 @@ namespace xg {
         if (!Check(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
             D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&resource)), "CreateCommittedResource (UI texture)"))
             return 0;
-
-        if (!UploadTextureRegion(resource.Get(), 0, 0, width, height, rgba, width * 4, true))
+        resource->SetName(L"UI Texture");
+        const UINT srvIndex = AllocateSrv();
+        if (srvIndex == UINT_MAX)
             return 0;
+
+        UploadTextureRegion(resource.Get(), 0, 0, width, height, rgba, width * 4, true);
 
         const UINT slot = _freeTextureSlots.back();
         _freeTextureSlots.pop_back();
@@ -636,12 +888,11 @@ namespace xg {
         srv.Texture2D.MipLevels = 1;
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 
-        D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
-        cpu.ptr += static_cast<SIZE_T>(slot) * _srvDescriptorSize;
-        _device->CreateShaderResourceView(resource.Get(), &srv, cpu);
+        _device->CreateShaderResourceView(resource.Get(), &srv, SrvCpu(srvIndex));
 
         UITexture& texture = _textures[slot];
         texture.Resource = resource;
+        texture.Srv = srvIndex;
         texture.Width = width;
         texture.Height = height;
         return static_cast<uint64_t>(slot) + 1;
@@ -707,6 +958,7 @@ namespace xg {
         if (!Check(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &resourceDesc,
             D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&resource)), "CreateCommittedResource (texture)"))
             return 0;
+        resource->SetName(L"Texture");
 
         const UINT mipCount = static_cast<UINT>(desc->MipCount);
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT layouts[16] = {};
@@ -715,16 +967,17 @@ namespace xg {
         UINT64 total = 0;
         _device->GetCopyableFootprints(&resourceDesc, 0, mipCount, 0, layouts, rowCounts, rowSizes, &total);
 
-        ComPtr<ID3D12Resource> upload;
-        if (!CreateUploadBuffer(_device.Get(), static_cast<size_t>(total), upload))
+        ArenaSlice staging;
+        ID3D12GraphicsCommandList* list = nullptr;
+        const UINT srvIndex = AllocateSrv();
+        if (srvIndex == UINT_MAX)
+            return 0;
+        if (!AllocateStaging(total, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT, staging) || !(list = UploadList()))
         {
-            xg::Log(xg::MessageType::Error, "RendererDX12: texture upload buffer of %llu bytes failed", static_cast<unsigned long long>(total));
+            RetireSrv(srvIndex);
             return 0;
         }
-        uint8_t* mapped = nullptr;
-        D3D12_RANGE noRead = { 0, 0 };
-        if (!Check(upload->Map(0, &noRead, reinterpret_cast<void**>(&mapped)), "texture upload Map"))
-            return 0;
+        uint8_t* mapped = staging.Cpu;
         for (UINT mip = 0; mip < mipCount; ++mip)
         {
             const TextureMip& source = mips[mip];
@@ -738,11 +991,6 @@ namespace xg {
                     static_cast<const uint8_t*>(source.Data) + offset, static_cast<size_t>(rowBytes));
             }
         }
-        upload->Unmap(0, nullptr);
-
-        if (!Check(_uploadAllocator->Reset(), "upload allocator Reset")
-            || !Check(_uploadList->Reset(_uploadAllocator.Get(), nullptr), "upload list Reset"))
-            return 0;
         for (UINT mip = 0; mip < mipCount; ++mip)
         {
             D3D12_TEXTURE_COPY_LOCATION destination = {};
@@ -750,19 +998,14 @@ namespace xg {
             destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             destination.SubresourceIndex = mip;
             D3D12_TEXTURE_COPY_LOCATION sourceLocation = {};
-            sourceLocation.pResource = upload.Get();
+            sourceLocation.pResource = staging.Resource;
             sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
             sourceLocation.PlacedFootprint = layouts[mip];
-            _uploadList->CopyTextureRegion(&destination, 0, 0, 0, &sourceLocation, nullptr);
+            sourceLocation.PlacedFootprint.Offset += staging.Offset;
+            list->CopyTextureRegion(&destination, 0, 0, 0, &sourceLocation, nullptr);
         }
         D3D12_RESOURCE_BARRIER toShader = Transition(resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        _uploadList->ResourceBarrier(1, &toShader);
-        if (!Check(_uploadList->Close(), "upload list Close"))
-            return 0;
-        ID3D12CommandList* lists[] = { _uploadList.Get() };
-        _commandQueue->ExecuteCommandLists(1, lists);
-        if (!WaitForGPU())
-            return 0;
+        list->ResourceBarrier(1, &toShader);
 
         const UINT slot = _freeTextureSlots.back();
         _freeTextureSlots.pop_back();
@@ -771,12 +1014,11 @@ namespace xg {
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Texture2D.MipLevels = mipCount;
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
-        cpu.ptr += static_cast<SIZE_T>(slot) * _srvDescriptorSize;
-        _device->CreateShaderResourceView(resource.Get(), &srv, cpu);
+        _device->CreateShaderResourceView(resource.Get(), &srv, SrvCpu(srvIndex));
 
         UITexture& texture = _textures[slot];
         texture.Resource = resource;
+        texture.Srv = srvIndex;
         texture.Width = desc->Width;
         texture.Height = desc->Height;
         texture.Sampled = true;
@@ -808,8 +1050,9 @@ namespace xg {
         UITexture* texture = FindTexture(id);
         if (!texture || FindRenderView(id))
             return;
-        WaitForGPU();
-        texture->Resource.Reset();
+        Retire(std::move(texture->Resource));
+        RetireSrv(texture->Srv);
+        texture->Srv = UINT_MAX;
         texture->Width = 0;
         texture->Height = 0;
         texture->Sampled = false;

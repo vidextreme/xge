@@ -9,6 +9,20 @@
 
 namespace xg {
 
+    // A named debug-utils label (RenderDoc, Nsight) around the commands recorded while it lives.
+    class GpuLabel
+    {
+    public:
+        GpuLabel(VkCommandBuffer commands, bool enabled, const char* format, ...);
+        ~GpuLabel();
+        GpuLabel(const GpuLabel&) = delete;
+        GpuLabel& operator=(const GpuLabel&) = delete;
+
+    private:
+        VkCommandBuffer _commands;
+        bool _enabled;
+    };
+
     class RendererVulkan : public Renderer {
     public:
         RendererVulkan() = default;
@@ -72,13 +86,26 @@ namespace xg {
             VkImageView TargetView = VK_NULL_HANDLE;
         };
 
+        // Texture ids index _textures; Set indexes _textureSets and is replaced (the old set retired) when a render view
+        // resizes, so frames in flight keep reading valid descriptors.
         struct UITexture
         {
             Image Target;
+            uint32_t Set = UINT32_MAX;
             int32_t Width = 0;
             int32_t Height = 0;
             // Created by CreateTexture (any format, mips): not updatable with UpdateUITexture.
             bool Sampled = false;
+        };
+
+        static constexpr uint32_t FrameCount = 2;
+        static constexpr uint32_t AcquireSlots = FrameCount + 1;
+
+        // An acquire semaphore and the timeline value of the submit that waited on it; reused only after that value.
+        struct AcquireSlot
+        {
+            VkSemaphore Semaphore = VK_NULL_HANDLE;
+            uint64_t Value = 0;
         };
 
         // One swapchain-backed presentation target: the main window, or a secondary editor viewport window.
@@ -96,13 +123,10 @@ namespace xg {
             std::vector<VkImage> Images;
             std::vector<VkImageView> Views;
             std::vector<VkSemaphore> RenderFinished;
-            VkSemaphore Acquired = VK_NULL_HANDLE;
+            AcquireSlot Acquire[AcquireSlots];
+            uint32_t AcquireIndex = 0;
             uint32_t ImageIndex = 0;
             bool Stale = false;
-            Buffer VertexBuffer;
-            Buffer IndexBuffer;
-            size_t VertexCapacity = 0;
-            size_t IndexCapacity = 0;
             std::vector<UIVertex> Vertices;
             std::vector<uint16_t> Indices;
             std::vector<UIDrawCommand> Commands;
@@ -131,15 +155,55 @@ namespace xg {
             VkPipeline Pipeline = VK_NULL_HANDLE;
         };
 
-        // Set: XGMaterial UBO (Constants, mapped) + textures t0..t3; Views caches the image views written into it, so
-        // RefreshMaterialSets rewrites the set only when a texture changed or was destroyed.
-        struct GpuMaterial
+        // One copy per frame context: XGMaterial UBO (Constants, mapped) + textures t0..t3. A frame only writes its own
+        // copy, after its fence, so updates never touch what a frame in flight reads. Views caches the image views written
+        // into the set, so RefreshMaterialSets rewrites it only when a texture changed or was destroyed.
+        struct MaterialFrame
         {
-            uint64_t Shader = 0;
-            uint64_t Textures[MaterialTextureSlots] = {};
-            VkImageView Views[MaterialTextureSlots] = {};
             Buffer Constants;
             VkDescriptorSet Set = VK_NULL_HANDLE;
+            VkImageView Views[MaterialTextureSlots] = {};
+            bool Dirty = true;
+        };
+
+        struct GpuMaterial
+        {
+            bool Alive = false;
+            uint64_t Shader = 0;
+            uint64_t Textures[MaterialTextureSlots] = {};
+            float Params[MaterialParamFloats] = {};
+            MaterialFrame Frames[FrameCount];
+        };
+
+        // Linear per-frame upload memory (UI geometry, small staging copies), reset when the frame's timeline value
+        // comes back. Grows by retiring the old buffer.
+        struct ArenaSlice
+        {
+            uint8_t* Cpu = nullptr;
+            VkBuffer Handle = VK_NULL_HANDLE;
+            VkDeviceSize Offset = 0;
+        };
+
+        // Everything submitted between two frame ends uses one context: its command pool and arena are reset only
+        // after its timeline value has passed.
+        struct FrameContext
+        {
+            VkCommandPool Pool = VK_NULL_HANDLE;
+            std::vector<VkCommandBuffer> Commands;
+            uint32_t Used = 0;
+            uint64_t Value = 0;
+            Buffer Arena;
+            VkDeviceSize ArenaOffset = 0;
+        };
+
+        struct RetiredObject
+        {
+            uint64_t Value = 0;
+            Buffer RetiredBuffer;
+            Image RetiredImage;
+            VkPipeline Pipeline = VK_NULL_HANDLE;
+            VkDescriptorSet MaterialSet = VK_NULL_HANDLE;
+            uint32_t TextureSet = UINT32_MAX;
         };
 
         struct GpuMesh
@@ -164,21 +228,42 @@ namespace xg {
         bool DrawSurface(Surface& surface, bool withRenderViews);
         void RecordSurface(Surface& surface);
         void RecordUI(Surface& surface);
-        bool EnsureUIBuffers(Surface& surface, size_t vertexCount, size_t indexCount);
         void StoreDrawList(Surface& surface, const UIDrawList* list);
         Surface* FindSurface(uint64_t id);
 
-        bool CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Buffer& buffer);
+        uint64_t Submit(VkCommandBuffer commands, VkSemaphore wait, VkSemaphore signal);
+        uint64_t Signal();
+        bool WaitForValue(uint64_t value);
+        bool WaitForGPU();
+        void BeginFrame();
+        void EndFrame();
+        void ReleaseRetired(bool all = false);
+        void DestroyRetired(RetiredObject& object);
+        void RetireBuffer(Buffer& buffer);
+        void RetireImage(Image& image);
+        void RetirePipeline(VkPipeline pipeline);
+        void RetireTextureSet(uint32_t set);
+        void RetireMaterialSet(VkDescriptorSet set);
+        uint32_t AllocateTextureSet();
+        VkDescriptorSet TextureSet(uint64_t id);
+        VkCommandBuffer AcquireCommandBuffer();
+        VkCommandBuffer UploadCommands();
+        bool FlushUploads();
+        bool AllocateFrame(VkDeviceSize size, VkDeviceSize alignment, ArenaSlice& slice);
+        bool AllocateStaging(VkDeviceSize size, VkDeviceSize alignment, ArenaSlice& slice);
+        bool CreateStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage, const char* name, Buffer& buffer);
+        void SetObjectName(VkObjectType type, uint64_t handle, const char* name);
+        void LogFrameStats(double cpuMs);
+
+        bool CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Buffer& buffer, bool hostVisible = true);
         void DestroyBuffer(Buffer& buffer);
         bool CreateImage(uint32_t width, uint32_t height, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect, Image& image,
             uint32_t mipLevels = 1, VkImageCreateFlags flags = 0);
         void DestroyImage(Image& image);
         bool FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties, uint32_t& index) const;
-        VkCommandBuffer BeginUpload();
-        bool EndUpload();
-        bool UploadTextureRegion(VkImage image, int32_t x, int32_t y, int32_t width, int32_t height,
+        void UploadTextureRegion(VkImage image, int32_t x, int32_t y, int32_t width, int32_t height,
             const void* rgba, int32_t pitch, bool firstUpload);
-        void WriteTextureDescriptor(uint32_t slot, VkImageView view);
+        void WriteTextureDescriptor(uint32_t set, VkImageView view);
         VkShaderModule CreateShaderModule(const uint32_t* code, size_t size);
         UITexture* FindTexture(uint64_t id);
         bool Check(VkResult result, const char* what);
@@ -193,13 +278,16 @@ namespace xg {
         GpuMaterial* FindMaterial(uint64_t id);
         void WriteMaterial(GpuMaterial& material, const MaterialDesc& desc);
         void RefreshMaterialSets();
+        bool CreateMaterialFrames(GpuMaterial& material);
         void RecordLitMesh(const GpuMesh& mesh, VkPipelineLayout layout, const float* world, const float* viewProjection);
         void RecordSceneDraws(const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden);
         bool CreateRenderViewTargets(RenderView& view, uint32_t width, uint32_t height);
         void RecordRenderViews();
         RenderView* FindRenderView(uint64_t id);
 
-        static constexpr uint32_t TextureSlots = 256;
+        static constexpr uint32_t MaxTextures = 512;
+        static constexpr uint32_t TextureSets = 1024;
+        static constexpr VkDeviceSize StagingArenaLimit = 4ull << 20;
         static constexpr uint32_t MaxRenderViews = 16;
         static constexpr VkFormat UITextureFormat = VK_FORMAT_R8G8B8A8_UNORM;
         // Render views write linear color through an sRGB view of their UNORM color image.
@@ -217,10 +305,21 @@ namespace xg {
         uint32_t _queueFamily = 0;
         VkDevice _device = VK_NULL_HANDLE;
         VkQueue _queue = VK_NULL_HANDLE;
-        VkCommandPool _commandPool = VK_NULL_HANDLE;
         VkCommandBuffer _frameCommands = VK_NULL_HANDLE;
         VkCommandBuffer _uploadCommands = VK_NULL_HANDLE;
-        VkFence _fence = VK_NULL_HANDLE;
+        VkSemaphore _timeline = VK_NULL_HANDLE;
+        uint64_t _nextValue = 1;
+        FrameContext _frames[FrameCount];
+        uint32_t _frame = 0;
+        std::vector<RetiredObject> _retired;
+        std::vector<uint32_t> _freeTextureSets;
+        bool _debugUtils = false;
+
+        bool _statsEnabled = false;
+        uint64_t _statsFrames = 0;
+        double _statsCpuMs = 0.0;
+        double _statsWaitMs = 0.0;
+        double _lastWaitMs = 0.0;
 
         float _clearColor[4] = { 0.1f, 0.2f, 0.4f, 1.0f };
         bool _failed = false;

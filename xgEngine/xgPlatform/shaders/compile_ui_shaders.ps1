@@ -14,11 +14,11 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 
 & $fxc /nologo /T vs_5_1 /E VSMain /O3 /Fo "$tmp\vs.dxbc" $src | Out-Null
 & $fxc /nologo /T ps_5_1 /E PSMain /O3 /Fo "$tmp\ps.dxbc" $src | Out-Null
-& $dxc -T vs_6_0 -E VSMain -O3 -Fo "$tmp\vs.dxil" $src | Out-Null
-& $dxc -T ps_6_0 -E PSMain -O3 -Fo "$tmp\ps.dxil" $src | Out-Null
-& $spirvDxc -T vs_6_0 -E VSMain -O3 -spirv "-fspv-target-env=vulkan1.0" -Fo "$tmp\vs.spv" $src
+& $dxc -HV 2021 -T vs_6_0 -E VSMain -O3 -Fo "$tmp\vs.dxil" $src | Out-Null
+& $dxc -HV 2021 -T ps_6_0 -E PSMain -O3 -Fo "$tmp\ps.dxil" $src | Out-Null
+& $spirvDxc -HV 2021 -T vs_6_0 -E VSMain -O3 -spirv "-fspv-target-env=vulkan1.0" -Fo "$tmp\vs.spv" $src
 if ($LASTEXITCODE -ne 0) { throw "SPIR-V vertex shader failed" }
-& $spirvDxc -T ps_6_0 -E PSMain -O3 -spirv "-fspv-target-env=vulkan1.0" -Fo "$tmp\ps.spv" $src
+& $spirvDxc -HV 2021 -T ps_6_0 -E PSMain -O3 -spirv "-fspv-target-env=vulkan1.0" -Fo "$tmp\ps.spv" $src
 if ($LASTEXITCODE -ne 0) { throw "SPIR-V fragment shader failed" }
 
 $sb = New-Object System.Text.StringBuilder

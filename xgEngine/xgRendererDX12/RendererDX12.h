@@ -10,6 +10,19 @@
 
 namespace xg {
 
+    // A named PIX / RenderDoc event around the commands recorded while it lives.
+    class GpuEvent
+    {
+    public:
+        GpuEvent(ID3D12GraphicsCommandList* list, const char* format, ...);
+        ~GpuEvent();
+        GpuEvent(const GpuEvent&) = delete;
+        GpuEvent& operator=(const GpuEvent&) = delete;
+
+    private:
+        ID3D12GraphicsCommandList* _list;
+    };
+
     class RendererDX12 : public Renderer {
     public:
         RendererDX12() = default;
@@ -59,9 +72,12 @@ namespace xg {
         template<typename T>
         using ComPtr = Microsoft::WRL::ComPtr<T>;
 
+        // Texture ids index _textures; Srv is the shader-visible descriptor, replaced (and the old one retired) when
+        // a render view resizes, so frames in flight keep reading valid descriptors.
         struct UITexture
         {
             ComPtr<ID3D12Resource> Resource;
+            UINT Srv = UINT_MAX;
             int32_t Width = 0;
             int32_t Height = 0;
             // Created by CreateTexture (any format, mips): not updatable with UpdateUITexture.
@@ -69,6 +85,47 @@ namespace xg {
         };
 
         static constexpr UINT FrameCount = 2;
+
+        // Linear per-frame upload memory (UI geometry, material constants, small staging copies), reset when the
+        // frame's fence comes back. Grows by retiring the old buffer.
+        struct FrameArena
+        {
+            ComPtr<ID3D12Resource> Buffer;
+            uint8_t* Mapped = nullptr;
+            D3D12_GPU_VIRTUAL_ADDRESS Gpu = 0;
+            UINT64 Size = 0;
+            UINT64 Offset = 0;
+        };
+
+        struct ArenaSlice
+        {
+            uint8_t* Cpu = nullptr;
+            D3D12_GPU_VIRTUAL_ADDRESS Gpu = 0;
+            ID3D12Resource* Resource = nullptr;
+            UINT64 Offset = 0;
+        };
+
+        // Everything submitted between two frame ends uses one context: its allocators and arena are reset only
+        // after its fence value has passed.
+        struct FrameContext
+        {
+            ComPtr<ID3D12CommandAllocator> Allocator;
+            ComPtr<ID3D12CommandAllocator> UploadAllocator;
+            UINT64 FenceValue = 0;
+            FrameArena Arena;
+        };
+
+        struct RetiredObject
+        {
+            UINT64 Fence = 0;
+            ComPtr<ID3D12Pageable> Object;
+        };
+
+        struct RetiredSrv
+        {
+            UINT64 Fence = 0;
+            UINT Index = 0;
+        };
 
         // One swapchain-backed presentation target: the main window, or a secondary editor viewport window.
         struct Surface
@@ -81,10 +138,6 @@ namespace xg {
             ComPtr<ID3D12DescriptorHeap> RtvHeap;
             ComPtr<ID3D12Resource> RenderTargets[FrameCount];
             UINT FrameIndex = 0;
-            ComPtr<ID3D12Resource> VertexBuffer;
-            ComPtr<ID3D12Resource> IndexBuffer;
-            size_t VertexCapacity = 0;
-            size_t IndexCapacity = 0;
             std::vector<UIVertex> Vertices;
             std::vector<uint16_t> Indices;
             std::vector<UIDrawCommand> Commands;
@@ -101,10 +154,25 @@ namespace xg {
         bool CreateFenceObjects();
         bool CreateUIPipeline();
         bool ResizeIfNeeded(Surface& surface, bool& skipFrame);
+        UINT64 Signal();
+        bool WaitForFence(UINT64 value);
         bool WaitForGPU();
-        bool EnsureUIBuffers(Surface& surface, size_t vertexCount, size_t indexCount);
-        bool UploadTextureRegion(ID3D12Resource* texture, int32_t x, int32_t y, int32_t width, int32_t height,
+        void BeginFrame();
+        void EndFrame();
+        void ReleaseRetired();
+        void Retire(ComPtr<ID3D12Pageable> object);
+        UINT AllocateSrv();
+        void RetireSrv(UINT index);
+        D3D12_GPU_DESCRIPTOR_HANDLE TextureSrv(uint64_t id);
+        D3D12_CPU_DESCRIPTOR_HANDLE SrvCpu(UINT index) const;
+        bool AllocateFrame(UINT64 size, UINT64 alignment, ArenaSlice& slice);
+        bool AllocateStaging(UINT64 size, UINT64 alignment, ArenaSlice& slice);
+        ID3D12GraphicsCommandList* UploadList();
+        bool FlushUploads();
+        bool CreateStaticBuffer(const void* data, size_t size, D3D12_RESOURCE_STATES state, const wchar_t* name, ComPtr<ID3D12Resource>& buffer);
+        void UploadTextureRegion(ID3D12Resource* texture, int32_t x, int32_t y, int32_t width, int32_t height,
             const void* rgba, int32_t pitch, bool firstUpload);
+        void LogFrameStats(double cpuMs);
         void RecordUI(Surface& surface);
         void RecordSurface(Surface& surface);
         // Secondary windows present as soon as ImGui submits them, right after it moved them (avoids stale content while dragging).
@@ -112,6 +180,8 @@ namespace xg {
         void StoreDrawList(Surface& surface, const UIDrawList* list);
         Surface* FindSurface(uint64_t id);
         bool Check(HRESULT hr, const char* what);
+        static void __stdcall OnDebugMessage(D3D12_MESSAGE_CATEGORY category, D3D12_MESSAGE_SEVERITY severity, D3D12_MESSAGE_ID id,
+            LPCSTR description, void* context);
         UITexture* FindTexture(uint64_t id);
 
         struct RenderView
@@ -135,13 +205,16 @@ namespace xg {
             ComPtr<ID3D12PipelineState> Pipeline;
         };
 
-        // Constants: a 256-byte upload buffer holding XGMaterial (float4 Params[4]), mapped while the material lives.
+        // XGMaterial (float4 Params[4]) is copied into the frame arena the first time a frame draws the material, so
+        // updates never touch memory a frame in flight reads.
         struct GpuMaterial
         {
+            bool Alive = false;
             uint64_t Shader = 0;
             uint64_t Textures[MaterialTextureSlots] = {};
-            ComPtr<ID3D12Resource> Constants;
-            void* Mapped = nullptr;
+            float Params[MaterialParamFloats] = {};
+            UINT64 FrameSerial = 0;
+            D3D12_GPU_VIRTUAL_ADDRESS FrameConstants = 0;
         };
 
         struct GpuMesh
@@ -161,14 +234,17 @@ namespace xg {
         GpuMesh* FindMesh(uint64_t id);
         GpuShader* FindShader(uint64_t id);
         GpuMaterial* FindMaterial(uint64_t id);
-        bool WriteMaterial(GpuMaterial& material, const MaterialDesc& desc);
+        void WriteMaterial(GpuMaterial& material, const MaterialDesc& desc);
+        D3D12_GPU_VIRTUAL_ADDRESS MaterialConstants(GpuMaterial& material);
         void RecordLitMesh(const GpuMesh& mesh, const float* world, const float* viewProjection);
-        void RecordSceneDraws(const std::vector<SceneDraw>& draws, const float* viewProjection, D3D12_GPU_DESCRIPTOR_HANDLE heapStart, bool skipEditorHidden);
+        void RecordSceneDraws(const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden);
         bool CreateRenderViewTargets(RenderView& view, UINT width, UINT height);
         void RecordRenderViews();
         RenderView* FindRenderView(uint64_t id);
 
-        static constexpr UINT SrvHeapSize = 256;
+        static constexpr UINT MaxTextures = 512;
+        static constexpr UINT SrvHeapSize = 1024;
+        static constexpr UINT64 StagingArenaLimit = 4ull << 20;
         static constexpr DXGI_FORMAT BackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 
         Surface _main;
@@ -178,16 +254,27 @@ namespace xg {
         ComPtr<IDXGIFactory6> _factory;
         ComPtr<ID3D12Device> _device;
         ComPtr<ID3D12CommandQueue> _commandQueue;
-        ComPtr<ID3D12CommandAllocator> _commandAllocator;
         ComPtr<ID3D12GraphicsCommandList> _commandList;
-        ComPtr<ID3D12CommandAllocator> _uploadAllocator;
         ComPtr<ID3D12GraphicsCommandList> _uploadList;
+        bool _uploadOpen = false;
+        FrameContext _frames[FrameCount];
+        UINT _frame = 0;
+        UINT64 _frameSerial = 0;
+        std::vector<RetiredObject> _retired;
+        std::vector<RetiredSrv> _retiredSrvs;
+        std::vector<UINT> _freeSrvs;
 
         UINT _rtvDescriptorSize = 0;
 
         ComPtr<ID3D12Fence> _fence;
-        UINT64 _fenceValue = 0;
+        UINT64 _nextFence = 1;
         HANDLE _fenceEvent = nullptr;
+
+        bool _statsEnabled = false;
+        uint64_t _statsFrames = 0;
+        double _statsCpuMs = 0.0;
+        double _statsWaitMs = 0.0;
+        double _lastWaitMs = 0.0;
 
         float _clearColor[4] = { 0.1f, 0.2f, 0.4f, 1.0f };
         bool _failed = false;

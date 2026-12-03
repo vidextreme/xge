@@ -61,7 +61,7 @@ foreach ($file in Get-ChildItem $srcDir -Filter *.hlsl) {
         $arrays = @()
         foreach ($stage in $stages) {
             $bin = Join-Path $tmpDir "$($target.Ext).$name.$($stage.Suffix)"
-            $dxcArgs = @("-nologo", "-T", $stage.Profile, "-E", $stage.Entry) + $target.Args + @("-Fo", $bin, $file.FullName)
+            $dxcArgs = @("-nologo", "-HV", "2021", "-T", $stage.Profile, "-E", $stage.Entry) + $target.Args + @("-Fo", $bin, $file.FullName)
             & $dxcPath @dxcArgs
             if ($LASTEXITCODE -ne 0) { $failed = $true; continue }
             $bytes = [IO.File]::ReadAllBytes($bin)

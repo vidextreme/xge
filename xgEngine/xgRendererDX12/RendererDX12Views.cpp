@@ -107,30 +107,6 @@ namespace xg {
                 }
         }
 
-        bool CreateUploadVertices(ID3D12Device* device, const void* data, size_t size, Microsoft::WRL::ComPtr<ID3D12Resource>& buffer)
-        {
-            D3D12_HEAP_PROPERTIES heap = {};
-            heap.Type = D3D12_HEAP_TYPE_UPLOAD;
-            D3D12_RESOURCE_DESC desc = {};
-            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-            desc.Width = size;
-            desc.Height = 1;
-            desc.DepthOrArraySize = 1;
-            desc.MipLevels = 1;
-            desc.SampleDesc.Count = 1;
-            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-            if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ,
-                nullptr, IID_PPV_ARGS(&buffer))))
-                return false;
-            void* mapped = nullptr;
-            D3D12_RANGE noRead = { 0, 0 };
-            if (FAILED(buffer->Map(0, &noRead, &mapped)))
-                return false;
-            std::memcpy(mapped, data, size);
-            buffer->Unmap(0, nullptr);
-            return true;
-        }
-
         D3D12_RESOURCE_BARRIER ViewTransition(ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
         {
             D3D12_RESOURCE_BARRIER barrier = {};
@@ -218,7 +194,8 @@ namespace xg {
 
         std::vector<SceneVertex> vertices;
         BuildTestLines(vertices, _sceneLineVertexCount);
-        if (!CreateUploadVertices(_device.Get(), vertices.data(), vertices.size() * sizeof(SceneVertex), _sceneVertexBuffer))
+        if (!CreateStaticBuffer(vertices.data(), vertices.size() * sizeof(SceneVertex), D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+            L"Grid Vertices", _sceneVertexBuffer))
             return Check(E_FAIL, "scene vertices");
 
         D3D12_DESCRIPTOR_HEAP_DESC rtvDesc = {};
@@ -313,7 +290,8 @@ namespace xg {
         std::vector<SceneTexturedVertex> cube;
         BuildTestCube(cube);
         _cubeVertexCount = static_cast<UINT>(cube.size());
-        if (!CreateUploadVertices(_device.Get(), cube.data(), cube.size() * sizeof(SceneTexturedVertex), _cubeVertexBuffer))
+        if (!CreateStaticBuffer(cube.data(), cube.size() * sizeof(SceneTexturedVertex), D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+            L"Test Cube Vertices", _cubeVertexBuffer))
             return Check(E_FAIL, "cube vertices");
 
         const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -411,8 +389,8 @@ namespace xg {
         const size_t indexSize = desc->Format == IndexFormat::UInt32 ? 4 : 2;
         const size_t indexBytes = static_cast<size_t>(desc->IndexCount) * indexSize;
         GpuMesh mesh;
-        if (!CreateUploadVertices(_device.Get(), desc->Vertices, vertexBytes, mesh.Vertices)
-            || !CreateUploadVertices(_device.Get(), desc->Indices, indexBytes, mesh.Indices))
+        if (!CreateStaticBuffer(desc->Vertices, vertexBytes, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER, L"Mesh Vertices", mesh.Vertices)
+            || !CreateStaticBuffer(desc->Indices, indexBytes, D3D12_RESOURCE_STATE_INDEX_BUFFER, L"Mesh Indices", mesh.Indices))
         {
             xg::Log(xg::MessageType::Error, "RendererDX12: mesh buffers of %llu bytes failed", static_cast<unsigned long long>(vertexBytes + indexBytes));
             return 0;
@@ -441,7 +419,8 @@ namespace xg {
         GpuMesh* mesh = FindMesh(id);
         if (!mesh)
             return;
-        WaitForGPU();
+        Retire(std::move(mesh->Vertices));
+        Retire(std::move(mesh->Indices));
         *mesh = GpuMesh();
         _freeMeshes.push_back(static_cast<UINT>(id - 1));
     }
@@ -516,7 +495,7 @@ namespace xg {
         if (id == 0 || id > _materials.size())
             return nullptr;
         GpuMaterial& material = _materials[static_cast<size_t>(id - 1)];
-        return material.Constants ? &material : nullptr;
+        return material.Alive ? &material : nullptr;
     }
 
     uint64_t RendererDX12::CreateShader(const ShaderDesc* desc)
@@ -574,18 +553,32 @@ namespace xg {
         GpuShader* shader = FindShader(id);
         if (!shader)
             return;
-        WaitForGPU();
+        Retire(std::move(shader->Pipeline));
         *shader = GpuShader();
         _freeShaders.push_back(static_cast<UINT>(id - 1));
     }
 
-    bool RendererDX12::WriteMaterial(GpuMaterial& material, const MaterialDesc& desc)
+    void RendererDX12::WriteMaterial(GpuMaterial& material, const MaterialDesc& desc)
     {
         material.Shader = desc.Shader;
         for (int i = 0; i < MaterialTextureSlots; ++i)
             material.Textures[i] = desc.Textures[i];
-        std::memcpy(material.Mapped, desc.Params, sizeof(desc.Params));
-        return true;
+        std::memcpy(material.Params, desc.Params, sizeof(desc.Params));
+        material.FrameSerial = 0;
+    }
+
+    D3D12_GPU_VIRTUAL_ADDRESS RendererDX12::MaterialConstants(GpuMaterial& material)
+    {
+        if (material.FrameSerial == _frameSerial)
+            return material.FrameConstants;
+        ArenaSlice slice;
+        if (!AllocateFrame(D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, slice))
+            return 0;
+        std::memset(slice.Cpu, 0, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT);
+        std::memcpy(slice.Cpu, material.Params, sizeof(material.Params));
+        material.FrameSerial = _frameSerial;
+        material.FrameConstants = slice.Gpu;
+        return slice.Gpu;
     }
 
     uint64_t RendererDX12::CreateMaterial(const MaterialDesc* desc)
@@ -593,35 +586,19 @@ namespace xg {
         if (_failed || !desc)
             return 0;
         GpuMaterial material;
-        D3D12_HEAP_PROPERTIES heap = {};
-        heap.Type = D3D12_HEAP_TYPE_UPLOAD;
-        D3D12_RESOURCE_DESC buffer = {};
-        buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-        buffer.Width = 256;
-        buffer.Height = 1;
-        buffer.DepthOrArraySize = 1;
-        buffer.MipLevels = 1;
-        buffer.SampleDesc.Count = 1;
-        buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-        if (!Check(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-            IID_PPV_ARGS(&material.Constants)), "CreateCommittedResource (material)"))
-            return 0;
-        D3D12_RANGE noRead = { 0, 0 };
-        if (!Check(material.Constants->Map(0, &noRead, &material.Mapped), "Map (material)"))
-            return 0;
-        std::memset(material.Mapped, 0, 256);
+        material.Alive = true;
         WriteMaterial(material, *desc);
         UINT slot;
         if (!_freeMaterials.empty())
         {
             slot = _freeMaterials.back();
             _freeMaterials.pop_back();
-            _materials[slot] = std::move(material);
+            _materials[slot] = material;
         }
         else
         {
             slot = static_cast<UINT>(_materials.size());
-            _materials.push_back(std::move(material));
+            _materials.push_back(material);
         }
         return static_cast<uint64_t>(slot) + 1;
     }
@@ -631,8 +608,8 @@ namespace xg {
         GpuMaterial* material = FindMaterial(id);
         if (!material || !desc)
             return false;
-        WaitForGPU();
-        return WriteMaterial(*material, *desc);
+        WriteMaterial(*material, *desc);
+        return true;
     }
 
     void RendererDX12::DestroyMaterial(uint64_t id)
@@ -640,8 +617,6 @@ namespace xg {
         GpuMaterial* material = FindMaterial(id);
         if (!material)
             return;
-        WaitForGPU();
-        material->Constants->Unmap(0, nullptr);
         *material = GpuMaterial();
         _freeMaterials.push_back(static_cast<UINT>(id - 1));
     }
@@ -692,12 +667,13 @@ namespace xg {
         if (!Check(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback)),
             "CreateCommittedResource (readback)"))
             return false;
+        readback->SetName(L"Render View Readback");
 
-        if (!WaitForGPU() || !Check(_uploadAllocator->Reset(), "upload allocator Reset")
-            || !Check(_uploadList->Reset(_uploadAllocator.Get(), nullptr), "upload list Reset"))
+        ID3D12GraphicsCommandList* list = UploadList();
+        if (!list)
             return false;
         D3D12_RESOURCE_BARRIER toCopy = ViewTransition(color, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        _uploadList->ResourceBarrier(1, &toCopy);
+        list->ResourceBarrier(1, &toCopy);
         D3D12_TEXTURE_COPY_LOCATION source = {};
         source.pResource = color;
         source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
@@ -705,14 +681,11 @@ namespace xg {
         destination.pResource = readback.Get();
         destination.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
         destination.PlacedFootprint.Footprint = { DXGI_FORMAT_R8G8B8A8_UNORM, view->Width, view->Height, 1, rowPitch };
-        _uploadList->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+        list->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
         D3D12_RESOURCE_BARRIER toShader = ViewTransition(color, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        _uploadList->ResourceBarrier(1, &toShader);
-        if (!Check(_uploadList->Close(), "upload list Close"))
-            return false;
-        ID3D12CommandList* lists[] = { _uploadList.Get() };
-        _commandQueue->ExecuteCommandLists(1, lists);
-        if (!WaitForGPU())
+        list->ResourceBarrier(1, &toShader);
+        const UINT64 copied = Signal();
+        if (copied == 0 || !WaitForFence(copied))
             return false;
 
         void* mapped = nullptr;
@@ -742,10 +715,11 @@ namespace xg {
         _commandList->DrawIndexedInstanced(mesh.IndexCount, 1, 0, 0, 0);
     }
 
-    void RendererDX12::RecordSceneDraws(const std::vector<SceneDraw>& draws, const float* viewProjection, D3D12_GPU_DESCRIPTOR_HANDLE heapStart, bool skipEditorHidden)
+    void RendererDX12::RecordSceneDraws(const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden)
     {
         if (draws.empty() || !_litPipeline)
             return;
+        GpuEvent event(_commandList.Get(), "Scene Draws (%u)", static_cast<unsigned>(draws.size()));
         ID3D12PipelineState* bound = nullptr;
         _commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         for (const SceneDraw& draw : draws)
@@ -765,14 +739,9 @@ namespace xg {
                     _commandList->SetPipelineState(shader->Pipeline.Get());
                     bound = shader->Pipeline.Get();
                 }
-                _commandList->SetGraphicsRootConstantBufferView(1, material->Constants->GetGPUVirtualAddress());
+                _commandList->SetGraphicsRootConstantBufferView(1, MaterialConstants(*material));
                 for (int i = 0; i < MaterialTextureSlots; ++i)
-                {
-                    const uint64_t texture = material->Textures[i] != 0 && FindTexture(material->Textures[i]) ? material->Textures[i] : _whiteTexture;
-                    D3D12_GPU_DESCRIPTOR_HANDLE srv = heapStart;
-                    srv.ptr += static_cast<UINT64>(texture - 1) * _srvDescriptorSize;
-                    _commandList->SetGraphicsRootDescriptorTable(2 + i, srv);
-                }
+                    _commandList->SetGraphicsRootDescriptorTable(2 + i, TextureSrv(material->Textures[i]));
             }
             else
             {
@@ -782,10 +751,7 @@ namespace xg {
                     _commandList->SetPipelineState(_litPipeline.Get());
                     bound = _litPipeline.Get();
                 }
-                const uint64_t texture = material && material->Textures[0] != 0 && FindTexture(material->Textures[0]) ? material->Textures[0] : _whiteTexture;
-                D3D12_GPU_DESCRIPTOR_HANDLE srv = heapStart;
-                srv.ptr += static_cast<UINT64>(texture - 1) * _srvDescriptorSize;
-                _commandList->SetGraphicsRootDescriptorTable(1, srv);
+                _commandList->SetGraphicsRootDescriptorTable(1, TextureSrv(material ? material->Textures[0] : 0));
             }
             RecordLitMesh(*mesh, draw.World, viewProjection);
         }
@@ -794,6 +760,9 @@ namespace xg {
     bool RendererDX12::CreateRenderViewTargets(RenderView& view, UINT width, UINT height)
     {
         const UINT slot = static_cast<UINT>(view.Id - 1);
+        const UINT srvIndex = AllocateSrv();
+        if (srvIndex == UINT_MAX)
+            return false;
 
         D3D12_HEAP_PROPERTIES heap = {};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -819,7 +788,13 @@ namespace xg {
         ComPtr<ID3D12Resource> color;
         if (!Check(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &colorDesc,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &colorClear, IID_PPV_ARGS(&color)), "CreateCommittedResource (view color)"))
+        {
+            RetireSrv(srvIndex);
             return false;
+        }
+        wchar_t name[64];
+        swprintf_s(name, L"Render View %llu Color", static_cast<unsigned long long>(view.Id));
+        color->SetName(name);
 
         D3D12_RESOURCE_DESC depthDesc = colorDesc;
         depthDesc.Format = DepthFormat;
@@ -831,7 +806,12 @@ namespace xg {
         ComPtr<ID3D12Resource> depth;
         if (!Check(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &depthDesc,
             D3D12_RESOURCE_STATE_DEPTH_WRITE, &depthClear, IID_PPV_ARGS(&depth)), "CreateCommittedResource (view depth)"))
+        {
+            RetireSrv(srvIndex);
             return false;
+        }
+        swprintf_s(name, L"Render View %llu Depth", static_cast<unsigned long long>(view.Id));
+        depth->SetName(name);
 
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = _viewRtvHeap->GetCPUDescriptorHandleForHeapStart();
         rtv.ptr += static_cast<SIZE_T>(view.TargetIndex) * _rtvDescriptorSize;
@@ -849,12 +829,14 @@ namespace xg {
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Texture2D.MipLevels = 1;
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
-        cpu.ptr += static_cast<SIZE_T>(slot) * _srvDescriptorSize;
-        _device->CreateShaderResourceView(color.Get(), &srv, cpu);
+        _device->CreateShaderResourceView(color.Get(), &srv, SrvCpu(srvIndex));
 
         UITexture& texture = _textures[slot];
+        Retire(std::move(texture.Resource));
+        RetireSrv(texture.Srv);
+        Retire(std::move(view.Depth));
         texture.Resource = color;
+        texture.Srv = srvIndex;
         texture.Width = static_cast<int32_t>(width);
         texture.Height = static_cast<int32_t>(height);
         view.Depth = depth;
@@ -898,7 +880,6 @@ namespace xg {
         const UINT h = static_cast<UINT>((std::max)(height, 1));
         if (w == view->Width && h == view->Height)
             return true;
-        WaitForGPU();
         return CreateRenderViewTargets(*view, w, h);
     }
 
@@ -908,9 +889,11 @@ namespace xg {
         {
             if (it->Id != id)
                 continue;
-            WaitForGPU();
             UITexture& texture = _textures[static_cast<size_t>(id - 1)];
-            texture.Resource.Reset();
+            Retire(std::move(texture.Resource));
+            RetireSrv(texture.Srv);
+            Retire(std::move(it->Depth));
+            texture.Srv = UINT_MAX;
             texture.Width = 0;
             texture.Height = 0;
             _freeTextureSlots.push_back(static_cast<UINT>(id - 1));
@@ -951,10 +934,10 @@ namespace xg {
 
         ID3D12DescriptorHeap* heaps[] = { _srvHeap.Get() };
         _commandList->SetDescriptorHeaps(1, heaps);
-        const D3D12_GPU_DESCRIPTOR_HANDLE heapStart = _srvHeap->GetGPUDescriptorHandleForHeapStart();
 
         for (const RenderView& view : _renderViews)
         {
+            GpuEvent event(_commandList.Get(), "Render View %llu (%ux%u)", static_cast<unsigned long long>(view.Id), view.Width, view.Height);
             ID3D12Resource* color = _textures[static_cast<size_t>(view.Id - 1)].Resource.Get();
             D3D12_RESOURCE_BARRIER toTarget = ViewTransition(color, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
             _commandList->ResourceBarrier(1, &toTarget);
@@ -978,9 +961,7 @@ namespace xg {
             ViewProjectionLH(view.Camera, static_cast<float>(view.Width) / static_cast<float>(view.Height), view.OrthographicSize, constants.ViewProjection);
             constants.Mode = static_cast<uint32_t>(view.Mode);
 
-            const uint64_t texture = view.Texture != 0 && FindTexture(view.Texture) ? view.Texture : _whiteTexture;
-            D3D12_GPU_DESCRIPTOR_HANDLE srv = heapStart;
-            srv.ptr += static_cast<UINT64>(texture - 1) * _srvDescriptorSize;
+            const D3D12_GPU_DESCRIPTOR_HANDLE srv = TextureSrv(view.Texture);
             const bool testScene = !HasFlag(view.Flags, RenderViewFlags::HideTestScene);
             if (testScene)
             {
@@ -1003,16 +984,13 @@ namespace xg {
                     GpuMesh* mesh = FindMesh(draw.Mesh);
                     if (!mesh)
                         continue;
-                    const uint64_t drawTexture = draw.Texture != 0 && FindTexture(draw.Texture) ? draw.Texture : _whiteTexture;
-                    D3D12_GPU_DESCRIPTOR_HANDLE drawSrv = heapStart;
-                    drawSrv.ptr += static_cast<UINT64>(drawTexture - 1) * _srvDescriptorSize;
-                    _commandList->SetGraphicsRootDescriptorTable(1, drawSrv);
+                    _commandList->SetGraphicsRootDescriptorTable(1, TextureSrv(draw.Texture));
                     RecordLitMesh(*mesh, draw.World, constants.ViewProjection);
                 }
             }
-            RecordSceneDraws(view.MaterialDraws, constants.ViewProjection, heapStart, false);
+            RecordSceneDraws(view.MaterialDraws, constants.ViewProjection, false);
             if (!HasFlag(view.Flags, RenderViewFlags::HideSceneDraws))
-                RecordSceneDraws(_sceneDraws, constants.ViewProjection, heapStart, HasFlag(view.Flags, RenderViewFlags::HideEditorHidden));
+                RecordSceneDraws(_sceneDraws, constants.ViewProjection, HasFlag(view.Flags, RenderViewFlags::HideEditorHidden));
 
             if (testScene)
             {

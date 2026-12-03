@@ -1,7 +1,8 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// The surface shader contract for project shaders (.hlsl assets compiled to .xds). Include it, then write:
+// The surface shader contract for project shaders (.hlsl assets compiled to .xds). The dialect is HLSL 2021
+// (every compile passes -HV 2021). Include it, then write:
 //
 //   PSInput VSMain(VSInput input) { return XGSurfaceVS(input); }
 //   float4 PSMain(PSInput input) : SV_Target { ... }

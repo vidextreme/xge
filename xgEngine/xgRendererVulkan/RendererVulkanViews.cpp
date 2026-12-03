@@ -252,18 +252,16 @@ namespace xg {
 
         std::vector<SceneVertex> vertices;
         BuildTestLines(vertices, _sceneLineVertexCount);
-        if (!CreateBuffer(vertices.size() * sizeof(SceneVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, _sceneVertexBuffer))
+        if (!CreateStaticBuffer(vertices.data(), vertices.size() * sizeof(SceneVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Grid Vertices", _sceneVertexBuffer))
             return false;
-        std::memcpy(_sceneVertexBuffer.Mapped, vertices.data(), vertices.size() * sizeof(SceneVertex));
 
         if (!CreateTexturedPipeline())
             return false;
         std::vector<SceneTexturedVertex> cube;
         BuildTestCube(cube);
         _cubeVertexCount = static_cast<uint32_t>(cube.size());
-        if (!CreateBuffer(cube.size() * sizeof(SceneTexturedVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, _cubeVertexBuffer))
+        if (!CreateStaticBuffer(cube.data(), cube.size() * sizeof(SceneTexturedVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Test Cube Vertices", _cubeVertexBuffer))
             return false;
-        std::memcpy(_cubeVertexBuffer.Mapped, cube.data(), cube.size() * sizeof(SceneTexturedVertex));
 
         const uint8_t white[4] = { 255, 255, 255, 255 };
         const TextureMip mip{ white, sizeof(white), 4 };
@@ -417,13 +415,13 @@ namespace xg {
             return false;
 
         VkDescriptorPoolSize sizes[3] = {
-            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MaterialSets },
-            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, MaterialSets * MaterialTextureSlots },
-            { VK_DESCRIPTOR_TYPE_SAMPLER, MaterialSets },
+            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MaterialSets * FrameCount },
+            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, MaterialSets * FrameCount * MaterialTextureSlots },
+            { VK_DESCRIPTOR_TYPE_SAMPLER, MaterialSets * FrameCount },
         };
         VkDescriptorPoolCreateInfo poolInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-        poolInfo.maxSets = MaterialSets;
+        poolInfo.maxSets = MaterialSets * FrameCount;
         poolInfo.poolSizeCount = 3;
         poolInfo.pPoolSizes = sizes;
         return Check(vkCreateDescriptorPool(_device, &poolInfo, nullptr, &_materialPool), "vkCreateDescriptorPool (materials)");
@@ -442,7 +440,7 @@ namespace xg {
         if (id == 0 || id > _materials.size())
             return nullptr;
         GpuMaterial& material = _materials[static_cast<size_t>(id - 1)];
-        return material.Set ? &material : nullptr;
+        return material.Alive ? &material : nullptr;
     }
 
     uint64_t RendererVulkan::CreateShader(const ShaderDesc* desc)
@@ -482,8 +480,7 @@ namespace xg {
         GpuShader* shader = FindShader(id);
         if (!shader)
             return;
-        vkDeviceWaitIdle(_device);
-        vkDestroyPipeline(_device, shader->Pipeline, nullptr);
+        RetirePipeline(shader->Pipeline);
         *shader = GpuShader();
         _freeShaders.push_back(static_cast<uint32_t>(id - 1));
     }
@@ -492,11 +489,10 @@ namespace xg {
     {
         material.Shader = desc.Shader;
         for (int i = 0; i < MaterialTextureSlots; ++i)
-        {
             material.Textures[i] = desc.Textures[i];
-            material.Views[i] = VK_NULL_HANDLE;
-        }
-        std::memcpy(material.Constants.Mapped, desc.Params, sizeof(desc.Params));
+        std::memcpy(material.Params, desc.Params, sizeof(material.Params));
+        for (MaterialFrame& frame : material.Frames)
+            frame.Dirty = true;
     }
 
     void RendererVulkan::RefreshMaterialSets()
@@ -504,8 +500,14 @@ namespace xg {
         UITexture* white = FindTexture(_whiteTexture);
         for (GpuMaterial& material : _materials)
         {
-            if (!material.Set)
+            if (!material.Alive)
                 continue;
+            MaterialFrame& frame = material.Frames[_frame];
+            if (frame.Dirty)
+            {
+                std::memcpy(frame.Constants.Mapped, material.Params, sizeof(material.Params));
+                frame.Dirty = false;
+            }
             VkDescriptorImageInfo images[MaterialTextureSlots] = {};
             bool changed = false;
             for (int i = 0; i < MaterialTextureSlots; ++i)
@@ -514,14 +516,14 @@ namespace xg {
                 const VkImageView view = texture && texture->Target.View ? texture->Target.View : (white ? white->Target.View : VK_NULL_HANDLE);
                 images[i].imageView = view;
                 images[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                changed |= view != material.Views[i];
+                changed |= view != frame.Views[i];
             }
             if (!changed)
                 continue;
-            VkDescriptorBufferInfo buffer = { material.Constants.Handle, 0, VK_WHOLE_SIZE };
+            VkDescriptorBufferInfo buffer = { frame.Constants.Handle, 0, VK_WHOLE_SIZE };
             VkWriteDescriptorSet writes[1 + MaterialTextureSlots] = {};
             writes[0] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-            writes[0].dstSet = material.Set;
+            writes[0].dstSet = frame.Set;
             writes[0].dstBinding = 0;
             writes[0].descriptorCount = 1;
             writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -529,15 +531,33 @@ namespace xg {
             for (int i = 0; i < MaterialTextureSlots; ++i)
             {
                 writes[1 + i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-                writes[1 + i].dstSet = material.Set;
+                writes[1 + i].dstSet = frame.Set;
                 writes[1 + i].dstBinding = static_cast<uint32_t>(1 + i);
                 writes[1 + i].descriptorCount = 1;
                 writes[1 + i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
                 writes[1 + i].pImageInfo = &images[i];
-                material.Views[i] = images[i].imageView;
+                frame.Views[i] = images[i].imageView;
             }
             vkUpdateDescriptorSets(_device, 1 + MaterialTextureSlots, writes, 0, nullptr);
         }
+    }
+
+    bool RendererVulkan::CreateMaterialFrames(GpuMaterial& material)
+    {
+        for (MaterialFrame& frame : material.Frames)
+        {
+            if (!CreateBuffer(256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, frame.Constants))
+                return false;
+            SetObjectName(VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(frame.Constants.Handle), "Material Constants");
+            std::memset(frame.Constants.Mapped, 0, 256);
+            VkDescriptorSetAllocateInfo allocInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+            allocInfo.descriptorPool = _materialPool;
+            allocInfo.descriptorSetCount = 1;
+            allocInfo.pSetLayouts = &_surfaceSetLayout;
+            if (!Check(vkAllocateDescriptorSets(_device, &allocInfo, &frame.Set), "vkAllocateDescriptorSets (material)"))
+                return false;
+        }
+        return true;
     }
 
     uint64_t RendererVulkan::CreateMaterial(const MaterialDesc* desc)
@@ -545,18 +565,17 @@ namespace xg {
         if (_failed || !desc || !_materialPool)
             return 0;
         GpuMaterial material;
-        if (!CreateBuffer(256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, material.Constants))
-            return 0;
-        std::memset(material.Constants.Mapped, 0, 256);
-        VkDescriptorSetAllocateInfo allocInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-        allocInfo.descriptorPool = _materialPool;
-        allocInfo.descriptorSetCount = 1;
-        allocInfo.pSetLayouts = &_surfaceSetLayout;
-        if (!Check(vkAllocateDescriptorSets(_device, &allocInfo, &material.Set), "vkAllocateDescriptorSets (material)"))
+        if (!CreateMaterialFrames(material))
         {
-            DestroyBuffer(material.Constants);
+            for (MaterialFrame& frame : material.Frames)
+            {
+                DestroyBuffer(frame.Constants);
+                if (frame.Set)
+                    vkFreeDescriptorSets(_device, _materialPool, 1, &frame.Set);
+            }
             return 0;
         }
+        material.Alive = true;
         WriteMaterial(material, *desc);
         uint32_t slot;
         if (!_freeMaterials.empty())
@@ -578,7 +597,6 @@ namespace xg {
         GpuMaterial* material = FindMaterial(id);
         if (!material || !desc)
             return false;
-        vkDeviceWaitIdle(_device);
         WriteMaterial(*material, *desc);
         return true;
     }
@@ -588,9 +606,11 @@ namespace xg {
         GpuMaterial* material = FindMaterial(id);
         if (!material)
             return;
-        vkDeviceWaitIdle(_device);
-        vkFreeDescriptorSets(_device, _materialPool, 1, &material->Set);
-        DestroyBuffer(material->Constants);
+        for (MaterialFrame& frame : material->Frames)
+        {
+            RetireBuffer(frame.Constants);
+            RetireMaterialSet(frame.Set);
+        }
         *material = GpuMaterial();
         _freeMaterials.push_back(static_cast<uint32_t>(id - 1));
     }
@@ -628,8 +648,8 @@ namespace xg {
         Buffer readback;
         if (!CreateBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, readback))
             return false;
-        vkDeviceWaitIdle(_device);
-        VkCommandBuffer commands = BeginUpload();
+        SetObjectName(VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(readback.Handle), "Render View Readback");
+        VkCommandBuffer commands = UploadCommands();
         if (!commands)
         {
             DestroyBuffer(readback);
@@ -647,7 +667,17 @@ namespace xg {
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         ViewBarriers(commands, &toShader, 1);
-        const bool ok = EndUpload();
+        VkMemoryBarrier2 toHost = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
+        toHost.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        toHost.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        toHost.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+        toHost.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo dependency = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &toHost;
+        vkCmdPipelineBarrier2(commands, &dependency);
+        const uint64_t value = Signal();
+        const bool ok = value != 0 && WaitForValue(value);
         if (ok)
             std::memcpy(rgba, readback.Mapped, static_cast<size_t>(bytes));
         DestroyBuffer(readback);
@@ -672,6 +702,7 @@ namespace xg {
     {
         if (draws.empty() || !_litPipeline)
             return;
+        GpuLabel label(_frameCommands, _debugUtils, "Scene Draws (%u)", static_cast<uint32_t>(draws.size()));
         VkPipeline bound = VK_NULL_HANDLE;
         for (const SceneDraw& draw : draws)
         {
@@ -689,7 +720,7 @@ namespace xg {
                     vkCmdBindPipeline(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, shader->Pipeline);
                     bound = shader->Pipeline;
                 }
-                vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _surfacePipelineLayout, 0, 1, &material->Set, 0, nullptr);
+                vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _surfacePipelineLayout, 0, 1, &material->Frames[_frame].Set, 0, nullptr);
                 RecordLitMesh(*mesh, _surfacePipelineLayout, draw.World, viewProjection);
                 continue;
             }
@@ -698,9 +729,8 @@ namespace xg {
                 vkCmdBindPipeline(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _litPipeline);
                 bound = _litPipeline;
             }
-            const uint64_t texture = material && material->Textures[0] != 0 && FindTexture(material->Textures[0]) ? material->Textures[0] : _whiteTexture;
-            vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _litPipelineLayout, 0, 1,
-                &_textureSets[static_cast<size_t>(texture - 1)], 0, nullptr);
+            const VkDescriptorSet set = TextureSet(material ? material->Textures[0] : 0);
+            vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _litPipelineLayout, 0, 1, &set, 0, nullptr);
             RecordLitMesh(*mesh, _litPipelineLayout, draw.World, viewProjection);
         }
     }
@@ -721,15 +751,13 @@ namespace xg {
         const VkDeviceSize vertexBytes = static_cast<VkDeviceSize>(desc->VertexCount) * static_cast<VkDeviceSize>(desc->Stride);
         const VkDeviceSize indexBytes = static_cast<VkDeviceSize>(desc->IndexCount) * (desc->Format == IndexFormat::UInt32 ? 4u : 2u);
         GpuMesh mesh;
-        if (!CreateBuffer(vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, mesh.Vertices)
-            || !CreateBuffer(indexBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, mesh.Indices))
+        if (!CreateStaticBuffer(desc->Vertices, vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Mesh Vertices", mesh.Vertices)
+            || !CreateStaticBuffer(desc->Indices, indexBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "Mesh Indices", mesh.Indices))
         {
-            DestroyBuffer(mesh.Vertices);
-            DestroyBuffer(mesh.Indices);
+            RetireBuffer(mesh.Vertices);
+            RetireBuffer(mesh.Indices);
             return 0;
         }
-        std::memcpy(mesh.Vertices.Mapped, desc->Vertices, static_cast<size_t>(vertexBytes));
-        std::memcpy(mesh.Indices.Mapped, desc->Indices, static_cast<size_t>(indexBytes));
         mesh.IndexCount = static_cast<uint32_t>(desc->IndexCount);
         mesh.IndexType = desc->Format == IndexFormat::UInt32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
         uint32_t slot;
@@ -752,9 +780,8 @@ namespace xg {
         GpuMesh* mesh = FindMesh(id);
         if (!mesh)
             return;
-        vkDeviceWaitIdle(_device);
-        DestroyBuffer(mesh->Vertices);
-        DestroyBuffer(mesh->Indices);
+        RetireBuffer(mesh->Vertices);
+        RetireBuffer(mesh->Indices);
         *mesh = GpuMesh();
         _freeMeshes.push_back(static_cast<uint32_t>(id - 1));
     }
@@ -883,32 +910,32 @@ namespace xg {
             return false;
         }
 
-        const VkCommandBuffer commands = BeginUpload();
+        const uint32_t set = AllocateTextureSet();
+        const VkCommandBuffer commands = set != UINT32_MAX ? UploadCommands() : VK_NULL_HANDLE;
         if (!commands)
         {
+            RetireTextureSet(set);
             DestroyImage(color);
             DestroyImage(depth);
             return false;
         }
+        SetObjectName(VK_OBJECT_TYPE_IMAGE, reinterpret_cast<uint64_t>(color.Handle), "Render View Color");
+        SetObjectName(VK_OBJECT_TYPE_IMAGE, reinterpret_cast<uint64_t>(depth.Handle), "Render View Depth");
         const VkImageMemoryBarrier2 toShader = ViewBarrier(color.Handle, VK_IMAGE_ASPECT_COLOR_BIT,
             VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         ViewBarriers(commands, &toShader, 1);
-        if (!EndUpload())
-        {
-            DestroyImage(color);
-            DestroyImage(depth);
-            return false;
-        }
 
         const uint32_t slot = static_cast<uint32_t>(view.Id - 1);
         UITexture& texture = _textures[slot];
-        DestroyImage(texture.Target);
-        DestroyImage(view.Depth);
+        RetireImage(texture.Target);
+        RetireImage(view.Depth);
+        RetireTextureSet(texture.Set);
         texture.Target = color;
+        texture.Set = set;
         texture.Width = static_cast<int32_t>(width);
         texture.Height = static_cast<int32_t>(height);
-        WriteTextureDescriptor(slot, color.View);
+        WriteTextureDescriptor(set, color.View);
         view.Depth = depth;
         view.Width = width;
         view.Height = height;
@@ -948,7 +975,6 @@ namespace xg {
         const uint32_t h = static_cast<uint32_t>((std::max)(height, 1));
         if (w == view->Width && h == view->Height)
             return true;
-        vkDeviceWaitIdle(_device);
         return CreateRenderViewTargets(*view, w, h);
     }
 
@@ -958,12 +984,13 @@ namespace xg {
         {
             if (it->Id != id)
                 continue;
-            vkDeviceWaitIdle(_device);
             UITexture& texture = _textures[static_cast<size_t>(id - 1)];
-            DestroyImage(texture.Target);
+            RetireImage(texture.Target);
+            RetireTextureSet(texture.Set);
+            texture.Set = UINT32_MAX;
             texture.Width = 0;
             texture.Height = 0;
-            DestroyImage(it->Depth);
+            RetireImage(it->Depth);
             _freeTextureSlots.push_back(static_cast<uint32_t>(id - 1));
             _renderViews.erase(it);
             return;
@@ -992,6 +1019,7 @@ namespace xg {
 
         for (const RenderView& view : _renderViews)
         {
+            GpuLabel label(_frameCommands, _debugUtils, "Render View %llu (%ux%u)", static_cast<unsigned long long>(view.Id), view.Width, view.Height);
             const Image& color = _textures[static_cast<size_t>(view.Id - 1)].Target;
             const VkImageMemoryBarrier2 toTarget[2] = {
                 ViewBarrier(color.Handle, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -1034,15 +1062,14 @@ namespace xg {
             SceneTexturedConstants constants = {};
             ViewProjectionLH(view.Camera, static_cast<float>(view.Width) / static_cast<float>(view.Height), view.OrthographicSize, constants.ViewProjection);
             constants.Mode = static_cast<uint32_t>(view.Mode);
-            const uint64_t texture = view.Texture != 0 && FindTexture(view.Texture) ? view.Texture : _whiteTexture;
+            const VkDescriptorSet viewTexture = TextureSet(view.Texture);
             const VkDeviceSize offset = 0;
 
             const bool testScene = !HasFlag(view.Flags, RenderViewFlags::HideTestScene);
             if (testScene)
             {
                 vkCmdBindPipeline(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _texturedPipeline);
-                vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _texturedPipelineLayout, 0, 1,
-                    &_textureSets[static_cast<size_t>(texture - 1)], 0, nullptr);
+                vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _texturedPipelineLayout, 0, 1, &viewTexture, 0, nullptr);
                 vkCmdPushConstants(_frameCommands, _texturedPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                     sizeof(SceneTexturedConstants), &constants);
                 vkCmdBindVertexBuffers(_frameCommands, 0, 1, &_cubeVertexBuffer.Handle, &offset);
@@ -1057,9 +1084,8 @@ namespace xg {
                     GpuMesh* mesh = FindMesh(draw.Mesh);
                     if (!mesh)
                         continue;
-                    const uint64_t drawTexture = draw.Texture != 0 && FindTexture(draw.Texture) ? draw.Texture : _whiteTexture;
-                    vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _litPipelineLayout, 0, 1,
-                        &_textureSets[static_cast<size_t>(drawTexture - 1)], 0, nullptr);
+                    const VkDescriptorSet drawTexture = TextureSet(draw.Texture);
+                    vkCmdBindDescriptorSets(_frameCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _litPipelineLayout, 0, 1, &drawTexture, 0, nullptr);
                     RecordLitMesh(*mesh, _litPipelineLayout, draw.World, constants.ViewProjection);
                 }
             }
