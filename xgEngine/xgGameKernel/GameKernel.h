@@ -1,6 +1,8 @@
 #pragma once
 #include "xgScriptModule.h"
 #include "xgSceneNode.h"
+#include "xgRenderPass.h"
+#include "xgResources.h"
 
 namespace xg
 {
@@ -17,14 +19,30 @@ namespace xg
 
 		SceneGraph* GetSceneGraph() override;
 		void OnMessage(const ScriptMessage& msg) override;
+
+		// XG_RENDER_FEATURE_TEST=native|cross: what every instance of the "kernel.Grayscale" feature type shares (the type's
+		// context): the pass shader (engine/assets/shaders/pass.grayscale.hlsl) and whether setup fails on purpose.
+		struct GrayscaleShared
+		{
+			uint64_t Shader = 0;
+			bool Fail = false;
+		};
 	private:
 		void LightTest();
+		void RenderFeatureTest();
 
 		ScriptEngine* _engine = nullptr;
 		int32_t _lightTestFrame = -1;
 		ActorID _lightTestActor = 0;
 		int32_t _lightTestBefore = 0;
 		ScriptModule* _gameModule = nullptr;
+		int32_t _featureTestFrame = -1;
+		GrayscaleShared _grayscale;
+		ResourceHandle _grayscaleShader = {};
+		uint64_t _grayscaleType = 0;
+		uint64_t _grayscaleFeature = 0;
+		bool _grayscaleInstance = false;
+		int32_t _featureStateFrame = 0;
 		bool _isValid = true;
 	};
 }

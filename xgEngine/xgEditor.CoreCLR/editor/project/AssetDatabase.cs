@@ -294,9 +294,8 @@ namespace xgEditor.CoreCLR
         private Dictionary<string, IReadOnlyList<string>> ImportTagTable => _importTags ??= Pipeline.ReadAllTags();
 
         // The file of a project path, or of a built-in asset's "engine/..." path.
-        public string FullPath(string relPath) => EngineAssets.IsEnginePath(relPath)
-            ? Path.Combine(EngineAssets.Directory, relPath[EngineAssets.Prefix.Length..].Replace('/', Path.DirectorySeparatorChar))
-            : Path.Combine(ProjectRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+        public string FullPath(string relPath) => EngineAssets.FullPathOf(relPath)
+            ?? Path.Combine(ProjectRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
 
         public void Update()
         {

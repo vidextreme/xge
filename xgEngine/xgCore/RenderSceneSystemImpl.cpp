@@ -43,7 +43,56 @@ namespace xg
         _registry = nullptr;
         _transforms = nullptr;
         _hasStats = false;
+        _renderer = nullptr;
         _detached = true;
+    }
+
+    uint64_t RenderSceneSystemImpl::RegisterRenderFeatureType(uint32_t moduleId, const XG_RenderFeatureTypeDesc* desc)
+    {
+        return _renderer ? _renderer->RegisterRenderFeatureType(moduleId, desc) : 0;
+    }
+
+    void RenderSceneSystemImpl::UnregisterRenderFeatureType(uint64_t type)
+    {
+        if (_renderer)
+            _renderer->UnregisterRenderFeatureType(type);
+    }
+
+    uint64_t RenderSceneSystemImpl::FindRenderFeatureType(const char* id) const
+    {
+        return _renderer ? _renderer->FindRenderFeatureType(id) : 0;
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderFeatureTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const
+    {
+        return _renderer ? _renderer->GetRenderFeatureTypes(infos, capacity) : 0;
+    }
+
+    bool RenderSceneSystemImpl::GetRenderFeatureTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const
+    {
+        return _renderer && _renderer->GetRenderFeatureTypeSlot(type, slot, desc);
+    }
+
+    uint64_t RenderSceneSystemImpl::AddRenderFeature(uint32_t moduleId, uint64_t type, const XG_RenderFeatureDesc* desc)
+    {
+        return _renderer ? _renderer->AddRenderFeature(moduleId, type, desc) : 0;
+    }
+
+    void RenderSceneSystemImpl::RemoveRenderFeature(uint64_t feature)
+    {
+        if (_renderer)
+            _renderer->RemoveRenderFeature(feature);
+    }
+
+    void RenderSceneSystemImpl::SetRenderFeatureEnabled(uint64_t feature, bool enabled)
+    {
+        if (_renderer)
+            _renderer->SetRenderFeatureEnabled(feature, enabled);
+    }
+
+    int32_t RenderSceneSystemImpl::GetRenderFeatureState(uint64_t feature) const
+    {
+        return _renderer ? _renderer->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
     }
 
     bool RenderSceneSystemImpl::AddDebugLines(const DebugLine* lines, uint32_t count)

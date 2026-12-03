@@ -74,6 +74,9 @@ namespace xg.editor
         public string ExtraChip { get; set; } = "not extracted";
         public const string PendingPrefix = "fbx:";
 
+        // Which assets of the kind the popup offers (built-in and project sections, and "Use selected"); null offers all.
+        public Func<AssetChoice, bool>? Filter { get; set; }
+
         // The field's thumbnail size for kinds with thumbnails.
         public float ThumbnailSize { get; set; } = FieldThumbnail;
         private static long _testFirstDrawn;
@@ -137,6 +140,8 @@ namespace xg.editor
                 Gui.Space(2.0f);
                 Gui.SearchField("##asset_search", _search, 0.0f);
                 string? selected = browser?.SelectedGuid(kind);
+                if (selected is not null && Filter is { } accept && !accept(new AssetChoice(selected, browser!.PathOf(selected) ?? string.Empty, string.Empty)))
+                    selected = null;
                 if (selected is not null && Gui.Button("Use selected"))
                 {
                     changed = selected != guid;
@@ -257,7 +262,9 @@ namespace xg.editor
             bool first = true;
             foreach (AssetChoice choice in choices)
             {
-                if (filter.Length > 0 && !choice.Path.Contains(filter, StringComparison.OrdinalIgnoreCase) && !choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                if (Filter is { } accept && !accept(choice))
+                    continue;
+                if (filter.Length > 0 &&!choice.Path.Contains(filter, StringComparison.OrdinalIgnoreCase) && !choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (first)
                     _filtered.Add((default, header));

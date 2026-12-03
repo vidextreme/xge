@@ -42,6 +42,8 @@ namespace xg {
         rhi::PipelineHandle Forward;
         rhi::PipelineHandle Shadow;
         ShaderPassTags Tags = ShaderPassTags::Default;
+        // A fullscreen pass shader (//@pass fullscreen): Forward is its pipeline, which no material draw uses.
+        bool Fullscreen = false;
     };
 
     // What a view draws and how it is lit: world 0 is the scene, the others belong to previews.
@@ -149,6 +151,8 @@ namespace xg {
         rhi::PipelineHandle LitPipeline;
         // The built-in shadow caster: the lit vertex stage, depth only, with depth bias.
         rhi::PipelineHandle ShadowPipeline;
+        // pass.copy.hlsl: copies a texture (bindless index in the first push constant) into the target.
+        rhi::PipelineHandle CopyPipeline;
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
         rhi::BufferHandle CubeVertices;
@@ -252,8 +256,11 @@ namespace xg {
         uint32_t Light = 0;
     };
 
-    // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.TestCube, View.Lit, View.Materials, View.Scene, View.Grid and
-    // the frame-scoped UI.
-    void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources);
+    class ExternalFeatures;
+
+    // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.TestCube, View.Lit, View.Materials, View.Scene,
+    // the gaps AfterOpaque, BeforePost and AfterPost (render features of modules), View.Grid, View.DebugLines, the gap
+    // Overlay and the frame-scoped UI.
+    void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
 }

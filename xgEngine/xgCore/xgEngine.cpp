@@ -237,6 +237,8 @@ namespace xg
             resources->UnregisterType(_rootModule->GetModuleId(), _textureType);
         _textureType = 0;
         _modelType = 0;
+        if (_renderScene)
+            _renderScene->SetRenderer(nullptr);
         Renderer.reset();
 
         xg::RendererDLL = path;
@@ -245,6 +247,8 @@ namespace xg
         Renderer = CreateRenderer(*MainWindow);
         if (!Renderer.valid())
             return false;
+        if (_renderScene)
+            _renderScene->SetRenderer(Renderer.get());
         if (resources)
         {
             _textureType = RegisterTextureResources(*resources, _rootModule->GetModuleId(), Renderer.get());
@@ -562,6 +566,8 @@ namespace xg
     {
         ScriptHost* host = module->GetHost();
         module->Shutdown();
+        if (Renderer.valid())
+            Renderer->UnregisterRenderFeatures(module->GetModuleId());
         if (JobSystem* jobs = GetSubsystem<JobSystem>())
             jobs->WaitModule(module->GetModuleId());
         if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
@@ -864,6 +870,8 @@ namespace xg
 
             ScriptHost* host = module->GetHost();
             module->Shutdown();
+            if (Renderer.valid())
+                Renderer->UnregisterRenderFeatures(module->GetModuleId());
             if (JobSystem* jobs = GetSubsystem<JobSystem>())
                 jobs->WaitModule(module->GetModuleId());
             if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())

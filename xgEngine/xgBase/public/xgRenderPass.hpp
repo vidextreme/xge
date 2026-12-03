@@ -1,0 +1,396 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+//
+// Header-only C++ wrapper over the render feature C ABI (xgRenderPass.h), for native modules. Nothing here crosses a
+// DLL boundary except the C structs and function pointers underneath.
+//
+//     class Grayscale : public xg::render::Feature
+//     {
+//     public:
+//         enum : uint32_t { Target };
+//         static constexpr xg::render::Slot Slots[] = {
+//             { "Target", xg::render::SlotAccess::ReadWrite, xg::render::FormatClass::Color, "xg.View.Color" },
+//         };
+//         bool Setup(xg::render::FeatureBuilder& f) override
+//         {
+//             xg::render::Texture color = f.Get(Target);
+//             xg::render::Texture gray = f.CreateTexture("Grayscale");
+//             xg::render::PassBuilder pass = f.AddPass("Grayscale");
+//             pass.Read(color);
+//             gray = pass.WriteColor(gray, xg::render::LoadOp::DontCare);
+//             _input = color;
+//             pass.SetExecute<&Grayscale::Execute>();
+//             return f.Set(Target, f.Copy("CopyBack", gray, color));
+//         }
+//         bool Execute(xg::render::PassCommands& cmd, uint64_t data) { ... }
+//     };
+//
+//     uint64_t type = xg::render::RegisterFeatureType<Grayscale>(scene, moduleId, { "game.Grayscale", "Grayscale" });
+//     uint64_t feature = xg::render::AddFeature(scene, moduleId, type);
+#pragma once
+#include "xgRenderPass.h"
+#include "xgRenderScene.h"
+#include <cstdint>
+#include <type_traits>
+
+namespace xg::render {
+
+    enum class Gap : uint32_t
+    {
+        AfterOpaque = XG_RenderGapAfterOpaque,
+        BeforePost = XG_RenderGapBeforePost,
+        AfterPost = XG_RenderGapAfterPost,
+        Overlay = XG_RenderGapOverlay,
+        // Options::Position: the type's default gap.
+        Default = XG_RenderGapDefault,
+    };
+
+    constexpr uint32_t GapBit(Gap gap)
+    {
+        return 1u << static_cast<uint32_t>(gap);
+    }
+
+    enum ViewKind : uint32_t
+    {
+        Scene = XG_RenderViewScene,
+        Game = XG_RenderViewGame,
+        Preview = XG_RenderViewPreview,
+        Thumbnail = XG_RenderViewThumbnail,
+        AllViews = XG_RenderViewAll,
+    };
+
+    enum class SlotAccess : uint32_t
+    {
+        Read = XG_RenderSlotRead,
+        Write = XG_RenderSlotWrite,
+        ReadWrite = XG_RenderSlotReadWrite,
+    };
+
+    enum class FormatClass : uint32_t
+    {
+        Any = XG_RenderFormatAny,
+        Color = XG_RenderFormatColor,
+        Depth = XG_RenderFormatDepth,
+    };
+
+    enum class LoadOp : uint32_t
+    {
+        Load = XG_RenderLoad,
+        Clear = XG_RenderClear,
+        DontCare = XG_RenderDontCare,
+    };
+
+    // A version of a graph texture, valid only during the frame's setup and execute.
+    struct Texture
+    {
+        XG_RenderTexture Value = { UINT32_MAX, 0 };
+
+        bool IsValid() const { return Value.Index != UINT32_MAX; }
+    };
+
+    // A slot of a feature type: declared as static constexpr Slot Slots[] in the feature class, used by index.
+    struct Slot
+    {
+        const char* Name;
+        SlotAccess Access;
+        FormatClass Format;
+        const char* Default;
+        bool Optional = false;
+    };
+
+    // Records a pass's commands; valid only during its execute callback.
+    class PassCommands
+    {
+    public:
+        PassCommands(const XG_RenderCommandApi* api, XG_RenderCommandContext* context) : _api(api), _context(context) {}
+
+        // A shader built with //@pass fullscreen (ShaderResourceInfo::ShaderId).
+        bool BindShader(uint64_t shaderId) { return _api->BindShader(_context, shaderId) != 0; }
+
+        // Up to 128 bytes (XGPassConstants in pass.common.hlsli).
+        template <class T>
+        bool PushConstants(const T& constants)
+        {
+            static_assert(std::is_trivially_copyable_v<T> && sizeof(T) % 4 == 0 && sizeof(T) <= 128, "push constants are up to 128 bytes, a multiple of 4");
+            return _api->PushConstants(_context, &constants, static_cast<uint32_t>(sizeof(T))) != 0;
+        }
+
+        bool Draw(uint32_t vertexCount) { return _api->Draw(_context, vertexCount) != 0; }
+        bool DrawFullscreen() { return Draw(3); }
+
+        // The bindless index of a texture the pass reads (UINT32_MAX for one it doesn't).
+        uint32_t TextureIndex(Texture texture) { return _api->TextureIndex(_context, texture.Value); }
+
+        void TargetSize(uint32_t& width, uint32_t& height) { _api->GetTargetSize(_context, &width, &height); }
+
+    private:
+        const XG_RenderCommandApi* _api;
+        XG_RenderCommandContext* _context;
+    };
+
+    class Feature;
+
+    namespace detail
+    {
+        template <class>
+        struct MemberClass;
+        template <class C, class R, class... A>
+        struct MemberClass<R (C::*)(A...)> { using Type = C; };
+
+        template <auto Method>
+        int32_t Execute(void* user, uint64_t data, const XG_RenderCommandApi* api, XG_RenderCommandContext* context);
+    }
+
+    class PassBuilder
+    {
+    public:
+        PassBuilder(const XG_RenderSetupApi* api, XG_RenderSetupContext* context, uint32_t pass, Feature* feature)
+            : _api(api), _context(context), _pass(pass), _feature(feature) {}
+
+        bool IsValid() const { return _pass != UINT32_MAX; }
+
+        bool Read(Texture texture) { return _api->Read(_context, _pass, texture.Value) != 0; }
+
+        // The colour attachment (one per pass); returns the written version. clear: 4 floats, linear, for LoadOp::Clear.
+        Texture WriteColor(Texture texture, LoadOp load, const float* clear = nullptr)
+        {
+            return { _api->WriteColor(_context, _pass, texture.Value, static_cast<uint32_t>(load), clear) };
+        }
+
+        // Runs Method (bool Feature::Method(PassCommands&, uint64_t data)) on this feature when the graph executes the
+        // pass; returning false disables the feature.
+        template <auto Method>
+        bool SetExecute(uint64_t data = 0)
+        {
+            return _api->SetExecute(_context, _pass, &detail::Execute<Method>, _feature, data) != 0;
+        }
+
+        bool SetExecute(XG_RenderExecuteFn execute, void* user, uint64_t data) { return _api->SetExecute(_context, _pass, execute, user, data) != 0; }
+
+    private:
+        const XG_RenderSetupApi* _api;
+        XG_RenderSetupContext* _context;
+        uint32_t _pass;
+        Feature* _feature;
+    };
+
+    // Declares a feature's passes for one view; valid only during Feature::Setup.
+    class FeatureBuilder
+    {
+    public:
+        FeatureBuilder(const XG_RenderSetupApi* api, XG_RenderSetupContext* context, Feature* feature) : _api(api), _context(context), _feature(feature) {}
+
+        XG_RenderViewInfo View() const
+        {
+            XG_RenderViewInfo view = {};
+            view.Size = sizeof(view);
+            _api->GetView(_context, &view);
+            return view;
+        }
+
+        // The latest version of the entry a slot is bound to.
+        Texture Get(uint32_t slot) { return { _api->Get(_context, slot) }; }
+        // Publishes a newer version through a write slot, for the features after this one.
+        bool Set(uint32_t slot, Texture texture) { return _api->Set(_context, slot, texture.Value) != 0; }
+
+        // A transient colour texture in the view colour format: scale times the view's size.
+        Texture CreateTexture(const char* name, float scale = 1.0f) { return CreateTexture(name, 0, 0, scale); }
+
+        Texture CreateTexture(const char* name, uint32_t width, uint32_t height, float scale = 1.0f)
+        {
+            XG_RenderTextureDesc desc = {};
+            desc.Size = sizeof(desc);
+            desc.Width = width;
+            desc.Height = height;
+            desc.Scale = scale;
+            desc.Name = name;
+            return { _api->CreateTexture(_context, &desc) };
+        }
+
+        PassBuilder AddPass(const char* name) { return PassBuilder(_api, _context, _api->AddPass(_context, name), _feature); }
+
+        // A built-in pass that copies source into destination (same size); returns the written version.
+        Texture Copy(const char* name, Texture source, Texture destination) { return { _api->Copy(_context, name, source.Value, destination.Value) }; }
+
+    private:
+        const XG_RenderSetupApi* _api;
+        XG_RenderSetupContext* _context;
+        Feature* _feature;
+    };
+
+    // An instance of a feature type. Setup runs for every view the instance accepts, at its gap; returning false (or
+    // misusing the builder) disables it and logs once.
+    class Feature
+    {
+    public:
+        virtual ~Feature() = default;
+        virtual bool Setup(FeatureBuilder& f) = 0;
+    };
+
+    struct TypeInfo
+    {
+        const char* Id;
+        const char* DisplayName = nullptr;
+        Gap Default = Gap::AfterOpaque;
+        // GapBit()s of the gaps instances may go in (0 = any).
+        uint32_t AllowedGaps = 0;
+        // ViewKind bits (0 = every kind).
+        uint32_t Views = 0;
+    };
+
+    // Where an instance goes and what its slots bind to; the defaults take the type's.
+    struct Options
+    {
+        const char* Name = nullptr;
+        Gap Position = Gap::Default;
+        uint32_t Views = 0;
+        int32_t Order = 0;
+        // Entry names per slot, in slot order; null entries keep the slot's default.
+        const char* const* Bindings = nullptr;
+        uint32_t BindingCount = 0;
+    };
+
+    namespace detail
+    {
+        template <auto Method>
+        int32_t Execute(void* user, uint64_t data, const XG_RenderCommandApi* api, XG_RenderCommandContext* context)
+        {
+            using Class = typename MemberClass<decltype(Method)>::Type;
+            PassCommands commands(api, context);
+            try
+            {
+                return (static_cast<Class*>(static_cast<Feature*>(user))->*Method)(commands, data) ? 0 : 1;
+            }
+            catch (...)
+            {
+                return 1;
+            }
+        }
+
+        inline int32_t Setup(void* user, const XG_RenderSetupApi* api, XG_RenderSetupContext* context)
+        {
+            Feature* feature = static_cast<Feature*>(user);
+            FeatureBuilder builder(api, context, feature);
+            try
+            {
+                return feature->Setup(builder) ? 0 : 1;
+            }
+            catch (...)
+            {
+                return 1;
+            }
+        }
+
+        template <class T>
+        void* Create(void* context)
+        {
+            try
+            {
+                if constexpr (std::is_constructible_v<T, void*>)
+                    return static_cast<Feature*>(new T(context));
+                else
+                    return static_cast<Feature*>(new T());
+            }
+            catch (...)
+            {
+                return nullptr;
+            }
+        }
+
+        inline void Destroy(void*, void* instance)
+        {
+            delete static_cast<Feature*>(instance);
+        }
+
+        inline XG_RenderFeatureDesc Desc(const Options& options, void* user)
+        {
+            XG_RenderFeatureDesc desc = {};
+            desc.Size = sizeof(desc);
+            desc.Gap = static_cast<uint32_t>(options.Position);
+            desc.ViewKinds = options.Views;
+            desc.Order = options.Order;
+            desc.Name = options.Name;
+            desc.Bindings = options.Bindings;
+            desc.BindingCount = options.BindingCount;
+            desc.User = user;
+            return desc;
+        }
+    }
+
+    // Registers feature type T (a Feature with optional static constexpr Slot Slots[]); instances are made with new T
+    // (or new T(context) when T takes a void*). Returns the type handle, 0 on failure.
+    template <class T>
+    uint64_t RegisterFeatureType(RenderSceneSystem* scene, uint32_t moduleId, const TypeInfo& info, void* context = nullptr)
+    {
+        static_assert(std::is_base_of_v<Feature, T>, "feature types derive from xg::render::Feature");
+        if (!scene)
+            return 0;
+        XG_RenderSlotDesc slots[16] = {};
+        uint32_t slotCount = 0;
+        if constexpr (requires { T::Slots; })
+        {
+            for (const Slot& slot : T::Slots)
+            {
+                if (slotCount == 16)
+                    return 0;
+                XG_RenderSlotDesc& desc = slots[slotCount++];
+                desc.Size = sizeof(desc);
+                desc.Access = static_cast<uint32_t>(slot.Access);
+                desc.Format = static_cast<uint32_t>(slot.Format);
+                desc.Flags = slot.Optional ? XG_RenderSlotOptional : 0u;
+                desc.Name = slot.Name;
+                desc.Default = slot.Default;
+            }
+        }
+        XG_RenderFeatureTypeDesc desc = {};
+        desc.Size = sizeof(desc);
+        desc.DefaultGap = static_cast<uint32_t>(info.Default);
+        desc.AllowedGaps = info.AllowedGaps;
+        desc.ViewKinds = info.Views;
+        desc.Id = info.Id;
+        desc.DisplayName = info.DisplayName;
+        desc.Slots = slots;
+        desc.SlotCount = slotCount;
+        desc.Setup = &detail::Setup;
+        desc.Create = &detail::Create<T>;
+        desc.Destroy = &detail::Destroy;
+        desc.User = context;
+        return scene->RegisterRenderFeatureType(moduleId, &desc);
+    }
+
+    // Adds an instance the renderer makes with the type's Create (and frees when it's removed).
+    inline uint64_t AddFeature(RenderSceneSystem* scene, uint32_t moduleId, uint64_t type, const Options& options = {})
+    {
+        if (!scene)
+            return 0;
+        const XG_RenderFeatureDesc desc = detail::Desc(options, nullptr);
+        return scene->AddRenderFeature(moduleId, type, &desc);
+    }
+
+    // Adds an instance the caller owns: it must outlive the instance (RemoveFeature, or the module unloading).
+    inline uint64_t AddFeature(RenderSceneSystem* scene, uint32_t moduleId, uint64_t type, Feature& instance, const Options& options = {})
+    {
+        if (!scene)
+            return 0;
+        const XG_RenderFeatureDesc desc = detail::Desc(options, &instance);
+        return scene->AddRenderFeature(moduleId, type, &desc);
+    }
+
+    inline void RemoveFeature(RenderSceneSystem* scene, uint64_t feature)
+    {
+        if (scene)
+            scene->RemoveRenderFeature(feature);
+    }
+
+    inline void SetEnabled(RenderSceneSystem* scene, uint64_t feature, bool enabled)
+    {
+        if (scene)
+            scene->SetRenderFeatureEnabled(feature, enabled);
+    }
+
+    // XG_RenderFeatureState.
+    inline int32_t State(RenderSceneSystem* scene, uint64_t feature)
+    {
+        return scene ? scene->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
+    }
+}

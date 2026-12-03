@@ -135,7 +135,7 @@ namespace xg
     public static partial class RenderLayout
     {
         // The XG_Render* exports this assembly was written against.
-        public const int ApiVersion = 2;
+        public const int ApiVersion = 4;
 
         public static (RenderTypeId Id, string Name, int ManagedSize)[] ManagedSizes() =>
         [
@@ -154,7 +154,7 @@ namespace xg
             int version = Native.GetApiVersion();
             if (version != ApiVersion)
                 errors.Add($"XG_Render API version: managed {ApiVersion}, native {version}");
-            foreach (var (id, name, managed) in ManagedSizes())
+            foreach (var (id, name, managed) in ManagedSizes().Concat(RenderFeatures.ManagedSizes()))
             {
                 int native = Native.SizeOf((int)id);
                 if (native != managed)

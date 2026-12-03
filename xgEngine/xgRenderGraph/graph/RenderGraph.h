@@ -95,6 +95,8 @@ namespace xg::rg {
         std::string Group;
         PassType Type = PassType::Raster;
         bool SideEffect = false;
+        // The module that declared the pass (render features of modules); 0 for the renderer's own passes.
+        uint32_t Owner = 0;
         std::vector<TextureUse> Textures;
         std::vector<BufferUse> Buffers;
         PassExecute Execute;
@@ -146,7 +148,9 @@ namespace xg::rg {
         BufferRef Write(BufferRef buffer, BufferAccess access);
         void SideEffect();
         void SetGroup(const char* group);
+        void SetOwner(uint32_t owner);
         void SetExecute(PassExecute execute);
+        uint32_t Index() const { return _pass; }
 
     private:
         friend class RenderGraph;
@@ -181,6 +185,24 @@ namespace xg::rg {
         BufferRef ImportBuffer(const char* name, rhi::BufferHandle buffer, uint64_t size, rhi::BufferState initial, rhi::BufferState final);
 
         PassBuilder AddPass(const char* name, PassType type = PassType::Raster);
+        // A transient texture that no pass has written yet (the same as PassBuilder::CreateTexture).
+        TextureRef CreateTexture(const TextureInfo& info);
+        // A builder for a pass declared earlier this frame.
+        PassBuilder EditPass(uint32_t pass) { return PassBuilder(*this, pass); }
+
+        // What has been declared so far; Restore drops every pass, resource, write and error declared after it (a
+        // render feature that failed half way).
+        struct Checkpoint
+        {
+            size_t Passes = 0;
+            size_t Textures = 0;
+            size_t Buffers = 0;
+            size_t Errors = 0;
+            std::vector<uint32_t> TextureVersions;
+            std::vector<uint32_t> BufferVersions;
+        };
+        Checkpoint Save() const;
+        void Restore(const Checkpoint& checkpoint);
 
         // Culls, orders and plans barriers. Reuses the previous result when the structure hash is unchanged. On failure
         // the errors are kept (Errors()) and the graph must not execute.

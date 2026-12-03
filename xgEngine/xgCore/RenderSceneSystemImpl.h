@@ -25,6 +25,18 @@ namespace xg
         bool AddDebugLines(const DebugLine* lines, uint32_t count) override;
         uint32_t GetDebugLineCount() const override { return static_cast<uint32_t>(_lines.size()); }
         bool GetRenderStats(RenderStats* stats) const override;
+        uint64_t RegisterRenderFeatureType(uint32_t moduleId, const XG_RenderFeatureTypeDesc* desc) override;
+        void UnregisterRenderFeatureType(uint64_t type) override;
+        uint64_t FindRenderFeatureType(const char* id) const override;
+        uint32_t GetRenderFeatureTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const override;
+        bool GetRenderFeatureTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const override;
+        uint64_t AddRenderFeature(uint32_t moduleId, uint64_t type, const XG_RenderFeatureDesc* desc) override;
+        void RemoveRenderFeature(uint64_t feature) override;
+        void SetRenderFeatureEnabled(uint64_t feature, bool enabled) override;
+        int32_t GetRenderFeatureState(uint64_t feature) const override;
+
+        // The renderer features go to (null while none is loaded).
+        void SetRenderer(Renderer* renderer) { _renderer = renderer; }
 
         // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
@@ -40,6 +52,7 @@ namespace xg
 
         ComponentDataRegistry* _registry = nullptr;
         TransformSystem* _transforms = nullptr;
+        Renderer* _renderer = nullptr;
         DataTypeID _cameraType = 0;
         DataTypeID _environmentType = 0;
         std::vector<SceneCamera> _cameras;

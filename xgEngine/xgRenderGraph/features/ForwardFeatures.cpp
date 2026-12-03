@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "features/RenderResources.h"
+#include "features/ExternalFeatures.h"
 #include "graph/DrawSource.h"
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
@@ -879,7 +880,7 @@ namespace xg {
         };
     }
 
-    void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources)
+    void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
         pipeline.Add(std::make_unique<ShadowFeature>(resources));
         pipeline.Add(std::make_unique<ViewClearFeature>(resources));
@@ -887,8 +888,12 @@ namespace xg {
         pipeline.Add(std::make_unique<ViewDrawsFeature>(resources));
         pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources));
         pipeline.Add(std::make_unique<SceneDrawsFeature>(resources));
+        AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
+        AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
+        AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
         pipeline.Add(std::make_unique<GridFeature>(resources));
         pipeline.Add(std::make_unique<DebugLinesFeature>(resources));
+        AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);
         pipeline.Add(std::make_unique<UIFeature>(resources));
     }
 

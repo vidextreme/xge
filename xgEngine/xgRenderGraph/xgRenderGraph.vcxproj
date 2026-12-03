@@ -95,6 +95,7 @@
     <ClInclude Include="graph\Blackboard.h" />
     <ClInclude Include="graph\RenderPipeline.h" />
     <ClInclude Include="features\RenderResources.h" />
+    <ClInclude Include="features\ExternalFeatures.h" />
     <ClInclude Include="graph\DrawSource.h" />
     <ClInclude Include="scene\GpuScene.h" />
   </ItemGroup>
@@ -104,6 +105,7 @@
     <ClCompile Include="graph\GraphExecutor.cpp" />
     <ClCompile Include="graph\RenderPipeline.cpp" />
     <ClCompile Include="features\ForwardFeatures.cpp" />
+    <ClCompile Include="features\ExternalFeatures.cpp" />
     <ClCompile Include="graph\DrawSource.cpp" />
     <ClCompile Include="scene\GpuScene.cpp" />
   </ItemGroup>

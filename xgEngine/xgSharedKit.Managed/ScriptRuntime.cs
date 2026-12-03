@@ -50,6 +50,15 @@ namespace xg
 
             try
             {
+                RenderFeatures.UnregisterAll();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+
+            try
+            {
                 XFG.Core.EventX.ClearAllSystems();
             }
             catch (Exception e)

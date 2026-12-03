@@ -614,6 +614,156 @@ namespace xgEditor.CoreCLR
         public int Ammo;
     }
 
+    // Test hook (XG_RENDER_FEATURE_TEST=managed[,throw|,misuse][,types] or cross[,types]): the managed twin of the native
+    // grayscale feature type (xgGameKernel). managed registers the "editor.Grayscale" type and adds an instance that
+    // turns Scene and Game views gray with engine/assets/shaders/pass.grayscale.hlsl (throw: its setup throws; misuse: it
+    // publishes through its read-only slot; either way it is disabled). cross adds an instance of the native
+    // "kernel.Grayscale" type instead, once xgGameKernel registered it. types lists every registered type. Logs
+    // [RenderFeature] lines.
+    internal static class RenderFeatureSmoke
+    {
+        private const string GrayscaleShaderGuid = "018d9343486d413999b851bfc7d3eff0";
+
+        private readonly struct GrayscaleConstants(uint input0, float strength)
+        {
+            public readonly uint Input0 = input0, Input1 = 0, Input2 = 0, Input3 = 0;
+            public readonly float Strength = strength, Param1 = 0.0f, Param2 = 0.0f, Param3 = 0.0f;
+        }
+
+        [RenderFeature("editor.Grayscale", DisplayName = "Grayscale (managed)", Default = RenderGap.AfterOpaque, Views = RenderViewKinds.Scene | RenderViewKinds.Game)]
+        private sealed class Grayscale : RenderFeature
+        {
+            [Slot(RenderSlotAccess.ReadWrite, Format = RenderFormatClass.Color)]
+            public RenderSlot Target { get; private set; }
+
+            [Slot(RenderSlotAccess.Read, Format = RenderFormatClass.Color)]
+            public RenderSlot Source { get; private set; }
+
+            public ulong Shader;
+            public bool Throw;
+            public bool Misuse;
+
+            protected override void Setup(RenderFeatureBuilder builder)
+            {
+                if (Throw)
+                    throw new InvalidOperationException("RenderFeatureSmoke: the grayscale setup throws on purpose");
+                if (Shader == 0)
+                    return;
+                RenderTexture color = builder.Get(Target);
+                RenderTexture gray = builder.CreateTexture("Grayscale");
+                RenderPassBuilder pass = builder.AddPass("Grayscale");
+                pass.Read(color);
+                gray = pass.WriteColor(gray, RenderLoad.DontCare);
+                ulong shader = Shader;
+                pass.SetExecute(commands =>
+                {
+                    GrayscaleConstants constants = new(commands.TextureIndex(color), 1.0f);
+                    commands.BindShader(shader);
+                    commands.PushConstants(constants);
+                    commands.DrawFullscreen();
+                });
+                builder.Set(Misuse ? Source : Target, builder.Copy("CopyBack", gray, color));
+            }
+        }
+
+        static ResourceHandle _handle;
+        static Grayscale? _feature;
+        static ulong _crossFeature;
+        static bool _cross;
+        static bool _throw;
+        static bool _misuse;
+        static bool _types;
+        static int _frame = -1;
+        static int _stateFrame;
+
+        public static void Init()
+        {
+            string? mode = Environment.GetEnvironmentVariable("XG_RENDER_FEATURE_TEST");
+            if (mode is null)
+                return;
+            _cross = mode.StartsWith("cross", StringComparison.Ordinal);
+            if (!_cross && !mode.StartsWith("managed", StringComparison.Ordinal))
+                return;
+            _throw = mode.Contains("throw", StringComparison.Ordinal);
+            _misuse = mode.Contains("misuse", StringComparison.Ordinal);
+            _types = mode.Contains("types", StringComparison.Ordinal);
+            _frame = 0;
+        }
+
+        public static void Update()
+        {
+            if (_frame < 0)
+                return;
+            int frame = _frame++;
+            if (_cross)
+            {
+                if (_crossFeature == 0 && frame > 10 && RenderFeatures.FindType("kernel.Grayscale") != 0)
+                {
+                    _crossFeature = RenderFeatures.Add("kernel.Grayscale", new RenderFeatureOptions { Name = "FromManaged" });
+                    Debug.Log($"[RenderFeature] managed {(_crossFeature != 0 ? "added" : "failed to add")} an instance of kernel.Grayscale");
+                    _stateFrame = frame + 60;
+                }
+                else if (_crossFeature != 0 && frame == _stateFrame)
+                {
+                    Debug.Log($"[RenderFeature] kernel.Grayscale/FromManaged is {RenderFeatures.GetState(_crossFeature).ToString().ToLowerInvariant()}");
+                    Finish();
+                }
+                else if (frame > 600)
+                {
+                    Debug.LogError("[RenderFeature] kernel.Grayscale was never registered (run with XG_RENDER_FEATURE_TEST=cross)");
+                    _frame = -1;
+                }
+                return;
+            }
+            if (frame == 10)
+            {
+                uint type = Resources.FindType(Resources.ShaderType);
+                if (type == 0)
+                {
+                    Debug.LogError("[RenderFeature] no shader resources");
+                    _frame = -1;
+                    return;
+                }
+                _handle = Resources.Acquire(type, ResourceID.Parse(GrayscaleShaderGuid));
+            }
+            else if (frame > 10 && _feature is null)
+            {
+                ResourceState state = _handle.State;
+                if (state == ResourceState.Pending)
+                    return;
+                ulong shader = state == ResourceState.Ready ? Resources.GetShader(_handle) : 0;
+                if (shader == 0)
+                {
+                    Debug.LogError("[RenderFeature] the grayscale pass shader didn't load (engine data built?)");
+                    _frame = -1;
+                    return;
+                }
+                _feature = new Grayscale { Shader = shader, Throw = _throw, Misuse = _misuse };
+                bool added = RenderFeatures.Add(_feature);
+                Debug.Log($"[RenderFeature] managed grayscale {(added ? "added" : "failed to add")} (shader {shader}, {_feature.Target}, {_feature.Source})");
+                _stateFrame = frame + 60;
+            }
+            else if (_feature is not null && frame == _stateFrame)
+            {
+                Debug.Log($"[RenderFeature] managed grayscale is {_feature.State.ToString().ToLowerInvariant()}");
+                Finish();
+            }
+        }
+
+        private static void Finish()
+        {
+            _frame = -1;
+            if (!_types)
+                return;
+            foreach (RenderFeatureTypeInfo type in RenderFeatures.GetTypes())
+            {
+                string slots = string.Join(", ", type.Slots.Select(s => $"{s.Name} ({s.Access} {s.Format} -> {s.Default}{(s.Optional ? ", optional" : "")})"));
+                Debug.Log($"[RenderFeature] type {type.Id} (\"{type.DisplayName}\") of module {type.Owner}: default {type.DefaultGap}, views {type.Views}, " +
+                    $"{(type.Creatable ? "creatable" : "code only")}, {type.InstanceCount} instance(s); slots: {slots}");
+            }
+        }
+    }
+
     // Test hook (XG_SCENE_TEST=<scene path>): when the scene file is missing, builds a scene after 30 frames (an empty
     // actor with a child, and an actor drawing Assets/Models/bear.xco), changes the authored HookComponent of its
     // Composition Actor (Ammo 11) once it spawned, saves the scene and logs [Scenes] lines. When the file exists it is
@@ -1279,6 +1429,7 @@ namespace xgEditor.CoreCLR
             if (Environment.GetEnvironmentVariable("XG_JOB_TEST") == "1")
                 ManagedJobTest();
             TextureSmoke.Init();
+            RenderFeatureSmoke.Init();
             ModelSmoke.Init();
             MaterialSmoke.Init();
             ArchetypeSmoke.Init();
@@ -1457,6 +1608,7 @@ namespace xgEditor.CoreCLR
             long frames = ++_updateFrames;
             ResourceSmoke.Update(frames);
             TextureSmoke.Update();
+            RenderFeatureSmoke.Update();
             ModelSmoke.Update();
             MaterialSmoke.Update();
             ArchetypeSmoke.Update();

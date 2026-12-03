@@ -35,8 +35,10 @@
     <None Include="src\scene.unlit.hlsl" />
     <None Include="src\scene.textured.hlsl" />
     <None Include="src\scene.lit.hlsl" />
+    <None Include="src\pass.copy.hlsl" />
     <None Include="include\surface.common.hlsli" />
     <None Include="include\surface.entry.hlsli" />
+    <None Include="include\pass.common.hlsli" />
     <None Include="CompileShaders.ps1" />
     <None Include="xgShaders.targets" />
     <ClInclude Include="xgShaderTypes.h" />

@@ -5,6 +5,7 @@
 // builds a graph per surface from the render pipeline (views first, then the UI), compiles it (reusing the previous
 // plan when its structure is unchanged) and executes it.
 #pragma once
+#include "features/ExternalFeatures.h"
 #include "features/RenderResources.h"
 #include "graph/GraphExecutor.h"
 #include "graph/RenderPipeline.h"
@@ -66,6 +67,16 @@ namespace xg {
         void SetRenderWorldEnvironment(uint64_t world, const SceneEnvironment* environment) override;
         void SetRenderViewWorld(uint64_t viewId, uint64_t world) override;
         bool ReadRenderView(uint64_t viewId, void* rgba, uint64_t capacity) override;
+        uint64_t RegisterRenderFeatureType(uint32_t owner, const XG_RenderFeatureTypeDesc* desc) override;
+        void UnregisterRenderFeatureType(uint64_t type) override;
+        uint64_t FindRenderFeatureType(const char* id) const override;
+        uint32_t GetRenderFeatureTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const override;
+        bool GetRenderFeatureTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const override;
+        uint64_t AddRenderFeature(uint32_t owner, uint64_t type, const XG_RenderFeatureDesc* desc) override;
+        void RemoveRenderFeature(uint64_t feature) override;
+        void SetRenderFeatureEnabled(uint64_t feature, bool enabled) override;
+        int32_t GetRenderFeatureState(uint64_t feature) const override;
+        uint32_t UnregisterRenderFeatures(uint32_t owner) override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -98,6 +109,7 @@ namespace xg {
 
         RenderResources _resources;
         rg::RenderPipeline _pipeline{ "xg.Forward" };
+        ExternalFeatures _external;
         std::unique_ptr<rg::GraphExecutor> _executor;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;

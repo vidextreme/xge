@@ -35,6 +35,11 @@ namespace xg.editor
             }
         }
 
+        // The file of an "engine/..." path, or null for any other path.
+        public static string? FullPathOf(string? path) => IsEnginePath(path)
+            ? System.IO.Path.Combine(Directory, path![Prefix.Length..].Replace('/', System.IO.Path.DirectorySeparatorChar))
+            : null;
+
         public static IReadOnlyList<EngineAsset> All => Load();
 
         public static string DefaultMaterial => GuidOf("engine/materials/default.xcm") ?? string.Empty;

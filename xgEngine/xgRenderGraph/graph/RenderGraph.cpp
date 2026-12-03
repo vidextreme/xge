@@ -181,11 +181,7 @@ namespace xg::rg {
 
     TextureRef PassBuilder::CreateTexture(const TextureInfo& info)
     {
-        TextureResource resource;
-        resource.Info = info;
-        resource.Name = info.Name ? info.Name : "Transient";
-        _graph._textures.push_back(resource);
-        return { static_cast<uint32_t>(_graph._textures.size() - 1), 0 };
+        return _graph.CreateTexture(info);
     }
 
     void PassBuilder::Read(TextureRef texture, TextureAccess access)
@@ -313,12 +309,59 @@ namespace xg::rg {
         _graph._passes[_pass].Group = group ? group : "";
     }
 
+    void PassBuilder::SetOwner(uint32_t owner)
+    {
+        _graph._passes[_pass].Owner = owner;
+    }
+
     void PassBuilder::SetExecute(PassExecute execute)
     {
         _graph._passes[_pass].Execute = std::move(execute);
     }
 
     // ---- Graph ----
+
+    TextureRef RenderGraph::CreateTexture(const TextureInfo& info)
+    {
+        TextureResource resource;
+        resource.Info = info;
+        resource.Info.Name = nullptr;
+        resource.Name = info.Name ? info.Name : "Transient";
+        _textures.push_back(resource);
+        return { static_cast<uint32_t>(_textures.size() - 1), 0 };
+    }
+
+    RenderGraph::Checkpoint RenderGraph::Save() const
+    {
+        Checkpoint checkpoint;
+        checkpoint.Passes = _passes.size();
+        checkpoint.Textures = _textures.size();
+        checkpoint.Buffers = _buffers.size();
+        checkpoint.Errors = _errors.size();
+        checkpoint.TextureVersions.reserve(_textures.size());
+        for (const TextureResource& texture : _textures)
+            checkpoint.TextureVersions.push_back(texture.LatestVersion);
+        checkpoint.BufferVersions.reserve(_buffers.size());
+        for (const BufferResource& buffer : _buffers)
+            checkpoint.BufferVersions.push_back(buffer.LatestVersion);
+        return checkpoint;
+    }
+
+    void RenderGraph::Restore(const Checkpoint& checkpoint)
+    {
+        if (_passes.size() > checkpoint.Passes)
+            _passes.resize(checkpoint.Passes);
+        if (_textures.size() > checkpoint.Textures)
+            _textures.resize(checkpoint.Textures);
+        if (_buffers.size() > checkpoint.Buffers)
+            _buffers.resize(checkpoint.Buffers);
+        if (_errors.size() > checkpoint.Errors)
+            _errors.resize(checkpoint.Errors);
+        for (size_t i = 0; i < _textures.size() && i < checkpoint.TextureVersions.size(); ++i)
+            _textures[i].LatestVersion = checkpoint.TextureVersions[i];
+        for (size_t i = 0; i < _buffers.size() && i < checkpoint.BufferVersions.size(); ++i)
+            _buffers[i].LatestVersion = checkpoint.BufferVersions[i];
+    }
 
     void RenderGraph::Reset(uint32_t renderWidth, uint32_t renderHeight)
     {
@@ -716,6 +759,8 @@ namespace xg::rg {
             const bool isCulled = i < _compiled.Culled.size() && _compiled.Culled[i];
             Append(text, "  %s %s (%s)%s%s%s\n", isCulled ? "[culled]" : "->", pass.Name.c_str(), NameOf(pass.Type), pass.Group.empty() ? "" : " in \"",
                 pass.Group.c_str(), pass.Group.empty() ? "" : "\"");
+            if (pass.Owner != 0)
+                Append(text, "       declared by module %u\n", pass.Owner);
             if (!isCulled && position < _compiled.Before.size())
             {
                 for (const Barrier& barrier : _compiled.Before[position])

@@ -37,8 +37,9 @@ namespace xg
     {
     }
 
-    // Runtime behind a game project's generated ScriptEntry: initializes the engine bindings for the module and calls
-    // the [GameInit]/[GameUpdate]/[GameShutdown] methods found in the project's script assembly.
+    // Runtime behind a game project's generated ScriptEntry: initializes the engine bindings for the module, registers
+    // the [RenderFeature] types and calls the [GameInit]/[GameUpdate]/[GameShutdown] methods found in the project's
+    // script assembly.
     public static class GameScriptHost
     {
         private static readonly List<Action> _init = new();
@@ -46,6 +47,7 @@ namespace xg
         private static readonly List<Action> _shutdown = new();
         private static readonly List<Action> _reload = new();
         private static readonly List<Action> _unload = new();
+        private static readonly List<Type> _renderFeatureTypes = new();
 
         public static Assembly? ScriptAssembly { get; private set; }
 
@@ -59,6 +61,8 @@ namespace xg
             ScriptRuntime.Initialize(engine, moduleID);
             ScriptAssembly = scripts;
             Collect(scripts);
+            RenderFeatures.RegisterTypes(_renderFeatureTypes);
+            _renderFeatureTypes.Clear();
             foreach (Action init in IsReload ? _reload : _init)
                 Invoke(init);
             return true;
@@ -105,6 +109,8 @@ namespace xg
 
             foreach (Type type in types)
             {
+                if (type.IsDefined(typeof(RenderFeatureAttribute), false))
+                    _renderFeatureTypes.Add(type);
                 foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                 {
                     if (method.IsDefined(typeof(GameInitAttribute)) && method.GetParameters().Length == 0)

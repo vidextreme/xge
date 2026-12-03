@@ -6,9 +6,11 @@
 #include "xgEnv.h"
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
+#include "dxil.pass.copy.h"
 #include "dxil.scene.lit.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
+#include "spv.pass.copy.h"
 #include "spv.scene.lit.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
@@ -144,6 +146,17 @@ namespace xg {
             { 4, rhi::Format::RGBA8Unorm,        static_cast<uint32_t>(offsetof(SceneLitVertex, Color)), "COLOR0" },
         };
 
+        rhi::GraphicsPipelineDesc FullscreenPipeline(rhi::ShaderBytecode vs, rhi::ShaderBytecode ps, const char* name)
+        {
+            rhi::GraphicsPipelineDesc desc;
+            desc.VS = vs;
+            desc.PS = ps;
+            desc.ColorFormat = RenderResources::ViewTargetFormat;
+            desc.Blend = rhi::BlendMode::Opaque;
+            desc.DebugName = name;
+            return desc;
+        }
+
         template <typename T>
         uint32_t Store(std::vector<T>& table, std::vector<uint32_t>& freeSlots, const T& value)
         {
@@ -204,7 +217,7 @@ namespace xg {
             return false;
         if (!CreateBuiltinPipelines())
             xg::Log(xg::MessageType::Warning, "%s: scene pipelines unavailable, render views disabled", _name);
-        AddForwardFeatures(_pipeline, _resources);
+        AddForwardFeatures(_pipeline, _resources, _external);
 
         xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight)", _name, caps.AdapterName, rhi::FramesInFlight);
         return true;
@@ -289,6 +302,13 @@ namespace xg {
         if (!_resources.LinePipeline || !_resources.OverlayLinePipeline || !_resources.TexturedPipeline || !_resources.LitPipeline || !_resources.ShadowPipeline)
             return false;
 
+        rhi::GraphicsPipelineDesc copy = FullscreenPipeline(
+            Bytecode(shaders::dxil::_passCopyVS, sizeof(shaders::dxil::_passCopyVS), shaders::spirv::_passCopyVS, sizeof(shaders::spirv::_passCopyVS)),
+            Bytecode(shaders::dxil::_passCopyPS, sizeof(shaders::dxil::_passCopyPS), shaders::spirv::_passCopyPS, sizeof(shaders::spirv::_passCopyPS)), "Feature Copy");
+        _resources.CopyPipeline = _device->CreateGraphicsPipeline(copy);
+        if (!_resources.CopyPipeline)
+            xg::Log(xg::MessageType::Warning, "%s: the copy pipeline failed to create; render features can't copy", _name);
+
         std::vector<SceneVertex> lineVertices;
         BuildTestLines(lineVertices);
         _resources.LineVertexCount = static_cast<uint32_t>(lineVertices.size());
@@ -341,6 +361,7 @@ namespace xg {
         if (_failed)
             return;
         const auto start = std::chrono::steady_clock::now();
+        _external.BeginFrame(_renderedFrames + 1);
         if (!DrawSurface(_main, true))
         {
             _failed = true;
@@ -826,7 +847,20 @@ namespace xg {
         const bool spirv = GetShaderFormat() == ShaderFormat::SPIRV;
         if (spirv && (desc->VSSize % 4 != 0 || desc->PSSize % 4 != 0))
             return 0;
-        const bool hasShadowStage = desc->Size >= sizeof(SurfaceShaderDesc) && desc->ShadowVS && desc->ShadowVSSize > 0 && (!spirv || desc->ShadowVSSize % 4 == 0);
+        if (desc->Size >= offsetof(SurfaceShaderDesc, Kind) + sizeof(uint32_t) && desc->Kind == static_cast<uint32_t>(SurfaceShaderKind::Fullscreen))
+        {
+            RenderShader pass;
+            pass.Tags = ShaderPassTags::None;
+            pass.Fullscreen = true;
+            pass.Forward = _device->CreateGraphicsPipeline(FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader"));
+            if (!pass.Forward)
+            {
+                xg::Log(xg::MessageType::Error, "%s: a pass shader failed to create its pipeline; check that it follows pass.common.hlsli", _name);
+                return 0;
+            }
+            return static_cast<uint64_t>(Store(_resources.Shaders, _freeShaders, pass)) + 1;
+        }
+        const bool hasShadowStage = desc->Size >= offsetof(SurfaceShaderDesc, Kind) && desc->ShadowVS && desc->ShadowVSSize > 0 && (!spirv || desc->ShadowVSSize % 4 == 0);
         rhi::GraphicsPipelineDesc pipeline;
         pipeline.VS = { desc->VS, desc->VSSize };
         pipeline.PS = { desc->PS, desc->PSSize };
@@ -1132,6 +1166,56 @@ namespace xg {
             std::memcpy(rgba, mapped, static_cast<size_t>(bytes));
         _device->DestroyBuffer(readback);
         return mapped != nullptr;
+    }
+
+    uint64_t RendererCore::RegisterRenderFeatureType(uint32_t owner, const XG_RenderFeatureTypeDesc* desc)
+    {
+        return _external.RegisterType(owner, desc);
+    }
+
+    void RendererCore::UnregisterRenderFeatureType(uint64_t type)
+    {
+        _external.UnregisterType(type);
+    }
+
+    uint64_t RendererCore::FindRenderFeatureType(const char* id) const
+    {
+        return _external.FindType(id);
+    }
+
+    uint32_t RendererCore::GetRenderFeatureTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const
+    {
+        return _external.GetTypes(infos, capacity);
+    }
+
+    bool RendererCore::GetRenderFeatureTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const
+    {
+        return _external.GetTypeSlot(type, slot, desc);
+    }
+
+    uint64_t RendererCore::AddRenderFeature(uint32_t owner, uint64_t type, const XG_RenderFeatureDesc* desc)
+    {
+        return _external.Add(owner, type, desc);
+    }
+
+    void RendererCore::RemoveRenderFeature(uint64_t feature)
+    {
+        _external.Remove(feature);
+    }
+
+    void RendererCore::SetRenderFeatureEnabled(uint64_t feature, bool enabled)
+    {
+        _external.SetEnabled(feature, enabled);
+    }
+
+    int32_t RendererCore::GetRenderFeatureState(uint64_t feature) const
+    {
+        return _external.State(feature);
+    }
+
+    uint32_t RendererCore::UnregisterRenderFeatures(uint32_t owner)
+    {
+        return _external.UnregisterOwner(owner);
     }
 
 }

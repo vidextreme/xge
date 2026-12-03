@@ -5,6 +5,7 @@
 #include "xgHandles.h"
 #include "xgModules.h"
 #include "xgLights.h"
+#include "xgRenderPass.h"
 #include "xgRenderScene.h"
 #include "xgUIDraw.h"
 #include "xgVec3.h"
@@ -182,6 +183,16 @@ namespace xg {
         uint64_t PSSize;
         const void* ShadowVS;
         uint64_t ShadowVSSize;
+        // SurfaceShaderKind: a fullscreen pass shader (//@pass fullscreen) has no vertex input, no depth and no tags.
+        uint32_t Kind;
+        uint32_t Reserved;
+    };
+
+    XG_ENUM()
+    enum class SurfaceShaderKind : uint32_t
+    {
+        Surface = 0,
+        Fullscreen = 1,
     };
 
     inline constexpr int32_t MaterialTextureSlots = 4;
@@ -431,6 +442,23 @@ namespace xg {
         virtual void SetRenderWorldLights(uint64_t world, const SceneLight* lights, uint32_t count) = 0;
         virtual void SetRenderWorldEnvironment(uint64_t world, const SceneEnvironment* environment) = 0;
         virtual void SetRenderViewWorld(uint64_t viewId, uint64_t world) = 0;
+
+        // Render feature types and instances of modules (xgRenderPass.h), main thread. owner is the module id; the
+        // renderer copies descs and strings, and returns 0 for an invalid desc (logged). Unregistering a type removes
+        // its instances. UnregisterRenderFeatures drops a module's types (with every instance of them) and the
+        // instances it added, without calling it (the engine calls it when a module unloads).
+        virtual uint64_t RegisterRenderFeatureType(uint32_t owner, const XG_RenderFeatureTypeDesc* desc) = 0;
+        virtual void UnregisterRenderFeatureType(uint64_t type) = 0;
+        virtual uint64_t FindRenderFeatureType(const char* id) const = 0;
+        // Fills up to capacity infos (each with Size set) and returns how many types are registered.
+        virtual uint32_t GetRenderFeatureTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const = 0;
+        virtual bool GetRenderFeatureTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const = 0;
+        virtual uint64_t AddRenderFeature(uint32_t owner, uint64_t type, const XG_RenderFeatureDesc* desc) = 0;
+        virtual void RemoveRenderFeature(uint64_t feature) = 0;
+        virtual void SetRenderFeatureEnabled(uint64_t feature, bool enabled) = 0;
+        // XG_RenderFeatureState.
+        virtual int32_t GetRenderFeatureState(uint64_t feature) const = 0;
+        virtual uint32_t UnregisterRenderFeatures(uint32_t owner) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

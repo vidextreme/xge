@@ -96,6 +96,7 @@ internal static class Program
         Run(nameof(TestIconImage), TestIconImage);
         Run(nameof(TestRichText), TestRichText);
         Run(nameof(TestSettingsModel), TestSettingsModel);
+        Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
         return _failures == 0 ? 0 : 1;
@@ -1073,6 +1074,8 @@ internal static class Program
         Check(ShaderAnnotations.Parse("//@param A float").Tags == ShaderPassTags.Default, "pass tags default to Forward, DepthOnly and ShadowCaster");
         Check(ShaderAnnotations.Parse("//@tags Forward\n//@tags Outline").Tags == (ShaderPassTags.Forward | ShaderPassTags.Outline), "//@tags lines replace the default and add up");
         Check(ShaderAnnotations.Parse("//@tags Forward Shiny").Errors.Count == 1, "an unknown pass tag is an error");
+        Check(ShaderAnnotations.Parse("//@param A float").Kind == SurfaceShaderKind.Surface && ShaderAnnotations.Parse("//@pass fullscreen").Kind == SurfaceShaderKind.Fullscreen, "//@pass fullscreen makes a pass shader");
+        Check(ShaderAnnotations.Parse("//@pass sideways").Errors.Count == 1 && ShaderAnnotations.Parse("//@pass fullscreen now").Errors.Count == 1, "//@pass takes surface or fullscreen");
         Check(ShaderAnnotations.UsesEvaluateSurface("XGSurface EvaluateSurface(XGSurfaceInput input) { }")
             && !ShaderAnnotations.UsesEvaluateSurface("float4 PSMain(PSInput input) : SV_Target { }")
             && !ShaderAnnotations.UsesEvaluateSurface("XGSurface EvaluateSurface(XGSurfaceInput i) { }\nfloat4 PSMain(PSInput input) : SV_Target { }"),
@@ -1104,7 +1107,7 @@ internal static class Program
         public string Key => "fake";
         public int Calls;
 
-        public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, bool generated)
+        public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, ShaderEntry entry)
         {
             Calls++;
             if (Encoding.UTF8.GetString(source).Contains("SYNTAX ERROR"))
@@ -1173,6 +1176,21 @@ internal static class Program
             File.WriteAllText(shaderPath, SampleShader + "\nSYNTAX ERROR");
             AssetBuildResult failed = BuildAsset(shader, shaderPath);
             Check(failed.Status == AssetBuildStatus.Failed && failed.Error!.Contains("syntax error") && File.Exists(xds), "a compile error fails the build with dxc's message and keeps the last .xds");
+
+            const string passGuid = "0000000000000000000000000000e002";
+            string passPath = Path.Combine(root, "pass.sample.hlsl");
+            File.WriteAllText(passPath, "//@pass fullscreen\n#include \"pass.common.hlsli\"\nfloat4 PSMain(XGFullscreenOutput input) : SV_Target { return XGSampleInput(0, input.uv); }\n");
+            int callsBefore = compiler.Calls;
+            Check(BuildAsset(passGuid, passPath).Status == AssetBuildStatus.Imported && compiler.Calls == callsBefore + 4, "a pass shader compiles four times (VS, PS x DXIL, SPIR-V)");
+            List<ChunkData> passChunks = ChunkFile.Parse(File.ReadAllBytes(pipeline.FindFile(passGuid, ShaderAssets.ProcessedExtension)!)).Items.Single().Chunks;
+            Check(BitConverter.ToUInt32(passChunks.Single(c => c.Type == ShaderAssets.KindChunk).Data) == (uint)SurfaceShaderKind.Fullscreen
+                && BitConverter.ToUInt32(passChunks.Single(c => c.Type == ShaderAssets.TagsChunk).Data) == (uint)ShaderPassTags.None
+                && pipeline.ManifestOf(passGuid)!.Tags.Contains("@shader:pass"), "a pass shader has SHPK Fullscreen, no pass tags and @shader:pass");
+            Check(ShaderAnnotations.IsPassShader(passPath) && !ShaderAnnotations.IsPassShader(shaderPath)
+                && !ShaderAnnotations.IsPassShader(Path.Combine(root, "missing.hlsl")), "IsPassShader tells pass shaders from surface shaders, and a missing file is not one");
+            File.WriteAllText(passPath, "float4 PSMain() : SV_Target { return 1; }\n");
+            File.SetLastWriteTimeUtc(passPath, DateTime.UtcNow.AddSeconds(5));
+            Check(!ShaderAnnotations.IsPassShader(passPath), "IsPassShader rereads a changed file");
 
             const string materialGuid = "0000000000000000000000000000e001";
             string materialPath = Path.Combine(root, "Bear.xcm");
@@ -1549,6 +1567,110 @@ internal static class Program
         Check(Near(sheared.Bounds.Max.x, 0.9f) && sheared.Raycast(V(0.85f, 5, 0), V(0, -1, 0), out d, out _) && Near(d, 4.5f), "a sheared box falls back to its bounds");
         WorldBox offCenter = WorldBox.From(V(0, 0, 0), V(2, 4, 2), Place(10, 1, 0));
         Check(Near(offCenter.Bounds.Center.x, 11.0f) && offCenter.Raycast(V(11, 9, 1), V(0, -1, 0), out d, out _) && Near(d, 4.0f), "local bounds off the origin");
+    }
+
+    [RenderFeature("test.Blur", DisplayName = "Blur", Default = RenderGap.BeforePost, Allowed = RenderGaps.BeforePost | RenderGaps.AfterPost, Views = RenderViewKinds.Game)]
+    private sealed class BlurFeature : RenderFeature
+    {
+        [Slot(RenderSlotAccess.Read, Format = RenderFormatClass.Color, Default = "game.WaterMask")]
+        public RenderSlot Source = default;
+
+        [Slot(RenderSlotAccess.Write, Default = "new:game.WaterMaskSoft", Name = "Destination")]
+        public RenderSlot Output { get; private set; }
+
+        [Slot(RenderSlotAccess.Read, Format = RenderFormatClass.Depth, Default = "xg.View.Depth", Optional = true)]
+        public RenderSlot Depth { get; private set; }
+
+        public float Radius = 4.0f;
+
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("test.NoSlots")]
+    private sealed class PlainFeature : RenderFeature
+    {
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    private sealed class NoAttributeFeature : RenderFeature
+    {
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("test.Readonly")]
+    private sealed class ReadonlySlotFeature : RenderFeature
+    {
+        [Slot(RenderSlotAccess.Read)]
+        public readonly RenderSlot Source = default;
+
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("test.WrongType")]
+    private sealed class WrongTypeFeature : RenderFeature
+    {
+        [Slot(RenderSlotAccess.Read)]
+        public int Source = 0;
+
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("test.Duplicate")]
+    private sealed class DuplicateSlotFeature : RenderFeature
+    {
+        [Slot(RenderSlotAccess.Read)]
+        public RenderSlot A = default;
+
+        [Slot(RenderSlotAccess.Read, Name = "A")]
+        public RenderSlot B { get; private set; }
+
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("test.Range", Default = RenderGap.Overlay, Allowed = RenderGaps.AfterOpaque)]
+    private sealed class OutOfRangeFeature : RenderFeature
+    {
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    private static void TestRenderFeatureDescriptor()
+    {
+        RenderFeatureDescriptor blur = RenderFeatures.Describe(typeof(BlurFeature));
+        Check(blur.Id == "test.Blur" && blur.DisplayName == "Blur" && blur.Default == RenderGap.BeforePost
+            && blur.Allowed == (RenderGaps.BeforePost | RenderGaps.AfterPost) && blur.Views == RenderViewKinds.Game, "a feature type reads its [RenderFeature]");
+        Check(blur.Slots.Select(s => s.Name).SequenceEqual(["Source", "Destination", "Depth"]), "slots follow declaration order, fields first, then properties, with Name overrides");
+        Check(blur.Slots[0] == new RenderFeatureSlotInfo("Source", RenderSlotAccess.Read, RenderFormatClass.Color, "game.WaterMask", false)
+            && blur.Slots[1] == new RenderFeatureSlotInfo("Destination", RenderSlotAccess.Write, RenderFormatClass.Any, "new:game.WaterMaskSoft", false)
+            && blur.Slots[2] == new RenderFeatureSlotInfo("Depth", RenderSlotAccess.Read, RenderFormatClass.Depth, "xg.View.Depth", true), "slot access, format, default and optional");
+
+        PlainFeature plain = new();
+        RenderFeatureDescriptor plainType = RenderFeatures.Describe(typeof(PlainFeature));
+        Check(plainType.Slots.Count == 0 && plainType.DisplayName == "test.NoSlots" && plainType.Default == RenderGap.AfterOpaque
+            && plainType.Allowed == RenderGaps.None && plainType.Views == RenderViewKinds.All && !plain.Enabled, "defaults: no slots, the id as the name, AfterOpaque, any gap, every view");
+
+        BlurFeature instance = new();
+        Check(!instance.Source.IsValid && !instance.Output.IsValid, "slots start unassigned");
+        MethodInfo assign = typeof(RenderFeatureDescriptor).GetMethod("AssignSlots", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        assign.Invoke(blur, [instance]);
+        Check(instance.Source.IsValid && instance.Source.Index == 0 && instance.Output.Index == 1 && instance.Depth.Index == 2, "the registry assigns slot fields and properties by index");
+
+        static bool Rejects(Type type)
+        {
+            try
+            {
+                RenderFeatures.Describe(type);
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+        }
+        Check(Rejects(typeof(NoAttributeFeature)), "a class without [RenderFeature] is rejected");
+        Check(Rejects(typeof(ReadonlySlotFeature)) && Rejects(typeof(WrongTypeFeature)), "[Slot] needs a writable RenderSlot member");
+        Check(Rejects(typeof(DuplicateSlotFeature)), "two slots can't share a name");
+        Check(Rejects(typeof(OutOfRangeFeature)), "the allowed gaps must include the default gap");
+        Check(Rejects(typeof(RenderFeature)), "an abstract class is rejected");
     }
 
     private static void TestJSONNumber()

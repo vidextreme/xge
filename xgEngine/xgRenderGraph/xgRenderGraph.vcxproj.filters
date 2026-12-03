@@ -31,6 +31,9 @@
     <ClInclude Include="graph\RenderPipeline.h">
       <Filter>graph</Filter>
     </ClInclude>
+    <ClInclude Include="features\ExternalFeatures.h">
+      <Filter>features</Filter>
+    </ClInclude>
     <ClInclude Include="features\RenderResources.h">
       <Filter>features</Filter>
     </ClInclude>
@@ -51,6 +54,9 @@
     </ClCompile>
     <ClCompile Include="graph\RenderPipeline.cpp">
       <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="features\ExternalFeatures.cpp">
+      <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="features\ForwardFeatures.cpp">
       <Filter>features</Filter>

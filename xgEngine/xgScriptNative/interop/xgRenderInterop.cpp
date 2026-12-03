@@ -1,9 +1,9 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// The XG_Render* C ABI for scripts: debug lines, frame statistics and the layout checks of the render scene structs
-// (managed RenderLayout.Validate). Every call goes through the engine's RenderSceneSystem, so it works whichever
-// renderer backend is loaded, and does nothing harmful without one.
+// The XG_Render* C ABI for scripts: debug lines, frame statistics, render features (xgRenderPass.h) and the layout
+// checks of the render scene structs (managed RenderLayout.Validate). Every call goes through the engine's
+// RenderSceneSystem, so it works whichever renderer backend is loaded, and does nothing harmful without one.
 #include "pch.h"
 #include "xgLights.h"
 #include "xgMeshRenderer.h"
@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 2;
+    constexpr int32_t RenderApiVersion = 4;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine)
     {
@@ -37,6 +37,14 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::RenderStats:      return sizeof(xg::RenderStats);
     case xg::RenderTypeId::MeshRendererData: return sizeof(xg::MeshRendererData);
     case xg::RenderTypeId::EnvironmentData:  return sizeof(xg::EnvironmentData);
+    case xg::RenderTypeId::RenderFeatureTypeDesc: return sizeof(XG_RenderFeatureTypeDesc);
+    case xg::RenderTypeId::RenderViewInfo:   return sizeof(XG_RenderViewInfo);
+    case xg::RenderTypeId::RenderTextureDesc: return sizeof(XG_RenderTextureDesc);
+    case xg::RenderTypeId::RenderSetupApi:   return sizeof(XG_RenderSetupApi);
+    case xg::RenderTypeId::RenderCommandApi: return sizeof(XG_RenderCommandApi);
+    case xg::RenderTypeId::RenderSlotDesc:   return sizeof(XG_RenderSlotDesc);
+    case xg::RenderTypeId::RenderFeatureDesc: return sizeof(XG_RenderFeatureDesc);
+    case xg::RenderTypeId::RenderFeatureTypeInfo: return sizeof(XG_RenderFeatureTypeInfo);
     default:                                 return 0;
     }
 }
@@ -53,4 +61,64 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetStats(xg::ScriptEngine* engine, xg::Render
 {
     xg::RenderSceneSystem* scene = RenderSceneOf(engine);
     return scene && scene->GetRenderStats(stats) ? 1u : 0u;
+}
+
+// Registers a render feature type of moduleId (xgRenderPass.h); 0 for an invalid desc or without a renderer.
+XG_MODULE_EXPORT uint64_t XG_RenderRegisterFeatureType(xg::ScriptEngine* engine, uint32_t moduleId, const XG_RenderFeatureTypeDesc* desc)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->RegisterRenderFeatureType(moduleId, desc) : 0;
+}
+
+// Unregisters a type and removes its instances.
+XG_MODULE_EXPORT void XG_RenderUnregisterFeatureType(xg::ScriptEngine* engine, uint64_t type)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+        scene->UnregisterRenderFeatureType(type);
+}
+
+// The registered type with this id (UTF-8), or 0.
+XG_MODULE_EXPORT uint64_t XG_RenderFindFeatureType(xg::ScriptEngine* engine, const char* id)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->FindRenderFeatureType(id) : 0;
+}
+
+// Fills up to capacity infos (each with Size set) and returns the number of registered types.
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypes(xg::ScriptEngine* engine, XG_RenderFeatureTypeInfo* infos, uint32_t capacity)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderFeatureTypes(infos, capacity) : 0;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeSlot(xg::ScriptEngine* engine, uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && scene->GetRenderFeatureTypeSlot(type, slot, desc) ? 1u : 0u;
+}
+
+// Adds an instance of a type for moduleId; 0 for an invalid desc or without a renderer.
+XG_MODULE_EXPORT uint64_t XG_RenderAddFeature(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type, const XG_RenderFeatureDesc* desc)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->AddRenderFeature(moduleId, type, desc) : 0;
+}
+
+XG_MODULE_EXPORT void XG_RenderRemoveFeature(xg::ScriptEngine* engine, uint64_t feature)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+        scene->RemoveRenderFeature(feature);
+}
+
+XG_MODULE_EXPORT void XG_RenderSetFeatureEnabled(xg::ScriptEngine* engine, uint64_t feature, uint32_t enabled)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+        scene->SetRenderFeatureEnabled(feature, enabled != 0);
+}
+
+// XG_RenderFeatureState.
+XG_MODULE_EXPORT int32_t XG_RenderGetFeatureState(xg::ScriptEngine* engine, uint64_t feature)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
 }

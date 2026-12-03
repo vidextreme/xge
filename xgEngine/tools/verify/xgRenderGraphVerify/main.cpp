@@ -721,6 +721,45 @@ namespace
         XG_CHECK(scene.LastUploads() == 0);
     }
 
+    // Render features of modules: a failed setup is rolled back with Save/Restore, and passes keep their owner module.
+    void TestCheckpoint()
+    {
+        RenderGraph graph;
+        graph.Reset(256, 256);
+        TextureRef target = graph.ImportTexture("Target", ViewColor, 256, 256, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        {
+            PassBuilder pass = graph.AddPass("Base");
+            target = pass.WriteColor(target, rhi::LoadOp::Clear, Black);
+        }
+        const RenderGraph::Checkpoint checkpoint = graph.Save();
+        {
+            PassBuilder pass = graph.AddPass("Half Declared");
+            pass.SetOwner(7);
+            TextureRef scratch = graph.CreateTexture(Transient("Scratch"));
+            pass.Read(target);
+            pass.WriteColor(scratch, rhi::LoadOp::DontCare);
+            PassBuilder broken = graph.EditPass(pass.Index());
+            broken.WriteColor(target, rhi::LoadOp::Load);
+        }
+        XG_CHECK(graph.Passes().size() == 2 && graph.TextureResources().size() == 2 && graph.TextureResources()[0].LatestVersion == 2);
+        graph.Restore(checkpoint);
+        XG_CHECK(graph.Passes().size() == 1 && graph.TextureResources().size() == 1 && graph.TextureResources()[0].LatestVersion == 1 && graph.Errors().empty());
+        {
+            PassBuilder pass = graph.AddPass("Feature");
+            pass.SetOwner(7);
+            TextureRef scratch = graph.CreateTexture(Transient("Scratch"));
+            pass.Read(target);
+            scratch = pass.WriteColor(scratch, rhi::LoadOp::DontCare);
+            PassBuilder copy = graph.AddPass("Copy Back");
+            copy.SetOwner(7);
+            copy.Read(scratch);
+            target = copy.WriteColor(target, rhi::LoadOp::DontCare);
+        }
+        XG_CHECK(graph.Compile());
+        XG_CHECK(graph.Passes()[1].Owner == 7 && graph.Passes()[0].Owner == 0);
+        XG_CHECK(graph.Dump().find("declared by module 7") != std::string::npos);
+    }
+
     void TestBlackboard()
     {
         struct A { int Value = 0; };
@@ -747,6 +786,7 @@ int main()
     TestTransientReuse();
     TestPipeline();
     TestBlackboard();
+    TestCheckpoint();
     TestDrawSort();
     TestGpuScene();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);

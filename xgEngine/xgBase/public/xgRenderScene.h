@@ -8,6 +8,7 @@
 #pragma once
 #include <cstdint>
 #include "xgComponentData.h"
+#include "xgRenderPass.h"
 
 namespace xg
 {
@@ -179,6 +180,15 @@ namespace xg
         RenderStats = 4,
         MeshRendererData = 5,
         EnvironmentData = 6,
+        // The render feature ABI (xgRenderPass.h).
+        RenderFeatureTypeDesc = 7,
+        RenderViewInfo = 8,
+        RenderTextureDesc = 9,
+        RenderSetupApi = 10,
+        RenderCommandApi = 11,
+        RenderSlotDesc = 12,
+        RenderFeatureDesc = 13,
+        RenderFeatureTypeInfo = 14,
     };
 
     // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
@@ -199,5 +209,17 @@ namespace xg
         virtual bool GetRenderStats(RenderStats* stats) const = 0;
         // The "xg.Environment" pool.
         virtual DataTypeID GetEnvironmentType() const = 0;
+
+        // Render feature types and instances (xgRenderPass.h), forwarded to the renderer: 0 or nothing without one. The
+        // engine drops a module's types and instances when it unloads.
+        virtual uint64_t RegisterRenderFeatureType(uint32_t moduleId, const XG_RenderFeatureTypeDesc* desc) = 0;
+        virtual void UnregisterRenderFeatureType(uint64_t type) = 0;
+        virtual uint64_t FindRenderFeatureType(const char* id) const = 0;
+        virtual uint32_t GetRenderFeatureTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const = 0;
+        virtual bool GetRenderFeatureTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const = 0;
+        virtual uint64_t AddRenderFeature(uint32_t moduleId, uint64_t type, const XG_RenderFeatureDesc* desc) = 0;
+        virtual void RemoveRenderFeature(uint64_t feature) = 0;
+        virtual void SetRenderFeatureEnabled(uint64_t feature, bool enabled) = 0;
+        virtual int32_t GetRenderFeatureState(uint64_t feature) const = 0;
     };
 }

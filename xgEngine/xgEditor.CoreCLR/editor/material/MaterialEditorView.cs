@@ -24,8 +24,15 @@ namespace xgEditor.CoreCLR
         private const float ActionRowHeight = 22.0f;
 
         private readonly MaterialPreview _preview;
-        private readonly AssetPicker _shaderPicker = new();
+        private readonly AssetPicker _shaderPicker = new() { Filter = IsSurfaceShader };
         private readonly Dictionary<string, AssetPicker> _texturePickers = new(StringComparer.Ordinal);
+
+        // Materials take surface shaders only; pass shaders (//@pass fullscreen) belong to render features.
+        private static bool IsSurfaceShader(AssetChoice choice)
+        {
+            string? full = ProjectService.Assets?.FullPath(choice.Path) ?? EngineAssets.FullPathOf(choice.Path);
+            return full is null || !ShaderAnnotations.IsPassShader(full);
+        }
         private readonly Dictionary<string, bool> _groupsOpen = new(StringComparer.Ordinal);
         private readonly TagField _tags;
         private float _leftWidth = 800.0f;

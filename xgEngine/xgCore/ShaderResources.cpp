@@ -16,6 +16,7 @@ namespace xg
         constexpr uint32_t TagParams = MakeChunkTag('S', 'H', 'P', 'R');
         constexpr uint32_t TagTextures = MakeChunkTag('S', 'H', 'T', 'X');
         constexpr uint32_t TagPassTags = MakeChunkTag('S', 'H', 'T', 'G');
+        constexpr uint32_t TagKind = MakeChunkTag('S', 'H', 'P', 'K');
         constexpr uint32_t LayoutVersion = 1;
         constexpr uint64_t StageVertex = 0;
         constexpr uint64_t StagePixel = 1;
@@ -33,6 +34,7 @@ namespace xg
             std::vector<uint8_t> PS;
             std::vector<uint8_t> ShadowVS;
             ShaderPassTags Tags = ShaderPassTags::Default;
+            SurfaceShaderKind Kind = SurfaceShaderKind::Surface;
             ShaderResourceInfo Info = {};
         };
 
@@ -77,6 +79,10 @@ namespace xg
                             : stage == StageShadowVertex ? &shader.ShadowVS : nullptr;
                         if (target)
                             target->assign(payload, payload + child.Size);
+                    }
+                    else if (child.Type == TagKind && child.Size >= 4)
+                    {
+                        shader.Kind = static_cast<SurfaceShaderKind>(ReadU32(data, child.Offset));
                     }
                     else if (child.Type == TagPassTags && child.Size >= 4)
                     {
@@ -146,6 +152,7 @@ namespace xg
             desc.PSSize = shader->PS.size();
             desc.ShadowVS = shader->ShadowVS.empty() ? nullptr : shader->ShadowVS.data();
             desc.ShadowVSSize = shader->ShadowVS.size();
+            desc.Kind = static_cast<uint32_t>(shader->Kind);
             shader->Info.ShaderId = context->Target->CreateSurfaceShader(&desc);
             ShaderResourceInfo* info = nullptr;
             if (shader->Info.ShaderId != 0)
