@@ -82,6 +82,7 @@ internal static class Program
         Run(nameof(TestResourceID), TestResourceID);
         Run(nameof(TestToolSelection), TestToolSelection);
         Run(nameof(TestMeshAssets), TestMeshAssets);
+        Run(nameof(TestMeshlets), TestMeshlets);
         Run(nameof(TestPrimitiveAssets), TestPrimitiveAssets);
         Run(nameof(TestShaderAnnotations), TestShaderAnnotations);
         Run(nameof(TestMaterialAsset), TestMaterialAsset);
@@ -171,6 +172,8 @@ internal static class Program
         {
             MathLayout.Validate();
             Check(true, "layout");
+            xg.RenderLayout.Validate();
+            Check(true, "render layout");
         }
         catch (Exception e)
         {
@@ -887,6 +890,49 @@ internal static class Program
         }
     }
 
+    private static void TestMeshlets()
+    {
+        MeshAssets.RawPart sphere = PrimitiveMeshes.Build(PrimitiveShape.Sphere, 1.0f, 48, 24);
+        MeshletSet set = MeshletBuilder.Build(sphere.Positions, sphere.Indices);
+        int triangles = sphere.Indices.Length / 3;
+        Check(set.Meshlets.Count > 1, "a sphere splits into several meshlets");
+        Check(set.Meshlets.All(m => m.VertexCount <= MeshletBuilder.MaxVertices && m.TriangleCount <= MeshletBuilder.MaxTriangles), "meshlets stay within 64 vertices and 124 triangles");
+        Check(set.Meshlets.Sum(m => (long)m.TriangleCount) == triangles && set.Triangles.Count == triangles * 3, "every triangle lands in one meshlet");
+        HashSet<(uint, uint, uint)> expected = new();
+        for (int i = 0; i < triangles; i++)
+            expected.Add((sphere.Indices[i * 3], sphere.Indices[i * 3 + 1], sphere.Indices[i * 3 + 2]));
+        HashSet<(uint, uint, uint)> found = new();
+        bool inside = true;
+        bool cone = true;
+        foreach (Meshlet m in set.Meshlets)
+        {
+            for (uint i = 0; i < m.TriangleCount; i++)
+            {
+                uint[] corner = new uint[3];
+                for (int k = 0; k < 3; k++)
+                {
+                    uint vertex = set.Vertices[(int)(m.VertexOffset + set.Triangles[(int)((m.TriangleOffset + i) * 3 + k)])];
+                    corner[k] = vertex;
+                    float dx = sphere.Positions[vertex * 3] - m.CenterX, dy = sphere.Positions[vertex * 3 + 1] - m.CenterY, dz = sphere.Positions[vertex * 3 + 2] - m.CenterZ;
+                    inside &= MathF.Sqrt(dx * dx + dy * dy + dz * dz) <= m.Radius + 1e-4f;
+                }
+                found.Add((corner[0], corner[1], corner[2]));
+            }
+            cone &= m.ConeCutoff > 0.0f && MathF.Abs(m.ConeX * m.ConeX + m.ConeY * m.ConeY + m.ConeZ * m.ConeZ - 1.0f) < 1e-3f;
+        }
+        Check(found.SetEquals(expected), "meshlet triangles are the mesh's triangles, same winding");
+        Check(inside, "every meshlet vertex lies in its bounding sphere");
+        Check(cone, "sphere meshlets have a tight, unit normal cone");
+
+        float[] quad = { 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0 };
+        MeshletSet small = MeshletBuilder.Build(quad, new uint[] { 0, 2, 1, 0, 3, 2 });
+        Check(small.Meshlets.Count == 1 && small.Meshlets[0].VertexCount == 4 && small.Meshlets[0].TriangleCount == 2, "a quad is one meshlet of 4 vertices");
+        Check(MathF.Abs(small.Meshlets[0].ConeCutoff - 1.0f) < 1e-5f && MathF.Abs(MathF.Abs(small.Meshlets[0].ConeZ) - 1.0f) < 1e-5f, "a flat meshlet's cone is its normal");
+        var packed = MeshletBuilder.Pack(small);
+        Check(packed.Records.Length == MeshletBuilder.RecordSize && packed.Vertices.Length == 16 && packed.Triangles.Length == 8, "packed sizes (records, uint32 vertices, triangles padded to 4)");
+        Check(MeshletBuilder.Build(quad, Array.Empty<uint>()).Meshlets.Count == 0, "no triangles, no meshlets");
+    }
+
     private static void TestMeshAssets()
     {
         string root = Path.Combine(Path.GetTempPath(), "xge-mesh-" + Guid.NewGuid().ToString("N"));
@@ -1024,6 +1070,13 @@ internal static class Program
         Check(ShaderAnnotations.Parse("//@param bad-name float").Errors.Count == 1, "names are letters, digits and _");
         Check(ShaderAnnotations.Parse(string.Join("\n", Enumerable.Range(0, 5).Select(i => $"//@param P{i} float"))).Errors.Count == 1, "at most four params");
         Check(ShaderAnnotations.Parse("//@unknown x").Errors.Count == 1, "an unknown annotation is an error");
+        Check(ShaderAnnotations.Parse("//@param A float").Tags == ShaderPassTags.Default, "pass tags default to Forward, DepthOnly and ShadowCaster");
+        Check(ShaderAnnotations.Parse("//@tags Forward\n//@tags Outline").Tags == (ShaderPassTags.Forward | ShaderPassTags.Outline), "//@tags lines replace the default and add up");
+        Check(ShaderAnnotations.Parse("//@tags Forward Shiny").Errors.Count == 1, "an unknown pass tag is an error");
+        Check(ShaderAnnotations.UsesEvaluateSurface("XGSurface EvaluateSurface(XGSurfaceInput input) { }")
+            && !ShaderAnnotations.UsesEvaluateSurface("float4 PSMain(PSInput input) : SV_Target { }")
+            && !ShaderAnnotations.UsesEvaluateSurface("XGSurface EvaluateSurface(XGSurfaceInput i) { }\nfloat4 PSMain(PSInput input) : SV_Target { }"),
+            "EvaluateSurface without a PSMain gets the generated entry points");
 
         ShaderAnnotations options = ShaderAnnotations.Parse("//@param Tiling float2 2,3 notchtags=u,v range=0,16\n"
             + "//@param Fade float 0.35 notchtags=\"near=#c8a040\" range=0,1\n//@param Tint color 1,0.5,0.25,1\n//@param Plain float 1");
@@ -1051,7 +1104,7 @@ internal static class Program
         public string Key => "fake";
         public int Calls;
 
-        public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend)
+        public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, bool generated)
         {
             Calls++;
             if (Encoding.UTF8.GetString(source).Contains("SYNTAX ERROR"))
@@ -1109,11 +1162,12 @@ internal static class Program
 
             string shaderPath = Path.Combine(root, "surface.sample.hlsl");
             File.WriteAllText(shaderPath, SampleShader);
-            Check(BuildAsset(shader, shaderPath).Status == AssetBuildStatus.Imported && compiler.Calls == 4, "a shader compiles four times (VS, PS x DXIL, SPIR-V)");
+            Check(BuildAsset(shader, shaderPath).Status == AssetBuildStatus.Imported && compiler.Calls == 6, "a shader compiles six times (VS, PS, shadow VS x DXIL, SPIR-V)");
             string xds = pipeline.FindFile(shader, ShaderAssets.ProcessedExtension)!;
             Check(Path.GetFileName(Path.GetDirectoryName(xds)) == "Shaders" && Resources.ValidateChunkFile(File.ReadAllBytes(xds)) == ChunkFileStatus.Valid, "the .xds lands in Shaders and the native reader accepts it");
             List<ChunkData> chunks = ChunkFile.Parse(File.ReadAllBytes(xds)).Items.Single().Chunks;
-            Check(chunks.Where(c => c.Type == ShaderAssets.BytecodeChunk).Select(c => c.Extra).Order().SequenceEqual([0x100UL, 0x101UL, 0x200UL, 0x201UL]), "SHBC Extra = stage | backend << 8");
+            Check(chunks.Where(c => c.Type == ShaderAssets.BytecodeChunk).Select(c => c.Extra).Order().SequenceEqual([0x100UL, 0x101UL, 0x102UL, 0x200UL, 0x201UL, 0x202UL]), "SHBC Extra = stage | backend << 8");
+            Check(BitConverter.ToUInt32(chunks.Single(c => c.Type == ShaderAssets.TagsChunk).Data) == (uint)ShaderPassTags.Default, "SHTG holds the default pass tags");
             Check(pipeline.ManifestOf(shader)!.Tags.SequenceEqual(["@shader:3params", "@shader:2textures"]), "shader import tags count params and textures");
 
             File.WriteAllText(shaderPath, SampleShader + "\nSYNTAX ERROR");

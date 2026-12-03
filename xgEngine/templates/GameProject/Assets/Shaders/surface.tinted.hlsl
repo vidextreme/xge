@@ -10,16 +10,15 @@
 //@texture Tint_mask luminance
 //@param Mask_strength float 1 range=0,4 notchtags="amount=#c8a040"
 
-PSInput VSMain(VSInput input)
+XGSurface EvaluateSurface(XGSurfaceInput input)
 {
-    return XGSurfaceVS(input);
-}
-
-float4 PSMain(PSInput input) : SV_Target
-{
-    float4 albedo = Texture0.Sample(Sampler0, input.uv) * input.col;
-    float mask = Texture1.Sample(Sampler0, input.uv).r * Params[2].x;
+    float4 albedo = Texture0.Sample(Sampler0, input.UV) * input.Color;
+    float mask = Texture1.Sample(Sampler0, input.UV).r * Params[2].x;
     float3 tint = lerp(float3(1.0f, 1.0f, 1.0f), Params[1].rgb, saturate(mask));
-    float light = XGLighting(input.normal) * lerp(1.0f, 0.85f, Params[0].x);
-    return float4(albedo.rgb * tint * light, albedo.a);
+    XGSurface surface = XGDefaultSurface(input);
+    surface.Albedo = albedo.rgb * tint;
+    surface.Opacity = albedo.a;
+    surface.Diffuse = lerp(1.0f, 0.85f, Params[0].x);
+    surface.Roughness = Params[0].x;
+    return surface;
 }

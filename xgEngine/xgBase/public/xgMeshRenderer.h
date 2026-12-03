@@ -7,12 +7,14 @@
 
 namespace xg
 {
+    XG_ENUM(flags)
     enum class MeshRendererFlags : uint32_t
     {
         None = 0,
         Hidden = 1u << 0,
     };
 
+    XG_ENUM(flags)
     enum class MeshRendererSubmeshFlags : uint32_t
     {
         None = 0,
@@ -22,9 +24,11 @@ namespace xg
 
     // One submesh's setting, keyed by the submesh item GUID of the model's meta: its material (zero = the default
     // material) and whether it is drawn.
+    XG_SERIALIZABLE(managed)
     struct MeshRendererSubmesh
     {
         ResourceGUID Submesh;
+        XG_FIELD(type = AssetReference)
         ResourceGUID Material;
         MeshRendererSubmeshFlags Flags;
         uint32_t Reserved[3];
@@ -36,12 +40,16 @@ namespace xg
     // A mesh drawer: an imported model asset drawn with materials (zero GUIDs = nothing / the default material).
     // Submeshes[0..SubmeshCount) set a material per submesh or hide it; a submesh without an entry draws with Material.
     // Lives in the "xg.MeshRenderer" pool, so components of any module (CoreCLR, NativeAOT, native) can draw.
+    XG_SERIALIZABLE(managed, key = "xg.MeshRenderer")
     struct MeshRendererData
     {
+        XG_FIELD(type = AssetReference, asset = mesh)
         ResourceGUID Model;
+        XG_FIELD(type = AssetReference, asset = material)
         ResourceGUID Material;
         MeshRendererFlags Flags;
         uint32_t SubmeshCount;
+        XG_FIELD(name = Submesh)
         MeshRendererSubmesh Submeshes[MeshRendererMaxSubmeshes];
     };
     static_assert(sizeof(MeshRendererData) == 424, "MeshRendererData is mirrored in managed code");

@@ -96,6 +96,7 @@
     <ClCompile Include="interop\xgLogInterop.cpp" />
     <ClCompile Include="interop\xgProjectInterop.cpp" />
     <ClCompile Include="interop\xgResourceInterop.cpp" />
+    <ClCompile Include="interop\xgRenderInterop.cpp" />
     <ClCompile Include="interop\xgComponentDataInterop.cpp" />
     <ClCompile Include="interop\xgJobInterop.cpp" />
     <ClCompile Include="interop\xgUIHostInterop.cpp" />

@@ -4,6 +4,8 @@
 #include <cstdint>
 #include "xgHandles.h"
 #include "xgModules.h"
+#include "xgLights.h"
+#include "xgRenderScene.h"
 #include "xgUIDraw.h"
 #include "xgVec3.h"
 
@@ -149,6 +151,39 @@ namespace xg {
         uint64_t PSSize;
     };
 
+    // The passes a surface shader takes part in (its //@tags).
+    XG_ENUM(flags)
+    enum class ShaderPassTags : uint32_t
+    {
+        None = 0,
+        DepthOnly = 1u << 0,
+        DepthNormal = 1u << 1,
+        Forward = 1u << 2,
+        ShadowCaster = 1u << 3,
+        Outline = 1u << 4,
+        Picking = 1u << 5,
+        Default = DepthOnly | Forward | ShadowCaster,
+    };
+
+    inline constexpr bool HasFlag(ShaderPassTags tags, ShaderPassTags tag)
+    {
+        return (static_cast<uint32_t>(tags) & static_cast<uint32_t>(tag)) != 0;
+    }
+
+    // A surface shader with its pass tags and the shadow caster's vertex stage (empty: the engine's position-only stage).
+    // Size is sizeof(SurfaceShaderDesc); fields are only appended.
+    struct SurfaceShaderDesc
+    {
+        uint32_t Size;
+        ShaderPassTags Tags;
+        const void* VS;
+        uint64_t VSSize;
+        const void* PS;
+        uint64_t PSSize;
+        const void* ShadowVS;
+        uint64_t ShadowVSSize;
+    };
+
     inline constexpr int32_t MaterialTextureSlots = 4;
     inline constexpr int32_t MaterialParamFloats = 16;
     inline constexpr int32_t MaterialParamSlots = MaterialParamFloats / 4;
@@ -189,7 +224,84 @@ namespace xg {
         HideEditorHidden = 1u << 2,
         // The color target keeps its previous contents instead of being cleared (depth is still cleared).
         NoClear = 1u << 3,
+        // Renders through the scene camera marked SceneCameraFlags::Main (SetSceneCameras) while there is one: its pose,
+        // projection, clipping, background and clear replace the view's own camera, projection and NoClear.
+        UseMainCamera = 1u << 4,
     };
+
+    enum class SceneCameraFlags : uint32_t
+    {
+        None = 0,
+        // The main camera: the Main camera with the highest priority (first in pool order on a tie).
+        Main = 1u << 0,
+        // The view's color target is not cleared.
+        NoClear = 1u << 1,
+    };
+
+    // One camera of the scene in world space (SetSceneCameras). FieldOfView is in radians along FovAxis (0 vertical,
+    // 1 horizontal, converted with each view's aspect); OrthographicSize > 0 is an orthographic projection that many units
+    // from the center to the top edge. ClearColor is linear RGBA. The w components are unused.
+    struct SceneCamera
+    {
+        uint64_t Actor;
+        SceneCameraFlags Flags;
+        uint32_t FovAxis;
+        float Eye[4];
+        float Target[4];
+        float Up[4];
+        float FieldOfView;
+        float OrthographicSize;
+        float NearZ;
+        float FarZ;
+        float ClearColor[4];
+    };
+    static_assert(sizeof(SceneCamera) == 96, "SceneCamera is a stable renderer ABI record");
+
+    enum class SceneEnvironmentFlags : uint32_t
+    {
+        None = 0,
+        // Exponential fog towards FogColor (density in FogColor[3]) past FogStart.
+        Fog = 1u << 0,
+    };
+
+    // The scene's environment (SetSceneEnvironment / SetRenderWorldEnvironment), resolved by the engine: Ambient is linear
+    // with its intensity applied and adds to the ambient lights; Exposure multiplies the forward pass's output.
+    // ShadowLight indexes the world's lights (SetSceneLights) of the directional light that casts the sun shadow (-1:
+    // none); the shadow map covers ShadowDistance from each view's camera. ShadowBias is in shadow-map depth,
+    // ShadowNormalBias in world units along the normal. Size is sizeof(SceneEnvironment); fields are only appended.
+    struct SceneEnvironment
+    {
+        uint32_t Size;
+        SceneEnvironmentFlags Flags;
+        int32_t ShadowLight;
+        uint32_t ShadowResolution;
+        float Ambient[4];
+        float SkyColor[4];
+        float FogColor[4];
+        float FogStart;
+        float Exposure;
+        float ShadowDistance;
+        float ShadowBias;
+        float ShadowNormalBias;
+        float ShadowStrength;
+        float Reserved[2];
+    };
+    static_assert(sizeof(SceneEnvironment) == 96, "SceneEnvironment is a stable renderer ABI record");
+
+    // One light of the scene in world space (SetSceneLights). Type is a LightType; Color is linear and already includes
+    // the intensity. Direction is the unit vector the light shines along (directional, spot). Range is where point and spot
+    // lights fade out; the cosines are of the spot cone's outer and inner half-angles.
+    struct SceneLight
+    {
+        LightType Type;
+        float Range;
+        float SpotCosOuter;
+        float SpotCosInner;
+        float Color[4];
+        float Position[4];
+        float Direction[4];
+    };
+    static_assert(sizeof(SceneLight) == 64, "SceneLight is a stable renderer ABI record");
 
     inline constexpr bool HasFlag(RenderViewFlags flags, RenderViewFlags flag)
     {
@@ -291,6 +403,34 @@ namespace xg {
         // The view's projection: orthographicSize > 0 is an orthographic projection that many units from the center to
         // the top edge (the camera's FovY is ignored); 0 is perspective (the default).
         virtual void SetRenderViewProjection(uint64_t viewId, float orthographicSize) = 0;
+
+        // The scene's lights (copied; count 0 clears), lighting every view that draws the scene draws (not views with
+        // RenderViewFlags::HideSceneDraws). Without lights, surfaces use the fixed editor light.
+        virtual void SetSceneLights(const SceneLight* lights, uint32_t count) = 0;
+
+        // Lines drawn in every view that draws the scene draws, until the next call (copied; count 0 clears).
+        virtual void SubmitDebugDraw(const DebugLine* lines, uint32_t count) = 0;
+        // The last rendered frame. stats->Size limits how much is written; false before the first frame.
+        virtual bool GetRenderStats(RenderStats* stats) const = 0;
+
+        // The scene's cameras (copied; count 0 clears), for views with RenderViewFlags::UseMainCamera.
+        virtual void SetSceneCameras(const SceneCamera* cameras, uint32_t count) = 0;
+
+        // CreateShader with pass tags and a shadow caster stage (destroyed with DestroyShader).
+        virtual uint64_t CreateSurfaceShader(const SurfaceShaderDesc* desc) = 0;
+
+        // The main render world's environment (copied; null clears). Without one a world is lit only by its lights.
+        virtual void SetSceneEnvironment(const SceneEnvironment* environment) = 0;
+
+        // Render worlds: world 0 is the scene (SetSceneDraws, SetSceneLights, SetSceneEnvironment); previews create their
+        // own small worlds with their own draws, lights and environment, and point a view at one. A view of another world
+        // draws neither the scene nor debug lines. Destroying a world moves its views back to world 0.
+        virtual uint64_t CreateRenderWorld() = 0;
+        virtual void DestroyRenderWorld(uint64_t world) = 0;
+        virtual void SetRenderWorldDraws(uint64_t world, const SceneDraw* draws, uint32_t count) = 0;
+        virtual void SetRenderWorldLights(uint64_t world, const SceneLight* lights, uint32_t count) = 0;
+        virtual void SetRenderWorldEnvironment(uint64_t world, const SceneEnvironment* environment) = 0;
+        virtual void SetRenderViewWorld(uint64_t viewId, uint64_t world) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

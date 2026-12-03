@@ -118,6 +118,8 @@
     <ClInclude Include="EngineAssets.h" />
     <ClInclude Include="MaterialResources.h" />
     <ClInclude Include="MeshRenderSystemImpl.h" />
+    <ClInclude Include="LightSystemImpl.h" />
+    <ClInclude Include="RenderSceneSystemImpl.h" />
     <ClInclude Include="ArchetypeDriveSystemImpl.h" />
     <ClInclude Include="ArchetypeResources.h" />
     <ClInclude Include="DynamicObjectImpl.h" />
@@ -158,6 +160,8 @@
     <ClCompile Include="ShaderResources.cpp" />
     <ClCompile Include="MaterialResources.cpp" />
     <ClCompile Include="MeshRenderSystemImpl.cpp" />
+    <ClCompile Include="LightSystemImpl.cpp" />
+    <ClCompile Include="RenderSceneSystemImpl.cpp" />
     <ClCompile Include="ArchetypeDriveSystemImpl.cpp" />
     <ClCompile Include="ArchetypeResources.cpp" />
     <ClCompile Include="LoggerImpl.cpp" />

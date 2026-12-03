@@ -5,15 +5,9 @@ using xg.math;
 
 namespace xg
 {
-    // Mirror of the native xg::TransformData (40 bytes): position, rotation quaternion (x, y, z, w), scale.
-    [StructLayout(LayoutKind.Sequential)]
-    [ComponentDataKey("xg.Transform")]
-    public struct TransformData : IComponentData
+    // The fields are generated from xgTransforms.h (Generated/xgTransforms.generated.cs).
+    public partial struct TransformData
     {
-        public float PositionX, PositionY, PositionZ;
-        public float RotationX, RotationY, RotationZ, RotationW;
-        public float ScaleX, ScaleY, ScaleZ;
-
         public static TransformData Identity => new() { RotationW = 1, ScaleX = 1, ScaleY = 1, ScaleZ = 1 };
 
         public Vector3 Position

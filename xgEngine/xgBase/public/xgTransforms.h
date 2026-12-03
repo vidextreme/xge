@@ -11,10 +11,14 @@ namespace xg
 {
     // A pose as it crosses module and language boundaries (40 bytes): position, rotation quaternion (x, y, z, w), scale.
     // It is also the element of the "xg.Transform" component data pool.
+    XG_SERIALIZABLE(managed, key = "xg.Transform")
     struct TransformData
     {
+        XG_FIELD(suffix = XYZ)
         float Position[3];
+        XG_FIELD(suffix = XYZW)
         float Rotation[4];
+        XG_FIELD(suffix = XYZ)
         float Scale[3];
     };
     static_assert(sizeof(TransformData) == 40, "TransformData must stay 40 bytes");

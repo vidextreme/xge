@@ -1,0 +1,895 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+#include "features/RenderResources.h"
+#include "graph/DrawSource.h"
+#include "xgMat4x4.h"
+#include "xgShaderTypes.h"
+#include "dxil.ui.textured.h"
+#include "spv.ui.textured.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+namespace xg {
+
+    namespace
+    {
+        // Ambient light of a scene-lit view without any ambient light or environment.
+        constexpr float DefaultAmbient = 0.1f;
+        constexpr uint32_t DefaultShadowResolution = 2048;
+        constexpr float DefaultShadowDistance = 50.0f;
+        constexpr uint32_t NoShadowLight = 0xFFFFFFFFu;
+
+        using shaders::SceneLitConstants;
+        using shaders::SceneVertex;
+        using shaders::SceneLitVertex;
+        using shaders::SceneTexturedConstants;
+
+        // The per-draw constants of a surface shader (XGMaterial): params, then the bindless indices of t0..t3.
+        struct MaterialConstants
+        {
+            float Params[MaterialParamFloats];
+            uint32_t Textures[MaterialTextureSlots];
+        };
+        static_assert(sizeof(MaterialConstants) == 80, "MaterialConstants must match XGMaterial in surface.common.hlsli");
+
+        // ui.textured.hlsl UIConstants: the projection, then the bindless texture index.
+        struct UIConstants
+        {
+            float Projection[16];
+            uint32_t Texture;
+            uint32_t Padding[3];
+        };
+
+        class Event
+        {
+        public:
+            Event(rhi::CommandList& commands, const char* format, ...) : _commands(commands)
+            {
+                char text[128];
+                va_list args;
+                va_start(args, format);
+                std::vsnprintf(text, sizeof(text), format, args);
+                va_end(args);
+                _commands.BeginEvent(text);
+            }
+            ~Event() { _commands.EndEvent(); }
+            Event(const Event&) = delete;
+            Event& operator=(const Event&) = delete;
+
+        private:
+            rhi::CommandList& _commands;
+        };
+
+        void Multiply4x4(const float* a, const float* b, float* out)
+        {
+            for (int row = 0; row < 4; ++row)
+                for (int column = 0; column < 4; ++column)
+                {
+                    float sum = 0.0f;
+                    for (int k = 0; k < 4; ++k)
+                        sum += a[row * 4 + k] * b[k * 4 + column];
+                    out[row * 4 + column] = sum;
+                }
+        }
+
+        void RecordLitMesh(rhi::CommandList& commands, const RenderMesh& mesh, const float* world, const float* viewProjection, uint32_t texture)
+        {
+            SceneLitConstants lit = {};
+            Multiply4x4(world, viewProjection, lit.WorldViewProjection);
+            for (int row = 0; row < 3; ++row)
+                for (int k = 0; k < 4; ++k)
+                    lit.WorldRows[row * 4 + k] = k < 3 ? world[row * 4 + k] : world[12 + row];
+            lit.Padding[0] = texture;
+            commands.PushConstants(&lit, sizeof(lit));
+            commands.BindVertexBuffer(mesh.Vertices, 0);
+            commands.BindIndexBuffer(mesh.Indices, 0, mesh.Format);
+            commands.DrawIndexed(mesh.IndexCount);
+        }
+
+        // True when the mesh's bounds, placed by world, lie outside one clip plane of viewProjection (row vectors, depth 0..1).
+        bool OutsideView(const RenderMesh& mesh, const float* world, const float* viewProjection)
+        {
+            if (!mesh.HasBounds)
+                return false;
+            float m[16];
+            Multiply4x4(world, viewProjection, m);
+            uint32_t outside = 0x3Fu;
+            for (int corner = 0; corner < 8 && outside != 0; ++corner)
+            {
+                const float p[3] = {
+                    (corner & 1) ? mesh.BoundsMax[0] : mesh.BoundsMin[0],
+                    (corner & 2) ? mesh.BoundsMax[1] : mesh.BoundsMin[1],
+                    (corner & 4) ? mesh.BoundsMax[2] : mesh.BoundsMin[2],
+                };
+                float clip[4];
+                for (int column = 0; column < 4; ++column)
+                    clip[column] = p[0] * m[column] + p[1] * m[4 + column] + p[2] * m[8 + column] + m[12 + column];
+                uint32_t bits = 0;
+                bits |= clip[0] < -clip[3] ? 1u : 0u;
+                bits |= clip[0] > clip[3] ? 2u : 0u;
+                bits |= clip[1] < -clip[3] ? 4u : 0u;
+                bits |= clip[1] > clip[3] ? 8u : 0u;
+                bits |= clip[2] < 0.0f ? 16u : 0u;
+                bits |= clip[2] > clip[3] ? 32u : 0u;
+                outside &= bits;
+            }
+            return outside != 0;
+        }
+
+        // A view's sun shadow as the surface pass binds it.
+        struct ShadowBinding
+        {
+            const ViewShadow* Shadow = nullptr;
+            uint32_t Bindless = 0;
+        };
+
+        // True when surfaces in the view are lit by its world: the scene's world lights every view that shows the scene
+        // draws, a preview world lights its own views. Without lights or an environment the fixed editor light stays.
+        bool ViewLit(RenderResources& resources, const RenderViewState& view)
+        {
+            const RenderWorld& world = resources.WorldOf(view);
+            if (view.World == 0 && HasFlag(view.Flags, RenderViewFlags::HideSceneDraws))
+                return false;
+            return !world.Lights.empty() || world.HasEnvironment;
+        }
+
+        // The pass light index (ambient lights skipped, at most MaxPassLights) of world light index, or NoShadowLight.
+        uint32_t PassLightIndex(const RenderWorld& world, int32_t index)
+        {
+            if (index < 0 || static_cast<size_t>(index) >= world.Lights.size() || world.Lights[static_cast<size_t>(index)].Type == LightType::Ambient)
+                return NoShadowLight;
+            uint32_t passIndex = 0;
+            for (int32_t i = 0; i < index; ++i)
+                if (world.Lights[static_cast<size_t>(i)].Type != LightType::Ambient)
+                    ++passIndex;
+            return passIndex < shaders::MaxPassLights ? passIndex : NoShadowLight;
+        }
+
+        // The view's lights, environment and shadow for surface shaders.
+        void BuildPassConstants(RenderResources& resources, const RenderViewState& view, const ShadowBinding& shadow, shaders::PassConstants& pass)
+        {
+            pass = {};
+            pass.CameraPosition[0] = view.Camera.Eye.x;
+            pass.CameraPosition[1] = view.Camera.Eye.y;
+            pass.CameraPosition[2] = view.Camera.Eye.z;
+            pass.ShadowInfo[1] = NoShadowLight;
+            if (!ViewLit(resources, view))
+                return;
+            const RenderWorld& world = resources.WorldOf(view);
+            pass.CameraPosition[3] = 1.0f;
+            float ambient[3] = {};
+            bool hasAmbient = false;
+            uint32_t count = 0;
+            for (const SceneLight& light : world.Lights)
+            {
+                if (light.Type == LightType::Ambient)
+                {
+                    for (int c = 0; c < 3; ++c)
+                        ambient[c] += light.Color[c];
+                    hasAmbient = true;
+                    continue;
+                }
+                if (count == shaders::MaxPassLights)
+                    continue;
+                for (int c = 0; c < 3; ++c)
+                {
+                    pass.LightPosition[count][c] = light.Position[c];
+                    pass.LightColor[count][c] = light.Color[c];
+                    pass.LightDirection[count][c] = light.Direction[c];
+                }
+                pass.LightPosition[count][3] = light.Range;
+                pass.LightColor[count][3] = static_cast<float>(static_cast<uint32_t>(light.Type));
+                pass.LightSpot[count][0] = light.SpotCosOuter;
+                pass.LightSpot[count][1] = 1.0f / (std::max)(light.SpotCosInner - light.SpotCosOuter, 1e-4f);
+                ++count;
+            }
+            if (world.HasEnvironment)
+            {
+                const SceneEnvironment& environment = world.Environment;
+                for (int c = 0; c < 3; ++c)
+                    ambient[c] += environment.Ambient[c];
+                hasAmbient = true;
+                if ((static_cast<uint32_t>(environment.Flags) & static_cast<uint32_t>(SceneEnvironmentFlags::Fog)) != 0)
+                {
+                    std::memcpy(pass.Fog, environment.FogColor, sizeof(pass.Fog));
+                    pass.FogParams[0] = environment.FogStart;
+                    pass.FogParams[2] = 1.0f;
+                }
+                pass.FogParams[1] = environment.Exposure;
+                pass.ShadowParams[0] = environment.ShadowBias;
+                pass.ShadowParams[1] = environment.ShadowNormalBias;
+                pass.ShadowParams[3] = environment.ShadowStrength;
+            }
+            for (int c = 0; c < 3; ++c)
+                pass.Ambient[c] = hasAmbient ? ambient[c] : DefaultAmbient;
+            pass.Ambient[3] = static_cast<float>(count);
+            if (shadow.Shadow)
+            {
+                std::memcpy(pass.ShadowMatrix, shadow.Shadow->Matrix, sizeof(pass.ShadowMatrix));
+                pass.ShadowInfo[0] = shadow.Bindless;
+                pass.ShadowInfo[1] = shadow.Shadow->Light;
+                pass.ShadowInfo[2] = shadow.Shadow->Size;
+            }
+        }
+
+        // Depth (0..1) of the draw's origin in the view, for the sort key.
+        float ViewDepth(const float* world, const float* viewProjection)
+        {
+            float clip[4];
+            for (int column = 0; column < 4; ++column)
+                clip[column] = world[12] * viewProjection[column] + world[13] * viewProjection[4 + column] + world[14] * viewProjection[8 + column] + viewProjection[12 + column];
+            return clip[3] > 1e-6f ? clip[2] / clip[3] : 0.0f;
+        }
+
+        bool EditorHidden(const SceneDraw& draw)
+        {
+            return (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0;
+        }
+
+        // The draws to record, culled against the view and sorted by pipeline, material and depth.
+        void CollectDraws(RenderResources& resources, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
+            uint32_t& drawn, uint32_t& culled)
+        {
+            std::vector<rg::DrawItem>& items = resources.DrawItems;
+            items.clear();
+            for (uint32_t i = 0; i < draws.size(); ++i)
+            {
+                const SceneDraw& draw = draws[i];
+                if (skipEditorHidden && EditorHidden(draw))
+                    continue;
+                const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
+                if (!mesh)
+                    continue;
+                if (OutsideView(*mesh, draw.World, viewProjection))
+                {
+                    ++culled;
+                    continue;
+                }
+                ++drawn;
+                const RenderMaterial* material = resources.FindMaterial(draw.Material);
+                const uint32_t shader = material && resources.FindShader(material->Shader) ? static_cast<uint32_t>(material->Shader) : 0;
+                items.push_back({ rg::MakeDrawKey(0, shader, static_cast<uint32_t>(draw.Material), ViewDepth(draw.World, viewProjection)), i });
+            }
+            rg::SortDrawItems(items, resources.DrawScratch);
+        }
+
+        void RecordSceneDraws(RenderResources& resources, rhi::CommandList& commands, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
+            RenderViewState& counts, const ShadowBinding& shadow)
+        {
+            if (draws.empty() || !resources.LitPipeline)
+                return;
+            CollectDraws(resources, draws, viewProjection, skipEditorHidden, counts.Drawn, counts.Culled);
+            Event event(commands, "Scene Draws (%u)", static_cast<uint32_t>(resources.DrawItems.size()));
+            rhi::PipelineHandle bound;
+            bool passSet = false;
+            for (const rg::DrawItem& item : resources.DrawItems)
+            {
+                const SceneDraw& draw = draws[item.Index];
+                const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
+                const RenderMaterial* material = resources.FindMaterial(draw.Material);
+                const RenderShader* shader = material ? resources.FindShader(material->Shader) : nullptr;
+                if (shader && !HasFlag(shader->Tags, ShaderPassTags::Forward))
+                    continue;
+                if (shader)
+                {
+                    if (!passSet)
+                    {
+                        shaders::PassConstants pass;
+                        BuildPassConstants(resources, counts, shadow, pass);
+                        passSet = commands.SetPassConstants(&pass, sizeof(pass));
+                    }
+                    if (bound != shader->Forward)
+                    {
+                        commands.BindPipeline(shader->Forward);
+                        bound = shader->Forward;
+                    }
+                    MaterialConstants constants = {};
+                    std::memcpy(constants.Params, material->Params, sizeof(constants.Params));
+                    for (int i = 0; i < MaterialTextureSlots; ++i)
+                        constants.Textures[i] = resources.TextureIndex(material->Textures[i]);
+                    if (!commands.SetConstants(&constants, sizeof(constants)))
+                        continue;
+                    RecordLitMesh(commands, *mesh, draw.World, viewProjection, 0);
+                    continue;
+                }
+                if (bound != resources.LitPipeline)
+                {
+                    commands.BindPipeline(resources.LitPipeline);
+                    bound = resources.LitPipeline;
+                }
+                RecordLitMesh(commands, *mesh, draw.World, viewProjection, resources.TextureIndex(material ? material->Textures[0] : 0));
+            }
+        }
+
+        float ToLinear(float c)
+        {
+            return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+
+        // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
+        // also read the view's shadow map.
+        template <typename Record>
+        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false)
+        {
+            ViewData& view = *setup.View.Find<ViewData>();
+            ViewResources& targets = *setup.View.Find<ViewResources>();
+            rg::PassBuilder pass = setup.Graph.AddPass(name);
+            pass.SetGroup(view.Group);
+            if (const ViewShadow* shadow = readsShadow ? setup.View.Find<ViewShadow>() : nullptr)
+                pass.Read(shadow->Map);
+            targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
+            targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
+            pass.SetExecute(std::forward<Record>(record));
+        }
+
+        // The view's shadow binding inside a pass's execute (null shadow when the view has none).
+        ShadowBinding BindShadow(rg::PassContext& context, const std::shared_ptr<ViewShadow>& shadow)
+        {
+            ShadowBinding binding;
+            if (shadow)
+            {
+                binding.Shadow = shadow.get();
+                binding.Bindless = context.BindlessIndex(shadow->Map);
+            }
+            return binding;
+        }
+
+        std::shared_ptr<ViewShadow> ShadowOf(rg::ViewSetup& setup)
+        {
+            const ViewShadow* shadow = setup.View.Find<ViewShadow>();
+            return shadow ? std::make_shared<ViewShadow>(*shadow) : nullptr;
+        }
+
+        float Dot3(const float* a, const float* b)
+        {
+            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        }
+
+        void Cross3(const float* a, const float* b, float* out)
+        {
+            out[0] = a[1] * b[2] - a[2] * b[1];
+            out[1] = a[2] * b[0] - a[0] * b[2];
+            out[2] = a[0] * b[1] - a[1] * b[0];
+        }
+
+        bool Normalize3(float* v)
+        {
+            const float length = std::sqrt(Dot3(v, v));
+            if (length < 1e-6f)
+                return false;
+            for (int c = 0; c < 3; ++c)
+                v[c] /= length;
+            return true;
+        }
+
+        // The sun's view-projection for one view: an orthographic box around a sphere that holds the view's frustum up to
+        // the shadow distance, its centre snapped to whole shadow texels so the map doesn't shimmer as the camera moves.
+        bool BuildShadowMatrix(const RenderViewState& view, const SceneLight& light, const SceneEnvironment& environment, uint32_t size, float out[16])
+        {
+            const RenderViewCamera& camera = view.Camera;
+            float forward[3] = { camera.Target.x - camera.Eye.x, camera.Target.y - camera.Eye.y, camera.Target.z - camera.Eye.z };
+            float up[3] = { camera.Up.x, camera.Up.y, camera.Up.z };
+            float right[3];
+            if (!Normalize3(forward))
+                return false;
+            Cross3(up, forward, right);
+            if (!Normalize3(right))
+                return false;
+            Cross3(forward, right, up);
+            const float nearZ = camera.NearZ > 0.0f ? camera.NearZ : 0.1f;
+            const float cameraFar = camera.FarZ > nearZ ? camera.FarZ : 100.0f;
+            const float distance = environment.ShadowDistance > 0.0f ? environment.ShadowDistance : DefaultShadowDistance;
+            const float farZ = (std::max)((std::min)(cameraFar, distance), nearZ + 0.01f);
+            const float aspect = view.Height > 0 ? static_cast<float>(view.Width) / static_cast<float>(view.Height) : 1.0f;
+            const float tanHalf = std::tan((camera.FovY > 0.0f ? camera.FovY : 1.0471976f) * 0.5f);
+            float corners[8][3];
+            float center[3] = {};
+            for (int i = 0; i < 8; ++i)
+            {
+                const float z = (i & 4) ? farZ : nearZ;
+                const float halfHeight = view.OrthographicSize > 0.0f ? view.OrthographicSize : z * tanHalf;
+                const float x = ((i & 1) ? 1.0f : -1.0f) * halfHeight * aspect;
+                const float y = ((i & 2) ? 1.0f : -1.0f) * halfHeight;
+                const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
+                for (int c = 0; c < 3; ++c)
+                {
+                    corners[i][c] = eye[c] + forward[c] * z + right[c] * x + up[c] * y;
+                    center[c] += corners[i][c] / 8.0f;
+                }
+            }
+            float radius = 0.0f;
+            for (const float* corner : corners)
+            {
+                const float offset[3] = { corner[0] - center[0], corner[1] - center[1], corner[2] - center[2] };
+                radius = (std::max)(radius, std::sqrt(Dot3(offset, offset)));
+            }
+            radius = std::ceil(radius * 16.0f) / 16.0f;
+            float direction[3] = { light.Direction[0], light.Direction[1], light.Direction[2] };
+            if (!Normalize3(direction) || radius <= 0.0f)
+                return false;
+            float lightUp[3] = { 0.0f, std::fabs(direction[1]) > 0.99f ? 0.0f : 1.0f, std::fabs(direction[1]) > 0.99f ? 1.0f : 0.0f };
+            float lightRight[3];
+            Cross3(lightUp, direction, lightRight);
+            Normalize3(lightRight);
+            Cross3(direction, lightRight, lightUp);
+            const float texel = 2.0f * radius / static_cast<float>(size);
+            const float x = std::floor(Dot3(center, lightRight) / texel) * texel;
+            const float y = std::floor(Dot3(center, lightUp) / texel) * texel;
+            const float z = Dot3(center, direction);
+            const float back = (std::max)(radius, DefaultShadowDistance);
+            float target[3];
+            float eye[3];
+            for (int c = 0; c < 3; ++c)
+            {
+                target[c] = lightRight[c] * x + lightUp[c] * y + direction[c] * z;
+                eye[c] = target[c] - direction[c] * (radius + back);
+            }
+            const Mat4x4 lightView = Mat4x4::LookAtLH(Vec3(eye[0], eye[1], eye[2]), Vec3(target[0], target[1], target[2]), Vec3(lightUp[0], lightUp[1], lightUp[2]));
+            const Mat4x4 projection = Mat4x4::OrthographicLH(2.0f * radius, 2.0f * radius, 0.0f, 2.0f * radius + back);
+            const Mat4x4 viewProjection = lightView * projection;
+            std::memcpy(out, &viewProjection, sizeof(float) * 16);
+            return true;
+        }
+
+        // View.Shadow: the sun's shadow map for the view (a transient depth texture), drawn from the shadow casters of the
+        // view's world. Only views lit by a world whose environment names a directional shadow light get one; the map is
+        // culled with the passes that would read it.
+        class ShadowFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit ShadowFeature(RenderResources& resources) : RenderFeature("View.Shadow", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState& state = *view.View;
+                if (!_resources.ShadowPipeline || !ViewLit(_resources, state))
+                    return;
+                const RenderWorld& world = _resources.WorldOf(state);
+                if (!world.HasEnvironment || world.Draws.empty())
+                    return;
+                const SceneEnvironment& environment = world.Environment;
+                const uint32_t light = PassLightIndex(world, environment.ShadowLight);
+                if (light == NoShadowLight || world.Lights[static_cast<size_t>(environment.ShadowLight)].Type != LightType::Directional)
+                    return;
+                const uint32_t size = environment.ShadowResolution
+                    ? (std::max)(256u, (std::min)(environment.ShadowResolution, 4096u)) : DefaultShadowResolution;
+                float matrix[16];
+                if (!BuildShadowMatrix(state, world.Lights[static_cast<size_t>(environment.ShadowLight)], environment, size, matrix))
+                    return;
+                ViewShadow& shadow = setup.View.Add<ViewShadow>();
+                std::memcpy(shadow.Matrix, matrix, sizeof(matrix));
+                shadow.Size = size;
+                shadow.Light = light;
+                rg::PassBuilder pass = setup.Graph.AddPass("View.Shadow");
+                pass.SetGroup(view.Group);
+                rg::TextureInfo map;
+                map.Name = "Sun Shadow";
+                map.Size = rg::SizeMode::Absolute;
+                map.Width = size;
+                map.Height = size;
+                map.Format = RenderResources::DepthFormat;
+                shadow.Map = pass.WriteDepth(pass.CreateTexture(map), rhi::LoadOp::Clear, 1.0f);
+                RenderResources* resources = &_resources;
+                const RenderViewState* target = &state;
+                const std::shared_ptr<ViewShadow> data = std::make_shared<ViewShadow>(shadow);
+                pass.SetExecute([resources, target, data](rg::PassContext& context) {
+                    RecordShadowCasters(*resources, context.Commands(), *target, data->Matrix);
+                });
+            }
+
+        private:
+            static void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderViewState& view, const float* viewProjection)
+            {
+                const RenderWorld& world = resources.WorldOf(view);
+                const bool skipEditorHidden = HasFlag(view.Flags, RenderViewFlags::HideEditorHidden);
+                Event event(commands, "Shadow Casters");
+                rhi::PipelineHandle bound;
+                for (const SceneDraw& draw : world.Draws)
+                {
+                    if (skipEditorHidden && EditorHidden(draw))
+                        continue;
+                    const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
+                    if (!mesh || OutsideView(*mesh, draw.World, viewProjection))
+                        continue;
+                    const RenderMaterial* material = resources.FindMaterial(draw.Material);
+                    const RenderShader* shader = material ? resources.FindShader(material->Shader) : nullptr;
+                    if (shader && !HasFlag(shader->Tags, ShaderPassTags::ShadowCaster))
+                        continue;
+                    const rhi::PipelineHandle pipeline = shader && shader->Shadow ? shader->Shadow : resources.ShadowPipeline;
+                    if (bound != pipeline)
+                    {
+                        commands.BindPipeline(pipeline);
+                        bound = pipeline;
+                    }
+                    RecordLitMesh(commands, *mesh, draw.World, viewProjection, 0);
+                }
+            }
+
+            RenderResources& _resources;
+        };
+
+        class ViewClearFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit ViewClearFeature(RenderResources& resources) : RenderFeature("View.Clear", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState& state = *view.View;
+                ViewResources& targets = setup.View.Add<ViewResources>();
+                char name[48];
+                std::snprintf(name, sizeof(name), "View %llu Color", static_cast<unsigned long long>(state.Id));
+                const RenderTextureSlot& slot = _resources.Textures[static_cast<size_t>(state.Id - 1)];
+                targets.Color = setup.Graph.ImportTexture(name, slot.Texture, state.Width, state.Height, RenderResources::ViewColorFormat,
+                    rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+                rg::PassBuilder pass = setup.Graph.AddPass("View.Clear");
+                pass.SetGroup(view.Group);
+                rg::TextureInfo depth;
+                depth.Name = "View Depth";
+                depth.Size = rg::SizeMode::Absolute;
+                depth.Width = state.Width;
+                depth.Height = state.Height;
+                depth.Format = RenderResources::DepthFormat;
+                targets.Depth = pass.CreateTexture(depth);
+                const float clear[4] = { ToLinear(state.Camera.ClearColor.r), ToLinear(state.Camera.ClearColor.g), ToLinear(state.Camera.ClearColor.b), state.Camera.ClearColor.a };
+                targets.Color = pass.WriteColor(targets.Color, HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear ? rhi::LoadOp::Load : rhi::LoadOp::Clear, clear);
+                targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Clear, 1.0f);
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        class TestCubeFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit TestCubeFeature(RenderResources& resources) : RenderFeature("View.TestCube", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || !_resources.TexturedPipeline)
+                    return;
+                SceneTexturedConstants constants = {};
+                std::memcpy(constants.ViewProjection, view.ViewProjection, sizeof(constants.ViewProjection));
+                constants.Mode = static_cast<uint32_t>(view.View->Mode);
+                constants.Padding[0] = _resources.TextureIndex(view.View->Texture);
+                RenderResources* resources = &_resources;
+                AddViewPass(setup, "View.TestCube", [resources, constants](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    commands.BindPipeline(resources->TexturedPipeline);
+                    commands.PushConstants(&constants, sizeof(constants));
+                    commands.BindVertexBuffer(resources->CubeVertices, 0);
+                    commands.Draw(resources->CubeVertexCount);
+                });
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        class ViewDrawsFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit ViewDrawsFeature(RenderResources& resources) : RenderFeature("View.Lit", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                if (view.View->Draws.empty() || !_resources.LitPipeline)
+                    return;
+                RenderResources* resources = &_resources;
+                RenderViewState* state = view.View;
+                const ViewData* data = &view;
+                AddViewPass(setup, "View.Lit", [resources, state, data](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    commands.BindPipeline(resources->LitPipeline);
+                    for (const RenderViewDraw& draw : state->Draws)
+                        if (const RenderMesh* mesh = resources->FindMesh(draw.Mesh))
+                            RecordLitMesh(commands, *mesh, draw.World, data->ViewProjection, resources->TextureIndex(draw.Texture));
+                });
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        class MaterialDrawsFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit MaterialDrawsFeature(RenderResources& resources) : RenderFeature("View.Materials", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                if (view.View->MaterialDraws.empty())
+                    return;
+                RenderResources* resources = &_resources;
+                RenderViewState* state = view.View;
+                const ViewData* data = &view;
+                const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+                AddViewPass(setup, "View.Materials", [resources, state, data, shadow](rg::PassContext& context) {
+                    RecordSceneDraws(*resources, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, BindShadow(context, shadow));
+                }, true);
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        class SceneDrawsFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit SceneDrawsFeature(RenderResources& resources) : RenderFeature("View.Scene", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState* state = view.View;
+                if (state->World == 0 && HasFlag(state->Flags, RenderViewFlags::HideSceneDraws))
+                    return;
+                if (_resources.WorldOf(*state).Draws.empty())
+                    return;
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+                AddViewPass(setup, "View.Scene", [resources, state, data, shadow](rg::PassContext& context) {
+                    RecordSceneDraws(*resources, context.Commands(), resources->WorldOf(*state).Draws, data->ViewProjection,
+                        HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, BindShadow(context, shadow));
+                }, true);
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        class GridFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit GridFeature(RenderResources& resources) : RenderFeature("View.Grid", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || !_resources.LinePipeline)
+                    return;
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                AddViewPass(setup, "View.Grid", [resources, data](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    commands.BindPipeline(resources->LinePipeline);
+                    commands.PushConstants(data->ViewProjection, shaders::ConstantsSize);
+                    commands.BindVertexBuffer(resources->LineVertices, 0);
+                    commands.Draw(resources->LineVertexCount);
+                });
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        // Draws the frame's debug lines of one kind (depth-tested or overlay) from the frame's upload memory.
+        void RecordDebugLines(RenderResources& resources, rhi::CommandList& commands, const float* viewProjection, bool overlay)
+        {
+            uint32_t count = 0;
+            for (const DebugLine& line : resources.DebugLines)
+                if (((static_cast<uint32_t>(line.Flags) & static_cast<uint32_t>(DebugLineFlags::NoDepthTest)) != 0) == overlay)
+                    ++count;
+            if (count == 0)
+                return;
+            rhi::TransientSlice slice;
+            if (!resources.Device->AllocateTransient(static_cast<uint64_t>(count) * 2 * sizeof(SceneVertex), 16, slice))
+                return;
+            auto* vertices = reinterpret_cast<SceneVertex*>(slice.Cpu);
+            for (const DebugLine& line : resources.DebugLines)
+            {
+                if (((static_cast<uint32_t>(line.Flags) & static_cast<uint32_t>(DebugLineFlags::NoDepthTest)) != 0) != overlay)
+                    continue;
+                Color32 color;
+                std::memcpy(&color, &line.Color, sizeof(color));
+                *vertices++ = { line.From[0], line.From[1], line.From[2], color };
+                *vertices++ = { line.To[0], line.To[1], line.To[2], color };
+            }
+            Event event(commands, overlay ? "Overlay Lines (%u)" : "Debug Lines (%u)", count);
+            commands.BindPipeline(overlay ? resources.OverlayLinePipeline : resources.LinePipeline);
+            commands.PushConstants(viewProjection, shaders::ConstantsSize);
+            commands.BindVertexBuffer(slice.Buffer, slice.Offset);
+            commands.Draw(count * 2);
+        }
+
+        class DebugLinesFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit DebugLinesFeature(RenderResources& resources) : RenderFeature("View.DebugLines", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                if (view.View->World != 0 || HasFlag(view.View->Flags, RenderViewFlags::HideSceneDraws) || _resources.DebugLines.empty() || !_resources.LinePipeline)
+                    return;
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                AddViewPass(setup, "View.DebugLines", [resources, data](rg::PassContext& context) {
+                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, false);
+                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, true);
+                });
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        class UIFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit UIFeature(RenderResources& resources) : RenderFeature("UI", rg::FeatureScope::AfterViews), _resources(resources) {}
+
+            void SetupFrame(rg::FrameSetup& setup) override
+            {
+                FrameData& frame = *setup.Frame.Find<FrameData>();
+                UISurfaceState& surface = *frame.Surface;
+                for (const UIDrawCommand& command : surface.Commands)
+                {
+                    RenderViewState* view = _resources.FindView(command.TextureId);
+                    if (!view)
+                        continue;
+                    bool known = false;
+                    for (const auto& entry : frame.ViewColors)
+                        known = known || entry.first == view->Id;
+                    if (known)
+                        continue;
+                    char name[48];
+                    std::snprintf(name, sizeof(name), "View %llu Color", static_cast<unsigned long long>(view->Id));
+                    const RenderTextureSlot& slot = _resources.Textures[static_cast<size_t>(view->Id - 1)];
+                    frame.ViewColors.emplace_back(view->Id, setup.Graph.ImportTexture(name, slot.Texture, view->Width, view->Height,
+                        RenderResources::ViewColorFormat, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead));
+                }
+
+                rg::PassBuilder pass = setup.Graph.AddPass("UI");
+                char group[48];
+                if (surface.Id == 0)
+                    std::snprintf(group, sizeof(group), "Main Window");
+                else
+                    std::snprintf(group, sizeof(group), "Viewport Window %llu", static_cast<unsigned long long>(surface.Id));
+                pass.SetGroup(group);
+                for (const auto& entry : frame.ViewColors)
+                {
+                    bool shown = false;
+                    for (const UIDrawCommand& command : surface.Commands)
+                        shown = shown || command.TextureId == entry.first;
+                    if (shown)
+                        pass.Read(entry.second);
+                }
+                frame.Backbuffer = pass.WriteColor(frame.Backbuffer, rhi::LoadOp::Clear, _resources.ClearColor);
+                const rhi::Format format = frame.SurfaceFormat;
+                UIFeature* self = this;
+                UISurfaceState* target = &surface;
+                pass.SetExecute([self, target, format](rg::PassContext& context) {
+                    self->Record(context.Commands(), *target, format, context.Width(), context.Height());
+                });
+            }
+
+        private:
+            rhi::PipelineHandle Pipeline(rhi::Format format)
+            {
+                for (const auto& entry : _pipelines)
+                    if (entry.first == format)
+                        return entry.second;
+                static_assert(sizeof(UIVertex) == 20, "UIVertex layout must match the UI input layout");
+                const rhi::VertexAttribute attributes[3] = {
+                    { 0, rhi::Format::R32G32Float, static_cast<uint32_t>(offsetof(UIVertex, Position)), "POSITION" },
+                    { 1, rhi::Format::R32G32Float, static_cast<uint32_t>(offsetof(UIVertex, UV)), "TEXCOORD0" },
+                    { 2, rhi::Format::RGBA8Unorm,  static_cast<uint32_t>(offsetof(UIVertex, Color)), "COLOR0" },
+                };
+                const bool dxil = _resources.Device->GetCapabilities().Shaders == ShaderFormat::DXIL;
+                rhi::GraphicsPipelineDesc desc;
+                desc.VS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_uiTexturedVS, sizeof(shaders::dxil::_uiTexturedVS) }
+                               : rhi::ShaderBytecode{ shaders::spirv::_uiTexturedVS, sizeof(shaders::spirv::_uiTexturedVS) };
+                desc.PS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_uiTexturedPS, sizeof(shaders::dxil::_uiTexturedPS) }
+                               : rhi::ShaderBytecode{ shaders::spirv::_uiTexturedPS, sizeof(shaders::spirv::_uiTexturedPS) };
+                desc.VertexStride = sizeof(UIVertex);
+                desc.Attributes = attributes;
+                desc.AttributeCount = 3;
+                desc.ColorFormat = format;
+                desc.Blend = rhi::BlendMode::Alpha;
+                desc.DebugName = "UI";
+                const rhi::PipelineHandle pipeline = _resources.Device->CreateGraphicsPipeline(desc);
+                if (pipeline)
+                    _pipelines.emplace_back(format, pipeline);
+                return pipeline;
+            }
+
+            void Record(rhi::CommandList& commands, UISurfaceState& surface, rhi::Format format, uint32_t width, uint32_t height)
+            {
+                if (surface.Commands.empty() || surface.Vertices.empty() || surface.Indices.empty())
+                    return;
+                if (surface.Display[2] <= 0.0f || surface.Display[3] <= 0.0f)
+                    return;
+                const rhi::PipelineHandle pipeline = Pipeline(format);
+                if (!pipeline)
+                    return;
+                rhi::Device& device = *_resources.Device;
+                const uint64_t vertexBytes = surface.Vertices.size() * sizeof(UIVertex);
+                const uint64_t indexBytes = surface.Indices.size() * sizeof(uint16_t);
+                rhi::TransientSlice vertices;
+                rhi::TransientSlice indices;
+                if (!device.AllocateTransient(vertexBytes, 16, vertices) || !device.AllocateTransient(indexBytes, 16, indices))
+                    return;
+                std::memcpy(vertices.Cpu, surface.Vertices.data(), static_cast<size_t>(vertexBytes));
+                std::memcpy(indices.Cpu, surface.Indices.data(), static_cast<size_t>(indexBytes));
+
+                const float left = surface.Display[0];
+                const float right = surface.Display[0] + surface.Display[2];
+                const float top = surface.Display[1];
+                const float bottom = surface.Display[1] + surface.Display[3];
+                UIConstants constants = {};
+                const float projection[16] =
+                {
+                    2.0f / (right - left),           0.0f,                            0.0f, 0.0f,
+                    0.0f,                            2.0f / (top - bottom),           0.0f, 0.0f,
+                    0.0f,                            0.0f,                            0.5f, 0.0f,
+                    (right + left) / (left - right), (top + bottom) / (bottom - top), 0.5f, 1.0f,
+                };
+                std::memcpy(constants.Projection, projection, sizeof(projection));
+
+                const float viewportWidth = (std::min)(surface.Display[2] * surface.Scale[0], static_cast<float>(width));
+                const float viewportHeight = (std::min)(surface.Display[3] * surface.Scale[1], static_cast<float>(height));
+                commands.SetViewport(0.0f, 0.0f, surface.Display[2] * surface.Scale[0], surface.Display[3] * surface.Scale[1]);
+                commands.BindPipeline(pipeline);
+                commands.BindVertexBuffer(vertices.Buffer, vertices.Offset);
+                commands.BindIndexBuffer(indices.Buffer, indices.Offset, IndexFormat::UInt16);
+                commands.PushConstants(&constants, sizeof(constants));
+
+                uint32_t boundTexture = rhi::InvalidBindless;
+                for (const UIDrawCommand& command : surface.Commands)
+                {
+                    if (command.IndexCount == 0 || !_resources.FindTexture(command.TextureId))
+                        continue;
+                    const float minX = (std::max)(0.0f, (command.Clip.min.x - surface.Display[0]) * surface.Scale[0]);
+                    const float minY = (std::max)(0.0f, (command.Clip.min.y - surface.Display[1]) * surface.Scale[1]);
+                    const float maxX = (std::min)(viewportWidth, (command.Clip.max.x - surface.Display[0]) * surface.Scale[0]);
+                    const float maxY = (std::min)(viewportHeight, (command.Clip.max.y - surface.Display[1]) * surface.Scale[1]);
+                    if (maxX <= minX || maxY <= minY)
+                        continue;
+                    const int32_t x0 = static_cast<int32_t>(minX);
+                    const int32_t y0 = static_cast<int32_t>(minY);
+                    const int32_t x1 = static_cast<int32_t>(maxX);
+                    const int32_t y1 = static_cast<int32_t>(maxY);
+                    if (x1 <= x0 || y1 <= y0)
+                        continue;
+                    commands.SetScissor(x0, y0, static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0));
+                    const uint32_t texture = _resources.TextureIndex(command.TextureId);
+                    if (texture != boundTexture)
+                    {
+                        commands.PushConstants(&texture, sizeof(texture), offsetof(UIConstants, Texture));
+                        boundTexture = texture;
+                    }
+                    commands.DrawIndexed(command.IndexCount, command.IndexOffset, static_cast<int32_t>(command.VertexOffset));
+                }
+            }
+
+            RenderResources& _resources;
+            std::vector<std::pair<rhi::Format, rhi::PipelineHandle>> _pipelines;
+        };
+    }
+
+    void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources)
+    {
+        pipeline.Add(std::make_unique<ShadowFeature>(resources));
+        pipeline.Add(std::make_unique<ViewClearFeature>(resources));
+        pipeline.Add(std::make_unique<TestCubeFeature>(resources));
+        pipeline.Add(std::make_unique<ViewDrawsFeature>(resources));
+        pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources));
+        pipeline.Add(std::make_unique<SceneDrawsFeature>(resources));
+        pipeline.Add(std::make_unique<GridFeature>(resources));
+        pipeline.Add(std::make_unique<DebugLinesFeature>(resources));
+        pipeline.Add(std::make_unique<UIFeature>(resources));
+    }
+
+}

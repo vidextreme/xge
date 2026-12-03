@@ -1,7 +1,8 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
-#include "RendererDX12.h"
+#include "RendererCore.h"
+#include "DX12Device.h"
 #include "xgLog.h"
 
 XG_MODULE_EXPORT void XG_RendererSetLogger(xg::Logger* logger)
@@ -11,7 +12,7 @@ XG_MODULE_EXPORT void XG_RendererSetLogger(xg::Logger* logger)
 
 XG_MODULE_EXPORT xg::Renderer* XG_CreateRenderer(xg::Window& window)
 {
-    auto* renderer = new xg::RendererDX12();
+    auto* renderer = new xg::RendererCore(std::make_unique<xg::rhi::DX12Device>(), "RendererDX12");
     if (!renderer->Initialize(window))
     {
         delete renderer;

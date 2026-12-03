@@ -9,8 +9,10 @@
 //     the frame that last used it.
 //   - Every texture created with TextureUsage::Sampled has a bindless index (BindlessIndex) into the global texture array
 //     that shaders index (set 0 binding 0 on Vulkan). Samplers are fixed: 0 linear clamp, 1 linear wrap.
-//   - One pipeline layout for every graphics pipeline: 128 bytes of push constants, the bindless set, and one per-draw
-//     constants block (SetConstants, set 1 binding 0 on Vulkan, b1 on DX12) carved from the frame's upload memory.
+//   - One pipeline layout for every graphics pipeline: 128 bytes of push constants, the bindless set, one per-draw
+//     constants block (SetConstants, set 1 binding 0 on Vulkan, b1 on DX12) and one per-pass block (SetPassConstants,
+//     set 1 binding 1 on Vulkan, b2 on DX12), both carved from the frame's upload memory. A list that sets draw constants
+//     before any pass constants gets zeroed pass constants.
 //   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan).
 //   - Viewports are given in top-left pixel space; the backend applies its own clip-space convention.
 #pragma once
@@ -25,6 +27,7 @@ namespace xg::rhi {
     inline constexpr uint32_t FramesInFlight = 2;
     inline constexpr uint32_t PushConstantBytes = 128;
     inline constexpr uint32_t MaxConstantsBytes = 256;
+    inline constexpr uint32_t MaxPassConstantsBytes = 1024;
     inline constexpr uint32_t SamplerLinearClamp = 0;
     inline constexpr uint32_t SamplerLinearWrap = 1;
     inline constexpr uint32_t InvalidBindless = UINT32_MAX;
@@ -147,13 +150,17 @@ namespace xg::rhi {
         uint64_t Size = 0;
     };
 
+    // Semantic: the HLSL input semantic with its index ("TEXCOORD0"); DXIL input layouts bind by it, SPIR-V by Location.
     struct VertexAttribute
     {
         uint32_t Location = 0;
         rhi::Format Format = rhi::Format::Unknown;
         uint32_t Offset = 0;
+        const char* Semantic = nullptr;
     };
 
+    // PS may be empty (depth-only pipelines); ColorFormat Unknown means no colour attachment. DepthBias is in the depth
+    // format's minimum resolvable units, DepthBiasSlope scales with the polygon's depth slope.
     struct GraphicsPipelineDesc
     {
         ShaderBytecode VS;
@@ -168,6 +175,8 @@ namespace xg::rhi {
         bool DepthWrite = false;
         BlendMode Blend = BlendMode::Opaque;
         const char* DebugName = nullptr;
+        int32_t DepthBias = 0;
+        float DepthBiasSlope = 0.0f;
     };
 
     // A colour attachment is either a texture (through its target view) or the image acquired from a surface. Surface
@@ -242,6 +251,8 @@ namespace xg::rhi {
         virtual void BindPipeline(PipelineHandle pipeline) = 0;
         virtual void PushConstants(const void* data, uint32_t size, uint32_t offset = 0) = 0;
         virtual bool SetConstants(const void* data, uint32_t size) = 0;
+        // Constants shared by the following draws (lights, camera), until the next call or the end of the list.
+        virtual bool SetPassConstants(const void* data, uint32_t size) = 0;
         virtual void BindVertexBuffer(BufferHandle buffer, uint64_t offset) = 0;
         virtual void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) = 0;
         virtual void Draw(uint32_t vertexCount, uint32_t firstVertex = 0) = 0;

@@ -24,58 +24,18 @@ namespace xg
         public override string ToString() => IsNone ? string.Empty : Guid.ToString();
     }
 
-    [Flags]
-    public enum MeshRendererFlags : uint
+    // The fields, MeshRendererFlags and MeshRendererSubmeshFlags are generated from xgMeshRenderer.h
+    // (Generated/xgMeshRenderer.generated.cs).
+    public partial struct MeshRendererSubmesh
     {
-        None = 0,
-        Hidden = 1u << 0,
-    }
-
-    [Flags]
-    public enum MeshRendererSubmeshFlags : uint
-    {
-        None = 0,
-        // The submesh isn't drawn.
-        Hidden = 1u << 0,
-    }
-
-    // Mirror of the native xg::MeshRendererSubmesh (48 bytes): one submesh's material (None = the default material) and
-    // visibility, keyed by the submesh item GUID of the model's meta.
-    [StructLayout(LayoutKind.Sequential)]
-    public struct MeshRendererSubmesh
-    {
-        public ResourceGUID Submesh;
-        public AssetReference Material;
-        public MeshRendererSubmeshFlags Flags;
-        public uint Reserved0;
-        public uint Reserved1;
-        public uint Reserved2;
-
         public readonly bool Hidden => (Flags & MeshRendererSubmeshFlags.Hidden) != 0;
     }
 
-    // Mirror of the native xg::MeshRendererData (424 bytes) in the engine's "xg.MeshRenderer" pool. Submesh0..7
-    // (the first SubmeshCount are used) set a material per submesh or hide it; other submeshes draw with Material.
-    [StructLayout(LayoutKind.Sequential)]
-    [ComponentDataKey("xg.MeshRenderer")]
-    public struct MeshRendererData : IComponentData
+    // Submesh0..7 (the first SubmeshCount are used) set a material per submesh or hide it; other submeshes draw with
+    // Material.
+    public partial struct MeshRendererData
     {
         public const int MaxSubmeshes = 8;
-
-        [AssetType("mesh")]
-        public AssetReference Model;
-        [AssetType("material")]
-        public AssetReference Material;
-        public MeshRendererFlags Flags;
-        public uint SubmeshCount;
-        public MeshRendererSubmesh Submesh0;
-        public MeshRendererSubmesh Submesh1;
-        public MeshRendererSubmesh Submesh2;
-        public MeshRendererSubmesh Submesh3;
-        public MeshRendererSubmesh Submesh4;
-        public MeshRendererSubmesh Submesh5;
-        public MeshRendererSubmesh Submesh6;
-        public MeshRendererSubmesh Submesh7;
 
         public MeshRendererSubmesh GetSubmesh(int index) => Entry(ref this, index);
 

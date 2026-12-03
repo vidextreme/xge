@@ -14,10 +14,12 @@ namespace xgEditor.CoreCLR
             "//@group Surface\r\n" +
             "//@texture Albedo color\r\n" +
             "//@param Tint color 1,1,1,1\r\n\r\n" +
-            "PSInput VSMain(VSInput input)\r\n{\r\n    return XGSurfaceVS(input);\r\n}\r\n\r\n" +
-            "float4 PSMain(PSInput input) : SV_Target\r\n{\r\n" +
-            "    float4 albedo = Texture0.Sample(Sampler0, input.uv) * input.col * Params[0];\r\n" +
-            "    return float4(albedo.rgb * XGLighting(input.normal), albedo.a);\r\n}\r\n";
+            "XGSurface EvaluateSurface(XGSurfaceInput input)\r\n{\r\n" +
+            "    float4 albedo = Texture0.Sample(Sampler0, input.UV) * input.Color * Params[0];\r\n" +
+            "    XGSurface surface = XGDefaultSurface(input);\r\n" +
+            "    surface.Albedo = albedo.rgb;\r\n" +
+            "    surface.Opacity = albedo.a;\r\n" +
+            "    return surface;\r\n}\r\n";
 
         // A material using the project's first shader, or the built-in lit shader when the project has none. Returns its path.
         public static string? CreateMaterial(string folder, string name = "New Material.xcm")

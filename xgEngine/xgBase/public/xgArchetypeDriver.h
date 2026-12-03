@@ -7,6 +7,7 @@
 
 namespace xg
 {
+    XG_ENUM(flags, former = "xg.ObjectDriverFlags")
     enum class ArchetypeDriverFlags : uint32_t
     {
         None = 0,
@@ -15,10 +16,13 @@ namespace xg
 
     // An object driver: an archetype (.xco asset, built to .xdo) drawn at its actor. Lives in the
     // "xg.ArchetypeDriver" pool, so components of any module (CoreCLR, NativeAOT, native) can drive objects.
+    XG_SERIALIZABLE(managed, key = "xg.ArchetypeDriver")
     struct ArchetypeDriverData
     {
+        XG_FIELD(type = AssetReference, asset = archetype, former = Object)
         ResourceGUID Archetype;
         ArchetypeDriverFlags Flags;
+        XG_FIELD(hide)
         uint32_t Reserved;
     };
     static_assert(sizeof(ArchetypeDriverData) == 24, "ArchetypeDriverData is mirrored in managed code");

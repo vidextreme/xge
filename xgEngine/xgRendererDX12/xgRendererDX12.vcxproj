@@ -59,7 +59,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled;..\xgRenderGraph;..\3rdparty\D3D12MemoryAllocator\include</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -82,7 +82,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\xgBase\public;..\xgBase\math;..\xgCore\public;..\xgShaders;..\xgShaders\compiled;..\xgRenderGraph;..\3rdparty\D3D12MemoryAllocator\include</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -96,20 +96,27 @@
   <ItemGroup>
     <ClInclude Include="framework.h" />
     <ClInclude Include="pch.h" />
-    <ClInclude Include="RendererDX12.h" />
+    <ClInclude Include="DX12Device.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="RendererDX12.cpp" />
-    <ClCompile Include="RendererDX12Views.cpp" />
+    <ClCompile Include="DX12Device.cpp" />
     <ClCompile Include="RendererFactory.cpp" />
+    <ClCompile Include="..\3rdparty\D3D12MemoryAllocator\src\D3D12MemAlloc.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\xgBase\xgBase.vcxproj">
       <Project>{caa21a27-7e4b-45ca-8915-bf017af8f3af}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\xgRenderGraph\xgRenderGraph.vcxproj">
+      <Project>{133c01b5-583d-46c8-9f96-0df39c67edc4}</Project>
     </ProjectReference>
     <ProjectReference Include="..\xgShaders\xgShaders.vcxproj">
       <Project>{6d3a8f21-4c2e-4b7a-9e15-2f8c0b9d4a63}</Project>

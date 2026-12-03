@@ -1,0 +1,300 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+//
+// The D3D12 backend of the RHI: one direct queue, a monotonic fence with 2 frames in flight, D3D12MA allocations, a
+// shader-visible bindless SRV table (DXIL reads XGTextures[] at t0 space1 through an unbounded descriptor range) and one
+// root signature for every pipeline, laid out like the Vulkan pipeline layout:
+//   0: 32 root constants at b0 (push constants)
+//   1: root CBV at b1 (per-draw constants from the frame arena, SetConstants)
+//   2: descriptor table, unbounded SRVs at t0 space1 (the bindless textures)
+//   3: descriptor table, 2 samplers at s0 space1 (0 linear clamp, 1 linear wrap)
+//   4: root CBV at b2 (per-pass constants from the frame arena, SetPassConstants)
+#pragma once
+#include "rhi/xgRHI.h"
+#include "D3D12MemAlloc.h"
+#include <array>
+#include <memory>
+#include <vector>
+
+namespace xg::rhi {
+
+    using Microsoft::WRL::ComPtr;
+
+    class DX12Device;
+
+    class DX12CommandList final : public CommandList
+    {
+    public:
+        explicit DX12CommandList(DX12Device& device) : _device(device) {}
+
+        void BeginEvent(const char* name) override;
+        void EndEvent() override;
+        void TextureBarrier(TextureHandle texture, TextureState before, TextureState after, bool discard) override;
+        void BufferBarrier(BufferHandle buffer, BufferState before, BufferState after) override;
+        void BeginRenderPass(const RenderPassDesc& desc) override;
+        void EndRenderPass() override;
+        void SetViewport(float x, float y, float width, float height) override;
+        void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
+        void BindPipeline(PipelineHandle pipeline) override;
+        void PushConstants(const void* data, uint32_t size, uint32_t offset) override;
+        bool SetConstants(const void* data, uint32_t size) override;
+        bool SetPassConstants(const void* data, uint32_t size) override;
+        void BindVertexBuffer(BufferHandle buffer, uint64_t offset) override;
+        void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) override;
+        void Draw(uint32_t vertexCount, uint32_t firstVertex) override;
+        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) override;
+        void CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size) override;
+        void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
+            int32_t x, int32_t y, uint32_t width, uint32_t height) override;
+        void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) override;
+
+    private:
+        friend class DX12Device;
+        void Begin(ID3D12GraphicsCommandList* commands);
+        void BindGlobals();
+        void ApplyVertexBuffer();
+        D3D12_RESOURCE_STATES TrackedBufferState(uint32_t id) const;
+
+        // Buffers decay to COMMON after every ExecuteCommandLists, so their states are tracked per list.
+        struct TrackedBuffer
+        {
+            uint32_t Id = 0;
+            D3D12_RESOURCE_STATES State = D3D12_RESOURCE_STATE_COMMON;
+        };
+
+        DX12Device& _device;
+        ID3D12GraphicsCommandList* _commands = nullptr;
+        bool _globalsBound = false;
+        SurfaceHandle _surface;
+        std::vector<TrackedBuffer> _bufferStates;
+        uint32_t _stride = 0;
+        uint32_t _vertexBuffer = 0;
+        uint64_t _vertexOffset = 0;
+        bool _vertexDirty = false;
+        bool _passSet = false;
+    };
+
+    class DX12Device final : public Device
+    {
+    public:
+        DX12Device() = default;
+        ~DX12Device() override;
+
+        bool Initialize() override;
+        const Capabilities& GetCapabilities() const override { return _caps; }
+        void* GetNativeHandle() const override { return _device.Get(); }
+
+        BufferHandle CreateBuffer(const BufferDesc& desc) override;
+        void DestroyBuffer(BufferHandle buffer) override;
+        void* MappedPointer(BufferHandle buffer) override;
+        TextureHandle CreateTexture(const TextureDesc& desc) override;
+        void DestroyTexture(TextureHandle texture) override;
+        uint32_t BindlessIndex(TextureHandle texture) const override;
+        PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
+        void DestroyPipeline(PipelineHandle pipeline) override;
+        SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) override;
+        void DestroySurface(SurfaceHandle surface) override;
+        bool AcquireSurface(SurfaceHandle surface, uint32_t& width, uint32_t& height, Format& format, bool& failed) override;
+        CommandList* BeginCommands() override;
+        bool Submit(CommandList* commands, SurfaceHandle present) override;
+        CommandList* UploadCommands() override;
+        bool Flush() override;
+        bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice) override;
+        void EndFrame() override;
+        double LastFrameWaitMs() const override { return _lastWaitMs; }
+
+    private:
+        friend class DX12CommandList;
+
+        // A copy into a readback buffer whose rows needed D3D12's 256-byte pitch: the GPU writes Staging with the aligned
+        // pitch, and MappedPointer packs the rows into the destination the first time it is read.
+        struct PendingReadback
+        {
+            uint32_t Staging = 0;
+            uint64_t Offset = 0;
+            uint64_t DestinationOffset = 0;
+            uint32_t RowBytes = 0;
+            uint32_t RowPitch = 0;
+            uint32_t Rows = 0;
+        };
+
+        struct Buffer
+        {
+            ComPtr<D3D12MA::Allocation> Allocation;
+            ComPtr<ID3D12Resource> Resource;
+            void* Mapped = nullptr;
+            uint64_t Size = 0;
+            MemoryKind Memory = MemoryKind::Device;
+            std::vector<PendingReadback> Pending;
+        };
+
+        struct Texture
+        {
+            ComPtr<D3D12MA::Allocation> Allocation;
+            ComPtr<ID3D12Resource> Resource;
+            DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;
+            DXGI_FORMAT TargetFormat = DXGI_FORMAT_UNKNOWN;
+            uint32_t Width = 0;
+            uint32_t Height = 0;
+            uint32_t MipCount = 1;
+            bool Depth = false;
+            uint32_t Bindless = InvalidBindless;
+            uint32_t Rtv = UINT32_MAX;
+            uint32_t Dsv = UINT32_MAX;
+        };
+
+        struct Pipeline
+        {
+            ComPtr<ID3D12PipelineState> State;
+            D3D_PRIMITIVE_TOPOLOGY Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+            uint32_t VertexStride = 0;
+        };
+
+        struct Surface
+        {
+            HWND Hwnd = nullptr;
+            bool LowLatency = false;
+            ComPtr<IDXGISwapChain3> SwapChain;
+            ComPtr<ID3D12Resource> Buffers[FramesInFlight];
+            uint32_t Rtv[FramesInFlight] = { UINT32_MAX, UINT32_MAX };
+            uint32_t Width = 0;
+            uint32_t Height = 0;
+            uint32_t Index = 0;
+            bool Acquired = false;
+        };
+
+        // A generation-checked slot table: Id = generation << 20 | (index + 1).
+        template <typename T>
+        struct Pool
+        {
+            struct Entry { T Value; uint32_t Generation = 1; bool Alive = false; };
+            std::vector<Entry> Entries;
+            std::vector<uint32_t> Free;
+
+            uint32_t Add(T value)
+            {
+                uint32_t index;
+                if (!Free.empty()) { index = Free.back(); Free.pop_back(); }
+                else { index = static_cast<uint32_t>(Entries.size()); Entries.emplace_back(); }
+                Entries[index].Value = std::move(value);
+                Entries[index].Alive = true;
+                return (Entries[index].Generation << 20) | (index + 1);
+            }
+            T* Get(uint32_t id)
+            {
+                const uint32_t index = (id & 0xFFFFFu) - 1;
+                if (id == 0 || index >= Entries.size() || !Entries[index].Alive || Entries[index].Generation != (id >> 20))
+                    return nullptr;
+                return &Entries[index].Value;
+            }
+            const T* Get(uint32_t id) const { return const_cast<Pool*>(this)->Get(id); }
+            bool Remove(uint32_t id, T& value)
+            {
+                T* entry = Get(id);
+                if (!entry)
+                    return false;
+                const uint32_t index = (id & 0xFFFFFu) - 1;
+                value = std::move(*entry);
+                Entries[index].Value = T();
+                Entries[index].Alive = false;
+                Entries[index].Generation = (Entries[index].Generation + 1) & 0xFFFu;
+                if (Entries[index].Generation == 0)
+                    Entries[index].Generation = 1;
+                Free.push_back(index);
+                return true;
+            }
+        };
+
+        // A CPU descriptor heap (RTV or DSV) with a free list.
+        struct DescriptorHeap
+        {
+            ComPtr<ID3D12DescriptorHeap> Heap;
+            uint32_t Increment = 0;
+            uint32_t Capacity = 0;
+            std::vector<uint32_t> Free;
+
+            D3D12_CPU_DESCRIPTOR_HANDLE Cpu(uint32_t index) const
+            {
+                D3D12_CPU_DESCRIPTOR_HANDLE handle = Heap->GetCPUDescriptorHandleForHeapStart();
+                handle.ptr += static_cast<SIZE_T>(index) * Increment;
+                return handle;
+            }
+        };
+
+        struct FrameContext
+        {
+            std::vector<ComPtr<ID3D12CommandAllocator>> Allocators;
+            std::vector<ComPtr<ID3D12GraphicsCommandList>> Commands;
+            std::vector<std::unique_ptr<DX12CommandList>> Lists;
+            uint32_t Used = 0;
+            uint64_t Value = 0;
+            BufferHandle Arena;
+            uint64_t ArenaOffset = 0;
+        };
+
+        struct Retired
+        {
+            uint64_t Value = 0;
+            ComPtr<ID3D12Pageable> Object;
+            ComPtr<D3D12MA::Allocation> Allocation;
+            uint32_t Bindless = InvalidBindless;
+            uint32_t Rtv = UINT32_MAX;
+            uint32_t Dsv = UINT32_MAX;
+        };
+
+        bool CreateDevice();
+        bool CreateAllocator();
+        bool CreateBindingModel();
+        bool CreateHeap(DescriptorHeap& heap, D3D12_DESCRIPTOR_HEAP_TYPE type, uint32_t capacity, const wchar_t* name);
+        uint32_t AllocateDescriptor(DescriptorHeap& heap);
+        bool Check(HRESULT hr, const char* what) const;
+
+        uint64_t Signal();
+        bool WaitForValue(uint64_t value);
+        void BeginFrame();
+        bool FlushUploads();
+        bool Execute(DX12CommandList* list);
+        DX12CommandList* AcquireList();
+        void ReleaseRetired(bool all);
+        void Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless = InvalidBindless, uint32_t rtv = UINT32_MAX, uint32_t dsv = UINT32_MAX,
+            ComPtr<D3D12MA::Allocation> allocation = nullptr);
+        void RetireTexture(Texture& texture);
+
+        bool CreateSurfaceBuffers(Surface& surface);
+        void ReleaseSurfaceBuffers(Surface& surface);
+        bool ResizeIfNeeded(Surface& surface, bool& skip);
+
+        static constexpr uint64_t StagingArenaLimit = 4ull << 20;
+        static constexpr uint32_t MaxBindlessTextures = 16384;
+        static constexpr uint32_t MaxTargets = 1024;
+
+        Capabilities _caps;
+        ComPtr<IDXGIFactory4> _factory;
+        ComPtr<ID3D12Device> _device;
+        ComPtr<D3D12MA::Allocator> _allocator;
+        ComPtr<ID3D12CommandQueue> _queue;
+        ComPtr<ID3D12Fence> _fence;
+        HANDLE _fenceEvent = nullptr;
+        uint64_t _nextValue = 1;
+
+        FrameContext _frames[FramesInFlight];
+        uint32_t _frame = 0;
+        DX12CommandList* _upload = nullptr;
+        std::vector<Retired> _retired;
+        double _lastWaitMs = 0.0;
+
+        ComPtr<ID3D12RootSignature> _rootSignature;
+        ComPtr<ID3D12DescriptorHeap> _srvHeap;
+        ComPtr<ID3D12DescriptorHeap> _samplerHeap;
+        uint32_t _srvIncrement = 0;
+        std::vector<uint32_t> _freeBindless;
+        DescriptorHeap _rtvs;
+        DescriptorHeap _dsvs;
+
+        Pool<Buffer> _buffers;
+        Pool<Texture> _textures;
+        Pool<Pipeline> _pipelines;
+        Pool<Surface> _surfaces;
+    };
+
+}

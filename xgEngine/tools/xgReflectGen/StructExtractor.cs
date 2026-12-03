@@ -1,7 +1,5 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
-﻿using System;
-using System.Collections.Generic;
 using TreeSitter;
 
 public sealed class ReflectedStruct
@@ -10,24 +8,41 @@ public sealed class ReflectedStruct
     public string? Namespace { get; set; }
 
     public bool IsClass;
+    public int Order;
+    public List<string> Comments = new();
 
-    // Struct-level metadata (M2 key=value)
     public Dictionary<string, string> Meta { get; set; } = new();
 
+    // Every data member in declaration order; Marked ones had XG_FIELD above them.
     public List<ReflectedField> Fields { get; set; } = new();
+
+    // XG_SERIALIZABLE(managed) gets a managed mirror; native schemas are made without it, or with native.
+    public bool IsManaged => Meta.ContainsKey("managed");
+    public bool IsNative => !IsManaged || Meta.ContainsKey("native");
+    public IEnumerable<ReflectedField> NativeFields => Fields.Where(f => f.Marked);
 }
 
 public sealed class ReflectedField
 {
     public string Name { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
+    public int ArrayLength;
+    // The array size when it is a named constant (resolved from the header's constexpr integers).
+    public string? ArraySize;
+    public bool Marked;
+    public List<string> Comments = new();
 
-    // Field-level metadata (M2 key=value)
     public Dictionary<string, string> Meta { get; set; } = new();
 }
 
+// Structs and classes marked with XG_SERIALIZABLE(...) right above them.
 public static class StructExtractor
 {
+    private static readonly HashSet<string> _typeNodes = new()
+    {
+        "primitive_type", "type_identifier", "qualified_identifier", "sized_type_specifier", "template_type",
+    };
+
     public static List<ReflectedStruct> Extract(Node root)
     {
         var result = new List<ReflectedStruct>();
@@ -35,14 +50,10 @@ public static class StructExtractor
         return result;
     }
 
-    [ThreadStatic]
-    private static ReflectedStruct? _currentStruct;
-
     private static void Walk(Node node, string? currentNamespace, List<ReflectedStruct> output)
     {
         switch (node.Type)
         {
-            // namespace xg { ... }
             case "namespace_definition":
                 {
                     var nsName = GetNamespaceName(node) ?? currentNamespace;
@@ -51,35 +62,20 @@ public static class StructExtractor
                     return;
                 }
 
-            // XG_SERIALIZABLE(); struct/class Foo { ... }
             case "expression_statement":
                 {
-                    if (IsXgSerializableCall(node, out var structMeta))
+                    if (node.Text.TrimStart().StartsWith("XG_SERIALIZABLE", StringComparison.Ordinal))
                     {
-                        var structNode = FindNextNamedSiblingOfType(node, "struct_specifier")
-                                      ?? FindNextNamedSiblingOfType(node, "class_specifier");
-
+                        var structNode = FindNextNamedSiblingOfType(node, "struct_specifier", "class_specifier");
                         if (structNode != null)
                         {
-                            var rs = ExtractStruct(structNode, currentNamespace, structMeta);
+                            var rs = ExtractStruct(structNode, currentNamespace, MacroArgs.Parse(node.Text));
                             if (rs != null)
+                            {
+                                rs.Comments = SourceComments.Leading(node);
+                                rs.Order = (int)node.StartIndex;
                                 output.Add(rs);
-                        }
-                    }
-                    break;
-                }
-
-            // XG_FIELD(); <field_declaration>
-            case "declaration":
-                {
-                    if (IsXgFieldDeclaration(node, out var fieldMeta))
-                    {
-                        var fieldDecl = FindNextNamedSiblingOfType(node, "field_declaration");
-                        if (fieldDecl != null && _currentStruct != null)
-                        {
-                            var field = ExtractField(fieldDecl, fieldMeta);
-                            if (field != null)
-                                _currentStruct.Fields.Add(field);
+                            }
                         }
                     }
                     break;
@@ -90,15 +86,9 @@ public static class StructExtractor
             Walk(child, currentNamespace, output);
     }
 
-    // ------------------------------------------------------------
-    // Struct extraction
-    // ------------------------------------------------------------
-
     private static ReflectedStruct? ExtractStruct(Node structNode, string? ns, Dictionary<string, string> meta)
     {
-        string name = "";
-        bool isClass = structNode.Type == "class_specifier";
-
+        string name = string.Empty;
         foreach (var child in structNode.Children)
         {
             if (child.Type == "type_identifier")
@@ -116,185 +106,113 @@ public static class StructExtractor
             Name = name,
             Namespace = ns,
             Meta = meta,
-            IsClass = isClass
+            IsClass = structNode.Type == "class_specifier",
         };
 
-        var prev = _currentStruct;
-        _currentStruct = rs;
-
         var body = FindChildOfType(structNode, "field_declaration_list");
-        if (body != null)
+        if (body == null)
+            return rs;
+
+        Dictionary<string, string>? pendingMeta = null;
+        List<string> pendingComments = new();
+        foreach (var child in body.Children)
         {
-            foreach (var child in body.Children)
-                Walk(child, ns, new List<ReflectedStruct>());
+            string text = child.Text.TrimStart();
+            if (child.Type == "comment")
+                continue;
+            if (text.StartsWith("XG_FIELD", StringComparison.Ordinal))
+            {
+                pendingMeta = MacroArgs.Parse(text);
+                pendingComments = SourceComments.Leading(child);
+                continue;
+            }
+            if (child.Type != "field_declaration" || text.StartsWith("XG_", StringComparison.Ordinal))
+            {
+                pendingMeta = null;
+                continue;
+            }
+
+            var field = ExtractField(child);
+            if (field != null)
+            {
+                field.Marked = pendingMeta != null;
+                field.Meta = pendingMeta ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var own = SourceComments.Leading(child);
+                field.Comments = own.Count > 0 ? own : pendingComments;
+                rs.Fields.Add(field);
+            }
+            pendingMeta = null;
+            pendingComments = new();
         }
 
-        _currentStruct = prev;
         return rs;
     }
 
-    // ------------------------------------------------------------
-    // Field extraction
-    // ------------------------------------------------------------
-
-    private static ReflectedField? ExtractField(Node fieldDecl, Dictionary<string, string> meta)
+    private static ReflectedField? ExtractField(Node fieldDecl)
     {
-        string baseType = "";
+        string baseType = string.Empty;
         bool isConst = false;
         int pointerCount = 0;
-        string name = "";
+        int arrayLength = 0;
+        string? arraySize = null;
+        string name = string.Empty;
 
-        void Scan(Node n)
+        foreach (var child in fieldDecl.Children)
         {
-            string text = n.Text.Trim();
-
-            // Detect const ANYWHERE
-            if (text == "const")
+            if (child.Type == "type_qualifier" && child.Text.Trim() == "const")
                 isConst = true;
-
-            // Detect base type
-            if (n.Type == "primitive_type" ||
-                n.Type == "type_identifier" ||
-                n.Type == "qualified_identifier")
-            {
-                baseType = text;
-            }
-
-            // Detect pointers
-            if (n.Type == "pointer_declarator")
-                pointerCount++;
-
-            // Detect field name
-            if (n.Type == "field_identifier")
-                name = text;
-
-            foreach (var c in n.Children)
-                Scan(c);
+            else if (_typeNodes.Contains(child.Type) && baseType.Length == 0)
+                baseType = child.Text.Trim();
         }
 
-        Scan(fieldDecl);
+        void ScanDeclarator(Node n)
+        {
+            switch (n.Type)
+            {
+                case "default_value":
+                case "bitfield_clause":
+                    return;
+                case "pointer_declarator":
+                    pointerCount++;
+                    break;
+                case "array_declarator":
+                    foreach (var c in n.Children)
+                    {
+                        if (c.Type == "number_literal" && int.TryParse(c.Text.Trim().TrimEnd('u', 'U'), out int length))
+                            arrayLength = length;
+                        else if (c.Type == "identifier" || c.Type == "qualified_identifier")
+                            arraySize = c.Text.Trim();
+                    }
+                    break;
+                case "field_identifier":
+                    if (name.Length == 0)
+                        name = n.Text.Trim();
+                    return;
+            }
+            foreach (var c in n.Children)
+                ScanDeclarator(c);
+        }
+
+        foreach (var child in fieldDecl.Children)
+            if (!_typeNodes.Contains(child.Type))
+                ScanDeclarator(child);
 
         if (string.IsNullOrEmpty(baseType) || string.IsNullOrEmpty(name))
             return null;
 
-        // Build final type
-        string finalType = "";
-        if (isConst)
-            finalType += "const ";
-
-        finalType += baseType;
-
-        for (int i = 0; i < pointerCount; i++)
-            finalType += "*";
-
-        return new ReflectedField
-        {
-            Name = name,
-            Type = finalType,
-            Meta = meta
-        };
+        string finalType = (isConst ? "const " : string.Empty) + baseType + new string('*', pointerCount);
+        return new ReflectedField { Name = name, Type = finalType, ArrayLength = arrayLength, ArraySize = arraySize };
     }
 
-
-
-
-
-    // ------------------------------------------------------------
-    // Macro detection
-    // ------------------------------------------------------------
-
-    private static bool IsXgSerializableCall(Node exprStmt, out Dictionary<string, string> meta)
-    {
-        meta = new Dictionary<string, string>();
-
-        var call = FindChildOfType(exprStmt, "call_expression");
-        if (call == null)
-            return false;
-
-        var id = FindChildOfType(call, "identifier");
-        if (id == null || id.Text.Trim() != "XG_SERIALIZABLE")
-            return false;
-
-        var paramList = FindChildOfType(call, "argument_list");
-        if (paramList != null)
-        {
-            var raw = paramList.Text.Trim();
-
-            if (raw.StartsWith("(") && raw.EndsWith(")"))
-                raw = raw.Substring(1, raw.Length - 2).Trim();
-
-            if (!string.IsNullOrWhiteSpace(raw))
-                meta = ParseMetadata(raw);
-        }
-
-        return true;
-    }
-
-    private static bool IsXgFieldDeclaration(Node decl, out Dictionary<string, string> meta)
-    {
-        meta = new Dictionary<string, string>();
-
-        var func = FindChildOfType(decl, "function_declarator");
-        if (func == null)
-            return false;
-
-        var id = FindChildOfType(func, "identifier");
-        if (id == null || id.Text.Trim() != "XG_FIELD")
-            return false;
-
-        var paramList = FindChildOfType(func, "parameter_list");
-        if (paramList != null)
-        {
-            var raw = paramList.Text.Trim();
-
-            if (raw.StartsWith("(") && raw.EndsWith(")"))
-                raw = raw.Substring(1, raw.Length - 2).Trim();
-
-            if (!string.IsNullOrWhiteSpace(raw))
-                meta = ParseMetadata(raw);
-        }
-
-        return true;
-    }
-
-    // ------------------------------------------------------------
-    // Metadata parsing (M2: key=value pairs)
-    // ------------------------------------------------------------
-
-    private static Dictionary<string, string> ParseMetadata(string raw)
-    {
-        var dict = new Dictionary<string, string>();
-
-        var parts = raw.Split(',');
-        foreach (var part in parts)
-        {
-            var trimmed = part.Trim();
-            if (string.IsNullOrEmpty(trimmed))
-                continue;
-
-            var kv = trimmed.Split('=', 2);
-            if (kv.Length == 2)
-            {
-                var key = kv[0].Trim();
-                var value = kv[1].Trim().Trim('"');
-                dict[key] = value;
-            }
-        }
-
-        return dict;
-    }
-
-    // ------------------------------------------------------------
-    // Utility helpers
-    // ------------------------------------------------------------
-
-    private static Node? FindNextNamedSiblingOfType(Node node, string type)
+    private static Node? FindNextNamedSiblingOfType(Node node, string type, string otherType)
     {
         var n = node.NextNamedSibling;
         while (n != null)
         {
-            if (n.Type == type)
+            if (n.Type == type || n.Type == otherType)
                 return n;
+            if (n.Type != "comment")
+                return null;
             n = n.NextNamedSibling;
         }
         return null;
@@ -308,28 +226,10 @@ public static class StructExtractor
         return null;
     }
 
-    private static Node? FindDescendantOfType(Node node, string type)
-    {
-        var stack = new Stack<Node>();
-        stack.Push(node);
-
-        while (stack.Count > 0)
-        {
-            var n = stack.Pop();
-            if (n.Type == type)
-                return n;
-
-            foreach (var c in n.Children)
-                stack.Push(c);
-        }
-
-        return null;
-    }
-
     private static string? GetNamespaceName(Node nsNode)
     {
         foreach (var child in nsNode.Children)
-            if (child.Type == "namespace_identifier")
+            if (child.Type == "namespace_identifier" || child.Type == "nested_namespace_specifier")
                 return child.Text.Trim();
         return null;
     }

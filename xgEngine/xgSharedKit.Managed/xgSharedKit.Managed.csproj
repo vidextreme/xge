@@ -50,6 +50,9 @@
     <Compile Include="MeshRenderer.cs" />
     <Compile Include="ArchetypeDriver.cs" />
     <Compile Include="Camera.cs" />
+    <Compile Include="Light.cs" />
+    <Compile Include="Rendering.cs" />
+    <Compile Include="SceneEnvironment.cs" />
     <Compile Include="DataUpdate.cs" />
     <Compile Include="Debug.cs" />
     <Compile Include="Matrix4x4Interop.cs" />

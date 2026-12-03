@@ -6,12 +6,12 @@
 //@param Color color 1,1,1,1
 //@texture Albedo color
 
-PSInput VSMain(VSInput input)
+XGSurface EvaluateSurface(XGSurfaceInput input)
 {
-    return XGSurfaceVS(input);
-}
-
-float4 PSMain(PSInput input) : SV_Target
-{
-    return Texture0.Sample(Sampler0, input.uv) * input.col * Params[0];
+    float4 albedo = Texture0.Sample(Sampler0, input.UV) * input.Color * Params[0];
+    XGSurface surface = XGDefaultSurface(input);
+    surface.Albedo = albedo.rgb;
+    surface.Opacity = albedo.a;
+    surface.Unlit = true;
+    return surface;
 }

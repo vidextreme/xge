@@ -15,7 +15,8 @@ namespace xg.editor
     //   .xrh item "hierarchy": NODE (count, version, then per node parent, mesh, name offset and length, local and
     //        geometry 4x4) and NAME (UTF-8 names)
     //   .xdv item "submesh": VHDR (vertex and index counts, stride, layout version, mesh index, material index, channel
-    //        flags, bounds), VTXS (position, normal, tangent, uv0, color interleaved, Stride bytes) and IX16 or IX32
+    //        flags, bounds), VTXS (position, normal, tangent, uv0, color interleaved, Stride bytes), IX16 or IX32, and the
+    //        meshlets (MeshletBuilder): MLET (48-byte records), MLVX (uint32 vertex indices), MLTR (uint8 local triangles)
     //   .xdh item "hierarchy": NODE with each node's world matrix appended, and NAME
     // Matrices are row-major for row vectors (v * M); parts and nodes link by mesh index.
     public static class MeshAssets
@@ -53,6 +54,9 @@ namespace xg.editor
         public static readonly uint VerticesChunk = ChunkTag.Make("VTXS");
         public static readonly uint Indices16Chunk = ChunkTag.Make("IX16");
         public static readonly uint Indices32Chunk = ChunkTag.Make("IX32");
+        public static readonly uint MeshletsChunk = ChunkTag.Make("MLET");
+        public static readonly uint MeshletVerticesChunk = ChunkTag.Make("MLVX");
+        public static readonly uint MeshletTrianglesChunk = ChunkTag.Make("MLTR");
 
         public static void Register(AssetPipeline pipeline)
         {
@@ -357,7 +361,7 @@ namespace xg.editor
         private sealed class MeshProcessor : IAssetProcessor
         {
             public string Id => "mesh.interleave";
-            public int Version => 2;
+            public int Version => 3;
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawMeshExtension, StringComparison.OrdinalIgnoreCase);
 
             public AssetDataFile Process(AssetDataFile raw, JsonObject settings)
@@ -367,11 +371,15 @@ namespace xg.editor
                 for (int i = 0; i < parts.Count; i++)
                 {
                     RawPart part = parts[i];
+                    var meshlets = MeshletBuilder.Pack(MeshletBuilder.Build(part.Positions, part.Indices));
                     items.Add(new AssetDataItem(raw.Items[i].Kind, raw.Items[i].Path, new List<ChunkData>
                     {
                         new(VertexHeaderChunk, VertexHeader(part)),
                         new(VerticesChunk, Interleave(part)),
                         IndexChunk(part.Indices),
+                        new(MeshletsChunk, meshlets.Records),
+                        new(MeshletVerticesChunk, meshlets.Vertices),
+                        new(MeshletTrianglesChunk, meshlets.Triangles),
                     }));
                 }
                 return new AssetDataFile(ProcessedExtension, ProcessedKind, items, Tags: ImportTags(parts).ToList());

@@ -50,7 +50,7 @@ namespace xg::shaders {
     static_assert(sizeof(SceneLitVertex) == 52, "SceneLitVertex must match scene.lit.hlsl and the .xdv stride");
 
     // src/scene.lit.hlsl LitConstants (128 bytes, Vulkan's guaranteed push constant size): world-view-projection, the
-    // world matrix's first three rows (for normals), then the mode.
+    // world matrix's first three rows (for normals) with the translation in w, then the mode.
     struct SceneLitConstants
     {
         float WorldViewProjection[16];
@@ -59,5 +59,34 @@ namespace xg::shaders {
         uint32_t Padding[3];
     };
     static_assert(sizeof(SceneLitConstants) == 128, "SceneLitConstants must match scene.lit.hlsl");
+
+    // include/surface.common.hlsli XGPass (b2, set 1 binding 1): the lights and camera of the view being drawn. Ambient.w
+    // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when
+    // surfaces use the fixed editor light.
+    inline constexpr uint32_t MaxPassLights = 8;
+    struct PassConstants
+    {
+        float Ambient[4];
+        float CameraPosition[4];
+        // xyz world position (point, spot), w range.
+        float LightPosition[MaxPassLights][4];
+        // rgb linear colour times intensity, w the type (0 directional, 1 point, 2 spot).
+        float LightColor[MaxPassLights][4];
+        // xyz the direction the light shines in (unit), w unused.
+        float LightDirection[MaxPassLights][4];
+        // x cosine of the outer cone half-angle, y 1 / (cos inner - cos outer) (spot).
+        float LightSpot[MaxPassLights][4];
+        // World to the sun shadow map's clip space (row vectors).
+        float ShadowMatrix[16];
+        // x the shadow map's bindless index, y the pass light it shadows (~0: none), z its size in texels.
+        uint32_t ShadowInfo[4];
+        // x depth bias, y normal offset (world units), w strength (0..1).
+        float ShadowParams[4];
+        // rgb linear fog colour, w density.
+        float Fog[4];
+        // x fog start distance, y exposure (0: none), z 1 when fog is on.
+        float FogParams[4];
+    };
+    static_assert(sizeof(PassConstants) == 672, "PassConstants must match surface.common.hlsli");
 
 }

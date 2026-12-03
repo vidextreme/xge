@@ -6,6 +6,7 @@
 #include "xgRenderer.h"
 #include "xgResources.h"
 #include "xgMeshRenderer.h"
+#include "xgLights.h"
 #include "xgArchetypeDriver.h"
 #include <cstring>
 #include "xgScriptEngine.h"
@@ -115,6 +116,13 @@ XG_MODULE_EXPORT int32_t XG_MeshRenderStats(xg::ScriptEngine* engine, int32_t* o
     if (outMaterialDraws)
         *outMaterialDraws = system ? system->GetMaterialDrawCount() : 0;
     return system ? system->GetDrawCount() : 0;
+}
+
+// Lights the light system handed to the renderer last frame (ambient lights included).
+XG_MODULE_EXPORT int32_t XG_LightStats(xg::ScriptEngine* engine)
+{
+    xg::LightSystem* system = engine ? engine->GetSubsystem<xg::LightSystem>() : nullptr;
+    return system ? system->GetLightCount() : 0;
 }
 
 // Replaces the actors hidden in the editor (their scene draws are skipped by the Scene view).

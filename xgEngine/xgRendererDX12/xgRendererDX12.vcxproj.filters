@@ -16,6 +16,9 @@
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
     </Filter>
+    <Filter Include="3rdparty">
+      <UniqueIdentifier>{5B0D8E2C-3F4A-4E61-9C7D-D3D12A11C0A1}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="framework.h">
@@ -24,7 +27,7 @@
     <ClInclude Include="pch.h">
       <Filter>private\headers</Filter>
     </ClInclude>
-    <ClInclude Include="RendererDX12.h">
+    <ClInclude Include="DX12Device.h">
       <Filter>private\headers</Filter>
     </ClInclude>
   </ItemGroup>
@@ -35,11 +38,11 @@
     <ClCompile Include="RendererFactory.cpp">
       <Filter>private\sources</Filter>
     </ClCompile>
-    <ClCompile Include="RendererDX12.cpp">
+    <ClCompile Include="DX12Device.cpp">
       <Filter>private\sources</Filter>
     </ClCompile>
-    <ClCompile Include="RendererDX12Views.cpp">
-      <Filter>private\sources</Filter>
+    <ClCompile Include="..\3rdparty\D3D12MemoryAllocator\src\D3D12MemAlloc.cpp">
+      <Filter>3rdparty</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

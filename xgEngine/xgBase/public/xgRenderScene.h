@@ -1,0 +1,203 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+//
+// Render scene data shared by the engine, native modules and managed code: the "xg.Camera" and "xg.Environment" pool
+// layouts, debug draw records and frame statistics. xgReflectGen generates the managed mirrors (xgSharedKit.Managed/
+// Generated/xgRenderScene.generated.cs) from the XG_ENUM and XG_SERIALIZABLE(managed) marks; their sizes are checked at
+// startup through XG_RenderSizeOf.
+#pragma once
+#include <cstdint>
+#include "xgComponentData.h"
+
+namespace xg
+{
+    XG_ENUM(flags)
+    enum class CameraFlags : uint32_t
+    {
+        None = 0,
+        // A candidate for the main camera (the Game view uses the main camera with the highest priority).
+        Main = 1u << 0,
+        // The editor draws the camera's frustum in the Scene view.
+        ShowFrustum = 1u << 1,
+    };
+
+    XG_ENUM()
+    enum class CameraProjection : uint32_t
+    {
+        Perspective = 0,
+        Orthographic = 1,
+    };
+
+    XG_ENUM()
+    enum class CameraFovAxis : uint32_t
+    {
+        Vertical = 0,
+        Horizontal = 1,
+    };
+
+    XG_ENUM()
+    enum class CameraClear : uint32_t
+    {
+        Color = 0,
+        // Clears to the environment's sky colour.
+        Skybox = 1,
+        None = 2,
+    };
+
+    XG_ENUM()
+    enum class CameraTarget : uint32_t
+    {
+        GameView = 0,
+    };
+
+    // Camera settings in the "xg.Camera" pool (one per actor). The camera looks down its actor's +Z with +Y up, from the
+    // actor's world position. Background is linear RGBA. 4-byte aligned like the managed struct.
+    XG_SERIALIZABLE(managed, key = "xg.Camera")
+    struct CameraData
+    {
+        CameraFlags Flags;
+        int32_t Priority;
+        CameraProjection Projection;
+        // Degrees, along FovAxis.
+        float FieldOfView;
+        CameraFovAxis FovAxis;
+        // Half the view's height in world units (orthographic).
+        float OrthographicSize;
+        float Near;
+        float Far;
+        CameraClear Clear;
+        XG_FIELD(type = Color)
+        float Background[4];
+        // The part of the target the camera draws into, in 0..1 (x, y from the top-left, width, height).
+        XG_FIELD(type = Vector4)
+        float Viewport[4];
+        CameraTarget Target;
+        XG_FIELD(hide)
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(CameraData) == 76, "CameraData is mirrored in managed code");
+
+    inline constexpr const char* CameraDataKey = "xg.Camera";
+
+    XG_ENUM(flags)
+    enum class EnvironmentFlags : uint32_t
+    {
+        None = 0,
+        // Exponential fog towards FogColor past FogStart.
+        Fog = 1u << 0,
+        // The sun (Sun, or the first directional light with LightFlags::CastShadows) casts shadows.
+        SunShadows = 1u << 1,
+    };
+
+    // The scene's environment in the "xg.Environment" pool (the first element counts). Sun is the actor of the
+    // directional light that casts the shadow (0: the first one with LightFlags::CastShadows); it is a runtime id, so
+    // code that builds the scene sets it. Ambient (linear, times AmbientIntensity) adds to the ambient lights;
+    // Exposure multiplies the lit colour; SkyColor clears cameras whose Clear is skybox. Zero ShadowDistance, biases,
+    // ShadowStrength and ShadowResolution use the engine defaults (50 units, 0.0005, 0.02, 1, 2048). 8-byte aligned.
+    XG_SERIALIZABLE(managed, key = "xg.Environment")
+    struct EnvironmentData
+    {
+        XG_FIELD(hide)
+        ActorID Sun;
+        EnvironmentFlags Flags;
+        XG_FIELD(min = 0, max = 8)
+        float Exposure;
+        XG_FIELD(type = Color)
+        float Ambient[4];
+        XG_FIELD(min = 0, max = 4)
+        float AmbientIntensity;
+        float FogStart;
+        XG_FIELD(min = 0, max = 1)
+        float FogDensity;
+        float ShadowDistance;
+        XG_FIELD(type = Color)
+        float FogColor[4];
+        XG_FIELD(type = Color)
+        float SkyColor[4];
+        float ShadowBias;
+        float ShadowNormalBias;
+        XG_FIELD(min = 0, max = 1)
+        float ShadowStrength;
+        uint32_t ShadowResolution;
+    };
+    static_assert(sizeof(EnvironmentData) == 96, "EnvironmentData is mirrored in managed code");
+
+    inline constexpr const char* EnvironmentDataKey = "xg.Environment";
+
+    XG_ENUM(flags)
+    enum class DebugLineFlags : uint32_t
+    {
+        None = 0,
+        // Drawn over everything instead of being hidden by nearer geometry.
+        NoDepthTest = 1u << 0,
+    };
+
+    // One world-space line for one frame. Color is RGBA8 in sRGB (R in the low byte), like vertex colours.
+    XG_SERIALIZABLE(managed)
+    struct DebugLine
+    {
+        XG_FIELD(suffix = XYZ)
+        float From[3];
+        XG_FIELD(type = Color32)
+        uint32_t Color;
+        XG_FIELD(suffix = XYZ)
+        float To[3];
+        DebugLineFlags Flags;
+    };
+    static_assert(sizeof(DebugLine) == 32, "DebugLine is mirrored in managed code");
+
+    // The renderer's last completed frame. Size is set by the caller (sizeof(RenderStats)); fields are only appended.
+    XG_SERIALIZABLE(managed)
+    struct RenderStats
+    {
+        uint32_t Size;
+        uint32_t Views;
+        uint32_t Passes;
+        uint32_t RenderPasses;
+        uint32_t Barriers;
+        uint32_t PooledTextures;
+        uint32_t Draws;
+        uint32_t Culled;
+        uint32_t Lights;
+        uint32_t DebugLines;
+        float CpuMs;
+        float FrameWaitMs;
+        uint64_t Frame;
+        // The scene's instances in the GPU scene buffer, and how many were uploaded this frame (only changed ones).
+        uint32_t Instances;
+        uint32_t InstanceUploads;
+    };
+    static_assert(sizeof(RenderStats) == 64, "RenderStats is mirrored in managed code");
+
+    // Type ids for XG_RenderSizeOf.
+    XG_ENUM()
+    enum class RenderTypeId : int32_t
+    {
+        CameraData = 1,
+        LightData = 2,
+        DebugLine = 3,
+        RenderStats = 4,
+        MeshRendererData = 5,
+        EnvironmentData = 6,
+    };
+
+    // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
+    // frame (handed to the renderer before it renders, then cleared) and keeps the renderer's last statistics. Main thread
+    // only.
+    class RenderSceneSystem : public Subsystem
+    {
+        XG_DECLARE_BASE_SUBSYSTEM(RenderSceneSystem)
+    public:
+        virtual ~RenderSceneSystem() = default;
+
+        virtual DataTypeID GetCameraType() const = 0;
+        // Adds lines drawn in every view that draws the scene, this frame only. Returns false past the per-frame limit.
+        virtual bool AddDebugLines(const DebugLine* lines, uint32_t count) = 0;
+        // Lines added so far this frame.
+        virtual uint32_t GetDebugLineCount() const = 0;
+        // The renderer's last frame (false without a renderer). stats->Size limits how much is written.
+        virtual bool GetRenderStats(RenderStats* stats) const = 0;
+        // The "xg.Environment" pool.
+        virtual DataTypeID GetEnvironmentType() const = 0;
+    };
+}

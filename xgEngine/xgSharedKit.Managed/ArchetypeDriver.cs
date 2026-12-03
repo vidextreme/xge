@@ -3,26 +3,8 @@
 
 namespace xg
 {
-    [Flags]
-    [FormerlyNamed("xg.ObjectDriverFlags")]
-    public enum ArchetypeDriverFlags : uint
-    {
-        None = 0,
-        Hidden = 1u << 0,
-    }
-
-    // Mirror of the native xg::ArchetypeDriverData (24 bytes) in the engine's "xg.ArchetypeDriver" pool.
-    [StructLayout(LayoutKind.Sequential)]
-    [ComponentDataKey("xg.ArchetypeDriver")]
-    public struct ArchetypeDriverData : IComponentData
-    {
-        [AssetType("archetype")]
-        [FormerlyNamed("Object")]
-        public AssetReference Archetype;
-        public ArchetypeDriverFlags Flags;
-        [HideInInspector]
-        public uint Reserved;
-    }
+    // ArchetypeDriverData and ArchetypeDriverFlags are generated from xgArchetypeDriver.h
+    // (Generated/xgArchetypeDriver.generated.cs).
 
     // Holds and draws an archetype (.xco) at its actor, in every render view (edit mode too). The engine's object
     // drive system reads the data, so an ArchetypeDriver works the same from any module.

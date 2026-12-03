@@ -22,7 +22,8 @@ XG_MODULE_EXPORT void XG_EditorSetSceneViewCamera(uint64_t id, const xg::RenderV
 XG_MODULE_EXPORT void XG_EditorSetSceneViewTexture(uint64_t id, uint64_t textureId, int32_t mode);
 // Meshes drawn in the view after its test cube (xg::RenderViewDraw: mesh id, texture id, world 4x4); count 0 clears.
 XG_MODULE_EXPORT void XG_EditorSetSceneViewDraws(uint64_t id, const void* draws, uint32_t count);
-// Material draws of the view (xg::SceneDraw: mesh id, material id, world 4x4); count 0 clears.
+// Material draws of the view (xg::SceneDraw: mesh id, material id, world 4x4); count 0 clears. The first call gives the
+// view a render world of its own (destroyed with the view), so previews never draw the scene or share its lights.
 XG_MODULE_EXPORT void XG_EditorSetSceneViewMaterialDraws(uint64_t id, const void* draws, uint32_t count);
 // xg::RenderViewFlags (1 hides the test cube and grid, 2 hides the scene's draws).
 XG_MODULE_EXPORT void XG_EditorSetSceneViewFlags(uint64_t id, uint32_t flags);

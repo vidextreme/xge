@@ -4,10 +4,25 @@
 #include "EditorSceneViewExports.h"
 #include "xgRenderer.h"
 #include "xgInteropUtil.h"
+#include <unordered_map>
 
 namespace
 {
     xg::Renderer* _sceneRenderer = nullptr;
+    std::unordered_map<uint64_t, uint64_t> _previewWorlds;
+
+    uint64_t PreviewWorldOf(uint64_t view)
+    {
+        auto found = _previewWorlds.find(view);
+        if (found != _previewWorlds.end())
+            return found->second;
+        const uint64_t world = _sceneRenderer->CreateRenderWorld();
+        if (world == 0)
+            return 0;
+        _previewWorlds.emplace(view, world);
+        _sceneRenderer->SetRenderViewWorld(view, world);
+        return world;
+    }
 }
 
 namespace xg
@@ -15,6 +30,7 @@ namespace xg
     void SetSceneViewRenderer(Renderer* renderer)
     {
         _sceneRenderer = renderer;
+        _previewWorlds.clear();
     }
 }
 
@@ -35,8 +51,15 @@ XG_MODULE_EXPORT int XG_EditorResizeSceneView(uint64_t id, int32_t width, int32_
 
 XG_MODULE_EXPORT void XG_EditorDestroySceneView(uint64_t id)
 {
-    if (_sceneRenderer)
-        _sceneRenderer->DestroyRenderView(id);
+    if (!_sceneRenderer)
+        return;
+    _sceneRenderer->DestroyRenderView(id);
+    auto found = _previewWorlds.find(id);
+    if (found != _previewWorlds.end())
+    {
+        _sceneRenderer->DestroyRenderWorld(found->second);
+        _previewWorlds.erase(found);
+    }
 }
 
 XG_MODULE_EXPORT void XG_EditorSetSceneViewCamera(uint64_t id, const xg::RenderViewCamera* camera)
@@ -55,7 +78,11 @@ XG_MODULE_EXPORT void XG_EditorSetSceneViewDraws(uint64_t id, const void* draws,
 
 XG_MODULE_EXPORT void XG_EditorSetSceneViewMaterialDraws(uint64_t id, const void* draws, uint32_t count)
 {
-    if (_sceneRenderer)
+    if (!_sceneRenderer)
+        return;
+    if (const uint64_t world = PreviewWorldOf(id))
+        _sceneRenderer->SetRenderWorldDraws(world, static_cast<const xg::SceneDraw*>(draws), draws ? count : 0);
+    else
         _sceneRenderer->SetRenderViewMaterialDraws(id, static_cast<const xg::SceneDraw*>(draws), draws ? count : 0);
 }
 

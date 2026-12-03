@@ -1,5 +1,5 @@
-// The built-in lit surface: albedo texture times colour and vertex colour, lit by the editor light. Smoothness softens
-// the diffuse falloff until the renderer has real specular lighting.
+// The built-in lit surface: albedo texture times colour and vertex colour, lit by the scene lights (the editor light
+// without any). Smoothness softens the diffuse falloff until the renderer has real specular lighting.
 
 #include "surface.common.hlsli"
 
@@ -8,14 +8,13 @@
 //@texture Albedo color
 //@param Smoothness float 0.5 range=0,1
 
-PSInput VSMain(VSInput input)
+XGSurface EvaluateSurface(XGSurfaceInput input)
 {
-    return XGSurfaceVS(input);
-}
-
-float4 PSMain(PSInput input) : SV_Target
-{
-    float4 albedo = Texture0.Sample(Sampler0, input.uv) * input.col * Params[0];
-    float light = XGLighting(input.normal) * lerp(1.0f, 0.9f, Params[1].x);
-    return float4(albedo.rgb * light, albedo.a);
+    float4 albedo = Texture0.Sample(Sampler0, input.UV) * input.Color * Params[0];
+    XGSurface surface = XGDefaultSurface(input);
+    surface.Albedo = albedo.rgb;
+    surface.Opacity = albedo.a;
+    surface.Diffuse = lerp(1.0f, 0.9f, Params[1].x);
+    surface.Roughness = 1.0f - Params[1].x;
+    return surface;
 }

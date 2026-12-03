@@ -1,17 +1,27 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
-﻿using TreeSitter;
-using System;
-using System.Collections.Generic;
+using TreeSitter;
+
+public sealed class ReflectedEnumValue
+{
+    public string Name = string.Empty;
+    public string? Value;
+    public List<string> Comments = new();
+}
 
 public sealed class ReflectedEnum
 {
     public string Name = string.Empty;
     public string? Namespace;
     public string UnderlyingType = "int";
-    public List<(string Name, string? Value)> Values = new();
+    public bool Flags;
+    public Dictionary<string, string> Meta = new();
+    public int Order;
+    public List<string> Comments = new();
+    public List<ReflectedEnumValue> Values = new();
 }
 
+// Enums marked with XG_ENUM(...) right above them.
 public static class EnumExtractor
 {
     public static List<ReflectedEnum> Extract(Node root)
@@ -25,7 +35,6 @@ public static class EnumExtractor
     {
         switch (node.Type)
         {
-            // namespace xg { ... }
             case "namespace_definition":
                 {
                     var nsName = GetNamespaceName(node) ?? currentNamespace;
@@ -34,17 +43,20 @@ public static class EnumExtractor
                     return;
                 }
 
-            // XG_ENUM(...); enum class Foo { ... }
             case "expression_statement":
                 {
-                    if (IsXgEnumCall(node, out var enumMeta))
+                    if (node.Text.TrimStart().StartsWith("XG_ENUM", StringComparison.Ordinal))
                     {
                         var enumNode = FindNextNamedSiblingOfType(node, "enum_specifier");
                         if (enumNode != null)
                         {
-                            var re = ExtractEnum(enumNode, currentNamespace, enumMeta);
+                            var re = ExtractEnum(enumNode, currentNamespace, MacroArgs.Parse(node.Text));
                             if (re != null)
+                            {
+                                re.Comments = SourceComments.Leading(node);
+                                re.Order = (int)node.StartIndex;
                                 output.Add(re);
+                            }
                         }
                     }
                     break;
@@ -55,29 +67,28 @@ public static class EnumExtractor
             Walk(child, currentNamespace, output);
     }
 
-    // ------------------------------------------------------------
-    // Enum extraction
-    // ------------------------------------------------------------
-
     private static ReflectedEnum? ExtractEnum(Node enumNode, string? ns, Dictionary<string, string> meta)
     {
-        string name = "";
+        string name = string.Empty;
         string underlying = "int";
+        bool afterColon = false;
 
-        // Extract name + underlying type
         foreach (var child in enumNode.Children)
         {
-            if (child.Type == "type_identifier")
+            if (child.Type == ":")
+            {
+                afterColon = true;
+                continue;
+            }
+            if (child.Type == "type_identifier" && !afterColon && name.Length == 0)
                 name = child.Text.Trim();
-
-            if (child.Type == "type")
-                underlying = MapCppTypeToCSharp(child.Text.Trim());
+            else if (afterColon && (child.Type == "primitive_type" || child.Type == "type_identifier" || child.Type == "sized_type_specifier"))
+                underlying = ManagedGenerator.MapType(child.Text.Trim());
         }
 
         if (string.IsNullOrEmpty(name))
             return null;
 
-        // Override underlying type if metadata says inherit=byte, etc.
         if (meta.TryGetValue("inherit", out var inheritType))
             underlying = inheritType;
 
@@ -85,99 +96,36 @@ public static class EnumExtractor
         {
             Name = name,
             Namespace = ns,
-            UnderlyingType = underlying
+            UnderlyingType = underlying,
+            Flags = meta.ContainsKey("flags"),
+            Meta = meta,
         };
 
-        // Extract enumerators
         var body = FindChildOfType(enumNode, "enumerator_list");
-        if (body != null)
+        if (body == null)
+            return re;
+
+        foreach (var child in body.Children)
         {
-            foreach (var child in body.Children)
+            if (child.Type != "enumerator")
+                continue;
+            var value = new ReflectedEnumValue { Comments = SourceComments.Leading(child) };
+            bool afterEquals = false;
+            foreach (var c in child.Children)
             {
-                if (child.Type == "enumerator")
-                {
-                    string enumName = "";
-                    string? enumValue = null;
-
-                    foreach (var c in child.Children)
-                    {
-                        if (c.Type == "identifier")
-                            enumName = c.Text.Trim();
-
-                        if (c.Type == "number_literal")
-                            enumValue = c.Text.Trim();
-                    }
-
-                    if (!string.IsNullOrEmpty(enumName))
-                        re.Values.Add((enumName, enumValue));
-                }
+                if (c.Type == "=")
+                    afterEquals = true;
+                else if (!afterEquals && c.Type == "identifier")
+                    value.Name = c.Text.Trim();
+                else if (afterEquals)
+                    value.Value = c.Text.Trim();
             }
+            if (value.Name.Length > 0)
+                re.Values.Add(value);
         }
 
         return re;
     }
-
-    // ------------------------------------------------------------
-    // Macro detection (same style as StructExtractor)
-    // ------------------------------------------------------------
-
-    private static bool IsXgEnumCall(Node exprStmt, out Dictionary<string, string> meta)
-    {
-        meta = new Dictionary<string, string>();
-
-        var call = FindChildOfType(exprStmt, "call_expression");
-        if (call == null)
-            return false;
-
-        var id = FindChildOfType(call, "identifier");
-        if (id == null || id.Text.Trim() != "XG_ENUM")
-            return false;
-
-        var paramList = FindChildOfType(call, "argument_list");
-        if (paramList != null)
-        {
-            var raw = paramList.Text.Trim();
-
-            if (raw.StartsWith("(") && raw.EndsWith(")"))
-                raw = raw.Substring(1, raw.Length - 2).Trim();
-
-            if (!string.IsNullOrWhiteSpace(raw))
-                meta = ParseMetadata(raw);
-        }
-
-        return true;
-    }
-
-    // ------------------------------------------------------------
-    // Metadata parsing (same as StructExtractor)
-    // ------------------------------------------------------------
-
-    private static Dictionary<string, string> ParseMetadata(string raw)
-    {
-        var dict = new Dictionary<string, string>();
-
-        var parts = raw.Split(',');
-        foreach (var part in parts)
-        {
-            var trimmed = part.Trim();
-            if (string.IsNullOrEmpty(trimmed))
-                continue;
-
-            var kv = trimmed.Split('=', 2);
-            if (kv.Length == 2)
-            {
-                var key = kv[0].Trim();
-                var value = kv[1].Trim().Trim('"');
-                dict[key] = value;
-            }
-        }
-
-        return dict;
-    }
-
-    // ------------------------------------------------------------
-    // Helpers (identical style to StructExtractor)
-    // ------------------------------------------------------------
 
     private static Node? FindNextNamedSiblingOfType(Node node, string type)
     {
@@ -186,6 +134,8 @@ public static class EnumExtractor
         {
             if (n.Type == type)
                 return n;
+            if (n.Type != "comment")
+                return null;
             n = n.NextNamedSibling;
         }
         return null;
@@ -202,24 +152,8 @@ public static class EnumExtractor
     private static string? GetNamespaceName(Node nsNode)
     {
         foreach (var child in nsNode.Children)
-            if (child.Type == "namespace_identifier")
+            if (child.Type == "namespace_identifier" || child.Type == "nested_namespace_specifier")
                 return child.Text.Trim();
         return null;
-    }
-
-    private static string MapCppTypeToCSharp(string cpp)
-    {
-        return cpp switch
-        {
-            "uint8_t" => "byte",
-            "int8_t" => "sbyte",
-            "uint16_t" => "ushort",
-            "int16_t" => "short",
-            "uint32_t" => "uint",
-            "int32_t" => "int",
-            "uint64_t" => "ulong",
-            "int64_t" => "long",
-            _ => "int"
-        };
     }
 }

@@ -173,6 +173,12 @@ namespace xg::rhi {
         _commands = commands;
         _globalsBound = false;
         _surface = {};
+        _constants.fill(0);
+        _pass.fill(0);
+        _constantsSet = VK_NULL_HANDLE;
+        _passSet = VK_NULL_HANDLE;
+        _constantsOffset = 0;
+        _passOffset = 0;
     }
 
     void VulkanCommandList::BeginEvent(const char* name)
@@ -256,7 +262,7 @@ namespace xg::rhi {
         VkRenderingInfo rendering = { VK_STRUCTURE_TYPE_RENDERING_INFO };
         rendering.renderArea = { { 0, 0 }, { desc.Width, desc.Height } };
         rendering.layerCount = 1;
-        rendering.colorAttachmentCount = 1;
+        rendering.colorAttachmentCount = color.imageView != VK_NULL_HANDLE ? 1u : 0u;
         rendering.pColorAttachments = &color;
         rendering.pDepthAttachment = depthTexture ? &depth : nullptr;
         vkCmdBeginRendering(_commands, &rendering);
@@ -305,14 +311,55 @@ namespace xg::rhi {
     {
         if (size > MaxConstantsBytes)
             return false;
-        TransientSlice slice;
-        if (!_device.AllocateTransient(MaxConstantsBytes, _device._uniformAlignment, slice))
+        _constants.fill(0);
+        std::memcpy(_constants.data(), data, size);
+        return WriteConstants(true, false);
+    }
+
+    bool VulkanCommandList::SetPassConstants(const void* data, uint32_t size)
+    {
+        if (size > MaxPassConstantsBytes)
             return false;
-        std::memcpy(slice.Cpu, data, size);
-        const VkDescriptorSet set = _device._frames[_device._frame].ArenaSet;
-        const uint32_t offset = static_cast<uint32_t>(slice.Offset);
-        vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, _device._pipelineLayout, 1, 1, &set, 1, &offset);
-        return true;
+        _pass.fill(0);
+        std::memcpy(_pass.data(), data, size);
+        return WriteConstants(false, true);
+    }
+
+    bool VulkanCommandList::WriteConstants(bool constants, bool pass)
+    {
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            const VkDescriptorSet current = _device._frames[_device._frame].ArenaSet;
+            const bool writeConstants = constants || _constantsSet != current || current == VK_NULL_HANDLE;
+            const bool writePass = pass || _passSet != current || current == VK_NULL_HANDLE;
+            const uint64_t total = (writeConstants ? MaxConstantsBytes : 0) + (writePass ? MaxPassConstantsBytes : 0);
+            TransientSlice slice;
+            if (!_device.AllocateTransient(total, _device._uniformAlignment, slice))
+                return false;
+            const VkDescriptorSet set = _device._frames[_device._frame].ArenaSet;
+            if (set != current && !(writeConstants && writePass))
+                continue;
+            uint8_t* cpu = static_cast<uint8_t*>(slice.Cpu);
+            uint64_t offset = slice.Offset;
+            if (writeConstants)
+            {
+                std::memcpy(cpu, _constants.data(), MaxConstantsBytes);
+                _constantsSet = set;
+                _constantsOffset = offset;
+                cpu += MaxConstantsBytes;
+                offset += MaxConstantsBytes;
+            }
+            if (writePass)
+            {
+                std::memcpy(cpu, _pass.data(), MaxPassConstantsBytes);
+                _passSet = set;
+                _passOffset = offset;
+            }
+            const uint32_t offsets[2] = { static_cast<uint32_t>(_constantsOffset), static_cast<uint32_t>(_passOffset) };
+            vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, _device._pipelineLayout, 1, 1, &set, 2, offsets);
+            return true;
+        }
+        return false;
     }
 
     void VulkanCommandList::BindVertexBuffer(BufferHandle buffer, uint64_t offset)
@@ -716,14 +763,17 @@ namespace xg::rhi {
         if (!Check(vkCreateDescriptorSetLayout(_device, &bindlessInfo, nullptr, &_bindlessLayout), "vkCreateDescriptorSetLayout (bindless)"))
             return false;
 
-        VkDescriptorSetLayoutBinding constants = {};
-        constants.binding = 0;
-        constants.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        constants.descriptorCount = 1;
-        constants.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        VkDescriptorSetLayoutBinding constants[2] = {};
+        for (uint32_t i = 0; i < 2; ++i)
+        {
+            constants[i].binding = i;
+            constants[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+            constants[i].descriptorCount = 1;
+            constants[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
         VkDescriptorSetLayoutCreateInfo constantsInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        constantsInfo.bindingCount = 1;
-        constantsInfo.pBindings = &constants;
+        constantsInfo.bindingCount = 2;
+        constantsInfo.pBindings = constants;
         if (!Check(vkCreateDescriptorSetLayout(_device, &constantsInfo, nullptr, &_constantsLayout), "vkCreateDescriptorSetLayout (constants)"))
             return false;
 
@@ -753,7 +803,7 @@ namespace xg::rhi {
             return false;
         SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_SET, reinterpret_cast<uint64_t>(_bindlessSet), "Bindless Textures");
 
-        const VkDescriptorPoolSize constantsSize = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, ConstantsSets };
+        const VkDescriptorPoolSize constantsSize = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, ConstantsSets * 2 };
         VkDescriptorPoolCreateInfo constantsPool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         constantsPool.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
         constantsPool.maxSets = ConstantsSets;
@@ -781,14 +831,18 @@ namespace xg::rhi {
             if (!Check(vkAllocateDescriptorSets(_device, &allocInfo, &set), "vkAllocateDescriptorSets (constants)"))
                 return VK_NULL_HANDLE;
         }
-        VkDescriptorBufferInfo bufferInfo = { buffer, 0, MaxConstantsBytes };
-        VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-        write.dstSet = set;
-        write.dstBinding = 0;
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        write.pBufferInfo = &bufferInfo;
-        vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
+        const VkDescriptorBufferInfo bufferInfo[2] = { { buffer, 0, MaxConstantsBytes }, { buffer, 0, MaxPassConstantsBytes } };
+        VkWriteDescriptorSet writes[2] = {};
+        for (uint32_t i = 0; i < 2; ++i)
+        {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+            writes[i].pBufferInfo = &bufferInfo[i];
+        }
+        vkUpdateDescriptorSets(_device, 2, writes, 0, nullptr);
         return set;
     }
 
@@ -1216,11 +1270,12 @@ namespace xg::rhi {
 
     PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc)
     {
-        if (!_pipelineLayout || !desc.VS.Code || !desc.PS.Code || desc.VS.Size % 4 != 0 || desc.PS.Size % 4 != 0)
+        if (!_pipelineLayout || !desc.VS.Code || desc.VS.Size % 4 != 0 || (desc.PS.Code && desc.PS.Size % 4 != 0))
             return {};
         VkShaderModule modules[2] = {};
         const ShaderBytecode* code[2] = { &desc.VS, &desc.PS };
-        for (int i = 0; i < 2; ++i)
+        const uint32_t stageCount = desc.PS.Code ? 2u : 1u;
+        for (uint32_t i = 0; i < stageCount; ++i)
         {
             VkShaderModuleCreateInfo info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
             info.codeSize = static_cast<size_t>(code[i]->Size);
@@ -1262,6 +1317,9 @@ namespace xg::rhi {
         raster.cullMode = VK_CULL_MODE_NONE;
         raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
         raster.lineWidth = 1.0f;
+        raster.depthBiasEnable = desc.DepthBias != 0 || desc.DepthBiasSlope != 0.0f ? VK_TRUE : VK_FALSE;
+        raster.depthBiasConstantFactor = static_cast<float>(desc.DepthBias);
+        raster.depthBiasSlopeFactor = desc.DepthBiasSlope;
         VkPipelineMultisampleStateCreateInfo multisample = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
         multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
         VkPipelineDepthStencilStateCreateInfo depth = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
@@ -1281,23 +1339,24 @@ namespace xg::rhi {
             blend.dstAlphaBlendFactor = desc.Blend == BlendMode::Alpha ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
             blend.alphaBlendOp = VK_BLEND_OP_ADD;
         }
+        const VkFormat colorFormat = ToVk(desc.ColorFormat);
+        const uint32_t colorCount = colorFormat != VK_FORMAT_UNDEFINED ? 1u : 0u;
         VkPipelineColorBlendStateCreateInfo colorBlend = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
-        colorBlend.attachmentCount = 1;
+        colorBlend.attachmentCount = colorCount;
         colorBlend.pAttachments = &blend;
         const VkDynamicState dynamicStates[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
         VkPipelineDynamicStateCreateInfo dynamic = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
         dynamic.dynamicStateCount = 2;
         dynamic.pDynamicStates = dynamicStates;
 
-        const VkFormat colorFormat = ToVk(desc.ColorFormat);
         VkPipelineRenderingCreateInfo rendering = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
-        rendering.colorAttachmentCount = 1;
+        rendering.colorAttachmentCount = colorCount;
         rendering.pColorAttachmentFormats = &colorFormat;
         rendering.depthAttachmentFormat = ToVk(desc.DepthFormat);
 
         VkGraphicsPipelineCreateInfo info = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
         info.pNext = &rendering;
-        info.stageCount = 2;
+        info.stageCount = stageCount;
         info.pStages = stages;
         info.pVertexInputState = &vertexInput;
         info.pInputAssemblyState = &inputAssembly;
@@ -1312,7 +1371,8 @@ namespace xg::rhi {
         const bool ok = Check(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline.Handle),
             desc.DebugName ? desc.DebugName : "vkCreateGraphicsPipelines");
         vkDestroyShaderModule(_device, modules[0], nullptr);
-        vkDestroyShaderModule(_device, modules[1], nullptr);
+        if (modules[1])
+            vkDestroyShaderModule(_device, modules[1], nullptr);
         if (!ok)
             return {};
         SetObjectName(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline.Handle), desc.DebugName);

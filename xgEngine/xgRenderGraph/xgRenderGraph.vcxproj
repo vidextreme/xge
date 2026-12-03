@@ -90,9 +90,22 @@
   <ItemGroup>
     <ClInclude Include="rhi\xgRHI.h" />
     <ClInclude Include="RendererCore.h" />
+    <ClInclude Include="graph\RenderGraph.h" />
+    <ClInclude Include="graph\GraphExecutor.h" />
+    <ClInclude Include="graph\Blackboard.h" />
+    <ClInclude Include="graph\RenderPipeline.h" />
+    <ClInclude Include="features\RenderResources.h" />
+    <ClInclude Include="graph\DrawSource.h" />
+    <ClInclude Include="scene\GpuScene.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="RendererCore.cpp" />
+    <ClCompile Include="graph\RenderGraph.cpp" />
+    <ClCompile Include="graph\GraphExecutor.cpp" />
+    <ClCompile Include="graph\RenderPipeline.cpp" />
+    <ClCompile Include="features\ForwardFeatures.cpp" />
+    <ClCompile Include="graph\DrawSource.cpp" />
+    <ClCompile Include="scene\GpuScene.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\xgBase\xgBase.vcxproj">

@@ -15,9 +15,11 @@ namespace xg
         constexpr uint32_t TagBytecode = MakeChunkTag('S', 'H', 'B', 'C');
         constexpr uint32_t TagParams = MakeChunkTag('S', 'H', 'P', 'R');
         constexpr uint32_t TagTextures = MakeChunkTag('S', 'H', 'T', 'X');
+        constexpr uint32_t TagPassTags = MakeChunkTag('S', 'H', 'T', 'G');
         constexpr uint32_t LayoutVersion = 1;
         constexpr uint64_t StageVertex = 0;
         constexpr uint64_t StagePixel = 1;
+        constexpr uint64_t StageShadowVertex = 2;
 
         struct ShaderContext
         {
@@ -29,6 +31,8 @@ namespace xg
         {
             std::vector<uint8_t> VS;
             std::vector<uint8_t> PS;
+            std::vector<uint8_t> ShadowVS;
+            ShaderPassTags Tags = ShaderPassTags::Default;
             ShaderResourceInfo Info = {};
         };
 
@@ -68,9 +72,15 @@ namespace xg
                     }
                     else if (child.Type == TagBytecode && (child.Extra >> 8) == backend)
                     {
-                        std::vector<uint8_t>& target = (child.Extra & 0xFF) == StageVertex ? shader.VS : shader.PS;
-                        if ((child.Extra & 0xFF) == StageVertex || (child.Extra & 0xFF) == StagePixel)
-                            target.assign(payload, payload + child.Size);
+                        const uint64_t stage = child.Extra & 0xFF;
+                        std::vector<uint8_t>* target = stage == StageVertex ? &shader.VS : stage == StagePixel ? &shader.PS
+                            : stage == StageShadowVertex ? &shader.ShadowVS : nullptr;
+                        if (target)
+                            target->assign(payload, payload + child.Size);
+                    }
+                    else if (child.Type == TagPassTags && child.Size >= 4)
+                    {
+                        shader.Tags = static_cast<ShaderPassTags>(ReadU32(data, child.Offset));
                     }
                     else if (child.Type == TagParams)
                     {
@@ -127,8 +137,16 @@ namespace xg
         {
             auto* context = static_cast<ShaderContext*>(user);
             auto* shader = static_cast<LoadedShader*>(data);
-            const ShaderDesc desc{ shader->VS.data(), shader->VS.size(), shader->PS.data(), shader->PS.size() };
-            shader->Info.ShaderId = context->Target->CreateShader(&desc);
+            SurfaceShaderDesc desc = {};
+            desc.Size = sizeof(SurfaceShaderDesc);
+            desc.Tags = shader->Tags;
+            desc.VS = shader->VS.data();
+            desc.VSSize = shader->VS.size();
+            desc.PS = shader->PS.data();
+            desc.PSSize = shader->PS.size();
+            desc.ShadowVS = shader->ShadowVS.empty() ? nullptr : shader->ShadowVS.data();
+            desc.ShadowVSSize = shader->ShadowVS.size();
+            shader->Info.ShaderId = context->Target->CreateSurfaceShader(&desc);
             ShaderResourceInfo* info = nullptr;
             if (shader->Info.ShaderId != 0)
                 info = new ShaderResourceInfo(shader->Info);

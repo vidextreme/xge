@@ -20,6 +20,7 @@ namespace xg
             try
             {
                 xg.math.MathLayout.Validate();
+                RenderLayout.Validate();
             }
             catch (Exception e)
             {

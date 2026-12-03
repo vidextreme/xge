@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Compile Include="EnumExtractor.cs" />
+    <Compile Include="ManagedGenerator.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="StructExtractor.cs" />
   </ItemGroup>

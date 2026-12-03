@@ -115,12 +115,14 @@ inline bool HasFlag(E value, E flag) { \
     return (static_cast<uint8_t>(value) & static_cast<uint8_t>(flag)) == static_cast<uint8_t>(flag); \
 }
 
-// Emits a comment Tree-sitter can detect
-#define XG_SERIALIZABLE() /* @xg:serializable */
-
-// Emits a comment with the field name
-#define XG_FIELD(...)    /* @xg:field __VA_ARGS__ */
-#define XG_ENUM(...)    /* @xg:field __VA_ARGS__ */
+// Reflection marks read by xgReflectGen (they expand to nothing). XG_SERIALIZABLE() above a struct makes a native type
+// schema of its XG_FIELD members; XG_SERIALIZABLE(managed[, native][, key = "xg.Pool"]) makes a blittable managed
+// mirror of every member in xgSharedKit.Managed/Generated instead (or as well, with native). XG_FIELD(hide | min = a,
+// max = b | type = T | suffix = XYZ) sets the managed field's inspector attributes, type and array expansion.
+// XG_ENUM([flags][, inherit = byte]) above an enum generates its managed enum.
+#define XG_SERIALIZABLE(...) /* @xg:serializable */
+#define XG_FIELD(...)    /* @xg:field */
+#define XG_ENUM(...)    /* @xg:enum */
 
 //
 // Refcount interface (abstract)

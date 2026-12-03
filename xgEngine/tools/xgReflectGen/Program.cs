@@ -1,6 +1,6 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
-﻿using System.Text;
+using System.Text;
 using TreeSitter;
 
 partial class Program
@@ -13,44 +13,6 @@ partial class Program
         string file = Path.GetFileName(path);
         return file.Contains(".generated.", StringComparison.OrdinalIgnoreCase);
     }
-
-    static void GenerateCSharpEnumFile(string headerPath, List<ReflectedEnum> enums, string destManaged)
-    {
-        Directory.CreateDirectory(destManaged);
-
-        string fileName = Path.GetFileNameWithoutExtension(headerPath);
-        string outputPath = Path.Combine(destManaged, fileName + ".generated.cs");
-
-        var sb = new StringBuilder();
-
-        sb.AppendLine("// AUTO-GENERATED. DO NOT EDIT.");
-        sb.AppendLine($"// Source: {Path.GetFileName(headerPath)}");
-        sb.AppendLine();
-
-        foreach (var e in enums)
-        {
-            sb.AppendLine($"namespace {e.Namespace}");
-            sb.AppendLine("{");
-            sb.AppendLine($"    public enum {e.Name} : {e.UnderlyingType}");
-            sb.AppendLine("    {");
-
-            foreach (var (name, value) in e.Values)
-            {
-                if (value != null)
-                    sb.AppendLine($"        {name} = {value},");
-                else
-                    sb.AppendLine($"        {name},");
-            }
-
-            sb.AppendLine("    }");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-
-        File.WriteAllText(outputPath, NormalizeNewlines(sb.ToString()), new UTF8Encoding(false));
-        Console.WriteLine($"Generated C#: {outputPath}");
-    }
-
 
     static void Main(string[] args)
     {
@@ -121,16 +83,16 @@ partial class Program
         if (structs.Count == 0 && enums.Count == 0)
             return;
 
-        if (structs.Count > 0)
+        var nativeStructs = structs.Where(st => st.IsNative).ToList();
+        if (nativeStructs.Count > 0)
         {
-            GenerateHeaderFile(headerPath, structs, destNative);
-            GenerateCppFile(headerPath, structs, destNative);
+            GenerateHeaderFile(headerPath, nativeStructs, destNative);
+            GenerateCppFile(headerPath, nativeStructs, destNative);
         }
 
-        if (generateManaged && enums.Count > 0)
-        {
-            GenerateCSharpEnumFile(headerPath, enums, destManaged);
-        }
+        var managedStructs = structs.Where(st => st.IsManaged).ToList();
+        if (generateManaged && (enums.Count > 0 || managedStructs.Count > 0))
+            ManagedGenerator.Write(headerPath, enums, managedStructs, destManaged);
 
         Console.WriteLine($"[REFLECT] {headerPath}");
     }
@@ -202,7 +164,7 @@ partial class Program
             sb.AppendLine($"static const FieldSchema {s.Name}_Fields[] =");
             sb.AppendLine("{");
 
-            foreach (var f in s.Fields)
+            foreach (var f in s.NativeFields)
             {
                 string valueKind = f.Type switch
                 {
@@ -219,8 +181,8 @@ partial class Program
                 sb.AppendLine($"        \"{f.Type}\",");
                 sb.AppendLine($"        {valueKind},");   // ← NEW FIELD
                 sb.AppendLine($"        offsetof({s.Name}, {f.Name}),");
-                sb.AppendLine($"        sizeof({f.Type}),");
-                sb.AppendLine($"        alignof({f.Type}),");
+                sb.AppendLine($"        sizeof(decltype({s.Name}::{f.Name})),");
+                sb.AppendLine($"        alignof(decltype({s.Name}::{f.Name})),");
                 sb.AppendLine("        { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr }");
                 sb.AppendLine("    },");
             }
@@ -235,7 +197,7 @@ partial class Program
             sb.AppendLine("    1,"); // version (default)
             sb.AppendLine("    false,"); // NativeLayout (set to true via attribute in future)
             sb.AppendLine($"    {s.Name}_Fields,");
-            sb.AppendLine($"    {s.Fields.Count},");
+            sb.AppendLine($"    {s.NativeFields.Count()},");
             sb.AppendLine($"    sizeof({s.Name}),");
             sb.AppendLine($"    alignof({s.Name})");
             sb.AppendLine("};");

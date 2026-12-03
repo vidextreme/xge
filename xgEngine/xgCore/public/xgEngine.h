@@ -26,6 +26,8 @@ namespace xg
     struct Subsystem;
     class LoggerImpl;
     class MeshRenderSystemImpl;
+    class LightSystemImpl;
+    class RenderSceneSystemImpl;
     class ArchetypeDriveSystemImpl;
 
 #ifdef _MSC_VER
@@ -115,6 +117,8 @@ namespace xg
         uint32_t _materialType = 0;
         uint32_t _archetypeType = 0;
         MeshRenderSystemImpl* _meshRenderSystem = nullptr;
+        LightSystemImpl* _lightSystem = nullptr;
+        RenderSceneSystemImpl* _renderScene = nullptr;
         ArchetypeDriveSystemImpl* _archetypeDriveSystem = nullptr;
         std::vector<SceneDraw> _sceneDraws;
 

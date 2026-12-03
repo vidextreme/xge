@@ -830,6 +830,85 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // XG_RENDER_TEST=1: creates "Render Test Sun" (directional, pitched 50 degrees down), "Render Test Ambient", a red
+        // "Render Test Point" light and a blue "Render Test Spot" at frame 60, plus a built-in sphere under them, and logs
+        // the light and draw counts at 180 (the renderer's drawn vs culled counts come with XG_RENDER_STATS=1). From frame 60
+        // it draws debug lines every frame: a yellow box around the sphere, a red wire sphere at the point light's range, a
+        // ray along the spot and a white overlay cross at the origin; RenderStats is logged at 180. The sun casts the
+        // shadow of "Render Test Environment", and "Render Test Grid" adds 300 small cubes (most outside the Scene view);
+        // at 180 and 240 it logs drawn and culled draws, GPU scene instances and how many were uploaded that frame (0 on a
+        // static frame).
+        private static void RenderTest(int frame)
+        {
+            if (frame >= 60)
+            {
+                DebugDraw.Box(new Vector3(0.0f, 0.5f, -1.0f), new Vector3(1.1f, 1.1f, 1.1f), new Color(1.0f, 0.85f, 0.1f));
+                DebugDraw.WireSphere(new Vector3(-1.0f, 1.5f, -1.5f), 0.5f, new Color(1.0f, 0.2f, 0.1f));
+                DebugDraw.Ray(new Vector3(2.0f, 3.0f, -1.0f), new Vector3(0.0f, -1.0f, 0.0f), 3.0f, new Color(0.2f, 0.4f, 1.0f));
+                DebugDraw.Cross(new Vector3(0.0f, 0.0f, 0.0f), 1.0f, new Color(1.0f, 1.0f, 1.0f), overlay: true);
+            }
+            if ((frame == 180 || frame == 240) && RenderStats.TryGet(out RenderStats stats))
+                Debug.Log($"[Render] frame {stats.Frame}: {stats.Draws} drawn, {stats.Culled} culled, {stats.Instances} instances, {stats.InstanceUploads} uploaded, {stats.Lights} lights");
+            else if (frame == 180)
+                Debug.Log("[Render] stats unavailable");
+            if (frame == 60)
+            {
+                Light? sun = AddLight("Render Test Sun", LightType.Directional, new Color(1.0f, 0.95f, 0.85f), 1.0f, 0.0f, new Vector3(0.0f, 4.0f, 0.0f), new Vector3(50.0f, -30.0f, 0.0f));
+                if (sun is not null)
+                    sun.CastShadows = true;
+                if (SceneManager.CreateActor("Render Test Environment") is { } environmentActor)
+                {
+                    SceneEnvironment environment = environmentActor.AddComponent<SceneEnvironment>();
+                    environment.Sun = sun;
+                    environment.AmbientIntensity = 0.0f;
+                }
+                if (SceneManager.CreateActor("Render Test Grid") is { } grid)
+                {
+                    grid.AddTransform();
+                    AssetReference cube = AssetReference.FromText(xg.editor.EngineAssets.Cube);
+                    for (int i = 0; i < 300; ++i)
+                    {
+                        if (SceneManager.CreateActor($"Grid Cube {i}") is not { } cell)
+                            continue;
+                        Transform cellTransform = cell.AddTransform();
+                        cellTransform.SetParent(Transform.Of(grid.ID), keepWorld: false);
+                        cellTransform.LocalPosition = new Vector3((i % 20 - 10) * 1.5f, 0.2f, 3.0f + (i / 20) * 1.5f);
+                        cellTransform.LocalScale = new Vector3(0.4f, 0.4f, 0.4f);
+                        cell.AddComponent<MeshRenderer>().Model = cube;
+                    }
+                }
+                AddLight("Render Test Ambient", LightType.Ambient, new Color(0.55f, 0.65f, 0.8f), 0.25f, 0.0f, default, default);
+                AddLight("Render Test Point", LightType.Point, new Color(1.0f, 0.2f, 0.1f), 12.0f, 6.0f, new Vector3(-1.0f, 1.5f, -1.5f), default);
+                AddLight("Render Test Spot", LightType.Spot, new Color(0.2f, 0.4f, 1.0f), 30.0f, 10.0f, new Vector3(2.0f, 3.0f, -1.0f), new Vector3(90.0f, 0.0f, 0.0f));
+                if (SceneManager.CreateActor("Render Test Sphere") is { } sphere)
+                {
+                    sphere.AddTransform().LocalPosition = new Vector3(0.0f, 0.5f, -1.0f);
+                    sphere.AddComponent<MeshRenderer>().Model = AssetReference.FromText(xg.editor.EngineAssets.Sphere);
+                }
+            }
+            else if (frame == 180)
+            {
+                int draws = MeshRenderer.DrawCount(out int materialDraws);
+                Debug.Log($"[Render] lights {Light.Count}, mesh draws {draws} ({materialDraws} with a material)");
+            }
+
+            static Light? AddLight(string name, LightType type, Color color, float intensity, float range, Vector3 position, Vector3 euler)
+            {
+                if (SceneManager.CreateActor(name) is not { } actor)
+                    return null;
+                Transform transform = actor.AddTransform();
+                transform.LocalPosition = position;
+                transform.LocalRotation = Transform.FromEuler(euler);
+                Light light = actor.AddComponent<Light>();
+                light.Type = type;
+                light.Color = color;
+                light.Intensity = intensity;
+                if (range > 0.0f)
+                    light.Range = range;
+                return light;
+            }
+        }
+
         // XG_UI_TEST_MESH_RENDERER=<model path>[:material=<path>][:hide=<submesh index>][:autoapply=<param>=x,y,z,w]:
         // creates "Mesh Test" (Transform + MeshRenderer on the model, with the model's starting submesh materials, as the
         // Model picker does) at frame 60, gives submesh 0 the material, hides a
@@ -1345,6 +1424,8 @@ namespace xgEditor.CoreCLR
                 CameraTest(frame, cameraTest);
             if (Environment.GetEnvironmentVariable("XG_ENGINE_ASSETS_TEST") == "1")
                 EngineAssetsTest(frame);
+            if (Environment.GetEnvironmentVariable("XG_RENDER_TEST") == "1")
+                RenderTest(frame);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_MESH_RENDERER") is { Length: > 0 } meshTest)
                 MeshRendererTest(frame, meshTest);
             if (frame == 30 && Environment.GetEnvironmentVariable("XG_UI_TEST_TASKS_CANCEL") is { Length: > 0 } cancelName)

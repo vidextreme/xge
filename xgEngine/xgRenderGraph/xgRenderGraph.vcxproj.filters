@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="graph">
+      <UniqueIdentifier>{8d2f6a41-3c7e-4b95-a0d8-6e1f2b9c4a57}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="features">
+      <UniqueIdentifier>{e4a19c72-5b3d-4f80-9e26-1c7d8b0f3a95}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene">
+      <UniqueIdentifier>{c7a3e1d9-2f64-4b8a-9d15-7e0b3c6f2a48}</UniqueIdentifier>
+    </Filter>
     <Filter Include="rhi">
       <UniqueIdentifier>{5b0e7c3a-91d4-4f2e-8a6b-2c7d9e1f0a34}</UniqueIdentifier>
     </Filter>
@@ -10,8 +19,47 @@
       <Filter>rhi</Filter>
     </ClInclude>
     <ClInclude Include="RendererCore.h" />
+    <ClInclude Include="graph\RenderGraph.h">
+      <Filter>graph</Filter>
+    </ClInclude>
+    <ClInclude Include="graph\GraphExecutor.h">
+      <Filter>graph</Filter>
+    </ClInclude>
+    <ClInclude Include="graph\Blackboard.h">
+      <Filter>graph</Filter>
+    </ClInclude>
+    <ClInclude Include="graph\RenderPipeline.h">
+      <Filter>graph</Filter>
+    </ClInclude>
+    <ClInclude Include="features\RenderResources.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="graph\DrawSource.h">
+      <Filter>graph</Filter>
+    </ClInclude>
+    <ClInclude Include="scene\GpuScene.h">
+      <Filter>scene</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="RendererCore.cpp" />
+    <ClCompile Include="graph\RenderGraph.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="graph\GraphExecutor.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="graph\RenderPipeline.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="features\ForwardFeatures.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="graph\DrawSource.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="scene\GpuScene.cpp">
+      <Filter>scene</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

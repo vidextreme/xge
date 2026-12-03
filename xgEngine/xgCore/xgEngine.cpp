@@ -23,6 +23,8 @@
 #include "ComponentDataRegistryImpl.h"
 #include "TransformSystemImpl.h"
 #include "MeshRenderSystemImpl.h"
+#include "LightSystemImpl.h"
+#include "RenderSceneSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
 #include "ArchetypeResources.h"
 #include "JobSystemImpl.h"
@@ -129,6 +131,10 @@ namespace xg
         AddEngineDataSource(*resources, _rootModule->GetModuleId());
         _meshRenderSystem = new MeshRenderSystemImpl(componentData, resources, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
         RegisterSubsystem(_rootModule, _meshRenderSystem);
+        _lightSystem = new LightSystemImpl(componentData, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
+        RegisterSubsystem(_rootModule, _lightSystem);
+        _renderScene = new RenderSceneSystemImpl(componentData, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
+        RegisterSubsystem(_rootModule, _renderScene);
         _archetypeDriveSystem = new ArchetypeDriveSystemImpl(this, componentData, resources, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
         RegisterSubsystem(_rootModule, _archetypeDriveSystem);
         
@@ -758,9 +764,15 @@ namespace xg
                 _archetypeDriveSystem->Update(Renderer.get(), _sceneDraws, _meshRenderSystem);
             if (_meshRenderSystem)
                 _meshRenderSystem->Update(Renderer.get(), _sceneDraws);
+            if (_lightSystem)
+                _lightSystem->Update(Renderer.get());
+            if (_renderScene)
+                _renderScene->Submit(Renderer.get(), _lightSystem);
 
             if (Renderer)
                 Renderer->Render();
+            if (_renderScene)
+                _renderScene->ReadStats(Renderer.get());
 
             if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
                 resources->Collect();
@@ -819,6 +831,16 @@ namespace xg
         {
             _meshRenderSystem->Detach();
             _meshRenderSystem = nullptr;
+        }
+        if (_lightSystem)
+        {
+            _lightSystem->Detach();
+            _lightSystem = nullptr;
+        }
+        if (_renderScene)
+        {
+            _renderScene->Detach();
+            _renderScene = nullptr;
         }
 
         std::vector<ScriptModule*> modules;

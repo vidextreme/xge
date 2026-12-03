@@ -1,0 +1,187 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+#include "pch.h"
+#include "RenderSceneSystemImpl.h"
+#include <cmath>
+#include <cstring>
+
+namespace xg
+{
+    namespace
+    {
+        constexpr uint64_t CameraLayoutHash = 0x6361'0001'004cull;
+        constexpr uint64_t EnvironmentLayoutHash = 0x656e'0001'0060ull;
+        constexpr float DefaultShadowDistance = 50.0f;
+        constexpr float DefaultShadowBias = 0.0005f;
+        constexpr float DefaultShadowNormalBias = 0.02f;
+        constexpr uint32_t DefaultShadowResolution = 2048;
+    }
+
+    RenderSceneSystemImpl::RenderSceneSystemImpl(ComponentDataRegistry* registry, TransformSystem* transforms, uint32_t ownerModuleId)
+        : _registry(registry)
+        , _transforms(transforms)
+    {
+        const DataTypeDesc desc = { CameraDataKey, sizeof(CameraData), alignof(CameraData), CameraLayoutHash, DataTypeFlags::None };
+        _cameraType = registry ? registry->RegisterType(ownerModuleId, &desc) : 0;
+        const DataTypeDesc environment = { EnvironmentDataKey, sizeof(EnvironmentData), alignof(EnvironmentData), EnvironmentLayoutHash, DataTypeFlags::None };
+        _environmentType = registry ? registry->RegisterType(ownerModuleId, &environment) : 0;
+    }
+
+    RenderSceneSystemImpl::~RenderSceneSystemImpl() = default;
+
+    void RenderSceneSystemImpl::Shutdown()
+    {
+        Detach();
+    }
+
+    void RenderSceneSystemImpl::Detach()
+    {
+        _lines.clear();
+        _lines.shrink_to_fit();
+        _cameras.clear();
+        _hasEnvironment = false;
+        _registry = nullptr;
+        _transforms = nullptr;
+        _hasStats = false;
+        _detached = true;
+    }
+
+    bool RenderSceneSystemImpl::AddDebugLines(const DebugLine* lines, uint32_t count)
+    {
+        if (_detached || !lines || count == 0)
+            return count == 0;
+        if (_lines.size() + count > MaxDebugLines)
+        {
+            if (!_overflowReported)
+                xg::Log(xg::MessageType::Warning, "[Render] More than %u debug lines in one frame; the rest are dropped", MaxDebugLines);
+            _overflowReported = true;
+            return false;
+        }
+        _lines.insert(_lines.end(), lines, lines + count);
+        return true;
+    }
+
+    void RenderSceneSystemImpl::CollectCameras()
+    {
+        _cameras.clear();
+        if (!_registry || !_transforms || _cameraType == 0)
+            return;
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        const auto* elements = static_cast<const CameraData*>(_registry->GetDense(_cameraType, &owners, &count));
+        uint32_t main = UINT32_MAX;
+        for (uint32_t i = 0; i < count && elements; ++i)
+            if ((static_cast<uint32_t>(elements[i].Flags) & static_cast<uint32_t>(CameraFlags::Main)) != 0 && (main == UINT32_MAX || elements[i].Priority > elements[main].Priority))
+                main = i;
+        for (uint32_t i = 0; i < count && elements; ++i)
+        {
+            const CameraData& data = elements[i];
+            TransformData world;
+            if (!_transforms->Has(owners[i]) || !_transforms->GetWorld(owners[i], &world))
+                continue;
+            const float x = world.Rotation[0], y = world.Rotation[1], z = world.Rotation[2], w = world.Rotation[3];
+            const float forward[3] = { 2.0f * (x * z + w * y), 2.0f * (y * z - w * x), 1.0f - 2.0f * (x * x + y * y) };
+
+            SceneCamera camera = {};
+            camera.Actor = owners[i];
+            camera.Flags = static_cast<SceneCameraFlags>((data.Clear == CameraClear::None ? static_cast<uint32_t>(SceneCameraFlags::NoClear) : 0u)
+                | (i == main ? static_cast<uint32_t>(SceneCameraFlags::Main) : 0u));
+            camera.FovAxis = data.FovAxis == CameraFovAxis::Horizontal ? 1u : 0u;
+            camera.Eye[0] = world.Position[0];
+            camera.Eye[1] = world.Position[1];
+            camera.Eye[2] = world.Position[2];
+            camera.Target[0] = world.Position[0] + forward[0];
+            camera.Target[1] = world.Position[1] + forward[1];
+            camera.Target[2] = world.Position[2] + forward[2];
+            camera.Up[0] = 2.0f * (x * y - w * z);
+            camera.Up[1] = 1.0f - 2.0f * (x * x + z * z);
+            camera.Up[2] = 2.0f * (y * z + w * x);
+            const float degrees = std::fmin(std::fmax(data.FieldOfView, 1.0f), 179.0f);
+            camera.FieldOfView = degrees * 3.14159265358979323846f / 180.0f;
+            camera.OrthographicSize = data.Projection == CameraProjection::Orthographic ? std::fmax(data.OrthographicSize, 0.001f) : 0.0f;
+            camera.NearZ = std::fmax(data.Near, 0.0001f);
+            camera.FarZ = std::fmax(data.Far, camera.NearZ + 0.001f);
+            for (int c = 0; c < 4; ++c)
+                camera.ClearColor[c] = data.Clear == CameraClear::Skybox && _hasEnvironment ? _environment.SkyColor[c] : data.Background[c];
+            _cameras.push_back(camera);
+        }
+    }
+
+    bool RenderSceneSystemImpl::CollectEnvironment(const LightSystemImpl* lights)
+    {
+        if (!_registry || _environmentType == 0)
+            return false;
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        const auto* elements = static_cast<const EnvironmentData*>(_registry->GetDense(_environmentType, &owners, &count));
+        if (!elements || count == 0)
+            return false;
+        const EnvironmentData& data = elements[0];
+        SceneEnvironment& environment = _environment;
+        environment = {};
+        environment.Size = sizeof(SceneEnvironment);
+        const bool fog = (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(EnvironmentFlags::Fog)) != 0;
+        environment.Flags = fog ? SceneEnvironmentFlags::Fog : SceneEnvironmentFlags::None;
+        const bool shadows = (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(EnvironmentFlags::SunShadows)) != 0;
+        environment.ShadowLight = shadows && lights ? lights->FindShadowLight(data.Sun) : -1;
+        environment.ShadowResolution = data.ShadowResolution ? data.ShadowResolution : DefaultShadowResolution;
+        const float intensity = data.AmbientIntensity > 0.0f ? data.AmbientIntensity : 0.0f;
+        for (int c = 0; c < 3; ++c)
+        {
+            environment.Ambient[c] = data.Ambient[c] * intensity;
+            environment.FogColor[c] = data.FogColor[c];
+        }
+        environment.Ambient[3] = 1.0f;
+        environment.FogColor[3] = data.FogDensity > 0.0f ? data.FogDensity : 0.0f;
+        for (int c = 0; c < 4; ++c)
+            environment.SkyColor[c] = data.SkyColor[c];
+        environment.FogStart = data.FogStart > 0.0f ? data.FogStart : 0.0f;
+        environment.Exposure = data.Exposure > 0.0f ? data.Exposure : 1.0f;
+        environment.ShadowDistance = data.ShadowDistance > 0.0f ? data.ShadowDistance : DefaultShadowDistance;
+        environment.ShadowBias = data.ShadowBias > 0.0f ? data.ShadowBias : DefaultShadowBias;
+        environment.ShadowNormalBias = data.ShadowNormalBias > 0.0f ? data.ShadowNormalBias : DefaultShadowNormalBias;
+        environment.ShadowStrength = data.ShadowStrength > 0.0f ? std::fmin(data.ShadowStrength, 1.0f) : 1.0f;
+        return true;
+    }
+
+    void RenderSceneSystemImpl::Submit(Renderer* renderer, const LightSystemImpl* lights)
+    {
+        _hasEnvironment = CollectEnvironment(lights);
+        if (renderer && (_hasEnvironment || _environmentSubmitted))
+        {
+            renderer->SetSceneEnvironment(_hasEnvironment ? &_environment : nullptr);
+            _environmentSubmitted = _hasEnvironment;
+        }
+        CollectCameras();
+        if (renderer && (!_cameras.empty() || _camerasSubmitted))
+        {
+            renderer->SetSceneCameras(_cameras.data(), static_cast<uint32_t>(_cameras.size()));
+            _camerasSubmitted = !_cameras.empty();
+        }
+        if (renderer && (!_lines.empty() || _submitted))
+        {
+            renderer->SubmitDebugDraw(_lines.data(), static_cast<uint32_t>(_lines.size()));
+            _submitted = !_lines.empty();
+        }
+        _lines.clear();
+        _overflowReported = false;
+    }
+
+    void RenderSceneSystemImpl::ReadStats(Renderer* renderer)
+    {
+        RenderStats stats = {};
+        stats.Size = sizeof(RenderStats);
+        _hasStats = renderer && renderer->GetRenderStats(&stats);
+        if (_hasStats)
+            _stats = stats;
+    }
+
+    bool RenderSceneSystemImpl::GetRenderStats(RenderStats* stats) const
+    {
+        if (!stats || stats->Size < sizeof(uint32_t) || !_hasStats)
+            return false;
+        const uint32_t size = (std::min)(stats->Size, static_cast<uint32_t>(sizeof(RenderStats)));
+        std::memcpy(reinterpret_cast<uint8_t*>(stats) + sizeof(uint32_t), reinterpret_cast<const uint8_t*>(&_stats) + sizeof(uint32_t), size - sizeof(uint32_t));
+        return true;
+    }
+}

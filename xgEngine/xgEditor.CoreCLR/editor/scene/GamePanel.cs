@@ -8,9 +8,9 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Game view: renders through Camera.Main (the Main camera with the highest Priority, from any module): position
-    // and orientation from its actor's world transform, its projection, clipping, background and viewport. Without a
-    // main camera it shows the scene from a fixed camera and says so.
+    // The Game view: the renderer draws it through the engine's main scene camera (the Main camera with the highest
+    // Priority, from any module, placed by its actor's world transform: projection, clipping, background and clear). The
+    // panel applies that camera's viewport. Without a main camera it shows the scene from a fixed camera and says so.
     [PanelTool("Game", Icon = "Game", Unique = true, Priority = 2, Tooltip = "View the game")]
     public sealed class GamePanel : RenderViewPanel, IPanelTool
     {
@@ -19,12 +19,16 @@ namespace xgEditor.CoreCLR
         private static readonly Color _fixedClear = new(0.32f, 0.45f, 0.62f, 1.0f);
 
         private bool _hasCamera;
-        private bool _noClear;
 
         public GamePanel()
         {
             CameraEye = _fixedEye;
             CameraTarget = _fixedTarget;
+            CameraUp = new Vector3(0.0f, 1.0f, 0.0f);
+            CameraFovY = 0.9f;
+            CameraNearZ = 0.1f;
+            CameraFarZ = 500.0f;
+            CameraOrthographicSize = 0.0f;
             ClearColor = _fixedClear;
         }
 
@@ -39,39 +43,15 @@ namespace xgEditor.CoreCLR
 
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
-        protected override uint ViewFlags => _noClear ? SceneViews.FlagNoClear : 0;
+        protected override uint ViewFlags => SceneViews.FlagUseMainCamera;
 
         protected override void UpdateView()
         {
             ActorID main = Camera.Main;
             CameraActor = main;
-            _hasCamera = main.Value != 0 && Transform.Exists(main) && ComponentData.TryGet(main, out CameraData data);
-            if (!_hasCamera || !ComponentData.TryGet(main, out data))
-            {
-                CameraEye = _fixedEye;
-                CameraTarget = _fixedTarget;
-                CameraUp = new Vector3(0.0f, 1.0f, 0.0f);
-                CameraFovY = 0.9f;
-                CameraNearZ = 0.1f;
-                CameraFarZ = 500.0f;
-                CameraOrthographicSize = 0.0f;
-                ClearColor = _fixedClear;
-                Viewport = new Vector4(0.0f, 0.0f, 1.0f, 1.0f);
-                _noClear = false;
-                return;
-            }
-            TransformData world = Transform.Of(main).World;
-            Camera.ViewBasis(world, out Vector3 forward, out Vector3 up);
-            CameraEye = world.Position;
-            CameraTarget = new Vector3(world.PositionX + forward.x, world.PositionY + forward.y, world.PositionZ + forward.z);
-            CameraUp = up;
-            CameraFovY = data.VerticalFovRadians(Aspect);
-            CameraNearZ = MathF.Max(data.Near, 0.0001f);
-            CameraFarZ = MathF.Max(data.Far, CameraNearZ + 0.001f);
-            CameraOrthographicSize = data.Projection == CameraProjection.Orthographic ? MathF.Max(data.OrthographicSize, 0.001f) : 0.0f;
-            ClearColor = data.Background;
-            Viewport = data.Viewport.z > 0.0f && data.Viewport.w > 0.0f ? data.Viewport : new Vector4(0.0f, 0.0f, 1.0f, 1.0f);
-            _noClear = data.Clear == CameraClear.None;
+            CameraData data = default;
+            _hasCamera = main.Value != 0 && Transform.Exists(main) && ComponentData.TryGet(main, out data);
+            Viewport = _hasCamera && data.Viewport.z > 0.0f && data.Viewport.w > 0.0f ? data.Viewport : new Vector4(0.0f, 0.0f, 1.0f, 1.0f);
         }
 
         protected override void DrawOverlay(Rect rect)

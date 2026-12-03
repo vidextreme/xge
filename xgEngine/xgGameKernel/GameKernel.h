@@ -1,5 +1,6 @@
 #pragma once
 #include "xgScriptModule.h"
+#include "xgSceneNode.h"
 
 namespace xg
 {
@@ -17,7 +18,12 @@ namespace xg
 		SceneGraph* GetSceneGraph() override;
 		void OnMessage(const ScriptMessage& msg) override;
 	private:
+		void LightTest();
+
 		ScriptEngine* _engine = nullptr;
+		int32_t _lightTestFrame = -1;
+		ActorID _lightTestActor = 0;
+		int32_t _lightTestBefore = 0;
 		ScriptModule* _gameModule = nullptr;
 		bool _isValid = true;
 	};

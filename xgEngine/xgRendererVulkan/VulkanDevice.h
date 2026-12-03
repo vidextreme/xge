@@ -6,6 +6,7 @@
 #pragma once
 #include "rhi/xgRHI.h"
 #include "VulkanMemory.h"
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -29,6 +30,7 @@ namespace xg::rhi {
         void BindPipeline(PipelineHandle pipeline) override;
         void PushConstants(const void* data, uint32_t size, uint32_t offset) override;
         bool SetConstants(const void* data, uint32_t size) override;
+        bool SetPassConstants(const void* data, uint32_t size) override;
         void BindVertexBuffer(BufferHandle buffer, uint64_t offset) override;
         void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) override;
         void Draw(uint32_t vertexCount, uint32_t firstVertex) override;
@@ -41,11 +43,20 @@ namespace xg::rhi {
     private:
         friend class VulkanDevice;
         void Begin(VkCommandBuffer commands);
+        bool WriteConstants(bool constants, bool pass);
 
         VulkanDevice& _device;
         VkCommandBuffer _commands = VK_NULL_HANDLE;
         bool _globalsBound = false;
         SurfaceHandle _surface;
+        // Copies of the last draw and pass constants: set 1 binds both with one descriptor set per arena buffer, so when
+        // the arena grows the block written earlier is written again into the new buffer.
+        std::array<uint8_t, MaxConstantsBytes> _constants = {};
+        std::array<uint8_t, MaxPassConstantsBytes> _pass = {};
+        VkDescriptorSet _constantsSet = VK_NULL_HANDLE;
+        VkDescriptorSet _passSet = VK_NULL_HANDLE;
+        uint64_t _constantsOffset = 0;
+        uint64_t _passOffset = 0;
     };
 
     class VulkanDevice final : public Device

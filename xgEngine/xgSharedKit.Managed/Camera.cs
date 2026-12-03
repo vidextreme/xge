@@ -5,65 +5,9 @@ using xg.math;
 
 namespace xg
 {
-    [Flags]
-    public enum CameraFlags : uint
+    // The fields and the Camera* enums are generated from xgRenderScene.h (Generated/xgRenderScene.generated.cs).
+    public partial struct CameraData
     {
-        None = 0,
-        // A candidate for the main camera (the Game view uses the main camera with the highest priority).
-        Main = 1u << 0,
-        // The editor draws the camera's frustum in the Scene view.
-        ShowFrustum = 1u << 1,
-    }
-
-    public enum CameraProjection : uint
-    {
-        Perspective = 0,
-        Orthographic = 1,
-    }
-
-    public enum CameraFovAxis : uint
-    {
-        Vertical = 0,
-        Horizontal = 1,
-    }
-
-    public enum CameraClear : uint
-    {
-        Color = 0,
-        // Reserved until the engine has a sky.
-        Skybox = 1,
-        None = 2,
-    }
-
-    public enum CameraTarget : uint
-    {
-        GameView = 0,
-    }
-
-    // Camera settings in the "xg.Camera" pool (one per actor), readable from any module. The camera looks
-    // down its actor's +Z with +Y up, from the actor's world position.
-    [StructLayout(LayoutKind.Sequential)]
-    [ComponentDataKey("xg.Camera")]
-    public struct CameraData : IComponentData
-    {
-        public CameraFlags Flags;
-        public int Priority;
-        public CameraProjection Projection;
-        // Degrees, along FovAxis.
-        public float FieldOfView;
-        public CameraFovAxis FovAxis;
-        // Half the view's height in world units (orthographic).
-        public float OrthographicSize;
-        public float Near;
-        public float Far;
-        public CameraClear Clear;
-        public Color Background;
-        // The part of the target the camera draws into, in 0..1 (x, y from the top-left, width, height).
-        public Vector4 Viewport;
-        public CameraTarget Target;
-        [HideInInspector]
-        public uint Reserved;
-
         public static CameraData Default => new()
         {
             Flags = CameraFlags.Main | CameraFlags.ShowFrustum,

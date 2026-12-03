@@ -87,6 +87,8 @@ namespace xgEditor.CoreCLR
         public const uint FlagHideSceneDraws = 2;
         public const uint FlagHideEditorHidden = 4;
         public const uint FlagNoClear = 8;
+        // Renders through the engine's main scene camera while there is one (the view's own camera otherwise).
+        public const uint FlagUseMainCamera = 16;
 
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewMaterialDraws")]
         public static partial void SetMaterialDraws(ulong id, MaterialDraw* draws, uint count);

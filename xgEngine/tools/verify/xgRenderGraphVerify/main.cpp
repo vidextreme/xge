@@ -1,0 +1,754 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+
+// xgRenderGraphVerify - headless tests for the render graph compiler and executor (no GPU): schedules, culling,
+// validation errors, lifetimes, barrier plans, structure hashing, compile reuse, render pass merging, the transient
+// pool, draw sort keys and GPU scene uploads. The executor runs against a recording device.
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "graph/Blackboard.h"
+#include "graph/DrawSource.h"
+#include "graph/GraphExecutor.h"
+#include "graph/RenderGraph.h"
+#include "graph/RenderPipeline.h"
+#include "scene/GpuScene.h"
+
+using namespace xg;
+using namespace xg::rg;
+
+namespace
+{
+    int _checks = 0;
+    int _failures = 0;
+
+#define XG_CHECK(cond) \
+    do { ++_checks; if (!(cond)) { ++_failures; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
+
+    class RecordingCommands final : public rhi::CommandList
+    {
+    public:
+        std::vector<std::string> Log;
+
+        void BeginEvent(const char* name) override { Log.push_back(std::string("event ") + name); }
+        void EndEvent() override { Log.push_back("end-event"); }
+        void TextureBarrier(rhi::TextureHandle texture, rhi::TextureState before, rhi::TextureState after, bool discard) override
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), "barrier t%u %s->%s%s", texture.Id, NameOf(before), NameOf(after), discard ? " discard" : "");
+            Log.push_back(line);
+        }
+        void BufferBarrier(rhi::BufferHandle buffer, rhi::BufferState before, rhi::BufferState after) override
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), "barrier b%u %s->%s", buffer.Id, NameOf(before), NameOf(after));
+            Log.push_back(line);
+        }
+        void BeginRenderPass(const rhi::RenderPassDesc& desc) override
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), "begin-pass t%u/s%u depth t%u %ux%u", desc.Color.Texture.Id, desc.Color.Surface.Id, desc.Depth.Texture.Id, desc.Width, desc.Height);
+            Log.push_back(line);
+        }
+        void EndRenderPass() override { Log.push_back("end-pass"); }
+        void SetViewport(float, float, float, float) override {}
+        void SetScissor(int32_t, int32_t, uint32_t, uint32_t) override {}
+        void BindPipeline(rhi::PipelineHandle) override {}
+        void PushConstants(const void*, uint32_t, uint32_t) override {}
+        bool SetConstants(const void*, uint32_t) override { return true; }
+        bool SetPassConstants(const void*, uint32_t) override { return true; }
+        void BindVertexBuffer(rhi::BufferHandle, uint64_t) override {}
+        void BindIndexBuffer(rhi::BufferHandle, uint64_t, IndexFormat) override {}
+        void Draw(uint32_t, uint32_t) override { Log.push_back("draw"); }
+        void DrawIndexed(uint32_t, uint32_t, int32_t) override { Log.push_back("draw"); }
+        void CopyBuffer(rhi::BufferHandle, uint64_t, rhi::BufferHandle destination, uint64_t offset, uint64_t size) override
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), "copy-buffer b%u +%llu %llu", destination.Id, static_cast<unsigned long long>(offset), static_cast<unsigned long long>(size));
+            Log.push_back(line);
+        }
+        void CopyBufferToTexture(rhi::BufferHandle, uint64_t, rhi::TextureHandle, uint32_t, int32_t, int32_t, uint32_t, uint32_t) override {}
+        void CopyTextureToBuffer(rhi::TextureHandle, rhi::BufferHandle, uint64_t, uint32_t, uint32_t) override { Log.push_back("copy-to-buffer"); }
+
+        size_t Exact(const char* text) const
+        {
+            size_t count = 0;
+            for (const std::string& line : Log)
+                count += line == text ? 1 : 0;
+            return count;
+        }
+
+        size_t Count(const char* prefix) const
+        {
+            size_t count = 0;
+            for (const std::string& line : Log)
+                if (line.rfind(prefix, 0) == 0)
+                    ++count;
+            return count;
+        }
+    };
+
+    class RecordingDevice final : public rhi::Device
+    {
+    public:
+        uint32_t Created = 0;
+        uint32_t Destroyed = 0;
+        uint32_t NextId = 100;
+
+        bool Initialize() override { return true; }
+        const rhi::Capabilities& GetCapabilities() const override { return _caps; }
+        void* GetNativeHandle() const override { return nullptr; }
+        rhi::BufferHandle CreateBuffer(const rhi::BufferDesc&) override { return { NextId++ }; }
+        void DestroyBuffer(rhi::BufferHandle) override {}
+        void* MappedPointer(rhi::BufferHandle) override { return nullptr; }
+        rhi::TextureHandle CreateTexture(const rhi::TextureDesc&) override
+        {
+            ++Created;
+            return { NextId++ };
+        }
+        void DestroyTexture(rhi::TextureHandle texture) override
+        {
+            if (texture)
+                ++Destroyed;
+        }
+        uint32_t BindlessIndex(rhi::TextureHandle texture) const override { return texture.Id; }
+        rhi::PipelineHandle CreateGraphicsPipeline(const rhi::GraphicsPipelineDesc&) override { return { NextId++ }; }
+        void DestroyPipeline(rhi::PipelineHandle) override {}
+        rhi::SurfaceHandle CreateSurface(void*, bool) override { return { NextId++ }; }
+        void DestroySurface(rhi::SurfaceHandle) override {}
+        bool AcquireSurface(rhi::SurfaceHandle, uint32_t&, uint32_t&, rhi::Format&, bool& failed) override
+        {
+            failed = false;
+            return false;
+        }
+        rhi::CommandList* BeginCommands() override { return nullptr; }
+        bool Submit(rhi::CommandList*, rhi::SurfaceHandle) override { return true; }
+        rhi::CommandList* UploadCommands() override { return UploadsEnabled ? &Uploads : nullptr; }
+        bool Flush() override { return true; }
+        bool AllocateTransient(uint64_t size, uint64_t, rhi::TransientSlice& slice) override
+        {
+            if (!UploadsEnabled)
+                return false;
+            Arena.emplace_back(static_cast<size_t>(size));
+            slice.Cpu = Arena.back().data();
+            slice.Buffer = { 1 };
+            slice.Offset = 0;
+            return true;
+        }
+
+        bool UploadsEnabled = false;
+        RecordingCommands Uploads;
+        std::vector<std::vector<uint8_t>> Arena;
+        void EndFrame() override {}
+        double LastFrameWaitMs() const override { return 0.0; }
+
+    private:
+        rhi::Capabilities _caps;
+    };
+
+    bool HasError(const RenderGraph& graph, const char* text)
+    {
+        for (const std::string& error : graph.Errors())
+            if (error.find(text) != std::string::npos)
+                return true;
+        return false;
+    }
+
+    std::vector<std::string> OrderNames(const RenderGraph& graph)
+    {
+        std::vector<std::string> names;
+        for (uint32_t index : graph.Compiled().Order)
+            names.push_back(graph.Passes()[index].Name);
+        return names;
+    }
+
+    TextureInfo Transient(const char* name, rhi::Format format = rhi::Format::RGBA8Unorm)
+    {
+        TextureInfo info;
+        info.Name = name;
+        info.Format = format;
+        return info;
+    }
+
+    constexpr rhi::TextureHandle ViewColor{ 1 };
+    constexpr rhi::SurfaceHandle Surface{ 2 };
+    const float Black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+    // The editor frame shape: a view (clear, scene, grid over a transient depth) sampled by the UI pass on a surface.
+    void BuildEditorFrame(RenderGraph& graph, uint32_t width, uint32_t height, const float* clear = Black)
+    {
+        graph.Reset(width, height);
+        TextureRef color = graph.ImportTexture("View Color", ViewColor, width, height, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        TextureRef depth;
+        {
+            PassBuilder pass = graph.AddPass("View.Clear");
+            pass.SetGroup("View");
+            depth = pass.CreateTexture(Transient("View Depth", rhi::Format::D32Float));
+            color = pass.WriteColor(color, rhi::LoadOp::Clear, clear);
+            depth = pass.WriteDepth(depth, rhi::LoadOp::Clear);
+        }
+        for (const char* name : { "View.Scene", "View.Grid" })
+        {
+            PassBuilder pass = graph.AddPass(name);
+            pass.SetGroup("View");
+            color = pass.WriteColor(color, rhi::LoadOp::Load);
+            depth = pass.WriteDepth(depth, rhi::LoadOp::Load);
+            pass.SetExecute([](PassContext& context) { context.Commands().Draw(3); });
+        }
+        TextureRef backbuffer = graph.ImportSurface("Backbuffer", Surface, 1280, 720, rhi::Format::BGRA8Unorm);
+        PassBuilder ui = graph.AddPass("UI");
+        ui.SetGroup("Main Window");
+        ui.Read(color);
+        ui.WriteColor(backbuffer, rhi::LoadOp::Clear, Black);
+        ui.SetExecute([](PassContext& context) { context.Commands().Draw(6); });
+    }
+
+    void TestEditorSchedule()
+    {
+        RenderGraph graph;
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(graph.Recompiled());
+        XG_CHECK(std::strcmp(graph.RecompileReason(), "first build") == 0);
+        const std::vector<std::string> expected = { "View.Clear", "View.Scene", "View.Grid", "UI" };
+        XG_CHECK(OrderNames(graph) == expected);
+
+        const CompiledGraph& compiled = graph.Compiled();
+        XG_CHECK(compiled.Before.size() == 4);
+        XG_CHECK(compiled.Before[0].size() == 2);
+        if (compiled.Before[0].size() == 2)
+        {
+            const Barrier& color = compiled.Before[0][0];
+            XG_CHECK(color.Resource == 0 && color.Before == static_cast<uint32_t>(rhi::TextureState::ShaderRead)
+                && color.After == static_cast<uint32_t>(rhi::TextureState::ColorTarget) && color.Discard);
+            const Barrier& depth = compiled.Before[0][1];
+            XG_CHECK(depth.Resource == 1 && depth.Before == static_cast<uint32_t>(rhi::TextureState::Undefined)
+                && depth.After == static_cast<uint32_t>(rhi::TextureState::DepthTarget) && depth.Discard);
+        }
+        for (size_t o = 1; o <= 2; ++o)
+        {
+            XG_CHECK(compiled.Before[o].size() == 2);
+            for (const Barrier& barrier : compiled.Before[o])
+                XG_CHECK(barrier.Before == barrier.After && !barrier.Discard);
+        }
+        XG_CHECK(compiled.Before[3].size() == 1);
+        if (compiled.Before[3].size() == 1)
+            XG_CHECK(compiled.Before[3][0].Resource == 0 && compiled.Before[3][0].After == static_cast<uint32_t>(rhi::TextureState::ShaderRead));
+        XG_CHECK(compiled.After.empty());
+
+        const auto& textures = graph.TextureResources();
+        XG_CHECK(textures[1].Width == 800 && textures[1].Height == 600);
+        XG_CHECK(textures[0].FirstPass == 0 && textures[0].LastPass == 3);
+        XG_CHECK(textures[1].FirstPass == 0 && textures[1].LastPass == 2);
+        XG_CHECK(textures[2].FirstPass == 3 && textures[2].LastPass == 3);
+        XG_CHECK(graph.Dump().find("-> View.Grid (raster) in \"View\"") != std::string::npos);
+    }
+
+    void TestCulling()
+    {
+        RenderGraph graph;
+        graph.Reset(256, 256);
+        TextureRef target = graph.ImportTexture("Target", ViewColor, 256, 256, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        TextureRef unused;
+        {
+            PassBuilder pass = graph.AddPass("Unused Producer");
+            unused = pass.CreateTexture(Transient("Unused"));
+            unused = pass.WriteColor(unused, rhi::LoadOp::Clear, Black);
+        }
+        TextureRef chained;
+        {
+            PassBuilder pass = graph.AddPass("Chain A");
+            chained = pass.CreateTexture(Transient("Chained"));
+            chained = pass.WriteColor(chained, rhi::LoadOp::Clear, Black);
+        }
+        {
+            PassBuilder pass = graph.AddPass("Chain B");
+            chained = pass.WriteColor(chained, rhi::LoadOp::Load);
+        }
+        {
+            PassBuilder pass = graph.AddPass("Dead Consumer");
+            TextureRef scratch = pass.CreateTexture(Transient("Scratch"));
+            pass.Read(unused);
+            pass.WriteColor(scratch, rhi::LoadOp::Clear, Black);
+        }
+        {
+            PassBuilder pass = graph.AddPass("Overwritten");
+            TextureRef lost = pass.CreateTexture(Transient("Lost"));
+            lost = pass.WriteColor(lost, rhi::LoadOp::Clear, Black);
+            PassBuilder next = graph.AddPass("Overwriter");
+            lost = next.WriteColor(lost, rhi::LoadOp::Clear, Black);
+            PassBuilder reader = graph.AddPass("Lost Reader");
+            reader.Read(lost);
+            reader.Read(chained);
+            target = reader.WriteColor(target, rhi::LoadOp::Clear, Black);
+        }
+        {
+            PassBuilder pass = graph.AddPass("Side Effect", PassType::Copy);
+            pass.SideEffect();
+        }
+        XG_CHECK(graph.Compile());
+        const std::vector<std::string> expected = { "Chain A", "Chain B", "Overwriter", "Lost Reader", "Side Effect" };
+        XG_CHECK(OrderNames(graph) == expected);
+        const CompiledGraph& compiled = graph.Compiled();
+        XG_CHECK(compiled.Culled[0] && !compiled.Culled[1] && !compiled.Culled[2] && compiled.Culled[3] && compiled.Culled[4]);
+    }
+
+    void TestErrors()
+    {
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            TextureRef texture;
+            TextureRef first;
+            {
+                PassBuilder pass = graph.AddPass("Writer");
+                texture = pass.CreateTexture(Transient("T"));
+                first = pass.WriteColor(texture, rhi::LoadOp::Clear, Black);
+            }
+            PassBuilder pass = graph.AddPass("Stale Writer");
+            pass.WriteColor(texture, rhi::LoadOp::Clear, Black);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "but version 1 is current"));
+            XG_CHECK(!graph.Compiled().Valid);
+            XG_CHECK(std::strcmp(graph.RecompileReason(), "invalid graph") == 0);
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+            TextureRef forward;
+            PassBuilder reader = graph.AddPass("Reader");
+            {
+                PassBuilder writer = graph.AddPass("Writer");
+                forward = writer.CreateTexture(Transient("Forward"));
+                forward = writer.WriteColor(forward, rhi::LoadOp::Clear, Black);
+            }
+            reader.Read(forward);
+            reader.WriteColor(target, rhi::LoadOp::Load);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "cycle or forward reference"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            PassBuilder pass = graph.AddPass("Loader");
+            TextureRef texture = pass.CreateTexture(Transient("Never Written"));
+            pass.WriteColor(texture, rhi::LoadOp::Load);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "loads \"Never Written\" before any pass writes it"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            TextureRef texture;
+            TextureRef v1;
+            {
+                PassBuilder pass = graph.AddPass("A");
+                texture = pass.CreateTexture(Transient("T"));
+                v1 = pass.WriteColor(texture, rhi::LoadOp::Clear, Black);
+            }
+            {
+                PassBuilder pass = graph.AddPass("B");
+                pass.WriteColor(v1, rhi::LoadOp::Load);
+            }
+            TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+            PassBuilder pass = graph.AddPass("Stale Reader");
+            pass.Read(v1);
+            pass.WriteColor(target, rhi::LoadOp::Load);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "reads stale version 1"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+            PassBuilder pass = graph.AddPass("Twice");
+            pass.Read(target);
+            pass.WriteColor(target, rhi::LoadOp::Load);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "uses \"Target\" twice"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            TextureRef backbuffer = graph.ImportSurface("Backbuffer", Surface, 64, 64, rhi::Format::BGRA8Unorm);
+            TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+            PassBuilder pass = graph.AddPass("Samples Surface");
+            pass.Read(backbuffer);
+            pass.WriteColor(target, rhi::LoadOp::Load);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "other than a colour attachment"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+            PassBuilder copy = graph.AddPass("Copy Attaches", PassType::Copy);
+            copy.WriteColor(target, rhi::LoadOp::Load);
+            graph.AddPass("Empty Raster").SideEffect();
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "copy pass \"Copy Attaches\" attaches"));
+            XG_CHECK(HasError(graph, "raster pass \"Empty Raster\" has no attachments"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            PassBuilder pass = graph.AddPass("Too Many");
+            for (int i = 0; i < 9; ++i)
+                pass.WriteColor(pass.CreateTexture(Transient("C")), rhi::LoadOp::Clear, Black);
+            TextureInfo depth = Transient("D", rhi::Format::D32Float);
+            pass.WriteDepth(pass.CreateTexture(depth), rhi::LoadOp::Clear);
+            pass.WriteDepth(pass.CreateTexture(depth), rhi::LoadOp::Clear);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "9 colour attachments"));
+            XG_CHECK(HasError(graph, "2 depth attachments"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            PassBuilder pass = graph.AddPass("Mismatch");
+            TextureInfo half = Transient("Half");
+            half.Scale = 0.5f;
+            pass.WriteColor(pass.CreateTexture(Transient("Full")), rhi::LoadOp::Clear, Black);
+            pass.WriteColor(pass.CreateTexture(half), rhi::LoadOp::Clear, Black);
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "attaches \"Half\" at 32x32"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(0, 0);
+            PassBuilder pass = graph.AddPass("No Size");
+            pass.WriteColor(pass.CreateTexture(Transient("Sizeless")), rhi::LoadOp::Clear, Black);
+            pass.SideEffect();
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "\"Sizeless\" has no size"));
+        }
+        {
+            RenderGraph graph;
+            graph.Reset(64, 64);
+            PassBuilder pass = graph.AddPass("Invalid");
+            pass.Read(TextureRef{});
+            XG_CHECK(!graph.Compile());
+            XG_CHECK(HasError(graph, "reads an invalid texture"));
+        }
+    }
+
+    void TestBuffersAndCopies()
+    {
+        RenderGraph graph;
+        graph.Reset(64, 64);
+        TextureRef view = graph.ImportTexture("View", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        BufferRef readback = graph.ImportBuffer("Readback", { 7 }, 64 * 64 * 4, rhi::BufferState::Undefined, rhi::BufferState::HostRead);
+        PassBuilder pass = graph.AddPass("Readback", PassType::Copy);
+        pass.Read(view, TextureAccess::CopySrc);
+        pass.Write(readback, BufferAccess::CopyDst);
+        XG_CHECK(graph.Compile());
+        const CompiledGraph& compiled = graph.Compiled();
+        XG_CHECK(compiled.Order.size() == 1);
+        XG_CHECK(compiled.Before[0].size() == 2);
+        XG_CHECK(compiled.After.size() == 2);
+        if (compiled.After.size() == 2)
+        {
+            XG_CHECK(!compiled.After[0].IsBuffer && compiled.After[0].Before == static_cast<uint32_t>(rhi::TextureState::CopySrc)
+                && compiled.After[0].After == static_cast<uint32_t>(rhi::TextureState::ShaderRead));
+            XG_CHECK(compiled.After[1].IsBuffer && compiled.After[1].After == static_cast<uint32_t>(rhi::BufferState::HostRead));
+        }
+    }
+
+    void TestHashAndReuse()
+    {
+        RenderGraph graph;
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        const uint64_t first = graph.Compiled().Hash;
+
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.StructureHash() == first);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(!graph.Recompiled());
+
+        const float red[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
+        BuildEditorFrame(graph, 800, 600, red);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(!graph.Recompiled());
+        XG_CHECK(graph.Compiled().Hash == first);
+        XG_CHECK(graph.Passes()[0].Textures[0].Clear[0] == 1.0f);
+
+        BuildEditorFrame(graph, 1024, 600);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(graph.Recompiled());
+        XG_CHECK(std::strcmp(graph.RecompileReason(), "structure changed") == 0);
+        XG_CHECK(graph.Compiled().Hash != first);
+        XG_CHECK(graph.TextureResources()[1].Width == 1024);
+
+        RenderGraph other;
+        BuildEditorFrame(other, 800, 600);
+        XG_CHECK(other.StructureHash() == first);
+    }
+
+    void TestExecutor()
+    {
+        RecordingDevice device;
+        GraphExecutor executor(device);
+        RenderGraph graph;
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        const ExecuteStats& stats = executor.LastStats();
+        XG_CHECK(stats.Passes == 4);
+        XG_CHECK(stats.RenderPasses == 2);
+        XG_CHECK(stats.TransientsCreated == 1);
+        XG_CHECK(executor.PoolSize() == 1);
+        XG_CHECK(commands.Count("begin-pass") == 2);
+        XG_CHECK(commands.Count("end-pass") == 2);
+        XG_CHECK(commands.Count("draw") == 3);
+        XG_CHECK(commands.Exact("event View") == 1);
+        XG_CHECK(commands.Exact("event Main Window") == 1);
+        XG_CHECK(commands.Count("barrier t1 ShaderRead->ColorTarget discard") == 1);
+        XG_CHECK(commands.Count("barrier t100 Undefined->DepthTarget discard") == 1);
+        XG_CHECK(commands.Count("barrier t1 ColorTarget->ShaderRead") == 1);
+        XG_CHECK(commands.Count("barrier t1 ColorTarget->ColorTarget") == 0);
+        XG_CHECK(commands.Count("begin-pass t0/s2 depth t0 1280x720") == 1);
+        XG_CHECK(commands.Count("begin-pass t1/s0 depth t100 800x600") == 1);
+
+        size_t events = 0;
+        for (const std::string& line : commands.Log)
+            events += line.rfind("event ", 0) == 0 ? 1 : 0;
+        XG_CHECK(events == commands.Count("end-event"));
+
+        executor.EndFrame();
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        RecordingCommands second;
+        XG_CHECK(executor.Execute(graph, second));
+        XG_CHECK(executor.LastStats().TransientsCreated == 0);
+        XG_CHECK(second.Count("barrier t100 DepthTarget->DepthTarget discard") == 1);
+
+        for (int i = 0; i < 130; ++i)
+            executor.EndFrame();
+        XG_CHECK(executor.PoolSize() == 0);
+        XG_CHECK(device.Destroyed == 1);
+    }
+
+    void TestTransientReuse()
+    {
+        RecordingDevice device;
+        GraphExecutor executor(device);
+        RenderGraph graph;
+        graph.Reset(128, 128);
+        TextureRef target = graph.ImportTexture("Target", ViewColor, 128, 128, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        TextureRef a;
+        {
+            PassBuilder pass = graph.AddPass("Make A");
+            a = pass.WriteColor(pass.CreateTexture(Transient("A")), rhi::LoadOp::Clear, Black);
+        }
+        {
+            PassBuilder pass = graph.AddPass("Use A");
+            pass.Read(a);
+            target = pass.WriteColor(target, rhi::LoadOp::Clear, Black);
+        }
+        TextureRef b;
+        {
+            PassBuilder pass = graph.AddPass("Make B");
+            b = pass.WriteColor(pass.CreateTexture(Transient("B")), rhi::LoadOp::Clear, Black);
+        }
+        {
+            PassBuilder pass = graph.AddPass("Use B");
+            pass.Read(b);
+            pass.WriteColor(target, rhi::LoadOp::Load);
+        }
+        XG_CHECK(graph.Compile());
+        const auto& textures = graph.TextureResources();
+        XG_CHECK(textures[1].LastPass < textures[2].FirstPass);
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(executor.LastStats().TransientsCreated == 1);
+        XG_CHECK(executor.PoolSize() == 1);
+        XG_CHECK(commands.Count("barrier t100 ShaderRead->ColorTarget discard") == 1);
+    }
+
+    void TestPipeline()
+    {
+        struct CountingFeature final : RenderFeature
+        {
+            CountingFeature(const char* name, FeatureScope scope, uint32_t kinds, QualityTier tier, int& counter)
+                : RenderFeature(name, scope, kinds, tier), _counter(counter) {}
+            void SetupFrame(FrameSetup&) override { ++_counter; }
+            void SetupView(ViewSetup&) override { ++_counter; }
+            int& _counter;
+        };
+
+        int before = 0;
+        int sceneOnly = 0;
+        int all = 0;
+        int high = 0;
+        RenderPipeline pipeline("Test");
+        pipeline.Add(std::make_unique<CountingFeature>("Before", FeatureScope::BeforeViews, AllViewKinds, QualityTier::Low, before));
+        pipeline.Add(std::make_unique<CountingFeature>("SceneOnly", FeatureScope::View, ViewKindBit(ViewKind::Scene), QualityTier::Low, sceneOnly));
+        pipeline.Add(std::make_unique<CountingFeature>("All", FeatureScope::View, AllViewKinds, QualityTier::Low, all));
+        pipeline.Add(std::make_unique<CountingFeature>("High", FeatureScope::View, AllViewKinds, QualityTier::High, high));
+        pipeline.SetTier(QualityTier::Medium);
+        XG_CHECK(pipeline.IndexOf("All") == 2);
+        XG_CHECK(pipeline.Find("Missing") == nullptr);
+
+        RenderGraph graph;
+        Blackboard board;
+        FrameSetup frame{ graph, board };
+        pipeline.SetupFrame(frame, FeatureScope::BeforeViews);
+        pipeline.SetupFrame(frame, FeatureScope::AfterViews);
+        XG_CHECK(before == 1);
+
+        ViewSetup scene{ graph, board, board, ViewKind::Scene, 0 };
+        pipeline.SetupView(scene);
+        ViewSetup game{ graph, board, board, ViewKind::Game, 0 };
+        pipeline.SetupView(game);
+        ViewSetup disabled{ graph, board, board, ViewKind::Scene, 1ull << 2 };
+        pipeline.SetupView(disabled);
+        XG_CHECK(sceneOnly == 2);
+        XG_CHECK(all == 2);
+        XG_CHECK(high == 0);
+
+        pipeline.Find("All")->SetEnabled(false);
+        pipeline.SetupView(scene);
+        XG_CHECK(all == 2);
+        XG_CHECK(sceneOnly == 3);
+    }
+
+    void TestDrawSort()
+    {
+        XG_CHECK(MakeDrawKey(1, 0, 0, 0.0f) > MakeDrawKey(0, 0xFFFFF, 0xFFFFF, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 2, 0, 0.0f) > MakeDrawKey(0, 1, 0xFFFFF, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 2, 0.0f) > MakeDrawKey(0, 1, 1, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, 0.75f) > MakeDrawKey(0, 1, 1, 0.25f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, -3.0f) == MakeDrawKey(0, 1, 1, 0.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, 7.0f) == MakeDrawKey(0, 1, 1, 1.0f));
+
+        std::vector<DrawItem> items;
+        std::vector<DrawItem> scratch;
+        uint32_t seed = 12345;
+        for (uint32_t i = 0; i < 1000; ++i)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            items.push_back({ MakeDrawKey(0, (seed >> 8) % 5, (seed >> 16) % 7, static_cast<float>((seed >> 4) % 3) / 2.0f), i });
+        }
+        SortDrawItems(items, scratch);
+        bool sorted = true;
+        bool stable = true;
+        for (size_t i = 1; i < items.size(); ++i)
+        {
+            sorted = sorted && items[i - 1].Key <= items[i].Key;
+            stable = stable && (items[i - 1].Key != items[i].Key || items[i - 1].Index < items[i].Index);
+        }
+        XG_CHECK(sorted);
+        XG_CHECK(stable);
+        XG_CHECK(items.size() == 1000);
+
+        std::vector<DrawItem> same = { { 5, 2 }, { 5, 0 }, { 5, 1 } };
+        SortDrawItems(same, scratch);
+        XG_CHECK(same[0].Index == 2 && same[1].Index == 0 && same[2].Index == 1);
+    }
+
+    void TestGpuScene()
+    {
+        RecordingDevice device;
+        device.UploadsEnabled = true;
+        RenderResources resources;
+        resources.Device = &device;
+        RenderMesh mesh;
+        mesh.Vertices = { 7 };
+        mesh.HasBounds = true;
+        mesh.BoundsMin[0] = mesh.BoundsMin[1] = mesh.BoundsMin[2] = -1.0f;
+        mesh.BoundsMax[0] = mesh.BoundsMax[1] = mesh.BoundsMax[2] = 1.0f;
+        resources.Meshes.push_back(mesh);
+
+        std::vector<SceneDraw> draws(3);
+        for (uint32_t i = 0; i < 3; ++i)
+        {
+            SceneDraw& draw = draws[i];
+            std::memset(&draw, 0, sizeof(draw));
+            draw.World[0] = draw.World[5] = draw.World[10] = draw.World[15] = 2.0f;
+            draw.World[15] = 1.0f;
+            draw.World[12] = static_cast<float>(i) * 10.0f;
+            draw.Mesh = 1;
+            draw.Material = i;
+        }
+        GpuScene scene;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Instances() == 3);
+        XG_CHECK(scene.LastUploads() == 3);
+        XG_CHECK(device.Uploads.Count("copy-buffer") == 1);
+
+        GpuInstance instance;
+        GpuScene::BuildInstance(draws[2], &mesh, nullptr, instance);
+        XG_CHECK(instance.BoundsMin[0] == 18.0f && instance.BoundsMax[0] == 22.0f);
+        XG_CHECK(instance.BoundsMin[1] == -2.0f && instance.BoundsMax[2] == 2.0f);
+        XG_CHECK(instance.World[3] == 20.0f && instance.PrevWorld[3] == 20.0f);
+        XG_CHECK(instance.Material == 2 && instance.Mesh == 1);
+
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 0);
+        XG_CHECK(device.Uploads.Count("copy-buffer") == 1);
+
+        draws[1].World[13] = 5.0f;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 1);
+        XG_CHECK(device.Uploads.Exact("copy-buffer b100 +144 144") == 1);
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 1);
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 0);
+
+        draws[0].World[13] = 1.0f;
+        draws[2].World[13] = 1.0f;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 2);
+        XG_CHECK(device.Uploads.Exact("copy-buffer b100 +0 144") == 1);
+        XG_CHECK(device.Uploads.Exact("copy-buffer b100 +288 144") == 1);
+
+        draws.resize(300, draws[0]);
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Instances() == 300);
+        XG_CHECK(scene.LastUploads() == 300);
+        XG_CHECK(scene.Buffer().Id != 100);
+        draws.resize(10);
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Instances() == 10);
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 0);
+    }
+
+    void TestBlackboard()
+    {
+        struct A { int Value = 0; };
+        struct B { float Value = 0.0f; };
+        Blackboard board;
+        XG_CHECK(board.Find<A>() == nullptr);
+        board.Add<A>().Value = 3;
+        board.Add<B>().Value = 2.5f;
+        XG_CHECK(board.Get<A>().Value == 3);
+        XG_CHECK(board.Find<B>() && board.Find<B>()->Value == 2.5f);
+        board.Clear();
+        XG_CHECK(board.Find<A>() == nullptr);
+    }
+}
+
+int main()
+{
+    TestEditorSchedule();
+    TestCulling();
+    TestErrors();
+    TestBuffersAndCopies();
+    TestHashAndReuse();
+    TestExecutor();
+    TestTransientReuse();
+    TestPipeline();
+    TestBlackboard();
+    TestDrawSort();
+    TestGpuScene();
+    std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);
+    return _failures == 0 ? 0 : 1;
+}

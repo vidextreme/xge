@@ -59,6 +59,15 @@ namespace xg.editor
         // Group names in first-use order.
         public List<string> Groups { get; } = new();
         public List<string> Errors { get; } = new();
+        // The //@tags passes; Default without a //@tags line.
+        public ShaderPassTags Tags { get; private set; } = ShaderPassTags.Default;
+        private bool _tagsSeen;
+
+        private static readonly Regex _evaluateSurface = new(@"\bEvaluateSurface\s*\(", RegexOptions.CultureInvariant);
+        private static readonly Regex _pixelMain = new(@"\bPSMain\s*\(", RegexOptions.CultureInvariant);
+
+        // True when the source writes EvaluateSurface and leaves the entry points to the engine (no PSMain of its own).
+        public static bool UsesEvaluateSurface(string text) => _evaluateSurface.IsMatch(text) && !_pixelMain.IsMatch(text);
 
         public static string DisplayName(string name) => name.Replace('_', ' ');
 
@@ -100,6 +109,20 @@ namespace xg.editor
                 if (keyword == "group")
                 {
                     group = parts.Length > 1 ? string.Join(" ", parts.Skip(1)) : DefaultGroup;
+                    continue;
+                }
+                if (keyword == "tags")
+                {
+                    if (!result._tagsSeen)
+                        result.Tags = ShaderPassTags.None;
+                    result._tagsSeen = true;
+                    foreach (string tag in parts.Skip(1))
+                    {
+                        if (Enum.TryParse(tag, false, out ShaderPassTags value) && value != ShaderPassTags.None && value != ShaderPassTags.Default)
+                            result.Tags |= value;
+                        else
+                            result.Errors.Add($"line {lineNumber}: unknown pass tag '{tag}' (DepthOnly, DepthNormal, Forward, ShadowCaster, Outline, Picking)");
+                    }
                     continue;
                 }
                 if (keyword != "param" && keyword != "texture")
@@ -263,7 +286,9 @@ namespace xg.editor
     // Shaders: a project .hlsl becomes <guid>.xds, compiled by dxc for both renderers. The source stays in memory, so no
     // raw file is stored. One "shader" item holds:
     //   SHHD: layout version, param count, texture count (32-bit values)
-    //   SHBC: one chunk per stage and backend; Extra = stage (0 VS, 1 PS) | backend << 8 (1 DXIL, 2 SPIR-V)
+    //   SHBC: one chunk per stage and backend; Extra = stage (0 VS, 1 PS, 2 shadow caster VS) | backend << 8 (1 DXIL,
+    //         2 SPIR-V)
+    //   SHTG: the //@tags passes (32-bit ShaderPassTags)
     //   SHPR: per param a 32-byte name, type, slot and the default float4
     //   SHTX: per texture a 32-byte name, usage and slot
     public static class ShaderAssets
@@ -274,6 +299,7 @@ namespace xg.editor
         public const int LayoutVersion = 1;
         public const int StageVertex = 0;
         public const int StagePixel = 1;
+        public const int StageShadowVertex = 2;
         public const int BackendDXIL = 1;
         public const int BackendSPIRV = 2;
         public const int ParamRecordSize = 56;
@@ -287,6 +313,7 @@ namespace xg.editor
         public static readonly uint BytecodeChunk = ChunkTag.Make("SHBC");
         public static readonly uint ParamsChunk = ChunkTag.Make("SHPR");
         public static readonly uint TexturesChunk = ChunkTag.Make("SHTX");
+        public static readonly uint TagsChunk = ChunkTag.Make("SHTG");
 
         // compiler: compiles one stage for one backend and returns the bytecode, or throws with dxc's message.
         public static void Register(AssetPipeline pipeline, IShaderCompiler compiler)
@@ -361,7 +388,7 @@ namespace xg.editor
             public Processor(IShaderCompiler compiler) => _compiler = compiler;
 
             public string Id => "shader.compile;" + _compiler.Key;
-            public int Version => 2;
+            public int Version => 5;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 
@@ -382,16 +409,20 @@ namespace xg.editor
                     {
                         new(HeaderChunk, Ints(LayoutVersion, annotations.Params.Count, annotations.Textures.Count)),
                     };
+                    bool generated = ShaderAnnotations.UsesEvaluateSurface(text);
                     foreach (int backend in new[] { BackendDXIL, BackendSPIRV })
                     {
-                        foreach (int stage in new[] { StageVertex, StagePixel })
+                        foreach (int stage in new[] { StageVertex, StagePixel, StageShadowVertex })
                         {
-                            byte[] code = _compiler.Compile(source, location[0], location[1], stage, backend);
+                            byte[] code = _compiler.Compile(source, location[0], location[1], stage, backend, generated);
                             chunks.Add(new ChunkData(BytecodeChunk, code, 0, (ulong)(stage | (backend << 8))));
                         }
                     }
                     chunks.Add(new ChunkData(ParamsChunk, PackParams(annotations.Params)));
                     chunks.Add(new ChunkData(TexturesChunk, PackTextures(annotations.Textures)));
+                    chunks.Add(new ChunkData(TagsChunk, Ints((int)annotations.Tags)));
+                    if (generated)
+                        tags.Add("@shader:surface");
                     items.Add(new AssetDataItem(item.Kind, item.Path, chunks));
                     tags.Add($"@shader:{annotations.Params.Count}params");
                     tags.Add($"@shader:{annotations.Textures.Count}textures");
@@ -405,7 +436,9 @@ namespace xg.editor
     {
         // Part of the processor's build key: changes when the compiler or the shared shader headers change.
         string Key { get; }
-        byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend);
+        // generated: the source writes EvaluateSurface, so the stage is one of the engine's entry points
+        // (surface.entry.hlsli) instead of the source's VSMain/PSMain. StageShadowVertex is always XGShadowVS.
+        byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, bool generated);
     }
 
     // Compiles with dxc (the SDK copy, XG_DXC, then dxc on PATH), with the same flags as the built-in shaders.
@@ -442,7 +475,7 @@ namespace xg.editor
             return null;
         }
 
-        public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend)
+        public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, bool generated)
         {
             if (_dxc is null)
                 throw new InvalidOperationException("No shader compiler: dxc wasn't found in the SDK, XG_DXC or PATH");
@@ -453,16 +486,29 @@ namespace xg.editor
                 string input = Path.Combine(work, fileName);
                 string output = Path.Combine(work, "out.bin");
                 File.WriteAllBytes(input, source);
+                string compiled = input;
+                if (generated || stage == ShaderAssets.StageShadowVertex)
+                {
+                    compiled = Path.Combine(work, "xge.surface.hlsl");
+                    File.WriteAllText(compiled, $"#include \"{fileName}\"\n" + (generated ? "#include \"surface.entry.hlsli\"\n" : string.Empty));
+                }
+                bool vertex = stage != ShaderAssets.StagePixel;
+                string entry = stage switch
+                {
+                    ShaderAssets.StageShadowVertex => "XGShadowVS",
+                    ShaderAssets.StageVertex => generated ? "XGForwardVS" : "VSMain",
+                    _ => generated ? "XGForwardPS" : "PSMain",
+                };
                 List<string> arguments = new()
                 {
-                    "-nologo", "-HV", "2021", "-T", stage == ShaderAssets.StageVertex ? "vs_6_0" : "ps_6_0", "-E", stage == ShaderAssets.StageVertex ? "VSMain" : "PSMain",
-                    "-O3", "-I", sourceDirectory, "-I", _includeDirectory,
+                    "-nologo", "-HV", "2021", "-T", vertex ? "vs_6_0" : "ps_6_0", "-E", entry,
+                    "-O3", "-I", sourceDirectory, "-I", _includeDirectory, "-I", work,
                 };
                 if (backend == ShaderAssets.BackendSPIRV)
-                    arguments.AddRange(new[] { "-spirv", "-fspv-target-env=vulkan1.3" });
+                    arguments.AddRange(new[] { "-spirv", "-fspv-target-env=vulkan1.3", "-fspv-entrypoint-name=" + (vertex ? "VSMain" : "PSMain") });
                 else
                     arguments.Add("-Wno-ignored-attributes");
-                arguments.AddRange(new[] { "-Fo", output, input });
+                arguments.AddRange(new[] { "-Fo", output, compiled });
 
                 ProcessStartInfo start = new(_dxc) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
                 foreach (string argument in arguments)

@@ -4,7 +4,7 @@
 // Textured test geometry for render views (xg::shaders::SceneTexturedVertex): vertex color times one texture.
 // Render views write through an sRGB target, so colors are linear here: vertex colors are converted from sRGB.
 // Mode (xg::RenderViewTextureMode): 0 color, 1 tangent-space normal in RG (Z rebuilt, shown as a color), 2 gray from R.
-// On Vulkan Padding.x is the bindless texture index.
+// Padding.x is the bindless texture index.
 
 struct SceneConstants
 {
@@ -43,15 +43,10 @@ PSInput VSMain(VSInput input)
     return output;
 }
 
-#ifdef __spirv__
-[[vk::binding(0, 0)]] Texture2D XGTextures[];
-[[vk::binding(1, 0)]] SamplerState XGSamplers[2];
+[[vk::binding(0, 0)]] Texture2D XGTextures[] : register(t0, space1);
+[[vk::binding(1, 0)]] SamplerState XGSamplers[2] : register(s0, space1);
 #define Texture0 XGTextures[_constants.Padding.x]
 #define Sampler0 XGSamplers[1]
-#else
-Texture2D Texture0 : register(t0);
-SamplerState Sampler0 : register(s0);
-#endif
 
 float4 PSMain(PSInput input) : SV_Target
 {

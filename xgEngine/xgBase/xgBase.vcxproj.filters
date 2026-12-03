@@ -113,6 +113,12 @@
     <ClInclude Include="public\xgComponentData.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgLights.h">
+      <Filter>public</Filter>
+    </ClInclude>
+    <ClInclude Include="public\xgRenderScene.h">
+      <Filter>public</Filter>
+    </ClInclude>
     <ClInclude Include="public\xgTransforms.h">
       <Filter>public</Filter>
     </ClInclude>

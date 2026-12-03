@@ -23,6 +23,7 @@
     <Project Path="xgPlatform/xgPlatform.vcxproj" Id="e288c667-2735-4b5c-b72a-b21b2ae92e84" />
     <Project Path="xgRendererDX12/xgRendererDX12.vcxproj" Id="39cadf1a-e87e-42ac-abf5-6807a839d54e">
       <BuildDependency Project="xgBase/xgBase.vcxproj" />
+      <BuildDependency Project="xgRenderGraph/xgRenderGraph.vcxproj" />
       <BuildDependency Project="xgShaders/xgShaders.vcxproj" />
     </Project>
     <Project Path="xgRenderGraph/xgRenderGraph.vcxproj" Id="133c01b5-583d-46c8-9f96-0df39c67edc4">
@@ -104,6 +105,7 @@
   <Folder Name="/tools/verify/">
     <Project Path="xgMCP.Tests/xgMCP.Tests.csproj" />
     <Project Path="tools/verify/xgMathVerify/xgMathVerify.vcxproj" Id="32fdda35-60f3-47d0-a8c6-cce56856c2c4" />
+    <Project Path="tools/verify/xgRenderGraphVerify/xgRenderGraphVerify.vcxproj" Id="f5d3e88c-009a-417c-9174-d6b7b305194d" />
     <Project Path="tools/verify/xgMathVerify.Managed/xgMathVerify.Managed.csproj">
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />
       <BuildDependency Project="xgSharedKit.Managed/xgSharedKit.Managed.csproj" />
