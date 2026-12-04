@@ -233,6 +233,9 @@ int main(int argc, char** argv)
     std::string projectPath;
     if (config.ProjectPath && *config.ProjectPath)
         projectPath = ToUtf8((configPath.parent_path() / FromUtf8(config.ProjectPath)).lexically_normal());
+    std::string dataPath;
+    if (config.DataPath && *config.DataPath)
+        dataPath = ToUtf8((configPath.parent_path() / FromUtf8(config.DataPath)).lexically_normal());
     std::string newProjectPath;
     for (int i = 1; i + 1 < argc; ++i)
     {
@@ -262,6 +265,7 @@ int main(int argc, char** argv)
     }
     config.ProjectPath = projectPath.empty() ? nullptr : projectPath.c_str();
     config.NewProjectPath = newProjectPath.empty() ? nullptr : newProjectPath.c_str();
+    config.DataPath = dataPath.empty() ? nullptr : dataPath.c_str();
     if (config.ProjectPath)
         xg::Log(xg::MessageType::Info, "Project: %s%s", config.ProjectPath, config.NewProjectPath ? " (new)" : "");
 

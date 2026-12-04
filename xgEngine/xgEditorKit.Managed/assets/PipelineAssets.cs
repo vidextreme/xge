@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -421,5 +422,204 @@ namespace xg.editor
 
         private static string Text(JsonNode? node) =>
             node is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
+    }
+
+    // The generated data of a pipeline (Library/Data/Pipelines/<guid>.xdl), read by the engine (xgCore/RenderPipelines.*),
+    // which adds the features to the renderer. One item with these chunks, little-endian, strings as offsets into PLST
+    // (NoString for an empty one):
+    //   PLHD  version, feature count, setting count, binding count, code count (5 x u32)
+    //   PLFT  48 bytes per feature: id, type, name, flags (bit 0 enabled), gap, views, minimum tier, tier states (3 bytes,
+    //         low..high: 0 the feature's, 1 on, 2 off; 1 pad), first setting, setting count, first binding, binding count
+    //   PLSV  28 bytes per setting value: name, tier (0 the feature's value, 1..3 a low..high override), component count,
+    //         4 floats
+    //   PLBD  8 bytes per binding: slot name, entry name
+    //   PLCD  12 bytes per code instance entry: instance key, first setting, setting count
+    //   PLST  UTF-8 strings, each null-terminated
+    public static class PipelineAssets
+    {
+        public const string ItemKind = "pipeline";
+        public const string RawExtension = ".xrl";
+        public const string ProcessedExtension = ".xdl";
+        public const int LayoutVersion = 1;
+        public const int FeatureRecordSize = 48;
+        public const int SettingRecordSize = 28;
+        public const int BindingRecordSize = 8;
+        public const int CodeRecordSize = 12;
+        public const uint NoString = uint.MaxValue;
+
+        public static readonly uint RawKind = ChunkTag.Make("XRL ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDL ");
+        public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
+        public static readonly uint HeaderChunk = ChunkTag.Make("PLHD");
+        public static readonly uint FeaturesChunk = ChunkTag.Make("PLFT");
+        public static readonly uint SettingsChunk = ChunkTag.Make("PLSV");
+        public static readonly uint BindingsChunk = ChunkTag.Make("PLBD");
+        public static readonly uint CodeChunk = ChunkTag.Make("PLCD");
+        public static readonly uint StringsChunk = ChunkTag.Make("PLST");
+
+        public static void Register(AssetPipeline pipeline)
+        {
+            pipeline.Register(new Importer());
+            pipeline.Register(new Processor());
+        }
+
+        // The whole generated file for a pipeline: what the build writes, and what the editor hands the engine for an
+        // unsaved draft.
+        public static byte[] DataBytes(PipelineAsset asset, string guid) => new ChunkFile
+        {
+            Kind = ProcessedKind,
+            FileGuid = guid,
+            Items = { new ChunkItem(guid, Chunks(asset)) },
+        }.ToBytes();
+
+        public static List<ChunkData> Chunks(PipelineAsset asset)
+        {
+            Dictionary<string, uint> offsets = new(StringComparer.Ordinal);
+            using MemoryStream strings = new();
+            uint StringOffset(string text)
+            {
+                if (text.Length == 0)
+                    return NoString;
+                if (offsets.TryGetValue(text, out uint offset))
+                    return offset;
+                offset = (uint)strings.Length;
+                strings.Write(Encoding.UTF8.GetBytes(text));
+                strings.WriteByte(0);
+                offsets[text] = offset;
+                return offset;
+            }
+            using MemoryStream settings = new();
+            int settingCount = 0;
+            void AddSetting(string name, int tier, float[] values)
+            {
+                Span<byte> record = stackalloc byte[SettingRecordSize];
+                record.Clear();
+                BitConverter.TryWriteBytes(record, StringOffset(name));
+                BitConverter.TryWriteBytes(record[4..], tier);
+                BitConverter.TryWriteBytes(record[8..], Math.Min(values.Length, 4));
+                for (int c = 0; c < 4; c++)
+                    BitConverter.TryWriteBytes(record[(12 + c * 4)..], c < values.Length ? values[c] : 0.0f);
+                settings.Write(record);
+                settingCount++;
+            }
+            using MemoryStream bindings = new();
+            int bindingCount = 0;
+            Span<byte> binding = stackalloc byte[BindingRecordSize];
+            byte[] features = new byte[asset.Features.Count * FeatureRecordSize];
+            for (int i = 0; i < asset.Features.Count; i++)
+            {
+                PipelineFeatureAsset feature = asset.Features[i];
+                Span<byte> record = features.AsSpan(i * FeatureRecordSize, FeatureRecordSize);
+                BitConverter.TryWriteBytes(record, StringOffset(feature.Id));
+                BitConverter.TryWriteBytes(record[4..], StringOffset(feature.Type));
+                BitConverter.TryWriteBytes(record[8..], StringOffset(feature.Name));
+                BitConverter.TryWriteBytes(record[12..], feature.Enabled ? 1u : 0u);
+                BitConverter.TryWriteBytes(record[16..], (uint)feature.Gap);
+                BitConverter.TryWriteBytes(record[20..], (uint)feature.Views);
+                BitConverter.TryWriteBytes(record[24..], (uint)feature.MinTier);
+                for (int t = 0; t < 3; t++)
+                    record[28 + t] = feature.Tiers.TryGetValue((RenderQualityTier)t, out PipelineTierAsset? tier) && tier.Enabled is bool on ? (byte)(on ? 1 : 2) : (byte)0;
+                int firstSetting = settingCount;
+                foreach ((string name, float[] values) in feature.Settings)
+                    AddSetting(name, 0, values);
+                for (int t = 0; t < 3; t++)
+                    if (feature.Tiers.TryGetValue((RenderQualityTier)t, out PipelineTierAsset? tier))
+                        foreach ((string name, float[] values) in tier.Settings)
+                            AddSetting(name, t + 1, values);
+                BitConverter.TryWriteBytes(record[32..], firstSetting);
+                BitConverter.TryWriteBytes(record[36..], settingCount - firstSetting);
+                BitConverter.TryWriteBytes(record[40..], bindingCount);
+                BitConverter.TryWriteBytes(record[44..], feature.Bindings.Count);
+                foreach ((string slot, string entry) in feature.Bindings)
+                {
+                    BitConverter.TryWriteBytes(binding, StringOffset(slot));
+                    BitConverter.TryWriteBytes(binding[4..], StringOffset(entry));
+                    bindings.Write(binding);
+                    bindingCount++;
+                }
+            }
+            byte[] code = new byte[asset.Code.Count * CodeRecordSize];
+            int codeIndex = 0;
+            foreach ((string key, Dictionary<string, float[]> values) in asset.Code)
+            {
+                Span<byte> record = code.AsSpan(codeIndex++ * CodeRecordSize, CodeRecordSize);
+                BitConverter.TryWriteBytes(record, StringOffset(key));
+                BitConverter.TryWriteBytes(record[4..], settingCount);
+                BitConverter.TryWriteBytes(record[8..], values.Count);
+                foreach ((string name, float[] value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
+                    AddSetting(name, 0, value);
+            }
+            byte[] header = new byte[20];
+            BitConverter.TryWriteBytes(header.AsSpan(0), LayoutVersion);
+            BitConverter.TryWriteBytes(header.AsSpan(4), asset.Features.Count);
+            BitConverter.TryWriteBytes(header.AsSpan(8), settingCount);
+            BitConverter.TryWriteBytes(header.AsSpan(12), bindingCount);
+            BitConverter.TryWriteBytes(header.AsSpan(16), asset.Code.Count);
+            return new List<ChunkData>
+            {
+                new(HeaderChunk, header), new(FeaturesChunk, features), new(SettingsChunk, settings.ToArray()), new(BindingsChunk, bindings.ToArray()),
+                new(CodeChunk, code), new(StringsChunk, strings.ToArray()),
+            };
+        }
+
+        private sealed class Importer : IAssetImporter
+        {
+            public string Id => "pipeline.xrp";
+            public int Version => 2;
+            public string DataFolder => "Pipelines";
+            public string DataExtension => ProcessedExtension;
+
+            public bool Accepts(string extension) => extension.Equals(PipelineAsset.Extension, StringComparison.OrdinalIgnoreCase);
+
+            public string? HashSource(string sourcePath)
+            {
+                try
+                {
+                    PipelineAsset asset = PipelineAsset.Read(sourcePath);
+                    return Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(asset.ContentJSON())));
+                }
+                catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
+                {
+                    return null;
+                }
+            }
+
+            public IReadOnlyList<AssetDataFile> Import(string sourcePath, JsonObject settings)
+            {
+                byte[] text = File.ReadAllBytes(sourcePath);
+                try
+                {
+                    PipelineAsset.Parse(Encoding.UTF8.GetString(text));
+                }
+                catch (JsonException e)
+                {
+                    throw new InvalidDataException($"Invalid pipeline JSON: {e.Message}");
+                }
+                AssetDataItem item = new(ItemKind, string.Empty, new List<ChunkData> { new(SourceChunk, text) });
+                return new[] { new AssetDataFile(RawExtension, RawKind, new List<AssetDataItem> { item }, Store: false) };
+            }
+        }
+
+        private sealed class Processor : IAssetProcessor
+        {
+            public string Id => "pipeline.pack";
+            public int Version => 2;
+
+            public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
+
+            public AssetDataFile Process(AssetDataFile raw, JsonObject settings)
+            {
+                List<AssetDataItem> items = new();
+                List<string> tags = new();
+                foreach (AssetDataItem item in raw.Items)
+                {
+                    PipelineAsset asset = PipelineAsset.Parse(Encoding.UTF8.GetString(item.Chunks.First(c => c.Type == SourceChunk).Data));
+                    items.Add(new AssetDataItem(item.Kind, item.Path, Chunks(asset)));
+                    foreach (string type in asset.Features.Select(f => f.Type).Concat(asset.Code.Keys.Select(k => k.Split('/')[0])).Distinct())
+                        tags.Add("@feature:" + type.ToLowerInvariant());
+                }
+                return new AssetDataFile(ProcessedExtension, ProcessedKind, items, Tags: tags);
+            }
+        }
     }
 }

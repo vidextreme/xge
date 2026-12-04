@@ -299,6 +299,7 @@ namespace xgEditor.CoreCLR
             try
             {
                 written.Write(full);
+                assets.RequestBuild(path);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

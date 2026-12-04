@@ -52,6 +52,8 @@ namespace xg.editor
         public static string Quad => GuidOf("engine/meshes/quad.xcp") ?? string.Empty;
         public static string WhiteTexture => GuidOf("engine/textures/white.png") ?? string.Empty;
         public static string CheckerTexture => GuidOf("engine/textures/checker.png") ?? string.Empty;
+        // The pipeline views run when the project assigns none (xg.Forward with no features).
+        public static string ForwardPipeline => GuidOf("engine/pipelines/forward.xrp") ?? string.Empty;
 
         public static bool IsEngine(string? guid)
         {
@@ -107,6 +109,7 @@ namespace xg.editor
             "xcp" or "fbx" => "mesh",
             "png" or "bmp" => "image",
             "xco" => "archetype",
+            "xrp" => "pipeline",
             _ => "other",
         };
 

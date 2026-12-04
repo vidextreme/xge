@@ -93,7 +93,11 @@ namespace xgEditor.CoreCLR
                 ["WindowWidth"] = 1280,
                 ["WindowHeight"] = 720,
                 ["Splash"] = false,
+                ["DataPath"] = Path.Combine(project.LibraryPath, "Data"),
+                ["RenderTier"] = PipelineRuntime.ProjectTier.ToString().ToLowerInvariant(),
             };
+            if (PipelineRuntime.GamePipeline.Length > 0)
+                engine["RenderPipeline"] = PipelineRuntime.GamePipeline;
             JsonObject modules = new()
             {
                 ["game.kernel"] = new JsonObject

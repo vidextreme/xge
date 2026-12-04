@@ -7,6 +7,7 @@
 #include "xgResources.h"
 #include "xgTransforms.h"
 #include "LightSystemImpl.h"
+#include "RenderPipelines.h"
 
 namespace xg
 {
@@ -46,14 +47,21 @@ namespace xg
         void SetRenderQualityTier(uint32_t tier) override;
         uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const override;
         uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const override;
+        bool SetRenderPipeline(uint32_t slot, const ResourceGUID* pipeline) override { return _pipelines.Assign(slot, pipeline); }
+        bool SetRenderPipelineDraft(const ResourceGUID* pipeline, const void* data, uint64_t size) override { return _pipelines.SetDraft(pipeline, data, size); }
+        uint64_t GetRenderPipelineFeature(const ResourceGUID* pipeline, const char* featureId) const override { return _pipelines.FeatureOf(pipeline, featureId); }
+        bool IsRenderPipelineFeature(uint64_t feature) const override { return _pipelines.IsApplied(feature); }
+        uint32_t GetRenderPipelineVersion() const override { return _pipelines.Version(); }
 
         // The renderer features go to (null while none is loaded).
-        void SetRenderer(Renderer* renderer) { _renderer = renderer; }
+        void SetRenderer(Renderer* renderer);
         // Where cameras with a render texture target find it (the "texture" resource type). Null releases every target
         // (before the type goes away).
         void SetTextureResources(ResourceSystem* resources, ResourceTypeID textureType);
         // Where volumes find their profiles (the "profile" resource type). Null releases them (before the type goes away).
         void SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType);
+        // Where the assigned render pipelines load from (the "pipeline" resource type). Null releases them.
+        void SetPipelineResources(ResourceSystem* resources, ResourceTypeID pipelineType);
 
         // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
@@ -99,6 +107,7 @@ namespace xg
         ResourceSystem* _profileResources = nullptr;
         ResourceTypeID _profileType = 0;
         std::vector<ProfileUse> _profiles;
+        RenderPipelines _pipelines;
         std::vector<SceneVolume> _volumes;
         bool _volumesSubmitted = false;
         uint32_t _moduleId = 0;

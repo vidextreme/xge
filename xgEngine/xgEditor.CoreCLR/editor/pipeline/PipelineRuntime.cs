@@ -1,21 +1,16 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-using System.Text;
 using xg;
 using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // Applies the project's render pipelines (.xrp) to the renderer's feature registry: the pipelines that Project
-    // Settings > Rendering assigns (a default plus optional Scene and Game ones), at the active quality tier. Each pipeline
-    // feature becomes an instance owned by the editor. Instances other modules add from code keep their gap and views,
-    // but the settings the active pipelines store for their key (PipelineAsset.Code; the Game pipeline wins over the
-    // Scene one, which wins over the default) are written over the code's values whenever such an instance appears; the
-    // code's values come back when a stored value is removed. A pipeline
-    // with a draft (the Pipeline Editor's Auto Apply) runs the draft instead of the saved file. Rebuilds when the structure
-    // changes (types, gaps, order, views, names, bindings, which settings are set, or a type unloading), otherwise only
-    // rewrites changed setting values.
+    // Feeds the engine's render pipelines (xg.RenderPipelines) from the project: the pipelines Project Settings > Rendering
+    // assigns (a default plus optional Scene and Game ones), the quality tier (the Pipeline Editor's preview tier wins),
+    // and the drafts the Pipeline Editor runs with Auto Apply, sent as the generated data they would build to. The engine
+    // adds the features, writes their settings and applies the settings stored for instances added from code; without a
+    // project it runs its forward.xrp.
     public static class PipelineRuntime
     {
         public const string SettingsId = "Rendering";
@@ -24,17 +19,15 @@ namespace xgEditor.CoreCLR
         public const string GameKey = "gamePipeline";
         public const string TierKey = "tier";
 
-        private sealed record AppliedFeature(string Pipeline, string Feature, ulong Handle, ulong Type);
-        private sealed record Wanted(string Pipeline, PipelineFeatureAsset Feature, ulong Type, RenderViewKinds Views, int Order);
+        private sealed class DraftState
+        {
+            public PipelineAsset Asset = null!;
+            public byte[] Sent = Array.Empty<byte>();
+        }
 
-        private static readonly Dictionary<string, PipelineAsset> _drafts = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<string, (DateTime Stamp, PipelineAsset? Asset)> _files = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly HashSet<string> _reported = new(StringComparer.Ordinal);
-        private static readonly List<AppliedFeature> _applied = new();
-        // Per instance added from code that has stored settings: its own settings block before them, and what was written.
-        private static readonly Dictionary<ulong, (byte[] Original, string Written)> _code = new();
-        private static string _structure = string.Empty;
-        private static string _values = string.Empty;
+        private static readonly Dictionary<string, DraftState> _drafts = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _dropped = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly string[] _assigned = { string.Empty, string.Empty, string.Empty };
         private static string _settingsPath = string.Empty;
         private static DateTime _settingsStamp;
         private static long _lastSettingsCheck;
@@ -48,25 +41,33 @@ namespace xgEditor.CoreCLR
         public static RenderQualityTier ProjectTier => _tier;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
         public static string DefaultPipeline => _default;
-        // Bumped whenever the applied instances are rebuilt.
-        public static int Version { get; private set; }
+        // The pipeline the Game view runs (empty: the engine's forward.xrp); the standalone player runs it as its default.
+        public static string GamePipeline => _game.Length > 0 ? _game : _default;
+        // Changes whenever the engine rebuilds the pipelines' instances.
+        public static int Version => (int)RenderPipelines.Version;
 
         public static RenderQualityTier ParseTier(string text) => PipelineAsset.ParseTier(text) ?? RenderQualityTier.High;
 
-        // Runs a draft of a pipeline (by GUID) in place of its file; null goes back to the file.
+        // Runs a draft of a pipeline (by GUID) in place of its data; null goes back to the data once a build of the pipeline
+        // that is queued or running has finished (the engine keeps the draft until the rebuilt data has loaded).
         public static void SetDraft(string guid, PipelineAsset? draft)
         {
             if (draft is null)
-                _drafts.Remove(guid);
+                DropDraft(guid);
+            else if (_drafts.TryGetValue(guid, out DraftState? state))
+                state.Asset = draft;
             else
-                _drafts[guid] = draft;
+            {
+                _drafts[guid] = new DraftState { Asset = draft };
+                _dropped.Remove(guid);
+            }
         }
 
         // Drops a draft only when it is still this one (another view may run its own draft of the pipeline).
         public static void ClearDraft(string guid, PipelineAsset draft)
         {
-            if (_drafts.TryGetValue(guid, out PipelineAsset? current) && ReferenceEquals(current, draft))
-                _drafts.Remove(guid);
+            if (_drafts.TryGetValue(guid, out DraftState? current) && ReferenceEquals(current.Asset, draft))
+                DropDraft(guid);
         }
 
         public static bool HasDraft(string guid) => _drafts.ContainsKey(guid);
@@ -87,10 +88,10 @@ namespace xgEditor.CoreCLR
 
         // The instance a pipeline feature runs as (0 = not running).
         public static ulong HandleOf(string? guid, string? feature) =>
-            _applied.FirstOrDefault(a => string.Equals(a.Pipeline, guid, StringComparison.OrdinalIgnoreCase) && a.Feature == feature)?.Handle ?? 0;
+            ResourceID.TryParse(guid, out ResourceID id) && !string.IsNullOrEmpty(feature) ? RenderPipelines.FeatureOf(id.File, feature) : 0;
 
         // Whether an instance was added by a pipeline (otherwise it was added from code).
-        public static bool IsApplied(ulong handle) => handle != 0 && _applied.Any(a => a.Handle == handle);
+        public static bool IsApplied(ulong handle) => RenderPipelines.IsApplied(handle);
 
         // Makes the next Update read Rendering.json again (after Project Settings writes it).
         public static void ReloadSettings() => _settingsStamp = default;
@@ -99,155 +100,80 @@ namespace xgEditor.CoreCLR
 
         public static void Update()
         {
-            if (ProjectService.Assets is not { } assets || SceneViews.HasRenderer() == 0)
+            if (ProjectService.Assets is not { } assets)
             {
-                if (_applied.Count > 0)
+                if (_settingsPath.Length > 0)
                     Clear();
                 return;
             }
             CheckSettings(assets.Index.ProjectRoot);
             RenderQualityTier tier = Tier;
-            if (RenderFeatures.QualityTier != tier)
+            if (SceneViews.HasRenderer() != 0 && RenderFeatures.QualityTier != tier)
                 RenderFeatures.QualityTier = tier;
-
-            List<Wanted> wanted = Collect(assets, tier);
-            StringBuilder structure = new();
-            StringBuilder values = new();
-            foreach (Wanted item in wanted)
+            Assign(RenderPipelineSlot.Default, _default);
+            Assign(RenderPipelineSlot.Scene, _scene);
+            Assign(RenderPipelineSlot.Game, _game);
+            foreach ((string guid, DraftState state) in _drafts)
             {
-                PipelineFeatureAsset feature = item.Feature;
-                structure.Append(item.Pipeline).Append('|').Append(feature.Id).Append('|').Append(item.Type).Append('|').Append((int)feature.Gap)
-                    .Append('|').Append((uint)item.Views).Append('|').Append(item.Order).Append('|').Append(feature.Name).Append('|');
-                foreach ((string slot, string entry) in feature.Bindings)
-                    structure.Append(slot).Append('=').Append(entry).Append(',');
-                structure.Append('|');
-                foreach (string name in SettingNames(feature, tier))
-                {
-                    structure.Append(name).Append(',');
-                    values.Append(name).Append('=');
-                    foreach (float value in feature.SettingAt(name, tier)!)
-                        values.Append(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
-                }
-                structure.Append('\n');
-                values.Append('\n');
+                if (!ResourceID.TryParse(guid, out ResourceID id))
+                    continue;
+                byte[] data = PipelineAssets.DataBytes(state.Asset, guid);
+                if (data.AsSpan().SequenceEqual(state.Sent))
+                    continue;
+                if (RenderPipelines.SetDraft(id.File, data))
+                    state.Sent = data;
+                else
+                    Debug.LogWarning($"[Pipelines] The engine refused the draft of {guid}");
             }
-            bool lost = _applied.Any(a => a.Handle != 0 && RenderFeatures.GetState(a.Handle) == RenderFeatureState.Unknown);
-            string structureText = structure.ToString();
-            if (structureText != _structure || lost)
+            _dropped.RemoveWhere(guid =>
             {
-                Rebuild(wanted, tier);
-                _structure = structureText;
-                _values = string.Empty;
-            }
-            string valuesText = values.ToString();
-            if (valuesText != _values)
-            {
-                foreach (Wanted item in wanted)
-                    WriteSettings(HandleOf(item.Pipeline, item.Feature.Id), item.Feature, tier);
-                _values = valuesText;
-            }
-            ApplyCode(assets);
+                if (assets.PathOf(guid) is string path && assets.IsBuilding(path))
+                    return false;
+                if (ResourceID.TryParse(guid, out ResourceID id))
+                    RenderPipelines.SetDraft(id.File, ReadOnlySpan<byte>.Empty);
+                return true;
+            });
         }
 
-        // The settings the active pipelines store for an instance key added from code (null: none).
-        public static Dictionary<string, float[]>? StoredCodeSettings(string key)
-        {
-            if (ProjectService.Assets is not { } assets)
-                return null;
-            CollectCode(assets).TryGetValue(key, out Dictionary<string, float[]>? settings);
-            return settings;
-        }
-
-        // Removes every instance the pipelines added.
+        // Unassigns the project's pipelines and drops the drafts (the engine goes back to its forward.xrp).
         public static void Clear()
         {
-            foreach (AppliedFeature applied in _applied)
-                if (applied.Handle != 0)
-                    RenderFeatures.Remove(applied.Handle);
-            _applied.Clear();
-            _code.Clear();
-            _structure = string.Empty;
-            _values = string.Empty;
-            _files.Clear();
-            Version++;
+            foreach (string guid in _drafts.Keys)
+                _dropped.Add(guid);
+            _drafts.Clear();
+            foreach (string guid in _dropped)
+                if (ResourceID.TryParse(guid, out ResourceID id))
+                    RenderPipelines.SetDraft(id.File, ReadOnlySpan<byte>.Empty);
+            _dropped.Clear();
+            _default = _scene = _game = string.Empty;
+            Assign(RenderPipelineSlot.Default, string.Empty);
+            Assign(RenderPipelineSlot.Scene, string.Empty);
+            Assign(RenderPipelineSlot.Game, string.Empty);
+            _settingsPath = string.Empty;
+            _settingsStamp = default;
         }
 
-        private static Dictionary<string, Dictionary<string, float[]>> CollectCode(AssetDatabase assets)
+        private static void DropDraft(string guid)
         {
-            Dictionary<string, Dictionary<string, float[]>> stored = new(StringComparer.Ordinal);
-            foreach (string guid in new[] { _default, _scene, _game }.Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (Load(assets, guid) is not PipelineAsset pipeline)
-                    continue;
-                foreach ((string key, Dictionary<string, float[]> settings) in pipeline.Code)
-                {
-                    if (!stored.TryGetValue(key, out Dictionary<string, float[]>? merged))
-                        stored[key] = merged = new Dictionary<string, float[]>(StringComparer.Ordinal);
-                    foreach ((string name, float[] values) in settings)
-                        merged[name] = values;
-                }
-            }
-            return stored;
+            if (_drafts.Remove(guid))
+                _dropped.Add(guid);
         }
 
-        private static void ApplyCode(AssetDatabase assets)
+        private static void Assign(RenderPipelineSlot slot, string guid)
         {
-            Dictionary<string, Dictionary<string, float[]>> stored = CollectCode(assets);
-            if (stored.Count == 0 && _code.Count == 0)
+            int index = (int)slot;
+            if (string.Equals(_assigned[index], guid, StringComparison.OrdinalIgnoreCase))
                 return;
-            HashSet<ulong> seen = new();
-            foreach (RenderFeatureInstanceInfo instance in RenderFeatures.GetInstances())
+            ResourceGUID? pipeline = null;
+            if (guid.Length > 0)
             {
-                if (IsApplied(instance.Handle))
-                    continue;
-                seen.Add(instance.Handle);
-                stored.TryGetValue(instance.Key, out Dictionary<string, float[]>? settings);
-                string signature = settings is null ? string.Empty : Signature(settings);
-                bool known = _code.TryGetValue(instance.Handle, out (byte[] Original, string Written) state);
-                if (known ? state.Written == signature : signature.Length == 0)
-                    continue;
-                if (!known)
-                    state = (RenderFeatures.GetSettingsData(instance.Handle), string.Empty);
-                else if (state.Original.Length > 0)
-                    RenderFeatures.SetSettingsData(instance.Handle, 0, state.Original);
-                int written = 0;
-                if (settings is not null)
-                {
-                    List<RenderFeatureSettingInfo> declared = RenderFeatures.GetSettingsOf(instance.Handle);
-                    foreach ((string name, float[] values) in settings)
-                        if (values.Length > 0 && declared.Any(s => s.Name == name) && RenderFeatures.SetSetting(instance.Handle, name, values))
-                            written++;
-                }
-                Debug.Log(settings is null ? $"[Pipelines] {instance.Key} (added from code) is back to its code's settings"
-                    : $"[Pipelines] Applied {written} stored setting(s) to {instance.Key} (added from code)");
-                if (signature.Length == 0)
-                    _code.Remove(instance.Handle);
+                if (ResourceID.TryParse(guid, out ResourceID id))
+                    pipeline = id.File;
                 else
-                    _code[instance.Handle] = (state.Original, signature);
+                    Debug.LogWarning($"[Pipelines] The {slot} pipeline \"{guid}\" isn't an asset GUID");
             }
-            foreach (ulong gone in _code.Keys.Where(h => !seen.Contains(h)).ToList())
-                _code.Remove(gone);
-        }
-
-        private static string Signature(Dictionary<string, float[]> settings)
-        {
-            StringBuilder text = new();
-            foreach ((string name, float[] values) in settings.OrderBy(s => s.Key, StringComparer.Ordinal))
-            {
-                text.Append(name).Append('=');
-                foreach (float value in values)
-                    text.Append(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
-                text.Append(';');
-            }
-            return text.ToString();
-        }
-
-        private static IEnumerable<string> SettingNames(PipelineFeatureAsset feature, RenderQualityTier tier)
-        {
-            IEnumerable<string> names = feature.Settings.Keys;
-            if (feature.Tiers.TryGetValue(tier, out PipelineTierAsset? overrides))
-                names = names.Union(overrides.Settings.Keys);
-            return names.OrderBy(n => n, StringComparer.Ordinal);
+            if (RenderPipelines.Assign(slot, pipeline))
+                _assigned[index] = guid;
         }
 
         private static IEnumerable<(RenderViewKinds Kind, string Guid)> Assignments()
@@ -274,98 +200,6 @@ namespace xgEditor.CoreCLR
             _scene = file.GetString(SceneKey);
             _game = file.GetString(GameKey);
             _tier = ParseTier(file.GetString(TierKey, "high"));
-        }
-
-        private static PipelineAsset? Load(AssetDatabase assets, string guid)
-        {
-            if (_drafts.TryGetValue(guid, out PipelineAsset? draft))
-                return draft;
-            if (assets.PathOf(guid) is not string path)
-            {
-                Report($"missing:{guid}", $"[Pipelines] The assigned pipeline {guid} doesn't exist");
-                return null;
-            }
-            string full = assets.FullPath(path);
-            DateTime stamp = File.Exists(full) ? File.GetLastWriteTimeUtc(full) : default;
-            if (_files.TryGetValue(path, out var cached) && cached.Stamp == stamp)
-                return cached.Asset;
-            PipelineAsset? asset = null;
-            try
-            {
-                asset = PipelineAsset.Read(full);
-            }
-            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException or UnauthorizedAccessException)
-            {
-                Report($"read:{path}:{stamp.Ticks}", $"[Pipelines] {path} can't be read: {e.Message}");
-            }
-            _files[path] = (stamp, asset);
-            return asset;
-        }
-
-        private static List<Wanted> Collect(AssetDatabase assets, RenderQualityTier tier)
-        {
-            List<Wanted> wanted = new();
-            foreach (IGrouping<string, (RenderViewKinds Kind, string Guid)> group in Assignments().Where(a => a.Guid.Length > 0)
-                .GroupBy(a => a.Guid, StringComparer.OrdinalIgnoreCase))
-            {
-                RenderViewKinds kinds = group.Aggregate((RenderViewKinds)0, (all, a) => all | a.Kind);
-                if (Load(assets, group.Key) is not PipelineAsset pipeline)
-                    continue;
-                Dictionary<RenderGap, int> orders = new();
-                foreach (PipelineFeatureAsset feature in pipeline.Features)
-                {
-                    int order = orders.TryGetValue(feature.Gap, out int next) ? next : 0;
-                    orders[feature.Gap] = order + 1;
-                    if (!feature.RunsAt(tier) || feature.Type.Length == 0)
-                        continue;
-                    RenderViewKinds views = (feature.Views == 0 ? RenderViewKinds.All : feature.Views) & kinds;
-                    ulong type = RenderFeatures.FindType(feature.Type);
-                    if (views == 0 || type == 0)
-                        continue;
-                    wanted.Add(new Wanted(group.Key, feature, type, views, order));
-                }
-            }
-            return wanted;
-        }
-
-        private static void Rebuild(List<Wanted> wanted, RenderQualityTier tier)
-        {
-            foreach (AppliedFeature applied in _applied)
-                if (applied.Handle != 0 && RenderFeatures.GetState(applied.Handle) != RenderFeatureState.Unknown)
-                    RenderFeatures.Remove(applied.Handle);
-            _applied.Clear();
-            foreach (Wanted item in wanted)
-            {
-                RenderFeatureOptions options = new()
-                {
-                    Name = item.Feature.Name.Length > 0 ? item.Feature.Name : null,
-                    Gap = item.Feature.Gap,
-                    Views = item.Views,
-                    Order = item.Order,
-                    Bindings = item.Feature.Bindings.Count > 0 ? new Dictionary<string, string>(item.Feature.Bindings) : null,
-                };
-                ulong handle = RenderFeatures.Add(item.Feature.Type, options);
-                _applied.Add(new AppliedFeature(item.Pipeline, item.Feature.Id, handle, item.Type));
-            }
-            Version++;
-            int running = _applied.Count(a => a.Handle != 0);
-            Debug.Log($"[Pipelines] Applied {running} feature(s) at tier {tier}" + (_applied.Count > running ? $", {_applied.Count - running} failed" : string.Empty));
-        }
-
-        private static void WriteSettings(ulong handle, PipelineFeatureAsset feature, RenderQualityTier tier)
-        {
-            if (handle == 0)
-                return;
-            List<RenderFeatureSettingInfo> declared = RenderFeatures.GetSettingsOf(handle);
-            foreach (string name in SettingNames(feature, tier))
-                if (declared.Any(s => s.Name == name) && feature.SettingAt(name, tier) is float[] values && values.Length > 0)
-                    RenderFeatures.SetSetting(handle, name, values);
-        }
-
-        private static void Report(string key, string message)
-        {
-            if (_reported.Add(key))
-                Debug.LogWarning(message);
         }
     }
 }

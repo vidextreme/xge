@@ -198,6 +198,7 @@ namespace xgEditor.CoreCLR
             ArchetypeAssets.Register(Pipeline);
             RenderTextureAssets.Register(Pipeline);
             ProfileAssets.Register(Pipeline);
+            PipelineAssets.Register(Pipeline);
             Sync();
             _startupScanned = true;
             Tags = new AssetTags(this);
@@ -327,6 +328,13 @@ namespace xgEditor.CoreCLR
 
         // Asset builds in progress or queued.
         public int PendingBuilds => _runningBuilds.Count + _buildQueue.Count;
+
+        // Whether a build of the asset is queued or running.
+        public bool IsBuilding(string path)
+        {
+            path = AssetIndex.Normalize(path);
+            return _queuedBuilds.Contains(path) || _runningBuilds.ContainsKey(path);
+        }
 
         // Stops a queued or running build. A running build stops at its next stage and keeps its last good output.
         public void CancelBuild(string path)

@@ -43,6 +43,8 @@ namespace xg
     {
         ReleaseTargets();
         ReleaseProfiles();
+        _pipelines.Forget();
+        _pipelines.SetResources(nullptr, 0, 0);
         _resources = nullptr;
         _textureType = 0;
         _profileResources = nullptr;
@@ -179,6 +181,18 @@ namespace xg
         _boundTextures.clear();
         _resources = resources;
         _textureType = textureType;
+    }
+
+    void RenderSceneSystemImpl::SetRenderer(Renderer* renderer)
+    {
+        if (renderer != _renderer)
+            _pipelines.Forget();
+        _renderer = renderer;
+    }
+
+    void RenderSceneSystemImpl::SetPipelineResources(ResourceSystem* resources, ResourceTypeID pipelineType)
+    {
+        _pipelines.SetResources(resources, pipelineType, _moduleId);
     }
 
     void RenderSceneSystemImpl::SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType)
@@ -449,6 +463,8 @@ namespace xg
 
     void RenderSceneSystemImpl::Submit(Renderer* renderer, const LightSystemImpl* lights)
     {
+        if (renderer && renderer == _renderer)
+            _pipelines.Update(*this);
         _hasEnvironment = CollectEnvironment(lights);
         if (renderer && (_hasEnvironment || _environmentSubmitted))
         {

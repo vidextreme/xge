@@ -1291,6 +1291,36 @@ internal static class Program
         Check(codeCopy.ResetCodeSetting("game.Outline/Selection", "Width") && !codeCopy.Code.ContainsKey("game.Outline/Selection") && codeParsed.CodeSetting("game.Outline/Selection", "Width") is not null,
             "resetting the last value drops the key, on the clone only");
         Check(!PipelineAsset.Parse("{ \"features\": [] }").ToJSON().Contains("\"code\""), "no code table when nothing is stored");
+
+        string dataGuid = AssetMeta.NewGuid();
+        asset.Code["sample.Bloom"] = new Dictionary<string, float[]> { ["Tint"] = new[] { 1.0f, 0.5f, 0.25f, 1.0f }, ["Intensity"] = new[] { 1.25f } };
+        byte[] data = PipelineAssets.DataBytes(asset, dataGuid);
+        Check(Resources.ValidateChunkFile(data) == ChunkFileStatus.Valid, "the pipeline data is valid for the native reader");
+        ChunkFile file = ChunkFile.Parse(data);
+        List<ChunkData> chunks = file.Items.Single().Chunks;
+        byte[] header = chunks.Single(c => c.Type == PipelineAssets.HeaderChunk).Data;
+        int settingCount = asset.Features.Sum(f => f.Settings.Count + f.Tiers.Values.Sum(t => t.Settings.Count)) + 2;
+        Check(file.Kind == PipelineAssets.ProcessedKind && BitConverter.ToInt32(header, 0) == PipelineAssets.LayoutVersion
+            && BitConverter.ToInt32(header, 4) == asset.Features.Count && BitConverter.ToInt32(header, 8) == settingCount
+            && BitConverter.ToInt32(header, 12) == 1 && BitConverter.ToInt32(header, 16) == 1,
+            "header counts: features, settings (code included), bindings, code entries");
+        Check(chunks.Single(c => c.Type == PipelineAssets.FeaturesChunk).Data.Length == asset.Features.Count * PipelineAssets.FeatureRecordSize
+            && chunks.Single(c => c.Type == PipelineAssets.SettingsChunk).Data.Length == settingCount * PipelineAssets.SettingRecordSize,
+            "fixed-size feature and setting records");
+        byte[] codeRecords = chunks.Single(c => c.Type == PipelineAssets.CodeChunk).Data;
+        byte[] records = chunks.Single(c => c.Type == PipelineAssets.SettingsChunk).Data;
+        byte[] strings = chunks.Single(c => c.Type == PipelineAssets.StringsChunk).Data;
+        string Text(int offset) => System.Text.Encoding.UTF8.GetString(strings, offset, Array.IndexOf(strings, (byte)0, offset) - offset);
+        int firstCode = BitConverter.ToInt32(codeRecords, 4);
+        Check(Text(BitConverter.ToInt32(codeRecords, 0)) == "sample.Bloom" && BitConverter.ToInt32(codeRecords, 8) == 2
+            && Text(BitConverter.ToInt32(records, firstCode * PipelineAssets.SettingRecordSize)) == "Intensity", "code settings follow, sorted by name");
+        Check(new[] { RenderTextureAssets.ProcessedExtension, ProfileAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
+                ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension }
+                .All(e => !e.Equals(PipelineAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase))
+            && new[] { RenderTextureAssets.RawExtension, ProfileAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
+                ShaderAssets.RawExtension, ArchetypeAssets.RawExtension, MeshAssets.RawMeshExtension, MeshAssets.RawHierarchyExtension }
+                .All(e => !e.Equals(PipelineAssets.RawExtension, StringComparison.OrdinalIgnoreCase)),
+            "pipeline data has extensions of its own");
     }
 
     private static void TestRenderTextureAsset()

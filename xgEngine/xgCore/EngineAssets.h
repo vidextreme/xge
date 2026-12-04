@@ -13,4 +13,7 @@ namespace xg
 
     // materials/default.xcm: drawn for meshes and object parts without a material (None).
     constexpr ResourceGUID DefaultMaterialGuid{ 0x8110412841c64b5bull, 0xa4326f7fee93cfd4ull };
+
+    // pipelines/forward.xrp: the base pipeline (xg.Forward) with no features; views run it when no pipeline is assigned.
+    constexpr ResourceGUID ForwardPipelineGuid{ 0x80de06b261c94320ull, 0x860a7bae386ab915ull };
 }

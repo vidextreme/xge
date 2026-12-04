@@ -46,6 +46,19 @@ namespace xg
         // Show the startup splash while modules load (xge.exe --no-splash or gameconfig false to skip).
         XG_FIELD()
         bool Splash = true;
+
+        // A folder of generated data (a project's Library/Data) mounted as a resource source; relative to the config file.
+        // The player gets its project's this way.
+        XG_FIELD()
+        const char* DataPath = nullptr;
+
+        // The default render pipeline (RenderPipelineSlot::Default) by asset GUID; empty runs the engine's forward.xrp.
+        XG_FIELD()
+        const char* RenderPipeline = nullptr;
+
+        // The render quality tier: low, medium or high (empty keeps the renderer's).
+        XG_FIELD()
+        const char* RenderTier = nullptr;
     };
 
     // One entry of gameconfig.json "ScriptModules" (each entry may have nested "Children" loaded under it).

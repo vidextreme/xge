@@ -264,6 +264,15 @@ namespace xg
         VolumeData = 18,
     };
 
+    // Which views a pipeline assigned with RenderSceneSystem::SetRenderPipeline runs for: Default covers every view kind
+    // without its own pipeline (Preview and Thumbnail always).
+    enum class RenderPipelineSlot : uint32_t
+    {
+        Default = 0,
+        Scene = 1,
+        Game = 2,
+    };
+
     // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
     // frame (handed to the renderer before it renders, then cleared) and keeps the renderer's last statistics. Main thread
     // only.
@@ -313,5 +322,16 @@ namespace xg
         // through the volumes (0 without a renderer).
         virtual DataTypeID GetVolumeType() const = 0;
         virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
+        // Render pipelines (.xrp, by asset GUID; RenderPipelineSlot): the engine adds each assigned pipeline's features as
+        // its own instances and keeps them in step with the pipeline's data and the quality tier. Null unassigns a slot;
+        // an unassigned default runs the engine's forward.xrp. A draft (a whole .xdl file, null to drop it) runs in place
+        // of a pipeline's data. GetRenderPipelineFeature gives the instance a pipeline feature (by id) runs as (0 = not
+        // running), IsRenderPipelineFeature whether an instance came from a pipeline, and the version changes whenever
+        // the pipelines' instances are rebuilt.
+        virtual bool SetRenderPipeline(uint32_t slot, const ResourceGUID* pipeline) = 0;
+        virtual bool SetRenderPipelineDraft(const ResourceGUID* pipeline, const void* data, uint64_t size) = 0;
+        virtual uint64_t GetRenderPipelineFeature(const ResourceGUID* pipeline, const char* featureId) const = 0;
+        virtual bool IsRenderPipelineFeature(uint64_t feature) const = 0;
+        virtual uint32_t GetRenderPipelineVersion() const = 0;
     };
 }

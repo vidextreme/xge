@@ -26,7 +26,7 @@ Render features (the Scene and Game panels, no actor to select)
   which the pipeline stores and applies each time the scripts add the instance (right-click a setting to go back to
   the code's value). The pipeline also arranges two features of its own, turned off so they don't stack on
   PostEffects.cs: "Game Grade" runs in Game views only and turns off at the Low tier; "Soft Vignette" needs the
-  Medium tier and is stronger at High. Pipelines run in the editor only for now.
+  Medium tier and is stronger at High. The engine runs the pipeline, so Play Standalone runs it too.
 
 Scripts (runtime; everything under Assets except Editor folders)
   Hello.cs           [GameInit] / [GameUpdate] / [GameShutdown] static hooks.

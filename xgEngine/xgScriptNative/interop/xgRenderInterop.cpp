@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 10;
+    constexpr int32_t RenderApiVersion = 11;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine)
     {
@@ -193,4 +193,37 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettingsAt(xg::ScriptEngine* engine
 {
     xg::RenderSceneSystem* scene = RenderSceneOf(engine);
     return scene && position ? scene->GetRenderFeatureSettingsAt(feature, position, data, size) : 0;
+}
+
+// Assigns a render pipeline (asset GUID, null to unassign) to a xg::RenderPipelineSlot.
+XG_MODULE_EXPORT int32_t XG_RenderSetPipeline(xg::ScriptEngine* engine, uint32_t slot, const xg::ResourceGUID* pipeline)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && scene->SetRenderPipeline(slot, pipeline) ? 1 : 0;
+}
+
+// Runs a whole .xdr file in place of a pipeline's data; null data drops the draft.
+XG_MODULE_EXPORT int32_t XG_RenderSetPipelineDraft(xg::ScriptEngine* engine, const xg::ResourceGUID* pipeline, const void* data, uint64_t size)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && scene->SetRenderPipelineDraft(pipeline, data, size) ? 1 : 0;
+}
+
+// The instance a pipeline feature (by id) runs as, 0 when it isn't running.
+XG_MODULE_EXPORT uint64_t XG_RenderGetPipelineFeature(xg::ScriptEngine* engine, const xg::ResourceGUID* pipeline, const char* featureId)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderPipelineFeature(pipeline, featureId) : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_RenderIsPipelineFeature(xg::ScriptEngine* engine, uint64_t feature)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && scene->IsRenderPipelineFeature(feature) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineVersion(xg::ScriptEngine* engine)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderPipelineVersion() : 0;
 }

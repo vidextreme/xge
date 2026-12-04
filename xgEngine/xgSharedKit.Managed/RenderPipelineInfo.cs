@@ -158,4 +158,65 @@ namespace xg
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetQualityTier")]
         private static partial void XG_RenderSetQualityTier(nint engine, uint tier);
     }
+
+    // Which views an assigned pipeline runs for (xg::RenderPipelineSlot): Default covers every view kind without its own
+    // pipeline, Preview and Thumbnail always.
+    public enum RenderPipelineSlot : uint
+    {
+        Default = 0,
+        Scene = 1,
+        Game = 2,
+    }
+
+    // The render pipelines (.xrp) the engine runs: it adds each assigned pipeline's features as its own instances and
+    // keeps them in step with the pipeline's built data (.xdl) and the quality tier. An unassigned Default runs the
+    // engine's forward.xrp. Stored settings of instances added from code are applied by the engine too.
+    public static unsafe partial class RenderPipelines
+    {
+        private const string NativeLib = "xgScriptNative";
+
+        // Assigns a pipeline by asset GUID; null unassigns the slot.
+        public static bool Assign(RenderPipelineSlot slot, ResourceGUID? pipeline)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return false;
+            if (pipeline is not ResourceGUID guid)
+                return XG_RenderSetPipeline(ScriptRuntime._enginePtr, (uint)slot, null) != 0;
+            return XG_RenderSetPipeline(ScriptRuntime._enginePtr, (uint)slot, &guid) != 0;
+        }
+
+        // Runs a whole generated pipeline file in place of the pipeline's data; empty drops the draft.
+        public static bool SetDraft(ResourceGUID pipeline, ReadOnlySpan<byte> data)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return false;
+            fixed (byte* bytes = data)
+                return XG_RenderSetPipelineDraft(ScriptRuntime._enginePtr, &pipeline, data.IsEmpty ? null : bytes, (ulong)data.Length) != 0;
+        }
+
+        // The instance a pipeline feature (by id) runs as; 0 when it isn't running.
+        public static ulong FeatureOf(ResourceGUID pipeline, string featureId) =>
+            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(featureId) ? 0 : XG_RenderGetPipelineFeature(ScriptRuntime._enginePtr, &pipeline, featureId);
+
+        // Whether an instance was added by a pipeline (otherwise it was added from code).
+        public static bool IsApplied(ulong feature) => feature != 0 && ScriptRuntime._enginePtr != 0 && XG_RenderIsPipelineFeature(ScriptRuntime._enginePtr, feature) != 0;
+
+        // Changes whenever the pipelines' instances are rebuilt.
+        public static uint Version => ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetPipelineVersion(ScriptRuntime._enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipeline")]
+        private static partial int XG_RenderSetPipeline(nint engine, uint slot, ResourceGUID* pipeline);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipelineDraft")]
+        private static partial int XG_RenderSetPipelineDraft(nint engine, ResourceGUID* pipeline, byte* data, ulong size);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineFeature", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial ulong XG_RenderGetPipelineFeature(nint engine, ResourceGUID* pipeline, string featureId);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderIsPipelineFeature")]
+        private static partial int XG_RenderIsPipelineFeature(nint engine, ulong feature);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineVersion")]
+        private static partial uint XG_RenderGetPipelineVersion(nint engine);
+    }
 }

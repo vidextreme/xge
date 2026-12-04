@@ -53,6 +53,7 @@ internal static class Program
         ShaderAssets.Register(pipeline, new DxcShaderCompiler(Path.Combine(gameroot, "sdk")));
         MaterialAssets.Register(pipeline);
         ArchetypeAssets.Register(pipeline);
+        PipelineAssets.Register(pipeline);
 
         if (newAssets.Count > 0)
             return CreateMetas(pipeline, assets, newAssets);

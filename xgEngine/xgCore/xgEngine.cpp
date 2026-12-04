@@ -32,6 +32,7 @@
 #include "ModelResources.h"
 #include "ShaderResources.h"
 #include "ProfileResources.h"
+#include "RenderPipelines.h"
 #include "MaterialResources.h"
 #include "LoggerImpl.h"
 #include "SceneGraphFactoryImpl.h"
@@ -45,6 +46,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
+#include <string>
 #include <set>
 #include <thread>
 #include <unordered_set>
@@ -136,6 +139,8 @@ namespace xg
         RegisterSubsystem(_rootModule, _lightSystem);
         _renderScene = new RenderSceneSystemImpl(componentData, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
         RegisterSubsystem(_rootModule, _renderScene);
+        _pipelineType = RegisterPipelineResources(*resources, _rootModule->GetModuleId());
+        _renderScene->SetPipelineResources(resources, _pipelineType);
         _archetypeDriveSystem = new ArchetypeDriveSystemImpl(this, componentData, resources, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
         RegisterSubsystem(_rootModule, _archetypeDriveSystem);
         
@@ -211,8 +216,36 @@ namespace xg
             registry->RegisterDecoder("*", XG_Decode_Binary_Generic);
         }
         
+        if (ResourceSystem* resources = GetSubsystem<ResourceSystem>(); resources && config.DataPath && *config.DataPath)
+        {
+            if (resources->AddDirectorySource(_rootModule->GetModuleId(), config.DataPath) != 0)
+                xg::Log(xg::MessageType::Info, "Data: %s", config.DataPath);
+            else
+                xg::Log(xg::MessageType::Warning, "Data folder %s can't be mounted", config.DataPath);
+        }
+        if (_renderScene && config.RenderPipeline && *config.RenderPipeline)
+        {
+            ResourceGUID pipeline = {};
+            if (ParseResourceGUID(config.RenderPipeline, std::strlen(config.RenderPipeline), &pipeline) && !IsZero(pipeline))
+                _renderScene->SetRenderPipeline(static_cast<uint32_t>(RenderPipelineSlot::Default), &pipeline);
+            else
+                xg::Log(xg::MessageType::Warning, "RenderPipeline \"%s\" isn't an asset GUID", config.RenderPipeline);
+        }
+
         if (config.RendererModule && !SetRendererModule(config.RendererModule))
             return false;
+        if (_renderScene && config.RenderTier && *config.RenderTier)
+        {
+            const std::string tier = config.RenderTier;
+            if (tier == "low" || tier == "Low")
+                _renderScene->SetRenderQualityTier(XG_RenderQualityLow);
+            else if (tier == "medium" || tier == "Medium")
+                _renderScene->SetRenderQualityTier(XG_RenderQualityMedium);
+            else if (tier == "high" || tier == "High")
+                _renderScene->SetRenderQualityTier(XG_RenderQualityHigh);
+            else
+                xg::Log(xg::MessageType::Warning, "RenderTier \"%s\" isn't low, medium or high", config.RenderTier);
+        }
 
         if (xg::EnvEquals("XG_JOB_TEST", "1"))
             RunJobTest();
