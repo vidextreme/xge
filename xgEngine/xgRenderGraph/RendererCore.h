@@ -97,6 +97,8 @@ namespace xg {
         uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const override;
         const char* GetRenderBasePipelineOf(uint32_t viewKind) const override;
         void SetRenderViewStage(uint64_t viewId, uint64_t feature, uint32_t mode) override;
+        bool GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
+            uint32_t resourceCapacity, FrameAccessInfo* accesses, uint32_t accessCapacity) override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -124,6 +126,30 @@ namespace xg {
         void LogFrameStats(double cpuMs);
         void LogTransientHeaps();
         void UpdateLastStats(double cpuMs);
+        void CaptureFrame(const rg::RenderGraph& graph);
+        void ResolveTimestamps();
+
+        // One main window frame: its graph, recorded at execute time, and the timestamp slots it wrote.
+        struct FrameCapture
+        {
+            uint64_t DeviceFrame = UINT64_MAX;
+            FrameSnapshotInfo Info = {};
+            std::vector<FramePassInfo> Passes;
+            std::vector<FrameResourceInfo> Resources;
+            std::vector<FrameAccessInfo> Accesses;
+            std::vector<uint32_t> Slots;
+        };
+
+        // The main window's first and last timestamp slot in a device frame (RenderStats::GpuMs).
+        struct MainTimestamps
+        {
+            uint64_t DeviceFrame = UINT64_MAX;
+            uint32_t First = UINT32_MAX;
+            uint32_t Last = UINT32_MAX;
+        };
+
+        static constexpr uint32_t CaptureRing = rhi::FramesInFlight + 2;
+        static constexpr uint64_t SnapshotKeepFrames = 120;
 
         static constexpr uint32_t MaxTextures = 512;
         static constexpr uint32_t MaxRenderViews = 16;
@@ -166,6 +192,14 @@ namespace xg {
         uint64_t _renderedFrames = 0;
         uint32_t _targetsRendered = 0;
         uint32_t _targetsSkipped = 0;
+
+        FrameCapture _captures[CaptureRing];
+        FrameCapture _snapshot;
+        bool _snapshotReady = false;
+        // The RenderStats frame GetFrameSnapshot was last called in (0: never).
+        mutable uint64_t _snapshotAsked = 0;
+        MainTimestamps _mainTimestamps[CaptureRing];
+        float _lastGpuMs = 0.0f;
     };
 
 }

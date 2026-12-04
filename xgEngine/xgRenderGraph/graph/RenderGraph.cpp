@@ -341,6 +341,12 @@ namespace xg::rg {
         _graph._passes[_pass].Owner = owner;
     }
 
+    void PassBuilder::SetFeature(const char* feature, uint64_t featureId)
+    {
+        _graph._passes[_pass].Feature = feature ? feature : "";
+        _graph._passes[_pass].FeatureId = featureId;
+    }
+
     void PassBuilder::SetExecute(PassExecute execute)
     {
         _graph._passes[_pass].Execute = std::move(execute);
@@ -396,6 +402,8 @@ namespace xg::rg {
         _textures.clear();
         _buffers.clear();
         _errors.clear();
+        _feature.clear();
+        _featureId = 0;
         _renderWidth = renderWidth;
         _renderHeight = renderHeight;
     }
@@ -454,8 +462,16 @@ namespace xg::rg {
         Pass pass;
         pass.Name = name ? name : "Pass";
         pass.Type = type;
+        pass.Feature = _feature;
+        pass.FeatureId = _featureId;
         _passes.push_back(std::move(pass));
         return PassBuilder(*this, static_cast<uint32_t>(_passes.size() - 1));
+    }
+
+    void RenderGraph::SetFeature(const char* feature, uint64_t featureId)
+    {
+        _feature = feature ? feature : "";
+        _featureId = featureId;
     }
 
     void RenderGraph::ResolveSizes()

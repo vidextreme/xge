@@ -122,7 +122,7 @@ namespace xg
         }
 
         public override readonly string ToString() =>
-            $"frame {Frame}: {Views} view(s), {Passes} passes, {RenderPasses} render passes, {Barriers} barriers, {Draws} draws, {Culled} culled, {Lights} light(s), {DebugLines} debug line(s), {RenderTargets} render texture(s) ({RenderTargetsSkipped} skipped), CPU {CpuMs:F2} ms";
+            $"frame {Frame}: {Views} view(s), {Passes} passes, {RenderPasses} render passes, {Barriers} barriers, {Draws} draws, {Culled} culled, {Lights} light(s), {DebugLines} debug line(s), {RenderTargets} render texture(s) ({RenderTargetsSkipped} skipped), CPU {CpuMs:F2} ms, GPU {GpuMs:F2} ms, {CulledPasses} culled pass(es), {TransientTextures} transient(s) {PlacedBytes / 1048576.0:F1} of {TransientBytes / 1048576.0:F1} MB, graph cache {CacheHits} hit(s) {CacheMisses} miss(es)";
 
         private static unsafe partial class Native
         {

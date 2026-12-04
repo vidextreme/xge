@@ -40,8 +40,13 @@ namespace xg::rg {
     void RenderPipeline::SetupFrame(FrameSetup& setup, FeatureScope scope)
     {
         for (auto& feature : _features)
-            if (feature->Scope() == scope && feature->Enabled() && feature->MinimumTier() <= _tier)
-                feature->SetupFrame(setup);
+        {
+            if (feature->Scope() != scope || !feature->Enabled() || feature->MinimumTier() > _tier)
+                continue;
+            setup.Graph.SetFeature(feature->Name());
+            feature->SetupFrame(setup);
+            setup.Graph.SetFeature(nullptr);
+        }
     }
 
     void RenderPipeline::SetupView(ViewSetup& setup)
@@ -55,7 +60,9 @@ namespace xg::rg {
                 continue;
             if (i < 64 && (setup.DisabledFeatures & (1ull << i)) != 0)
                 continue;
+            setup.Graph.SetFeature(feature.Name());
             feature.SetupView(setup);
+            setup.Graph.SetFeature(nullptr);
         }
     }
 

@@ -99,6 +99,8 @@ namespace xgEditor.CoreCLR
         }
 
         public PipelineToolDriver? Driver { get; set; }
+        // The preview's render view (0 while the preview isn't shown).
+        public ulong PreviewViewId => _view;
         public int Tab { get; set; }
         // "f:<feature id>", "g:<gap>", "c:<base feature>" or "x:<instance handle>".
         public string? Selected { get; set; }

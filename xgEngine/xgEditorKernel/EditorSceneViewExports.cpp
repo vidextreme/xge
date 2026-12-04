@@ -104,6 +104,15 @@ XG_MODULE_EXPORT void XG_EditorSetSceneViewStage(uint64_t id, uint64_t feature, 
         _sceneRenderer->SetRenderViewStage(id, feature, mode);
 }
 
+XG_MODULE_EXPORT int32_t XG_EditorGetFrameSnapshot(void* info, void* passes, uint32_t passCapacity, void* resources, uint32_t resourceCapacity,
+    void* accesses, uint32_t accessCapacity)
+{
+    if (!_sceneRenderer || !info)
+        return 0;
+    return _sceneRenderer->GetFrameSnapshot(static_cast<xg::FrameSnapshotInfo*>(info), static_cast<xg::FramePassInfo*>(passes), passCapacity,
+        static_cast<xg::FrameResourceInfo*>(resources), resourceCapacity, static_cast<xg::FrameAccessInfo*>(accesses), accessCapacity) ? 1 : 0;
+}
+
 XG_MODULE_EXPORT uint64_t XG_EditorCreateMesh(const void* desc)
 {
     return _sceneRenderer && desc ? _sceneRenderer->CreateMesh(static_cast<const xg::MeshDesc*>(desc)) : 0;

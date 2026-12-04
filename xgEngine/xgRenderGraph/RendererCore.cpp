@@ -54,6 +54,20 @@ namespace xg {
             return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         }
 
+        template <size_t N>
+        void CopyText(char (&target)[N], const std::string& text)
+        {
+            const size_t length = (std::min)(text.size(), N - 1);
+            std::memcpy(target, text.data(), length);
+            target[length] = '\0';
+        }
+
+        bool WritesTexture(rg::TextureAccess access)
+        {
+            return access == rg::TextureAccess::ColorWrite || access == rg::TextureAccess::DepthWrite || access == rg::TextureAccess::CopyDst
+                || access == rg::TextureAccess::StorageWrite;
+        }
+
         void ViewProjectionLH(const RenderViewCamera& camera, float aspect, float orthographicSize, float out[16])
         {
             const float nearZ = camera.NearZ > 0.0f ? camera.NearZ : 0.1f;
@@ -419,6 +433,7 @@ namespace xg {
         _executor->EndFrame();
         _history->EndFrame();
         _device->EndFrame();
+        ResolveTimestamps();
         LogFrameStats(cpuMs);
         UpdateLastStats(cpuMs);
     }
@@ -452,8 +467,179 @@ namespace xg {
         stats.DebugLines = static_cast<uint32_t>(_resources.DebugLines.size());
         stats.CpuMs = static_cast<float>(cpuMs);
         stats.FrameWaitMs = static_cast<float>(_device->LastFrameWaitMs());
+        stats.GpuMs = _lastGpuMs;
+        const rg::CompiledGraph& compiled = _main.Graph.Compiled();
+        for (bool culled : compiled.Culled)
+            stats.CulledPasses += culled ? 1u : 0u;
+        for (const rg::TextureResource& texture : _main.Graph.TextureResources())
+            stats.TransientTextures += texture.Imported ? 0u : 1u;
+        stats.TransientBytes = graph.TransientBytes;
+        stats.PlacedBytes = graph.PlacedBytes;
+        stats.HeapBytes = _executor->HeapBytes();
+        stats.CacheHits = _main.Graph.CacheHits();
+        stats.CacheMisses = _main.Graph.CacheMisses();
+        stats.CachedGraphs = static_cast<uint32_t>(_main.Graph.CachedCount());
         stats.Frame = ++_renderedFrames;
         _lastStats = stats;
+    }
+
+    void RendererCore::CaptureFrame(const rg::RenderGraph& graph)
+    {
+        const uint64_t deviceFrame = _executor->LastTimestampFrame();
+        FrameCapture& capture = _captures[deviceFrame % CaptureRing];
+        capture.DeviceFrame = deviceFrame;
+        capture.Passes.clear();
+        capture.Resources.clear();
+        capture.Accesses.clear();
+        capture.Slots = _executor->LastTimestamps();
+
+        const rg::CompiledGraph& compiled = graph.Compiled();
+        const auto& passes = graph.Passes();
+        const auto& textures = graph.TextureResources();
+        const auto& buffers = graph.BufferResources();
+        const std::vector<uint32_t>& barriers = _executor->LastBarriers();
+        const std::vector<bool>& placed = _executor->LastPlaced();
+        std::vector<uint32_t> textureEntry(textures.size(), UINT32_MAX);
+        std::vector<uint32_t> bufferEntry(buffers.size(), UINT32_MAX);
+        std::vector<uint32_t> bufferVersion(buffers.size(), 0);
+
+        auto use = [&](uint32_t entry, uint32_t passIndex, uint32_t access, bool write) {
+            FrameResourceInfo& resource = capture.Resources[entry];
+            if (resource.FirstPass == UINT32_MAX)
+                resource.FirstPass = passIndex;
+            resource.LastPass = passIndex;
+            capture.Accesses.push_back({ entry, access, write ? 1u : 0u, 0u });
+        };
+
+        for (size_t o = 0; o < compiled.Order.size(); ++o)
+        {
+            const rg::Pass& pass = passes[compiled.Order[o]];
+            const uint32_t passIndex = static_cast<uint32_t>(capture.Passes.size());
+            FramePassInfo info = {};
+            CopyText(info.Name, pass.Name);
+            CopyText(info.Feature, pass.Feature);
+            CopyText(info.Group, pass.Group);
+            info.FeatureId = pass.FeatureId;
+            info.Owner = pass.Owner;
+            info.Flags = (pass.Type == rg::PassType::Compute ? static_cast<uint32_t>(FramePassFlags::Compute) : 0u)
+                | (pass.Type == rg::PassType::Copy ? static_cast<uint32_t>(FramePassFlags::Copy) : 0u)
+                | (pass.SideEffect ? static_cast<uint32_t>(FramePassFlags::SideEffect) : 0u);
+            info.Barriers = o < barriers.size() ? barriers[o] : 0;
+            info.FirstAccess = static_cast<uint32_t>(capture.Accesses.size());
+            capture.Passes.push_back(info);
+
+            for (const rg::TextureUse& textureUse : pass.Textures)
+            {
+                uint32_t& entry = textureEntry[textureUse.Resource];
+                if (entry == UINT32_MAX)
+                {
+                    const rg::TextureResource& texture = textures[textureUse.Resource];
+                    FrameResourceInfo resource = {};
+                    CopyText(resource.Name, texture.Name);
+                    resource.Width = texture.Width;
+                    resource.Height = texture.Height;
+                    resource.Format = static_cast<uint32_t>(texture.Info.Format);
+                    resource.Flags = (texture.Imported ? static_cast<uint32_t>(FrameResourceFlags::Imported) : 0u)
+                        | (textureUse.Resource < placed.size() && placed[textureUse.Resource] ? static_cast<uint32_t>(FrameResourceFlags::Placed) : 0u);
+                    resource.Bytes = _executor->TextureBytes(texture);
+                    resource.FirstPass = UINT32_MAX;
+                    resource.LastPass = UINT32_MAX;
+                    entry = static_cast<uint32_t>(capture.Resources.size());
+                    capture.Resources.push_back(resource);
+                }
+                use(entry, passIndex, static_cast<uint32_t>(textureUse.Access), WritesTexture(textureUse.Access));
+            }
+            for (const rg::BufferUse& bufferUse : pass.Buffers)
+            {
+                uint32_t& entry = bufferEntry[bufferUse.Resource];
+                if (entry == UINT32_MAX)
+                {
+                    const rg::BufferResource& buffer = buffers[bufferUse.Resource];
+                    FrameResourceInfo resource = {};
+                    CopyText(resource.Name, buffer.Name);
+                    resource.Bytes = buffer.Size;
+                    resource.Flags = static_cast<uint32_t>(FrameResourceFlags::Buffer) | static_cast<uint32_t>(FrameResourceFlags::Imported);
+                    resource.FirstPass = UINT32_MAX;
+                    resource.LastPass = UINT32_MAX;
+                    entry = static_cast<uint32_t>(capture.Resources.size());
+                    capture.Resources.push_back(resource);
+                }
+                const bool write = bufferUse.Version > bufferVersion[bufferUse.Resource];
+                bufferVersion[bufferUse.Resource] = (std::max)(bufferVersion[bufferUse.Resource], bufferUse.Version);
+                use(entry, passIndex, static_cast<uint32_t>(bufferUse.Access), write);
+            }
+            capture.Passes.back().AccessCount = static_cast<uint32_t>(capture.Accesses.size()) - capture.Passes.back().FirstAccess;
+        }
+
+        FrameSnapshotInfo& info = capture.Info;
+        info = {};
+        info.Size = sizeof(FrameSnapshotInfo);
+        info.PassCount = static_cast<uint32_t>(capture.Passes.size());
+        info.ResourceCount = static_cast<uint32_t>(capture.Resources.size());
+        info.AccessCount = static_cast<uint32_t>(capture.Accesses.size());
+        for (bool culled : compiled.Culled)
+            info.CulledPasses += culled ? 1u : 0u;
+        info.Width = graph.RenderWidth();
+        info.Height = graph.RenderHeight();
+        info.Frame = _renderedFrames + 1;
+        info.TransientBytes = _executor->LastStats().TransientBytes;
+        info.PlacedBytes = _executor->LastStats().PlacedBytes;
+        info.HeapBytes = _executor->HeapBytes();
+    }
+
+    void RendererCore::ResolveTimestamps()
+    {
+        const bool timed = _device->GetCapabilities().Timestamps;
+        uint64_t frame = 0;
+        const uint64_t* ticks = nullptr;
+        double ticksPerMs = 0.0;
+        const uint32_t count = timed ? _device->ReadTimestamps(frame, ticks, ticksPerMs) : 0;
+        auto span = [&](uint32_t first, uint32_t last, float& ms) {
+            if (first >= count || last >= count || ticks[last] < ticks[first] || ticksPerMs <= 0.0)
+                return false;
+            ms = static_cast<float>(static_cast<double>(ticks[last] - ticks[first]) / ticksPerMs);
+            return true;
+        };
+        if (count > 0)
+        {
+            const MainTimestamps& main = _mainTimestamps[frame % CaptureRing];
+            if (main.DeviceFrame == frame)
+                span(main.First, main.Last, _lastGpuMs);
+        }
+
+        if (timed ? count == 0 : _device->FrameIndex() == 0)
+            return;
+        const uint64_t ready = timed ? frame : _device->FrameIndex() - 1;
+        FrameCapture& capture = _captures[ready % CaptureRing];
+        if (capture.DeviceFrame != ready)
+            return;
+        if (timed && capture.Slots.size() == capture.Passes.size() + 1)
+        {
+            for (size_t i = 0; i < capture.Passes.size(); ++i)
+                if (span(capture.Slots[i], capture.Slots[i + 1], capture.Passes[i].GpuMs))
+                    capture.Passes[i].Flags |= static_cast<uint32_t>(FramePassFlags::Timed);
+            span(capture.Slots.front(), capture.Slots.back(), capture.Info.GpuMs);
+        }
+        std::swap(_snapshot, capture);
+        capture.DeviceFrame = UINT64_MAX;
+        _snapshotReady = true;
+    }
+
+    bool RendererCore::GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
+        uint32_t resourceCapacity, FrameAccessInfo* accesses, uint32_t accessCapacity)
+    {
+        _snapshotAsked = (std::max)(_renderedFrames, static_cast<uint64_t>(1));
+        if (!info || info->Size < sizeof(uint32_t) || !_snapshotReady || _renderedFrames > _snapshot.Info.Frame + SnapshotKeepFrames)
+            return false;
+        const uint32_t size = (std::min)(info->Size, static_cast<uint32_t>(sizeof(FrameSnapshotInfo)));
+        std::memcpy(reinterpret_cast<uint8_t*>(info) + sizeof(uint32_t), reinterpret_cast<const uint8_t*>(&_snapshot.Info) + sizeof(uint32_t), size - sizeof(uint32_t));
+        if (passes)
+            std::memcpy(passes, _snapshot.Passes.data(), (std::min)(static_cast<size_t>(passCapacity), _snapshot.Passes.size()) * sizeof(FramePassInfo));
+        if (resources)
+            std::memcpy(resources, _snapshot.Resources.data(), (std::min)(static_cast<size_t>(resourceCapacity), _snapshot.Resources.size()) * sizeof(FrameResourceInfo));
+        if (accesses)
+            std::memcpy(accesses, _snapshot.Accesses.data(), (std::min)(static_cast<size_t>(accessCapacity), _snapshot.Accesses.size()) * sizeof(FrameAccessInfo));
+        return true;
     }
 
     bool RendererCore::GetRenderStats(RenderStats* stats) const
@@ -729,7 +915,19 @@ namespace xg {
         if (_dumpGraphs && graph.Recompiled())
             xg::Log(xg::MessageType::Info, "[RenderGraph] %s %llu recompiled (%s): %s", surface.Id == 0 ? "main window" : "viewport window",
                 static_cast<unsigned long long>(surface.Id), graph.RecompileReason(), graph.Dump().c_str());
-        return _executor->Execute(graph, commands);
+        if (!_executor->Execute(graph, commands))
+            return false;
+        if (surface.Id == 0)
+        {
+            const std::vector<uint32_t>& slots = _executor->LastTimestamps();
+            MainTimestamps& main = _mainTimestamps[_executor->LastTimestampFrame() % CaptureRing];
+            main.DeviceFrame = _executor->LastTimestampFrame();
+            main.First = slots.empty() ? UINT32_MAX : slots.front();
+            main.Last = slots.empty() ? UINT32_MAX : slots.back();
+            if (_snapshotAsked != 0 && _renderedFrames < _snapshotAsked + SnapshotKeepFrames)
+                CaptureFrame(graph);
+        }
+        return true;
     }
 
     bool RendererCore::DrawSurface(UISurfaceState& surface, bool withRenderViews)

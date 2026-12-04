@@ -99,6 +99,10 @@ namespace xg::rg {
         bool SideEffect = false;
         // The module that declared the pass (render features of modules); 0 for the renderer's own passes.
         uint32_t Owner = 0;
+        // The pipeline feature that declared the pass (a base pipeline feature's name, a render feature instance's name)
+        // and the render feature instance id (0 for the base pipeline's own features).
+        std::string Feature;
+        uint64_t FeatureId = 0;
         std::vector<TextureUse> Textures;
         std::vector<BufferUse> Buffers;
         PassExecute Execute;
@@ -153,6 +157,7 @@ namespace xg::rg {
         void SideEffect();
         void SetGroup(const char* group);
         void SetOwner(uint32_t owner);
+        void SetFeature(const char* feature, uint64_t featureId);
         void SetExecute(PassExecute execute);
         uint32_t Index() const { return _pass; }
 
@@ -238,6 +243,9 @@ namespace xg::rg {
         // A readable listing of passes, accesses, culling and barriers.
         std::string Dump() const;
 
+        // The feature new passes are declared by (Pass::Feature), until the next call; nullptr clears it.
+        void SetFeature(const char* feature, uint64_t featureId = 0);
+
     private:
         friend class PassBuilder;
         void Error(const char* format, ...);
@@ -260,6 +268,8 @@ namespace xg::rg {
         uint32_t _renderHeight = 0;
         bool _recompiled = false;
         const char* _recompileReason = "";
+        std::string _feature;
+        uint64_t _featureId = 0;
     };
 
     // Given to a pass's execute callback: the command list and the physical objects behind the pass's references.

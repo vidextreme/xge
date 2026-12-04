@@ -463,6 +463,10 @@ namespace xg {
             rg::PassBuilder pass = context->Setup->Graph.AddPass(full, type);
             pass.SetGroup(context->View->Group);
             pass.SetOwner(context->Feature->Owner);
+            const xg::ExternalFeatureType* featureType = context->Type;
+            const std::string& label = !context->Feature->Name.empty() ? context->Feature->Name
+                : featureType && !featureType->DisplayName.empty() ? featureType->DisplayName : context->Feature->Key;
+            pass.SetFeature(label.c_str(), context->Feature->Id);
             XG_RenderSetupContext::PassState state;
             state.Index = pass.Index();
             state.Compute = type == rg::PassType::Compute;

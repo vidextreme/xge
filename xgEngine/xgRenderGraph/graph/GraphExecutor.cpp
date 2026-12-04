@@ -161,6 +161,14 @@ namespace xg::rg {
         return _requirements.back();
     }
 
+    uint64_t GraphExecutor::TextureBytes(const TextureResource& texture)
+    {
+        if (texture.Imported)
+            return 0;
+        const Requirement& requirement = RequirementOf(texture);
+        return requirement.Valid ? requirement.Memory.Size : 0;
+    }
+
     GraphExecutor::Layout* GraphExecutor::LayoutOf(const RenderGraph& graph, const std::vector<size_t>& blockEnd)
     {
         const uint64_t hash = graph.Compiled().Hash;
@@ -384,6 +392,14 @@ namespace xg::rg {
                     physical[i] = _placed[placedIndex[i]].Texture.Texture;
         }
 
+        const bool timed = _device.GetCapabilities().Timestamps;
+        _timestamps.clear();
+        _timestampFrame = _device.FrameIndex();
+        _barriers.assign(count, 0);
+        _placedTextures.assign(textures.size(), false);
+        for (size_t i = 0; i < textures.size(); ++i)
+            _placedTextures[i] = placedIndex[i] != UINT32_MAX;
+
         Context context(_device, commands, graph, physical);
         bool groupOpen = false;
         bool renderPassOpen = false;
@@ -393,6 +409,8 @@ namespace xg::rg {
         {
             const uint32_t passIndex = compiled.Order[o];
             const Pass& pass = passes[passIndex];
+            if (timed)
+                _timestamps.push_back(commands.WriteTimestamp());
 
             if (!merge[o] && renderPassOpen)
             {
@@ -429,6 +447,7 @@ namespace xg::rg {
 
             if (!merge[o])
             {
+                _barriers[o] = static_cast<uint32_t>(compiled.Before[o].size());
                 for (const Barrier& barrier : compiled.Before[o])
                 {
                     ++_stats.Barriers;
@@ -559,6 +578,8 @@ namespace xg::rg {
             commands.EndRenderPass();
         if (groupOpen)
             commands.EndEvent();
+        if (timed)
+            _timestamps.push_back(commands.WriteTimestamp());
 
         for (const Barrier& barrier : compiled.After)
         {

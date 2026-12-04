@@ -236,8 +236,22 @@ namespace xg
         uint32_t RenderTargets;
         uint32_t RenderTargetsSkipped;
         uint64_t RenderTargetBytes;
+        // The main window's GPU frame time from timestamps (0 until they arrive, or without them; a few frames late) and
+        // the passes its graph culled.
+        float GpuMs;
+        uint32_t CulledPasses;
+        // Transient textures of the main window: the bytes they'd take one by one, the bytes their aliased layout takes,
+        // and the aliasing heaps' total.
+        uint64_t TransientBytes;
+        uint64_t PlacedBytes;
+        uint64_t HeapBytes;
+        // The main window graph's compile cache.
+        uint64_t CacheHits;
+        uint64_t CacheMisses;
+        uint32_t CachedGraphs;
+        uint32_t TransientTextures;
     };
-    static_assert(sizeof(RenderStats) == 80, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 136, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

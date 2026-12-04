@@ -23,6 +23,9 @@ namespace xgEditor.CoreCLR
         private float _sentOrthographic = -1.0f;
         private ulong _projectionView;
 
+        // The render view this panel owns (0 until it first draws).
+        public ulong ViewId => _view;
+
         public override DockSlot Slot => DockSlot.Center;
         public override PanelFlags Flags => PanelFlags.NoPadding | PanelFlags.NoScrollbar;
 

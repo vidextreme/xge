@@ -91,6 +91,16 @@ namespace
             std::snprintf(line, sizeof(line), "alias t%u %s->%s", texture.Id, NameOf(before), NameOf(after));
             Log.push_back(line);
         }
+        uint32_t WriteTimestamp() override
+        {
+            if (!Timestamps)
+                return UINT32_MAX;
+            Log.push_back("timestamp");
+            return NextTimestamp++;
+        }
+
+        bool Timestamps = false;
+        uint32_t NextTimestamp = 0;
 
         size_t Exact(const char* text) const
         {
@@ -197,6 +207,15 @@ namespace
         std::vector<std::vector<uint8_t>> Arena;
         void EndFrame() override {}
         double LastFrameWaitMs() const override { return 0.0; }
+        uint64_t FrameIndex() const override { return 7; }
+        uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) override
+        {
+            frame = 0;
+            ticks = nullptr;
+            ticksPerMs = 0.0;
+            return 0;
+        }
+        void SetTimestamps(bool enabled) { _caps.Timestamps = enabled; }
 
     private:
         rhi::Capabilities _caps;
@@ -818,6 +837,53 @@ namespace
 
     // History pairs swap at frame end; last frame's texture is valid only after a frame that used the pair with the same
     // description. Unused pairs are freed.
+    // GPU timestamps: one before each executed pass and one after the last, slots in recording order; the barriers
+    // recorded before each pass; the feature that declared each pass.
+    void TestFrameTiming()
+    {
+        RecordingDevice device;
+        device.SetTimestamps(true);
+        GraphExecutor executor(device);
+        RenderGraph graph;
+        BuildEditorFrame(graph, 800, 600);
+        graph.EditPass(1).SetFeature("Bloom", 9);
+        XG_CHECK(graph.Compile());
+
+        RecordingCommands commands;
+        commands.Timestamps = true;
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(commands.Exact("timestamp") == 5);
+        XG_CHECK((executor.LastTimestamps() == std::vector<uint32_t>{ 0, 1, 2, 3, 4 }));
+        XG_CHECK(executor.LastTimestampFrame() == 7);
+        XG_CHECK(executor.LastBarriers().size() == 4);
+        XG_CHECK(executor.LastBarriers()[0] == 2);
+        XG_CHECK(executor.LastBarriers()[2] == 0);
+        XG_CHECK(executor.LastPlaced().size() == graph.TextureResources().size());
+        XG_CHECK(commands.Log.back().rfind("barrier", 0) == 0 || commands.Log.back() == "timestamp");
+        XG_CHECK(graph.Passes()[1].Feature == "Bloom" && graph.Passes()[1].FeatureId == 9);
+        XG_CHECK(graph.Passes()[0].Feature.empty() && graph.Passes()[0].FeatureId == 0);
+
+        graph.SetFeature("Core");
+        graph.AddPass("Extra");
+        XG_CHECK(graph.Passes().back().Feature == "Core" && graph.Passes().back().FeatureId == 0);
+        graph.SetFeature(nullptr);
+        graph.AddPass("After");
+        XG_CHECK(graph.Passes().back().Feature.empty());
+        graph.SetFeature("Stale", 3);
+        graph.Reset(800, 600);
+        XG_CHECK(graph.AddPass("Fresh").Index() == 0 && graph.Passes()[0].Feature.empty());
+
+        device.SetTimestamps(false);
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        RecordingCommands untimed;
+        untimed.Timestamps = true;
+        XG_CHECK(executor.Execute(graph, untimed));
+        XG_CHECK(untimed.Exact("timestamp") == 0);
+        XG_CHECK(executor.LastTimestamps().empty());
+        XG_CHECK(executor.LastBarriers().size() == 4);
+    }
+
     void TestStageCut()
     {
         const std::vector<uint64_t> order = { 11, 12, 21, 31, 32, 41 };
@@ -1365,6 +1431,7 @@ int main()
     TestCompileCache();
     TestHistoryStore();
     TestStageCut();
+    TestFrameTiming();
     TestComputePasses();
     TestPipeline();
     TestBlackboard();

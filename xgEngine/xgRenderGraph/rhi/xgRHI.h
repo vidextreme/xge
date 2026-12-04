@@ -35,6 +35,8 @@
 namespace xg::rhi {
 
     inline constexpr uint32_t FramesInFlight = 2;
+    // GPU timestamps one frame can write (CommandList::WriteTimestamp).
+    inline constexpr uint32_t MaxTimestamps = 1024;
     inline constexpr uint32_t PushConstantBytes = 128;
     inline constexpr uint32_t MaxConstantsBytes = 256;
     inline constexpr uint32_t MaxPassConstantsBytes = 1024;
@@ -267,6 +269,8 @@ namespace xg::rhi {
         char AdapterName[128] = {};
         // CreateHeap, CreatePlacedTexture and AliasTexture work (transient aliasing).
         bool PlacedTextures = false;
+        // CommandList::WriteTimestamp and Device::ReadTimestamps work.
+        bool Timestamps = false;
     };
 
     class CommandList
@@ -309,6 +313,11 @@ namespace xg::rhi {
         // A placed texture takes over its memory from whatever used it before (outside render passes): waits for all
         // earlier work, drops the contents and moves the texture from before (its own last state) to after.
         virtual void AliasTexture(TextureHandle texture, TextureState before, TextureState after) = 0;
+
+        // Writes the GPU time once the work recorded before it is done and returns its slot in the frame (slots count up
+        // from 0 across the frame's lists in recording order); UINT32_MAX without Capabilities::Timestamps or past
+        // MaxTimestamps.
+        virtual uint32_t WriteTimestamp() = 0;
     };
 
     class Device
@@ -362,6 +371,12 @@ namespace xg::rhi {
         virtual HeapHandle CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName) = 0;
         virtual void DestroyHeap(HeapHandle heap) = 0;
         virtual TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) = 0;
+
+        // The number of EndFrame calls so far: the index of the frame being recorded.
+        virtual uint64_t FrameIndex() const = 0;
+        // The timestamps of the newest frame the GPU finished, never waiting: frame = its FrameIndex, ticks[slot] in
+        // ticksPerMs units, valid until the next EndFrame. Returns the slot count (0 when nothing finished yet).
+        virtual uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) = 0;
     };
 
 }

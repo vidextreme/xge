@@ -58,6 +58,17 @@ namespace xg::rg {
         uint64_t LayoutHits() const { return _layoutHits; }
         uint64_t LayoutMisses() const { return _layoutMisses; }
 
+        // The last Execute, indexed like the compiled Order: the timestamp slot written before each pass plus one after
+        // the last (empty without Capabilities::Timestamps), for Device::FrameIndex LastTimestampFrame, and the barriers
+        // recorded before each pass.
+        const std::vector<uint32_t>& LastTimestamps() const { return _timestamps; }
+        uint64_t LastTimestampFrame() const { return _timestampFrame; }
+        const std::vector<uint32_t>& LastBarriers() const { return _barriers; }
+        // Indexed like the last graph's textures: placed in an aliasing heap.
+        const std::vector<bool>& LastPlaced() const { return _placedTextures; }
+        // The memory a transient texture takes on its own (0 when the device can't tell).
+        uint64_t TextureBytes(const TextureResource& texture);
+
     private:
         struct PoolEntry
         {
@@ -128,6 +139,10 @@ namespace xg::rg {
         uint64_t _layoutMisses = 0;
         uint64_t _frame = 0;
         ExecuteStats _stats;
+        std::vector<uint32_t> _timestamps;
+        uint64_t _timestampFrame = 0;
+        std::vector<uint32_t> _barriers;
+        std::vector<bool> _placedTextures;
     };
 
 }

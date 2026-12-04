@@ -42,6 +42,7 @@ namespace xg::rhi {
         void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) override;
         void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
         void AliasTexture(TextureHandle texture, TextureState before, TextureState after) override;
+        uint32_t WriteTimestamp() override;
 
     private:
         friend class VulkanDevice;
@@ -98,6 +99,8 @@ namespace xg::rhi {
         HeapHandle CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName) override;
         void DestroyHeap(HeapHandle heap) override;
         TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) override;
+        uint64_t FrameIndex() const override { return _frameIndex; }
+        uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) override;
 
     private:
         friend class VulkanCommandList;
@@ -221,6 +224,9 @@ namespace xg::rhi {
             BufferHandle Arena;
             VkDescriptorSet ArenaSet = VK_NULL_HANDLE;
             uint64_t ArenaOffset = 0;
+            // Timestamp slots written this frame (queries FrameIndex * MaxTimestamps + slot) and the frame they belong to.
+            uint32_t Timestamps = 0;
+            uint64_t TimestampFrame = 0;
         };
 
         struct Retired
@@ -238,6 +244,7 @@ namespace xg::rhi {
         bool CreateLogicalDevice();
         bool CreateAllocator();
         bool CreateFrames();
+        bool CreateTimestamps();
         bool CreateBindingModel();
         bool Check(VkResult result, const char* what) const;
         void SetObjectName(VkObjectType type, uint64_t handle, const char* name);
@@ -284,6 +291,14 @@ namespace xg::rhi {
         VulkanCommandList* _upload = nullptr;
         std::vector<Retired> _retired;
         double _lastWaitMs = 0.0;
+        uint64_t _frameIndex = 0;
+
+        VkQueryPool _timestampPool = VK_NULL_HANDLE;
+        uint64_t _timestampMask = ~0ull;
+        bool _hostQueryReset = false;
+        double _ticksPerMs = 0.0;
+        std::vector<uint64_t> _timestampResults;
+        uint64_t _timestampResultFrame = 0;
 
         VkSampler _samplers[2] = {};
         VkDescriptorSetLayout _bindlessLayout = VK_NULL_HANDLE;

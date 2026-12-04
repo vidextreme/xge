@@ -41,6 +41,8 @@ namespace xgEditor.CoreCLR
         public static RenderQualityTier ProjectTier => _tier;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
         public static string DefaultPipeline => _default;
+        // The pipeline the Scene view and the editor's previews run (empty: the engine's forward.xrp).
+        public static string ScenePipeline => _scene.Length > 0 ? _scene : _default;
         // The pipeline the Game view runs (empty: the engine's forward.xrp); the standalone player runs it as its default.
         public static string GamePipeline => _game.Length > 0 ? _game : _default;
         // Changes whenever the engine rebuilds the pipelines' instances.

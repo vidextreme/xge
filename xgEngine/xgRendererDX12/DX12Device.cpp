@@ -207,6 +207,16 @@ namespace xg::rhi {
         _commands->EndEvent();
     }
 
+    uint32_t DX12CommandList::WriteTimestamp()
+    {
+        DX12Device::FrameContext& frame = _device._frames[_device._frame];
+        if (!_device._timestampHeap || frame.Timestamps >= MaxTimestamps)
+            return UINT32_MAX;
+        const uint32_t slot = frame.Timestamps++;
+        _commands->EndQuery(_device._timestampHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, _device._frame * MaxTimestamps + slot);
+        return slot;
+    }
+
     void DX12CommandList::TextureBarrier(TextureHandle texture, TextureState before, TextureState after, bool)
     {
         const DX12Device::Texture* target = _device._textures.Get(texture.Id);
@@ -638,8 +648,63 @@ namespace xg::rhi {
     {
         if (!CreateDevice() || !CreateAllocator() || !CreateBindingModel())
             return false;
+        CreateTimestamps();
         BeginFrame();
         return true;
+    }
+
+    bool DX12Device::CreateTimestamps()
+    {
+        UINT64 frequency = 0;
+        if (FAILED(_queue->GetTimestampFrequency(&frequency)) || frequency == 0)
+            return false;
+        D3D12_QUERY_HEAP_DESC desc = {};
+        desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+        desc.Count = MaxTimestamps * FramesInFlight;
+        if (!Check(_device->CreateQueryHeap(&desc, IID_PPV_ARGS(&_timestampHeap)), "CreateQueryHeap (timestamps)"))
+            return false;
+        _timestampHeap->SetName(L"Timestamps");
+        BufferDesc readback;
+        readback.Size = static_cast<uint64_t>(desc.Count) * sizeof(uint64_t);
+        readback.Memory = MemoryKind::Readback;
+        readback.DebugName = "Timestamp Readback";
+        _timestampReadback = CreateBuffer(readback);
+        if (!_timestampReadback)
+        {
+            _timestampHeap.Reset();
+            return false;
+        }
+        _ticksPerMs = static_cast<double>(frequency) / 1000.0;
+        _caps.Timestamps = true;
+        return true;
+    }
+
+    void DX12Device::ResolveTimestamps()
+    {
+        FrameContext& frame = _frames[_frame];
+        frame.TimestampFrame = _frameIndex;
+        const Buffer* readback = _buffers.Get(_timestampReadback.Id);
+        if (frame.Timestamps == 0 || !readback)
+            return;
+        DX12CommandList* list = AcquireList();
+        if (!list)
+        {
+            frame.Timestamps = 0;
+            return;
+        }
+        const uint32_t first = _frame * MaxTimestamps;
+        list->_commands->ResolveQueryData(_timestampHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, first, frame.Timestamps, readback->Resource.Get(),
+            static_cast<UINT64>(first) * sizeof(uint64_t));
+        if (!Execute(list))
+            frame.Timestamps = 0;
+    }
+
+    uint32_t DX12Device::ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs)
+    {
+        frame = _timestampResultFrame;
+        ticks = _timestampResults.data();
+        ticksPerMs = _ticksPerMs;
+        return static_cast<uint32_t>(_timestampResults.size());
     }
 
     bool DX12Device::CreateAllocator()
@@ -913,6 +978,17 @@ namespace xg::rhi {
         const auto start = std::chrono::steady_clock::now();
         WaitForValue(frame.Value);
         _lastWaitMs = MillisecondsSince(start);
+        if (frame.Timestamps > 0)
+        {
+            const Buffer* readback = _buffers.Get(_timestampReadback.Id);
+            if (readback && readback->Mapped)
+            {
+                const uint64_t* resolved = static_cast<const uint64_t*>(readback->Mapped) + static_cast<size_t>(_frame) * MaxTimestamps;
+                _timestampResults.assign(resolved, resolved + frame.Timestamps);
+                _timestampResultFrame = frame.TimestampFrame;
+            }
+            frame.Timestamps = 0;
+        }
         for (uint32_t i = 0; i < frame.Used; ++i)
             frame.Allocators[i]->Reset();
         frame.Used = 0;
@@ -922,7 +998,9 @@ namespace xg::rhi {
 
     void DX12Device::EndFrame()
     {
+        ResolveTimestamps();
         _frames[_frame].Value = Signal();
+        ++_frameIndex;
         _frame = (_frame + 1) % FramesInFlight;
         BeginFrame();
     }

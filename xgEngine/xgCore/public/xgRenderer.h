@@ -428,6 +428,93 @@ namespace xg {
 
     inline constexpr const char* MaterialResourceType = "material";
 
+    // The main window's frame graph as it last ran (Renderer::GetFrameSnapshot), for the editor's Frame panel. Strings
+    // are UTF-8, cut to fit. Mirrored in managed code (xgEditor.CoreCLR FrameSnapshot.cs).
+    enum class FramePassFlags : uint32_t
+    {
+        None = 0,
+        Compute = 1,
+        Copy = 2,
+        // GpuMs came from timestamps.
+        Timed = 4,
+        SideEffect = 8,
+    };
+
+    struct FramePassInfo
+    {
+        char Name[96];
+        // The pipeline feature that declared it and its render feature instance id (0 for the base pipeline's own).
+        char Feature[64];
+        char Group[64];
+        uint64_t FeatureId;
+        // The module that declared it; 0 for the renderer.
+        uint32_t Owner;
+        uint32_t Flags;
+        uint32_t Barriers;
+        // From the timestamp before it to the next one (its barriers included).
+        float GpuMs;
+        uint32_t FirstAccess;
+        uint32_t AccessCount;
+    };
+    static_assert(sizeof(FramePassInfo) == 256, "FramePassInfo is mirrored in managed code");
+
+    enum class FrameResourceFlags : uint32_t
+    {
+        None = 0,
+        Imported = 1,
+        // A transient placed in an aliasing heap.
+        Placed = 2,
+        Buffer = 4,
+    };
+
+    struct FrameResourceInfo
+    {
+        char Name[96];
+        // A transient texture's own memory or a buffer's size; 0 for imported textures.
+        uint64_t Bytes;
+        uint32_t Width;
+        uint32_t Height;
+        // The RHI format (textures).
+        uint32_t Format;
+        uint32_t Flags;
+        // The first and last snapshot pass that use it.
+        uint32_t FirstPass;
+        uint32_t LastPass;
+    };
+    static_assert(sizeof(FrameResourceInfo) == 128, "FrameResourceInfo is mirrored in managed code");
+
+    struct FrameAccessInfo
+    {
+        uint32_t Resource;
+        // The graph's TextureAccess (ShaderRead, ColorWrite, DepthWrite, DepthRead, CopySrc, CopyDst, StorageWrite) or,
+        // for buffers, BufferAccess (Vertex, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead).
+        uint32_t Access;
+        uint32_t Write;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(FrameAccessInfo) == 16, "FrameAccessInfo is mirrored in managed code");
+
+    struct FrameSnapshotInfo
+    {
+        // Set by the caller (sizeof(FrameSnapshotInfo)).
+        uint32_t Size;
+        // What the snapshot has; the arrays get at most their capacity.
+        uint32_t PassCount;
+        uint32_t ResourceCount;
+        uint32_t AccessCount;
+        uint32_t CulledPasses;
+        uint32_t Width;
+        uint32_t Height;
+        // First timestamp to last; 0 without timestamps.
+        float GpuMs;
+        // The RenderStats::Frame it was recorded in.
+        uint64_t Frame;
+        uint64_t TransientBytes;
+        uint64_t PlacedBytes;
+        uint64_t HeapBytes;
+    };
+    static_assert(sizeof(FrameSnapshotInfo) == 64, "FrameSnapshotInfo is mirrored in managed code");
+
     class Renderer : public UIRenderTarget {
     public:
         virtual void Render() = 0;
@@ -565,6 +652,12 @@ namespace xg {
         // feature, without it (mode 1, before) or with it (mode 2, after); mode 0 or feature 0 clears the cut. The base
         // pipeline's own features always run. A feature that isn't running leaves the full frame.
         virtual void SetRenderViewStage(uint64_t viewId, uint64_t feature, uint32_t mode) = 0;
+
+        // The main window's frame graph a few frames back (timestamps arrive late), with GPU pass times when the device
+        // has timestamps. Capture starts at the first call and stops when nobody called for 120 frames, so the first
+        // calls return false. info->Size must be set.
+        virtual bool GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
+            uint32_t resourceCapacity, FrameAccessInfo* accesses, uint32_t accessCapacity) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

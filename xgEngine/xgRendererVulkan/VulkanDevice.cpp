@@ -189,6 +189,16 @@ namespace xg::rhi {
         _passOffset = 0;
     }
 
+    uint32_t VulkanCommandList::WriteTimestamp()
+    {
+        VulkanDevice::FrameContext& frame = _device._frames[_device._frame];
+        if (!_device._timestampPool || frame.Timestamps >= MaxTimestamps)
+            return UINT32_MAX;
+        const uint32_t slot = frame.Timestamps++;
+        vkCmdWriteTimestamp2(_commands, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _device._timestampPool, _device._frame * MaxTimestamps + slot);
+        return slot;
+    }
+
     void VulkanCommandList::BeginEvent(const char* name)
     {
         if (!_device._debugUtils || !vkCmdBeginDebugUtilsLabelEXT)
@@ -520,6 +530,7 @@ namespace xg::rhi {
                 if (sampler) vkDestroySampler(_device, sampler, nullptr);
             for (FrameContext& frame : _frames)
                 if (frame.Pool) vkDestroyCommandPool(_device, frame.Pool, nullptr);
+            if (_timestampPool) vkDestroyQueryPool(_device, _timestampPool, nullptr);
             if (_timeline) vkDestroySemaphore(_device, _timeline, nullptr);
             if (_allocator) vmaDestroyAllocator(_allocator);
             vkDestroyDevice(_device, nullptr);
@@ -561,6 +572,7 @@ namespace xg::rhi {
         _caps.Shaders = ShaderFormat::SPIRV;
         if (!CreateInstance() || !PickPhysicalDevice() || !CreateLogicalDevice() || !CreateAllocator() || !CreateFrames() || !CreateBindingModel())
             return false;
+        CreateTimestamps();
         BeginFrame();
         return true;
     }
@@ -731,6 +743,8 @@ namespace xg::rhi {
         features12.shaderStorageImageArrayNonUniformIndexing = supported12.shaderStorageImageArrayNonUniformIndexing;
         features12.shaderSampledImageArrayNonUniformIndexing = supported12.shaderSampledImageArrayNonUniformIndexing;
         features12.drawIndirectCount = supported12.drawIndirectCount;
+        features12.hostQueryReset = supported12.hostQueryReset;
+        _hostQueryReset = supported12.hostQueryReset == VK_TRUE;
         VkPhysicalDeviceVulkan13Features features13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
         features13.pNext = &features12;
         features13.dynamicRendering = VK_TRUE;
@@ -789,6 +803,38 @@ namespace xg::rhi {
         SetObjectName(VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast<uint64_t>(_timeline), "Frame Timeline");
         _nextValue = 1;
         return true;
+    }
+
+    bool VulkanDevice::CreateTimestamps()
+    {
+        VkPhysicalDeviceProperties properties = {};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &properties);
+        uint32_t familyCount = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &familyCount, nullptr);
+        std::vector<VkQueueFamilyProperties> families(familyCount);
+        vkGetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &familyCount, families.data());
+        const uint32_t validBits = _queueFamily < familyCount ? families[_queueFamily].timestampValidBits : 0;
+        if (!_hostQueryReset || validBits == 0 || properties.limits.timestampPeriod <= 0.0f)
+            return false;
+        VkQueryPoolCreateInfo info = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
+        info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        info.queryCount = MaxTimestamps * FramesInFlight;
+        if (!Check(vkCreateQueryPool(_device, &info, nullptr, &_timestampPool), "vkCreateQueryPool (timestamps)"))
+            return false;
+        SetObjectName(VK_OBJECT_TYPE_QUERY_POOL, reinterpret_cast<uint64_t>(_timestampPool), "Timestamps");
+        vkResetQueryPool(_device, _timestampPool, 0, info.queryCount);
+        _timestampMask = validBits >= 64 ? ~0ull : (1ull << validBits) - 1;
+        _ticksPerMs = 1.0e6 / static_cast<double>(properties.limits.timestampPeriod);
+        _caps.Timestamps = true;
+        return true;
+    }
+
+    uint32_t VulkanDevice::ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs)
+    {
+        frame = _timestampResultFrame;
+        ticks = _timestampResults.data();
+        ticksPerMs = _ticksPerMs;
+        return static_cast<uint32_t>(_timestampResults.size());
     }
 
     bool VulkanDevice::CreateBindingModel()
@@ -989,6 +1035,21 @@ namespace xg::rhi {
         const auto start = std::chrono::steady_clock::now();
         WaitForValue(frame.Value);
         _lastWaitMs = MillisecondsSince(start);
+        if (frame.Timestamps > 0 && _timestampPool)
+        {
+            const uint32_t first = _frame * MaxTimestamps;
+            std::vector<uint64_t> results(frame.Timestamps);
+            if (vkGetQueryPoolResults(_device, _timestampPool, first, frame.Timestamps, results.size() * sizeof(uint64_t), results.data(), sizeof(uint64_t),
+                    VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+            {
+                for (uint64_t& value : results)
+                    value &= _timestampMask;
+                _timestampResults = std::move(results);
+                _timestampResultFrame = frame.TimestampFrame;
+            }
+            vkResetQueryPool(_device, _timestampPool, first, frame.Timestamps);
+            frame.Timestamps = 0;
+        }
         vkResetCommandPool(_device, frame.Pool, 0);
         frame.Used = 0;
         frame.ArenaOffset = 0;
@@ -997,7 +1058,9 @@ namespace xg::rhi {
 
     void VulkanDevice::EndFrame()
     {
+        _frames[_frame].TimestampFrame = _frameIndex;
         _frames[_frame].Value = Signal();
+        ++_frameIndex;
         _frame = (_frame + 1) % FramesInFlight;
         BeginFrame();
     }
