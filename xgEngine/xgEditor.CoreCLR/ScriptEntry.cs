@@ -1930,6 +1930,15 @@ namespace xgEditor.CoreCLR
                     case "preview":
                         panel.View.PreviewOpen = value != "0";
                         break;
+                    case "selectcode":
+                        Debug.Log($"[Debug] Pipeline editor select code {value}: {panel.View.SelectCode(value)}");
+                        break;
+                    case "stage":
+                        PipelineEditorView.LogStage = true;
+                        panel.View.StagePreview = value is "before" or "after";
+                        panel.View.StageAfter = value == "after";
+                        Debug.Log($"[Debug] Pipeline editor stage {value}");
+                        break;
                     case "base":
                         driver.SetBase(value);
                         Debug.Log($"[Debug] Pipeline editor base {value}");

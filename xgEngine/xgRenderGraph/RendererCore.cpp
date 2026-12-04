@@ -1256,6 +1256,20 @@ namespace xg {
             view->OwnOrthographicSize = orthographicSize > 0.0f ? orthographicSize : 0.0f;
     }
 
+    void RendererCore::SetRenderViewStage(uint64_t viewId, uint64_t feature, uint32_t mode)
+    {
+        RenderViewState* view = _resources.FindView(viewId);
+        if (!view)
+            return;
+        const rg::StageCutMode cut = feature != 0 && (mode == 1 || mode == 2) ? static_cast<rg::StageCutMode>(mode) : rg::StageCutMode::None;
+        const uint64_t id = cut == rg::StageCutMode::None ? 0 : feature;
+        if (view->StageFeature == id && view->StageMode == cut)
+            return;
+        view->StageFeature = id;
+        view->StageMode = cut;
+        view->StageMissing = false;
+    }
+
     void RendererCore::SetSceneCameras(const SceneCamera* cameras, uint32_t count)
     {
         if (cameras && count > 0)

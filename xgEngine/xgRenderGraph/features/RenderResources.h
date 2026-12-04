@@ -8,6 +8,7 @@
 #include <string>
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
+#include "features/StageCut.h"
 #include "graph/DrawSource.h"
 #include "graph/HistoryStore.h"
 #include "graph/RenderGraph.h"
@@ -125,6 +126,11 @@ namespace xg {
         bool EverRendered = false;
         // Render textures this view's materials sample, declared as reads of their colour this frame.
         std::vector<uint64_t> ReadTargets;
+        // Stage preview (Renderer::SetRenderViewStage): render features run up to StageFeature. StageMissing is set
+        // once a missing feature was reported.
+        uint64_t StageFeature = 0;
+        rg::StageCutMode StageMode = rg::StageCutMode::None;
+        bool StageMissing = false;
     };
 
     struct UISurfaceState

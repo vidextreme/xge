@@ -99,6 +99,7 @@
     <ClInclude Include="features\RenderResources.h" />
     <ClInclude Include="features\ExternalFeatures.h" />
     <ClInclude Include="features\SettingVolumes.h" />
+    <ClInclude Include="features\StageCut.h" />
     <ClInclude Include="graph\DrawSource.h" />
     <ClInclude Include="scene\GpuScene.h" />
   </ItemGroup>

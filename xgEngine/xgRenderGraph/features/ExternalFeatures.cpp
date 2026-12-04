@@ -1533,10 +1533,23 @@ namespace xg {
         ExternalSlots& slots = setup.View.Get<ExternalSlots>();
         const uint32_t kind = rg::ViewKindBit(setup.Kind);
 
+        RenderViewState& state = *view->View;
+        bool missing = false;
+        const size_t end = rg::StageCutEnd(_features.size(), [this](size_t i) { return _features[i].Id; }, state.StageFeature, state.StageMode, missing);
+        if (missing && !state.StageMissing)
+        {
+            state.StageMissing = true;
+            xg::Log(xg::MessageType::Info, "[Render] view %llu: the stage preview feature %llu isn't running; showing the full frame",
+                static_cast<unsigned long long>(state.Id), static_cast<unsigned long long>(state.StageFeature));
+        }
+
         std::vector<uint64_t> ids;
-        for (const ExternalFeature& feature : _features)
+        for (size_t i = 0; i < end; ++i)
+        {
+            const ExternalFeature& feature = _features[i];
             if (feature.Gap == gap && feature.Enabled && !feature.Failed && (feature.ViewKinds & kind) != 0)
                 ids.push_back(feature.Id);
+        }
 
         for (uint64_t id : ids)
         {

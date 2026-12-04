@@ -18,6 +18,7 @@
 #include "graph/TransientAliasing.h"
 #include "scene/GpuScene.h"
 #include "features/SettingVolumes.h"
+#include "features/StageCut.h"
 #include "xgRenderPass.h"
 #include <cmath>
 
@@ -815,6 +816,22 @@ namespace
 
     // History pairs swap at frame end; last frame's texture is valid only after a frame that used the pair with the same
     // description. Unused pairs are freed.
+    void TestStageCut()
+    {
+        const std::vector<uint64_t> order = { 11, 12, 21, 31, 32, 41 };
+        auto idAt = [&](size_t i) { return order[i]; };
+        bool missing = true;
+        XG_CHECK(StageCutEnd(order.size(), idAt, 0, StageCutMode::Before, missing) == order.size() && !missing);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 21, StageCutMode::None, missing) == order.size() && !missing);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 11, StageCutMode::Before, missing) == 0 && !missing);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 11, StageCutMode::After, missing) == 1);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 31, StageCutMode::Before, missing) == 3);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 31, StageCutMode::After, missing) == 4);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 41, StageCutMode::After, missing) == order.size() && !missing);
+        XG_CHECK(StageCutEnd(order.size(), idAt, 99, StageCutMode::Before, missing) == order.size() && missing);
+        XG_CHECK(StageCutEnd(0, idAt, 11, StageCutMode::After, missing) == 0 && missing);
+    }
+
     void TestHistoryStore()
     {
         RecordingDevice device;
@@ -1196,6 +1213,7 @@ int main()
     TestAliasedExecutor();
     TestCompileCache();
     TestHistoryStore();
+    TestStageCut();
     TestComputePasses();
     TestPipeline();
     TestBlackboard();

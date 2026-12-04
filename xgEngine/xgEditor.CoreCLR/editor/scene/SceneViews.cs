@@ -100,6 +100,15 @@ namespace xgEditor.CoreCLR
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewProjection")]
         public static partial void SetProjection(ulong id, float orthographicSize);
 
+        public const uint StageNone = 0;
+        public const uint StageBefore = 1;
+        public const uint StageAfter = 2;
+
+        // Stage preview: the view runs its render features only up to feature (an instance handle), without it
+        // (StageBefore) or with it (StageAfter); StageNone or feature 0 shows the full frame.
+        [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewStage")]
+        public static partial void SetStage(ulong id, ulong feature, uint mode);
+
         [LibraryImport(DLL, EntryPoint = "XG_EditorCreateMesh")]
         public static partial ulong CreateMesh(MeshDesc* desc);
 

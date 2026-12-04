@@ -96,6 +96,7 @@ namespace xg {
         const char* GetRenderBasePipeline(uint32_t index) const override;
         uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const override;
         const char* GetRenderBasePipelineOf(uint32_t viewKind) const override;
+        void SetRenderViewStage(uint64_t viewId, uint64_t feature, uint32_t mode) override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;

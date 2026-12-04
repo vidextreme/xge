@@ -98,6 +98,12 @@ XG_MODULE_EXPORT void XG_EditorSetSceneViewProjection(uint64_t id, float orthogr
         _sceneRenderer->SetRenderViewProjection(id, orthographicSize);
 }
 
+XG_MODULE_EXPORT void XG_EditorSetSceneViewStage(uint64_t id, uint64_t feature, uint32_t mode)
+{
+    if (_sceneRenderer)
+        _sceneRenderer->SetRenderViewStage(id, feature, mode);
+}
+
 XG_MODULE_EXPORT uint64_t XG_EditorCreateMesh(const void* desc)
 {
     return _sceneRenderer && desc ? _sceneRenderer->CreateMesh(static_cast<const xg::MeshDesc*>(desc)) : 0;

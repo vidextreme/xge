@@ -82,6 +82,9 @@ namespace xgEditor.CoreCLR
         private int _viewWidth;
         private int _viewHeight;
         private uint _viewFlags = uint.MaxValue;
+        private readonly HashSet<ulong> _stageSkipped = new();
+        private ulong _stageFeature;
+        private uint _stageMode;
         private bool _follow = true;
         private float _yaw;
         private float _pitch;
@@ -106,6 +109,12 @@ namespace xgEditor.CoreCLR
         public bool FollowScene { get => _follow; set => _follow = value; }
         // The preview's view kind: Scene or Game.
         public RenderViewKinds PreviewKind { get; set; } = RenderViewKinds.Scene;
+        // Stage preview (not saved): the preview runs the render features only up to the selected feature, code or gap
+        // row, without it (Before) or with it (StageAfter).
+        public bool StagePreview { get; set; }
+        public bool StageAfter { get; set; }
+        // Logs every change of the stage preview's cut (XG_UI_TEST_PIPELINE_EDIT stage=).
+        public static bool LogStage { get; set; }
         // The tier the Settings card edits (null = the feature's own values).
         public RenderQualityTier? EditTier { get; set; }
         public ContextMenuHost Menu => _menu;
@@ -131,6 +140,14 @@ namespace xgEditor.CoreCLR
             RenderFeatureInstanceInfo? code = feature is null ? CodeInstances().FirstOrDefault(c => c.Key == type) : null;
             Selected = feature is not null ? "f:" + feature.Id : code is not null ? "x:" + code.Handle : null;
             return Selected is not null;
+        }
+
+        public bool SelectCode(string key)
+        {
+            RenderFeatureInstanceInfo? code = CodeInstances().FirstOrDefault(c => c.Key == key);
+            if (code is not null)
+                Selected = "x:" + code.Handle;
+            return code is not null;
         }
 
         public void OnGUI()
@@ -576,28 +593,24 @@ namespace xgEditor.CoreCLR
         }
 
         // The base pipeline the features fill: changing it swaps the locked rows (xg.Forward, xg.Deferred).
-        private static void DrawBasePicker(PipelineToolDriver driver)
+        private static void DrawBasePicker(PipelineToolDriver driver)   
         {
             List<string> bases = RenderFeatures.GetBasePipelines();
             if (bases.Count == 0)
-                bases.AddRange(PipelineAsset.Bases);
+            {
+                foreach (var basePipeline in Enums.GetValues<PipelineBase>())
+                    bases.Add(basePipeline.GetDescription());
+            }
             if (!bases.Contains(driver.Draft.Base))
                 bases.Add(driver.Draft.Base);
             int index = bases.IndexOf(driver.Draft.Base);
-            if (Gui.Combo("Base", ref index, bases.Select(BaseLabel).ToList()) && bases[index] != driver.Draft.Base)
+            if (Gui.Combo("Base", ref index, bases) && bases[index] != driver.Draft.Base)
             {
                 driver.SetBase(bases[index]);
                 Debug.Log($"[Debug] Pipeline base {bases[index]}");
             }
             Gui.Tooltip($"The engine pipeline the features fill ({driver.Draft.Base}): Forward lights each surface as it draws it; Deferred writes a G-buffer, then lights it once per pixel.");
         }
-
-        private static string BaseLabel(string basePipeline) => basePipeline switch
-        {
-            PipelineAsset.DefaultBase => "Forward",
-            PipelineAsset.DeferredBase => "Deferred",
-            _ => basePipeline,
-        };
 
         private void DrawTree(PipelineToolDriver? driver, float treeWidth)
         {
@@ -606,6 +619,7 @@ namespace xgEditor.CoreCLR
                 return;
             DrawBasePicker(driver);
             BuildRows(driver);
+            UpdateStageSkipped(StageHandle(driver));
             _list.Count = _rows.Count;
             _list.RowHeight = RowHeight;
             _list.Flags = ListFlags.NoStripes;
@@ -813,6 +827,8 @@ namespace xgEditor.CoreCLR
                     ulong handle = PipelineRuntime.HandleOf(driver.Guid, feature.Id);
                     if (handle != 0 && RenderFeatures.GetState(handle) == RenderFeatureState.Failed)
                         return (Pass.Failed, "it failed: see the Console");
+                    if (handle != 0 && _stageSkipped.Contains(handle))
+                        return (Pass.Skipped, "the stage preview stops before it");
                     return (Pass.Runs, string.Empty);
                 }
                 case RowKind.Code when row.Code is { } code:
@@ -822,6 +838,8 @@ namespace xgEditor.CoreCLR
                         return (Pass.Skipped, driver.IsActive && driver.Draft.CodeEnabledState(code.Key) == false ? "this pipeline holds it off" : "its code turned it off");
                     if ((code.Views & kind) == 0)
                         return (Pass.Skipped, $"it doesn't run in {kind} views");
+                    if (_stageSkipped.Contains(code.Handle))
+                        return (Pass.Skipped, "the stage preview stops before it");
                     return (Pass.Runs, string.Empty);
             }
             return (Pass.Runs, string.Empty);
@@ -1059,11 +1077,31 @@ namespace xgEditor.CoreCLR
                 _follow = !_follow;
             string hint = _follow ? "Following the Scene camera: drag to take over" : "Right-drag orbit, middle-drag pan, wheel zoom";
             Vector2 measure = Gui.MeasureText(hint);
+            if (StagePreview)
+                DrawStageRow(draw, size, measure.y + 10.0f);
             if (measure.x + 16.0f > size.x)
                 return;
             Rect back = Rect.FromXYWH(4.0f, size.y - measure.y - 10.0f, measure.x + 10.0f, measure.y + 6.0f);
             draw.RectFilled(back, new Color32(20, 22, 26, 170), 3.0f);
             draw.Text(new Vector2(back.min.x + 5.0f, back.min.y + 3.0f), Style.Color(StyleColor.TextDim), hint);
+        }
+
+        // The stage preview's row above the hint: the cut's label on the left, Before / After on the right.
+        private void DrawStageRow(Painter draw, Vector2 size, float hintHeight)
+        {
+            float top = size.y - hintHeight - RowHeight - 6.0f;
+            float right = size.x - 4.0f;
+            if (OverlayButton("##stage_after", ref right, top, Icon.None, "After", StageAfter, "Show the frame right after the selected feature runs"))
+                StageAfter = true;
+            if (OverlayButton("##stage_before", ref right, top, Icon.None, "Before", !StageAfter, "Show the frame before the selected feature runs"))
+                StageAfter = false;
+            string stage = StageLabel();
+            Vector2 stageSize = Gui.MeasureText(stage);
+            if (stageSize.x + 14.0f > right)
+                return;
+            Rect label = Rect.FromXYWH(4.0f, top + MathF.Round((RowHeight - stageSize.y - 6.0f) * 0.5f), stageSize.x + 10.0f, stageSize.y + 6.0f);
+            draw.RectFilled(label, new Color32(20, 22, 26, 200), 3.0f);
+            draw.Text(new Vector2(label.min.x + 5.0f, label.min.y + 3.0f), _stageFeature != 0 ? Style.Color(StyleColor.Text) : Style.Color(StyleColor.TextDim), stage);
         }
 
         private static bool OverlayButton(string id, ref float right, float top, Icon icon, string? label, bool on, string tooltip)
@@ -1092,16 +1130,68 @@ namespace xgEditor.CoreCLR
         private void DrawPreviewOptions()
         {
             float width = MathF.Max(Gui.AvailableSize.x, 96.0f);
-            float cell = 70.0f;
+            float stageWidth = Gui.MeasureText("Stage Preview").x + 32.0f;
+            float iconWidth = RowHeight + 4.0f;
+            bool stageLabel = 70.0f * 2.0f + 8.0f + stageWidth <= width;
+            bool kindLabels = stageLabel || 70.0f * 2.0f + 8.0f + iconWidth <= width;
+            float cell = kindLabels ? 70.0f : RowHeight + 10.0f;
+            if (!stageLabel)
+                stageWidth = iconWidth;
             using var canvas = Gui.Canvas("##preview_options", new Vector2(width, RowHeight + 4.0f));
             Painter draw = canvas.Draw;
             draw.RectFilled(Rect.FromXYWH(0.0f, 1.0f, cell * 2.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
-            if (ToggleButton.Draw(draw, "##kind_scene", Rect.FromXYWH(1.0f, 2.0f, cell, RowHeight), Icon.SceneGrid, null, "Scene", null,
+            if (ToggleButton.Draw(draw, "##kind_scene", Rect.FromXYWH(1.0f, 2.0f, cell, RowHeight), Icon.SceneGrid, null, kindLabels ? "Scene" : null, null,
                 "Preview a Scene view (through the Scene panel's camera)", PreviewKind == RenderViewKinds.Scene, true, ToggleDot.None).Clicked())
                 PreviewKind = RenderViewKinds.Scene;
-            if (ToggleButton.Draw(draw, "##kind_game", Rect.FromXYWH(1.0f + cell, 2.0f, cell, RowHeight), Icon.Game, null, "Game", null,
+            if (ToggleButton.Draw(draw, "##kind_game", Rect.FromXYWH(1.0f + cell, 2.0f, cell, RowHeight), Icon.Game, null, kindLabels ? "Game" : null, null,
                 "Preview a Game view (through the main camera)", PreviewKind == RenderViewKinds.Game, true, ToggleDot.None).Clicked())
                 PreviewKind = RenderViewKinds.Game;
+            if (ToggleButton.Draw(draw, "##stage_preview", Rect.FromXYWH(width - stageWidth - 1.0f, 2.0f, stageWidth, RowHeight), Icon.Stack, null,
+                stageLabel ? "Stage Preview" : null, null, StagePreview ? "Stage preview is on: the preview stops at the selected feature; click to show the full frame"
+                    : "Stage preview: show the frame before or after the selected feature", StagePreview, true, ToggleDot.None).Clicked())
+                StagePreview = !StagePreview;
+        }
+
+        // The instance the stage preview stops at (0 = none): the selected feature or code row's, or for a gap row the
+        // gap's first instance (Before) or its last (After).
+        private ulong StageHandle(PipelineToolDriver driver)
+        {
+            if (!StagePreview || Selected is not { } key)
+                return 0;
+            if (key.StartsWith("f:", StringComparison.Ordinal))
+                return PipelineRuntime.HandleOf(driver.Guid, key[2..]);
+            if (key.StartsWith("x:", StringComparison.Ordinal))
+                return ulong.TryParse(key[2..], out ulong handle) ? handle : 0;
+            if (key.StartsWith("g:", StringComparison.Ordinal) && int.TryParse(key[2..], out int gap))
+            {
+                List<RenderFeatureInstanceInfo> inGap = RenderFeatures.GetInstances().Where(i => (int)i.Gap == gap).ToList();
+                return inGap.Count == 0 ? 0 : StageAfter ? inGap[^1].Handle : inGap[0].Handle;
+            }
+            return 0;
+        }
+
+        // The instances the stage preview skips: those after the cut in run order (the renderer's instance order).
+        private void UpdateStageSkipped(ulong cut)
+        {
+            _stageSkipped.Clear();
+            if (cut == 0)
+                return;
+            List<RenderFeatureInstanceInfo> instances = RenderFeatures.GetInstances();
+            int index = instances.FindIndex(i => i.Handle == cut);
+            if (index < 0)
+                return;
+            for (int i = StageAfter ? index + 1 : index; i < instances.Count; ++i)
+                _stageSkipped.Add(instances[i].Handle);
+        }
+
+        private string StageLabel()
+        {
+            if (_stageFeature == 0)
+                return Selected is { } key && key.StartsWith("c:", StringComparison.Ordinal) ? "Stage preview: base pipeline rows always run; select a feature"
+                    : "Stage preview: select a feature";
+            RenderFeatureInstanceInfo? instance = RenderFeatures.GetInstances().FirstOrDefault(i => i.Handle == _stageFeature);
+            string name = instance is not null ? CodeLabel(instance) : _stageFeature.ToString();
+            return (_stageMode == SceneViews.StageAfter ? "After " : "Before ") + name;
         }
 
         private static void DrawTierRow(float width)
@@ -1140,6 +1230,7 @@ namespace xgEditor.CoreCLR
                 _view = SceneViews.Create(width, height);
                 (_viewWidth, _viewHeight) = (width, height);
                 _viewFlags = uint.MaxValue;
+                (_stageFeature, _stageMode) = (0, SceneViews.StageNone);
             }
             else if (width != _viewWidth || height != _viewHeight)
             {
@@ -1153,6 +1244,15 @@ namespace xgEditor.CoreCLR
             {
                 SceneViews.SetFlags(_view, flags);
                 _viewFlags = flags;
+            }
+            ulong stage = Driver is { } driver ? StageHandle(driver) : 0;
+            uint mode = stage == 0 ? SceneViews.StageNone : StageAfter ? SceneViews.StageAfter : SceneViews.StageBefore;
+            if (stage != _stageFeature || mode != _stageMode)
+            {
+                SceneViews.SetStage(_view, stage, mode);
+                (_stageFeature, _stageMode) = (stage, mode);
+                if (LogStage)
+                    Debug.Log($"[Debug] Pipeline stage preview: {(stage == 0 ? "full frame" : StageLabel())} (instance {stage}, {_stageSkipped.Count} skipped)");
             }
             SceneViews.Camera camera = default;
             SceneCamera(out Vector3 eye, out Vector3 target, out Vector3 up, out float fov);
@@ -1182,6 +1282,7 @@ namespace xgEditor.CoreCLR
                 return;
             SceneViews.Destroy(_view);
             _view = 0;
+            (_stageFeature, _stageMode) = (0, SceneViews.StageNone);
             _viewState = default;
         }
 

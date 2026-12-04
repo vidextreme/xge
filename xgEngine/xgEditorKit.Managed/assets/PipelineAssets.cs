@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -70,6 +71,14 @@ namespace xg.editor
         public string Key => Name.Length > 0 ? Type + "/" + Name : Type;
     }
 
+    public enum  PipelineBase
+    {
+        [Description("xg.Forward")]
+        Forward,
+        [Description("xg.Deferred")]
+        Deferred,
+    }
+
     // A render pipeline asset (.xrp): JSON with an embedded meta block, the base pipeline it fills ("xg.Forward") and
     // its feature instances in run order. Quality tiers are overrides inside each feature, so one asset covers every
     // tier. Unknown top-level keys are kept.
@@ -77,10 +86,8 @@ namespace xg.editor
     {
         public const int CurrentVersion = 1;
         public const string Extension = ".xrp";
-        public const string DefaultBase = "xg.Forward";
-        public const string DeferredBase = "xg.Deferred";
-        // The base pipelines the engine has, in the order the editor offers them.
-        public static readonly string[] Bases = { DefaultBase, DeferredBase };
+        public static readonly string DefaultBase = PipelineBase.Forward.ToString();
+        public static readonly string DeferredBase = PipelineBase.Deferred.ToString();
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -207,7 +214,8 @@ namespace xg.editor
             List<string> problems = new();
             HashSet<string> keys = new(StringComparer.Ordinal);
             HashSet<string> ids = new(StringComparer.Ordinal);
-            if (Array.IndexOf(Bases, Base) < 0)
+
+            if (!Enums.IsDesciptionDefined<PipelineBase>(Base))
                 problems.Add($"The base pipeline {Base} doesn't exist; its views run {DefaultBase}");
             foreach (PipelineFeatureAsset feature in Features)
             {

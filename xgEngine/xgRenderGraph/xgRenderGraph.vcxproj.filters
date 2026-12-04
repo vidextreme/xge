@@ -46,6 +46,9 @@
     <ClInclude Include="features\RenderResources.h">
       <Filter>features</Filter>
     </ClInclude>
+    <ClInclude Include="features\StageCut.h">
+      <Filter>features</Filter>
+    </ClInclude>
     <ClInclude Include="graph\DrawSource.h">
       <Filter>graph</Filter>
     </ClInclude>
