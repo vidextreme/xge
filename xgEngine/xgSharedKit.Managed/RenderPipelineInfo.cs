@@ -1,6 +1,8 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace xg
@@ -38,20 +40,24 @@ namespace xg
 
     public static unsafe partial class RenderFeatures
     {
-        // The base pipeline's features in run order (empty without a renderer).
-        public static List<RenderPipelineEntry> GetPipelineLayout()
+        // The forward base pipeline's features in run order (empty without a renderer).
+        public static List<RenderPipelineEntry> GetPipelineLayout() => GetPipelineLayout(null);
+
+        // A base pipeline's features in run order ("xg.Forward", "xg.Deferred"; null = xg.Forward; empty for an unknown
+        // base or without a renderer).
+        public static List<RenderPipelineEntry> GetPipelineLayout(string? basePipeline)
         {
             List<RenderPipelineEntry> result = new();
             if (ScriptRuntime._enginePtr == 0)
                 return result;
-            uint count = XG_RenderGetPipelineLayout(ScriptRuntime._enginePtr, null, 0);
+            uint count = XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, basePipeline, null, 0);
             if (count == 0)
                 return result;
             PipelineEntryAbi[] entries = new PipelineEntryAbi[count];
             for (int i = 0; i < entries.Length; i++)
                 entries[i].Size = (uint)sizeof(PipelineEntryAbi);
             fixed (PipelineEntryAbi* data = entries)
-                count = Math.Min(count, XG_RenderGetPipelineLayout(ScriptRuntime._enginePtr, data, count));
+                count = Math.Min(count, XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, basePipeline, data, count));
             for (int i = 0; i < count; i++)
             {
                 PipelineEntryAbi entry = entries[i];
@@ -60,6 +66,30 @@ namespace xg
                     (RenderPipelineScope)entry.Scope, (RenderViewKinds)entry.ViewKinds, (RenderQualityTier)entry.MinimumTier, entry.Enabled != 0));
             }
             return result;
+        }
+
+        // The base pipelines the renderer has, in order (empty without a renderer).
+        public static List<string> GetBasePipelines()
+        {
+            List<string> result = new();
+            if (ScriptRuntime._enginePtr == 0)
+                return result;
+            for (uint i = 0; ; i++)
+            {
+                byte* name = XG_RenderGetBasePipeline(ScriptRuntime._enginePtr, i);
+                if (name is null)
+                    return result;
+                result.Add(Text(name));
+            }
+        }
+
+        // The base pipeline one view kind runs (null without a renderer).
+        public static string? BasePipelineOf(RenderViewKinds kind)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return null;
+            byte* name = XG_RenderGetBasePipelineOf(ScriptRuntime._enginePtr, (uint)kind);
+            return name is null ? null : Text(name);
         }
 
         // Every added instance of every module, in run order within each gap.
@@ -143,8 +173,14 @@ namespace xg
             public byte* Key;
         }
 
-        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineLayout")]
-        private static partial uint XG_RenderGetPipelineLayout(nint engine, PipelineEntryAbi* entries, uint capacity);
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipelineLayout", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial uint XG_RenderGetBasePipelineLayout(nint engine, string? basePipeline, PipelineEntryAbi* entries, uint capacity);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipeline")]
+        private static partial byte* XG_RenderGetBasePipeline(nint engine, uint index);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipelineOf")]
+        private static partial byte* XG_RenderGetBasePipelineOf(nint engine, uint viewKind);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatures")]
         private static partial uint XG_RenderGetFeatures(nint engine, FeatureInfoAbi* infos, uint capacity);
@@ -171,6 +207,93 @@ namespace xg
     // The render pipelines (.xrp) the engine runs: it adds each assigned pipeline's features as its own instances and
     // keeps them in step with the pipeline's built data (.xdl) and the quality tier. An unassigned Default runs the
     // engine's forward.xrp. Stored settings of instances added from code are applied by the engine too.
+    // The features running now, from the assigned pipelines and from code, to change their settings or Enabled at run
+    // time without touching the pipeline asset: RenderPipeline.Active.Get<Bloom>()!.Settings = ... . A pipeline's
+    // instance comes back as an object of the feature class bound to the running instance (Settings, Enabled and State
+    // go to the renderer; it isn't the object whose Setup runs); an instance this module added from code comes back
+    // as itself. Instances are made again when the pipeline's structure changes (RenderPipelines.Version), so get them
+    // again instead of keeping them. The editor undoes run-time changes when play stops (RenderPipelines.Restore).
+    public sealed class RenderPipeline
+    {
+        private readonly Dictionary<ulong, RenderFeature> _bound = new();
+
+        private RenderPipeline() { }
+
+        public static RenderPipeline Active { get; } = new();
+
+        // The first running instance of the feature class (in run order), or the one with that instance name; null
+        // when none runs.
+        public T? Get<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>(string? name = null)
+            where T : RenderFeature, new()
+        {
+            foreach (T feature in GetAll<T>())
+                if (name is null || feature.Name == name)
+                    return feature;
+            return null;
+        }
+
+        public bool TryGet<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>(out T feature, string? name = null)
+            where T : RenderFeature, new()
+        {
+            feature = Get<T>(name)!;
+            return feature is not null;
+        }
+
+        // Every running instance of the feature class, in run order within each gap.
+        public List<T> GetAll<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
+            where T : RenderFeature, new()
+        {
+            List<T> result = new();
+            string? id = typeof(T).GetCustomAttribute<RenderFeatureAttribute>(false)?.Id;
+            if (string.IsNullOrEmpty(id))
+                return result;
+            List<RenderFeatureInstanceInfo> instances = RenderFeatures.GetInstances();
+            Prune(instances);
+            ulong type = RenderFeatures.FindType(id);
+            if (type == 0)
+                return result;
+            foreach (RenderFeatureInstanceInfo info in instances)
+            {
+                if (info.Type != type)
+                    continue;
+                if (RenderFeatures.Added.FirstOrDefault(f => f.Handle == info.Handle) is T own)
+                {
+                    result.Add(own);
+                    continue;
+                }
+                if (!_bound.TryGetValue(info.Handle, out RenderFeature? bound) || bound is not T)
+                {
+                    bound = new T { Handle = info.Handle, Name = info.Name.Length > 0 ? info.Name : null };
+                    _bound[info.Handle] = bound;
+                }
+                result.Add((T)bound);
+            }
+            return result;
+        }
+
+        // The first running instance of a type by id ("xg.FullscreenPass"), or the one with that instance name; 0 when
+        // none runs. Use it with RenderFeatures.SetSetting/GetSetting/SetEnabled for types without a class here.
+        public ulong Find(string typeId, string? name = null)
+        {
+            ulong type = RenderFeatures.FindType(typeId);
+            if (type == 0)
+                return 0;
+            foreach (RenderFeatureInstanceInfo info in RenderFeatures.GetInstances())
+                if (info.Type == type && (name is null || info.Name == name))
+                    return info.Handle;
+            return 0;
+        }
+
+        private void Prune(List<RenderFeatureInstanceInfo> instances)
+        {
+            if (_bound.Count == 0)
+                return;
+            HashSet<ulong> running = new(instances.Select(i => i.Handle));
+            foreach (ulong handle in _bound.Keys.Where(h => !running.Contains(h)).ToList())
+                _bound.Remove(handle);
+        }
+    }
+
     public static unsafe partial class RenderPipelines
     {
         private const string NativeLib = "xgScriptNative";
@@ -203,6 +326,16 @@ namespace xg
 
         // Changes whenever the pipelines' instances are rebuilt.
         public static uint Version => ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetPipelineVersion(ScriptRuntime._enginePtr);
+
+        // Undoes what code changed on the pipelines' instances at run time (values and Enabled) on the next frame.
+        public static void Restore()
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderRestorePipelines(ScriptRuntime._enginePtr);
+        }
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderRestorePipelines")]
+        private static partial void XG_RenderRestorePipelines(nint engine);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipeline")]
         private static partial int XG_RenderSetPipeline(nint engine, uint slot, ResourceGUID* pipeline);

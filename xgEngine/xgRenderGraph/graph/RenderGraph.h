@@ -51,8 +51,10 @@ namespace xg::rg {
         uint32_t MipCount = 1;
     };
 
-    // How a pass uses a texture. Attachments carry their load/store ops; the rest are plain accesses.
-    enum class TextureAccess : uint8_t { ShaderRead = 0, ColorWrite, DepthWrite, DepthRead, CopySrc, CopyDst };
+    // How a pass uses a texture. Attachments carry their load/store ops; the rest are plain accesses. StorageWrite is a
+    // compute pass writing through the storage view: Load keeps the contents (read-modify-write), anything else
+    // overwrites them.
+    enum class TextureAccess : uint8_t { ShaderRead = 0, ColorWrite, DepthWrite, DepthRead, CopySrc, CopyDst, StorageWrite };
     enum class BufferAccess : uint8_t { Vertex = 0, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead };
 
     struct TextureUse
@@ -144,6 +146,8 @@ namespace xg::rg {
         // Depth test without depth writes: attached with LoadOp::Load.
         void ReadDepth(TextureRef texture);
         TextureRef CopyTo(TextureRef texture);
+        // Compute passes only: a transient texture written through its storage view; returns the new version.
+        TextureRef WriteStorage(TextureRef texture, rhi::LoadOp load);
         void Read(BufferRef buffer, BufferAccess access);
         BufferRef Write(BufferRef buffer, BufferAccess access);
         void SideEffect();
@@ -252,9 +256,12 @@ namespace xg::rg {
         virtual rhi::TextureHandle Texture(TextureRef texture) const = 0;
         virtual rhi::BufferHandle Buffer(BufferRef buffer) const = 0;
         virtual uint32_t BindlessIndex(TextureRef texture) const = 0;
-        // The render area of the pass's attachments (0 for non-raster passes).
+        // The render area of the pass's attachments; for compute passes, the size of the first texture it writes (0 for
+        // none).
         virtual uint32_t Width() const = 0;
         virtual uint32_t Height() const = 0;
+        // The storage index of a texture the pass writes with WriteStorage (InvalidBindless otherwise).
+        virtual uint32_t StorageIndex(TextureRef texture) const = 0;
     };
 
     rhi::TextureState StateOf(TextureAccess access);

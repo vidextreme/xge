@@ -9,6 +9,8 @@
 //   2: descriptor table, unbounded SRVs at t0 space1 (the bindless textures)
 //   3: descriptor table, 2 samplers at s0 space1 (0 linear clamp, 1 linear wrap)
 //   4: root CBV at b2 (per-pass constants from the frame arena, SetPassConstants)
+//   5: descriptor table, MaxStorageTextures UAVs at u0 space2 (the storage images), after the SRVs in the same heap
+// Compute pipelines use the same root signature, bound on the compute side when the list first binds one.
 #pragma once
 #include "rhi/xgRHI.h"
 #include "D3D12MemAlloc.h"
@@ -47,6 +49,7 @@ namespace xg::rhi {
         void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
             int32_t x, int32_t y, uint32_t width, uint32_t height) override;
         void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) override;
+        void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
 
     private:
         friend class DX12Device;
@@ -72,6 +75,9 @@ namespace xg::rhi {
         uint64_t _vertexOffset = 0;
         bool _vertexDirty = false;
         bool _passSet = false;
+        bool _compute = false;
+        bool _computeGlobalsBound = false;
+        bool _computePassSet = false;
     };
 
     class DX12Device final : public Device
@@ -90,7 +96,9 @@ namespace xg::rhi {
         TextureHandle CreateTexture(const TextureDesc& desc) override;
         void DestroyTexture(TextureHandle texture) override;
         uint32_t BindlessIndex(TextureHandle texture) const override;
+        uint32_t StorageIndex(TextureHandle texture) const override;
         PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
+        PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) override;
         void DestroyPipeline(PipelineHandle pipeline) override;
         SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) override;
         void DestroySurface(SurfaceHandle surface) override;
@@ -141,6 +149,7 @@ namespace xg::rhi {
             uint32_t Bindless = InvalidBindless;
             uint32_t Rtv = UINT32_MAX;
             uint32_t Dsv = UINT32_MAX;
+            uint32_t Storage = InvalidBindless;
         };
 
         struct Pipeline
@@ -148,6 +157,7 @@ namespace xg::rhi {
             ComPtr<ID3D12PipelineState> State;
             D3D_PRIMITIVE_TOPOLOGY Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
             uint32_t VertexStride = 0;
+            bool Compute = false;
         };
 
         struct Surface
@@ -240,6 +250,7 @@ namespace xg::rhi {
             uint32_t Bindless = InvalidBindless;
             uint32_t Rtv = UINT32_MAX;
             uint32_t Dsv = UINT32_MAX;
+            uint32_t Storage = InvalidBindless;
         };
 
         bool CreateDevice();
@@ -257,7 +268,7 @@ namespace xg::rhi {
         DX12CommandList* AcquireList();
         void ReleaseRetired(bool all);
         void Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless = InvalidBindless, uint32_t rtv = UINT32_MAX, uint32_t dsv = UINT32_MAX,
-            ComPtr<D3D12MA::Allocation> allocation = nullptr);
+            ComPtr<D3D12MA::Allocation> allocation = nullptr, uint32_t storage = InvalidBindless);
         void RetireTexture(Texture& texture);
 
         bool CreateSurfaceBuffers(Surface& surface);
@@ -288,6 +299,7 @@ namespace xg::rhi {
         ComPtr<ID3D12DescriptorHeap> _samplerHeap;
         uint32_t _srvIncrement = 0;
         std::vector<uint32_t> _freeBindless;
+        std::vector<uint32_t> _freeStorage;
         DescriptorHeap _rtvs;
         DescriptorHeap _dsvs;
 

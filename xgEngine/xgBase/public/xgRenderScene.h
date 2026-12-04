@@ -333,5 +333,16 @@ namespace xg
         virtual uint64_t GetRenderPipelineFeature(const ResourceGUID* pipeline, const char* featureId) const = 0;
         virtual bool IsRenderPipelineFeature(uint64_t feature) const = 0;
         virtual uint32_t GetRenderPipelineVersion() const = 0;
+        // Base pipelines ("xg.Forward", "xg.Deferred"; an .xrp's base picks one for the views it's assigned to): the
+        // views of viewKinds (XG_RenderView* bits) run base; GetRenderBasePipeline lists them (null past the last),
+        // GetRenderBasePipelineLayout is GetRenderPipelineLayout for one, GetRenderBasePipelineOf the base one view kind
+        // runs (null without a renderer).
+        virtual bool SetRenderBasePipeline(uint32_t viewKinds, const char* base) = 0;
+        virtual const char* GetRenderBasePipeline(uint32_t index) const = 0;
+        virtual uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const = 0;
+        virtual const char* GetRenderBasePipelineOf(uint32_t viewKind) const = 0;
+        // Puts every pipeline instance back to its pipeline's values and enables it again on the next update, undoing
+        // what code changed at run time (RenderPipeline.Active); the editor calls it when play stops.
+        virtual void RestoreRenderPipelines() = 0;
     };
 }

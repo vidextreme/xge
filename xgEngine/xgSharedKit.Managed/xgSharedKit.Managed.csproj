@@ -70,6 +70,7 @@
     <Compile Include="RenderFeatures.cs" />
     <Compile Include="RenderFeatureSettings.cs" />
     <Compile Include="RenderPipelineInfo.cs" />
+    <Compile Include="RuntimeGeometry.cs" />
     <Compile Include="ScriptRuntime.cs" />
     <Compile Include="UIHost.cs" />
     <Compile Include="PlatformDialogs.cs" />

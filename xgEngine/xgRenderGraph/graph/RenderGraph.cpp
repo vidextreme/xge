@@ -41,7 +41,8 @@ namespace xg::rg {
 
         bool IsWrite(TextureAccess access)
         {
-            return access == TextureAccess::ColorWrite || access == TextureAccess::DepthWrite || access == TextureAccess::CopyDst;
+            return access == TextureAccess::ColorWrite || access == TextureAccess::DepthWrite || access == TextureAccess::CopyDst
+                || access == TextureAccess::StorageWrite;
         }
 
         bool IsWrite(BufferAccess access)
@@ -51,7 +52,8 @@ namespace xg::rg {
 
         bool IsWritableState(rhi::TextureState state)
         {
-            return state == rhi::TextureState::ColorTarget || state == rhi::TextureState::DepthTarget || state == rhi::TextureState::CopyDst;
+            return state == rhi::TextureState::ColorTarget || state == rhi::TextureState::DepthTarget || state == rhi::TextureState::CopyDst
+                || state == rhi::TextureState::Storage;
         }
 
         rhi::TextureUsage UsageOf(TextureAccess access)
@@ -64,6 +66,7 @@ namespace xg::rg {
             case TextureAccess::DepthRead: return rhi::TextureUsage::DepthTarget;
             case TextureAccess::CopySrc: return rhi::TextureUsage::CopySrc;
             case TextureAccess::CopyDst: return rhi::TextureUsage::CopyDst;
+            case TextureAccess::StorageWrite: return rhi::TextureUsage::Storage;
             }
             return rhi::TextureUsage::None;
         }
@@ -78,6 +81,7 @@ namespace xg::rg {
             case TextureAccess::DepthRead: return "depth-read";
             case TextureAccess::CopySrc: return "copy-src";
             case TextureAccess::CopyDst: return "copy-dst";
+            case TextureAccess::StorageWrite: return "storage";
             }
             return "?";
         }
@@ -128,6 +132,7 @@ namespace xg::rg {
         case TextureAccess::DepthRead: return rhi::TextureState::DepthTarget;
         case TextureAccess::CopySrc: return rhi::TextureState::CopySrc;
         case TextureAccess::CopyDst: return rhi::TextureState::CopyDst;
+        case TextureAccess::StorageWrite: return rhi::TextureState::Storage;
         }
         return rhi::TextureState::Undefined;
     }
@@ -157,6 +162,7 @@ namespace xg::rg {
         case rhi::TextureState::DepthTarget: return "DepthTarget";
         case rhi::TextureState::CopySrc: return "CopySrc";
         case rhi::TextureState::CopyDst: return "CopyDst";
+        case rhi::TextureState::Storage: return "Storage";
         }
         return "?";
     }
@@ -269,6 +275,26 @@ namespace xg::rg {
         use.Resource = texture.Index;
         use.Version = ++resource.LatestVersion;
         use.Access = TextureAccess::CopyDst;
+        pass.Textures.push_back(use);
+        return { texture.Index, use.Version };
+    }
+
+    TextureRef PassBuilder::WriteStorage(TextureRef texture, rhi::LoadOp load)
+    {
+        Pass& pass = _graph._passes[_pass];
+        if (!texture || texture.Index >= _graph._textures.size())
+        {
+            _graph.Error("pass \"%s\" writes an invalid storage texture", pass.Name.c_str());
+            return {};
+        }
+        TextureResource& resource = _graph._textures[texture.Index];
+        if (texture.Version != resource.LatestVersion)
+            _graph.Error("pass \"%s\" writes version %u of \"%s\", but version %u is current", pass.Name.c_str(), texture.Version, resource.Name.c_str(), resource.LatestVersion);
+        TextureUse use;
+        use.Resource = texture.Index;
+        use.Version = ++resource.LatestVersion;
+        use.Access = TextureAccess::StorageWrite;
+        use.Load = load == rhi::LoadOp::Load ? rhi::LoadOp::Load : rhi::LoadOp::DontCare;
         pass.Textures.push_back(use);
         return { texture.Index, use.Version };
     }
@@ -492,6 +518,17 @@ namespace xg::rg {
 
                 if (texture.Surface && use.Access != TextureAccess::ColorWrite)
                     Error("pass \"%s\" uses surface \"%s\" as something other than a colour attachment", pass.Name.c_str(), texture.Name.c_str());
+                if (use.Access == TextureAccess::StorageWrite)
+                {
+                    if (pass.Type != PassType::Compute)
+                        Error("%s pass \"%s\" writes \"%s\" as storage (compute passes only)", NameOf(pass.Type), pass.Name.c_str(), texture.Name.c_str());
+                    if (texture.Imported)
+                        Error("pass \"%s\" writes imported \"%s\" as storage (transient textures only)", pass.Name.c_str(), texture.Name.c_str());
+                    const rhi::Format format = texture.Info.Format;
+                    if (format == rhi::Format::RGBA8Srgb || format == rhi::Format::BGRA8Srgb || format == rhi::Format::D32Float
+                        || (format >= rhi::Format::BC1Unorm && format <= rhi::Format::BC5Unorm))
+                        Error("pass \"%s\" writes \"%s\" as storage, but its format can't be a storage image", pass.Name.c_str(), texture.Name.c_str());
+                }
                 if (IsAttachment(use.Access))
                 {
                     if (pass.Type != PassType::Raster)
@@ -602,7 +639,8 @@ namespace xg::rg {
                     continue;
                 const rhi::TextureState target = StateOf(use.Access);
                 const rhi::TextureState current = textureState[use.Resource];
-                const bool overwrites = (use.Access == TextureAccess::ColorWrite || use.Access == TextureAccess::DepthWrite) && use.Load != rhi::LoadOp::Load;
+                const bool overwrites = (use.Access == TextureAccess::ColorWrite || use.Access == TextureAccess::DepthWrite || use.Access == TextureAccess::StorageWrite)
+                    && use.Load != rhi::LoadOp::Load;
                 if (current != target)
                     barriers.push_back({ false, use.Resource, static_cast<uint32_t>(current), static_cast<uint32_t>(target), overwrites || current == rhi::TextureState::Undefined });
                 else if (IsWritableState(target))
@@ -776,7 +814,7 @@ namespace xg::rg {
             }
             for (const TextureUse& use : pass.Textures)
             {
-                const bool attachment = use.Access == TextureAccess::ColorWrite || use.Access == TextureAccess::DepthWrite;
+                const bool attachment = use.Access == TextureAccess::ColorWrite || use.Access == TextureAccess::DepthWrite || use.Access == TextureAccess::StorageWrite;
                 Append(text, "       %s %s v%u%s%s\n", NameOf(use.Access), _textures[use.Resource].Name.c_str(), use.Version, attachment ? " " : "",
                     attachment ? NameOf(use.Load) : "");
             }

@@ -36,17 +36,20 @@ namespace xg {
         bool HasBounds = false;
     };
 
-    // A surface shader's pipelines: the forward pass (into the HDR scene colour) and the shadow caster (depth only;
-    // empty: the built-in one).
+    // A surface shader's pipelines: the forward pass (into the HDR scene colour), the shadow caster (depth only;
+    // empty: the built-in one) and the deferred G-buffer pass (empty: the shader draws forward in deferred views).
     struct RenderShader
     {
         rhi::PipelineHandle Forward;
         rhi::PipelineHandle Shadow;
+        rhi::PipelineHandle GBuffer;
         ShaderPassTags Tags = ShaderPassTags::Default;
         // A fullscreen pass shader (//@pass fullscreen): Forward draws into sRGB targets (after the output transform),
         // ForwardHdr into the HDR scene colour; no material draw uses them.
         bool Fullscreen = false;
         rhi::PipelineHandle ForwardHdr;
+        // A compute pass shader (//@pass compute): only this pipeline.
+        rhi::PipelineHandle Compute;
 
         rhi::PipelineHandle PassPipeline(bool hdr) const { return hdr && ForwardHdr ? ForwardHdr : Forward; }
     };
@@ -146,6 +149,12 @@ namespace xg {
         // Set on a bindless index handed to pass shaders when the texture is a float one (XGLinearInput).
         static constexpr uint32_t LinearInputBit = 0x80000000u;
         static constexpr rhi::Format DepthFormat = rhi::Format::D32Float;
+        // The deferred G-buffer after the colour (SceneColorFormat): albedo (written through an sRGB target view),
+        // normal and material, in XGGBufferOutput order.
+        static constexpr rhi::Format GBufferAlbedoFormat = rhi::Format::RGBA8Unorm;
+        static constexpr rhi::Format GBufferAlbedoTarget = rhi::Format::RGBA8Srgb;
+        static constexpr rhi::Format GBufferNormalFormat = rhi::Format::RGBA16Float;
+        static constexpr rhi::Format GBufferMaterialFormat = rhi::Format::RGBA8Unorm;
 
         rhi::Device* Device = nullptr;
 
@@ -182,6 +191,8 @@ namespace xg {
         // target holds, for views that don't clear).
         rhi::PipelineHandle OutputPipeline;
         rhi::PipelineHandle OutputBlendPipeline;
+        // pass.deferred.hlsl: lights the G-buffer into the HDR scene colour (View.DeferredLighting).
+        rhi::PipelineHandle DeferredLightingPipeline;
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
         rhi::BufferHandle CubeVertices;
@@ -217,6 +228,15 @@ namespace xg {
                 return nullptr;
             const RenderShader& shader = Shaders[static_cast<size_t>(id - 1)];
             return shader.Forward ? &shader : nullptr;
+        }
+
+        // FindShader, plus compute pass shaders (no Forward pipeline; never used by material draws).
+        const RenderShader* FindPassShader(uint64_t id) const
+        {
+            if (id == 0 || id > Shaders.size())
+                return nullptr;
+            const RenderShader& shader = Shaders[static_cast<size_t>(id - 1)];
+            return shader.Forward || shader.Compute ? &shader : nullptr;
         }
 
         RenderWorld* FindWorld(uint64_t id)
@@ -290,9 +310,20 @@ namespace xg {
 
     class ExternalFeatures;
 
+    // XG_RenderSetupApi::DrawObjects on a pass the setup added: reads the view's shadow map and the render textures its
+    // materials sample, writes color and depth (loaded; both become the written versions) and records the view's scene
+    // and material draws whose shader has any of tags (0 = Forward), with material in place of their own when it isn't 0.
+    void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,
+        uint32_t tags, uint64_t material, uint32_t flags = 0);
+
     // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.TestCube, View.Lit, View.Materials, View.Scene,
     // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay and the frame-scoped UI.
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
+
+    // The deferred pipeline (xg.Deferred): View.Shadow, View.Clear, View.TestCube, View.Lit, View.GBuffer (surface
+    // shaders with a G-buffer stage), View.DeferredLighting, then View.Materials and View.Scene for the draws the
+    // G-buffer can't take, and the same gaps, output transform, overlays and UI as the forward pipeline.
+    void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
 }

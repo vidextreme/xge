@@ -56,6 +56,57 @@ namespace xg
 
     inline constexpr const char* MeshRendererDataKey = "xg.MeshRenderer";
 
+    // Geometry, textures and materials made from data at run time (C# Mesh, RuntimeTexture, RuntimeMaterial). Each desc
+    // starts with its Size; later members may be appended.
+    enum class RuntimeObjectKind : uint32_t
+    {
+        Mesh = 1,
+        Texture = 2,
+        Material = 3,
+    };
+
+    // Vertices are RuntimeMeshVertexSize-byte scene.lit vertices (position, normal, tangent xyzw, uv, RGBA8 colour in
+    // sRGB), indices a 32-bit triangle list.
+    inline constexpr uint32_t RuntimeMeshVertexSize = 52;
+
+    struct RuntimeMeshDesc
+    {
+        uint32_t Size;
+        uint32_t VertexCount;
+        const void* Vertices;
+        uint32_t IndexCount;
+        uint32_t Reserved;
+        const uint32_t* Indices;
+    };
+
+    enum class RuntimeTextureFlags : uint32_t
+    {
+        None = 0,
+        // The pixels are sRGB colour (sampled as linear).
+        SRGB = 1u << 0,
+    };
+
+    // Width x Height RGBA8 pixels, tightly packed rows, one mip.
+    struct RuntimeTextureDesc
+    {
+        uint32_t Size;
+        uint32_t Width;
+        uint32_t Height;
+        RuntimeTextureFlags Flags;
+        const void* Pixels;
+    };
+
+    // A surface shader (its renderer shader, as a "shader" resource gives it), its XGMaterial values and textures t0..t3
+    // (renderer textures: runtime ones or a texture resource's; 0 = white).
+    struct RuntimeMaterialDesc
+    {
+        uint32_t Size;
+        uint32_t Reserved;
+        uint64_t Shader;
+        uint64_t Textures[4];
+        float Params[16];
+    };
+
     // Draws every element of the "xg.MeshRenderer" pool: it acquires each element's model and material resources (and
     // follows changes and rebuilt assets), places the model's parts with the actor's transform (identity without one)
     // and hands the list to the renderer's scene draws once a frame, in edit mode too. Main thread only.
@@ -83,5 +134,25 @@ namespace xg
         // Editor preview of an unsaved material: the actor's parts that draw this material GUID draw rendererMaterial
         // instead. A zero rendererMaterial (or null material) removes the actor's override. Main thread only.
         virtual void SetEditorMaterialOverride(ActorID actor, const ResourceGUID* material, uint64_t rendererMaterial) = 0;
+
+        // Runtime objects belong to the module that made them: destroyed explicitly, with the module, or when the
+        // renderer changes (their ids then stop working). They return the renderer's id (0 on failure); a runtime
+        // texture's id is also an ImUI texture id. Main thread only.
+        virtual uint64_t CreateRuntimeMesh(uint32_t module, const RuntimeMeshDesc* desc) = 0;
+        virtual uint64_t CreateRuntimeTexture(uint32_t module, const RuntimeTextureDesc* desc) = 0;
+        virtual uint64_t CreateRuntimeMaterial(uint32_t module, const RuntimeMaterialDesc* desc) = 0;
+        virtual bool UpdateRuntimeMaterial(uint32_t module, uint64_t material, const RuntimeMaterialDesc* desc) = 0;
+        virtual bool DestroyRuntimeObject(uint32_t module, RuntimeObjectKind kind, uint64_t id) = 0;
+        // Draws a runtime mesh this frame (call it every frame it should show) with a renderer material (a runtime one,
+        // ResolveMaterial's, or 0 for the default look); world is row-major for row vectors. False for an unknown mesh.
+        virtual bool DrawRuntimeMesh(uint64_t mesh, uint64_t material, const float* world) = 0;
+        // Destroys every runtime object of a module (the engine calls it when the module goes away).
+        virtual void ReleaseRuntimeObjects(uint32_t module) = 0;
+        virtual uint32_t GetRuntimeObjectCount(uint32_t module) const = 0;
+
+        // Replaces the actors selected in the editor: their scene draws (mesh renderers and object drivers) get
+        // SceneDrawFlags::EditorSelected, which the selection outline draws. Main thread only.
+        virtual void SetEditorSelected(const ActorID* actors, uint32_t count) = 0;
+        virtual bool IsEditorSelected(ActorID actor) const = 0;
     };
 }

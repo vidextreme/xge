@@ -259,6 +259,8 @@ namespace xg
         if (resources && _archetypeType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _archetypeType);
         _archetypeType = 0;
+        if (_renderScene)
+            _renderScene->SetPassResources(nullptr, 0, 0);
         if (resources && _materialType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _materialType);
         if (resources && _shaderType != 0)
@@ -281,6 +283,8 @@ namespace xg
         _modelType = 0;
         if (_renderScene)
             _renderScene->SetRenderer(nullptr);
+        if (_meshRenderSystem)
+            _meshRenderSystem->SetRenderer(nullptr);
         Renderer.reset();
 
         xg::RendererDLL = path;
@@ -291,6 +295,8 @@ namespace xg
             return false;
         if (_renderScene)
             _renderScene->SetRenderer(Renderer.get());
+        if (_meshRenderSystem)
+            _meshRenderSystem->SetRenderer(Renderer.get());
         if (resources)
         {
             _textureType = RegisterTextureResources(*resources, _rootModule->GetModuleId(), Renderer.get());
@@ -299,6 +305,8 @@ namespace xg
             _modelType = RegisterModelResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _shaderType = RegisterShaderResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _materialType = RegisterMaterialResources(*resources, _rootModule->GetModuleId(), Renderer.get(), _shaderType, _textureType);
+            if (_renderScene)
+                _renderScene->SetPassResources(resources, _shaderType, _materialType);
             _archetypeType = RegisterArchetypeResources(*resources, _rootModule->GetModuleId());
             _profileType = RegisterProfileResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             if (_renderScene)
@@ -619,6 +627,8 @@ namespace xg
             jobs->WaitModule(module->GetModuleId());
         if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
             resources->ReleaseModule(module->GetModuleId());
+        if (_meshRenderSystem)
+            _meshRenderSystem->ReleaseRuntimeObjects(module->GetModuleId());
         if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>())
             componentData->ReleaseModule(module->GetModuleId());
         if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())

@@ -7,6 +7,7 @@
 #include "xgResources.h"
 #include "xgTransforms.h"
 #include "LightSystemImpl.h"
+#include "NoCodeFeatures.h"
 #include "RenderPipelines.h"
 
 namespace xg
@@ -52,6 +53,11 @@ namespace xg
         uint64_t GetRenderPipelineFeature(const ResourceGUID* pipeline, const char* featureId) const override { return _pipelines.FeatureOf(pipeline, featureId); }
         bool IsRenderPipelineFeature(uint64_t feature) const override { return _pipelines.IsApplied(feature); }
         uint32_t GetRenderPipelineVersion() const override { return _pipelines.Version(); }
+        bool SetRenderBasePipeline(uint32_t viewKinds, const char* base) override;
+        const char* GetRenderBasePipeline(uint32_t index) const override;
+        uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const override;
+        const char* GetRenderBasePipelineOf(uint32_t viewKind) const override;
+        void RestoreRenderPipelines() override { _pipelines.Restore(); }
 
         // The renderer features go to (null while none is loaded).
         void SetRenderer(Renderer* renderer);
@@ -62,6 +68,9 @@ namespace xg
         void SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType);
         // Where the assigned render pipelines load from (the "pipeline" resource type). Null releases them.
         void SetPipelineResources(ResourceSystem* resources, ResourceTypeID pipelineType);
+        // Where the no-code feature types (xg.FullscreenPass, xg.DrawObjects) find the shaders and materials their
+        // settings name. Null releases them (before those types go away).
+        void SetPassResources(ResourceSystem* resources, ResourceTypeID shaderType, ResourceTypeID materialType);
 
         // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
@@ -108,6 +117,7 @@ namespace xg
         ResourceTypeID _profileType = 0;
         std::vector<ProfileUse> _profiles;
         RenderPipelines _pipelines;
+        NoCodeFeatures _noCode;
         std::vector<SceneVolume> _volumes;
         bool _volumesSubmitted = false;
         uint32_t _moduleId = 0;

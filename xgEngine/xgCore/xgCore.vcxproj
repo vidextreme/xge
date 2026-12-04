@@ -117,6 +117,7 @@
     <ClInclude Include="ShaderResources.h" />
     <ClInclude Include="ProfileResources.h" />
     <ClInclude Include="RenderPipelines.h" />
+    <ClInclude Include="NoCodeFeatures.h" />
     <ClInclude Include="EngineAssets.h" />
     <ClInclude Include="MaterialResources.h" />
     <ClInclude Include="MeshRenderSystemImpl.h" />
@@ -162,6 +163,7 @@
     <ClCompile Include="ShaderResources.cpp" />
     <ClCompile Include="ProfileResources.cpp" />
     <ClCompile Include="RenderPipelines.cpp" />
+    <ClCompile Include="NoCodeFeatures.cpp" />
     <ClCompile Include="MaterialResources.cpp" />
     <ClCompile Include="MeshRenderSystemImpl.cpp" />
     <ClCompile Include="LightSystemImpl.cpp" />

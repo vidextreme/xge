@@ -8,8 +8,8 @@ using xg.imui;
 namespace xgEditor.CoreCLR
 {
     // The Pipeline Editor's menus: a feature row (Enable/Disable, Move Up/Down, Move to a gap, Add Feature, Remove
-    // Feature), a gap row (Add Feature) and Add Feature... (the list of creatable feature types). Targets are the view,
-    // the driver and the feature or gap.
+    // Feature), a code row (Hold On/Hold Off, Use Code's State), a gap row (Add Feature) and Add Feature... (the list of
+    // creatable feature types). Targets are the view, the driver and the feature, code instance or gap.
     public sealed class PipelineContextMenu : IContextMenuTool
     {
         public string ContextMenuGroup => "Pipeline";
@@ -17,7 +17,7 @@ namespace xgEditor.CoreCLR
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
         public ToolUsability OnContextMenu(ContextMenuContext context) =>
-            context.Source is PipelineEditorView.FeatureSource or PipelineEditorView.GapSource or PipelineEditorView.AddSource
+            context.Source is PipelineEditorView.FeatureSource or PipelineEditorView.GapSource or PipelineEditorView.AddSource or PipelineEditorView.CodeSource
             && context.TryGet<PipelineEditorView>(out _) && context.TryGet<PipelineToolDriver>(out _)
                 ? ToolUsability.Usable : ToolUsability.NotApplicable;
 
@@ -29,6 +29,9 @@ namespace xgEditor.CoreCLR
             {
                 case PipelineEditorView.FeatureSource when context.Targets.OfType<PipelineFeatureAsset>().FirstOrDefault() is { } feature:
                     FeatureEntries(menu, view, driver, feature);
+                    break;
+                case PipelineEditorView.CodeSource when context.Targets.OfType<RenderFeatureInstanceInfo>().FirstOrDefault() is { } code:
+                    CodeEntries(menu, driver, code);
                     break;
                 case PipelineEditorView.GapSource when context.TryGet(out RenderGap gap):
                     AddList(menu, view, driver, gap, null);
@@ -64,6 +67,18 @@ namespace xgEditor.CoreCLR
             AddList(menu, view, driver, feature.Gap, id);
             menu.Separator();
             menu.Item("Remove Feature", Icon.Trash, () => view.RemoveFeature(driver, feature), tooltip: "Remove it from the pipeline");
+        }
+
+        private static void CodeEntries(ContextMenu menu, PipelineToolDriver driver, RenderFeatureInstanceInfo code)
+        {
+            string key = code.Key;
+            bool? stored = driver.Draft.CodeEnabledState(key);
+            menu.Item("Hold On", Icon.Eye, () => driver.SetCodeEnabled(key, true), enabled: stored != true,
+                tooltip: "Keep it running while this pipeline is active, whatever its code asks");
+            menu.Item("Hold Off", Icon.EyeOff, () => driver.SetCodeEnabled(key, false), enabled: stored != false,
+                tooltip: "Keep it from running while this pipeline is active, whatever its code asks");
+            menu.Item("Use Code's State", Icon.Code, () => driver.SetCodeEnabled(key, null), enabled: stored is not null,
+                tooltip: "Let its code turn it on and off again");
         }
 
         private static void AddList(ContextMenu menu, PipelineEditorView view, PipelineToolDriver driver, RenderGap? gap, string? after)

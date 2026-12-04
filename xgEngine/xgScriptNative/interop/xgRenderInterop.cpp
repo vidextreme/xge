@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 11;
+    constexpr int32_t RenderApiVersion = 14;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine)
     {
@@ -161,6 +161,27 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineLayout(xg::ScriptEngine* engine, X
     return scene ? scene->GetRenderPipelineLayout(entries, capacity) : 0;
 }
 
+// GetRenderPipelineLayout for one base pipeline ("xg.Forward", "xg.Deferred"; null = xg.Forward).
+XG_MODULE_EXPORT uint32_t XG_RenderGetBasePipelineLayout(xg::ScriptEngine* engine, const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderBasePipelineLayout(base, entries, capacity) : 0;
+}
+
+// The base pipelines by index (null past the last, or without a renderer).
+XG_MODULE_EXPORT const char* XG_RenderGetBasePipeline(xg::ScriptEngine* engine, uint32_t index)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderBasePipeline(index) : nullptr;
+}
+
+// The base pipeline the views of one kind (a single XG_RenderView* bit) run.
+XG_MODULE_EXPORT const char* XG_RenderGetBasePipelineOf(xg::ScriptEngine* engine, uint32_t viewKind)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderBasePipelineOf(viewKind) : nullptr;
+}
+
 // Fills up to capacity infos (each with Size set) with the added instances of every module; returns the count.
 XG_MODULE_EXPORT uint32_t XG_RenderGetFeatures(xg::ScriptEngine* engine, XG_RenderFeatureInfo* infos, uint32_t capacity)
 {
@@ -226,4 +247,11 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineVersion(xg::ScriptEngine* engine)
 {
     xg::RenderSceneSystem* scene = RenderSceneOf(engine);
     return scene ? scene->GetRenderPipelineVersion() : 0;
+}
+
+// Undoes run-time changes to the pipelines' instances (their values and Enabled) on the next update.
+XG_MODULE_EXPORT void XG_RenderRestorePipelines(xg::ScriptEngine* engine)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+        scene->RestoreRenderPipelines();
 }

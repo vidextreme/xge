@@ -29,6 +29,21 @@ namespace xg
         void SetEditorHidden(const ActorID* actors, uint32_t count) override;
         bool IsEditorHidden(ActorID actor) const override { return !_editorHidden.empty() && _editorHidden.count(actor) != 0; }
         void SetEditorMaterialOverride(ActorID actor, const ResourceGUID* material, uint64_t rendererMaterial) override;
+        uint64_t CreateRuntimeMesh(uint32_t module, const RuntimeMeshDesc* desc) override;
+        uint64_t CreateRuntimeTexture(uint32_t module, const RuntimeTextureDesc* desc) override;
+        uint64_t CreateRuntimeMaterial(uint32_t module, const RuntimeMaterialDesc* desc) override;
+        bool UpdateRuntimeMaterial(uint32_t module, uint64_t material, const RuntimeMaterialDesc* desc) override;
+        bool DestroyRuntimeObject(uint32_t module, RuntimeObjectKind kind, uint64_t id) override;
+        bool DrawRuntimeMesh(uint64_t mesh, uint64_t material, const float* world) override;
+        void ReleaseRuntimeObjects(uint32_t module) override;
+        uint32_t GetRuntimeObjectCount(uint32_t module) const override;
+        void SetEditorSelected(const ActorID* actors, uint32_t count) override;
+        bool IsEditorSelected(ActorID actor) const override { return !_editorSelected.empty() && _editorSelected.count(actor) != 0; }
+        // The editor flags of an actor's scene draws.
+        SceneDrawFlags EditorFlagsOf(ActorID actor) const;
+
+        // The renderer runtime objects are made with; a change destroys them in the old one first (it must still be alive).
+        void SetRenderer(Renderer* renderer);
 
         // Builds and submits the frame's scene draws, after the given ones (object drivers), once the transforms update.
         void Update(Renderer* renderer, const std::vector<SceneDraw>& before);
@@ -45,6 +60,13 @@ namespace xg
             ResourceHandle Materials[MaterialCount] = {};
         };
 
+        struct RuntimeObject
+        {
+            RuntimeObjectKind Kind;
+            uint32_t Module;
+            uint64_t Id;
+        };
+
         struct MaterialOverride
         {
             ResourceGUID Material;
@@ -59,6 +81,9 @@ namespace xg
         void TrackMaterial(SlotState& state, uint32_t index, const ResourceGUID& guid);
         uint64_t DrawMaterial(const SlotState& state, uint32_t index, const ResourceGUID& guid, ActorID owner);
         void ResetAll();
+        void DestroyRuntime(const RuntimeObject& object);
+        void DestroyAllRuntime();
+        RuntimeObject* FindRuntime(RuntimeObjectKind kind, uint64_t id);
 
         ComponentDataRegistry* _registry = nullptr;
         ResourceSystem* _resources = nullptr;
@@ -71,7 +96,11 @@ namespace xg
         ResourceTypeID _materialType = 0;
         std::vector<SlotState> _slots;
         std::vector<SceneDraw> _draws;
+        Renderer* _runtimeRenderer = nullptr;
+        std::vector<RuntimeObject> _runtime;
+        std::vector<SceneDraw> _runtimeDraws;
         std::unordered_set<ActorID> _editorHidden;
+        std::unordered_set<ActorID> _editorSelected;
         std::unordered_map<ActorID, MaterialOverride> _overrides;
         int32_t _drawCount = 0;
         int32_t _materialDrawCount = 0;

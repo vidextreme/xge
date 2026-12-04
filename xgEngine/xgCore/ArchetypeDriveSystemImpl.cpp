@@ -373,7 +373,9 @@ namespace xg
                 continue;
             float actorWorld[16];
             ActorWorld(owners[i], actorWorld);
-            const SceneDrawFlags flags = hidden && hidden->IsEditorHidden(owners[i]) ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+            const SceneDrawFlags flags = static_cast<SceneDrawFlags>(
+                (hidden && hidden->IsEditorHidden(owners[i]) ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u)
+                | (hidden && hidden->IsEditorSelected(owners[i]) ? static_cast<uint32_t>(SceneDrawFlags::EditorSelected) : 0u));
             for (size_t p = 0; p < object->Parts.size() && p < state.Parts.size(); ++p)
             {
                 const ArchetypePart& part = object->Parts[p];

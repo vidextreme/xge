@@ -37,6 +37,9 @@ namespace xg.editor
         public RenderViewKinds Views { get; set; }
         public RenderQualityTier MinTier { get; set; } = RenderQualityTier.Low;
         public Dictionary<string, float[]> Settings { get; } = new(StringComparer.Ordinal);
+        // Asset settings (RenderSettingType.Asset) by name: the asset's GUID, 32 hex digits. Stored with the other
+        // settings as strings; tiers don't override them.
+        public Dictionary<string, string> Assets { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string> Bindings { get; } = new(StringComparer.Ordinal);
         public Dictionary<RenderQualityTier, PipelineTierAsset> Tiers { get; } = new();
 
@@ -45,6 +48,8 @@ namespace xg.editor
             PipelineFeatureAsset copy = new() { Id = Id, Type = Type, Name = Name, Enabled = Enabled, Gap = Gap, Views = Views, MinTier = MinTier };
             foreach ((string name, float[] values) in Settings)
                 copy.Settings[name] = (float[])values.Clone();
+            foreach ((string name, string guid) in Assets)
+                copy.Assets[name] = guid;
             foreach ((string slot, string entry) in Bindings)
                 copy.Bindings[slot] = entry;
             foreach ((RenderQualityTier tier, PipelineTierAsset values) in Tiers)
@@ -73,6 +78,9 @@ namespace xg.editor
         public const int CurrentVersion = 1;
         public const string Extension = ".xrp";
         public const string DefaultBase = "xg.Forward";
+        public const string DeferredBase = "xg.Deferred";
+        // The base pipelines the engine has, in the order the editor offers them.
+        public static readonly string[] Bases = { DefaultBase, DeferredBase };
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -82,6 +90,12 @@ namespace xg.editor
         // ("<type>" or "<type>/<name>"). While the pipeline is active the editor writes them over the values the code
         // gave each matching instance, every time the instance is added.
         public SortedDictionary<string, Dictionary<string, float[]>> Code { get; } = new(StringComparer.Ordinal);
+        // Stored Enabled states of instances added from code, by instance key. While the pipeline is active it holds each
+        // matching instance at that state, over the code's own SetEnabled calls; the code's latest state comes back when
+        // the value is reset or the pipeline stops being active. Saved as "enabled" in the key's "code" entry.
+        public SortedDictionary<string, bool> CodeEnabled { get; } = new(StringComparer.Ordinal);
+        // Every instance key with a stored setting or Enabled state, sorted.
+        public IEnumerable<string> CodeKeys => Code.Keys.Union(CodeEnabled.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal);
         public JsonObject Extra { get; private set; } = new();
 
         public static bool IsPipeline(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
@@ -95,6 +109,8 @@ namespace xg.editor
                 copy.Features.Add(feature.Clone());
             foreach ((string key, Dictionary<string, float[]> settings) in Code)
                 copy.Code[key] = settings.ToDictionary(s => s.Key, s => (float[])s.Value.Clone(), StringComparer.Ordinal);
+            foreach ((string key, bool enabled) in CodeEnabled)
+                copy.CodeEnabled[key] = enabled;
             return copy;
         }
 
@@ -117,6 +133,22 @@ namespace xg.editor
             if (settings.Count == 0)
                 Code.Remove(key);
             return true;
+        }
+
+        // The stored Enabled state of a code instance, or null (its code decides).
+        public bool? CodeEnabledState(string key) => CodeEnabled.TryGetValue(key, out bool enabled) ? enabled : null;
+
+        // Stores an Enabled state for a code instance, or drops it with null. False when nothing changed.
+        public bool SetCodeEnabled(string key, bool? enabled)
+        {
+            if (enabled is bool on)
+            {
+                if (CodeEnabled.TryGetValue(key, out bool current) && current == on)
+                    return false;
+                CodeEnabled[key] = on;
+                return true;
+            }
+            return CodeEnabled.Remove(key);
         }
 
         public PipelineFeatureAsset? Find(string? id) => string.IsNullOrEmpty(id) ? null : Features.FirstOrDefault(f => f.Id == id);
@@ -175,6 +207,8 @@ namespace xg.editor
             List<string> problems = new();
             HashSet<string> keys = new(StringComparer.Ordinal);
             HashSet<string> ids = new(StringComparer.Ordinal);
+            if (Array.IndexOf(Bases, Base) < 0)
+                problems.Add($"The base pipeline {Base} doesn't exist; its views run {DefaultBase}");
             foreach (PipelineFeatureAsset feature in Features)
             {
                 string label = feature.Name.Length > 0 ? $"{feature.Type} \"{feature.Name}\"" : feature.Type;
@@ -193,9 +227,143 @@ namespace xg.editor
                     problems.Add($"{label}: the type can only be added from code");
                 else if (type.AllowedGaps != RenderGaps.None && (type.AllowedGaps & (RenderGaps)(1u << (int)feature.Gap)) == 0)
                     problems.Add($"{label}: {GapLabel(feature.Gap)} isn't allowed for this type");
+                if (type is null)
+                    continue;
+                foreach (string bound in feature.Bindings.Keys)
+                    if (!type.Slots.Any(slot => slot.Name == bound))
+                        problems.Add($"{label}: the type has no slot \"{bound}\"");
+                foreach (RenderFeatureSlotInfo slot in type.Slots)
+                    if (SlotProblem(feature, slot, types) is string problem)
+                        problems.Add($"{label}: {problem}");
             }
             return problems;
         }
+
+        public const string ViewColorEntry = "xg.View.Color";
+        public const string ViewDepthEntry = "xg.View.Depth";
+        public const string ExposureEntry = "xg.View.Exposure";
+        public const string NewPrefix = "new:";
+
+        // What an entry holds where a feature reads or writes it.
+        public enum EntryFormat { HDR, LDR, Depth }
+
+        // The entry a slot of the feature binds to: its binding, else the slot's default.
+        public static string BindingOf(PipelineFeatureAsset feature, RenderFeatureSlotInfo slot) =>
+            feature.Bindings.TryGetValue(slot.Name, out string? entry) && entry.Length > 0 ? entry : slot.Default;
+
+        // The view colour is HDR before the output transform (After Opaque, Before Post) and sRGB after it.
+        public static EntryFormat ColorFormatAt(RenderGap gap) => gap <= RenderGap.BeforePost ? EntryFormat.HDR : EntryFormat.LDR;
+
+        public static bool Accepts(RenderFormatClass slot, EntryFormat entry) => slot switch
+        {
+            RenderFormatClass.Depth => entry == EntryFormat.Depth,
+            RenderFormatClass.HDR => entry == EntryFormat.HDR,
+            RenderFormatClass.LDR => entry == EntryFormat.LDR,
+            RenderFormatClass.Color => entry != EntryFormat.Depth,
+            _ => true,
+        };
+
+        // The entries a slot of the feature can bind at its position, in this order: the view's colour and depth (and
+        // xg.View.Exposure for reads), then the entries enabled features before it publish (bound to "new:<entry>"),
+        // each only when its format suits the slot. Write slots also get NewEntryFor.
+        public List<string> EntriesFor(PipelineFeatureAsset feature, RenderFeatureSlotInfo slot, IReadOnlyList<RenderFeatureTypeInfo>? types)
+        {
+            List<string> entries = new();
+            if (Accepts(slot.Format, ColorFormatAt(feature.Gap)))
+                entries.Add(ViewColorEntry);
+            if (Accepts(slot.Format, EntryFormat.Depth))
+                entries.Add(ViewDepthEntry);
+            if (slot.Access == RenderSlotAccess.Read && slot.Format != RenderFormatClass.Depth)
+                entries.Add(ExposureEntry);
+            foreach ((string entry, EntryFormat format) in PublishedBefore(feature, types))
+                if (Accepts(slot.Format, format) && !entries.Contains(entry))
+                    entries.Add(entry);
+            if (slot.Access == RenderSlotAccess.Write)
+                entries.Add(NewEntryFor(feature, slot));
+            return entries;
+        }
+
+        // The "new:<entry>" a write slot offers: its default when that is one, else one named after the feature.
+        public static string NewEntryFor(PipelineFeatureAsset feature, RenderFeatureSlotInfo slot)
+        {
+            if (slot.Default.StartsWith(NewPrefix, StringComparison.Ordinal))
+                return slot.Default;
+            string owner = feature.Name.Length > 0 ? feature.Name.Replace(" ", string.Empty) : feature.Type[(feature.Type.LastIndexOf('.') + 1)..];
+            return NewPrefix + owner + "." + slot.Name;
+        }
+
+        // The entries enabled features before this one publish, with the format they hold.
+        public List<(string Entry, EntryFormat Format)> PublishedBefore(PipelineFeatureAsset feature, IReadOnlyList<RenderFeatureTypeInfo>? types)
+        {
+            List<(string, EntryFormat)> published = new();
+            if (types is null)
+                return published;
+            foreach (PipelineFeatureAsset earlier in Features)
+            {
+                if (earlier == feature)
+                    break;
+                if (!earlier.Enabled || types.FirstOrDefault(t => t.Id == earlier.Type) is not RenderFeatureTypeInfo type)
+                    continue;
+                foreach (RenderFeatureSlotInfo slot in type.Slots)
+                {
+                    string entry = BindingOf(earlier, slot);
+                    if (slot.Access == RenderSlotAccess.Write && entry.StartsWith(NewPrefix, StringComparison.Ordinal))
+                        published.Add((entry[NewPrefix.Length..], slot.Format == RenderFormatClass.Depth ? EntryFormat.Depth : ColorFormatAt(earlier.Gap)));
+                }
+            }
+            return published;
+        }
+
+        // Why a slot's binding can't work at the feature's position, or null when it can.
+        public string? SlotProblem(PipelineFeatureAsset feature, RenderFeatureSlotInfo slot, IReadOnlyList<RenderFeatureTypeInfo>? types)
+        {
+            string entry = BindingOf(feature, slot);
+            if (entry.Length == 0)
+                return $"slot \"{slot.Name}\" has no entry";
+            if (entry.StartsWith(NewPrefix, StringComparison.Ordinal))
+            {
+                string name = entry[NewPrefix.Length..];
+                if (slot.Access != RenderSlotAccess.Write)
+                    return $"slot \"{slot.Name}\" is {AccessLabel(slot.Access)}; only write slots make new entries ({entry})";
+                if (name.Length == 0 || name.StartsWith("xg.", StringComparison.Ordinal))
+                    return $"slot \"{slot.Name}\": {entry} isn't a name a feature can publish";
+                return null;
+            }
+            EntryFormat? format = entry switch
+            {
+                ViewColorEntry => ColorFormatAt(feature.Gap),
+                ViewDepthEntry => EntryFormat.Depth,
+                ExposureEntry => ColorFormatAt(feature.Gap),
+                _ => null,
+            };
+            if (format is null)
+            {
+                if (entry.StartsWith("xg.", StringComparison.Ordinal))
+                    return $"slot \"{slot.Name}\": {entry} isn't an entry features can use";
+                foreach ((string published, EntryFormat publishedFormat) in PublishedBefore(feature, types))
+                    if (published == entry)
+                        format = publishedFormat;
+                if (format is null)
+                    return slot.Optional && slot.Access == RenderSlotAccess.Read ? null
+                        : $"slot \"{slot.Name}\" binds {entry}, which no enabled feature before it publishes";
+            }
+            if (!Accepts(slot.Format, format!.Value))
+                return slot.Format switch
+                {
+                    RenderFormatClass.HDR => $"slot \"{slot.Name}\" takes HDR colour, which {GapLabel(feature.Gap)} doesn't have (it's after the output transform)",
+                    RenderFormatClass.LDR => $"slot \"{slot.Name}\" takes sRGB colour, which {GapLabel(feature.Gap)} doesn't have (it's before the output transform)",
+                    RenderFormatClass.Depth => $"slot \"{slot.Name}\" takes depth, {entry} is colour",
+                    _ => $"slot \"{slot.Name}\" takes colour, {entry} is depth",
+                };
+            return null;
+        }
+
+        private static string AccessLabel(RenderSlotAccess access) => access switch
+        {
+            RenderSlotAccess.Read => "read-only",
+            RenderSlotAccess.Write => "write-only",
+            _ => "read-write",
+        };
 
         public static string GapLabel(RenderGap gap) => gap switch
         {
@@ -237,9 +405,16 @@ namespace xg.editor
             {
                 foreach ((string key, JsonNode? value) in code)
                 {
+                    if (key.Length == 0)
+                        continue;
                     Dictionary<string, float[]> settings = new(StringComparer.Ordinal);
                     ReadSettings(value, settings);
-                    if (key.Length > 0 && settings.Count > 0)
+                    if (value is JsonObject entry && entry["enabled"] is JsonValue enabled && enabled.TryGetValue(out bool on))
+                    {
+                        settings.Remove("enabled");
+                        asset.CodeEnabled[key] = on;
+                    }
+                    if (settings.Count > 0)
                         asset.Code[key] = settings;
                 }
             }
@@ -261,7 +436,7 @@ namespace xg.editor
                 Views = ParseViews(json["views"]),
                 MinTier = ParseTier(Text(json["minTier"])) ?? RenderQualityTier.Low,
             };
-            ReadSettings(json["settings"], feature.Settings);
+            ReadSettings(json["settings"], feature.Settings, feature.Assets);
             if (json["bindings"] is JsonObject bindings)
                 foreach ((string slot, JsonNode? entry) in bindings)
                     if (Text(entry) is { Length: > 0 } name)
@@ -283,13 +458,18 @@ namespace xg.editor
             return feature;
         }
 
-        private static void ReadSettings(JsonNode? node, Dictionary<string, float[]> into)
+        private static void ReadSettings(JsonNode? node, Dictionary<string, float[]> into, Dictionary<string, string>? assets = null)
         {
             if (node is not JsonObject settings)
                 return;
             foreach ((string name, JsonNode? value) in settings)
             {
-                if (value is JsonArray array)
+                if (value is JsonValue text && text.TryGetValue(out string? guid))
+                {
+                    if (assets is not null && IsGuid(guid))
+                        assets[name] = guid.ToLowerInvariant();
+                }
+                else if (value is JsonArray array)
                     into[name] = array.Where(v => v is not null).Select(v => JSONNumber.ReadSingle(v!)).ToArray();
                 else if (value is JsonValue single && single.TryGetValue(out bool flag))
                     into[name] = new[] { flag ? 1.0f : 0.0f };
@@ -345,13 +525,19 @@ namespace xg.editor
             _ => "high",
         };
 
-        private static JsonObject WriteSettings(Dictionary<string, float[]> settings)
+        private static JsonObject WriteSettings(Dictionary<string, float[]> settings, Dictionary<string, string>? assets = null)
         {
             JsonObject json = new();
             foreach ((string name, float[] values) in settings)
                 json[name] = new JsonArray(values.Select(v => JSONNumber.Write(MathF.Round(v, 6))).ToArray());
+            if (assets is not null)
+                foreach ((string name, string guid) in assets)
+                    json[name] = guid;
             return json;
         }
+
+        // 32 hex digits.
+        public static bool IsGuid(string? text) => text is { Length: 32 } && text.All(Uri.IsHexDigit);
 
         private JsonObject Document(bool withMeta)
         {
@@ -382,8 +568,8 @@ namespace xg.editor
                 }
                 if (feature.MinTier != RenderQualityTier.Low)
                     json["minTier"] = TierKey(feature.MinTier);
-                if (feature.Settings.Count > 0)
-                    json["settings"] = WriteSettings(feature.Settings);
+                if (feature.Settings.Count > 0 || feature.Assets.Count > 0)
+                    json["settings"] = WriteSettings(feature.Settings, feature.Assets);
                 if (feature.Bindings.Count > 0)
                 {
                     JsonObject bindings = new();
@@ -408,11 +594,19 @@ namespace xg.editor
                 features.Add(json);
             }
             document["features"] = features;
-            if (Code.Count > 0)
+            if (Code.Count > 0 || CodeEnabled.Count > 0)
             {
                 JsonObject code = new();
-                foreach ((string key, Dictionary<string, float[]> settings) in Code)
-                    code[key] = WriteSettings(settings.OrderBy(s => s.Key, StringComparer.Ordinal).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal));
+                foreach (string key in CodeKeys)
+                {
+                    JsonObject entry = new();
+                    if (CodeEnabled.TryGetValue(key, out bool enabled))
+                        entry["enabled"] = enabled;
+                    if (Code.TryGetValue(key, out Dictionary<string, float[]>? settings))
+                        foreach ((string name, JsonNode? value) in WriteSettings(settings.OrderBy(s => s.Key, StringComparer.Ordinal).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal)).ToList())
+                            entry[name] = value?.DeepClone();
+                    code[key] = entry;
+                }
                 document["code"] = code;
             }
             foreach ((string key, JsonNode? value) in Extra)
@@ -427,13 +621,15 @@ namespace xg.editor
     // The generated data of a pipeline (Library/Data/Pipelines/<guid>.xdl), read by the engine (xgCore/RenderPipelines.*),
     // which adds the features to the renderer. One item with these chunks, little-endian, strings as offsets into PLST
     // (NoString for an empty one):
-    //   PLHD  version, feature count, setting count, binding count, code count (5 x u32)
+    //   PLHD  version, feature count, setting count, binding count, code count, base (6 x u32; the base is a PLST
+    //         offset, NoString for the default xg.Forward)
     //   PLFT  48 bytes per feature: id, type, name, flags (bit 0 enabled), gap, views, minimum tier, tier states (3 bytes,
     //         low..high: 0 the feature's, 1 on, 2 off; 1 pad), first setting, setting count, first binding, binding count
     //   PLSV  28 bytes per setting value: name, tier (0 the feature's value, 1..3 a low..high override), component count,
-    //         4 floats
+    //         4 floats (an asset setting: its GUID, Hi then Lo as two little-endian 64-bit values)
     //   PLBD  8 bytes per binding: slot name, entry name
     //   PLCD  12 bytes per code instance entry: instance key, first setting, setting count
+    //   PLCE  4 bytes per code instance entry, in PLCD order: its stored Enabled state (0 none, 1 on, 2 off); optional
     //   PLST  UTF-8 strings, each null-terminated
     public static class PipelineAssets
     {
@@ -455,6 +651,7 @@ namespace xg.editor
         public static readonly uint SettingsChunk = ChunkTag.Make("PLSV");
         public static readonly uint BindingsChunk = ChunkTag.Make("PLBD");
         public static readonly uint CodeChunk = ChunkTag.Make("PLCD");
+        public static readonly uint CodeEnabledChunk = ChunkTag.Make("PLCE");
         public static readonly uint StringsChunk = ChunkTag.Make("PLST");
 
         public static void Register(AssetPipeline pipeline)
@@ -502,6 +699,19 @@ namespace xg.editor
                 settings.Write(record);
                 settingCount++;
             }
+            void AddAssetSetting(string name, string guid)
+            {
+                if (!PipelineAsset.IsGuid(guid))
+                    return;
+                Span<byte> record = stackalloc byte[SettingRecordSize];
+                record.Clear();
+                BitConverter.TryWriteBytes(record, StringOffset(name));
+                BitConverter.TryWriteBytes(record[8..], 4);
+                BitConverter.TryWriteBytes(record[12..], Convert.ToUInt64(guid[..16], 16));
+                BitConverter.TryWriteBytes(record[20..], Convert.ToUInt64(guid[16..], 16));
+                settings.Write(record);
+                settingCount++;
+            }
             using MemoryStream bindings = new();
             int bindingCount = 0;
             Span<byte> binding = stackalloc byte[BindingRecordSize];
@@ -522,6 +732,8 @@ namespace xg.editor
                 int firstSetting = settingCount;
                 foreach ((string name, float[] values) in feature.Settings)
                     AddSetting(name, 0, values);
+                foreach ((string name, string guid) in feature.Assets)
+                    AddAssetSetting(name, guid);
                 for (int t = 0; t < 3; t++)
                     if (feature.Tiers.TryGetValue((RenderQualityTier)t, out PipelineTierAsset? tier))
                         foreach ((string name, float[] values) in tier.Settings)
@@ -538,27 +750,34 @@ namespace xg.editor
                     bindingCount++;
                 }
             }
-            byte[] code = new byte[asset.Code.Count * CodeRecordSize];
+            List<string> codeKeys = asset.CodeKeys.ToList();
+            byte[] code = new byte[codeKeys.Count * CodeRecordSize];
+            byte[] codeEnabled = new byte[codeKeys.Count * 4];
             int codeIndex = 0;
-            foreach ((string key, Dictionary<string, float[]> values) in asset.Code)
+            foreach (string key in codeKeys)
             {
+                Dictionary<string, float[]>? values = asset.Code.GetValueOrDefault(key);
+                BitConverter.TryWriteBytes(codeEnabled.AsSpan(codeIndex * 4), asset.CodeEnabledState(key) switch { true => 1, false => 2, null => 0 });
                 Span<byte> record = code.AsSpan(codeIndex++ * CodeRecordSize, CodeRecordSize);
                 BitConverter.TryWriteBytes(record, StringOffset(key));
                 BitConverter.TryWriteBytes(record[4..], settingCount);
-                BitConverter.TryWriteBytes(record[8..], values.Count);
-                foreach ((string name, float[] value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
-                    AddSetting(name, 0, value);
+                BitConverter.TryWriteBytes(record[8..], values?.Count ?? 0);
+                if (values is not null)
+                    foreach ((string name, float[] value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
+                        AddSetting(name, 0, value);
             }
-            byte[] header = new byte[20];
+            uint baseName = asset.Base == PipelineAsset.DefaultBase ? NoString : StringOffset(asset.Base);
+            byte[] header = new byte[24];
             BitConverter.TryWriteBytes(header.AsSpan(0), LayoutVersion);
             BitConverter.TryWriteBytes(header.AsSpan(4), asset.Features.Count);
             BitConverter.TryWriteBytes(header.AsSpan(8), settingCount);
             BitConverter.TryWriteBytes(header.AsSpan(12), bindingCount);
-            BitConverter.TryWriteBytes(header.AsSpan(16), asset.Code.Count);
+            BitConverter.TryWriteBytes(header.AsSpan(16), codeKeys.Count);
+            BitConverter.TryWriteBytes(header.AsSpan(20), baseName);
             return new List<ChunkData>
             {
                 new(HeaderChunk, header), new(FeaturesChunk, features), new(SettingsChunk, settings.ToArray()), new(BindingsChunk, bindings.ToArray()),
-                new(CodeChunk, code), new(StringsChunk, strings.ToArray()),
+                new(CodeChunk, code), new(CodeEnabledChunk, codeEnabled), new(StringsChunk, strings.ToArray()),
             };
         }
 
@@ -603,7 +822,7 @@ namespace xg.editor
         private sealed class Processor : IAssetProcessor
         {
             public string Id => "pipeline.pack";
-            public int Version => 2;
+            public int Version => 4;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 
@@ -615,7 +834,7 @@ namespace xg.editor
                 {
                     PipelineAsset asset = PipelineAsset.Parse(Encoding.UTF8.GetString(item.Chunks.First(c => c.Type == SourceChunk).Data));
                     items.Add(new AssetDataItem(item.Kind, item.Path, Chunks(asset)));
-                    foreach (string type in asset.Features.Select(f => f.Type).Concat(asset.Code.Keys.Select(k => k.Split('/')[0])).Distinct())
+                    foreach (string type in asset.Features.Select(f => f.Type).Concat(asset.CodeKeys.Select(k => k.Split('/')[0])).Distinct())
                         tags.Add("@feature:" + type.ToLowerInvariant());
                 }
                 return new AssetDataFile(ProcessedExtension, ProcessedKind, items, Tags: tags);

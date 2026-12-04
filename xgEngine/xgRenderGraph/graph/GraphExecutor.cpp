@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "graph/GraphExecutor.h"
+#include <algorithm>
 
 namespace xg::rg {
 
@@ -22,6 +23,7 @@ namespace xg::rg {
                 return buffer.Index < _graph.BufferResources().size() ? _graph.BufferResources()[buffer.Index].Buffer : rhi::BufferHandle{};
             }
             uint32_t BindlessIndex(TextureRef texture) const override { return _device.BindlessIndex(Texture(texture)); }
+            uint32_t StorageIndex(TextureRef texture) const override { return _device.StorageIndex(Texture(texture)); }
             uint32_t Width() const override { return _width; }
             uint32_t Height() const override { return _height; }
 
@@ -245,6 +247,15 @@ namespace xg::rg {
                         desc.Width = texture.Width;
                         desc.Height = texture.Height;
                     }
+                    else if (use.Access == TextureAccess::ColorWrite && use.Slot < rhi::MaxColorTargets)
+                    {
+                        rhi::ColorAttachment& extra = desc.Extra[use.Slot - 1];
+                        extra.Texture = physical[use.Resource];
+                        extra.Load = use.Load;
+                        for (int i = 0; i < 4; ++i)
+                            extra.Clear[i] = use.Clear[i];
+                        desc.ExtraCount = (std::max)(desc.ExtraCount, static_cast<uint32_t>(use.Slot));
+                    }
                     else if (use.Access == TextureAccess::DepthWrite || use.Access == TextureAccess::DepthRead)
                     {
                         desc.Depth.Texture = physical[use.Resource];
@@ -264,6 +275,8 @@ namespace xg::rg {
                 {
                     if (use.Access == TextureAccess::ColorWrite && use.Slot == 0)
                         desc.Color.Store = use.Store;
+                    else if (use.Access == TextureAccess::ColorWrite && use.Slot < rhi::MaxColorTargets)
+                        desc.Extra[use.Slot - 1].Store = use.Store;
                     else if (use.Access == TextureAccess::DepthWrite)
                         desc.Depth.Store = use.Store;
                 }
@@ -277,6 +290,18 @@ namespace xg::rg {
                 context._height = desc.Height;
                 commands.SetViewport(0.0f, 0.0f, static_cast<float>(desc.Width), static_cast<float>(desc.Height));
                 commands.SetScissor(0, 0, desc.Width, desc.Height);
+            }
+            else if (pass.Type == PassType::Compute)
+            {
+                for (const TextureUse& use : pass.Textures)
+                {
+                    if (use.Access == TextureAccess::StorageWrite)
+                    {
+                        context._width = textures[use.Resource].Width;
+                        context._height = textures[use.Resource].Height;
+                        break;
+                    }
+                }
             }
 
             if (pass.Execute)

@@ -614,21 +614,24 @@ namespace xgEditor.CoreCLR
         public int Ammo;
     }
 
-    // Test hook (XG_RENDER_FEATURE_TEST=managed[,throw|,misuse|,half][,types], cross[,types] or sample,managed[,off]): the
+    // Test hook (XG_RENDER_FEATURE_TEST=managed[,throw|,misuse|,half][,compute][,post][,types], cross[,types] or
+    // sample,managed[,off]): the
     // managed twin of the native grayscale feature type (xgGameKernel). managed registers the "editor.Grayscale" type and
     // adds an instance that turns Scene and Game views gray with engine/assets/shaders/pass.grayscale.hlsl (throw: its
     // setup throws; misuse: it publishes through its read-only slot; either way it is disabled; half: its Amount setting
-    // goes to 0.5 once added). cross adds an instance of the native "kernel.Grayscale" type instead, once xgGameKernel
+    // goes to 0.5 once added; compute: the same look from a compute pass with engine/assets/shaders/pass.grayscale.compute.hlsl;
+    // post: the instance goes in AfterPost, after the output transform). cross adds an instance of the native "kernel.Grayscale" type instead, once xgGameKernel
     // registered it. sample,managed adds instances of SampleGame's sample.ColorAdjust and sample.Vignette (registered by
     // that project's scripts) with the same settings and steps as the native sample test. types lists every registered
     // type. Logs [RenderFeature] lines.
     internal static class RenderFeatureSmoke
     {
         private const string GrayscaleShaderGuid = "018d9343486d413999b851bfc7d3eff0";
+        private const string ComputeGrayscaleShaderGuid = "0397c02dff62427e9b50c1ab4ea968b8";
 
-        private readonly struct GrayscaleConstants(uint input0, float strength)
+        private readonly struct GrayscaleConstants(uint input0, float strength, uint input1 = 0)
         {
-            public readonly uint Input0 = input0, Input1 = 0, Input2 = 0, Input3 = 0;
+            public readonly uint Input0 = input0, Input1 = input1, Input2 = 0, Input3 = 0;
             public readonly float Strength = strength, Param1 = 0.0f, Param2 = 0.0f, Param3 = 0.0f;
         }
 
@@ -655,6 +658,7 @@ namespace xgEditor.CoreCLR
             public ulong Shader;
             public bool Throw;
             public bool Misuse;
+            public bool Compute;
 
             protected override void Setup(RenderFeatureBuilder builder)
             {
@@ -665,6 +669,23 @@ namespace xgEditor.CoreCLR
                     return;
                 RenderTexture color = builder.Get(Target);
                 RenderTexture gray = builder.CreateTexture("Grayscale");
+                if (Compute)
+                {
+                    RenderPassBuilder compute = builder.AddComputePass("Grayscale");
+                    compute.Read(color);
+                    gray = compute.WriteStorage(gray, RenderLoad.DontCare);
+                    ulong computeShader = Shader;
+                    RenderTexture output = gray;
+                    compute.SetExecute(commands =>
+                    {
+                        GrayscaleConstants constants = new(commands.TextureIndex(color), amount, commands.StorageIndex(output));
+                        commands.BindShader(computeShader);
+                        commands.PushConstants(constants);
+                        commands.DispatchOverTarget(8);
+                    });
+                    builder.Set(Target, builder.Copy("CopyBack", gray, color));
+                    return;
+                }
                 RenderPassBuilder pass = builder.AddPass("Grayscale");
                 pass.Read(color);
                 gray = pass.WriteColor(gray, RenderLoad.DontCare);
@@ -688,9 +709,14 @@ namespace xgEditor.CoreCLR
         static bool _misuse;
         static bool _types;
         static bool _half;
+        static bool _compute;
+        static bool _post;
         static bool _sample;
         static int _sampleStart = -1;
         static bool _off;
+        static bool _runtime;
+        static string _runtimePipeline = string.Empty;
+        static xg.editor.PipelineAsset? _runtimeDraft;
         static ulong _adjust;
         static ulong _vignette;
         static int _frame = -1;
@@ -706,10 +732,13 @@ namespace xgEditor.CoreCLR
             if (!_cross && !_sample && !mode.StartsWith("managed", StringComparison.Ordinal))
                 return;
             _half = mode.Contains("half", StringComparison.Ordinal);
+            _compute = mode.Contains("compute", StringComparison.Ordinal);
+            _post = mode.Contains("post", StringComparison.Ordinal);
             _off = mode.Contains("off", StringComparison.Ordinal);
             _throw = mode.Contains("throw", StringComparison.Ordinal);
             _misuse = mode.Contains("misuse", StringComparison.Ordinal);
             _types = mode.Contains("types", StringComparison.Ordinal);
+            _runtime = mode.Contains("runtime", StringComparison.Ordinal);
             _frame = 0;
         }
 
@@ -721,6 +750,11 @@ namespace xgEditor.CoreCLR
             if (_sample)
             {
                 UpdateSample(frame);
+                return;
+            }
+            if (_runtime)
+            {
+                UpdateRuntime(frame);
                 return;
             }
             if (_cross)
@@ -752,7 +786,7 @@ namespace xgEditor.CoreCLR
                     _frame = -1;
                     return;
                 }
-                _handle = Resources.Acquire(type, ResourceID.Parse(GrayscaleShaderGuid));
+                _handle = Resources.Acquire(type, ResourceID.Parse(_compute ? ComputeGrayscaleShaderGuid : GrayscaleShaderGuid));
             }
             else if (frame > 10 && _feature is null)
             {
@@ -766,9 +800,9 @@ namespace xgEditor.CoreCLR
                     _frame = -1;
                     return;
                 }
-                _feature = new Grayscale { Shader = shader, Throw = _throw, Misuse = _misuse };
-                bool added = RenderFeatures.Add(_feature);
-                Debug.Log($"[RenderFeature] managed grayscale {(added ? "added" : "failed to add")} (shader {shader}, {_feature.Target}, {_feature.Source})");
+                _feature = new Grayscale { Shader = shader, Throw = _throw, Misuse = _misuse, Compute = _compute };
+                bool added = RenderFeatures.Add(_feature, _post ? new RenderFeatureOptions { Gap = RenderGap.AfterPost } : null);
+                Debug.Log($"[RenderFeature] managed {(_compute ? "compute " : string.Empty)}grayscale {(added ? "added" : "failed to add")} (shader {shader}, {_feature.Target}, {_feature.Source}{(_post ? ", AfterPost" : string.Empty)})");
                 if (_half && added)
                 {
                     _feature.Settings = new GrayscaleSettings { Amount = 0.5f };
@@ -835,6 +869,54 @@ namespace xgEditor.CoreCLR
                 Debug.Log($"[RenderFeature] managed sample features: sample.ColorAdjust {RenderFeatures.GetState(_adjust).ToString().ToLowerInvariant()}, " +
                     $"sample.Vignette {RenderFeatures.GetState(_vignette).ToString().ToLowerInvariant()}");
                 Finish();
+            }
+        }
+
+        // XG_RENDER_FEATURE_TEST=managed-runtime: runs a draft of the active Scene pipeline with one editor.Grayscale
+        // feature, changes it through RenderPipeline.Active, then undoes that with RenderPipelines.Restore.
+        private static void UpdateRuntime(int frame)
+        {
+            if (frame == 30)
+            {
+                RenderFeatures.RegisterType<Grayscale>();
+                _runtimePipeline = PipelineRuntime.DefaultPipeline;
+                if ((PipelineRuntime.KindsOf(_runtimePipeline) & RenderViewKinds.Scene) == 0)
+                {
+                    Debug.LogError("[RenderFeature] runtime: the project's default pipeline doesn't run the Scene views");
+                    _frame = -1;
+                    return;
+                }
+                xg.editor.PipelineAsset draft = new();
+                xg.editor.PipelineFeatureAsset gray = new() { Id = xg.editor.PipelineAsset.NewId(), Type = "editor.Grayscale", Name = "Runtime Gray", Gap = RenderGap.AfterOpaque };
+                gray.Settings["Amount"] = new[] { 0.75f };
+                draft.Features.Add(gray);
+                _runtimeDraft = draft;
+                PipelineRuntime.SetDraft(_runtimePipeline, draft);
+                Debug.Log($"[RenderFeature] runtime: draft set for {_runtimePipeline}");
+            }
+            else if (frame == 120)
+            {
+                Grayscale? gray = RenderPipeline.Active.Get<Grayscale>();
+                Grayscale? named = RenderPipeline.Active.Get<Grayscale>("Runtime Gray");
+                Debug.Log($"[RenderFeature] runtime: Get found {(gray is null ? "nothing" : $"\"{gray.Name}\" (pipeline {RenderPipelines.IsApplied(gray.Handle)}, Amount {gray.Settings.Amount}, {gray.State})")}, by name {(named == gray ? "the same" : "another")}");
+                if (gray is null)
+                {
+                    _frame = -1;
+                    return;
+                }
+                gray.Settings = new GrayscaleSettings { Amount = 0.25f };
+                gray.Enabled = false;
+                Grayscale again = RenderPipeline.Active.Get<Grayscale>()!;
+                Debug.Log($"[RenderFeature] runtime: changed to Amount {again.Settings.Amount}, {again.State}; Find {(RenderPipeline.Active.Find("editor.Grayscale") == gray.Handle ? "agrees" : "differs")}");
+                RenderPipelines.Restore();
+            }
+            else if (frame == 180)
+            {
+                Grayscale? gray = RenderPipeline.Active.Get<Grayscale>();
+                Debug.Log($"[RenderFeature] runtime: restored to Amount {gray?.Settings.Amount}, {gray?.State}");
+                if (_runtimeDraft is not null)
+                    PipelineRuntime.ClearDraft(_runtimePipeline, _runtimeDraft);
+                _frame = -1;
             }
         }
 
@@ -1048,6 +1130,67 @@ namespace xgEditor.CoreCLR
         // drawn with the default material), "Built-in Cube" (cube + unlit material) and "Broken Material" (quad + a
         // material GUID nothing has, drawn with the error material); logs the draw counts at 180 (all three count as
         // material draws).
+        static Mesh _runtimeMesh;
+        static RuntimeTexture _runtimeTexture;
+        static RuntimeMaterial? _runtimeMaterial;
+        static ResourceHandle _runtimeShader;
+
+        // XG_RUNTIME_MESH_TEST=1[,destroy]: makes a two-sided quad, a 4x4 checker texture and a runtime material on the
+        // built-in lit shader from data at frame 30, draws them 4 units tall at the origin, 2 up, every frame and logs at 120 (the
+        // count and the draws); destroy destroys them at 150 and logs the count again.
+        private static void RuntimeMeshTest(int frame, string mode)
+        {
+            if (frame == 30)
+            {
+                Vector3 front = new(0.0f, 0.0f, -1.0f);
+                Vector3 back = new(0.0f, 0.0f, 1.0f);
+                MeshVertex[] vertices =
+                {
+                    new(new Vector3(-0.5f, -0.5f, 0.0f), front, new Vector2(0.0f, 1.0f)),
+                    new(new Vector3(-0.5f, 0.5f, 0.0f), front, new Vector2(0.0f, 0.0f)),
+                    new(new Vector3(0.5f, 0.5f, 0.0f), front, new Vector2(1.0f, 0.0f)),
+                    new(new Vector3(0.5f, -0.5f, 0.0f), front, new Vector2(1.0f, 1.0f)),
+                    new(new Vector3(-0.5f, -0.5f, 0.0f), back, new Vector2(1.0f, 1.0f)),
+                    new(new Vector3(-0.5f, 0.5f, 0.0f), back, new Vector2(1.0f, 0.0f)),
+                    new(new Vector3(0.5f, 0.5f, 0.0f), back, new Vector2(0.0f, 0.0f)),
+                    new(new Vector3(0.5f, -0.5f, 0.0f), back, new Vector2(0.0f, 1.0f)),
+                };
+                uint[] indices = { 0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6 };
+                _runtimeMesh = Mesh.Create(vertices, indices);
+                Color32[] pixels = new Color32[16];
+                for (int i = 0; i < pixels.Length; i++)
+                    pixels[i] = ((i % 4) + (i / 4)) % 2 == 0 ? new Color32(255, 140, 20) : new Color32(30, 60, 200);
+                _runtimeTexture = RuntimeTexture.Create(4, 4, pixels);
+                uint shaderType = Resources.FindType(Resources.ShaderType);
+                _runtimeShader = shaderType != 0 ? Resources.Acquire(shaderType, ResourceID.Parse("b247ee7c85a641b5a903f4ec306e3e14")) : default;
+                Resources.Wait(_runtimeShader);
+                _runtimeMaterial = RuntimeMaterial.Create(Resources.GetShader(_runtimeShader));
+                _runtimeMaterial?.SetParam(0, new Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+                _runtimeMaterial?.SetParam(1, new Vector4(0.5f, 0.0f, 0.0f, 0.0f));
+                _runtimeMaterial?.SetTexture(0, _runtimeTexture);
+                Debug.Log($"[Runtime] mesh {_runtimeMesh.Id}, texture {_runtimeTexture.Id} ({_runtimeTexture.Width}x{_runtimeTexture.Height}), material {_runtimeMaterial?.Id ?? 0}; " +
+                    $"bad indices give {(Mesh.Create(vertices, new uint[] { 0, 1, 99 }).IsValid ? "a mesh" : "no mesh")}");
+            }
+            if (frame >= 30 && _runtimeMesh.IsValid)
+            {
+                Matrix4x4 world = default;
+                world.m00 = 4.0f;
+                world.m11 = 4.0f;
+                world.m22 = 4.0f;
+                world.m33 = 1.0f;
+                world.m31 = 2.0f;
+                Graphics.DrawMesh(_runtimeMesh, world, _runtimeMaterial);
+            }
+            if (frame == 120)
+                Debug.Log($"[Runtime] {Graphics.RuntimeObjectCount} runtime object(s), {MeshRenderer.DrawCount(out _)} scene draw(s)");
+            if (frame == 150 && mode.Contains("destroy", StringComparison.Ordinal))
+            {
+                bool destroyed = _runtimeMesh.Destroy() & _runtimeTexture.Destroy() & (_runtimeMaterial?.Destroy() ?? false);
+                _runtimeMesh = default;
+                Debug.Log($"[Runtime] destroyed {(destroyed ? "all" : "not all")}; {Graphics.RuntimeObjectCount} runtime object(s) left, again {(_runtimeTexture.Destroy() ? "destroyed" : "refused")}");
+            }
+        }
+
         private static void EngineAssetsTest(int frame)
         {
             if (frame == 60)
@@ -1706,6 +1849,10 @@ namespace xgEditor.CoreCLR
                     case "preview":
                         panel.View.PreviewOpen = value != "0";
                         break;
+                    case "base":
+                        driver.SetBase(value);
+                        Debug.Log($"[Debug] Pipeline editor base {value}");
+                        break;
                     case "view":
                         if (value == "frame")
                             panel.View.FrameSelection();
@@ -1748,8 +1895,18 @@ namespace xgEditor.CoreCLR
                             Debug.LogWarning($"[Debug] Pipeline has no {type} feature");
                         break;
                     }
-                    case "active":
-                        PipelineEditorView.MakeActive(driver);
+                    case "active" when ProjectService.Assets is { } assets && driver.Guid is string guid:
+                    {
+                        xg.editor.SettingsFile file = new(PipelineRuntime.SettingsPath(assets.ProjectRoot));
+                        file.Set(PipelineRuntime.DefaultKey, guid);
+                        file.Apply();
+                        PipelineRuntime.ReloadSettings();
+                        Debug.Log($"[Debug] Pipeline {driver.Path} is now the default pipeline (wrote {file.Path})");
+                        break;
+                    }
+                    case "hold" when value.Split('=') is { Length: 2 } hold:
+                        driver.SetCodeEnabled(hold[0], hold[1] switch { "on" => true, "off" => false, _ => null });
+                        Debug.Log($"[Debug] Pipeline holds {hold[0]} {hold[1]} (pending: {driver.HasPendingChanges})");
                         break;
                     case "save":
                         driver.Apply();
@@ -1757,6 +1914,32 @@ namespace xgEditor.CoreCLR
                         break;
                 }
             }
+        }
+
+        // XG_UI_TEST_PIPELINE_EDIT options run later: codeset=<key>=on|off at frame 120 turns a code instance on or off as
+        // its code would (a held one goes back to the held state on the next update), release=<key> at 240 gives it back
+        // to its code, and the code instances' states are logged at 180 and 300.
+        private static void PipelineCodeHoldTest(string spec, int frame, PipelineToolDriver driver)
+        {
+            foreach (string option in spec.Split(':').Skip(1))
+            {
+                string[] pair = option.Split('=', 2);
+                string value = pair.Length > 1 ? pair[1] : string.Empty;
+                if (frame == 120 && pair[0] == "codeset" && value.Split('=') is { Length: 2 } set
+                    && RenderFeatures.GetInstances().FirstOrDefault(i => i.Key == set[0]) is { } instance)
+                {
+                    RenderFeatures.SetEnabled(instance.Handle, set[1] == "on");
+                    Debug.Log($"[Debug] Pipeline code test: {set[0]} set {set[1]} from code");
+                }
+                else if (frame == 240 && pair[0] == "release")
+                {
+                    driver.SetCodeEnabled(value, null);
+                    Debug.Log($"[Debug] Pipeline gives {value} back to its code (pending: {driver.HasPendingChanges})");
+                }
+            }
+            if (frame is 180 or 300)
+                foreach (RenderFeatureInstanceInfo code in RenderFeatures.GetInstances().Where(i => !PipelineRuntime.IsApplied(i.Handle)))
+                    Debug.Log($"[Debug] Pipeline code instance {code.Key} at frame {frame}: {code.State}, held {driver.Draft.CodeEnabledState(code.Key)?.ToString() ?? "no"}");
         }
 
         private static void ManagedJobTest()
@@ -1843,11 +2026,17 @@ namespace xgEditor.CoreCLR
             if (frame == 60 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineMenu && pipelineMenu.Split(':').Contains("menu")
                 && xg.imui.ImUI.RegisteredPanels.OfType<PipelineEditorPanel>().FirstOrDefault() is { Driver: { } menuDriver } menuPanel)
             {
-                if (menuPanel.View.SelectedFeature is { } menuFeature)
+                if (pipelineMenu.Split(':').FirstOrDefault(o => o.StartsWith("hold=", StringComparison.Ordinal)) is string held
+                    && RenderFeatures.GetInstances().FirstOrDefault(i => i.Key == held[5..].Split('=')[0]) is { } heldCode)
+                    menuPanel.View.OpenCodeMenu(menuDriver, heldCode, new xg.math.Vector2(300.0f, 200.0f));
+                else if (menuPanel.View.SelectedFeature is { } menuFeature)
                     menuPanel.View.OpenFeatureMenu(menuDriver, menuFeature, new xg.math.Vector2(300.0f, 200.0f));
                 else
                     menuPanel.View.OpenAddMenu(menuDriver, new xg.math.Vector2(300.0f, 200.0f));
             }
+            if (frame is 120 or 180 or 240 or 300 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineHold
+                && xg.imui.ImUI.RegisteredPanels.OfType<PipelineEditorPanel>().FirstOrDefault()?.Driver is { } holdDriver)
+                PipelineCodeHoldTest(pipelineHold, frame, holdDriver);
             if (frame == 180 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 }
                 && xg.imui.ImUI.RegisteredPanels.OfType<PipelineEditorPanel>().FirstOrDefault()?.Driver is { } pipelineCheck)
             {
@@ -1904,6 +2093,8 @@ namespace xgEditor.CoreCLR
                 CameraTest(frame, cameraTest);
             if (Environment.GetEnvironmentVariable("XG_ENGINE_ASSETS_TEST") == "1")
                 EngineAssetsTest(frame);
+            if (Environment.GetEnvironmentVariable("XG_RUNTIME_MESH_TEST") is { Length: > 0 } runtimeMeshTest)
+                RuntimeMeshTest(frame, runtimeMeshTest);
             if (Environment.GetEnvironmentVariable("XG_RENDER_TARGET_TEST") is { Length: > 0 } targetTest)
                 RenderTargetTest(frame, targetTest);
             if (Environment.GetEnvironmentVariable("XG_RENDER_POST_TEST") is { Length: > 0 } postTest)
@@ -1951,6 +2142,7 @@ namespace xgEditor.CoreCLR
             CompositionComponents.Update();
             SceneManager.Update();
             ComponentGizmos.Update();
+            SelectionOutlines.Update();
             SceneSmoke.Update();
             TransformSmoke.Update();
             DataSmoke.Update();

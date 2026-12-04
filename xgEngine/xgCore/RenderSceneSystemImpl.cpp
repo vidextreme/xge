@@ -45,6 +45,7 @@ namespace xg
         ReleaseProfiles();
         _pipelines.Forget();
         _pipelines.SetResources(nullptr, 0, 0);
+        _noCode.SetResources(nullptr, 0, 0, 0);
         _resources = nullptr;
         _textureType = 0;
         _profileResources = nullptr;
@@ -134,6 +135,26 @@ namespace xg
         return _renderer ? _renderer->GetRenderPipelineLayout(entries, capacity) : 0;
     }
 
+    bool RenderSceneSystemImpl::SetRenderBasePipeline(uint32_t viewKinds, const char* base)
+    {
+        return _renderer && _renderer->SetRenderBasePipeline(viewKinds, base);
+    }
+
+    const char* RenderSceneSystemImpl::GetRenderBasePipeline(uint32_t index) const
+    {
+        return _renderer ? _renderer->GetRenderBasePipeline(index) : nullptr;
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const
+    {
+        return _renderer ? _renderer->GetRenderBasePipelineLayout(base, entries, capacity) : 0;
+    }
+
+    const char* RenderSceneSystemImpl::GetRenderBasePipelineOf(uint32_t viewKind) const
+    {
+        return _renderer ? _renderer->GetRenderBasePipelineOf(viewKind) : nullptr;
+    }
+
     uint32_t RenderSceneSystemImpl::GetRenderFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const
     {
         return _renderer ? _renderer->GetRenderFeatures(infos, capacity) : 0;
@@ -185,9 +206,17 @@ namespace xg
 
     void RenderSceneSystemImpl::SetRenderer(Renderer* renderer)
     {
-        if (renderer != _renderer)
+        const bool changed = renderer != _renderer;
+        if (changed)
             _pipelines.Forget();
         _renderer = renderer;
+        if (changed && renderer)
+            _noCode.Register(*this);
+    }
+
+    void RenderSceneSystemImpl::SetPassResources(ResourceSystem* resources, ResourceTypeID shaderType, ResourceTypeID materialType)
+    {
+        _noCode.SetResources(resources, shaderType, materialType, _moduleId);
     }
 
     void RenderSceneSystemImpl::SetPipelineResources(ResourceSystem* resources, ResourceTypeID pipelineType)
@@ -463,6 +492,7 @@ namespace xg
 
     void RenderSceneSystemImpl::Submit(Renderer* renderer, const LightSystemImpl* lights)
     {
+        _noCode.Collect();
         if (renderer && renderer == _renderer)
             _pipelines.Update(*this);
         _hasEnvironment = CollectEnvironment(lights);

@@ -12,7 +12,9 @@
 // Setup runs for every view the renderer draws whose kind the instance accepts, at the instance's gap. It reaches the
 // view's textures only through its slots: Get(slot) returns the latest version of the entry the slot is bound to
 // ("xg.View.Color", "xg.View.Depth" or an entry an earlier feature published), and Set(slot, texture) publishes a new
-// version for the features after it (write slots only). It creates transient textures and adds raster passes. A pass's
+// version for the features after it (write slots only). It creates transient textures and adds raster passes (one
+// colour write, a //@pass fullscreen shader) and compute passes (storage writes of transient textures, a //@pass compute
+// shader, Dispatch). A pass's
 // execute callback runs when the graph executes it (never for a culled pass) and records through the command table.
 // Both tables are only valid during the call. Every desc starts with Size (fields are only appended); every call
 // returns 0 on failure.
@@ -24,7 +26,8 @@
 // A type may declare settings: named values (floats, ints, bools, vectors, colours) at offsets in a block of up to
 // 256 bytes, with defaults. Each instance has its own copy, which the renderer owns: assets and code change it with
 // SetRenderFeatureSettings, and setup reads the current values with GetSettings (copying what its execute needs into the
-// pass data). The engine's own types (ids starting with "xg.") are registered by the renderer and run on this ABI too.
+// pass data). The engine's own types (ids starting with "xg.", owner XG_RenderBuiltinOwner) run on this ABI too: the
+// no-code xg.FullscreenPass and xg.DrawObjects, which pipeline assets configure through their settings.
 //
 // Colour textures (the view colour and RGBA8 transients) hold sRGB-encoded colour and are written through an sRGB
 // target: pass shaders (pass.common.hlsli) read with XGSampleInput, which decodes, and return linear colour.
@@ -91,7 +94,9 @@ extern "C" {
     };
 
     // The value kind of a setting and its size in the block: Float, Int and Bool (0 or 1) are 4 bytes, Float2..4 are 8, 12
-    // and 16, Color is 4 floats (linear RGBA). Every setting is 4-byte aligned.
+    // and 16, Color is 4 floats (linear RGBA), Asset is an asset GUID (16 bytes, Hi then Lo as in xg::ResourceGUID; zero =
+    // none), never clamped or blended by volumes, whose kind is in the setting's Flags (XG_RenderAssetKind). Every setting
+    // is 4-byte aligned.
     enum XG_RenderSettingType : uint32_t
     {
         XG_RenderSettingFloat = 1,
@@ -101,6 +106,19 @@ extern "C" {
         XG_RenderSettingFloat3 = 5,
         XG_RenderSettingFloat4 = 6,
         XG_RenderSettingColor = 7,
+        XG_RenderSettingAsset = 8,
+    };
+
+    // XG_RenderSettingDesc::Flags of an Asset setting: what editors offer for it.
+    enum XG_RenderAssetKind : uint32_t
+    {
+        XG_RenderAssetAny = 0,
+        // A //@pass fullscreen shader.
+        XG_RenderAssetPassShader = 1,
+        XG_RenderAssetMaterial = 2,
+        // A //@pass compute shader.
+        XG_RenderAssetComputeShader = 3,
+        XG_RenderAssetKindMask = 0xFFu,
     };
 
     // A version of a graph texture; valid only during the frame's setup and execute. Index UINT32_MAX = none.
@@ -125,7 +143,8 @@ extern "C" {
     };
 
     // A transient texture. Width/Height 0: Scale times the view's size. Format 0 is the view colour format where the
-    // feature runs: HDR (float) before the output transform, sRGB after it.
+    // feature runs: HDR (float) before the output transform, sRGB after it; XG_RenderFormatHDR is the float format
+    // anywhere (a DrawObjects target after the output transform).
     struct XG_RenderTextureDesc
     {
         uint32_t Size;
@@ -135,6 +154,33 @@ extern "C" {
         float Scale;
         uint32_t Reserved;
         const char* Name;
+    };
+
+    // The view's scene draws drawn again by XG_RenderSetupApi::DrawObjects.
+    struct XG_RenderDrawObjectsDesc
+    {
+        uint32_t Size;
+        // Draws whose surface shader has any of these xg::ShaderPassTags bits (0 = Forward); draws without a shader count
+        // as ShaderPassTags::Default. They draw with their shader's forward stage, even when it isn't tagged Forward.
+        uint32_t Tags;
+        // A renderer material drawn in place of each draw's own (MaterialResourceInfo::MaterialId); 0 = their own.
+        uint64_t Material;
+        // The HDR view colour (before the output transform) and the view's depth, both loaded and written. With
+        // XG_RenderDrawObjectsClear, Color is any float texture (XG_RenderFormatHDR) and Depth may be Index UINT32_MAX.
+        XG_RenderTexture Color;
+        XG_RenderTexture Depth;
+        // XG_RenderDrawObjectsFlags.
+        uint32_t Flags;
+        uint32_t Reserved;
+    };
+
+    enum XG_RenderDrawObjectsFlags : uint32_t
+    {
+        // Only draws the editor selected (xg::SceneDrawFlags::EditorSelected).
+        XG_RenderDrawObjectsSelected = 1u << 0,
+        // Clears the colour to transparent black and the depth instead of loading them, so fresh textures work; with
+        // no depth given it makes one of the colour's size (returned through the depth result).
+        XG_RenderDrawObjectsClear = 1u << 1,
     };
 
     struct XG_RenderSetupContext;
@@ -176,21 +222,40 @@ extern "C" {
         // base plus weight times source scaled to base's size through a 3x3 tent filter, at base's size: one step back up
         // a mip chain, or the composite of a glow onto the view colour.
         XG_RenderTexture (*Upsample)(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, XG_RenderTexture base, float weight);
+        // Compute passes (appended; check Size). A compute pass reads textures with Read and writes transient colour
+        // textures with WriteStorage (never WriteColor); its execute binds a //@pass compute shader and calls Dispatch.
+        // Returns its index for this setup call, or UINT32_MAX.
+        uint32_t (*AddComputePass)(XG_RenderSetupContext* context, const char* name);
+        // A storage write of a transient texture (the HDR view colour before the output transform counts): XG_RenderLoad
+        // keeps its contents for the shader to read back (XGLoadOutput), anything else overwrites them. Returns the
+        // written version.
+        XG_RenderTexture (*WriteStorage)(XG_RenderSetupContext* context, uint32_t pass, XG_RenderTexture texture, uint32_t load);
+        // Scene draws (appended; check Size). A built-in raster pass that draws the view's scene draws again, filtered by
+        // pass tag, optionally with another material, on top of desc->Color and desc->Depth. Returns the written colour
+        // and puts the written depth in depth (publish both with Set).
+        XG_RenderTexture (*DrawObjects)(XG_RenderSetupContext* context, const char* name, const XG_RenderDrawObjectsDesc* desc, XG_RenderTexture* depth);
     };
 
     struct XG_RenderCommandApi
     {
         uint32_t Size;
         uint32_t Reserved;
-        // A shader built with //@pass fullscreen (its renderer shader id, ShaderResourceInfo::ShaderId).
+        // A shader built with //@pass fullscreen in raster passes, //@pass compute in compute passes (its renderer shader
+        // id, ShaderResourceInfo::ShaderId).
         int32_t (*BindShader)(XG_RenderCommandContext* context, uint64_t shaderId);
         // Up to 128 bytes (XGPassConstants in pass.common.hlsli).
         int32_t (*PushConstants)(XG_RenderCommandContext* context, const void* data, uint32_t size);
         int32_t (*Draw)(XG_RenderCommandContext* context, uint32_t vertexCount);
         // The bindless index of a texture the pass reads; UINT32_MAX for one it doesn't.
         uint32_t (*TextureIndex)(XG_RenderCommandContext* context, XG_RenderTexture texture);
-        // The pass's render area.
+        // The pass's render area; for compute passes, the size of the first texture it writes.
         int32_t (*GetTargetSize)(XG_RenderCommandContext* context, uint32_t* width, uint32_t* height);
+        // Compute passes (appended; check Size). Runs the bound compute shader over groupsX x groupsY x groupsZ thread
+        // groups (each 1 to 65535).
+        int32_t (*Dispatch)(XG_RenderCommandContext* context, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
+        // The storage index of a texture the pass writes with WriteStorage (with XGLinearInput for float textures, as
+        // compute.common.hlsli expects); UINT32_MAX for one it doesn't.
+        uint32_t (*StorageIndex)(XG_RenderCommandContext* context, XG_RenderTexture texture);
     };
 
     // user is the instance's user pointer.
@@ -294,7 +359,7 @@ extern "C" {
     {
         // XG_RenderFeatureTypeInfo::Flags: the type has a Create callback, so assets can make instances of it.
         XG_RenderFeatureTypeCreatable = 1u << 0,
-        // One of the engine's own types, registered by the renderer (owner XG_RenderBuiltinOwner).
+        // One of the engine's own types (owner XG_RenderBuiltinOwner).
         XG_RenderFeatureTypeBuiltin = 1u << 1,
     };
 

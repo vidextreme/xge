@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "guid": "739b7fbc6bda4abeb7c79308e5001782",
+    "tags": [],
+    "items": [
+      {
+        "kind": "pipeline",
+        "path": "",
+        "guid": "e90aa78f65c94848a8ac8585d4bc262a"
+      }
+    ]
+  },
+  "version": 1,
+  "base": "xg.Forward",
+  "features": []
+}

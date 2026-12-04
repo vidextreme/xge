@@ -19,13 +19,16 @@ struct XG_RenderSetupContext
         uint32_t Index = 0;
         bool HasColor = false;
         bool HasExecute = false;
+        bool Compute = false;
         std::vector<xg::rg::TextureRef> Reads;
+        // Compute passes: the versions written with WriteStorage.
+        std::vector<xg::rg::TextureRef> Storage;
         xg::rg::TextureRef Written;
         XG_RenderExecuteFn Execute = nullptr;
         void* User = nullptr;
         uint64_t Data = 0;
         // Without Execute: the built-in pass that runs, with its parameters (XGParams[0]).
-        enum class Builtin : uint8_t { Copy, Downsample, Blur, Upsample } Kind = Builtin::Copy;
+        enum class Builtin : uint8_t { Copy, Downsample, Blur, Upsample, Objects } Kind = Builtin::Copy;
         float Params[4] = {};
     };
 
@@ -53,6 +56,9 @@ struct XG_RenderCommandContext
     // The pass writes the HDR scene colour format.
     bool Hdr = false;
     bool Bound = false;
+    bool Compute = false;
+    const std::vector<xg::rg::TextureRef>* Storage = nullptr;
+    const std::vector<bool>* LinearStorage = nullptr;
     char Error[256] = {};
 };
 
@@ -67,6 +73,7 @@ namespace xg {
         constexpr uint32_t MaxSlots = 16;
         constexpr uint32_t MaxPassesPerSetup = 64;
         constexpr uint32_t MaxDrawVertices = 3u * 65536u;
+        constexpr uint32_t MaxDispatchGroups = 65535u;
         constexpr uint32_t PushConstantBytes = 128;
         constexpr uint32_t AllGaps = (1u << XG_RenderGapCount) - 1u;
         constexpr uint32_t MaxSettings = 32;
@@ -87,13 +94,16 @@ namespace xg {
             case XG_RenderSettingFloat2: return 8;
             case XG_RenderSettingFloat3: return 12;
             case XG_RenderSettingFloat4:
-            case XG_RenderSettingColor: return 16;
+            case XG_RenderSettingColor:
+            case XG_RenderSettingAsset: return 16;
             }
             return 0;
         }
 
         void ClampSetting(const ExternalSetting& setting, uint8_t* block)
         {
+            if (setting.Type == XG_RenderSettingAsset)
+                return;
             uint8_t* value = block + setting.Offset;
             const bool ranged = setting.Min < setting.Max;
             switch (setting.Type)
@@ -247,6 +257,9 @@ namespace xg {
             for (const rg::TextureRef& read : pass.Reads)
                 if (read.Index == texture)
                     return true;
+            for (const rg::TextureRef& written : pass.Storage)
+                if (written.Index == texture)
+                    return true;
             return false;
         }
 
@@ -354,9 +367,9 @@ namespace xg {
                 Misuse(context->Error, "CreateTexture: desc->Size must be at least %u", static_cast<uint32_t>(sizeof(XG_RenderTextureDesc)));
                 return { UINT32_MAX, 0 };
             }
-            if (desc->Format != 0)
+            if (desc->Format != 0 && desc->Format != XG_RenderFormatHDR)
             {
-                Misuse(context->Error, "CreateTexture: only format 0 (the view colour format) is supported");
+                Misuse(context->Error, "CreateTexture: only format 0 (the view colour format) and XG_RenderFormatHDR are supported");
                 return { UINT32_MAX, 0 };
             }
             const RenderViewState& view = *context->View->View;
@@ -378,30 +391,66 @@ namespace xg {
             info.Size = rg::SizeMode::Absolute;
             info.Width = width;
             info.Height = height;
-            const bool hdr = context->Targets->Color
-                && context->Setup->Graph.TextureResources()[context->Targets->Color.Index].Info.Format == RenderResources::SceneColorFormat;
+            const bool hdr = desc->Format == XG_RenderFormatHDR || (context->Targets->Color
+                && context->Setup->Graph.TextureResources()[context->Targets->Color.Index].Info.Format == RenderResources::SceneColorFormat);
             info.Format = hdr ? RenderResources::SceneColorFormat : RenderResources::ViewColorFormat;
             info.TargetFormat = hdr ? rhi::Format::Unknown : RenderResources::ViewTargetFormat;
             const rg::TextureRef ref = context->Setup->Graph.CreateTexture(info);
             return { ref.Index, ref.Version };
         }
 
-        uint32_t SetupAddPass(XG_RenderSetupContext* context, const char* name)
+        uint32_t AddPassOfType(XG_RenderSetupContext* context, const char* name, rg::PassType type, const char* call)
         {
             if (context->Passes.size() >= MaxPassesPerSetup)
             {
-                Misuse(context->Error, "AddPass: more than %u passes in one setup", MaxPassesPerSetup);
+                Misuse(context->Error, "%s: more than %u passes in one setup", call, MaxPassesPerSetup);
                 return UINT32_MAX;
             }
             char full[192];
             std::snprintf(full, sizeof(full), "%s.%s", context->Feature->Key.c_str(), name && name[0] ? name : "Pass");
-            rg::PassBuilder pass = context->Setup->Graph.AddPass(full);
+            rg::PassBuilder pass = context->Setup->Graph.AddPass(full, type);
             pass.SetGroup(context->View->Group);
             pass.SetOwner(context->Feature->Owner);
             XG_RenderSetupContext::PassState state;
             state.Index = pass.Index();
+            state.Compute = type == rg::PassType::Compute;
             context->Passes.push_back(state);
             return static_cast<uint32_t>(context->Passes.size() - 1);
+        }
+
+        uint32_t SetupAddPass(XG_RenderSetupContext* context, const char* name)
+        {
+            return AddPassOfType(context, name, rg::PassType::Raster, "AddPass");
+        }
+
+        uint32_t SetupAddComputePass(XG_RenderSetupContext* context, const char* name)
+        {
+            return AddPassOfType(context, name, rg::PassType::Compute, "AddComputePass");
+        }
+
+        XG_RenderTexture SetupWriteStorage(XG_RenderSetupContext* context, uint32_t pass, XG_RenderTexture texture, uint32_t load)
+        {
+            constexpr XG_RenderTexture none = { UINT32_MAX, 0 };
+            XG_RenderSetupContext::PassState* state = PassOf(context, pass, "WriteStorage");
+            if (!state || !CheckLatest(context, texture, "WriteStorage"))
+                return none;
+            const rg::TextureResource& resource = context->Setup->Graph.TextureResources()[texture.Index];
+            if (!state->Compute)
+                return Misuse(context->Error, "WriteStorage: pass %u is a raster pass (AddComputePass makes compute passes)", pass), none;
+            if (IsDepth(resource.Info.Format))
+                return Misuse(context->Error, "WriteStorage: \"%s\" is a depth texture", resource.Name.c_str()), none;
+            if (resource.Imported)
+                return Misuse(context->Error, "WriteStorage: \"%s\" isn't a transient texture (write one and Copy it)", resource.Name.c_str()), none;
+            if (Uses(*state, texture.Index))
+                return Misuse(context->Error, "WriteStorage: the pass already uses \"%s\"", resource.Name.c_str()), none;
+            if (load > XG_RenderDontCare)
+                return Misuse(context->Error, "WriteStorage: invalid load %u", load), none;
+            if (load == XG_RenderLoad && texture.Version == 0)
+                return Misuse(context->Error, "WriteStorage: loads \"%s\" before anything wrote it", resource.Name.c_str()), none;
+            const rg::TextureRef written = context->Setup->Graph.EditPass(state->Index).WriteStorage({ texture.Index, texture.Version },
+                load == XG_RenderLoad ? rhi::LoadOp::Load : rhi::LoadOp::DontCare);
+            state->Storage.push_back(written);
+            return { written.Index, written.Version };
         }
 
         int32_t SetupRead(XG_RenderSetupContext* context, uint32_t pass, XG_RenderTexture texture)
@@ -428,6 +477,8 @@ namespace xg {
             if (!state || !CheckLatest(context, texture, "WriteColor"))
                 return none;
             const rg::TextureResource& resource = context->Setup->Graph.TextureResources()[texture.Index];
+            if (state->Compute)
+                return Misuse(context->Error, "WriteColor: pass %u is a compute pass (it writes with WriteStorage)", pass), none;
             if (state->HasColor)
                 return Misuse(context->Error, "WriteColor: the pass already writes a colour texture"), none;
             if (IsDepth(resource.Info.Format))
@@ -623,6 +674,72 @@ namespace xg {
             return written ? XG_RenderTexture{ written.Index, written.Version } : none;
         }
 
+        XG_RenderTexture SetupDrawObjects(XG_RenderSetupContext* context, const char* name, const XG_RenderDrawObjectsDesc* desc, XG_RenderTexture* depth)
+        {
+            constexpr XG_RenderTexture none = { UINT32_MAX, 0 };
+            if (depth)
+                *depth = none;
+            if (!desc || desc->Size < sizeof(XG_RenderDrawObjectsDesc))
+                return Misuse(context->Error, "DrawObjects: desc->Size must be at least %u", static_cast<uint32_t>(sizeof(XG_RenderDrawObjectsDesc))), none;
+            if (!depth)
+                return Misuse(context->Error, "DrawObjects: no depth result"), none;
+            if (!context->Resources->LitPipeline)
+                return Misuse(context->Error, "DrawObjects: the scene pipelines are unavailable"), none;
+            if ((desc->Flags & ~static_cast<uint32_t>(XG_RenderDrawObjectsSelected | XG_RenderDrawObjectsClear)) != 0)
+                return Misuse(context->Error, "DrawObjects: unknown flags 0x%x", desc->Flags), none;
+            const bool clear = (desc->Flags & XG_RenderDrawObjectsClear) != 0;
+            const bool makeDepth = clear && desc->Depth.Index == UINT32_MAX;
+            if (!CheckLatest(context, desc->Color, "DrawObjects") || (!makeDepth && !CheckLatest(context, desc->Depth, "DrawObjects")))
+                return none;
+            XG_RenderTexture depthIn = desc->Depth;
+            if (makeDepth)
+            {
+                const rg::TextureResource& source = context->Setup->Graph.TextureResources()[desc->Color.Index];
+                rg::TextureInfo info;
+                info.Name = "Draw Objects Depth";
+                info.Size = rg::SizeMode::Absolute;
+                info.Width = source.Info.Width;
+                info.Height = source.Info.Height;
+                info.Format = RenderResources::DepthFormat;
+                const rg::TextureRef made = context->Setup->Graph.CreateTexture(info);
+                depthIn = { made.Index, made.Version };
+            }
+            const auto& textures = context->Setup->Graph.TextureResources();
+            const rg::TextureResource& color = textures[desc->Color.Index];
+            const rg::TextureResource& target = textures[depthIn.Index];
+            if (color.Info.Format != RenderResources::SceneColorFormat)
+                return Misuse(context->Error, clear ? "DrawObjects: \"%s\" isn't a float texture (CreateTexture with XG_RenderFormatHDR)"
+                    : "DrawObjects: \"%s\" isn't the HDR view colour (place the feature before the output transform: AfterOpaque or BeforePost)",
+                    color.Name.c_str()), none;
+            if (!IsDepth(target.Info.Format))
+                return Misuse(context->Error, "DrawObjects: \"%s\" isn't a depth texture", target.Name.c_str()), none;
+            if (!clear && ((desc->Color.Version == 0 && !color.Imported) || (depthIn.Version == 0 && !target.Imported)))
+                return Misuse(context->Error, "DrawObjects: loads a texture before anything wrote it"), none;
+            if (desc->Material != 0)
+            {
+                const RenderMaterial* material = context->Resources->FindMaterial(desc->Material);
+                if (!material)
+                    return Misuse(context->Error, "DrawObjects: unknown material %llu", static_cast<unsigned long long>(desc->Material)), none;
+                const RenderShader* shader = material->Shader != 0 ? context->Resources->FindShader(material->Shader) : nullptr;
+                if (material->Shader != 0 && (!shader || !shader->Forward))
+                    return Misuse(context->Error, "DrawObjects: material %llu has no forward shader", static_cast<unsigned long long>(desc->Material)), none;
+            }
+            const uint32_t index = AddPassOfType(context, FilterName(name, "Draw Objects"), rg::PassType::Raster, "DrawObjects");
+            if (index == UINT32_MAX)
+                return none;
+            XG_RenderSetupContext::PassState& state = context->Passes[index];
+            rg::TextureRef writtenColor = { desc->Color.Index, desc->Color.Version };
+            rg::TextureRef writtenDepth = { depthIn.Index, depthIn.Version };
+            rg::PassBuilder builder = context->Setup->Graph.EditPass(state.Index);
+            DeclareObjectDraws(*context->Setup, builder, *context->Resources, writtenColor, writtenDepth, desc->Tags, desc->Material, desc->Flags);
+            state.Written = writtenColor;
+            state.HasColor = true;
+            state.HasExecute = true;
+            state.Kind = XG_RenderSetupContext::PassState::Builtin::Objects;
+            *depth = { writtenDepth.Index, writtenDepth.Version };
+            return { writtenColor.Index, writtenColor.Version };
+        }
+
         const void* SetupGetSettings(XG_RenderSetupContext* context, uint32_t* size)
         {
             const std::vector<uint8_t>& settings = context->ViewSettings.empty() ? context->Feature->Settings : context->ViewSettings;
@@ -634,12 +751,20 @@ namespace xg {
         const XG_RenderSetupApi _setupApi = {
             sizeof(XG_RenderSetupApi), 0,
             &SetupGetView, &SetupGet, &SetupSet, &SetupCreateTexture, &SetupAddPass, &SetupRead, &SetupWriteColor, &SetupSetExecute, &SetupCopy,
-            &SetupGetSettings, &SetupDownsample, &SetupBlur, &SetupUpsample,
+            &SetupGetSettings, &SetupDownsample, &SetupBlur, &SetupUpsample, &SetupAddComputePass, &SetupWriteStorage, &SetupDrawObjects,
         };
 
         int32_t CommandBindShader(XG_RenderCommandContext* context, uint64_t shaderId)
         {
-            const RenderShader* shader = context->Resources->FindShader(shaderId);
+            const RenderShader* shader = context->Resources->FindPassShader(shaderId);
+            if (context->Compute)
+            {
+                if (!shader || !shader->Compute)
+                    return Misuse(context->Error, "BindShader: %llu is not a compute pass shader (//@pass compute)", static_cast<unsigned long long>(shaderId));
+                context->Pass->Commands().BindPipeline(shader->Compute);
+                context->Bound = true;
+                return 1;
+            }
             if (!shader || !shader->Fullscreen)
                 return Misuse(context->Error, "BindShader: %llu is not a fullscreen pass shader (//@pass fullscreen)", static_cast<unsigned long long>(shaderId));
             context->Pass->Commands().BindPipeline(shader->PassPipeline(context->Hdr));
@@ -657,6 +782,8 @@ namespace xg {
 
         int32_t CommandDraw(XG_RenderCommandContext* context, uint32_t vertexCount)
         {
+            if (context->Compute)
+                return Misuse(context->Error, "Draw: a compute pass dispatches");
             if (!context->Bound)
                 return Misuse(context->Error, "Draw: no shader bound");
             if (vertexCount == 0 || vertexCount > MaxDrawVertices)
@@ -683,9 +810,32 @@ namespace xg {
             return 1;
         }
 
+        int32_t CommandDispatch(XG_RenderCommandContext* context, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+        {
+            if (!context->Compute)
+                return Misuse(context->Error, "Dispatch: a raster pass draws");
+            if (!context->Bound)
+                return Misuse(context->Error, "Dispatch: no shader bound");
+            if (groupsX == 0 || groupsY == 0 || groupsZ == 0 || groupsX > MaxDispatchGroups || groupsY > MaxDispatchGroups || groupsZ > MaxDispatchGroups)
+                return Misuse(context->Error, "Dispatch: %u x %u x %u groups (1 to %u each)", groupsX, groupsY, groupsZ, MaxDispatchGroups);
+            context->Pass->Commands().Dispatch(groupsX, groupsY, groupsZ);
+            return 1;
+        }
+
+        uint32_t CommandStorageIndex(XG_RenderCommandContext* context, XG_RenderTexture texture)
+        {
+            if (!context->Storage)
+                return UINT32_MAX;
+            const std::vector<rg::TextureRef>& storage = *context->Storage;
+            for (size_t i = 0; i < storage.size(); ++i)
+                if (storage[i].Index == texture.Index && storage[i].Version == texture.Version)
+                    return context->Pass->StorageIndex(storage[i]) | ((*context->LinearStorage)[i] ? RenderResources::LinearInputBit : 0u);
+            return UINT32_MAX;
+        }
+
         const XG_RenderCommandApi _commandApi = {
             sizeof(XG_RenderCommandApi), 0,
-            &CommandBindShader, &CommandPushConstants, &CommandDraw, &CommandTextureIndex, &CommandGetTargetSize,
+            &CommandBindShader, &CommandPushConstants, &CommandDraw, &CommandTextureIndex, &CommandGetTargetSize, &CommandDispatch, &CommandStorageIndex,
         };
 
         class GapFeature final : public rg::RenderFeature
@@ -805,6 +955,8 @@ namespace xg {
                     Misuse(error, "setting %u: Size must be at least %u", i, static_cast<uint32_t>(sizeof(XG_RenderSettingDesc)));
                 else if (!HasText(in.Name) || size == 0)
                     Misuse(error, "setting %u (%s) has no name or an unknown type %u", i, HasText(in.Name) ? in.Name : "no name", in.Type);
+                else if (in.Type == XG_RenderSettingAsset && (in.Flags & XG_RenderAssetKindMask) > XG_RenderAssetComputeShader)
+                    Misuse(error, "setting \"%s\" has an unknown asset kind %u", in.Name, in.Flags & XG_RenderAssetKindMask);
                 else if (in.Offset % 4 != 0 || in.Offset + size > desc->SettingsSize)
                     Misuse(error, "setting \"%s\" at offset %u (%u bytes) is outside the %u-byte block or not 4-byte aligned", in.Name, in.Offset, size,
                         desc->SettingsSize);
@@ -1288,11 +1440,18 @@ namespace xg {
                 offset, static_cast<unsigned long long>(end), feature->Settings.size());
             return false;
         }
+        const std::vector<uint8_t> before = feature->Settings;
         std::memcpy(feature->Settings.data() + offset, data, size);
         if (const ExternalFeatureType* type = FindTypeOf(feature->Type))
             for (const ExternalSetting& setting : type->Settings)
-                if (setting.Offset < end && setting.Offset + SettingSize(setting.Type) > offset)
-                    ClampSetting(setting, feature->Settings.data());
+            {
+                if (setting.Offset >= end || setting.Offset + SettingSize(setting.Type) <= offset)
+                    continue;
+                ClampSetting(setting, feature->Settings.data());
+                if (setting.Type == XG_RenderSettingAsset && feature->Failed
+                    && std::memcmp(before.data() + setting.Offset, feature->Settings.data() + setting.Offset, SettingSize(setting.Type)) != 0)
+                    feature->Failed = false;
+            }
         return true;
     }
 
@@ -1302,7 +1461,12 @@ namespace xg {
         if (!feature || feature->Failed)
             return;
         feature->Failed = true;
-        xg::Log(xg::MessageType::Error, "[Render] render feature \"%s\" of module %u failed in %s: %s; it is disabled", feature->Key.c_str(), feature->Owner, stage,
+        char owner[32];
+        if (feature->Owner == XG_RenderBuiltinOwner)
+            std::snprintf(owner, sizeof(owner), "the engine");
+        else
+            std::snprintf(owner, sizeof(owner), "module %u", feature->Owner);
+        xg::Log(xg::MessageType::Error, "[Render] render feature \"%s\" of %s failed in %s: %s; it is disabled", feature->Key.c_str(), owner, stage,
             reason && reason[0] ? reason : "the callback returned an error");
     }
 
@@ -1386,8 +1550,8 @@ namespace xg {
             {
                 for (const XG_RenderSetupContext::PassState& pass : context->Passes)
                 {
-                    if (!pass.HasColor)
-                        Misuse(context->Error, "pass %u writes no colour texture", pass.Index);
+                    if (pass.Compute ? pass.Storage.empty() : !pass.HasColor)
+                        Misuse(context->Error, pass.Compute ? "compute pass %u writes no texture" : "pass %u writes no colour texture", pass.Index);
                     else if (!pass.HasExecute)
                         Misuse(context->Error, "pass %u has no execute callback", pass.Index);
                 }
@@ -1408,11 +1572,16 @@ namespace xg {
             const auto& resourcesOfGraph = setup.Graph.TextureResources();
             for (const XG_RenderSetupContext::PassState& state : context->Passes)
             {
+                if (state.Kind == XG_RenderSetupContext::PassState::Builtin::Objects)
+                    continue;
                 rg::PassBuilder builder = setup.Graph.EditPass(state.Index);
                 const bool hdr = state.Written && resourcesOfGraph[state.Written.Index].Info.Format == RenderResources::SceneColorFormat;
                 std::vector<bool> linear;
                 for (const rg::TextureRef& read : state.Reads)
                     linear.push_back(resourcesOfGraph[read.Index].Info.Format == RenderResources::SceneColorFormat);
+                std::vector<bool> linearStorage;
+                for (const rg::TextureRef& written : state.Storage)
+                    linearStorage.push_back(resourcesOfGraph[written.Index].Info.Format == RenderResources::SceneColorFormat);
                 if (state.Execute)
                 {
                     ExternalFeatures* features = this;
@@ -1420,8 +1589,10 @@ namespace xg {
                     void* passUser = state.User;
                     const uint64_t data = state.Data;
                     const std::vector<rg::TextureRef> reads = state.Reads;
+                    const std::vector<rg::TextureRef> storage = state.Storage;
+                    const bool compute = state.Compute;
                     const RenderResources* shared = &resources;
-                    builder.SetExecute([features, id, execute, passUser, data, reads, linear, hdr, shared](rg::PassContext& pass) {
+                    builder.SetExecute([features, id, execute, passUser, data, reads, linear, storage, linearStorage, compute, hdr, shared](rg::PassContext& pass) {
                         ExternalFeature* owner = features->Find(id);
                         if (!owner || !owner->Enabled || owner->Failed)
                             return;
@@ -1431,6 +1602,9 @@ namespace xg {
                         command.Reads = &reads;
                         command.LinearReads = &linear;
                         command.Hdr = hdr;
+                        command.Compute = compute;
+                        command.Storage = &storage;
+                        command.LinearStorage = &linearStorage;
                         const int32_t status = execute(passUser, data, &_commandApi, &command);
                         if (status != 0 || command.Error[0] != '\0')
                             features->Fail(id, "execute", command.Error[0] != '\0' ? command.Error : "the execute callback returned an error");

@@ -13,7 +13,14 @@
 //     constants block (SetConstants, set 1 binding 0 on Vulkan, b1 on DX12) and one per-pass block (SetPassConstants,
 //     set 1 binding 1 on Vulkan, b2 on DX12), both carved from the frame's upload memory. A list that sets draw constants
 //     before any pass constants gets zeroed pass constants.
-//   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan).
+//   - Textures created with TextureUsage::Storage also have a storage index (StorageIndex) into the global storage
+//     image array compute shaders write (RWTexture2D<float4> XGStorage[], set 0 binding 2 on Vulkan, u0 space2 on DX12).
+//     Storage views use the texture's Format, so an sRGB texture can't be one; a UNORM texture with an sRGB target view
+//     is written raw (the shader encodes).
+//   - Compute pipelines share the layout: push constants and both constants blocks work the same after BindPipeline
+//     binds one; Dispatch runs it.
+//   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan). Storage -> Storage
+//     is a write-after-write barrier between two dispatches.
 //   - Viewports are given in top-left pixel space; the backend applies its own clip-space convention.
 #pragma once
 #include <cstdint>
@@ -28,9 +35,12 @@ namespace xg::rhi {
     inline constexpr uint32_t PushConstantBytes = 128;
     inline constexpr uint32_t MaxConstantsBytes = 256;
     inline constexpr uint32_t MaxPassConstantsBytes = 1024;
+    // Colour attachments of one render pass (a G-buffer): Color plus up to MaxColorTargets - 1 extra texture targets.
+    inline constexpr uint32_t MaxColorTargets = 4;
     inline constexpr uint32_t SamplerLinearClamp = 0;
     inline constexpr uint32_t SamplerLinearWrap = 1;
     inline constexpr uint32_t InvalidBindless = UINT32_MAX;
+    inline constexpr uint32_t MaxStorageTextures = 256;
 
     enum class Format : uint32_t
     {
@@ -97,6 +107,8 @@ namespace xg::rhi {
         DepthTarget,
         CopySrc,
         CopyDst,
+        // Compute shader reads and writes through the storage view (UNORDERED_ACCESS, Vulkan GENERAL).
+        Storage,
     };
 
     enum class BufferState : uint32_t
@@ -160,7 +172,8 @@ namespace xg::rhi {
         const char* Semantic = nullptr;
     };
 
-    // PS may be empty (depth-only pipelines); ColorFormat Unknown means no colour attachment. DepthBias is in the depth
+    // PS may be empty (depth-only pipelines); ColorFormat Unknown means no colour attachment. ExtraColorFormats are the
+    // formats of SV_Target1.. (the leading ones that aren't Unknown), blended like target 0. DepthBias is in the depth
     // format's minimum resolvable units, DepthBiasSlope scales with the polygon's depth slope.
     struct GraphicsPipelineDesc
     {
@@ -178,6 +191,13 @@ namespace xg::rhi {
         const char* DebugName = nullptr;
         int32_t DepthBias = 0;
         float DepthBiasSlope = 0.0f;
+        rhi::Format ExtraColorFormats[MaxColorTargets - 1] = {};
+    };
+
+    struct ComputePipelineDesc
+    {
+        ShaderBytecode CS;
+        const char* DebugName = nullptr;
     };
 
     // A colour attachment is either a texture (through its target view) or the image acquired from a surface. Surface
@@ -199,12 +219,15 @@ namespace xg::rhi {
         float Clear = 1.0f;
     };
 
+    // Extra: colour attachments 1..ExtraCount (textures only), after Color.
     struct RenderPassDesc
     {
         ColorAttachment Color;
         DepthAttachment Depth;
         uint32_t Width = 0;
         uint32_t Height = 0;
+        ColorAttachment Extra[MaxColorTargets - 1];
+        uint32_t ExtraCount = 0;
     };
 
     // Frame upload memory: valid until the frame's work completes. Buffer can be bound or used as a copy source.
@@ -264,6 +287,9 @@ namespace xg::rhi {
         virtual void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
             int32_t x, int32_t y, uint32_t width, uint32_t height) = 0;
         virtual void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) = 0;
+
+        // Runs the bound compute pipeline over groupsX x groupsY x groupsZ thread groups (outside render passes).
+        virtual void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) = 0;
     };
 
     class Device
@@ -306,6 +332,10 @@ namespace xg::rhi {
         // Ends the frame: signals its work and moves to the next frame context, waiting until the GPU released it.
         virtual void EndFrame() = 0;
         virtual double LastFrameWaitMs() const = 0;
+
+        virtual PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) = 0;
+        // The texture's index into the storage image array; InvalidBindless without TextureUsage::Storage.
+        virtual uint32_t StorageIndex(TextureHandle texture) const = 0;
     };
 
 }

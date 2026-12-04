@@ -92,6 +92,10 @@ namespace xg {
         void DestroyRenderProfile(uint64_t profile) override;
         void SetSceneVolumes(const SceneVolume* volumes, uint32_t count) override;
         uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const override;
+        bool SetRenderBasePipeline(uint32_t viewKinds, const char* base) override;
+        const char* GetRenderBasePipeline(uint32_t index) const override;
+        uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const override;
+        const char* GetRenderBasePipelineOf(uint32_t viewKind) const override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -128,7 +132,10 @@ namespace xg {
         bool _failed = false;
 
         RenderResources _resources;
+        // The base pipelines: the forward one also runs the frame-scoped features; each view kind runs _viewBases[kind].
         rg::RenderPipeline _pipeline{ "xg.Forward" };
+        rg::RenderPipeline _deferred{ "xg.Deferred" };
+        uint8_t _viewBases[4] = {};
         ExternalFeatures _external;
         std::unique_ptr<rg::GraphExecutor> _executor;
         rg::Blackboard _frameBoard;

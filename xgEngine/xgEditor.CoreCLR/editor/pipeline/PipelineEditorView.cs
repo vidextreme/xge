@@ -14,7 +14,8 @@ namespace xgEditor.CoreCLR
     // adds the property tabs (All, General, Slots, Settings, Tiers). Each tree row's eye says whether it runs in the
     // preview's view kind at the current tier; skipped rows are grayed. OnCompactGUI is the Inspector's one-column form.
     // Instances other modules add from code show in their gaps as "Added by Code" rows; their settings can be stored in
-    // the pipeline (PipelineAsset.Code), which writes them over the code's values while it's active.
+    // the pipeline (PipelineAsset.Code), which writes them over the code's values while it's active, and so can an
+    // Enabled state (PipelineAsset.CodeEnabled), which holds the instance on or off over its code while it's active.
     public sealed unsafe class PipelineEditorView : IDisposable
     {
         private const float RowHeight = 22.0f;
@@ -28,6 +29,7 @@ namespace xgEditor.CoreCLR
         public const string FeatureSource = "pipeline.feature";
         public const string GapSource = "pipeline.gap";
         public const string AddSource = "pipeline.add";
+        public const string CodeSource = "pipeline.code";
 
         private static readonly string[] _tabNames = { "All", "General", "Slots", "Settings", "Tiers" };
         private static readonly Icon[] _tabIcons = { Icon.Cards, Icon.Info, Icon.Link, Icon.Settings, Icon.Stats };
@@ -37,7 +39,15 @@ namespace xgEditor.CoreCLR
         private static readonly Color32 _running = new(120, 200, 130, 255);
         private static readonly Color32 _failed = new(230, 96, 90, 255);
         private static readonly Color32 _waiting = new(220, 170, 80, 255);
-        private static List<RenderPipelineEntry> _layout = new();
+        private static readonly Color32 _rowStripe = new(255, 255, 255, 3);
+        private static readonly RowStyle[] _rowStyles =
+        {
+            new(new(92, 178, 110, 255), new(92, 178, 110, 26), new(92, 178, 110, 51), new(159, 216, 170, 255)),
+            new(new(119, 119, 128, 255), new(150, 150, 160, 26), new(150, 150, 160, 46), new(160, 160, 168, 255)),
+            new(new(52, 170, 140, 255), new(52, 170, 140, 41), new(52, 170, 140, 66), new(134, 220, 196, 255)),
+            new(new(170, 90, 80, 255), new(170, 90, 80, 31), new(170, 90, 80, 61), new(217, 164, 155, 255)),
+        };
+        private static readonly Dictionary<string, List<RenderPipelineEntry>> _layouts = new(StringComparer.Ordinal);
 
         private static readonly Vector3 _defaultPivot = new(0.0f, 0.5f, 0.0f);
 
@@ -53,7 +63,7 @@ namespace xgEditor.CoreCLR
         private readonly List<Row> _rows = new();
         private readonly TagField _tags;
         private readonly TextBuffer _name = new(128);
-        private readonly Dictionary<string, TextBuffer> _bindings = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, AssetPicker> _assetPickers = new(StringComparer.Ordinal);
         private readonly ContextMenuHost _menu;
         private List<RenderFeatureInstanceInfo> _code = new();
         private long _codeRead = -1_000_000;
@@ -140,7 +150,7 @@ namespace xgEditor.CoreCLR
             }
             float bodyHeight = MathF.Max(Gui.AvailableSize.y, 120.0f);
             float total = Gui.AvailableSize.x;
-            bool tabs = driver is { Error: null } && SelectedFeature is not null;
+            bool tabs = driver is { Error: null };
             float tabWidth = tabs ? SideTabs.StripSize : 0.0f;
             float rightMin = MinRightWidth + tabWidth;
             float centerMin = PreviewOpen ? MinCenterWidth + SplitterWidth : 0.0f;
@@ -209,7 +219,7 @@ namespace xgEditor.CoreCLR
             Vector2 size = Gui.AvailableSize;
             if (size.x <= 1.0f || size.y <= 1.0f)
                 return;
-            bool tabs = driver is { Error: null } && SelectedFeature is not null;
+            bool tabs = driver is { Error: null };
             bool stripRight = TabStrip.Detect(Gui.PanelPlacement) == PanelSide.Left;
             using (Gui.Horizontal(0.0f))
             {
@@ -355,7 +365,7 @@ namespace xgEditor.CoreCLR
                 chip.Draw.RectFilled(Rect.FromXYWH(0.0f, 1.0f, measure.x + 14.0f, 16.0f), new Color32(color.r, color.g, color.b, 40), 8.0f);
                 chip.Draw.Text(new Vector2(7.0f, MathF.Round(9.0f - measure.y * 0.5f)), color, text);
             }
-            Gui.Tooltip(kinds == 0 ? "No view runs this pipeline: assign it in Project Settings > Rendering, or use Make Active"
+            Gui.Tooltip(kinds == 0 ? "No view runs this pipeline: assign it in Project Settings > Rendering"
                 : $"Runs in: {KindsText(kinds)}");
         }
 
@@ -387,12 +397,8 @@ namespace xgEditor.CoreCLR
                 bool revert = ToggleButton.Draw(draw, "##revert", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.None, null, "Revert", null,
                     "Drop the unsaved changes", false, dirty, ToggleDot.None).Clicked();
                 y += step;
-                bool saveAs = ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight), Icon.File, null, "Save As...", null,
+                bool saveAs = ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(1.0f, y, width - 2.0f, RowHeight), Icon.File, null, "Save As...", null,
                     "Save a copy and edit it", false, has, ToggleDot.None).Clicked();
-                bool active = driver is not null && driver.IsActive;
-                bool makeActive = ToggleButton.Draw(draw, "##make_active", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.Star, null, "Make Active", null,
-                    active ? "A view already runs this pipeline" : "Make this the project's default pipeline (Project Settings > Rendering)", false, has && !active,
-                    ToggleDot.None).Clicked();
                 y += step;
                 Rect addRect = Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight);
                 bool add = ToggleButton.Draw(draw, "##add_feature", addRect, Icon.Plus, AssetIndex.PipelineColor, "Add Feature...", null,
@@ -425,8 +431,6 @@ namespace xgEditor.CoreCLR
                     driver.Revert();
                 else if (saveAs)
                     OpenSaveAs(driver);
-                else if (makeActive)
-                    MakeActive(driver);
                 else if (add)
                     OpenAddMenu(driver, new Vector2(addRect.min.x, addRect.max.y));
                 else if (remove && feature is not null)
@@ -440,6 +444,16 @@ namespace xgEditor.CoreCLR
         public void OpenAddMenu(PipelineToolDriver driver, Vector2? position = null)
         {
             ContextMenuContext context = new(AddSource, new object[] { this, driver }, this);
+            if (position is Vector2 at)
+                _menu.Open(context, at);
+            else
+                _menu.Open(context);
+        }
+
+        public void OpenCodeMenu(PipelineToolDriver driver, RenderFeatureInstanceInfo code, Vector2? position = null)
+        {
+            Selected = "x:" + code.Handle;
+            ContextMenuContext context = new(CodeSource, new object[] { this, driver, code }, this);
             if (position is Vector2 at)
                 _menu.Open(context, at);
             else
@@ -463,22 +477,6 @@ namespace xgEditor.CoreCLR
             driver.Remove(feature.Id);
             PipelineFeatureAsset? next = gap.Count > 1 ? gap[index + 1 < gap.Count ? index + 1 : index - 1] : null;
             Selected = next is not null ? "f:" + next.Id : "g:" + (int)feature.Gap;
-        }
-
-        public static void MakeActive(PipelineToolDriver driver)
-        {
-            if (ProjectService.Assets is not { } assets || driver.Guid is not string guid)
-                return;
-            SettingsFile file = new(PipelineRuntime.SettingsPath(assets.ProjectRoot));
-            if (file.Error is not null)
-            {
-                Debug.LogError($"[Pipelines] {file.Path} can't be read: {file.Error}");
-                return;
-            }
-            file.Set(PipelineRuntime.DefaultKey, guid);
-            file.Apply();
-            PipelineRuntime.ReloadSettings();
-            Debug.Log($"[Pipelines] {driver.Path} is now the default pipeline");
         }
 
         private void OpenSaveAs(PipelineToolDriver driver)
@@ -505,12 +503,12 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Features tree
         // ------------------------------------------------------------
-        private static List<RenderPipelineEntry> Layout()
+        private static List<RenderPipelineEntry> Layout(string basePipeline)
         {
-            if (_layout.Count == 0)
-                _layout = RenderFeatures.GetPipelineLayout();
-            if (_layout.Count > 0)
-                return _layout;
+            if (!_layouts.TryGetValue(basePipeline, out List<RenderPipelineEntry>? layout) || layout.Count == 0)
+                _layouts[basePipeline] = layout = RenderFeatures.GetPipelineLayout(basePipeline);
+            if (layout.Count > 0)
+                return layout;
             return Enum.GetValues<RenderGap>().Select(g => new RenderPipelineEntry("Gap." + g, RenderPipelineEntryKind.Gap, g, RenderPipelineScope.View,
                 RenderViewKinds.All, RenderQualityTier.Low, true)).ToList();
         }
@@ -533,7 +531,7 @@ namespace xgEditor.CoreCLR
             List<RenderFeatureInstanceInfo> code = CodeInstances();
             RenderPipelineScope? section = null;
             bool sectionOpen = true;
-            foreach (RenderPipelineEntry entry in Layout())
+            foreach (RenderPipelineEntry entry in Layout(driver.Draft.Base))
             {
                 if (section != entry.Scope)
                 {
@@ -577,11 +575,36 @@ namespace xgEditor.CoreCLR
             return instance.Name.Length > 0 ? $"{type} ({instance.Name})" : type;
         }
 
+        // The base pipeline the features fill: changing it swaps the locked rows (xg.Forward, xg.Deferred).
+        private static void DrawBasePicker(PipelineToolDriver driver)
+        {
+            List<string> bases = RenderFeatures.GetBasePipelines();
+            if (bases.Count == 0)
+                bases.AddRange(PipelineAsset.Bases);
+            if (!bases.Contains(driver.Draft.Base))
+                bases.Add(driver.Draft.Base);
+            int index = bases.IndexOf(driver.Draft.Base);
+            if (Gui.Combo("Base", ref index, bases.Select(BaseLabel).ToList()) && bases[index] != driver.Draft.Base)
+            {
+                driver.SetBase(bases[index]);
+                Debug.Log($"[Debug] Pipeline base {bases[index]}");
+            }
+            Gui.Tooltip($"The engine pipeline the features fill ({driver.Draft.Base}): Forward lights each surface as it draws it; Deferred writes a G-buffer, then lights it once per pixel.");
+        }
+
+        private static string BaseLabel(string basePipeline) => basePipeline switch
+        {
+            PipelineAsset.DefaultBase => "Forward",
+            PipelineAsset.DeferredBase => "Deferred",
+            _ => basePipeline,
+        };
+
         private void DrawTree(PipelineToolDriver? driver, float treeWidth)
         {
             using var card = Gui.Card("##pipeline_tree", "Features", Icon.Hierarchy, null, Style.Color(StyleColor.Icon));
             if (driver is null || driver.Error is not null)
                 return;
+            DrawBasePicker(driver);
             BuildRows(driver);
             _list.Count = _rows.Count;
             _list.RowHeight = RowHeight;
@@ -619,6 +642,8 @@ namespace xgEditor.CoreCLR
                 {
                     if (row.Kind == RowKind.Feature)
                         OpenFeatureMenu(driver, row.Feature!);
+                    else if (row.Kind == RowKind.Code)
+                        OpenCodeMenu(driver, row.Code!);
                     else if (row.Kind == RowKind.Gap)
                     {
                         Selected = row.Key;
@@ -628,6 +653,25 @@ namespace xgEditor.CoreCLR
                 if (row.Kind == RowKind.Feature && (interaction & Result.Active) != 0)
                     TrackDrag(row.Feature!);
                 Painter draw = scope.Draw;
+                Rect rowRect = Rect.FromXYWH(-(TreeArrowOffset + row.Depth * TreeIndent), 0.0f, treeWidth, RowHeight);
+                if (i % 2 == 1 && !selected)
+                    draw.RectFilled(rowRect, _rowStripe, 0.0f);
+                RowState? state = row.Kind switch
+                {
+                    RowKind.Feature => row.Feature!.Enabled ? RowState.On : RowState.Off,
+                    RowKind.Code => driver.Draft.CodeEnabledState(row.Code!.Key) switch
+                    {
+                        true => RowState.HeldOn,
+                        false => RowState.HeldOff,
+                        null => row.Code.State == RenderFeatureState.Enabled ? RowState.On : RowState.Off,
+                    },
+                    _ => null,
+                };
+                if (state is RowState tinted)
+                {
+                    Color32 wash = _rowStyles[(int)tinted].Wash;
+                    draw.RectFilled(rowRect, selected ? new Color32(wash.r, wash.g, wash.b, (byte)Math.Min(255, wash.a + 20)) : wash, 0.0f);
+                }
                 if (selected)
                     EditorStyle.SelectionBar(draw, -(TreeArrowOffset + row.Depth * TreeIndent), RowHeight);
                 float right = treeWidth - 46.0f - (TreeArrowOffset + row.Depth * TreeIndent);
@@ -658,10 +702,13 @@ namespace xgEditor.CoreCLR
                         break;
                     case RowKind.Code:
                     {
+                        DrawCodeEnabled(draw, driver, row.Code!, i);
                         ComponentIcon icon = TypeIcon(PipelineTypes.All.FirstOrDefault(t => t.Handle == row.Code!.Type));
-                        TintIf(icon, pass == Pass.Skipped, dim).Draw(draw, new Vector2(7.0f, RowHeight * 0.5f), 12.0f);
-                        draw.Text(new Vector2(18.0f, textY), selected ? textSelected : pass == Pass.Skipped ? dim : text, row.Label);
-                        DrawBadge(draw, right - 18.0f, "Code", dim);
+                        TintIf(icon, pass == Pass.Skipped, dim).Draw(draw, new Vector2(22.0f, RowHeight * 0.5f), 12.0f);
+                        draw.Text(new Vector2(32.0f, textY), selected ? textSelected : pass == Pass.Skipped ? dim : text, row.Label);
+                        RowStyle codeStyle = _rowStyles[(int)state!.Value];
+                        DrawBadge(draw, right - 18.0f, state switch { RowState.HeldOn => "Held On", RowState.HeldOff => "Held Off", RowState.On => "Code: On", _ => "Code: Off" },
+                            codeStyle.Text, codeStyle.Badge);
                         break;
                     }
                 }
@@ -671,10 +718,11 @@ namespace xgEditor.CoreCLR
         private static void DrawFeatureRow(Painter draw, PipelineToolDriver driver, PipelineFeatureAsset feature, int index, bool selected, float textY, float right,
             RenderQualityTier tier, Pass pass)
         {
+            RowStyle style = _rowStyles[(int)(feature.Enabled ? RowState.On : RowState.Off)];
             Rect box = Rect.FromXYWH(1.0f, RowHeight * 0.5f - 6.0f, 12.0f, 12.0f);
-            draw.Rect(box, Style.Color(StyleColor.Border), 2.0f);
+            draw.Rect(box, style.Mark, 2.0f);
             if (feature.Enabled)
-                draw.RectFilled(Rect.FromXYWH(box.min.x + 2.0f, box.min.y + 2.0f, 8.0f, 8.0f), Style.Color(StyleColor.Accent), 1.0f);
+                draw.RectFilled(Rect.FromXYWH(box.min.x + 2.0f, box.min.y + 2.0f, 8.0f, 8.0f), style.Mark, 1.0f);
             if ((Gui.HitArea("##enabled" + index, Rect.FromXYWH(box.min.x - 1.0f, box.min.y - 4.0f, 15.0f, 20.0f)) & Result.Clicked) != 0)
                 driver.Edit(feature.Id, f => f.Enabled = !f.Enabled);
             Color32 color = StatusOf(driver, feature, tier).Color;
@@ -682,7 +730,32 @@ namespace xgEditor.CoreCLR
             TintIf(TypeIcon(PipelineTypes.Find(feature.Type)), pass == Pass.Skipped, dim).Draw(draw, new Vector2(22.0f, RowHeight * 0.5f), 12.0f);
             Color32 text = selected ? Style.Color(StyleColor.TextSelected) : pass == Pass.Skipped ? dim : Style.Color(StyleColor.Text);
             draw.Text(new Vector2(32.0f, textY), text, FeatureLabel(feature));
+            DrawBadge(draw, right - 26.0f, feature.Enabled ? "On" : "Off", style.Text, style.Badge);
             draw.CircleFilled(new Vector2(right - 8.0f, RowHeight * 0.5f), 3.5f, color);
+        }
+
+        // The state colours of a feature or code row: its tint, the Enabled box, and the badge.
+        private enum RowState { On, Off, HeldOn, HeldOff }
+
+        private readonly record struct RowStyle(Color32 Mark, Color32 Wash, Color32 Badge, Color32 Text);
+
+        // A code row's Enabled box, in its row state's colour (green or grey for the code's own state, teal-green or brick
+        // when this pipeline holds it). Clicking stores the opposite of what it shows.
+        private static void DrawCodeEnabled(Painter draw, PipelineToolDriver driver, RenderFeatureInstanceInfo code, int index)
+        {
+            bool? stored = driver.Draft.CodeEnabledState(code.Key);
+            bool shown = stored ?? code.State == RenderFeatureState.Enabled;
+            Color32 mark = _rowStyles[(int)(stored switch { true => RowState.HeldOn, false => RowState.HeldOff, null => shown ? RowState.On : RowState.Off })].Mark;
+            Rect box = Rect.FromXYWH(1.0f, RowHeight * 0.5f - 6.0f, 12.0f, 12.0f);
+            draw.Rect(box, mark, 2.0f);
+            if (shown)
+                draw.RectFilled(Rect.FromXYWH(box.min.x + 2.0f, box.min.y + 2.0f, 8.0f, 8.0f), mark, 1.0f);
+            Result hit = Gui.HitArea("##codeenabled" + index, Rect.FromXYWH(box.min.x - 1.0f, box.min.y - 4.0f, 15.0f, 20.0f));
+            if ((hit & Result.Hovered) != 0)
+                Gui.Tooltip(stored is null ? $"Its code has it {(shown ? "on" : "off")}; click to hold it {(shown ? "off" : "on")} in this pipeline"
+                    : $"Held {(shown ? "on" : "off")} by this pipeline while it's active; right-click the row for Use Code's State");
+            if ((hit & Result.Clicked) != 0)
+                driver.SetCodeEnabled(code.Key, !shown);
         }
 
         // The eye at the right of a row: open when it runs in the preview's view kind at the current tier, crossed when
@@ -746,7 +819,7 @@ namespace xgEditor.CoreCLR
                     if (code.State == RenderFeatureState.Failed)
                         return (Pass.Failed, "it failed: see the Console");
                     if (code.State != RenderFeatureState.Enabled)
-                        return (Pass.Skipped, "its code turned it off");
+                        return (Pass.Skipped, driver.IsActive && driver.Draft.CodeEnabledState(code.Key) == false ? "this pipeline holds it off" : "its code turned it off");
                     if ((code.Views & kind) == 0)
                         return (Pass.Skipped, $"it doesn't run in {kind} views");
                     return (Pass.Runs, string.Empty);
@@ -754,11 +827,14 @@ namespace xgEditor.CoreCLR
             return (Pass.Runs, string.Empty);
         }
 
-        private static void DrawBadge(Painter draw, float right, string text, Color32 color)
+        private static void DrawBadge(Painter draw, float right, string text, Color32 color) =>
+            DrawBadge(draw, right, text, color, Style.Color(StyleColor.SegmentBg));
+
+        private static void DrawBadge(Painter draw, float right, string text, Color32 color, Color32 background)
         {
             Vector2 measure = Gui.MeasureText(text);
             float x = right + 14.0f - measure.x - 8.0f;
-            draw.RectFilled(Rect.FromXYWH(x - 4.0f, RowHeight * 0.5f - 8.0f, measure.x + 8.0f, 16.0f), Style.Color(StyleColor.SegmentBg), 8.0f);
+            draw.RectFilled(Rect.FromXYWH(x - 4.0f, RowHeight * 0.5f - 8.0f, measure.x + 8.0f, 16.0f), background, 8.0f);
             draw.Text(new Vector2(x, MathF.Round((RowHeight - measure.y) * 0.5f)), color, text);
         }
 
@@ -843,7 +919,7 @@ namespace xgEditor.CoreCLR
                         + $"\n{StatusOf(driver, feature, tier).Text}\nDrag to reorder; right-click for more.";
                 }
                 case RowKind.Code when row.Code is { } code:
-                    return $"{code.Key}\nAdded by Code (module {code.Owner}): its code sets its gap and views; settings stored here replace the code's values.\n"
+                    return $"{code.Key}\nAdded by Code (module {code.Owner}): its code sets its gap and views; settings and an Enabled state stored here replace the code's.\n"
                         + $"Runs at {_gapNames[(int)code.Gap]} for {KindsText(code.Views)} ({code.State})";
             }
             return string.Empty;
@@ -1112,15 +1188,55 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Properties
         // ------------------------------------------------------------
+        // The strip stays while a pipeline is open, so the properties don't move between selections; it lists only the
+        // tabs the selection has content for (All always).
         private void DrawTabs(TabEdge edge, float height)
         {
+            bool[] visible = VisibleTabs();
             List<SideTab> tabs = new(_tabNames.Length);
+            List<int> indices = new(_tabNames.Length);
             for (int i = 0; i < _tabNames.Length; i++)
-                tabs.Add(new SideTab(_tabNames[i], _tabIcons[i], i == 3 ? AssetIndex.PipelineColor : null) { DividerBefore = i == 1 });
-            int selected = Tab;
+            {
+                if (!visible[i])
+                    continue;
+                tabs.Add(new SideTab(_tabNames[i], _tabIcons[i], i == 3 ? AssetIndex.PipelineColor : null) { DividerBefore = indices.Count == 1 });
+                indices.Add(i);
+            }
+            int shown = indices.IndexOf(ShownTab);
+            int selected = shown;
             SideTabs.Draw("##pipeline_tabs", height, edge, tabs, ref selected);
-            Tab = selected;
+            if (selected != shown && selected >= 0 && selected < indices.Count)
+                Tab = indices[selected];
         }
+
+        // Which property tabs the selection has: a feature General, Tiers and, when its type has any, Slots and Settings
+        // (every tab for an unregistered type); a code instance General and Settings; anything else only All.
+        private bool[] VisibleTabs()
+        {
+            bool[] visible = new bool[_tabNames.Length];
+            visible[0] = true;
+            if (SelectedFeature is { } feature)
+            {
+                RenderFeatureTypeInfo? type = PipelineTypes.Find(feature.Type);
+                visible[1] = true;
+                visible[2] = type is null || type.Slots.Count > 0;
+                visible[3] = type is null || type.Settings.Count > 0;
+                visible[4] = true;
+            }
+            else if (SelectedCode is { } code)
+            {
+                RenderFeatureTypeInfo? type = PipelineTypes.All.FirstOrDefault(t => t.Handle == code.Type);
+                visible[1] = true;
+                visible[3] = type is null || type.Settings.Count > 0;
+            }
+            return visible;
+        }
+
+        // The tab the properties show: Tab when the selection has it, else All (Tab is kept for the next selection that has it).
+        private int ShownTab => Tab >= 0 && Tab < _tabNames.Length && VisibleTabs()[Tab] ? Tab : 0;
+
+        private RenderFeatureInstanceInfo? SelectedCode =>
+            Selected is { } key && key.StartsWith("x:", StringComparison.Ordinal) ? CodeInstances().FirstOrDefault(c => "x:" + c.Handle == key) : null;
 
         private void DrawProperties(PipelineToolDriver? driver)
         {
@@ -1136,10 +1252,10 @@ namespace xgEditor.CoreCLR
                 DrawFeature(driver, feature);
             else if (key.StartsWith("g:", StringComparison.Ordinal) && SelectedGap is RenderGap gap)
                 DrawGap(driver, gap);
-            else if (key.StartsWith("c:", StringComparison.Ordinal) && Layout().FirstOrDefault(e => e.Name == key[2..]) is { } entry)
-                DrawCore(entry);
-            else if (key.StartsWith("x:", StringComparison.Ordinal) && CodeInstances().FirstOrDefault(c => "x:" + c.Handle == key) is { } code)
-                DrawCode(driver, code);
+            else if (key.StartsWith("c:", StringComparison.Ordinal) && Layout(driver.Draft.Base).FirstOrDefault(e => e.Name == key[2..]) is { } entry)
+                DrawCore(entry, driver.Draft.Base);
+            else if (SelectedCode is { } code)
+                DrawCode(driver, code, ShownTab);
             else
                 Gui.Label(driver.Draft.Features.Count == 0 ? "No features yet: Add Feature... adds one." : "Select a feature in the tree.");
         }
@@ -1179,12 +1295,12 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawCore(RenderPipelineEntry entry)
+        private static void DrawCore(RenderPipelineEntry entry, string basePipeline)
         {
             DrawTitle(Icon.Lock, Style.Color(StyleColor.TextDim), entry.Name, "Base pipeline");
             using (Gui.Card("##pipeline_core", "Base Feature", Icon.Info, null, Style.Color(StyleColor.Icon)))
             {
-                Gui.Label("Part of the base pipeline (xg.Forward): it can't be moved, removed or turned off here.");
+                Gui.Label($"Part of the base pipeline ({basePipeline}): it can't be moved, removed or turned off here.");
                 Gui.PropertyLabel("Runs", entry.Scope switch
                 {
                     RenderPipelineScope.BeforeViews => "Once a frame, before the views",
@@ -1196,22 +1312,33 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawCode(PipelineToolDriver driver, RenderFeatureInstanceInfo code)
+        private static void DrawCode(PipelineToolDriver driver, RenderFeatureInstanceInfo code, int tab)
         {
             RenderFeatureTypeInfo? type = PipelineTypes.All.FirstOrDefault(t => t.Handle == code.Type);
             DrawTitle(TypeIcon(type), CodeLabel(code), "Added by Code");
-            using (Gui.Card("##pipeline_code", "Added by Code", Icon.Info, null, Style.Color(StyleColor.Icon)))
+            if (tab is 0 or 1)
             {
-                Gui.Label("Added from code: its code sets the gap and views.");
-                Gui.Tooltip("Settings stored in this pipeline (*) replace the code's values each time the instance is added");
-                Gui.PropertyLabel("Key", code.Key);
-                Gui.PropertyLabel("Module", code.Owner.ToString());
-                Gui.PropertyLabel("Gap", _gapNames[(int)code.Gap]);
-                Gui.PropertyLabel("Views", KindsText(code.Views));
-                Gui.PropertyLabel("State", code.State.ToString());
+                using (Gui.Card("##pipeline_code", "Added by Code", Icon.Info, null, Style.Color(StyleColor.Icon)))
+                {
+                    Gui.Label("Added from code: its code sets the gap and views.");
+                    Gui.Tooltip("Settings stored in this pipeline (*) replace the code's values each time the instance is added");
+                    Gui.PropertyLabel("Key", code.Key);
+                    Gui.PropertyLabel("Module", code.Owner.ToString());
+                    Gui.PropertyLabel("Gap", _gapNames[(int)code.Gap]);
+                    Gui.PropertyLabel("Views", KindsText(code.Views));
+                    Gui.PropertyLabel("State", code.State.ToString());
+                    bool? stored = driver.Draft.CodeEnabledState(code.Key);
+                    int mode = stored switch { true => 1, false => 2, _ => 0 };
+                    if (Gui.Combo(stored is null ? "Enabled" : "Enabled *", ref mode, _codeEnabledModes))
+                        driver.SetCodeEnabled(code.Key, mode switch { 1 => true, 2 => false, _ => null });
+                    Gui.Tooltip("Code's: its code turns it on and off. On or Off: this pipeline holds it there while it's active, whatever its code asks");
+                }
             }
-            DrawCodeSettings(driver, code, type);
+            if (tab is 0 or 3)
+                DrawCodeSettings(driver, code, type);
         }
+
+        private static readonly string[] _codeEnabledModes = { "Code's", "On", "Off" };
 
         private static void DrawCodeSettings(PipelineToolDriver driver, RenderFeatureInstanceInfo code, RenderFeatureTypeInfo? type)
         {
@@ -1224,7 +1351,7 @@ namespace xgEditor.CoreCLR
             if (!driver.IsActive)
             {
                 Gui.Label("Not active: stored values don't run yet.");
-                Gui.Tooltip("Use Make Active, or assign the pipeline in Project Settings > Rendering");
+                Gui.Tooltip("Assign the pipeline in Project Settings > Rendering");
             }
             Span<float> values = stackalloc float[4];
             foreach (RenderFeatureSettingInfo setting in type.Settings)
@@ -1249,13 +1376,14 @@ namespace xgEditor.CoreCLR
         {
             RenderFeatureTypeInfo? type = PipelineTypes.Find(feature.Type);
             DrawTitle(TypeIcon(type), FeatureLabel(feature), feature.Type);
-            if (Tab == 0 || Tab == 1)
+            int tab = ShownTab;
+            if (tab is 0 or 1)
                 DrawGeneral(driver, feature, type);
-            if (Tab == 0 || Tab == 2)
+            if (tab is 0 or 2)
                 DrawSlots(driver, feature, type);
-            if (Tab == 0 || Tab == 3)
+            if (tab is 0 or 3)
                 DrawSettings(driver, feature, type);
-            if (Tab == 0 || Tab == 4)
+            if (tab is 0 or 4)
                 DrawTiers(driver, feature, type);
         }
 
@@ -1315,26 +1443,66 @@ namespace xgEditor.CoreCLR
                 Gui.Label(type is null ? "The type isn't registered." : "This type has no slots.");
                 return;
             }
+            IReadOnlyList<RenderFeatureTypeInfo> types = PipelineTypes.All;
             foreach (RenderFeatureSlotInfo slot in type.Slots)
             {
-                string key = feature.Id + "/" + slot.Name;
-                string current = feature.Bindings.GetValueOrDefault(slot.Name, string.Empty);
-                if (!_bindings.TryGetValue(key, out TextBuffer? buffer))
-                    _bindings[key] = buffer = new TextBuffer(128) { Text = current };
-                if (Gui.Field(slot.Name, buffer) && buffer.Text.Trim() != current)
+                List<string> values = new() { string.Empty };
+                List<string> labels = new() { $"Default ({slot.Default})" };
+                foreach (string entry in driver.Draft.EntriesFor(feature, slot, types))
                 {
-                    string entry = buffer.Text.Trim();
+                    if (entry == slot.Default)
+                        continue;
+                    values.Add(entry);
+                    labels.Add(entry);
+                }
+                string stored = feature.Bindings.GetValueOrDefault(slot.Name, string.Empty);
+                int index = values.IndexOf(stored);
+                if (index < 0)
+                {
+                    values.Add(stored);
+                    labels.Add(stored + " (not available here)");
+                    index = values.Count - 1;
+                }
+                if (Gui.Combo(slot.Name, ref index, labels.ToArray()) && values[index] != stored)
+                {
+                    string entry = values[index];
                     driver.Edit(feature.Id, f =>
                     {
-                        if (entry.Length == 0 || entry == slot.Default)
+                        if (entry.Length == 0)
                             f.Bindings.Remove(slot.Name);
                         else
                             f.Bindings[slot.Name] = entry;
                     });
                 }
-                Gui.Tooltip($"{slot.Access} {slot.Format} slot{(slot.Optional ? ", optional" : string.Empty)}; empty binds its default, {slot.Default}");
+                Gui.Tooltip($"{AccessLabel(slot.Access)} {FormatLabel(slot.Format)} slot{(slot.Optional ? ", optional" : string.Empty)}; lists the entries available at this position");
+                if (driver.Draft.SlotProblem(feature, slot, types) is string problem)
+                {
+                    using (Gui.Horizontal(EditorStyle.BarGap))
+                    {
+                        using (var warn = Gui.Canvas("##slot_problem_" + slot.Name, new Vector2(16.0f, 18.0f)))
+                            warn.Draw.Icon(Icon.Warning, new Vector2(8.0f, 9.0f), 13.0f, Style.Color(StyleColor.IconWarning));
+                        Gui.Label(problem);
+                    }
+                    Gui.Tooltip(problem);
+                }
             }
         }
+
+        private static string AccessLabel(RenderSlotAccess access) => access switch
+        {
+            RenderSlotAccess.Read => "Read",
+            RenderSlotAccess.Write => "Write",
+            _ => "Read-write",
+        };
+
+        private static string FormatLabel(RenderFormatClass format) => format switch
+        {
+            RenderFormatClass.Color => "colour",
+            RenderFormatClass.Depth => "depth",
+            RenderFormatClass.HDR => "HDR colour",
+            RenderFormatClass.LDR => "sRGB colour",
+            _ => "any texture",
+        };
 
         private void DrawSettings(PipelineToolDriver driver, PipelineFeatureAsset feature, RenderFeatureTypeInfo? type)
         {
@@ -1351,6 +1519,11 @@ namespace xgEditor.CoreCLR
             Span<float> values = stackalloc float[4];
             foreach (RenderFeatureSettingInfo setting in type.Settings)
             {
+                if (setting.Type == RenderSettingType.Asset)
+                {
+                    DrawAssetSetting(driver, feature, setting);
+                    continue;
+                }
                 bool set;
                 float[] shown;
                 if (EditTier is RenderQualityTier tier)
@@ -1378,6 +1551,40 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // An asset setting: a picker of its asset kind. Tiers don't override assets, so it's read-only while editing one.
+        private void DrawAssetSetting(PipelineToolDriver driver, PipelineFeatureAsset feature, RenderFeatureSettingInfo setting)
+        {
+            string key = feature.Id + "/" + setting.Name;
+            if (!_assetPickers.TryGetValue(key, out AssetPicker? picker))
+                _assetPickers[key] = picker = new AssetPicker { Filter = AssetFilter(setting.AssetKind) };
+            bool set = feature.Assets.TryGetValue(setting.Name, out string? stored);
+            string guid = stored ?? string.Empty;
+            using (Gui.Disabled(EditTier is not null))
+            {
+                if (picker.Field(key, set ? setting.DisplayName + " *" : setting.DisplayName, AssetPickerKind(setting.AssetKind), ref guid))
+                    driver.SetAsset(feature.Id, setting.Name, guid);
+            }
+            if (Gui.TakeRowRightClick() && set)
+                driver.SetAsset(feature.Id, setting.Name, null);
+            Gui.Tooltip(EditTier is not null ? $"{setting.Name} is the same at every tier" : set ? $"{setting.Name} is set here (*); right-click the row to clear it"
+                : $"{setting.Name}: none");
+        }
+
+        private static string AssetPickerKind(RenderAssetKind kind) => kind == RenderAssetKind.Material ? "material" : "shader";
+
+        private static Func<AssetChoice, bool>? AssetFilter(RenderAssetKind kind) => kind switch
+        {
+            RenderAssetKind.PassShader => choice => ShaderKindOf(choice) == SurfaceShaderKind.Fullscreen,
+            RenderAssetKind.ComputeShader => choice => ShaderKindOf(choice) == SurfaceShaderKind.Compute,
+            _ => null,
+        };
+
+        private static SurfaceShaderKind ShaderKindOf(AssetChoice choice)
+        {
+            string? full = ProjectService.Assets?.FullPath(choice.Path) ?? EngineAssets.FullPathOf(choice.Path);
+            return full is null ? SurfaceShaderKind.Surface : ShaderAnnotations.KindOf(full);
+        }
+
         // One setting's field for its type and range; true when the user changed values.
         private static bool DrawSettingField(RenderFeatureSettingInfo setting, string label, Span<float> slice)
         {
@@ -1385,6 +1592,11 @@ namespace xgEditor.CoreCLR
             bool changed = false;
             switch (setting.Type)
             {
+                case RenderSettingType.Asset:
+                {
+                    Gui.Label(label + ": asset");
+                    break;
+                }
                 case RenderSettingType.Bool:
                 {
                     bool on = slice[0] != 0.0f;

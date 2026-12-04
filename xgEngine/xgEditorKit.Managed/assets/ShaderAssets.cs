@@ -62,7 +62,8 @@ namespace xg.editor
         // The //@tags passes; Default without a //@tags line.
         public ShaderPassTags Tags { get; private set; } = ShaderPassTags.Default;
         // //@pass fullscreen: a pass shader of render features (pass.common.hlsli: XGFullscreenVS and the source's
-        // PSMain), with no shadow stage.
+        // PSMain), with no shadow stage. //@pass compute: a compute pass shader (compute.common.hlsli: the source's
+        // CSMain only).
         public SurfaceShaderKind Kind { get; private set; } = SurfaceShaderKind.Surface;
         private bool _tagsSeen;
 
@@ -74,11 +75,14 @@ namespace xg.editor
 
         public static string DisplayName(string name) => name.Replace('_', ' ');
 
-        private static readonly Dictionary<string, (DateTime Time, bool Pass)> _passCache = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, (DateTime Time, SurfaceShaderKind Kind)> _kindCache = new(StringComparer.OrdinalIgnoreCase);
 
-        // True when the shader file at fullPath is a pass shader (//@pass fullscreen), which materials can't use.
-        // Cached per file until its write time changes; a missing or unreadable file is not a pass shader.
-        public static bool IsPassShader(string fullPath)
+        // True when the shader file at fullPath is a pass shader (//@pass fullscreen or compute), which materials can't use.
+        public static bool IsPassShader(string fullPath) => KindOf(fullPath) != SurfaceShaderKind.Surface;
+
+        // The //@pass kind of the shader file at fullPath. Cached per file until its write time changes; a missing or
+        // unreadable file counts as a surface shader.
+        public static SurfaceShaderKind KindOf(string fullPath)
         {
             DateTime time;
             try
@@ -87,29 +91,29 @@ namespace xg.editor
             }
             catch (Exception)
             {
-                return false;
+                return SurfaceShaderKind.Surface;
             }
-            lock (_passCache)
+            lock (_kindCache)
             {
-                if (_passCache.TryGetValue(fullPath, out var cached) && cached.Time == time)
-                    return cached.Pass;
+                if (_kindCache.TryGetValue(fullPath, out var cached) && cached.Time == time)
+                    return cached.Kind;
             }
-            bool pass;
+            SurfaceShaderKind kind;
             try
             {
-                pass = Parse(File.ReadAllText(fullPath)).Kind == SurfaceShaderKind.Fullscreen;
+                kind = Parse(File.ReadAllText(fullPath)).Kind;
             }
             catch (IOException)
             {
-                return false;
+                return SurfaceShaderKind.Surface;
             }
             catch (UnauthorizedAccessException)
             {
-                return false;
+                return SurfaceShaderKind.Surface;
             }
-            lock (_passCache)
-                _passCache[fullPath] = (time, pass);
-            return pass;
+            lock (_kindCache)
+                _kindCache[fullPath] = (time, kind);
+            return kind;
         }
 
         public ShaderParam? FindParam(string name) => Params.FirstOrDefault(p => p.Name == name);
@@ -171,10 +175,12 @@ namespace xg.editor
                     string kind = parts.Length > 1 ? parts[1] : string.Empty;
                     if (kind == "fullscreen" && parts.Length == 2)
                         result.Kind = SurfaceShaderKind.Fullscreen;
+                    else if (kind == "compute" && parts.Length == 2)
+                        result.Kind = SurfaceShaderKind.Compute;
                     else if (kind == "surface" && parts.Length == 2)
                         result.Kind = SurfaceShaderKind.Surface;
                     else
-                        result.Errors.Add($"line {lineNumber}: //@pass takes surface or fullscreen");
+                        result.Errors.Add($"line {lineNumber}: //@pass takes surface, fullscreen or compute");
                     continue;
                 }
                 if (keyword != "param" && keyword != "texture")
@@ -338,10 +344,10 @@ namespace xg.editor
     // Shaders: a project .hlsl becomes <guid>.xds, compiled by dxc for both renderers. The source stays in memory, so no
     // raw file is stored. One "shader" item holds:
     //   SHHD: layout version, param count, texture count (32-bit values)
-    //   SHBC: one chunk per stage and backend; Extra = stage (0 VS, 1 PS, 2 shadow caster VS) | backend << 8 (1 DXIL,
-    //         2 SPIR-V)
+    //   SHBC: one chunk per stage and backend; Extra = stage (0 VS, 1 PS, 2 shadow caster VS, 3 deferred G-buffer PS,
+    //         EvaluateSurface shaders only; 4 CS, //@pass compute only) | backend << 8 (1 DXIL, 2 SPIR-V)
     //   SHTG: the //@tags passes (32-bit ShaderPassTags)
-    //   SHPK: the kind (32-bit SurfaceShaderKind; //@pass fullscreen: VS and PS only)
+    //   SHPK: the kind (32-bit SurfaceShaderKind; //@pass fullscreen: VS and PS only; //@pass compute: CS only)
     //   SHPR: per param a 32-byte name, type, slot and the default float4
     //   SHTX: per texture a 32-byte name, usage and slot
     public static class ShaderAssets
@@ -353,6 +359,8 @@ namespace xg.editor
         public const int StageVertex = 0;
         public const int StagePixel = 1;
         public const int StageShadowVertex = 2;
+        public const int StageGBufferPixel = 3;
+        public const int StageCompute = 4;
         public const int BackendDXIL = 1;
         public const int BackendSPIRV = 2;
         public const int ParamRecordSize = 56;
@@ -442,7 +450,7 @@ namespace xg.editor
             public Processor(IShaderCompiler compiler) => _compiler = compiler;
 
             public string Id => "shader.compile;" + _compiler.Key;
-            public int Version => 7;
+            public int Version => 9;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 
@@ -463,10 +471,12 @@ namespace xg.editor
                     {
                         new(HeaderChunk, Ints(LayoutVersion, annotations.Params.Count, annotations.Textures.Count)),
                     };
+                    bool compute = annotations.Kind == SurfaceShaderKind.Compute;
                     bool fullscreen = annotations.Kind == SurfaceShaderKind.Fullscreen;
-                    bool generated = !fullscreen && ShaderAnnotations.UsesEvaluateSurface(text);
-                    ShaderEntry entry = fullscreen ? ShaderEntry.Fullscreen : generated ? ShaderEntry.Surface : ShaderEntry.Source;
-                    int[] stages = fullscreen ? new[] { StageVertex, StagePixel } : new[] { StageVertex, StagePixel, StageShadowVertex };
+                    bool generated = !fullscreen && !compute && ShaderAnnotations.UsesEvaluateSurface(text);
+                    ShaderEntry entry = compute ? ShaderEntry.Compute : fullscreen ? ShaderEntry.Fullscreen : generated ? ShaderEntry.Surface : ShaderEntry.Source;
+                    int[] stages = compute ? new[] { StageCompute } : fullscreen ? new[] { StageVertex, StagePixel }
+                        : generated ? new[] { StageVertex, StagePixel, StageShadowVertex, StageGBufferPixel } : new[] { StageVertex, StagePixel, StageShadowVertex };
                     foreach (int backend in new[] { BackendDXIL, BackendSPIRV })
                     {
                         foreach (int stage in stages)
@@ -477,12 +487,14 @@ namespace xg.editor
                     }
                     chunks.Add(new ChunkData(ParamsChunk, PackParams(annotations.Params)));
                     chunks.Add(new ChunkData(TexturesChunk, PackTextures(annotations.Textures)));
-                    chunks.Add(new ChunkData(TagsChunk, Ints((int)(fullscreen ? ShaderPassTags.None : annotations.Tags))));
+                    chunks.Add(new ChunkData(TagsChunk, Ints((int)(fullscreen || compute ? ShaderPassTags.None : annotations.Tags))));
                     chunks.Add(new ChunkData(KindChunk, Ints((int)annotations.Kind)));
                     if (generated)
                         tags.Add("@shader:surface");
-                    if (fullscreen)
+                    if (fullscreen || compute)
                         tags.Add("@shader:pass");
+                    if (compute)
+                        tags.Add("@shader:compute");
                     items.Add(new AssetDataItem(item.Kind, item.Path, chunks));
                     tags.Add($"@shader:{annotations.Params.Count}params");
                     tags.Add($"@shader:{annotations.Textures.Count}textures");
@@ -501,13 +513,15 @@ namespace xg.editor
         Surface = 1,
         // //@pass fullscreen: XGFullscreenVS (pass.common.hlsli) and the source's PSMain.
         Fullscreen = 2,
+        // //@pass compute: the source's CSMain (StageCompute).
+        Compute = 3,
     }
 
     public interface IShaderCompiler
     {
         // Part of the processor's build key: changes when the compiler or the shared shader headers change.
         string Key { get; }
-        // StageShadowVertex is always XGShadowVS.
+        // StageShadowVertex is always XGShadowVS, StageGBufferPixel XGGBufferPS (Surface entries only).
         byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, ShaderEntry entry);
     }
 
@@ -563,20 +577,23 @@ namespace xg.editor
                     compiled = Path.Combine(work, "xge.surface.hlsl");
                     File.WriteAllText(compiled, $"#include \"{fileName}\"\n" + (generated ? "#include \"surface.entry.hlsli\"\n" : string.Empty));
                 }
-                bool vertex = stage != ShaderAssets.StagePixel;
+                bool vertex = stage == ShaderAssets.StageVertex || stage == ShaderAssets.StageShadowVertex;
+                bool computeStage = stage == ShaderAssets.StageCompute;
                 string entryPoint = stage switch
                 {
+                    ShaderAssets.StageCompute => "CSMain",
                     ShaderAssets.StageShadowVertex => "XGShadowVS",
+                    ShaderAssets.StageGBufferPixel => "XGGBufferPS",
                     ShaderAssets.StageVertex => generated ? "XGForwardVS" : entry == ShaderEntry.Fullscreen ? "XGFullscreenVS" : "VSMain",
                     _ => generated ? "XGForwardPS" : "PSMain",
                 };
                 List<string> arguments = new()
                 {
-                    "-nologo", "-HV", "2021", "-T", vertex ? "vs_6_0" : "ps_6_0", "-E", entryPoint,
+                    "-nologo", "-HV", "2021", "-T", computeStage ? "cs_6_0" : vertex ? "vs_6_0" : "ps_6_0", "-E", entryPoint,
                     "-O3", "-I", sourceDirectory, "-I", _includeDirectory, "-I", work,
                 };
                 if (backend == ShaderAssets.BackendSPIRV)
-                    arguments.AddRange(new[] { "-spirv", "-fspv-target-env=vulkan1.3", "-fspv-entrypoint-name=" + (vertex ? "VSMain" : "PSMain") });
+                    arguments.AddRange(new[] { "-spirv", "-fspv-target-env=vulkan1.3", "-fspv-entrypoint-name=" + (computeStage ? "CSMain" : vertex ? "VSMain" : "PSMain") });
                 else
                     arguments.Add("-Wno-ignored-attributes");
                 arguments.AddRange(new[] { "-Fo", output, compiled });

@@ -146,6 +146,15 @@ namespace xg
                 Native.SetEditorHidden(ScriptRuntime._enginePtr, p, (uint)actors.Length);
         }
 
+        // Replaces the actors selected in the editor: their mesh and object draws are what the selection outline draws.
+        public static unsafe void SetEditorSelected(ReadOnlySpan<ulong> actors)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return;
+            fixed (ulong* p = actors)
+                Native.SetEditorSelected(ScriptRuntime._enginePtr, p, (uint)actors.Length);
+        }
+
         // Editor preview of an unsaved material: the actor's parts drawing this material draw rendererMaterial instead
         // (0 removes the override).
         public static unsafe void SetEditorMaterialOverride(ActorID actor, ResourceGUID material, ulong rendererMaterial)
@@ -164,6 +173,9 @@ namespace xg
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderSetEditorHidden")]
             public static unsafe partial void SetEditorHidden(nint engine, ulong* actors, uint count);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderSetEditorSelected")]
+            public static unsafe partial void SetEditorSelected(nint engine, ulong* actors, uint count);
         }
     }
 }

@@ -234,9 +234,17 @@ namespace xg {
         uint64_t PSSize;
         const void* ShadowVS;
         uint64_t ShadowVSSize;
-        // SurfaceShaderKind: a fullscreen pass shader (//@pass fullscreen) has no vertex input, no depth and no tags.
+        // SurfaceShaderKind: a fullscreen pass shader (//@pass fullscreen) has no vertex input, no depth and no tags; a
+        // compute pass shader (//@pass compute) has only CS (VS and PS may be null).
         uint32_t Kind;
         uint32_t Reserved;
+        // The deferred G-buffer pixel stage (XGGBufferPS; surface shaders that write EvaluateSurface). Without it the
+        // shader draws forward in deferred views.
+        const void* GBufferPS;
+        uint64_t GBufferPSSize;
+        // The compute stage of a //@pass compute shader (CSMain).
+        const void* CS;
+        uint64_t CSSize;
     };
 
     XG_ENUM()
@@ -244,6 +252,7 @@ namespace xg {
     {
         Surface = 0,
         Fullscreen = 1,
+        Compute = 2,
     };
 
     inline constexpr int32_t MaterialTextureSlots = 4;
@@ -263,6 +272,8 @@ namespace xg {
         None = 0,
         // Hidden in the editor: skipped by views with RenderViewFlags::HideEditorHidden (the Scene view).
         EditorHidden = 1u << 0,
+        // Selected in the editor: what XG_RenderDrawObjectsSelected draws (the selection outline).
+        EditorSelected = 1u << 1,
     };
 
     // One mesh drawn with a material (0 or a destroyed material = the built-in lit look, white). World as RenderViewDraw.
@@ -540,6 +551,15 @@ namespace xg {
         virtual void SetSceneVolumes(const SceneVolume* volumes, uint32_t count) = 0;
         // An instance's settings as a camera at position (3 floats) would see them; returns the block's size.
         virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
+
+        // Base pipelines ("xg.Forward", "xg.Deferred"): the views of viewKinds (XG_RenderView* bits) run base from the
+        // next frame; false (nothing changes) for an unknown base. GetRenderBasePipeline lists them (null past the
+        // last), GetRenderBasePipelineLayout is GetRenderPipelineLayout for one of them, GetRenderBasePipelineOf the
+        // base a view kind (one XG_RenderView* bit) runs.
+        virtual bool SetRenderBasePipeline(uint32_t viewKinds, const char* base) = 0;
+        virtual const char* GetRenderBasePipeline(uint32_t index) const = 0;
+        virtual uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const = 0;
+        virtual const char* GetRenderBasePipelineOf(uint32_t viewKind) const = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

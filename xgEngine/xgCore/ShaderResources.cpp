@@ -21,6 +21,8 @@ namespace xg
         constexpr uint64_t StageVertex = 0;
         constexpr uint64_t StagePixel = 1;
         constexpr uint64_t StageShadowVertex = 2;
+        constexpr uint64_t StageGBufferPixel = 3;
+        constexpr uint64_t StageCompute = 4;
 
         struct ShaderContext
         {
@@ -33,6 +35,8 @@ namespace xg
             std::vector<uint8_t> VS;
             std::vector<uint8_t> PS;
             std::vector<uint8_t> ShadowVS;
+            std::vector<uint8_t> GBufferPS;
+            std::vector<uint8_t> CS;
             ShaderPassTags Tags = ShaderPassTags::Default;
             SurfaceShaderKind Kind = SurfaceShaderKind::Surface;
             ShaderResourceInfo Info = {};
@@ -76,7 +80,8 @@ namespace xg
                     {
                         const uint64_t stage = child.Extra & 0xFF;
                         std::vector<uint8_t>* target = stage == StageVertex ? &shader.VS : stage == StagePixel ? &shader.PS
-                            : stage == StageShadowVertex ? &shader.ShadowVS : nullptr;
+                            : stage == StageShadowVertex ? &shader.ShadowVS : stage == StageGBufferPixel ? &shader.GBufferPS
+                            : stage == StageCompute ? &shader.CS : nullptr;
                         if (target)
                             target->assign(payload, payload + child.Size);
                     }
@@ -105,6 +110,8 @@ namespace xg
                     param.Name[31] = '\0';
                 for (ShaderTextureInfo& texture : shader.Info.Textures)
                     texture.Name[31] = '\0';
+                if (shader.Kind == SurfaceShaderKind::Compute)
+                    return header && !shader.CS.empty();
                 return header && !shader.VS.empty() && !shader.PS.empty();
             }
             return false;
@@ -153,6 +160,10 @@ namespace xg
             desc.ShadowVS = shader->ShadowVS.empty() ? nullptr : shader->ShadowVS.data();
             desc.ShadowVSSize = shader->ShadowVS.size();
             desc.Kind = static_cast<uint32_t>(shader->Kind);
+            desc.GBufferPS = shader->GBufferPS.empty() ? nullptr : shader->GBufferPS.data();
+            desc.GBufferPSSize = shader->GBufferPS.size();
+            desc.CS = shader->CS.empty() ? nullptr : shader->CS.data();
+            desc.CSSize = shader->CS.size();
             shader->Info.ShaderId = context->Target->CreateSurfaceShader(&desc);
             ShaderResourceInfo* info = nullptr;
             if (shader->Info.ShaderId != 0)

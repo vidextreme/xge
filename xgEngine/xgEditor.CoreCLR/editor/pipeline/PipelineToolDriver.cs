@@ -173,6 +173,14 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
+        public void SetBase(string basePipeline)
+        {
+            if (Draft.Base == basePipeline)
+                return;
+            Draft.Base = basePipeline;
+            Changed();
+        }
+
         public void Edit(string id, Action<PipelineFeatureAsset> edit)
         {
             if (Find(id) is not PipelineFeatureAsset feature)
@@ -194,6 +202,15 @@ namespace xgEditor.CoreCLR
             {
                 feature.Settings[name] = values;
             }
+        });
+
+        // Sets an asset setting to an asset GUID (32 hex digits); null or empty clears it.
+        public void SetAsset(string id, string name, string? guid) => Edit(id, feature =>
+        {
+            if (string.IsNullOrEmpty(guid))
+                feature.Assets.Remove(name);
+            else
+                feature.Assets[name] = guid.ToLowerInvariant();
         });
 
         // Drops a setting value (the type's default runs) or a tier override.
@@ -224,6 +241,13 @@ namespace xgEditor.CoreCLR
         public void ResetCodeSetting(string key, string name)
         {
             if (Draft.ResetCodeSetting(key, name))
+                Changed();
+        }
+
+        // Holds an instance added from code on or off in the pipeline, or gives it back to its code with null.
+        public void SetCodeEnabled(string key, bool? enabled)
+        {
+            if (Draft.SetCodeEnabled(key, enabled))
                 Changed();
         }
 

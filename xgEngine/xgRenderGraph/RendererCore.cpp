@@ -8,6 +8,7 @@
 #include "xgShaderTypes.h"
 #include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
+#include "dxil.pass.deferred.h"
 #include "dxil.pass.downsample.h"
 #include "dxil.pass.output.h"
 #include "dxil.pass.upsample.h"
@@ -16,6 +17,7 @@
 #include "dxil.scene.unlit.h"
 #include "spv.pass.blur.h"
 #include "spv.pass.copy.h"
+#include "spv.pass.deferred.h"
 #include "spv.pass.downsample.h"
 #include "spv.pass.output.h"
 #include "spv.pass.upsample.h"
@@ -229,6 +231,7 @@ namespace xg {
         if (!CreateBuiltinPipelines())
             xg::Log(xg::MessageType::Warning, "%s: scene pipelines unavailable, render views disabled", _name);
         AddForwardFeatures(_pipeline, _resources, _external);
+        AddDeferredFeatures(_deferred, _resources, _external);
 
         xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight)", _name, caps.AdapterName, rhi::FramesInFlight);
         return true;
@@ -340,6 +343,11 @@ namespace xg {
         _resources.OutputBlendPipeline = _device->CreateGraphicsPipeline(output);
         if (!_resources.OutputPipeline || !_resources.OutputBlendPipeline)
             return false;
+        _resources.DeferredLightingPipeline = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS,
+            Bytecode(shaders::dxil::_passDeferredPS, sizeof(shaders::dxil::_passDeferredPS), shaders::spirv::_passDeferredPS, sizeof(shaders::spirv::_passDeferredPS)),
+            "Deferred Lighting", true));
+        if (!_resources.DeferredLightingPipeline)
+            xg::Log(xg::MessageType::Warning, "%s: the deferred lighting pipeline failed to create; deferred views draw forward", _name);
 
         std::vector<SceneVertex> lineVertices;
         BuildTestLines(lineVertices);
@@ -623,7 +631,7 @@ namespace xg {
         std::snprintf(data.Group, sizeof(data.Group), view.Target ? "Render Texture %llu (%ux%u)" : "Render View %llu (%ux%u)",
             static_cast<unsigned long long>(view.Id), view.Width, view.Height);
         rg::ViewSetup viewSetup{ graph, _frameBoard, board, data.Kind };
-        _pipeline.SetupView(viewSetup);
+        (_viewBases[static_cast<size_t>(data.Kind)] == 1 ? _deferred : _pipeline).SetupView(viewSetup);
         if (const ViewResources* targets = board.Find<ViewResources>())
             frame.ViewColors.emplace_back(view.Id, targets->Color);
     }
@@ -989,6 +997,23 @@ namespace xg {
     {
         if (_failed || !_resources.LitPipeline || !desc || desc->Size < sizeof(uint32_t) * 2 + sizeof(void*) * 2 + sizeof(uint64_t) * 2)
             return 0;
+        if (desc->Size >= offsetof(SurfaceShaderDesc, CSSize) + sizeof(uint64_t) && desc->Kind == static_cast<uint32_t>(SurfaceShaderKind::Compute))
+        {
+            if (!desc->CS || desc->CSSize == 0 || (GetShaderFormat() == ShaderFormat::SPIRV && desc->CSSize % 4 != 0))
+                return 0;
+            RenderShader pass;
+            pass.Tags = ShaderPassTags::None;
+            rhi::ComputePipelineDesc compute;
+            compute.CS = { desc->CS, desc->CSSize };
+            compute.DebugName = "Compute Pass Shader";
+            pass.Compute = _device->CreateComputePipeline(compute);
+            if (!pass.Compute)
+            {
+                xg::Log(xg::MessageType::Error, "%s: a compute pass shader failed to create its pipeline; check that it follows compute.common.hlsli", _name);
+                return 0;
+            }
+            return static_cast<uint64_t>(Store(_resources.Shaders, _freeShaders, pass)) + 1;
+        }
         if (!desc->VS || !desc->PS || desc->VSSize == 0 || desc->PSSize == 0)
             return 0;
         const bool spirv = GetShaderFormat() == ShaderFormat::SPIRV;
@@ -1034,19 +1059,38 @@ namespace xg {
             if (!shader.Shadow)
                 xg::Log(xg::MessageType::Warning, "%s: a surface shader's shadow caster failed to create; it casts with the built-in one", _name);
         }
+        const bool hasGBufferStage = desc->Size >= offsetof(SurfaceShaderDesc, GBufferPSSize) + sizeof(uint64_t) && desc->GBufferPS && desc->GBufferPSSize > 0
+            && (!spirv || desc->GBufferPSSize % 4 == 0);
+        if (hasGBufferStage)
+        {
+            rhi::GraphicsPipelineDesc gbuffer = pipeline;
+            gbuffer.PS = { desc->GBufferPS, desc->GBufferPSSize };
+            gbuffer.ExtraColorFormats[0] = RenderResources::GBufferAlbedoTarget;
+            gbuffer.ExtraColorFormats[1] = RenderResources::GBufferNormalFormat;
+            gbuffer.ExtraColorFormats[2] = RenderResources::GBufferMaterialFormat;
+            gbuffer.DebugName = "Surface G-Buffer";
+            shader.GBuffer = _device->CreateGraphicsPipeline(gbuffer);
+            if (!shader.GBuffer)
+                xg::Log(xg::MessageType::Warning, "%s: a surface shader's G-buffer pipeline failed to create; it draws forward in deferred views", _name);
+        }
         return static_cast<uint64_t>(Store(_resources.Shaders, _freeShaders, shader)) + 1;
     }
 
     void RendererCore::DestroyShader(uint64_t id)
     {
-        const RenderShader* shader = _resources.FindShader(id);
+        const RenderShader* shader = _resources.FindPassShader(id);
         if (!shader)
             return;
-        _device->DestroyPipeline(shader->Forward);
+        if (shader->Forward)
+            _device->DestroyPipeline(shader->Forward);
+        if (shader->Compute)
+            _device->DestroyPipeline(shader->Compute);
         if (shader->ForwardHdr)
             _device->DestroyPipeline(shader->ForwardHdr);
         if (shader->Shadow)
             _device->DestroyPipeline(shader->Shadow);
+        if (shader->GBuffer)
+            _device->DestroyPipeline(shader->GBuffer);
         _resources.Shaders[static_cast<size_t>(id - 1)] = {};
         _freeShaders.push_back(static_cast<uint32_t>(id - 1));
     }
@@ -1424,7 +1468,48 @@ namespace xg {
 
     uint32_t RendererCore::GetRenderPipelineLayout(XG_RenderPipelineEntry* entries, uint32_t capacity) const
     {
-        const auto& features = _pipeline.Features();
+        return GetRenderBasePipelineLayout(_pipeline.Name(), entries, capacity);
+    }
+
+    bool RendererCore::SetRenderBasePipeline(uint32_t viewKinds, const char* base)
+    {
+        if (!base)
+            return false;
+        uint8_t index = 0;
+        if (std::strcmp(base, _deferred.Name()) == 0)
+            index = 1;
+        else if (std::strcmp(base, _pipeline.Name()) != 0)
+            return false;
+        for (uint32_t kind = 0; kind < 4; ++kind)
+        {
+            if ((viewKinds & (1u << kind)) == 0 || _viewBases[kind] == index)
+                continue;
+            _viewBases[kind] = index;
+            xg::Log(xg::MessageType::Info, "[Render] %s views run %s", rg::NameOf(static_cast<rg::ViewKind>(kind)), base);
+        }
+        return true;
+    }
+
+    const char* RendererCore::GetRenderBasePipeline(uint32_t index) const
+    {
+        return index == 0 ? _pipeline.Name() : index == 1 ? _deferred.Name() : nullptr;
+    }
+
+    const char* RendererCore::GetRenderBasePipelineOf(uint32_t viewKind) const
+    {
+        for (uint32_t kind = 0; kind < 4; ++kind)
+            if (viewKind == (1u << kind))
+                return _viewBases[kind] == 1 ? _deferred.Name() : _pipeline.Name();
+        return nullptr;
+    }
+
+    uint32_t RendererCore::GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const
+    {
+        const rg::RenderPipeline* pipeline = !base || std::strcmp(base, _pipeline.Name()) == 0 ? &_pipeline
+            : std::strcmp(base, _deferred.Name()) == 0 ? &_deferred : nullptr;
+        if (!pipeline)
+            return 0;
+        const auto& features = pipeline->Features();
         const uint32_t count = static_cast<uint32_t>(features.size());
         if (!entries)
             return count;
@@ -1470,6 +1555,7 @@ namespace xg {
         if (next == _pipeline.Tier())
             return;
         _pipeline.SetTier(next);
+        _deferred.SetTier(next);
         xg::Log(xg::MessageType::Info, "[Render] quality tier %u", static_cast<uint32_t>(next));
     }
 

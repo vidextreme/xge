@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "0397c02dff62427e9b50c1ab4ea968b8",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "pass.grayscale.compute",
+      "guid": "fd4bcadcd3f842128da39a0dfbfbdb3f"
+    }
+  ]
+}

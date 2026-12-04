@@ -74,6 +74,12 @@ namespace
         }
         void CopyBufferToTexture(rhi::BufferHandle, uint64_t, rhi::TextureHandle, uint32_t, int32_t, int32_t, uint32_t, uint32_t) override {}
         void CopyTextureToBuffer(rhi::TextureHandle, rhi::BufferHandle, uint64_t, uint32_t, uint32_t) override { Log.push_back("copy-to-buffer"); }
+        void Dispatch(uint32_t x, uint32_t y, uint32_t z) override
+        {
+            char line[64];
+            std::snprintf(line, sizeof(line), "dispatch %ux%ux%u", x, y, z);
+            Log.push_back(line);
+        }
 
         size_t Exact(const char* text) const
         {
@@ -117,6 +123,8 @@ namespace
                 ++Destroyed;
         }
         uint32_t BindlessIndex(rhi::TextureHandle texture) const override { return texture.Id; }
+        uint32_t StorageIndex(rhi::TextureHandle texture) const override { return texture.Id + 1000; }
+        rhi::PipelineHandle CreateComputePipeline(const rhi::ComputePipelineDesc&) override { return { NextId++ }; }
         rhi::PipelineHandle CreateGraphicsPipeline(const rhi::GraphicsPipelineDesc&) override { return { NextId++ }; }
         void DestroyPipeline(rhi::PipelineHandle) override {}
         rhi::SurfaceHandle CreateSurface(void*, bool) override { return { NextId++ }; }
@@ -537,6 +545,89 @@ namespace
         XG_CHECK(device.Destroyed == 1);
     }
 
+    // Compute passes write transients through storage views: a discarding first write, a write-after-write barrier for a
+    // read-modify-write, then a read by a raster pass; storage writes outside compute passes, of imported textures or
+    // in formats that can't be storage images fail.
+    void TestComputePasses()
+    {
+        RecordingDevice device;
+        GraphExecutor executor(device);
+        RenderGraph graph;
+        graph.Reset(64, 32);
+        TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 32, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        TextureRef lit;
+        uint32_t storageIndex = 0;
+        uint32_t width = 0;
+        uint32_t height = 0;
+        {
+            PassBuilder pass = graph.AddPass("Compute A", PassType::Compute);
+            lit = pass.CreateTexture(Transient("Lit", rhi::Format::RGBA16Float));
+            lit = pass.WriteStorage(lit, rhi::LoadOp::DontCare);
+            const TextureRef written = lit;
+            pass.SetExecute([&storageIndex, &width, &height, written](PassContext& context) {
+                storageIndex = context.StorageIndex(written);
+                width = context.Width();
+                height = context.Height();
+                context.Commands().Dispatch(8, 4, 1);
+            });
+        }
+        {
+            PassBuilder pass = graph.AddPass("Compute B", PassType::Compute);
+            lit = pass.WriteStorage(lit, rhi::LoadOp::Load);
+            pass.SetExecute([](PassContext& context) { context.Commands().Dispatch(8, 4, 1); });
+        }
+        {
+            PassBuilder pass = graph.AddPass("Unread", PassType::Compute);
+            TextureRef scratch = pass.CreateTexture(Transient("Scratch", rhi::Format::RGBA16Float));
+            pass.WriteStorage(scratch, rhi::LoadOp::DontCare);
+            pass.SetExecute([](PassContext& context) { context.Commands().Dispatch(1, 1, 1); });
+        }
+        {
+            PassBuilder pass = graph.AddPass("Resolve");
+            pass.Read(lit);
+            target = pass.WriteColor(target, rhi::LoadOp::Clear, Black);
+            pass.SetExecute([](PassContext& context) { context.Commands().Draw(3); });
+        }
+        XG_CHECK(graph.Compile());
+        const std::vector<std::string> expected = { "Compute A", "Compute B", "Resolve" };
+        XG_CHECK(OrderNames(graph) == expected);
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(commands.Count("dispatch 8x4x1") == 2);
+        XG_CHECK(commands.Count("dispatch 1x1x1") == 0);
+        XG_CHECK(commands.Count("barrier t100 Undefined->Storage discard") == 1);
+        XG_CHECK(commands.Count("barrier t100 Storage->Storage") == 1);
+        XG_CHECK(commands.Count("barrier t100 Storage->ShaderRead") == 1);
+        XG_CHECK(storageIndex == 1100);
+        XG_CHECK(width == 64 && height == 32);
+        XG_CHECK(executor.LastStats().RenderPasses == 1);
+        XG_CHECK(graph.Dump().find("storage Lit v2 load") != std::string::npos);
+
+        RenderGraph bad;
+        bad.Reset(64, 64);
+        TextureRef imported = bad.ImportTexture("Imported", ViewColor, 64, 64, rhi::Format::RGBA16Float, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        {
+            PassBuilder pass = bad.AddPass("Raster Storage");
+            TextureRef texture = pass.CreateTexture(Transient("Raster Target", rhi::Format::RGBA16Float));
+            pass.WriteStorage(texture, rhi::LoadOp::DontCare);
+            pass.SideEffect();
+        }
+        {
+            PassBuilder pass = bad.AddPass("Imported Storage", PassType::Compute);
+            pass.WriteStorage(imported, rhi::LoadOp::Load);
+        }
+        {
+            PassBuilder pass = bad.AddPass("Srgb Storage", PassType::Compute);
+            TextureRef texture = pass.CreateTexture(Transient("Srgb Target", rhi::Format::RGBA8Srgb));
+            pass.WriteStorage(texture, rhi::LoadOp::DontCare);
+            pass.SideEffect();
+        }
+        XG_CHECK(!bad.Compile());
+        XG_CHECK(HasError(bad, "writes \"Raster Target\" as storage (compute passes only)"));
+        XG_CHECK(HasError(bad, "writes imported \"Imported\" as storage"));
+        XG_CHECK(HasError(bad, "writes \"Srgb Target\" as storage, but its format can't be a storage image"));
+    }
+
     void TestTransientReuse()
     {
         RecordingDevice device;
@@ -856,6 +947,7 @@ int main()
     TestHashAndReuse();
     TestExecutor();
     TestTransientReuse();
+    TestComputePasses();
     TestPipeline();
     TestBlackboard();
     TestCheckpoint();

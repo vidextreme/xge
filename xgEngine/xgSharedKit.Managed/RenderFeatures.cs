@@ -67,6 +67,17 @@ namespace xg
         LDR = 4,
     }
 
+    // XG_RenderDrawObjectsFlags.
+    [Flags]
+    public enum RenderDrawObjectsFlags : uint
+    {
+        None = 0,
+        // Only the draws selected in the editor (MeshRenderer.SetEditorSelected).
+        Selected = 1u << 0,
+        // Clears colour (transparent black) and depth instead of loading them; RenderTexture.None as depth makes one.
+        Clear = 1u << 1,
+    }
+
     public enum RenderFeatureState
     {
         Unknown = -1,
@@ -295,7 +306,12 @@ namespace xg
         // A transient colour texture in the view colour format: scale times the view's size.
         public RenderTexture CreateTexture(string name, float scale = 1.0f) => CreateTexture(name, 0, 0, scale);
 
-        public RenderTexture CreateTexture(string name, uint width, uint height, float scale = 1.0f)
+        // A float texture wherever the feature runs (a DrawObjects target after the output transform).
+        public RenderTexture CreateFloatTexture(string name, float scale = 1.0f) => CreateTexture(name, 0, 0, scale, RenderFormatClass.HDR);
+
+        public RenderTexture CreateTexture(string name, uint width, uint height, float scale = 1.0f) => CreateTexture(name, width, height, scale, RenderFormatClass.Any);
+
+        private RenderTexture CreateTexture(string name, uint width, uint height, float scale, RenderFormatClass format)
         {
             Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
             fixed (byte* text = RenderFeatures.Utf8(name, bytes))
@@ -303,6 +319,7 @@ namespace xg
                 RenderFeatures.TextureDescAbi desc = new()
                 {
                     Size = (uint)sizeof(RenderFeatures.TextureDescAbi),
+                    Format = (uint)format,
                     Width = width,
                     Height = height,
                     Scale = scale,
@@ -318,6 +335,17 @@ namespace xg
             Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
             fixed (byte* text = RenderFeatures.Utf8(name, bytes))
                 return new RenderPassBuilder(_api, _context, _api->AddPass(_context, text));
+        }
+
+        // A compute pass (storage writes of transient textures, Read for inputs, an execute that binds a //@pass compute
+        // shader and dispatches). An invalid builder against an older renderer.
+        public RenderPassBuilder AddComputePass(string name)
+        {
+            if (_api->Size < RenderFeatures.SetupApiComputeEnd || _api->AddComputePass == null)
+                return new RenderPassBuilder(_api, _context, uint.MaxValue);
+            Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
+            fixed (byte* text = RenderFeatures.Utf8(name, bytes))
+                return new RenderPassBuilder(_api, _context, _api->AddComputePass(_context, text));
         }
 
         // A built-in pass that copies source into destination (same size); returns the written version.
@@ -360,7 +388,34 @@ namespace xg
                 return _api->Upsample(_context, text, source, baseTexture, weight);
         }
 
-        private bool HasFilters => _api->Size >= (uint)sizeof(RenderFeatures.SetupApi) && _api->Upsample != null;
+        // A built-in pass that draws the view's scene draws again on top of color (the HDR view colour) and depth (the
+        // view's depth): those whose shader has any of tags (ShaderPassTags bits, 0 = Forward), with material (a renderer
+        // material, Resources.ResolveMaterial) in place of their own when it isn't 0. Returns the written colour and
+        // sets depth to the written version (publish both with Set). RenderTexture.None against an older renderer.
+        public RenderTexture DrawObjects(string name, RenderTexture color, ref RenderTexture depth, uint tags = 0, ulong material = 0,
+            RenderDrawObjectsFlags flags = RenderDrawObjectsFlags.None)
+        {
+            if (_api->Size < RenderFeatures.SetupApiObjectsEnd || _api->DrawObjects == null)
+                return RenderTexture.None;
+            RenderFeatures.DrawObjectsDescAbi desc = new()
+            {
+                Size = (uint)sizeof(RenderFeatures.DrawObjectsDescAbi),
+                Tags = tags,
+                Material = material,
+                Color = color,
+                Depth = depth,
+                Flags = (uint)flags,
+            };
+            RenderTexture written = depth;
+            Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
+            RenderTexture result;
+            fixed (byte* text = RenderFeatures.Utf8(name, bytes))
+                result = _api->DrawObjects(_context, text, &desc, &written);
+            depth = written;
+            return result;
+        }
+
+        private bool HasFilters => _api->Size >= RenderFeatures.SetupApiFiltersEnd && _api->Upsample != null;
     }
 
     public readonly unsafe struct RenderPassBuilder
@@ -376,7 +431,18 @@ namespace xg
             _pass = pass;
         }
 
+        public bool IsValid => _pass != uint.MaxValue;
+
         public bool Read(RenderTexture texture) => _api->Read(_context, _pass, texture) != 0;
+
+        // Compute passes: a storage write of a transient texture; RenderLoad.Load keeps its contents for the shader to
+        // read back. Returns the written version.
+        public RenderTexture WriteStorage(RenderTexture texture, RenderLoad load)
+        {
+            if (_api->Size < RenderFeatures.SetupApiComputeEnd || _api->WriteStorage == null)
+                return RenderTexture.None;
+            return _api->WriteStorage(_context, _pass, texture, (uint)load);
+        }
 
         // The colour attachment (one per pass); returns the written version. clear is linear colour for RenderLoad.Clear.
         public RenderTexture WriteColor(RenderTexture texture, RenderLoad load, Color clear = default)
@@ -406,7 +472,7 @@ namespace xg
             _context = context;
         }
 
-        // A shader built with //@pass fullscreen (Resources.GetShader).
+        // A shader built with //@pass fullscreen, or //@pass compute in a compute pass (Resources.GetShader).
         public bool BindShader(ulong shaderId) => _api->BindShader(_context, shaderId) != 0;
 
         // Up to 128 bytes (XGPassConstants in pass.common.hlsli).
@@ -431,6 +497,22 @@ namespace xg
                 return (width, height);
             }
         }
+
+        // Compute passes: runs the bound compute shader over the thread groups (false against an older renderer).
+        public bool Dispatch(uint groupsX, uint groupsY, uint groupsZ = 1) =>
+            HasCompute && _api->Dispatch(_context, groupsX, groupsY, groupsZ) != 0;
+
+        // Enough groups of groupSize x groupSize threads to cover the pass's target size.
+        public bool DispatchOverTarget(uint groupSize = 8)
+        {
+            (uint width, uint height) = TargetSize;
+            return Dispatch((width + groupSize - 1) / groupSize, (height + groupSize - 1) / groupSize);
+        }
+
+        // The storage index of a texture the pass writes (uint.MaxValue for one it doesn't), as compute.common.hlsli expects.
+        public uint StorageIndex(RenderTexture texture) => HasCompute ? _api->StorageIndex(_context, texture) : uint.MaxValue;
+
+        private bool HasCompute => _api->Size >= RenderFeatures.CommandApiComputeEnd && _api->StorageIndex != null;
     }
 
     // The render feature registry for this module: its [RenderFeature] types (registered when the module's scripts load,
@@ -570,6 +652,7 @@ namespace xg
                         Size = (uint)sizeof(SettingDescAbi),
                         Type = (uint)setting.Type,
                         Offset = setting.Offset,
+                        Flags = setting.Flags,
                         Name = Utf8Alloc(setting.Name, strings),
                         DisplayName = Utf8Alloc(setting.DisplayName, strings),
                         Min = setting.Min,
@@ -760,7 +843,7 @@ namespace xg
                 SettingDescAbi desc = new() { Size = (uint)sizeof(SettingDescAbi) };
                 if (XG_RenderGetFeatureTypeSetting(ScriptRuntime._enginePtr, type, i, &desc) == 0)
                     break;
-                settings.Add(new RenderFeatureSettingInfo(Text(desc.Name), Text(desc.DisplayName), (RenderSettingType)desc.Type, desc.Offset, desc.Min, desc.Max));
+                settings.Add(new RenderFeatureSettingInfo(Text(desc.Name), Text(desc.DisplayName), (RenderSettingType)desc.Type, desc.Offset, desc.Min, desc.Max, desc.Flags));
             }
             return settings;
         }
@@ -1157,7 +1240,28 @@ namespace xg
             public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, RenderTexture> Downsample;
             public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, float, RenderTexture> Blur;
             public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, RenderTexture, float, RenderTexture> Upsample;
+            public delegate* unmanaged[Cdecl]<nint, byte*, uint> AddComputePass;
+            public delegate* unmanaged[Cdecl]<nint, uint, RenderTexture, uint, RenderTexture> WriteStorage;
+            public delegate* unmanaged[Cdecl]<nint, byte*, DrawObjectsDescAbi*, RenderTexture*, RenderTexture> DrawObjects;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct DrawObjectsDescAbi
+        {
+            public uint Size;
+            public uint Tags;
+            public ulong Material;
+            public RenderTexture Color;
+            public RenderTexture Depth;
+            public uint Flags;
+            public uint Reserved;
+        }
+
+        // The byte sizes of the setup and command tables up to each appended group of calls.
+        internal static readonly uint SetupApiFiltersEnd = (uint)(8 + 13 * sizeof(nint));
+        internal static readonly uint SetupApiComputeEnd = (uint)(8 + 15 * sizeof(nint));
+        internal static readonly uint SetupApiObjectsEnd = (uint)(8 + 16 * sizeof(nint));
+        internal static readonly uint CommandApiComputeEnd = (uint)(8 + 7 * sizeof(nint));
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct CommandApi
@@ -1169,6 +1273,8 @@ namespace xg
             public delegate* unmanaged[Cdecl]<nint, uint, int> Draw;
             public delegate* unmanaged[Cdecl]<nint, RenderTexture, uint> TextureIndex;
             public delegate* unmanaged[Cdecl]<nint, uint*, uint*, int> GetTargetSize;
+            public delegate* unmanaged[Cdecl]<nint, uint, uint, uint, int> Dispatch;
+            public delegate* unmanaged[Cdecl]<nint, RenderTexture, uint> StorageIndex;
         }
 
         // Managed sizes of the render feature ABI structs, for RenderLayout.Validate.

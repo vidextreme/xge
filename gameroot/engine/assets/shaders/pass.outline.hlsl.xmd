@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "30c154607e424e78b1e551d8f4fdc026",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "pass.outline",
+      "guid": "91f536a563934bebbd39f6c883a7d148"
+    }
+  ]
+}

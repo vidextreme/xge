@@ -109,12 +109,17 @@ namespace xg::rhi {
             VkImageLayout Layout;
         };
 
+        constexpr VkShaderStageFlags AllStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
+
         Access TextureAccess(TextureState state)
         {
             switch (state)
             {
             case TextureState::ShaderRead:
-                return { VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+                return { VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+            case TextureState::Storage:
+                return { VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL };
             case TextureState::ColorTarget:
                 return { VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
@@ -173,6 +178,8 @@ namespace xg::rhi {
     {
         _commands = commands;
         _globalsBound = false;
+        _computeGlobalsBound = false;
+        _compute = false;
         _surface = {};
         _constants.fill(0);
         _pass.fill(0);
@@ -263,8 +270,25 @@ namespace xg::rhi {
         VkRenderingInfo rendering = { VK_STRUCTURE_TYPE_RENDERING_INFO };
         rendering.renderArea = { { 0, 0 }, { desc.Width, desc.Height } };
         rendering.layerCount = 1;
-        rendering.colorAttachmentCount = color.imageView != VK_NULL_HANDLE ? 1u : 0u;
-        rendering.pColorAttachments = &color;
+        VkRenderingAttachmentInfo colors[MaxColorTargets] = { color };
+        uint32_t colorCount = color.imageView != VK_NULL_HANDLE ? 1u : 0u;
+        for (uint32_t i = 0; colorCount > 0 && i < desc.ExtraCount && i < MaxColorTargets - 1; ++i)
+        {
+            const VulkanDevice::Texture* texture = _device._textures.Get(desc.Extra[i].Texture.Id);
+            if (!texture)
+                break;
+            const ColorAttachment& extra = desc.Extra[i];
+            VkRenderingAttachmentInfo& attachment = colors[colorCount++];
+            attachment = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+            attachment.imageView = texture->TargetView;
+            attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            attachment.loadOp = extra.Load == LoadOp::Load ? VK_ATTACHMENT_LOAD_OP_LOAD
+                : extra.Load == LoadOp::Clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            attachment.storeOp = extra.Store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            std::memcpy(attachment.clearValue.color.float32, extra.Clear, sizeof(extra.Clear));
+        }
+        rendering.colorAttachmentCount = colorCount;
+        rendering.pColorAttachments = colors;
         rendering.pDepthAttachment = depthTexture ? &depth : nullptr;
         vkCmdBeginRendering(_commands, &rendering);
     }
@@ -295,6 +319,25 @@ namespace xg::rhi {
         const VulkanDevice::Pipeline* target = _device._pipelines.Get(pipeline.Id);
         if (!target)
             return;
+        _compute = target->Compute;
+        if (_compute)
+        {
+            vkCmdBindPipeline(_commands, VK_PIPELINE_BIND_POINT_COMPUTE, target->Handle);
+            if (!_computeGlobalsBound)
+            {
+                vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_COMPUTE, _device._pipelineLayout, 0, 1, &_device._bindlessSet, 0, nullptr);
+                _computeGlobalsBound = true;
+                const VkDescriptorSet current = _device._frames[_device._frame].ArenaSet;
+                if (current != VK_NULL_HANDLE && _constantsSet == current && _passSet == current)
+                {
+                    const uint32_t offsets[2] = { static_cast<uint32_t>(_constantsOffset), static_cast<uint32_t>(_passOffset) };
+                    vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_COMPUTE, _device._pipelineLayout, 1, 1, &current, 2, offsets);
+                }
+                else
+                    WriteConstants(true, true);
+            }
+            return;
+        }
         vkCmdBindPipeline(_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, target->Handle);
         if (!_globalsBound)
         {
@@ -305,7 +348,7 @@ namespace xg::rhi {
 
     void VulkanCommandList::PushConstants(const void* data, uint32_t size, uint32_t offset)
     {
-        vkCmdPushConstants(_commands, _device._pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, offset, size, data);
+        vkCmdPushConstants(_commands, _device._pipelineLayout, AllStages, offset, size, data);
     }
 
     bool VulkanCommandList::SetConstants(const void* data, uint32_t size)
@@ -358,6 +401,8 @@ namespace xg::rhi {
             }
             const uint32_t offsets[2] = { static_cast<uint32_t>(_constantsOffset), static_cast<uint32_t>(_passOffset) };
             vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, _device._pipelineLayout, 1, 1, &set, 2, offsets);
+            if (_computeGlobalsBound)
+                vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_COMPUTE, _device._pipelineLayout, 1, 1, &set, 2, offsets);
             return true;
         }
         return false;
@@ -373,6 +418,12 @@ namespace xg::rhi {
     {
         if (const VulkanDevice::Buffer* target = _device._buffers.Get(buffer.Id))
             vkCmdBindIndexBuffer(_commands, target->Handle, offset, format == IndexFormat::UInt32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+    }
+
+    void VulkanCommandList::Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+    {
+        if (_compute && groupsX > 0 && groupsY > 0 && groupsZ > 0)
+            vkCmdDispatch(_commands, groupsX, groupsY, groupsZ);
     }
 
     void VulkanCommandList::Draw(uint32_t vertexCount, uint32_t firstVertex)
@@ -585,6 +636,7 @@ namespace xg::rhi {
                 : !features12.runtimeDescriptorArray ? "runtime descriptor arrays"
                 : !features12.descriptorBindingPartiallyBound ? "partially bound descriptors"
                 : !features12.descriptorBindingSampledImageUpdateAfterBind ? "update-after-bind sampled images"
+                : !features12.descriptorBindingStorageImageUpdateAfterBind ? "update-after-bind storage images"
                 : !features12.descriptorBindingUpdateUnusedWhilePending ? "update-unused-while-pending descriptors" : nullptr;
             if (lacks)
             {
@@ -661,7 +713,9 @@ namespace xg::rhi {
         features12.runtimeDescriptorArray = VK_TRUE;
         features12.descriptorBindingPartiallyBound = VK_TRUE;
         features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+        features12.descriptorBindingStorageImageUpdateAfterBind = VK_TRUE;
         features12.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
+        features12.shaderStorageImageArrayNonUniformIndexing = supported12.shaderStorageImageArrayNonUniformIndexing;
         features12.shaderSampledImageArrayNonUniformIndexing = supported12.shaderSampledImageArrayNonUniformIndexing;
         features12.drawIndirectCount = supported12.drawIndirectCount;
         VkPhysicalDeviceVulkan13Features features13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
@@ -671,6 +725,8 @@ namespace xg::rhi {
         VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
         features.pNext = &features13;
         features.features.textureCompressionBC = _caps.TextureCompressionBC ? VK_TRUE : VK_FALSE;
+        features.features.shaderStorageImageReadWithoutFormat = supported.features.shaderStorageImageReadWithoutFormat;
+        features.features.shaderStorageImageWriteWithoutFormat = supported.features.shaderStorageImageWriteWithoutFormat;
 
         const char* extensions[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
         VkDeviceCreateInfo info = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
@@ -739,27 +795,32 @@ namespace xg::rhi {
                 return false;
         }
 
-        VkDescriptorSetLayoutBinding bindless[2] = {};
+        VkDescriptorSetLayoutBinding bindless[3] = {};
         bindless[0].binding = 0;
         bindless[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         bindless[0].descriptorCount = _bindlessCount;
-        bindless[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindless[0].stageFlags = AllStages;
         bindless[1].binding = 1;
         bindless[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
         bindless[1].descriptorCount = 2;
-        bindless[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindless[1].stageFlags = AllStages;
         bindless[1].pImmutableSamplers = _samplers;
-        const VkDescriptorBindingFlags bindingFlags[2] = {
+        bindless[2].binding = 2;
+        bindless[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        bindless[2].descriptorCount = MaxStorageTextures;
+        bindless[2].stageFlags = AllStages;
+        const VkDescriptorBindingFlags bindingFlags[3] = {
             VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT,
             0,
+            VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT,
         };
         VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO };
-        flagsInfo.bindingCount = 2;
+        flagsInfo.bindingCount = 3;
         flagsInfo.pBindingFlags = bindingFlags;
         VkDescriptorSetLayoutCreateInfo bindlessInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
         bindlessInfo.pNext = &flagsInfo;
         bindlessInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-        bindlessInfo.bindingCount = 2;
+        bindlessInfo.bindingCount = 3;
         bindlessInfo.pBindings = bindless;
         if (!Check(vkCreateDescriptorSetLayout(_device, &bindlessInfo, nullptr, &_bindlessLayout), "vkCreateDescriptorSetLayout (bindless)"))
             return false;
@@ -770,7 +831,7 @@ namespace xg::rhi {
             constants[i].binding = i;
             constants[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
             constants[i].descriptorCount = 1;
-            constants[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+            constants[i].stageFlags = AllStages;
         }
         VkDescriptorSetLayoutCreateInfo constantsInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
         constantsInfo.bindingCount = 2;
@@ -779,7 +840,7 @@ namespace xg::rhi {
             return false;
 
         const VkDescriptorSetLayout layouts[2] = { _bindlessLayout, _constantsLayout };
-        const VkPushConstantRange push = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, PushConstantBytes };
+        const VkPushConstantRange push = { AllStages, 0, PushConstantBytes };
         VkPipelineLayoutCreateInfo layoutInfo = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
         layoutInfo.setLayoutCount = 2;
         layoutInfo.pSetLayouts = layouts;
@@ -788,11 +849,12 @@ namespace xg::rhi {
         if (!Check(vkCreatePipelineLayout(_device, &layoutInfo, nullptr, &_pipelineLayout), "vkCreatePipelineLayout"))
             return false;
 
-        const VkDescriptorPoolSize bindlessSizes[2] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, _bindlessCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, 2 } };
+        const VkDescriptorPoolSize bindlessSizes[3] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, _bindlessCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, 2 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, MaxStorageTextures } };
         VkDescriptorPoolCreateInfo bindlessPool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         bindlessPool.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
         bindlessPool.maxSets = 1;
-        bindlessPool.poolSizeCount = 2;
+        bindlessPool.poolSizeCount = 3;
         bindlessPool.pPoolSizes = bindlessSizes;
         if (!Check(vkCreateDescriptorPool(_device, &bindlessPool, nullptr, &_bindlessPool), "vkCreateDescriptorPool (bindless)"))
             return false;
@@ -816,6 +878,9 @@ namespace xg::rhi {
         _freeBindless.reserve(_bindlessCount);
         for (uint32_t i = _bindlessCount; i > 0; --i)
             _freeBindless.push_back(i - 1);
+        _freeStorage.reserve(MaxStorageTextures);
+        for (uint32_t i = MaxStorageTextures; i > 0; --i)
+            _freeStorage.push_back(i - 1);
         return true;
     }
 
@@ -1097,6 +1162,8 @@ namespace xg::rhi {
             vmaDestroyImage(_allocator, texture.Handle, texture.Allocation);
         if (texture.Bindless != InvalidBindless)
             _freeBindless.push_back(texture.Bindless);
+        if (texture.Storage != InvalidBindless)
+            _freeStorage.push_back(texture.Storage);
         texture = {};
     }
 
@@ -1251,6 +1318,31 @@ namespace xg::rhi {
             write.pImageInfo = &image;
             vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
         }
+        if (Any(desc.Usage, TextureUsage::Storage))
+        {
+            if (_freeStorage.empty())
+                ReleaseRetired(false);
+            if (_freeStorage.empty() || depth || format == VK_FORMAT_R8G8B8A8_SRGB || format == VK_FORMAT_B8G8R8A8_SRGB)
+            {
+                xg::Log(xg::MessageType::Error, "RendererVulkan: no storage view for \"%s\" (%s)", desc.DebugName ? desc.DebugName : "texture",
+                    _freeStorage.empty() ? "out of storage slots" : "the format can't be a storage image");
+                FreeTexture(texture);
+                return {};
+            }
+            texture.Storage = _freeStorage.back();
+            _freeStorage.pop_back();
+            VkDescriptorImageInfo image = {};
+            image.imageView = texture.View;
+            image.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+            write.dstSet = _bindlessSet;
+            write.dstBinding = 2;
+            write.dstArrayElement = texture.Storage;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            write.pImageInfo = &image;
+            vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
+        }
         return { _textures.Add(texture) };
     }
 
@@ -1267,6 +1359,38 @@ namespace xg::rhi {
     {
         const Texture* target = _textures.Get(texture.Id);
         return target ? target->Bindless : InvalidBindless;
+    }
+
+    uint32_t VulkanDevice::StorageIndex(TextureHandle texture) const
+    {
+        const Texture* target = _textures.Get(texture.Id);
+        return target ? target->Storage : InvalidBindless;
+    }
+
+    PipelineHandle VulkanDevice::CreateComputePipeline(const ComputePipelineDesc& desc)
+    {
+        if (!_pipelineLayout || !desc.CS.Code || desc.CS.Size % 4 != 0)
+            return {};
+        VkShaderModuleCreateInfo moduleInfo = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+        moduleInfo.codeSize = static_cast<size_t>(desc.CS.Size);
+        moduleInfo.pCode = static_cast<const uint32_t*>(desc.CS.Code);
+        VkShaderModule module = VK_NULL_HANDLE;
+        if (!Check(vkCreateShaderModule(_device, &moduleInfo, nullptr, &module), "vkCreateShaderModule (compute)"))
+            return {};
+        VkComputePipelineCreateInfo info = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
+        info.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+        info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        info.stage.module = module;
+        info.stage.pName = "CSMain";
+        info.layout = _pipelineLayout;
+        Pipeline pipeline;
+        pipeline.Compute = true;
+        const bool created = Check(vkCreateComputePipelines(_device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline.Handle), desc.DebugName ? desc.DebugName : "vkCreateComputePipelines");
+        vkDestroyShaderModule(_device, module, nullptr);
+        if (!created)
+            return {};
+        SetObjectName(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline.Handle), desc.DebugName);
+        return { _pipelines.Add(pipeline) };
     }
 
     PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc)
@@ -1340,11 +1464,14 @@ namespace xg::rhi {
             blend.dstAlphaBlendFactor = desc.Blend == BlendMode::Alpha ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
             blend.alphaBlendOp = VK_BLEND_OP_ADD;
         }
-        const VkFormat colorFormat = ToVk(desc.ColorFormat);
-        const uint32_t colorCount = colorFormat != VK_FORMAT_UNDEFINED ? 1u : 0u;
+        VkFormat colorFormats[MaxColorTargets] = { ToVk(desc.ColorFormat) };
+        uint32_t colorCount = colorFormats[0] != VK_FORMAT_UNDEFINED ? 1u : 0u;
+        for (uint32_t i = 0; colorCount > 0 && i < MaxColorTargets - 1 && desc.ExtraColorFormats[i] != Format::Unknown; ++i)
+            colorFormats[colorCount++] = ToVk(desc.ExtraColorFormats[i]);
+        VkPipelineColorBlendAttachmentState blends[MaxColorTargets] = { blend, blend, blend, blend };
         VkPipelineColorBlendStateCreateInfo colorBlend = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
         colorBlend.attachmentCount = colorCount;
-        colorBlend.pAttachments = &blend;
+        colorBlend.pAttachments = blends;
         const VkDynamicState dynamicStates[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
         VkPipelineDynamicStateCreateInfo dynamic = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
         dynamic.dynamicStateCount = 2;
@@ -1352,7 +1479,7 @@ namespace xg::rhi {
 
         VkPipelineRenderingCreateInfo rendering = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
         rendering.colorAttachmentCount = colorCount;
-        rendering.pColorAttachmentFormats = &colorFormat;
+        rendering.pColorAttachmentFormats = colorFormats;
         rendering.depthAttachmentFormat = ToVk(desc.DepthFormat);
 
         VkGraphicsPipelineCreateInfo info = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };

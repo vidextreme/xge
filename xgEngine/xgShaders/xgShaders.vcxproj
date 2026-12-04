@@ -40,9 +40,12 @@
     <None Include="src\pass.blur.hlsl" />
     <None Include="src\pass.downsample.hlsl" />
     <None Include="src\pass.upsample.hlsl" />
+    <None Include="src\pass.deferred.hlsl" />
     <None Include="include\surface.common.hlsli" />
     <None Include="include\surface.entry.hlsli" />
     <None Include="include\pass.common.hlsli" />
+    <None Include="include\lighting.common.hlsli" />
+    <None Include="include\compute.common.hlsli" />
     <None Include="CompileShaders.ps1" />
     <None Include="xgShaders.targets" />
     <ClInclude Include="xgShaderTypes.h" />

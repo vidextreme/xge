@@ -48,11 +48,15 @@ namespace xg
     {
         std::string Key;
         std::vector<PipelineSettingValue> Settings;
+        // The stored Enabled state: 0 none (the code decides), 1 on, 2 off.
+        uint32_t Enabled = 0;
     };
 
     // A render pipeline's generated data (.xdl, written by xgEditorKit.Managed PipelineAssets).
     struct PipelineData
     {
+        // The base pipeline it fills ("xg.Forward" when the data names none).
+        std::string Base = "xg.Forward";
         std::vector<PipelineFeatureData> Features;
         std::vector<PipelineCodeData> Code;
     };
@@ -64,12 +68,13 @@ namespace xg
 
     // Keeps a feature registry in step with the assigned pipelines (RenderPipelineSlot): the Scene and Game views run
     // their pipeline, else the default one, and Preview and Thumbnail views the default; an unassigned default is the
-    // engine's forward.xrp. Each enabled feature that runs at the registry's quality tier becomes an instance owned by
+    // engine's forward.xrp. The views run their pipeline's base (xg.Forward until its data has loaded). Each enabled feature that runs at the registry's quality tier becomes an instance owned by
     // the engine; a structural change (types, gaps, order, views, names, bindings, which settings are set, a type coming
     // or going) rebuilds them, a value change only rewrites settings. Instances other modules add from code get the
     // settings the pipelines store for their key (Game over Scene over default), over the values their code gave them,
     // whenever such an instance appears or the stored values change; the code's values come back when a stored value is
-    // removed. A draft (the editor's unsaved pipeline) runs in place of the pipeline's data; a dropped draft keeps running
+    // removed. A stored Enabled state holds such an instance on or off while it's stored, over the code's own SetEnabled
+    // calls (the pipeline wins); the code's latest state comes back when it's removed. A draft (the editor's unsaved pipeline) runs in place of the pipeline's data; a dropped draft keeps running
     // until the data is current (not stale, not reloading), so a save doesn't flash the old data.
     class RenderPipelines
     {
@@ -82,6 +87,8 @@ namespace xg
         uint64_t FeatureOf(const ResourceGUID* pipeline, const char* id) const;
         bool IsApplied(uint64_t feature) const;
         uint32_t Version() const { return _version; }
+        // The next Update writes every instance's values again and enables it.
+        void Restore() { _restore = true; }
 
         void Update(RenderSceneSystem& scene);
         // Forgets the instances (the registry is going away with its renderer); the next Update adds them again.
@@ -123,6 +130,9 @@ namespace xg
         {
             std::vector<uint8_t> Original;
             std::string Written;
+            // The Enabled state the pipelines hold (0 none, 1 on, 2 off) and the code's latest own state.
+            uint32_t Enabled = 0;
+            bool CodeEnabled = true;
         };
 
         Loaded* Find(const ResourceGUID& guid);
@@ -143,5 +153,7 @@ namespace xg
         std::string _structure;
         std::string _values;
         uint32_t _version = 0;
+        bool _restore = false;
+        std::string _reportedBase;
     };
 }

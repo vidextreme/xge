@@ -1196,6 +1196,14 @@ internal static class Program
             File.SetLastWriteTimeUtc(passPath, DateTime.UtcNow.AddSeconds(5));
             Check(!ShaderAnnotations.IsPassShader(passPath), "IsPassShader rereads a changed file");
 
+            const string surfaceGuid = "0000000000000000000000000000e003";
+            string surfacePath = Path.Combine(root, "surface.generated.hlsl");
+            File.WriteAllText(surfacePath, "#include \"surface.common.hlsli\"\nXGSurface EvaluateSurface(XGSurfaceInput input) { return XGDefaultSurface(input); }\n");
+            callsBefore = compiler.Calls;
+            Check(BuildAsset(surfaceGuid, surfacePath).Status == AssetBuildStatus.Imported && compiler.Calls == callsBefore + 8, "an EvaluateSurface shader compiles eight times (VS, PS, shadow VS, G-buffer PS x DXIL, SPIR-V)");
+            List<ChunkData> surfaceChunks = ChunkFile.Parse(File.ReadAllBytes(pipeline.FindFile(surfaceGuid, ShaderAssets.ProcessedExtension)!)).Items.Single().Chunks;
+            Check(surfaceChunks.Where(c => c.Type == ShaderAssets.BytecodeChunk).Select(c => c.Extra).Order().SequenceEqual([0x100UL, 0x101UL, 0x102UL, 0x103UL, 0x200UL, 0x201UL, 0x202UL, 0x203UL]), "the G-buffer stage is SHBC stage 3");
+
             const string materialGuid = "0000000000000000000000000000e001";
             string materialPath = Path.Combine(root, "Bear.xcm");
             material.Write(materialPath);
@@ -1292,6 +1300,27 @@ internal static class Program
             "resetting the last value drops the key, on the clone only");
         Check(!PipelineAsset.Parse("{ \"features\": [] }").ToJSON().Contains("\"code\""), "no code table when nothing is stored");
 
+        PipelineAsset held = codeParsed.Clone();
+        Check(held.CodeEnabledState("sample.Bloom") is null && !held.SetCodeEnabled("sample.Bloom", null), "no stored Enabled state at first");
+        Check(held.SetCodeEnabled("sample.Bloom", false) && !held.SetCodeEnabled("sample.Bloom", false) && held.SetCodeEnabled("game.Fog", true), "storing Enabled states");
+        string heldJSON = held.ToJSON();
+        PipelineAsset heldParsed = PipelineAsset.Parse(heldJSON);
+        Check(heldParsed.SameAs(held) && heldParsed.CodeEnabledState("sample.Bloom") == false && heldParsed.CodeEnabledState("game.Fog") == true
+            && heldParsed.CodeSetting("sample.Bloom", "Intensity")![0] == 1.25f && heldParsed.Code.Count == 2 && !heldParsed.Code.ContainsKey("game.Fog"),
+            "Enabled states round trip next to the settings, an Enabled-only key has no settings");
+        Check(heldJSON.Contains("\"enabled\": false") && !codeJSON.Contains("\"enabled\""), "saved as enabled in the key's code entry, only when stored");
+        Check(heldParsed.CodeKeys.SequenceEqual(new[] { "game.Fog", "game.Outline/Selection", "sample.Bloom" }), "code keys: settings and Enabled states, sorted");
+        PipelineAsset released = held.Clone();
+        Check(!held.SameAs(codeParsed) && released.SetCodeEnabled("sample.Bloom", null) && released.SetCodeEnabled("game.Fog", null) && released.SameAs(codeParsed),
+            "an Enabled state is a change; removing them gives the settings-only pipeline back");
+        List<ChunkData> heldChunks = ChunkFile.Parse(PipelineAssets.DataBytes(heldParsed, AssetMeta.NewGuid())).Items.Single().Chunks;
+        byte[] heldHeader = heldChunks.Single(c => c.Type == PipelineAssets.HeaderChunk).Data;
+        byte[] heldCode = heldChunks.Single(c => c.Type == PipelineAssets.CodeChunk).Data;
+        byte[] heldEnabled = heldChunks.Single(c => c.Type == PipelineAssets.CodeEnabledChunk).Data;
+        Check(BitConverter.ToInt32(heldHeader, 16) == 3 && heldCode.Length == 3 * PipelineAssets.CodeRecordSize && heldEnabled.Length == 12
+            && BitConverter.ToInt32(heldEnabled, 0) == 1 && BitConverter.ToInt32(heldEnabled, 4) == 0 && BitConverter.ToInt32(heldEnabled, 8) == 2
+            && BitConverter.ToInt32(heldCode, 8) == 0, "PLCE: one state per code entry in PLCD order (1 on, 0 none, 2 off); an Enabled-only entry has no settings");
+
         string dataGuid = AssetMeta.NewGuid();
         asset.Code["sample.Bloom"] = new Dictionary<string, float[]> { ["Tint"] = new[] { 1.0f, 0.5f, 0.25f, 1.0f }, ["Intensity"] = new[] { 1.25f } };
         byte[] data = PipelineAssets.DataBytes(asset, dataGuid);
@@ -1314,6 +1343,14 @@ internal static class Program
         int firstCode = BitConverter.ToInt32(codeRecords, 4);
         Check(Text(BitConverter.ToInt32(codeRecords, 0)) == "sample.Bloom" && BitConverter.ToInt32(codeRecords, 8) == 2
             && Text(BitConverter.ToInt32(records, firstCode * PipelineAssets.SettingRecordSize)) == "Intensity", "code settings follow, sorted by name");
+        Check(header.Length == 24 && BitConverter.ToUInt32(header, 20) == PipelineAssets.NoString, "the default base (xg.Forward) isn't stored");
+        PipelineAsset deferred = PipelineAsset.Parse("{ \"base\": \"xg.Deferred\", \"features\": [] }");
+        List<ChunkData> deferredChunks = ChunkFile.Parse(PipelineAssets.DataBytes(deferred, dataGuid)).Items.Single().Chunks;
+        byte[] deferredStrings = deferredChunks.Single(c => c.Type == PipelineAssets.StringsChunk).Data;
+        int baseOffset = BitConverter.ToInt32(deferredChunks.Single(c => c.Type == PipelineAssets.HeaderChunk).Data, 20);
+        Check(System.Text.Encoding.UTF8.GetString(deferredStrings, baseOffset, Array.IndexOf(deferredStrings, (byte)0, baseOffset) - baseOffset) == "xg.Deferred"
+            && deferred.Problems(null).Count == 0, "a deferred pipeline stores its base");
+        Check(PipelineAsset.Parse("{ \"base\": \"xg.Nope\", \"features\": [] }").Problems(null).Any(p => p.Contains("xg.Nope")), "an unknown base is a problem");
         Check(new[] { RenderTextureAssets.ProcessedExtension, ProfileAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
                 ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension }
                 .All(e => !e.Equals(PipelineAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase))
@@ -1321,6 +1358,74 @@ internal static class Program
                 ShaderAssets.RawExtension, ArchetypeAssets.RawExtension, MeshAssets.RawMeshExtension, MeshAssets.RawHierarchyExtension }
                 .All(e => !e.Equals(PipelineAssets.RawExtension, StringComparison.OrdinalIgnoreCase)),
             "pipeline data has extensions of its own");
+
+        PipelineAsset noCode = new();
+        PipelineFeatureAsset pass = new() { Id = PipelineAsset.NewId(), Type = "xg.FullscreenPass", Gap = RenderGap.AfterPost };
+        pass.Assets["Shader"] = "018d9343486d413999b851bfc7d3eff0";
+        pass.Settings["Param0"] = new[] { 1.0f, 0.0f, 0.0f, 0.0f };
+        noCode.Features.Add(pass);
+        string noCodeJson = noCode.ToJSON();
+        PipelineFeatureAsset parsedPass = PipelineAsset.Parse(noCodeJson).Features.Single();
+        Check(noCodeJson.Contains("\"Shader\": \"018d9343486d413999b851bfc7d3eff0\"") && parsedPass.Assets["Shader"] == pass.Assets["Shader"]
+            && !parsedPass.Settings.ContainsKey("Shader") && parsedPass.Settings["Param0"][0] == 1.0f && parsedPass.Clone().Assets.Count == 1,
+            "asset settings are GUID strings among the settings, kept apart from numbers");
+        Check(PipelineAsset.Parse("{ \"features\": [ { \"type\": \"xg.FullscreenPass\", \"settings\": { \"Shader\": \"nope\" } } ] }").Features.Single().Assets.Count == 0,
+            "a setting string that isn't a GUID is dropped");
+        List<ChunkData> noCodeChunks = ChunkFile.Parse(PipelineAssets.DataBytes(noCode, dataGuid)).Items.Single().Chunks;
+        byte[] noCodeRecords = noCodeChunks.Single(c => c.Type == PipelineAssets.SettingsChunk).Data;
+        byte[] noCodeStrings = noCodeChunks.Single(c => c.Type == PipelineAssets.StringsChunk).Data;
+        int assetRecord = Enumerable.Range(0, noCodeRecords.Length / PipelineAssets.SettingRecordSize).Single(i =>
+        {
+            int offset = BitConverter.ToInt32(noCodeRecords, i * PipelineAssets.SettingRecordSize);
+            return System.Text.Encoding.UTF8.GetString(noCodeStrings, offset, Array.IndexOf(noCodeStrings, (byte)0, offset) - offset) == "Shader";
+        }) * PipelineAssets.SettingRecordSize;
+        Check(BitConverter.ToInt32(noCodeRecords, assetRecord + 8) == 4 && BitConverter.ToUInt64(noCodeRecords, assetRecord + 12) == 0x018d9343486d4139UL
+            && BitConverter.ToUInt64(noCodeRecords, assetRecord + 20) == 0x99b851bfc7d3eff0UL, "an asset setting packs its GUID bits, Hi then Lo");
+
+        RenderFeatureTypeInfo SlotType(string id, params RenderFeatureSlotInfo[] slots) => new(0, id, id, 1, RenderGap.AfterOpaque, RenderGaps.None,
+            RenderViewKinds.Scene, true, 0, slots, false, Array.Empty<RenderFeatureSettingInfo>(), 0);
+        RenderFeatureSlotInfo maskSlot = new("Mask", RenderSlotAccess.Write, RenderFormatClass.HDR, "new:game.Mask", false);
+        RenderFeatureSlotInfo hdrSlot = new("Target", RenderSlotAccess.ReadWrite, RenderFormatClass.HDR, "xg.View.Color", false);
+        RenderFeatureSlotInfo readSlot = new("Mask", RenderSlotAccess.Read, RenderFormatClass.Color, "game.Mask", false);
+        RenderFeatureSlotInfo optionalSlot = new("Extra", RenderSlotAccess.Read, RenderFormatClass.Color, "game.Extra", true);
+        RenderFeatureSlotInfo depthSlot = new("Depth", RenderSlotAccess.Read, RenderFormatClass.Depth, "xg.View.Depth", false);
+        RenderFeatureSlotInfo plainWrite = new("Out", RenderSlotAccess.Write, RenderFormatClass.Color, "", false);
+        List<RenderFeatureTypeInfo> slotTypes = new()
+        {
+            SlotType("game.MaskWriter", maskSlot),
+            SlotType("game.Tint", hdrSlot),
+            SlotType("game.MaskReader", readSlot, optionalSlot, depthSlot),
+            SlotType("game.Writer", plainWrite),
+        };
+        PipelineAsset slots = new();
+        PipelineFeatureAsset writer = new() { Id = PipelineAsset.NewId(), Type = "game.MaskWriter", Gap = RenderGap.AfterOpaque };
+        PipelineFeatureAsset reader = new() { Id = PipelineAsset.NewId(), Type = "game.MaskReader", Gap = RenderGap.AfterPost };
+        PipelineFeatureAsset lateTint = new() { Id = PipelineAsset.NewId(), Type = "game.Tint", Gap = RenderGap.AfterPost };
+        PipelineFeatureAsset early = new() { Id = PipelineAsset.NewId(), Type = "game.MaskReader", Gap = RenderGap.AfterOpaque };
+        slots.Features.AddRange(new[] { early, writer, reader, lateTint });
+        Check(slots.SlotProblem(writer, maskSlot, slotTypes) is null && slots.SlotProblem(reader, readSlot, slotTypes) is null,
+            "a read of an entry an earlier feature publishes is fine");
+        Check(slots.SlotProblem(early, readSlot, slotTypes) is string unpublished && unpublished.Contains("no enabled feature"),
+            "a read before the feature that publishes it is a problem");
+        Check(slots.SlotProblem(early, optionalSlot, slotTypes) is null, "an optional read may name an entry nobody publishes");
+        Check(slots.SlotProblem(lateTint, hdrSlot, slotTypes) is string late && late.Contains("HDR"), "an HDR slot after the output transform is a problem");
+        Check(slots.SlotProblem(early, depthSlot, slotTypes) is null, "the view depth suits a depth slot");
+        reader.Bindings["Depth"] = "xg.View.Color";
+        Check(slots.SlotProblem(reader, depthSlot, slotTypes) is string notDepth && notDepth.Contains("takes depth"), "colour bound to a depth slot");
+        reader.Bindings["Depth"] = "new:game.Depth";
+        Check(slots.SlotProblem(reader, depthSlot, slotTypes) is string notWrite && notWrite.Contains("only write slots"), "only write slots make new entries");
+        reader.Bindings.Remove("Depth");
+        Check(slots.SlotProblem(reader, readSlot, slotTypes) is null && slots.EntriesFor(reader, readSlot, slotTypes).SequenceEqual(new[] { "xg.View.Color", "xg.View.Exposure", "game.Mask" }),
+            "a read slot lists the view colour, the exposure and what earlier features publish");
+        Check(!slots.EntriesFor(reader, depthSlot, slotTypes).Contains("game.Mask"), "a depth slot doesn't list colour entries");
+        writer.Enabled = false;
+        Check(slots.SlotProblem(reader, readSlot, slotTypes) is not null, "a disabled feature publishes nothing");
+        writer.Enabled = true;
+        PipelineFeatureAsset named = new() { Id = PipelineAsset.NewId(), Type = "game.Writer", Name = "Glow Pass" };
+        Check(PipelineAsset.NewEntryFor(named, plainWrite) == "new:GlowPass.Out" && PipelineAsset.NewEntryFor(writer, maskSlot) == "new:game.Mask"
+            && PipelineAsset.NewEntryFor(new PipelineFeatureAsset { Type = "game.Writer" }, plainWrite) == "new:Writer.Out",
+            "new entries take the slot's default, else the feature's name or type");
+        Check(slots.Problems(slotTypes).Any(p => p.Contains("HDR")), "pipeline problems include the slot problems");
     }
 
     private static void TestRenderTextureAsset()

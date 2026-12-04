@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The Vulkan backend of the RHI: Vulkan 1.3 (dynamic rendering, synchronization2), timeline semaphore frames, VMA
-// memory, a bindless texture array (descriptor indexing, update-after-bind) and one pipeline layout for every pipeline.
+// memory, a bindless texture array (descriptor indexing, update-after-bind; binding 2 holds the storage images) and one
+// pipeline layout for every pipeline, graphics and compute (set 1 is bound on both bind points).
 #pragma once
 #include "rhi/xgRHI.h"
 #include "VulkanMemory.h"
@@ -39,6 +40,7 @@ namespace xg::rhi {
         void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
             int32_t x, int32_t y, uint32_t width, uint32_t height) override;
         void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) override;
+        void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
 
     private:
         friend class VulkanDevice;
@@ -48,6 +50,8 @@ namespace xg::rhi {
         VulkanDevice& _device;
         VkCommandBuffer _commands = VK_NULL_HANDLE;
         bool _globalsBound = false;
+        bool _computeGlobalsBound = false;
+        bool _compute = false;
         SurfaceHandle _surface;
         // Copies of the last draw and pass constants: set 1 binds both with one descriptor set per arena buffer, so when
         // the arena grows the block written earlier is written again into the new buffer.
@@ -75,7 +79,9 @@ namespace xg::rhi {
         TextureHandle CreateTexture(const TextureDesc& desc) override;
         void DestroyTexture(TextureHandle texture) override;
         uint32_t BindlessIndex(TextureHandle texture) const override;
+        uint32_t StorageIndex(TextureHandle texture) const override;
         PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
+        PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) override;
         void DestroyPipeline(PipelineHandle pipeline) override;
         SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) override;
         void DestroySurface(SurfaceHandle surface) override;
@@ -111,11 +117,13 @@ namespace xg::rhi {
             uint32_t Height = 0;
             uint32_t MipCount = 1;
             uint32_t Bindless = InvalidBindless;
+            uint32_t Storage = InvalidBindless;
         };
 
         struct Pipeline
         {
             VkPipeline Handle = VK_NULL_HANDLE;
+            bool Compute = false;
         };
 
         static constexpr uint32_t AcquireSlots = FramesInFlight + 1;
@@ -270,6 +278,7 @@ namespace xg::rhi {
         VkDescriptorPool _constantsPool = VK_NULL_HANDLE;
         VkDescriptorSet _bindlessSet = VK_NULL_HANDLE;
         std::vector<uint32_t> _freeBindless;
+        std::vector<uint32_t> _freeStorage;
         uint32_t _bindlessCount = 0;
 
         Pool<Buffer> _buffers;

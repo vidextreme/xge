@@ -116,6 +116,7 @@ namespace xg::rhi {
             case TextureState::DepthTarget: return D3D12_RESOURCE_STATE_DEPTH_WRITE;
             case TextureState::CopySrc: return D3D12_RESOURCE_STATE_COPY_SOURCE;
             case TextureState::CopyDst: return D3D12_RESOURCE_STATE_COPY_DEST;
+            case TextureState::Storage: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
             default: return D3D12_RESOURCE_STATE_COMMON;
             }
         }
@@ -175,6 +176,9 @@ namespace xg::rhi {
         _vertexOffset = 0;
         _vertexDirty = false;
         _passSet = false;
+        _compute = false;
+        _computeGlobalsBound = false;
+        _computePassSet = false;
         BindGlobals();
     }
 
@@ -185,6 +189,9 @@ namespace xg::rhi {
         _commands->SetGraphicsRootSignature(_device._rootSignature.Get());
         _commands->SetGraphicsRootDescriptorTable(2, _device._srvHeap->GetGPUDescriptorHandleForHeapStart());
         _commands->SetGraphicsRootDescriptorTable(3, _device._samplerHeap->GetGPUDescriptorHandleForHeapStart());
+        D3D12_GPU_DESCRIPTOR_HANDLE storage = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
+        storage.ptr += static_cast<UINT64>(DX12Device::MaxBindlessTextures) * _device._srvIncrement;
+        _commands->SetGraphicsRootDescriptorTable(5, storage);
         _globalsBound = true;
     }
 
@@ -205,6 +212,14 @@ namespace xg::rhi {
         const DX12Device::Texture* target = _device._textures.Get(texture.Id);
         const D3D12_RESOURCE_STATES from = ToState(before);
         const D3D12_RESOURCE_STATES to = ToState(after);
+        if (target && before == TextureState::Storage && after == TextureState::Storage)
+        {
+            D3D12_RESOURCE_BARRIER uav = {};
+            uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            uav.UAV.pResource = target->Resource.Get();
+            _commands->ResourceBarrier(1, &uav);
+            return;
+        }
         if (!target || from == to)
             return;
         const D3D12_RESOURCE_BARRIER barrier = Transition(target->Resource.Get(), from, to);
@@ -271,9 +286,21 @@ namespace xg::rhi {
         if (hasDepth)
             dsv = _device._dsvs.Cpu(depth->Dsv);
 
-        _commands->OMSetRenderTargets(hasColor ? 1u : 0u, hasColor ? &rtv : nullptr, FALSE, hasDepth ? &dsv : nullptr);
+        D3D12_CPU_DESCRIPTOR_HANDLE rtvs[MaxColorTargets] = { rtv };
+        uint32_t rtvCount = hasColor ? 1u : 0u;
+        for (uint32_t i = 0; hasColor && i < desc.ExtraCount && i < MaxColorTargets - 1; ++i)
+        {
+            const DX12Device::Texture* texture = _device._textures.Get(desc.Extra[i].Texture.Id);
+            if (!texture || texture->Rtv == UINT32_MAX)
+                break;
+            rtvs[rtvCount++] = _device._rtvs.Cpu(texture->Rtv);
+        }
+        _commands->OMSetRenderTargets(rtvCount, rtvCount ? rtvs : nullptr, FALSE, hasDepth ? &dsv : nullptr);
         if (hasColor && desc.Color.Load == LoadOp::Clear)
             _commands->ClearRenderTargetView(rtv, desc.Color.Clear, 0, nullptr);
+        for (uint32_t i = 1; i < rtvCount; ++i)
+            if (desc.Extra[i - 1].Load == LoadOp::Clear)
+                _commands->ClearRenderTargetView(rtvs[i], desc.Extra[i - 1].Clear, 0, nullptr);
         if (hasDepth && desc.Depth.Load == LoadOp::Clear)
             _commands->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, desc.Depth.Clear, 0, 0, nullptr);
     }
@@ -307,6 +334,22 @@ namespace xg::rhi {
             return;
         if (!_globalsBound)
             BindGlobals();
+        _compute = target->Compute;
+        if (_compute)
+        {
+            if (!_computeGlobalsBound)
+            {
+                _commands->SetComputeRootSignature(_device._rootSignature.Get());
+                _commands->SetComputeRootDescriptorTable(2, _device._srvHeap->GetGPUDescriptorHandleForHeapStart());
+                _commands->SetComputeRootDescriptorTable(3, _device._samplerHeap->GetGPUDescriptorHandleForHeapStart());
+                D3D12_GPU_DESCRIPTOR_HANDLE storage = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
+                storage.ptr += static_cast<UINT64>(DX12Device::MaxBindlessTextures) * _device._srvIncrement;
+                _commands->SetComputeRootDescriptorTable(5, storage);
+                _computeGlobalsBound = true;
+            }
+            _commands->SetPipelineState(target->State.Get());
+            return;
+        }
         _commands->SetPipelineState(target->State.Get());
         _commands->IASetPrimitiveTopology(target->Topology);
         _stride = target->VertexStride;
@@ -315,14 +358,17 @@ namespace xg::rhi {
 
     void DX12CommandList::PushConstants(const void* data, uint32_t size, uint32_t offset)
     {
-        _commands->SetGraphicsRoot32BitConstants(0, size / 4, data, offset / 4);
+        if (_compute)
+            _commands->SetComputeRoot32BitConstants(0, size / 4, data, offset / 4);
+        else
+            _commands->SetGraphicsRoot32BitConstants(0, size / 4, data, offset / 4);
     }
 
     bool DX12CommandList::SetConstants(const void* data, uint32_t size)
     {
         if (size > MaxConstantsBytes)
             return false;
-        if (!_passSet && !SetPassConstants(nullptr, 0))
+        if (!(_compute ? _computePassSet : _passSet) && !SetPassConstants(nullptr, 0))
             return false;
         TransientSlice slice;
         if (!_device.AllocateTransient(MaxConstantsBytes, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, slice))
@@ -331,7 +377,10 @@ namespace xg::rhi {
         const DX12Device::Buffer* arena = _device._buffers.Get(slice.Buffer.Id);
         if (!arena)
             return false;
-        _commands->SetGraphicsRootConstantBufferView(1, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+        if (_compute)
+            _commands->SetComputeRootConstantBufferView(1, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+        else
+            _commands->SetGraphicsRootConstantBufferView(1, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
         return true;
     }
 
@@ -348,6 +397,12 @@ namespace xg::rhi {
         const DX12Device::Buffer* arena = _device._buffers.Get(slice.Buffer.Id);
         if (!arena)
             return false;
+        if (_compute)
+        {
+            _commands->SetComputeRootConstantBufferView(4, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+            _computePassSet = true;
+            return true;
+        }
         _commands->SetGraphicsRootConstantBufferView(4, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
         _passSet = true;
         return true;
@@ -397,6 +452,12 @@ namespace xg::rhi {
     {
         ApplyVertexBuffer();
         _commands->DrawIndexedInstanced(indexCount, 1, firstIndex, vertexOffset, 0);
+    }
+
+    void DX12CommandList::Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+    {
+        if (_compute && groupsX > 0 && groupsY > 0 && groupsZ > 0)
+            _commands->Dispatch(groupsX, groupsY, groupsZ);
     }
 
     void DX12CommandList::CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size)
@@ -673,8 +734,14 @@ namespace xg::rhi {
         samplers.NumDescriptors = 2;
         samplers.BaseShaderRegister = 0;
         samplers.RegisterSpace = 1;
+        D3D12_DESCRIPTOR_RANGE1 storage = {};
+        storage.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+        storage.NumDescriptors = MaxStorageTextures;
+        storage.BaseShaderRegister = 0;
+        storage.RegisterSpace = 2;
+        storage.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE | D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE;
 
-        D3D12_ROOT_PARAMETER1 params[5] = {};
+        D3D12_ROOT_PARAMETER1 params[6] = {};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.ShaderRegister = 0;
         params[0].Constants.Num32BitValues = PushConstantBytes / 4;
@@ -695,10 +762,14 @@ namespace xg::rhi {
         params[4].Descriptor.ShaderRegister = 2;
         params[4].Descriptor.Flags = D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE;
         params[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        params[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[5].DescriptorTable.NumDescriptorRanges = 1;
+        params[5].DescriptorTable.pDescriptorRanges = &storage;
+        params[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
         D3D12_VERSIONED_ROOT_SIGNATURE_DESC desc = {};
         desc.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
-        desc.Desc_1_1.NumParameters = 5;
+        desc.Desc_1_1.NumParameters = 6;
         desc.Desc_1_1.pParameters = params;
         desc.Desc_1_1.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
         ComPtr<ID3DBlob> blob;
@@ -714,7 +785,7 @@ namespace xg::rhi {
 
         D3D12_DESCRIPTOR_HEAP_DESC srvDesc = {};
         srvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        srvDesc.NumDescriptors = MaxBindlessTextures;
+        srvDesc.NumDescriptors = MaxBindlessTextures + MaxStorageTextures;
         srvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!Check(_device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&_srvHeap)), "CreateDescriptorHeap (bindless)"))
             return false;
@@ -734,6 +805,17 @@ namespace xg::rhi {
         _freeBindless.reserve(MaxBindlessTextures);
         for (uint32_t i = MaxBindlessTextures; i > 0; --i)
             _freeBindless.push_back(i - 1);
+        D3D12_UNORDERED_ACCESS_VIEW_DESC nullUav = {};
+        nullUav.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        nullUav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+        for (uint32_t i = 0; i < MaxStorageTextures; ++i)
+        {
+            _device->CreateUnorderedAccessView(nullptr, nullptr, &nullUav, cpu);
+            cpu.ptr += _srvIncrement;
+        }
+        _freeStorage.reserve(MaxStorageTextures);
+        for (uint32_t i = MaxStorageTextures; i > 0; --i)
+            _freeStorage.push_back(i - 1);
 
         D3D12_DESCRIPTOR_HEAP_DESC samplerDesc = {};
         samplerDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
@@ -933,7 +1015,7 @@ namespace xg::rhi {
         return true;
     }
 
-    void DX12Device::Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless, uint32_t rtv, uint32_t dsv, ComPtr<D3D12MA::Allocation> allocation)
+    void DX12Device::Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless, uint32_t rtv, uint32_t dsv, ComPtr<D3D12MA::Allocation> allocation, uint32_t storage)
     {
         Retired retired;
         retired.Value = _nextValue;
@@ -942,6 +1024,7 @@ namespace xg::rhi {
         retired.Bindless = bindless;
         retired.Rtv = rtv;
         retired.Dsv = dsv;
+        retired.Storage = storage;
         _retired.push_back(std::move(retired));
     }
 
@@ -965,6 +1048,8 @@ namespace xg::rhi {
                 _rtvs.Free.push_back(object.Rtv);
             if (object.Dsv != UINT32_MAX)
                 _dsvs.Free.push_back(object.Dsv);
+            if (object.Storage != InvalidBindless)
+                _freeStorage.push_back(object.Storage);
             object = {};
         }
         _retired.resize(kept);
@@ -1116,6 +1201,26 @@ namespace xg::rhi {
             rtv.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
             _device->CreateRenderTargetView(texture.Resource.Get(), &rtv, _rtvs.Cpu(texture.Rtv));
         }
+        if (Any(desc.Usage, TextureUsage::Storage))
+        {
+            if (_freeStorage.empty())
+                ReleaseRetired(false);
+            if (_freeStorage.empty() || depth || format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)
+            {
+                xg::Log(xg::MessageType::Error, "RendererDX12: no storage view for \"%s\" (%s)", desc.DebugName ? desc.DebugName : "texture",
+                    _freeStorage.empty() ? "out of storage slots" : "the format can't be a storage image");
+                RetireTexture(texture);
+                return {};
+            }
+            texture.Storage = _freeStorage.back();
+            _freeStorage.pop_back();
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav = {};
+            uav.Format = format;
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+            D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
+            cpu.ptr += static_cast<SIZE_T>(MaxBindlessTextures + texture.Storage) * _srvIncrement;
+            _device->CreateUnorderedAccessView(texture.Resource.Get(), nullptr, &uav, cpu);
+        }
         if (Any(desc.Usage, TextureUsage::DepthTarget))
         {
             texture.Dsv = AllocateDescriptor(_dsvs);
@@ -1135,7 +1240,7 @@ namespace xg::rhi {
 
     void DX12Device::RetireTexture(Texture& texture)
     {
-        Retire(texture.Resource, texture.Bindless, texture.Rtv, texture.Dsv, texture.Allocation);
+        Retire(texture.Resource, texture.Bindless, texture.Rtv, texture.Dsv, texture.Allocation, texture.Storage);
         texture = {};
     }
 
@@ -1150,6 +1255,27 @@ namespace xg::rhi {
     {
         const Texture* target = _textures.Get(texture.Id);
         return target ? target->Bindless : InvalidBindless;
+    }
+
+    uint32_t DX12Device::StorageIndex(TextureHandle texture) const
+    {
+        const Texture* target = _textures.Get(texture.Id);
+        return target ? target->Storage : InvalidBindless;
+    }
+
+    PipelineHandle DX12Device::CreateComputePipeline(const ComputePipelineDesc& desc)
+    {
+        if (!_rootSignature || !desc.CS.Code)
+            return {};
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pso = {};
+        pso.pRootSignature = _rootSignature.Get();
+        pso.CS = { desc.CS.Code, static_cast<SIZE_T>(desc.CS.Size) };
+        Pipeline pipeline;
+        if (!Check(_device->CreateComputePipelineState(&pso, IID_PPV_ARGS(&pipeline.State)), desc.DebugName ? desc.DebugName : "CreateComputePipelineState"))
+            return {};
+        SetName(pipeline.State.Get(), desc.DebugName);
+        pipeline.Compute = true;
+        return { _pipelines.Add(std::move(pipeline)) };
     }
 
     PipelineHandle DX12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc)
@@ -1183,7 +1309,7 @@ namespace xg::rhi {
         pso.DepthStencilState.DepthEnable = desc.DepthTest ? TRUE : FALSE;
         pso.DepthStencilState.DepthWriteMask = desc.DepthWrite ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
         pso.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
-        D3D12_RENDER_TARGET_BLEND_DESC& blend = pso.BlendState.RenderTarget[0];
+        D3D12_RENDER_TARGET_BLEND_DESC blend = {};
         blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
         blend.SrcBlend = D3D12_BLEND_ONE;
         blend.DestBlend = D3D12_BLEND_ZERO;
@@ -1203,6 +1329,10 @@ namespace xg::rhi {
         const DXGI_FORMAT color = ToDxgi(desc.ColorFormat);
         pso.NumRenderTargets = color == DXGI_FORMAT_UNKNOWN ? 0u : 1u;
         pso.RTVFormats[0] = color;
+        for (uint32_t i = 0; color != DXGI_FORMAT_UNKNOWN && i < MaxColorTargets - 1 && desc.ExtraColorFormats[i] != Format::Unknown; ++i)
+            pso.RTVFormats[pso.NumRenderTargets++] = ToDxgi(desc.ExtraColorFormats[i]);
+        for (uint32_t i = 0; i < pso.NumRenderTargets; ++i)
+            pso.BlendState.RenderTarget[i] = blend;
         pso.DSVFormat = ToDxgi(desc.DepthFormat);
 
         Pipeline pipeline;

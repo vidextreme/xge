@@ -8,6 +8,7 @@
 #include <map>
 #include "EngineAssets.h"
 #include "xgChunkFile.h"
+#include "xgEnv.h"
 #include "xgLog.h"
 #include "xgRenderPass.h"
 
@@ -20,6 +21,7 @@ namespace xg
         constexpr uint32_t TagSettings = MakeChunkTag('P', 'L', 'S', 'V');
         constexpr uint32_t TagBindings = MakeChunkTag('P', 'L', 'B', 'D');
         constexpr uint32_t TagCode = MakeChunkTag('P', 'L', 'C', 'D');
+        constexpr uint32_t TagCodeEnabled = MakeChunkTag('P', 'L', 'C', 'E');
         constexpr uint32_t TagStrings = MakeChunkTag('P', 'L', 'S', 'T');
         constexpr uint32_t LayoutVersion = 1;
         constexpr uint64_t FeatureRecordSize = 48;
@@ -28,6 +30,7 @@ namespace xg
         constexpr uint64_t CodeRecordSize = 12;
         constexpr uint32_t NoString = 0xFFFFFFFFu;
         constexpr const char* TierNames[3] = { "Low", "Medium", "High" };
+        constexpr const char* ForwardBase = "xg.Forward";
 
         struct PipelineContext
         {
@@ -35,6 +38,20 @@ namespace xg
         };
 
         PipelineContext _context;
+
+        // XG_RENDER_BASE_TEST=<base>: every view runs that base pipeline, whatever the assigned pipelines name.
+        const char* TestBase()
+        {
+            static char _base[64] = {};
+            static bool _read = false;
+            if (!_read)
+            {
+                _read = true;
+                if (!GetEnv("XG_RENDER_BASE_TEST", _base, sizeof(_base)))
+                    _base[0] = 0;
+            }
+            return _base[0] ? _base : nullptr;
+        }
 
         uint32_t ReadU32(const uint8_t* data, uint64_t offset)
         {
@@ -80,8 +97,9 @@ namespace xg
         bool ReadItem(const uint8_t* data, const ChunkView& item, PipelineData& out)
         {
             uint32_t counts[4] = {};
+            uint32_t baseString = NoString;
             bool header = false;
-            ChunkView features = {}, settings = {}, bindings = {}, code = {}, strings = {};
+            ChunkView features = {}, settings = {}, bindings = {}, code = {}, codeEnabled = {}, strings = {};
             uint64_t inner = item.Offset + sizeof(ResourceGUID);
             const uint64_t end = item.Offset + item.Size;
             while (inner < end)
@@ -94,6 +112,8 @@ namespace xg
                     header = ReadU32(data, child.Offset) == LayoutVersion;
                     for (uint32_t i = 0; i < 4; ++i)
                         counts[i] = ReadU32(data, child.Offset + 4 + i * 4);
+                    if (child.Size >= 24)
+                        baseString = ReadU32(data, child.Offset + 20);
                 }
                 else if (child.Type == TagFeatures)
                     features = child;
@@ -103,12 +123,16 @@ namespace xg
                     bindings = child;
                 else if (child.Type == TagCode)
                     code = child;
+                else if (child.Type == TagCodeEnabled)
+                    codeEnabled = child;
                 else if (child.Type == TagStrings)
                     strings = child;
             }
             const uint32_t featureCount = counts[0], settingCount = counts[1], bindingCount = counts[2], codeCount = counts[3];
             if (!header || features.Size < featureCount * FeatureRecordSize || settings.Size < settingCount * SettingRecordSize
                 || bindings.Size < bindingCount * BindingRecordSize || code.Size < codeCount * CodeRecordSize)
+                return false;
+            if (baseString != NoString && (!ReadString(data, strings, baseString, out.Base) || out.Base.empty()))
                 return false;
             for (uint32_t i = 0; i < featureCount; ++i)
             {
@@ -145,6 +169,8 @@ namespace xg
                 if (!ReadString(data, strings, ReadU32(data, record), entry.Key) || entry.Key.empty()
                     || !ReadSettings(data, settings, strings, settingCount, ReadU32(data, record + 4), ReadU32(data, record + 8), entry.Settings))
                     return false;
+                if (codeEnabled.Size >= (static_cast<uint64_t>(i) + 1) * 4)
+                    entry.Enabled = (std::min)(ReadU32(data, codeEnabled.Offset + i * 4), 2u);
                 out.Code.push_back(std::move(entry));
             }
             return true;
@@ -193,10 +219,12 @@ namespace xg
 
         void AppendValues(std::string& text, const PipelineSettingValue& value)
         {
-            char number[32];
+            char number[16];
             for (uint32_t c = 0; c < value.Count; ++c)
             {
-                std::snprintf(number, sizeof(number), "%.9g ", value.Value[c]);
+                uint32_t bits = 0;
+                std::memcpy(&bits, &value.Value[c], sizeof(bits));
+                std::snprintf(number, sizeof(number), "%08x ", bits);
                 text += number;
             }
         }
@@ -208,7 +236,8 @@ namespace xg
             case XG_RenderSettingFloat2: return 8;
             case XG_RenderSettingFloat3: return 12;
             case XG_RenderSettingFloat4:
-            case XG_RenderSettingColor: return 16;
+            case XG_RenderSettingColor:
+            case XG_RenderSettingAsset: return 16;
             default: return 4;
             }
         }
@@ -468,7 +497,7 @@ namespace xg
         const std::pair<uint32_t, ResourceGUID> assignments[3] = {
             { XG_RenderViewScene, IsZero(_slots[1]) ? defaults : _slots[1] },
             { XG_RenderViewGame, IsZero(_slots[2]) ? defaults : _slots[2] },
-            { XG_RenderViewPreview | XG_RenderViewThumbnail, defaults },
+            { XG_RenderViewPreview | XG_RenderViewThumbnail, PreviewPipelineGuid },
         };
         for (Loaded& pipeline : _pipelines)
             pipeline.Used = false;
@@ -476,7 +505,7 @@ namespace xg
         std::vector<Wanted> wanted;
         std::vector<const PipelineData*> ordered;
         std::vector<ResourceGUID> seen;
-        for (const ResourceGUID& guid : { defaults, assignments[0].second, assignments[1].second })
+        for (const ResourceGUID& guid : { defaults, assignments[0].second, assignments[1].second, assignments[2].second })
         {
             if (std::any_of(seen.begin(), seen.end(), [&](const ResourceGUID& g) { return SameGuid(g, guid); }))
                 continue;
@@ -487,7 +516,17 @@ namespace xg
                     kinds |= kind;
             Loaded& loaded = Use(guid);
             loaded.Used = true;
+            if (kinds == 0)
+                continue;
             const PipelineData* data = DataOf(loaded);
+            const char* base = TestBase() ? TestBase() : data ? data->Base.c_str() : ForwardBase;
+            if (!scene.SetRenderBasePipeline(kinds, base) && scene.GetRenderBasePipeline(0))
+            {
+                if (_reportedBase != base)
+                    xg::Log(xg::MessageType::Warning, "[Pipelines] %s: unknown base pipeline %s; its views run %s", GuidText(guid).c_str(), base, ForwardBase);
+                _reportedBase = base;
+                scene.SetRenderBasePipeline(kinds, ForwardBase);
+            }
             if (!data)
                 continue;
             ordered.push_back(data);
@@ -543,6 +582,14 @@ namespace xg
             Rebuild(scene, wanted, tier);
             _structure = std::move(structure);
             _values.clear();
+        }
+        if (_restore)
+        {
+            for (const Applied& applied : _applied)
+                if (applied.Handle != 0 && scene.GetRenderFeatureState(applied.Handle) >= 0)
+                    scene.SetRenderFeatureEnabled(applied.Handle, true);
+            _values.clear();
+            _restore = false;
         }
         if (values != _values)
         {
@@ -609,11 +656,16 @@ namespace xg
     void RenderPipelines::ApplyCode(RenderSceneSystem& scene, const std::vector<const PipelineData*>& ordered)
     {
         std::map<std::string, std::map<std::string, const PipelineSettingValue*>> stored;
+        std::map<std::string, uint32_t> enabled;
         for (const PipelineData* data : ordered)
             for (const PipelineCodeData& code : data->Code)
+            {
                 for (const PipelineSettingValue& value : code.Settings)
                     stored[code.Key][value.Name] = &value;
-        if (stored.empty() && _code.empty())
+                if (code.Enabled != 0)
+                    enabled[code.Key] = code.Enabled;
+            }
+        if (stored.empty() && enabled.empty() && _code.empty())
             return;
         std::vector<XG_RenderFeatureInfo> instances(scene.GetRenderFeatures(nullptr, 0));
         for (XG_RenderFeatureInfo& info : instances)
@@ -626,6 +678,8 @@ namespace xg
                 continue;
             seen.push_back(instance.Feature);
             const auto settings = stored.find(instance.Key);
+            const auto held = enabled.find(instance.Key);
+            const uint32_t hold = held != enabled.end() ? held->second : 0;
             std::string signature;
             if (settings != stored.end())
                 for (const auto& [name, value] : settings->second)
@@ -635,32 +689,55 @@ namespace xg
                     signature += ';';
                 }
             auto known = std::find_if(_code.begin(), _code.end(), [&](const auto& entry) { return entry.first == instance.Feature; });
-            if (known != _code.end() ? known->second.Written == signature : signature.empty())
-                continue;
             if (known == _code.end())
             {
+                if (signature.empty() && hold == 0)
+                    continue;
                 CodeState state;
                 state.Original.resize(scene.GetRenderFeatureSettings(instance.Feature, nullptr, 0));
                 if (!state.Original.empty())
                     scene.GetRenderFeatureSettings(instance.Feature, state.Original.data(), static_cast<uint32_t>(state.Original.size()));
+                state.CodeEnabled = instance.State != XG_RenderFeatureDisabled;
                 _code.emplace_back(instance.Feature, std::move(state));
                 known = _code.end() - 1;
             }
-            else if (!known->second.Original.empty())
-                scene.SetRenderFeatureSettings(instance.Feature, 0, known->second.Original.data(), static_cast<uint32_t>(known->second.Original.size()));
-            uint32_t written = 0;
-            if (settings != stored.end())
-                for (const auto& [name, value] : settings->second)
-                    if (WriteSetting(scene, instance.Feature, instance.Type, *value))
-                        ++written;
-            if (settings == stored.end())
-                xg::Log(xg::MessageType::Info, "[Pipelines] %s (added from code) is back to its code's settings", instance.Key);
-            else
-                xg::Log(xg::MessageType::Info, "[Pipelines] Applied %u stored setting(s) to %s (added from code)", written, instance.Key);
-            if (signature.empty())
+            CodeState& state = known->second;
+            if (state.Written != signature)
+            {
+                if (!state.Original.empty())
+                    scene.SetRenderFeatureSettings(instance.Feature, 0, state.Original.data(), static_cast<uint32_t>(state.Original.size()));
+                uint32_t written = 0;
+                if (settings != stored.end())
+                    for (const auto& [name, value] : settings->second)
+                        if (WriteSetting(scene, instance.Feature, instance.Type, *value))
+                            ++written;
+                if (settings == stored.end())
+                    xg::Log(xg::MessageType::Info, "[Pipelines] %s (added from code) is back to its code's settings", instance.Key);
+                else
+                    xg::Log(xg::MessageType::Info, "[Pipelines] Applied %u stored setting(s) to %s (added from code)", written, instance.Key);
+                state.Written = signature;
+            }
+            const bool switchable = instance.State == XG_RenderFeatureEnabled || instance.State == XG_RenderFeatureDisabled;
+            const bool on = instance.State == XG_RenderFeatureEnabled;
+            if (hold != 0)
+            {
+                if (state.Enabled == hold && switchable && on != (hold == 1))
+                    state.CodeEnabled = on;
+                if (switchable && on != (hold == 1))
+                    scene.SetRenderFeatureEnabled(instance.Feature, hold == 1);
+                if (state.Enabled != hold)
+                    xg::Log(xg::MessageType::Info, "[Pipelines] %s (added from code) is held %s by the pipeline", instance.Key, hold == 1 ? "on" : "off");
+                state.Enabled = hold;
+            }
+            else if (state.Enabled != 0)
+            {
+                if (switchable && on != state.CodeEnabled)
+                    scene.SetRenderFeatureEnabled(instance.Feature, state.CodeEnabled);
+                xg::Log(xg::MessageType::Info, "[Pipelines] %s (added from code) is back to its code's Enabled state (%s)", instance.Key, state.CodeEnabled ? "on" : "off");
+                state.Enabled = 0;
+            }
+            if (signature.empty() && state.Enabled == 0)
                 _code.erase(known);
-            else
-                known->second.Written = std::move(signature);
         }
         _code.erase(std::remove_if(_code.begin(), _code.end(),
             [&](const auto& entry) { return std::find(seen.begin(), seen.end(), entry.first) == seen.end(); }), _code.end());

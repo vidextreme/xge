@@ -51,6 +51,8 @@ namespace xg
 
     void MeshRenderSystemImpl::Detach()
     {
+        DestroyAllRuntime();
+        _runtimeRenderer = nullptr;
         if (_registry)
             _registry->RemoveListener(_type, &_listener);
         ResetAll();
@@ -169,6 +171,23 @@ namespace xg
             _editorHidden.insert(actors[i]);
     }
 
+    void MeshRenderSystemImpl::SetEditorSelected(const ActorID* actors, uint32_t count)
+    {
+        _editorSelected.clear();
+        for (uint32_t i = 0; actors && i < count; ++i)
+            _editorSelected.insert(actors[i]);
+    }
+
+    SceneDrawFlags MeshRenderSystemImpl::EditorFlagsOf(ActorID actor) const
+    {
+        uint32_t flags = 0;
+        if (IsEditorHidden(actor))
+            flags |= static_cast<uint32_t>(SceneDrawFlags::EditorHidden);
+        if (IsEditorSelected(actor))
+            flags |= static_cast<uint32_t>(SceneDrawFlags::EditorSelected);
+        return static_cast<SceneDrawFlags>(flags);
+    }
+
     void MeshRenderSystemImpl::Update(Renderer* renderer, const std::vector<SceneDraw>& before)
     {
         if (!_registry || !_resources)
@@ -214,7 +233,7 @@ namespace xg
             const uint32_t submeshes = (std::min)(data.SubmeshCount, MeshRendererMaxSubmeshes);
             const ResourceGUID* items = submeshes != 0 ? GetModelPartItems(model) : nullptr;
             const uint64_t fallback = DrawMaterial(state, 0, data.Material, owners[i]);
-            const SceneDrawFlags flags = IsEditorHidden(owners[i]) ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+            const SceneDrawFlags flags = EditorFlagsOf(owners[i]);
             for (int32_t part = 0; part < model->PartCount; ++part)
             {
                 uint64_t material = fallback;
@@ -241,7 +260,160 @@ namespace xg
                     ++_materialDrawCount;
             }
         }
+        if (renderer == _runtimeRenderer)
+            _draws.insert(_draws.end(), _runtimeDraws.begin(), _runtimeDraws.end());
+        _runtimeDraws.clear();
         _drawCount = static_cast<int32_t>(_draws.size() - before.size());
         renderer->SetSceneDraws(_draws.data(), static_cast<uint32_t>(_draws.size()));
+    }
+
+    void MeshRenderSystemImpl::SetRenderer(Renderer* renderer)
+    {
+        if (renderer == _runtimeRenderer)
+            return;
+        DestroyAllRuntime();
+        _runtimeRenderer = renderer;
+    }
+
+    MeshRenderSystemImpl::RuntimeObject* MeshRenderSystemImpl::FindRuntime(RuntimeObjectKind kind, uint64_t id)
+    {
+        for (RuntimeObject& object : _runtime)
+            if (object.Kind == kind && object.Id == id)
+                return &object;
+        return nullptr;
+    }
+
+    void MeshRenderSystemImpl::DestroyRuntime(const RuntimeObject& object)
+    {
+        if (!_runtimeRenderer)
+            return;
+        switch (object.Kind)
+        {
+        case RuntimeObjectKind::Mesh: _runtimeRenderer->DestroyMesh(object.Id); break;
+        case RuntimeObjectKind::Texture: _runtimeRenderer->DestroyTexture(object.Id); break;
+        case RuntimeObjectKind::Material: _runtimeRenderer->DestroyMaterial(object.Id); break;
+        }
+    }
+
+    void MeshRenderSystemImpl::DestroyAllRuntime()
+    {
+        for (const RuntimeObject& object : _runtime)
+            DestroyRuntime(object);
+        _runtime.clear();
+        _runtimeDraws.clear();
+    }
+
+    uint64_t MeshRenderSystemImpl::CreateRuntimeMesh(uint32_t module, const RuntimeMeshDesc* desc)
+    {
+        if (!_runtimeRenderer || !desc || desc->Size < sizeof(RuntimeMeshDesc) || !desc->Vertices || !desc->Indices || desc->VertexCount == 0
+            || desc->IndexCount == 0 || desc->IndexCount % 3 != 0 || desc->VertexCount > static_cast<uint32_t>(INT32_MAX)
+            || desc->IndexCount > static_cast<uint32_t>(INT32_MAX))
+            return 0;
+        for (uint32_t i = 0; i < desc->IndexCount; ++i)
+            if (desc->Indices[i] >= desc->VertexCount)
+                return 0;
+        MeshDesc mesh = {};
+        mesh.VertexCount = static_cast<int32_t>(desc->VertexCount);
+        mesh.Stride = static_cast<int32_t>(RuntimeMeshVertexSize);
+        mesh.Vertices = desc->Vertices;
+        mesh.IndexCount = static_cast<int32_t>(desc->IndexCount);
+        mesh.Format = IndexFormat::UInt32;
+        mesh.Indices = desc->Indices;
+        const uint64_t id = _runtimeRenderer->CreateMesh(&mesh);
+        if (id != 0)
+            _runtime.push_back({ RuntimeObjectKind::Mesh, module, id });
+        return id;
+    }
+
+    uint64_t MeshRenderSystemImpl::CreateRuntimeTexture(uint32_t module, const RuntimeTextureDesc* desc)
+    {
+        if (!_runtimeRenderer || !desc || desc->Size < sizeof(RuntimeTextureDesc) || !desc->Pixels || desc->Width == 0 || desc->Height == 0
+            || desc->Width > 16384 || desc->Height > 16384)
+            return 0;
+        TextureDesc texture = {};
+        texture.Width = static_cast<int32_t>(desc->Width);
+        texture.Height = static_cast<int32_t>(desc->Height);
+        texture.MipCount = 1;
+        texture.Format = TextureFormat::RGBA8;
+        texture.Flags = (static_cast<uint32_t>(desc->Flags) & static_cast<uint32_t>(RuntimeTextureFlags::SRGB)) != 0 ? TextureFlags::SRGB : TextureFlags::None;
+        TextureMip mip = {};
+        mip.Data = desc->Pixels;
+        mip.RowPitch = desc->Width * 4;
+        mip.Size = static_cast<uint64_t>(mip.RowPitch) * desc->Height;
+        const uint64_t id = _runtimeRenderer->CreateTexture(&texture, &mip);
+        if (id != 0)
+            _runtime.push_back({ RuntimeObjectKind::Texture, module, id });
+        return id;
+    }
+
+    uint64_t MeshRenderSystemImpl::CreateRuntimeMaterial(uint32_t module, const RuntimeMaterialDesc* desc)
+    {
+        if (!_runtimeRenderer || !desc || desc->Size < sizeof(RuntimeMaterialDesc) || desc->Shader == 0)
+            return 0;
+        MaterialDesc material = {};
+        material.Shader = desc->Shader;
+        std::memcpy(material.Textures, desc->Textures, sizeof(material.Textures));
+        std::memcpy(material.Params, desc->Params, sizeof(material.Params));
+        const uint64_t id = _runtimeRenderer->CreateMaterial(&material);
+        if (id != 0)
+            _runtime.push_back({ RuntimeObjectKind::Material, module, id });
+        return id;
+    }
+
+    bool MeshRenderSystemImpl::UpdateRuntimeMaterial(uint32_t module, uint64_t material, const RuntimeMaterialDesc* desc)
+    {
+        const RuntimeObject* object = FindRuntime(RuntimeObjectKind::Material, material);
+        if (!_runtimeRenderer || !object || object->Module != module || !desc || desc->Size < sizeof(RuntimeMaterialDesc) || desc->Shader == 0)
+            return false;
+        MaterialDesc updated = {};
+        updated.Shader = desc->Shader;
+        std::memcpy(updated.Textures, desc->Textures, sizeof(updated.Textures));
+        std::memcpy(updated.Params, desc->Params, sizeof(updated.Params));
+        return _runtimeRenderer->UpdateMaterial(material, &updated);
+    }
+
+    bool MeshRenderSystemImpl::DestroyRuntimeObject(uint32_t module, RuntimeObjectKind kind, uint64_t id)
+    {
+        for (size_t i = 0; i < _runtime.size(); ++i)
+        {
+            if (_runtime[i].Kind != kind || _runtime[i].Id != id || _runtime[i].Module != module)
+                continue;
+            DestroyRuntime(_runtime[i]);
+            _runtime.erase(_runtime.begin() + static_cast<std::ptrdiff_t>(i));
+            return true;
+        }
+        return false;
+    }
+
+    bool MeshRenderSystemImpl::DrawRuntimeMesh(uint64_t mesh, uint64_t material, const float* world)
+    {
+        if (!world || !FindRuntime(RuntimeObjectKind::Mesh, mesh))
+            return false;
+        SceneDraw draw = {};
+        draw.Mesh = mesh;
+        draw.Material = material;
+        std::memcpy(draw.World, world, sizeof(draw.World));
+        _runtimeDraws.push_back(draw);
+        return true;
+    }
+
+    void MeshRenderSystemImpl::ReleaseRuntimeObjects(uint32_t module)
+    {
+        for (size_t i = _runtime.size(); i-- > 0;)
+        {
+            if (_runtime[i].Module != module)
+                continue;
+            DestroyRuntime(_runtime[i]);
+            _runtime.erase(_runtime.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    }
+
+    uint32_t MeshRenderSystemImpl::GetRuntimeObjectCount(uint32_t module) const
+    {
+        uint32_t count = 0;
+        for (const RuntimeObject& object : _runtime)
+            if (object.Module == module)
+                ++count;
+        return count;
     }
 }

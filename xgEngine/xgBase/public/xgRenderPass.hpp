@@ -104,6 +104,8 @@ namespace xg::render {
         Float4 = XG_RenderSettingFloat4,
         // 4 floats, linear RGBA.
         Color = XG_RenderSettingColor,
+        // An asset GUID (xg::ResourceGUID); its kind (XG_RenderAssetKind) goes in Setting::Flags.
+        Asset = XG_RenderSettingAsset,
     };
 
     // A setting of a feature type: a member of its Settings struct. Min < Max clamps the value.
@@ -115,6 +117,8 @@ namespace xg::render {
         float Min = 0.0f;
         float Max = 0.0f;
         const char* DisplayName = nullptr;
+        // XG_RenderAssetKind for Asset settings.
+        uint32_t Flags = 0;
     };
 
     // A version of a graph texture, valid only during the frame's setup and execute.
@@ -141,7 +145,7 @@ namespace xg::render {
     public:
         PassCommands(const XG_RenderCommandApi* api, XG_RenderCommandContext* context) : _api(api), _context(context) {}
 
-        // A shader built with //@pass fullscreen (ShaderResourceInfo::ShaderId).
+        // A shader built with //@pass fullscreen, or //@pass compute in a compute pass (ShaderResourceInfo::ShaderId).
         bool BindShader(uint64_t shaderId) { return _api->BindShader(_context, shaderId) != 0; }
 
         // Up to 128 bytes (XGPassConstants in pass.common.hlsli).
@@ -160,7 +164,27 @@ namespace xg::render {
 
         void TargetSize(uint32_t& width, uint32_t& height) { _api->GetTargetSize(_context, &width, &height); }
 
+        // Compute passes: runs the bound compute shader (false against an older renderer).
+        bool Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ = 1)
+        {
+            return HasCompute() && _api->Dispatch(_context, groupsX, groupsY, groupsZ) != 0;
+        }
+
+        // Enough groups of groupSize x groupSize threads to cover the pass's target size.
+        bool DispatchOverTarget(uint32_t groupSize = 8)
+        {
+            uint32_t width = 0;
+            uint32_t height = 0;
+            TargetSize(width, height);
+            return Dispatch((width + groupSize - 1) / groupSize, (height + groupSize - 1) / groupSize, 1);
+        }
+
+        // The storage index of a texture the pass writes (UINT32_MAX for one it doesn't).
+        uint32_t StorageIndex(Texture texture) { return HasCompute() ? _api->StorageIndex(_context, texture.Value) : UINT32_MAX; }
+
     private:
+        bool HasCompute() const { return _api->Size >= offsetof(XG_RenderCommandApi, StorageIndex) + sizeof(_api->StorageIndex) && _api->StorageIndex; }
+
         const XG_RenderCommandApi* _api;
         XG_RenderCommandContext* _context;
     };
@@ -192,6 +216,15 @@ namespace xg::render {
         Texture WriteColor(Texture texture, LoadOp load, const float* clear = nullptr)
         {
             return { _api->WriteColor(_context, _pass, texture.Value, static_cast<uint32_t>(load), clear) };
+        }
+
+        // Compute passes: a storage write of a transient texture; LoadOp::Load keeps its contents. Returns the written
+        // version.
+        Texture WriteStorage(Texture texture, LoadOp load)
+        {
+            if (_api->Size < offsetof(XG_RenderSetupApi, WriteStorage) + sizeof(_api->WriteStorage) || !_api->WriteStorage)
+                return {};
+            return { _api->WriteStorage(_context, _pass, texture.Value, static_cast<uint32_t>(load)) };
         }
 
         // Runs Method (bool Feature::Method(PassCommands&, uint64_t data)) on this feature when the graph executes the
@@ -246,6 +279,13 @@ namespace xg::render {
 
         PassBuilder AddPass(const char* name) { return PassBuilder(_api, _context, _api->AddPass(_context, name), _feature); }
 
+        // A compute pass (an invalid builder against an older renderer).
+        PassBuilder AddComputePass(const char* name)
+        {
+            const bool supported = _api->Size >= offsetof(XG_RenderSetupApi, AddComputePass) + sizeof(_api->AddComputePass) && _api->AddComputePass;
+            return PassBuilder(_api, _context, supported ? _api->AddComputePass(_context, name) : UINT32_MAX, _feature);
+        }
+
         // A built-in pass that copies source into destination (same size); returns the written version.
         Texture Copy(const char* name, Texture source, Texture destination) { return { _api->Copy(_context, name, source.Value, destination.Value) }; }
 
@@ -271,6 +311,25 @@ namespace xg::render {
             if (!HasFilters())
                 return {};
             return { _api->Upsample(_context, name, source.Value, base.Value, weight) };
+        }
+
+        // A built-in pass that draws the view's scene draws again on top of color (the HDR view colour) and depth (the
+        // view's depth): those whose shader has any of tags (0 = Forward), with material (a renderer material) in place
+        // of their own when it isn't 0. Returns the written colour and updates depth to the written version; an invalid
+        // texture against an older renderer.
+        Texture DrawObjects(const char* name, Texture color, Texture& depth, uint32_t tags = 0, uint64_t material = 0, uint32_t flags = 0)
+        {
+            if (_api->Size < offsetof(XG_RenderSetupApi, DrawObjects) + sizeof(_api->DrawObjects) || !_api->DrawObjects)
+                return {};
+            XG_RenderDrawObjectsDesc desc = {};
+            desc.Size = sizeof(desc);
+            desc.Tags = tags;
+            desc.Material = material;
+            desc.Color = color.Value;
+            desc.Depth = depth.Value;
+            desc.Flags = flags;
+            Texture written = { _api->DrawObjects(_context, name, &desc, &depth.Value) };
+            return written;
         }
 
         // The instance's current settings block, null when it has none.
@@ -448,6 +507,7 @@ namespace xg::render {
                     out.DisplayName = setting.DisplayName;
                     out.Min = setting.Min;
                     out.Max = setting.Max;
+                    out.Flags = setting.Flags;
                 }
                 desc.Settings = settings;
                 desc.SettingCount = settingCount;

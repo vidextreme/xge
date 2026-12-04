@@ -132,11 +132,62 @@ XG_MODULE_EXPORT void XG_MeshRenderSetEditorHidden(xg::ScriptEngine* engine, con
         system->SetEditorHidden(actors, actors ? count : 0);
 }
 
+// Replaces the actors selected in the editor (their scene draws are what the selection outline draws).
+XG_MODULE_EXPORT void XG_MeshRenderSetEditorSelected(xg::ScriptEngine* engine, const uint64_t* actors, uint32_t count)
+{
+    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr)
+        system->SetEditorSelected(actors, actors ? count : 0);
+}
+
 // Editor preview of an unsaved material on one actor's mesh renderer (null material or 0 removes it).
 XG_MODULE_EXPORT void XG_MeshRenderSetEditorOverride(xg::ScriptEngine* engine, uint64_t actor, const xg::ResourceGUID* material, uint64_t rendererMaterial)
 {
     if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr)
         system->SetEditorMaterialOverride(actor, material, rendererMaterial);
+}
+
+// Runtime meshes, textures and materials made from data (xg::MeshRenderSystem): owned by the calling module.
+XG_MODULE_EXPORT uint64_t XG_RuntimeMeshCreate(xg::ScriptEngine* engine, uint32_t module, const xg::RuntimeMeshDesc* desc)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system ? system->CreateRuntimeMesh(module, desc) : 0;
+}
+
+XG_MODULE_EXPORT uint64_t XG_RuntimeTextureCreate(xg::ScriptEngine* engine, uint32_t module, const xg::RuntimeTextureDesc* desc)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system ? system->CreateRuntimeTexture(module, desc) : 0;
+}
+
+XG_MODULE_EXPORT uint64_t XG_RuntimeMaterialCreate(xg::ScriptEngine* engine, uint32_t module, const xg::RuntimeMaterialDesc* desc)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system ? system->CreateRuntimeMaterial(module, desc) : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_RuntimeMaterialUpdate(xg::ScriptEngine* engine, uint32_t module, uint64_t material, const xg::RuntimeMaterialDesc* desc)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system && system->UpdateRuntimeMaterial(module, material, desc) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_RuntimeObjectDestroy(xg::ScriptEngine* engine, uint32_t module, uint32_t kind, uint64_t id)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system && system->DestroyRuntimeObject(module, static_cast<xg::RuntimeObjectKind>(kind), id) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RuntimeObjectCount(xg::ScriptEngine* engine, uint32_t module)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system ? system->GetRuntimeObjectCount(module) : 0;
+}
+
+// Draws a runtime mesh this frame; world is 16 floats, row-major for row vectors.
+XG_MODULE_EXPORT int32_t XG_RuntimeMeshDraw(xg::ScriptEngine* engine, uint64_t mesh, uint64_t material, const float* world)
+{
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    return system && system->DrawRuntimeMesh(mesh, material, world) ? 1 : 0;
 }
 
 // Draws the archetype drive system added last frame, and how many object instances were ready.

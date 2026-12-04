@@ -66,22 +66,7 @@ struct XGSurfaceConstants
 [[vk::binding(0, 0)]] Texture2D XGTextures[] : register(t0, space1);
 [[vk::binding(1, 0)]] SamplerState XGSamplers[2] : register(s0, space1);
 
-#define XG_MAX_LIGHTS 8
-
-[[vk::binding(1, 1)]] cbuffer XGPass : register(b2)
-{
-    float4 XGAmbient;
-    float4 XGCameraPosition;
-    float4 XGLightPosition[XG_MAX_LIGHTS];
-    float4 XGLightColor[XG_MAX_LIGHTS];
-    float4 XGLightDirection[XG_MAX_LIGHTS];
-    float4 XGLightSpot[XG_MAX_LIGHTS];
-    row_major float4x4 XGShadowMatrix;
-    uint4 XGShadowInfo;
-    float4 XGShadowParams;
-    float4 XGFog;
-    float4 XGFogParams;
-};
+#include "lighting.common.hlsli"
 
 #define Texture0 XGTextures[XGTextureIndices.x]
 #define Texture1 XGTextures[XGTextureIndices.y]
@@ -177,112 +162,6 @@ XGSurfaceInput XGMakeSurfaceInput(PSInput input)
 float4 XGShadowVS(VSInput input) : SV_POSITION
 {
     return mul(float4(input.pos, 1.0f), XGEngine.WorldViewProjection);
-}
-
-// The editor's light: a fixed directional light plus ambient, as in the built-in lit shader.
-float XGEditorLighting(float3 normal)
-{
-    float3 n = normalize(normal);
-    float3 l = normalize(float3(-0.4f, 0.8f, -0.45f));
-    return 0.3f + 0.7f * saturate(dot(n, l));
-}
-
-bool XGSceneLit()
-{
-    return XGCameraPosition.w != 0.0f;
-}
-
-uint XGLightCount()
-{
-    return min((uint)XGAmbient.w, (uint)XG_MAX_LIGHTS);
-}
-
-// How much of light i reaches a surface at worldPosition with unit normal n: the cosine term times distance and cone falloff.
-float XGLightFactor(uint i, float3 n, float3 worldPosition, bool directionalOnly)
-{
-    float type = XGLightColor[i].w;
-    if (type < 0.5f)
-        return saturate(dot(n, -XGLightDirection[i].xyz));
-    if (directionalOnly)
-        return 0.0f;
-    float3 toLight = XGLightPosition[i].xyz - worldPosition;
-    float distance = length(toLight);
-    float3 l = toLight / max(distance, 1e-4f);
-    float range = max(XGLightPosition[i].w, 1e-4f);
-    float ratio = distance / range;
-    float window = saturate(1.0f - ratio * ratio * ratio * ratio);
-    float factor = saturate(dot(n, l)) * window * window / (distance * distance + 1.0f);
-    if (type > 1.5f)
-    {
-        float cone = saturate((dot(-l, XGLightDirection[i].xyz) - XGLightSpot[i].x) * XGLightSpot[i].y);
-        factor *= cone * cone;
-    }
-    return factor;
-}
-
-// How much of the shadow-casting light reaches worldPosition (1 = lit): 3x3 comparisons in the sun's shadow map.
-float XGShadow(float3 worldPosition, float3 n)
-{
-    float3 offset = worldPosition + n * XGShadowParams.y;
-    float4 clip = mul(float4(offset, 1.0f), XGShadowMatrix);
-    float3 ndc = clip.xyz / clip.w;
-    float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
-    if (any(uv < 0.0f) || any(uv > 1.0f) || ndc.z > 1.0f)
-        return 1.0f;
-    int size = (int)XGShadowInfo.z;
-    int2 center = int2(uv * size);
-    float depth = ndc.z - XGShadowParams.x;
-    float lit = 0.0f;
-    [unroll] for (int y = -1; y <= 1; ++y)
-        [unroll] for (int x = -1; x <= 1; ++x)
-        {
-            int2 texel = clamp(center + int2(x, y), int2(0, 0), int2(size - 1, size - 1));
-            lit += depth <= XGTextures[XGShadowInfo.x].Load(int3(texel, 0)).r ? 1.0f : 0.0f;
-        }
-    return lerp(1.0f, lit / 9.0f, XGShadowParams.w);
-}
-
-float3 XGLightingAt(float3 normal, float3 worldPosition)
-{
-    if (!XGSceneLit())
-        return XGEditorLighting(normal).xxx;
-    uint count = XGLightCount();
-    float3 n = normalize(normal);
-    float3 result = XGAmbient.rgb;
-    [loop] for (uint i = 0; i < count; ++i)
-    {
-        float3 light = XGLightColor[i].rgb * XGLightFactor(i, n, worldPosition, false);
-        if (i == XGShadowInfo.y)
-            light *= XGShadow(worldPosition, n);
-        result += light;
-    }
-    return result;
-}
-
-// Fog towards the camera and the exposure, for the generated forward pass.
-float3 XGApplyEnvironment(float3 color, float3 worldPosition)
-{
-    if (XGFogParams.z != 0.0f)
-    {
-        float distance = length(worldPosition - XGCameraPosition.xyz);
-        float fog = 1.0f - exp(-XGFog.a * max(distance - XGFogParams.x, 0.0f));
-        color = lerp(color, XGFog.rgb, saturate(fog));
-    }
-    if (XGFogParams.y != 0.0f)
-        color *= XGFogParams.y;
-    return color;
-}
-
-float XGLighting(float3 normal)
-{
-    if (!XGSceneLit())
-        return XGEditorLighting(normal);
-    uint count = XGLightCount();
-    float3 n = normalize(normal);
-    float3 result = XGAmbient.rgb;
-    [loop] for (uint i = 0; i < count; ++i)
-        result += XGLightColor[i].rgb * XGLightFactor(i, n, float3(0.0f, 0.0f, 0.0f), true);
-    return dot(result, float3(0.2126f, 0.7152f, 0.0722f));
 }
 
 #endif

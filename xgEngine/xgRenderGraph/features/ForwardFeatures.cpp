@@ -236,9 +236,28 @@ namespace xg {
             return view.Target && texture == view.Id ? 0 : texture;
         }
 
+        // Which scene draws a pass records: all of them (forward), only those a G-buffer can't take (the forward draws
+        // of a deferred view: no shader, or one without a G-buffer stage), or only the G-buffer ones.
+        enum class DrawMode : uint8_t { Forward = 0, ForwardOnly, GBuffer };
+
+        const RenderShader* ShaderOf(RenderResources& resources, const SceneDraw& draw)
+        {
+            const RenderMaterial* material = resources.FindMaterial(draw.Material);
+            return material ? resources.FindShader(material->Shader) : nullptr;
+        }
+
+        bool InMode(RenderResources& resources, const SceneDraw& draw, DrawMode mode)
+        {
+            if (mode == DrawMode::Forward)
+                return true;
+            const RenderShader* shader = ShaderOf(resources, draw);
+            const bool gbuffer = shader && shader->GBuffer && HasFlag(shader->Tags, ShaderPassTags::Forward);
+            return (mode == DrawMode::GBuffer) == gbuffer;
+        }
+
         // The draws to record, culled against the view and sorted by pipeline, material and depth.
         void CollectDraws(RenderResources& resources, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
-            uint32_t& drawn, uint32_t& culled)
+            DrawMode mode, uint32_t& drawn, uint32_t& culled)
         {
             std::vector<rg::DrawItem>& items = resources.DrawItems;
             items.clear();
@@ -248,7 +267,7 @@ namespace xg {
                 if (skipEditorHidden && EditorHidden(draw))
                     continue;
                 const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
-                if (!mesh)
+                if (!mesh || !InMode(resources, draw, mode))
                     continue;
                 if (OutsideView(*mesh, draw.World, viewProjection))
                 {
@@ -264,12 +283,12 @@ namespace xg {
         }
 
         void RecordSceneDraws(RenderResources& resources, rhi::CommandList& commands, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
-            RenderViewState& counts, const ShadowBinding& shadow)
+            RenderViewState& counts, const ShadowBinding& shadow, DrawMode mode = DrawMode::Forward)
         {
             if (draws.empty() || !resources.LitPipeline)
                 return;
-            CollectDraws(resources, draws, viewProjection, skipEditorHidden, counts.Drawn, counts.Culled);
-            Event event(commands, "Scene Draws (%u)", static_cast<uint32_t>(resources.DrawItems.size()));
+            CollectDraws(resources, draws, viewProjection, skipEditorHidden, mode, counts.Drawn, counts.Culled);
+            Event event(commands, mode == DrawMode::GBuffer ? "G-Buffer Draws (%u)" : "Scene Draws (%u)", static_cast<uint32_t>(resources.DrawItems.size()));
             rhi::PipelineHandle bound;
             bool passSet = false;
             for (const rg::DrawItem& item : resources.DrawItems)
@@ -288,10 +307,11 @@ namespace xg {
                         BuildPassConstants(resources, counts, shadow, pass);
                         passSet = commands.SetPassConstants(&pass, sizeof(pass));
                     }
-                    if (bound != shader->Forward)
+                    const rhi::PipelineHandle pipeline = mode == DrawMode::GBuffer ? shader->GBuffer : shader->Forward;
+                    if (bound != pipeline)
                     {
-                        commands.BindPipeline(shader->Forward);
-                        bound = shader->Forward;
+                        commands.BindPipeline(pipeline);
+                        bound = pipeline;
                     }
                     MaterialConstants constants = {};
                     std::memcpy(constants.Params, material->Params, sizeof(constants.Params));
@@ -686,49 +706,223 @@ namespace xg {
             RenderResources& _resources;
         };
 
+        bool ShowsSceneDraws(RenderResources& resources, const RenderViewState& state)
+        {
+            if (state.World == 0 && HasFlag(state.Flags, RenderViewFlags::HideSceneDraws))
+                return false;
+            return !resources.WorldOf(state).Draws.empty();
+        }
+
+        // True when any of draws would be recorded in mode (a deferred view's forward passes are skipped when the
+        // G-buffer took everything).
+        bool AnyInMode(RenderResources& resources, const std::vector<SceneDraw>& draws, DrawMode mode)
+        {
+            if (mode == DrawMode::Forward)
+                return !draws.empty();
+            for (const SceneDraw& draw : draws)
+                if (resources.FindMesh(draw.Mesh) && InMode(resources, draw, mode))
+                    return true;
+            return false;
+        }
+
         class MaterialDrawsFeature final : public rg::RenderFeature
         {
         public:
-            explicit MaterialDrawsFeature(RenderResources& resources) : RenderFeature("View.Materials", rg::FeatureScope::View), _resources(resources) {}
+            MaterialDrawsFeature(RenderResources& resources, DrawMode mode)
+                : RenderFeature("View.Materials", rg::FeatureScope::View), _resources(resources), _mode(mode) {}
 
             void SetupView(rg::ViewSetup& setup) override
             {
                 ViewData& view = *setup.View.Find<ViewData>();
-                if (view.View->MaterialDraws.empty())
+                if (!AnyInMode(_resources, view.View->MaterialDraws, _mode))
                     return;
                 RenderResources* resources = &_resources;
                 RenderViewState* state = view.View;
                 const ViewData* data = &view;
+                const DrawMode mode = _mode;
                 const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
-                AddViewPass(setup, "View.Materials", [resources, state, data, shadow](rg::PassContext& context) {
-                    RecordSceneDraws(*resources, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, BindShadow(context, shadow));
+                AddViewPass(setup, "View.Materials", [resources, state, data, shadow, mode](rg::PassContext& context) {
+                    RecordSceneDraws(*resources, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, BindShadow(context, shadow), mode);
                 }, true);
+            }
+
+        private:
+            RenderResources& _resources;
+            DrawMode _mode;
+        };
+
+        class SceneDrawsFeature final : public rg::RenderFeature
+        {
+        public:
+            SceneDrawsFeature(RenderResources& resources, DrawMode mode)
+                : RenderFeature("View.Scene", rg::FeatureScope::View), _resources(resources), _mode(mode) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState* state = view.View;
+                if (!ShowsSceneDraws(_resources, *state) || !AnyInMode(_resources, _resources.WorldOf(*state).Draws, _mode))
+                    return;
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                const DrawMode mode = _mode;
+                const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+                AddViewPass(setup, "View.Scene", [resources, state, data, shadow, mode](rg::PassContext& context) {
+                    RecordSceneDraws(*resources, context.Commands(), resources->WorldOf(*state).Draws, data->ViewProjection,
+                        HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, BindShadow(context, shadow), mode);
+                }, true);
+            }
+
+        private:
+            RenderResources& _resources;
+            DrawMode _mode;
+        };
+
+        bool Invert4x4(const float* m, float* out)
+        {
+            float inv[16];
+            inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+            inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+            inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+            inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+            inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+            inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+            inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+            inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+            inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+            inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+            inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+            inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+            inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+            inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+            inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+            inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+            const float determinant = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+            if (std::fabs(determinant) < 1e-20f)
+                return false;
+            for (int i = 0; i < 16; ++i)
+                out[i] = inv[i] / determinant;
+            return true;
+        }
+
+        // The deferred G-buffer of a view (View.GBuffer), read by View.DeferredLighting.
+        struct ViewGBuffer
+        {
+            rg::TextureRef Albedo;
+            rg::TextureRef Normal;
+            rg::TextureRef Material;
+        };
+
+        rg::TextureRef CreateViewTexture(rg::PassBuilder& pass, const RenderViewState& state, const char* name, rhi::Format format,
+            rhi::Format target = rhi::Format::Unknown)
+        {
+            rg::TextureInfo info;
+            info.Name = name;
+            info.Size = rg::SizeMode::Absolute;
+            info.Width = state.Width;
+            info.Height = state.Height;
+            info.Format = format;
+            info.TargetFormat = target;
+            return pass.CreateTexture(info);
+        }
+
+        // View.GBuffer (xg.Deferred): the opaque scene and material draws whose shaders have a G-buffer stage, into the
+        // view colour (emissive) plus albedo, normal and material targets, testing and writing the view depth.
+        class GBufferFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit GBufferFeature(RenderResources& resources) : RenderFeature("View.GBuffer", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState* state = view.View;
+                ViewResources* targets = setup.View.Find<ViewResources>();
+                const bool scene = ShowsSceneDraws(_resources, *state) && AnyInMode(_resources, _resources.WorldOf(*state).Draws, DrawMode::GBuffer);
+                const bool materials = AnyInMode(_resources, state->MaterialDraws, DrawMode::GBuffer);
+                if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials))
+                    return;
+                rg::PassBuilder pass = setup.Graph.AddPass("View.GBuffer");
+                pass.SetGroup(view.Group);
+                if (const FrameData* frame = setup.Frame.Find<FrameData>())
+                    for (uint64_t target : state->ReadTargets)
+                        for (const auto& entry : frame->ViewColors)
+                            if (entry.first == target)
+                                pass.Read(entry.second);
+                ViewGBuffer& gbuffer = setup.View.Add<ViewGBuffer>();
+                const float zero[4] = {};
+                targets->Color = pass.WriteColor(targets->Color, rhi::LoadOp::Load);
+                gbuffer.Albedo = pass.WriteColor(CreateViewTexture(pass, *state, "G-Buffer Albedo", RenderResources::GBufferAlbedoFormat,
+                    RenderResources::GBufferAlbedoTarget), rhi::LoadOp::Clear, zero);
+                gbuffer.Normal = pass.WriteColor(CreateViewTexture(pass, *state, "G-Buffer Normal", RenderResources::GBufferNormalFormat), rhi::LoadOp::Clear, zero);
+                gbuffer.Material = pass.WriteColor(CreateViewTexture(pass, *state, "G-Buffer Material", RenderResources::GBufferMaterialFormat), rhi::LoadOp::Clear, zero);
+                targets->Depth = pass.WriteDepth(targets->Depth, rhi::LoadOp::Load);
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                pass.SetExecute([resources, state, data, scene, materials](rg::PassContext& context) {
+                    const ShadowBinding none;
+                    if (materials)
+                        RecordSceneDraws(*resources, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, none, DrawMode::GBuffer);
+                    if (scene)
+                        RecordSceneDraws(*resources, context.Commands(), resources->WorldOf(*state).Draws, data->ViewProjection,
+                            HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, none, DrawMode::GBuffer);
+                });
             }
 
         private:
             RenderResources& _resources;
         };
 
-        class SceneDrawsFeature final : public rg::RenderFeature
+        // ShaderParams of pass.deferred.hlsl after the inputs: the inverse view-projection.
+        struct DeferredConstants
+        {
+            uint32_t Inputs[4];
+            float InverseViewProjection[16];
+        };
+
+        // View.DeferredLighting (xg.Deferred): lights the G-buffer with the view's lights, sun shadow and fog into a new
+        // HDR colour, which is the view colour from here on; pixels nothing was drawn into keep the view colour.
+        class DeferredLightingFeature final : public rg::RenderFeature
         {
         public:
-            explicit SceneDrawsFeature(RenderResources& resources) : RenderFeature("View.Scene", rg::FeatureScope::View), _resources(resources) {}
+            explicit DeferredLightingFeature(RenderResources& resources) : RenderFeature("View.DeferredLighting", rg::FeatureScope::View), _resources(resources) {}
 
             void SetupView(rg::ViewSetup& setup) override
             {
                 ViewData& view = *setup.View.Find<ViewData>();
+                ViewResources* targets = setup.View.Find<ViewResources>();
+                const ViewGBuffer* gbuffer = setup.View.Find<ViewGBuffer>();
+                if (!targets || !gbuffer)
+                    return;
+                DeferredConstants constants = {};
+                if (!Invert4x4(view.ViewProjection, constants.InverseViewProjection))
+                    return;
                 RenderViewState* state = view.View;
-                if (state->World == 0 && HasFlag(state->Flags, RenderViewFlags::HideSceneDraws))
-                    return;
-                if (_resources.WorldOf(*state).Draws.empty())
-                    return;
-                RenderResources* resources = &_resources;
-                const ViewData* data = &view;
+                rg::PassBuilder pass = setup.Graph.AddPass("View.DeferredLighting");
+                pass.SetGroup(view.Group);
+                const rg::TextureRef inputs[4] = { targets->Color, gbuffer->Albedo, gbuffer->Normal, targets->Depth };
+                for (const rg::TextureRef& input : inputs)
+                    pass.Read(input);
                 const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
-                AddViewPass(setup, "View.Scene", [resources, state, data, shadow](rg::PassContext& context) {
-                    RecordSceneDraws(*resources, context.Commands(), resources->WorldOf(*state).Draws, data->ViewProjection,
-                        HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, BindShadow(context, shadow));
-                }, true);
+                if (shadow)
+                    pass.Read(shadow->Map);
+                targets->Color = pass.WriteColor(CreateViewTexture(pass, *state, "View Lit Color", RenderResources::SceneColorFormat), rhi::LoadOp::DontCare);
+                RenderResources* resources = &_resources;
+                const rg::TextureRef color = inputs[0], albedo = inputs[1], normal = inputs[2], depth = inputs[3];
+                pass.SetExecute([resources, state, constants, shadow, color, albedo, normal, depth](rg::PassContext& context) {
+                    DeferredConstants values = constants;
+                    values.Inputs[0] = context.BindlessIndex(color) | RenderResources::LinearInputBit;
+                    values.Inputs[1] = context.BindlessIndex(albedo);
+                    values.Inputs[2] = context.BindlessIndex(normal) | RenderResources::LinearInputBit;
+                    values.Inputs[3] = context.BindlessIndex(depth) | RenderResources::LinearInputBit;
+                    rhi::CommandList& commands = context.Commands();
+                    shaders::PassConstants passConstants;
+                    BuildPassConstants(*resources, *state, BindShadow(context, shadow), passConstants);
+                    commands.BindPipeline(resources->DeferredLightingPipeline);
+                    commands.SetPassConstants(&passConstants, sizeof(passConstants));
+                    commands.PushConstants(&values, sizeof(values));
+                    commands.Draw(3);
+                });
             }
 
         private:
@@ -975,22 +1169,133 @@ namespace xg {
         };
     }
 
+    namespace
+    {
+        void AddPostFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
+        {
+            AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
+            AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
+            pipeline.Add(std::make_unique<OutputTransformFeature>(resources));
+            AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
+            pipeline.Add(std::make_unique<GridFeature>(resources));
+            pipeline.Add(std::make_unique<DebugLinesFeature>(resources));
+            AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);
+            pipeline.Add(std::make_unique<UIFeature>(resources));
+        }
+
+        ShaderPassTags TagsOf(RenderResources& resources, const SceneDraw& draw)
+        {
+            const RenderShader* shader = ShaderOf(resources, draw);
+            return shader ? shader->Tags : ShaderPassTags::Default;
+        }
+
+        // The draws of one list that carry any of tags, drawn with material in place of their own when it isn't 0.
+        void RecordObjectDraws(RenderResources& resources, rhi::CommandList& commands, const std::vector<SceneDraw>& draws, const float* viewProjection,
+            bool skipEditorHidden, const RenderViewState& view, const ShadowBinding& shadow, ShaderPassTags tags, uint64_t material, bool& passSet,
+            rhi::PipelineHandle& bound, bool selectedOnly = false)
+        {
+            uint32_t drawn = 0;
+            uint32_t culled = 0;
+            CollectDraws(resources, draws, viewProjection, skipEditorHidden, DrawMode::Forward, drawn, culled);
+            const RenderMaterial* replacement = material != 0 ? resources.FindMaterial(material) : nullptr;
+            for (const rg::DrawItem& item : resources.DrawItems)
+            {
+                const SceneDraw& draw = draws[item.Index];
+                if ((static_cast<uint32_t>(TagsOf(resources, draw)) & static_cast<uint32_t>(tags)) == 0)
+                    continue;
+                if (selectedOnly && (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorSelected)) == 0)
+                    continue;
+                const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
+                const RenderMaterial* drawMaterial = replacement ? replacement : resources.FindMaterial(draw.Material);
+                const RenderShader* shader = drawMaterial ? resources.FindShader(drawMaterial->Shader) : nullptr;
+                if (shader && shader->Forward)
+                {
+                    if (!passSet)
+                    {
+                        shaders::PassConstants pass;
+                        BuildPassConstants(resources, view, shadow, pass);
+                        passSet = commands.SetPassConstants(&pass, sizeof(pass));
+                    }
+                    if (bound != shader->Forward)
+                    {
+                        commands.BindPipeline(shader->Forward);
+                        bound = shader->Forward;
+                    }
+                    MaterialConstants constants = {};
+                    std::memcpy(constants.Params, drawMaterial->Params, sizeof(constants.Params));
+                    for (int i = 0; i < MaterialTextureSlots; ++i)
+                        constants.Textures[i] = resources.TextureIndex(SampledTexture(drawMaterial->Textures[i], view));
+                    if (!commands.SetConstants(&constants, sizeof(constants)))
+                        continue;
+                    RecordLitMesh(commands, *mesh, draw.World, viewProjection, 0);
+                    continue;
+                }
+                if (bound != resources.LitPipeline)
+                {
+                    commands.BindPipeline(resources.LitPipeline);
+                    bound = resources.LitPipeline;
+                }
+                RecordLitMesh(commands, *mesh, draw.World, viewProjection, resources.TextureIndex(drawMaterial ? SampledTexture(drawMaterial->Textures[0], view) : 0));
+            }
+        }
+    }
+
+    void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,
+        uint32_t tags, uint64_t material, uint32_t flags)
+    {
+        ViewData& view = *setup.View.Find<ViewData>();
+        if (const ViewShadow* shadow = setup.View.Find<ViewShadow>())
+            pass.Read(shadow->Map);
+        if (const FrameData* frame = setup.Frame.Find<FrameData>())
+            for (uint64_t target : view.View->ReadTargets)
+                for (const auto& entry : frame->ViewColors)
+                    if (entry.first == target)
+                        pass.Read(entry.second);
+        const bool clear = (flags & XG_RenderDrawObjectsClear) != 0;
+        const bool selectedOnly = (flags & XG_RenderDrawObjectsSelected) != 0;
+        constexpr float transparent[4] = {};
+        color = pass.WriteColor(color, clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load, transparent);
+        depth = pass.WriteDepth(depth, clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load);
+        RenderResources* shared = &resources;
+        const RenderViewState* state = view.View;
+        const ViewData* data = &view;
+        const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+        const ShaderPassTags filter = tags != 0 ? static_cast<ShaderPassTags>(tags) : ShaderPassTags::Forward;
+        pass.SetExecute([shared, state, data, shadow, filter, material, selectedOnly](rg::PassContext& context) {
+            const ShadowBinding binding = BindShadow(context, shadow);
+            Event event(context.Commands(), "Draw Objects");
+            bool passSet = false;
+            rhi::PipelineHandle bound;
+            if (!selectedOnly)
+                RecordObjectDraws(*shared, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, binding, filter, material, passSet, bound);
+            if (ShowsSceneDraws(*shared, *state))
+                RecordObjectDraws(*shared, context.Commands(), shared->WorldOf(*state).Draws, data->ViewProjection,
+                    HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound, selectedOnly);
+        });
+    }
+
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
         pipeline.Add(std::make_unique<ShadowFeature>(resources));
         pipeline.Add(std::make_unique<ViewClearFeature>(resources));
         pipeline.Add(std::make_unique<TestCubeFeature>(resources));
         pipeline.Add(std::make_unique<ViewDrawsFeature>(resources));
-        pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources));
-        pipeline.Add(std::make_unique<SceneDrawsFeature>(resources));
-        AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
-        AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
-        pipeline.Add(std::make_unique<OutputTransformFeature>(resources));
-        AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
-        pipeline.Add(std::make_unique<GridFeature>(resources));
-        pipeline.Add(std::make_unique<DebugLinesFeature>(resources));
-        AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);
-        pipeline.Add(std::make_unique<UIFeature>(resources));
+        pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources, DrawMode::Forward));
+        pipeline.Add(std::make_unique<SceneDrawsFeature>(resources, DrawMode::Forward));
+        AddPostFeatures(pipeline, resources, external);
+    }
+
+    void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
+    {
+        pipeline.Add(std::make_unique<ShadowFeature>(resources));
+        pipeline.Add(std::make_unique<ViewClearFeature>(resources));
+        pipeline.Add(std::make_unique<TestCubeFeature>(resources));
+        pipeline.Add(std::make_unique<ViewDrawsFeature>(resources));
+        pipeline.Add(std::make_unique<GBufferFeature>(resources));
+        pipeline.Add(std::make_unique<DeferredLightingFeature>(resources));
+        pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources, DrawMode::ForwardOnly));
+        pipeline.Add(std::make_unique<SceneDrawsFeature>(resources, DrawMode::ForwardOnly));
+        AddPostFeatures(pipeline, resources, external);
     }
 
 }
