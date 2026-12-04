@@ -14,6 +14,7 @@
 #include "graph/GraphExecutor.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
+#include "graph/TransientAliasing.h"
 #include "scene/GpuScene.h"
 #include "features/SettingVolumes.h"
 #include "xgRenderPass.h"
@@ -78,6 +79,12 @@ namespace
         {
             char line[64];
             std::snprintf(line, sizeof(line), "dispatch %ux%ux%u", x, y, z);
+            Log.push_back(line);
+        }
+        void AliasTexture(rhi::TextureHandle texture, rhi::TextureState before, rhi::TextureState after) override
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), "alias t%u %s->%s", texture.Id, NameOf(before), NameOf(after));
             Log.push_back(line);
         }
 
@@ -149,6 +156,38 @@ namespace
             return true;
         }
 
+        bool GetTextureMemory(const rhi::TextureDesc& desc, rhi::MemoryRequirements& requirements) override
+        {
+            if (!Placed)
+                return false;
+            requirements.Size = static_cast<uint64_t>(desc.Width) * desc.Height * (desc.Format == rhi::Format::RGBA16Float ? 8u : 4u);
+            requirements.Alignment = 256;
+            requirements.TypeBits = desc.Format == rhi::Format::D32Float ? 2u : 1u;
+            return true;
+        }
+        rhi::HeapHandle CreateHeap(uint64_t size, uint32_t, const char*) override
+        {
+            ++HeapsCreated;
+            HeapSizes.push_back(size);
+            return { NextId++ };
+        }
+        void DestroyHeap(rhi::HeapHandle heap) override
+        {
+            if (heap)
+                ++HeapsDestroyed;
+        }
+        rhi::TextureHandle CreatePlacedTexture(const rhi::TextureDesc&, rhi::HeapHandle, uint64_t offset) override
+        {
+            ++Created;
+            Offsets.push_back(offset);
+            return { NextId++ };
+        }
+
+        bool Placed = false;
+        uint32_t HeapsCreated = 0;
+        uint32_t HeapsDestroyed = 0;
+        std::vector<uint64_t> HeapSizes;
+        std::vector<uint64_t> Offsets;
         bool UploadsEnabled = false;
         RecordingCommands Uploads;
         std::vector<std::vector<uint8_t>> Arena;
@@ -665,6 +704,149 @@ namespace
         XG_CHECK(commands.Count("barrier t100 ShaderRead->ColorTarget discard") == 1);
     }
 
+    // Largest first at the lowest free offset among the textures alive at the same time; memory types get their own heaps.
+    void TestAliasingPlan()
+    {
+        std::vector<AliasRequest> requests(4);
+        requests[0] = { 1000, 256, 1, 0, 1 };
+        requests[1] = { 1000, 256, 1, 2, 3 };
+        requests[2] = { 300, 512, 1, 1, 2 };
+        requests[3] = { 700, 256, 2, 0, 3 };
+        const AliasPlan plan = PlanAliasing(requests);
+        XG_CHECK(plan.Heaps.size() == 2);
+        XG_CHECK(plan.Placements[0].Heap == plan.Placements[1].Heap);
+        XG_CHECK(plan.Placements[0].Offset == 0 && plan.Placements[1].Offset == 0);
+        XG_CHECK(plan.Placements[2].Heap == plan.Placements[0].Heap && plan.Placements[2].Offset == 1024);
+        XG_CHECK(plan.Placements[3].Heap != plan.Placements[0].Heap && plan.Placements[3].Offset == 0);
+        XG_CHECK(plan.Heaps[plan.Placements[0].Heap].Size == 1324);
+        XG_CHECK(plan.RequestedBytes == 3000);
+        XG_CHECK(plan.PlacedBytes == 1324 + 700);
+
+        std::vector<AliasRequest> fits(3);
+        fits[0] = { 1000, 1, 1, 0, 5 };
+        fits[1] = { 400, 1, 1, 0, 1 };
+        fits[2] = { 500, 1, 1, 2, 3 };
+        const AliasPlan packed = PlanAliasing(fits);
+        XG_CHECK(packed.Placements[1].Offset == 1000 && packed.Placements[2].Offset == 1000);
+        XG_CHECK(packed.PlacedBytes == 1500);
+        XG_CHECK(PlanAliasing({}).PlacedBytes == 0);
+    }
+
+    // With aliasing, transients come from heaps: two textures that live apart share an offset, their first uses alias,
+    // the layout is cached by structure hash, and unused textures and heaps are released.
+    void TestAliasedExecutor()
+    {
+        RecordingDevice device;
+        device.Placed = true;
+        GraphExecutor executor(device);
+        executor.SetAliasing(true);
+        auto build = [](RenderGraph& graph) {
+            graph.Reset(128, 128);
+            TextureRef target = graph.ImportTexture("Target", ViewColor, 128, 128, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+            TextureRef a;
+            {
+                PassBuilder pass = graph.AddPass("Make A");
+                a = pass.WriteColor(pass.CreateTexture(Transient("A")), rhi::LoadOp::Clear, Black);
+            }
+            {
+                PassBuilder pass = graph.AddPass("Use A");
+                pass.Read(a);
+                target = pass.WriteColor(target, rhi::LoadOp::Clear, Black);
+            }
+            TextureRef b;
+            {
+                PassBuilder pass = graph.AddPass("Make B");
+                b = pass.WriteColor(pass.CreateTexture(Transient("B", rhi::Format::RGBA16Float)), rhi::LoadOp::Clear, Black);
+            }
+            {
+                PassBuilder pass = graph.AddPass("Use B");
+                pass.Read(b);
+                pass.WriteColor(target, rhi::LoadOp::Load);
+            }
+        };
+        RenderGraph graph;
+        build(graph);
+        XG_CHECK(graph.Compile());
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        const ExecuteStats& stats = executor.LastStats();
+        XG_CHECK(stats.TransientsPlaced == 2);
+        XG_CHECK(stats.TransientsCreated == 2);
+        XG_CHECK(!stats.LayoutCached);
+        XG_CHECK(stats.TransientBytes == 128 * 128 * 4 + 128 * 128 * 8);
+        XG_CHECK(stats.PlacedBytes == 128 * 128 * 8);
+        XG_CHECK(executor.PoolSize() == 0);
+        XG_CHECK(device.HeapsCreated == 1 && device.HeapSizes[0] == (1u << 20));
+        XG_CHECK(device.Offsets.size() == 2 && device.Offsets[0] == 0 && device.Offsets[1] == 0);
+        XG_CHECK(commands.Count("alias t") == 2);
+        XG_CHECK(commands.Count("alias t101 Undefined->ColorTarget") == 1);
+        XG_CHECK(commands.Count("alias t102 Undefined->ColorTarget") == 1);
+        XG_CHECK(commands.Count("barrier t101 ColorTarget->ShaderRead") == 1);
+
+        executor.EndFrame();
+        build(graph);
+        XG_CHECK(graph.Compile());
+        RecordingCommands second;
+        XG_CHECK(executor.Execute(graph, second));
+        XG_CHECK(executor.LastStats().LayoutCached);
+        XG_CHECK(executor.LastStats().TransientsCreated == 0);
+        XG_CHECK(executor.LayoutHits() == 1 && executor.LayoutMisses() == 1);
+        XG_CHECK(second.Count("alias t101 ShaderRead->ColorTarget") == 1);
+
+        for (int i = 0; i < 250; ++i)
+            executor.EndFrame();
+        XG_CHECK(executor.PlacedCount() == 0);
+        XG_CHECK(executor.LayoutCount() == 0);
+        XG_CHECK(executor.HeapCount() == 0);
+        XG_CHECK(device.Destroyed == 2 && device.HeapsDestroyed == 1);
+
+        RecordingDevice plain;
+        GraphExecutor fallback(plain);
+        fallback.SetAliasing(true);
+        build(graph);
+        XG_CHECK(graph.Compile());
+        RecordingCommands pooled;
+        XG_CHECK(fallback.Execute(graph, pooled));
+        XG_CHECK(fallback.LastStats().TransientsPlaced == 0);
+        XG_CHECK(fallback.PoolSize() == 2);
+        XG_CHECK(pooled.Count("alias t") == 0);
+    }
+
+    // A frame shape seen a few compiles ago comes back from the cache instead of being rebuilt.
+    void TestCompileCache()
+    {
+        RenderGraph graph;
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        const uint64_t first = graph.Compiled().Hash;
+        BuildEditorFrame(graph, 1024, 600);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(graph.Recompiled() && !graph.FromCache());
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(!graph.Recompiled() && graph.FromCache());
+        XG_CHECK(graph.Compiled().Hash == first);
+        XG_CHECK(graph.CacheMisses() == 2 && graph.CacheHits() == 1);
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(!graph.FromCache() && graph.CacheHits() == 2);
+        RecordingDevice device;
+        GraphExecutor executor(device);
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(commands.Count("begin-pass t1/s0 depth t100 800x600") == 1);
+
+        for (uint32_t width = 100; width < 100 + RenderGraph::CacheCapacity + 2; ++width)
+        {
+            BuildEditorFrame(graph, width, 600);
+            XG_CHECK(graph.Compile());
+        }
+        XG_CHECK(graph.CachedCount() == RenderGraph::CacheCapacity);
+        BuildEditorFrame(graph, 800, 600);
+        XG_CHECK(graph.Compile());
+        XG_CHECK(graph.Recompiled());
+    }
+
     void TestPipeline()
     {
         struct CountingFeature final : RenderFeature
@@ -947,6 +1129,9 @@ int main()
     TestHashAndReuse();
     TestExecutor();
     TestTransientReuse();
+    TestAliasingPlan();
+    TestAliasedExecutor();
+    TestCompileCache();
     TestComputePasses();
     TestPipeline();
     TestBlackboard();

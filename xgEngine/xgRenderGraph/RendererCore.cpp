@@ -219,6 +219,7 @@ namespace xg {
             return false;
         }
         _executor = std::make_unique<rg::GraphExecutor>(*_device);
+        _executor->SetAliasing(caps.PlacedTextures && !EnvironmentFlag("XG_RENDER_NO_ALIAS"));
 
         _resources.Textures.resize(MaxTextures);
         _freeTextureSlots.reserve(MaxTextures);
@@ -233,7 +234,8 @@ namespace xg {
         AddForwardFeatures(_pipeline, _resources, _external);
         AddDeferredFeatures(_deferred, _resources, _external);
 
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight)", _name, caps.AdapterName, rhi::FramesInFlight);
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight, transient aliasing %s)", _name, caps.AdapterName,
+            rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)");
         return true;
     }
 
@@ -409,6 +411,7 @@ namespace xg {
         }
         _gpuScene.Update(_resources, _resources.MainWorld().Draws);
         const double cpuMs = MillisecondsSince(start);
+        LogTransientHeaps();
         _executor->EndFrame();
         _device->EndFrame();
         LogFrameStats(cpuMs);
@@ -487,8 +490,26 @@ namespace xg {
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
             _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
             stats.Passes, stats.RenderPasses, stats.Barriers, _executor->PoolSize(), drawn, culled);
+        constexpr double MB = 1024.0 * 1024.0;
+        xg::Log(xg::MessageType::Info, "[RenderGraph] compile cache %llu hit(s), %llu miss(es), %zu cached; layouts %llu hit(s), %llu miss(es), %u cached; %u placed texture(s) in %.1f MB (%.1f MB one by one, %.1f MB placed)",
+            static_cast<unsigned long long>(_main.Graph.CacheHits()), static_cast<unsigned long long>(_main.Graph.CacheMisses()), _main.Graph.CachedCount(),
+            static_cast<unsigned long long>(_executor->LayoutHits()), static_cast<unsigned long long>(_executor->LayoutMisses()), _executor->LayoutCount(),
+            _executor->PlacedCount(), _executor->HeapBytes() / MB, stats.TransientBytes / MB, stats.PlacedBytes / MB);
         _statsCpuMs = 0.0;
         _statsWaitMs = 0.0;
+    }
+
+    void RendererCore::LogTransientHeaps()
+    {
+        const uint64_t heapBytes = _executor->HeapBytes();
+        if (heapBytes == _loggedHeapBytes)
+            return;
+        _loggedHeapBytes = heapBytes;
+        const rg::ExecuteStats& stats = _executor->LastStats();
+        constexpr double MB = 1024.0 * 1024.0;
+        xg::Log(xg::MessageType::Info, "[RenderGraph] transient heaps %.1f MB in %u heap(s); main window: %u texture(s), %.1f MB one by one, %.1f MB placed (%.1f MB saved)",
+            heapBytes / MB, _executor->HeapCount(), stats.TransientsPlaced, stats.TransientBytes / MB, stats.PlacedBytes / MB,
+            (stats.TransientBytes > stats.PlacedBytes ? stats.TransientBytes - stats.PlacedBytes : 0) / MB);
     }
 
     bool RendererCore::ResolveViewCamera(RenderViewState& view) const
@@ -697,6 +718,9 @@ namespace xg {
             }
             return false;
         }
+        if (_dumpGraphs && graph.FromCache())
+            xg::Log(xg::MessageType::Info, "[RenderGraph] %s %llu reused a cached compile (hash 0x%016llx)", surface.Id == 0 ? "main window" : "viewport window",
+                static_cast<unsigned long long>(surface.Id), static_cast<unsigned long long>(graph.Compiled().Hash));
         if (_dumpGraphs && graph.Recompiled())
             xg::Log(xg::MessageType::Info, "[RenderGraph] %s %llu recompiled (%s): %s", surface.Id == 0 ? "main window" : "viewport window",
                 static_cast<unsigned long long>(surface.Id), graph.RecompileReason(), graph.Dump().c_str());

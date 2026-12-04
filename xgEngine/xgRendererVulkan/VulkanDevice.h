@@ -41,6 +41,7 @@ namespace xg::rhi {
             int32_t x, int32_t y, uint32_t width, uint32_t height) override;
         void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) override;
         void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
+        void AliasTexture(TextureHandle texture, TextureState before, TextureState after) override;
 
     private:
         friend class VulkanDevice;
@@ -93,6 +94,10 @@ namespace xg::rhi {
         bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice) override;
         void EndFrame() override;
         double LastFrameWaitMs() const override { return _lastWaitMs; }
+        bool GetTextureMemory(const TextureDesc& desc, MemoryRequirements& requirements) override;
+        HeapHandle CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName) override;
+        void DestroyHeap(HeapHandle heap) override;
+        TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) override;
 
     private:
         friend class VulkanCommandList;
@@ -118,6 +123,13 @@ namespace xg::rhi {
             uint32_t MipCount = 1;
             uint32_t Bindless = InvalidBindless;
             uint32_t Storage = InvalidBindless;
+        };
+
+        // Device memory placed textures are bound into (one VMA dedicated allocation).
+        struct Heap
+        {
+            VmaAllocation Allocation = VK_NULL_HANDLE;
+            uint64_t Size = 0;
         };
 
         struct Pipeline
@@ -218,6 +230,7 @@ namespace xg::rhi {
             Texture RetiredTexture;
             VkPipeline RetiredPipeline = VK_NULL_HANDLE;
             VkDescriptorSet ConstantsSet = VK_NULL_HANDLE;
+            VmaAllocation RetiredHeap = VK_NULL_HANDLE;
         };
 
         bool CreateInstance();
@@ -239,6 +252,8 @@ namespace xg::rhi {
         void DestroyRetired(Retired& object);
         void FreeBuffer(Buffer& buffer);
         void FreeTexture(Texture& texture);
+        bool DescribeImage(const TextureDesc& desc, VkImageCreateInfo& info) const;
+        TextureHandle FinishTexture(Texture& texture, const TextureDesc& desc);
         void RetireConstantsSet(VkDescriptorSet set);
         VkDescriptorSet CreateConstantsSet(VkBuffer buffer);
 
@@ -283,6 +298,7 @@ namespace xg::rhi {
 
         Pool<Buffer> _buffers;
         Pool<Texture> _textures;
+        Pool<Heap> _heaps;
         Pool<Pipeline> _pipelines;
         Pool<Surface> _surfaces;
     };

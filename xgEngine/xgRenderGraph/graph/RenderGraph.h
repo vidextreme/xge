@@ -208,8 +208,10 @@ namespace xg::rg {
         Checkpoint Save() const;
         void Restore(const Checkpoint& checkpoint);
 
-        // Culls, orders and plans barriers. Reuses the previous result when the structure hash is unchanged. On failure
-        // the errors are kept (Errors()) and the graph must not execute.
+        // Culls, orders and plans barriers. Reuses the previous result when the structure hash is unchanged, or one of
+        // the last CacheCapacity results with the same hash (a frame shape seen recently: a panel shown again, a render
+        // texture that updates every few frames). On failure the errors are kept (Errors()) and the graph must not
+        // execute.
         bool Compile();
 
         const CompiledGraph& Compiled() const { return _compiled; }
@@ -217,6 +219,13 @@ namespace xg::rg {
         // True when the last Compile rebuilt the plan instead of reusing it; RecompileReason says why.
         bool Recompiled() const { return _recompiled; }
         const char* RecompileReason() const { return _recompileReason; }
+        // The last Compile took a result from the cache (not the previous frame's).
+        bool FromCache() const { return _fromCache; }
+        // Compiles that reused a result (the previous one or a cached one) and compiles that built one.
+        uint64_t CacheHits() const { return _cacheHits; }
+        uint64_t CacheMisses() const { return _cacheMisses; }
+        size_t CachedCount() const { return _cache.size(); }
+        static constexpr size_t CacheCapacity = 8;
         uint64_t StructureHash() const;
 
         const std::vector<Pass>& Passes() const { return _passes; }
@@ -241,6 +250,11 @@ namespace xg::rg {
         std::vector<BufferResource> _buffers;
         std::vector<std::string> _errors;
         CompiledGraph _compiled;
+        // Earlier valid results, least recently used first.
+        std::vector<CompiledGraph> _cache;
+        uint64_t _cacheHits = 0;
+        uint64_t _cacheMisses = 0;
+        bool _fromCache = false;
         uint32_t _renderWidth = 0;
         uint32_t _renderHeight = 0;
         bool _recompiled = false;

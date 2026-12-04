@@ -212,6 +212,15 @@ namespace xg::rhi {
         ImageBarrier(_commands, target->Handle, target->Aspect, target->MipCount, TextureAccess(before), TextureAccess(after), discard);
     }
 
+    void VulkanCommandList::AliasTexture(TextureHandle texture, TextureState, TextureState after)
+    {
+        const VulkanDevice::Texture* target = _device._textures.Get(texture.Id);
+        if (!target)
+            return;
+        ImageBarrier(_commands, target->Handle, target->Aspect, target->MipCount,
+            { VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED }, TextureAccess(after), true);
+    }
+
     void VulkanCommandList::BufferBarrier(BufferHandle buffer, BufferState before, BufferState after)
     {
         const VulkanDevice::Buffer* target = _device._buffers.Get(buffer.Id);
@@ -495,6 +504,9 @@ namespace xg::rhi {
             for (auto& entry : _textures.Entries)
                 if (entry.Alive)
                     FreeTexture(entry.Value);
+            for (auto& entry : _heaps.Entries)
+                if (entry.Alive && entry.Value.Allocation)
+                    vmaFreeMemory(_allocator, entry.Value.Allocation);
             for (auto& entry : _buffers.Entries)
                 if (entry.Alive)
                     FreeBuffer(entry.Value);
@@ -690,6 +702,7 @@ namespace xg::rhi {
         _caps.Bindless = true;
         _caps.MaxBindlessTextures = _bindlessCount;
         _caps.IndirectDraw = true;
+        _caps.PlacedTextures = true;
         return true;
     }
 
@@ -1142,6 +1155,8 @@ namespace xg::rhi {
             vkDestroyPipeline(_device, object.RetiredPipeline, nullptr);
         if (object.ConstantsSet)
             vkFreeDescriptorSets(_device, _constantsPool, 1, &object.ConstantsSet);
+        if (object.RetiredHeap)
+            vmaFreeMemory(_allocator, object.RetiredHeap);
         object = {};
     }
 
@@ -1229,15 +1244,13 @@ namespace xg::rhi {
         return target->Mapped;
     }
 
-    TextureHandle VulkanDevice::CreateTexture(const TextureDesc& desc)
+    bool VulkanDevice::DescribeImage(const TextureDesc& desc, VkImageCreateInfo& info) const
     {
         const VkFormat format = ToVk(desc.Format);
         const VkFormat targetFormat = desc.TargetFormat == Format::Unknown ? format : ToVk(desc.TargetFormat);
         if (!_allocator || format == VK_FORMAT_UNDEFINED || desc.Width == 0 || desc.Height == 0)
-            return {};
-        const bool depth = desc.Format == Format::D32Float;
-
-        VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+            return false;
+        info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
         info.flags = targetFormat != format ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT : 0;
         info.imageType = VK_IMAGE_TYPE_2D;
         info.format = format;
@@ -1254,19 +1267,96 @@ namespace xg::rhi {
         if (Any(desc.Usage, TextureUsage::CopySrc)) info.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         if (Any(desc.Usage, TextureUsage::CopyDst)) info.usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         if (Any(desc.Usage, TextureUsage::Storage)) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+        return true;
+    }
 
+    TextureHandle VulkanDevice::CreateTexture(const TextureDesc& desc)
+    {
+        VkImageCreateInfo info;
+        if (!DescribeImage(desc, info))
+            return {};
         VmaAllocationCreateInfo alloc = {};
         alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
         if (Any(desc.Usage, TextureUsage::ColorTarget) || Any(desc.Usage, TextureUsage::DepthTarget))
             alloc.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
-
         Texture texture;
+        if (!Check(vmaCreateImage(_allocator, &info, &alloc, &texture.Handle, &texture.Allocation, nullptr), "vmaCreateImage"))
+            return {};
+        return FinishTexture(texture, desc);
+    }
+
+    TextureHandle VulkanDevice::CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset)
+    {
+        const Heap* memory = _heaps.Get(heap.Id);
+        VkImageCreateInfo info;
+        if (!memory || !DescribeImage(desc, info))
+            return {};
+        Texture texture;
+        if (!Check(vkCreateImage(_device, &info, nullptr, &texture.Handle), "vkCreateImage (placed)"))
+            return {};
+        if (!Check(vmaBindImageMemory2(_allocator, memory->Allocation, offset, texture.Handle, nullptr), "vmaBindImageMemory2"))
+        {
+            FreeTexture(texture);
+            return {};
+        }
+        return FinishTexture(texture, desc);
+    }
+
+    bool VulkanDevice::GetTextureMemory(const TextureDesc& desc, MemoryRequirements& requirements)
+    {
+        VkImageCreateInfo info;
+        if (!_caps.PlacedTextures || !DescribeImage(desc, info))
+            return false;
+        VkDeviceImageMemoryRequirements query = { VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS };
+        query.pCreateInfo = &info;
+        VkMemoryRequirements2 memory = { VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
+        vkGetDeviceImageMemoryRequirements(_device, &query, &memory);
+        requirements.Size = memory.memoryRequirements.size;
+        requirements.Alignment = memory.memoryRequirements.alignment;
+        requirements.TypeBits = memory.memoryRequirements.memoryTypeBits;
+        return requirements.Size != 0;
+    }
+
+    HeapHandle VulkanDevice::CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName)
+    {
+        if (!_caps.PlacedTextures || size == 0 || typeBits == 0)
+            return {};
+        VkMemoryRequirements requirements = {};
+        requirements.size = size;
+        requirements.alignment = 64 * 1024;
+        requirements.memoryTypeBits = typeBits;
+        VmaAllocationCreateInfo create = {};
+        create.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+        create.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        Heap heap;
+        if (!Check(vmaAllocateMemory(_allocator, &requirements, &create, &heap.Allocation, nullptr), "vmaAllocateMemory (heap)"))
+            return {};
+        heap.Size = size;
+        if (debugName)
+            vmaSetAllocationName(_allocator, heap.Allocation, debugName);
+        return { _heaps.Add(heap) };
+    }
+
+    void VulkanDevice::DestroyHeap(HeapHandle heap)
+    {
+        Retired object;
+        Heap removed;
+        if (!_heaps.Remove(heap.Id, removed))
+            return;
+        object.RetiredHeap = removed.Allocation;
+        object.Value = _nextValue;
+        _retired.push_back(object);
+    }
+
+    TextureHandle VulkanDevice::FinishTexture(Texture& texture, const TextureDesc& desc)
+    {
+        const VkFormat format = ToVk(desc.Format);
+        const VkFormat targetFormat = desc.TargetFormat == Format::Unknown ? format : ToVk(desc.TargetFormat);
+        const bool depth = desc.Format == Format::D32Float;
         texture.Aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
         texture.Width = desc.Width;
         texture.Height = desc.Height;
-        texture.MipCount = info.mipLevels;
-        if (!Check(vmaCreateImage(_allocator, &info, &alloc, &texture.Handle, &texture.Allocation, nullptr), "vmaCreateImage"))
-            return {};
+        texture.MipCount = (std::max)(desc.MipCount, 1u);
 
         VkImageViewCreateInfo viewInfo = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
         viewInfo.image = texture.Handle;

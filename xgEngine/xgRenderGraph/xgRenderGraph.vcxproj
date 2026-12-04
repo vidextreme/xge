@@ -92,6 +92,7 @@
     <ClInclude Include="RendererCore.h" />
     <ClInclude Include="graph\RenderGraph.h" />
     <ClInclude Include="graph\GraphExecutor.h" />
+    <ClInclude Include="graph\TransientAliasing.h" />
     <ClInclude Include="graph\Blackboard.h" />
     <ClInclude Include="graph\RenderPipeline.h" />
     <ClInclude Include="features\RenderResources.h" />
@@ -104,6 +105,7 @@
     <ClCompile Include="RendererCore.cpp" />
     <ClCompile Include="graph\RenderGraph.cpp" />
     <ClCompile Include="graph\GraphExecutor.cpp" />
+    <ClCompile Include="graph\TransientAliasing.cpp" />
     <ClCompile Include="graph\RenderPipeline.cpp" />
     <ClCompile Include="features\ForwardFeatures.cpp" />
     <ClCompile Include="features\ExternalFeatures.cpp" />

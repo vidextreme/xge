@@ -50,6 +50,7 @@ namespace xg::rhi {
             int32_t x, int32_t y, uint32_t width, uint32_t height) override;
         void CopyTextureToBuffer(TextureHandle source, BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height) override;
         void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
+        void AliasTexture(TextureHandle texture, TextureState before, TextureState after) override;
 
     private:
         friend class DX12Device;
@@ -110,6 +111,10 @@ namespace xg::rhi {
         bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice) override;
         void EndFrame() override;
         double LastFrameWaitMs() const override { return _lastWaitMs; }
+        bool GetTextureMemory(const TextureDesc& desc, MemoryRequirements& requirements) override;
+        HeapHandle CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName) override;
+        void DestroyHeap(HeapHandle heap) override;
+        TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) override;
 
     private:
         friend class DX12CommandList;
@@ -150,6 +155,13 @@ namespace xg::rhi {
             uint32_t Rtv = UINT32_MAX;
             uint32_t Dsv = UINT32_MAX;
             uint32_t Storage = InvalidBindless;
+        };
+
+        // Memory placed textures are created in (D3D12MA raw memory, its own ID3D12Heap).
+        struct Heap
+        {
+            ComPtr<D3D12MA::Allocation> Allocation;
+            uint64_t Size = 0;
         };
 
         struct Pipeline
@@ -270,6 +282,8 @@ namespace xg::rhi {
         void Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless = InvalidBindless, uint32_t rtv = UINT32_MAX, uint32_t dsv = UINT32_MAX,
             ComPtr<D3D12MA::Allocation> allocation = nullptr, uint32_t storage = InvalidBindless);
         void RetireTexture(Texture& texture);
+        bool DescribeTexture(const TextureDesc& desc, D3D12_RESOURCE_DESC& resource) const;
+        TextureHandle FinishTexture(Texture& texture, const TextureDesc& desc);
 
         bool CreateSurfaceBuffers(Surface& surface);
         void ReleaseSurfaceBuffers(Surface& surface);
@@ -305,6 +319,7 @@ namespace xg::rhi {
 
         Pool<Buffer> _buffers;
         Pool<Texture> _textures;
+        Pool<Heap> _heaps;
         Pool<Pipeline> _pipelines;
         Pool<Surface> _surfaces;
     };

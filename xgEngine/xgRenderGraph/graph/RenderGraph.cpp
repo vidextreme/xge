@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "graph/RenderGraph.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -734,19 +735,42 @@ namespace xg::rg {
             return false;
         }
         const uint64_t hash = StructureHash();
+        _fromCache = false;
         if (_compiled.Valid && _compiled.Hash == hash)
         {
             _recompiled = false;
             _recompileReason = "";
+            ++_cacheHits;
         }
         else
         {
             _recompileReason = _compiled.Hash == 0 ? "first build" : _compiled.Valid ? "structure changed" : "previous build failed";
-            Cull();
-            PlanBarriers();
-            _compiled.Valid = true;
-            _compiled.Hash = hash;
-            _recompiled = true;
+            if (_compiled.Valid)
+            {
+                if (_cache.size() >= CacheCapacity)
+                    _cache.erase(_cache.begin());
+                _cache.push_back(std::move(_compiled));
+                _compiled = {};
+            }
+            auto cached = std::find_if(_cache.begin(), _cache.end(), [hash](const CompiledGraph& entry) { return entry.Hash == hash; });
+            if (cached != _cache.end())
+            {
+                _compiled = std::move(*cached);
+                _cache.erase(cached);
+                _recompiled = false;
+                _recompileReason = "";
+                _fromCache = true;
+                ++_cacheHits;
+            }
+            else
+            {
+                Cull();
+                PlanBarriers();
+                _compiled.Valid = true;
+                _compiled.Hash = hash;
+                _recompiled = true;
+                ++_cacheMisses;
+            }
         }
 
         for (TextureResource& texture : _textures)

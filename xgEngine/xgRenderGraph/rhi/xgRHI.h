@@ -22,6 +22,9 @@
 //   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan). Storage -> Storage
 //     is a write-after-write barrier between two dispatches.
 //   - Viewports are given in top-left pixel space; the backend applies its own clip-space convention.
+//   - Placed textures (Capabilities::PlacedTextures) live at an offset in a heap the caller owns, so textures whose
+//     lifetimes don't overlap can share memory. A placed texture's first use after another one used its memory starts
+//     with AliasTexture; destroy its placed textures before the heap.
 #pragma once
 #include <cstdint>
 #include <map>
@@ -135,6 +138,16 @@ namespace xg::rhi {
     struct TextureHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const TextureHandle&) const = default; };
     struct PipelineHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const PipelineHandle&) const = default; };
     struct SurfaceHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const SurfaceHandle&) const = default; };
+    struct HeapHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const HeapHandle&) const = default; };
+
+    // The memory a placed texture needs. TypeBits: the heap kinds that can hold it (Vulkan memory types, 1 on DX12);
+    // a heap created with some of these bits can place it.
+    struct MemoryRequirements
+    {
+        uint64_t Size = 0;
+        uint64_t Alignment = 0;
+        uint32_t TypeBits = 0;
+    };
 
     struct BufferDesc
     {
@@ -252,6 +265,8 @@ namespace xg::rhi {
         bool Multiview = false;
         uint32_t MaxBindlessTextures = 0;
         char AdapterName[128] = {};
+        // CreateHeap, CreatePlacedTexture and AliasTexture work (transient aliasing).
+        bool PlacedTextures = false;
     };
 
     class CommandList
@@ -290,6 +305,10 @@ namespace xg::rhi {
 
         // Runs the bound compute pipeline over groupsX x groupsY x groupsZ thread groups (outside render passes).
         virtual void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) = 0;
+
+        // A placed texture takes over its memory from whatever used it before (outside render passes): waits for all
+        // earlier work, drops the contents and moves the texture from before (its own last state) to after.
+        virtual void AliasTexture(TextureHandle texture, TextureState before, TextureState after) = 0;
     };
 
     class Device
@@ -336,6 +355,13 @@ namespace xg::rhi {
         virtual PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) = 0;
         // The texture's index into the storage image array; InvalidBindless without TextureUsage::Storage.
         virtual uint32_t StorageIndex(TextureHandle texture) const = 0;
+
+        // Placed textures (Capabilities::PlacedTextures; false and empty handles otherwise). DestroyHeap is deferred
+        // like the other Destroy calls.
+        virtual bool GetTextureMemory(const TextureDesc& desc, MemoryRequirements& requirements) = 0;
+        virtual HeapHandle CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName) = 0;
+        virtual void DestroyHeap(HeapHandle heap) = 0;
+        virtual TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) = 0;
     };
 
 }

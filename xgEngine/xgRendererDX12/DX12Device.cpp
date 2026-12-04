@@ -226,6 +226,36 @@ namespace xg::rhi {
         _commands->ResourceBarrier(1, &barrier);
     }
 
+    void DX12CommandList::AliasTexture(TextureHandle texture, TextureState before, TextureState after)
+    {
+        const DX12Device::Texture* target = _device._textures.Get(texture.Id);
+        if (!target)
+            return;
+        ID3D12Resource* resource = target->Resource.Get();
+        const bool attachment = target->Rtv != UINT32_MAX || target->Dsv != UINT32_MAX;
+        const D3D12_RESOURCE_STATES wanted = ToState(after);
+        const D3D12_RESOURCE_STATES first = target->Dsv != UINT32_MAX ? D3D12_RESOURCE_STATE_DEPTH_WRITE
+            : target->Rtv != UINT32_MAX ? D3D12_RESOURCE_STATE_RENDER_TARGET : wanted;
+        D3D12_RESOURCE_STATES current = ToState(before);
+        D3D12_RESOURCE_BARRIER barriers[2] = {};
+        barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_ALIASING;
+        barriers[0].Aliasing.pResourceAfter = resource;
+        UINT count = 1;
+        if (current != first)
+        {
+            barriers[count++] = Transition(resource, current, first);
+            current = first;
+        }
+        _commands->ResourceBarrier(count, barriers);
+        if (attachment)
+            _commands->DiscardResource(resource, nullptr);
+        if (current != wanted)
+        {
+            const D3D12_RESOURCE_BARRIER barrier = Transition(resource, current, wanted);
+            _commands->ResourceBarrier(1, &barrier);
+        }
+    }
+
     D3D12_RESOURCE_STATES DX12CommandList::TrackedBufferState(uint32_t id) const
     {
         for (const TrackedBuffer& state : _bufferStates)
@@ -691,6 +721,7 @@ namespace xg::rhi {
         _caps.Bindless = true;
         _caps.TextureCompressionBC = true;
         _caps.MaxBindlessTextures = MaxBindlessTextures;
+        _caps.PlacedTextures = options.ResourceHeapTier >= D3D12_RESOURCE_HEAP_TIER_2;
         return true;
     }
 
@@ -1125,16 +1156,15 @@ namespace xg::rhi {
         return target ? target->Mapped : nullptr;
     }
 
-    TextureHandle DX12Device::CreateTexture(const TextureDesc& desc)
+    bool DX12Device::DescribeTexture(const TextureDesc& desc, D3D12_RESOURCE_DESC& resource) const
     {
         const DXGI_FORMAT format = ToDxgi(desc.Format);
         const DXGI_FORMAT targetFormat = desc.TargetFormat == Format::Unknown ? format : ToDxgi(desc.TargetFormat);
         if (!_device || format == DXGI_FORMAT_UNKNOWN || desc.Width == 0 || desc.Height == 0)
-            return {};
+            return false;
         const bool depth = desc.Format == Format::D32Float;
         const bool sampled = Any(desc.Usage, TextureUsage::Sampled);
-
-        D3D12_RESOURCE_DESC resource = {};
+        resource = {};
         resource.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
         resource.Width = desc.Width;
         resource.Height = desc.Height;
@@ -1150,21 +1180,96 @@ namespace xg::rhi {
             resource.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         if (depth && !sampled)
             resource.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+        return true;
+    }
 
+    TextureHandle DX12Device::CreateTexture(const TextureDesc& desc)
+    {
+        D3D12_RESOURCE_DESC resource;
+        if (!DescribeTexture(desc, resource))
+            return {};
         D3D12MA::ALLOCATION_DESC allocation = {};
         allocation.HeapType = D3D12_HEAP_TYPE_DEFAULT;
         if (Any(desc.Usage, TextureUsage::ColorTarget) || Any(desc.Usage, TextureUsage::DepthTarget))
             allocation.Flags = D3D12MA::ALLOCATION_FLAG_COMMITTED;
         Texture texture;
+        if (!Check(_allocator->CreateResource(&allocation, &resource, D3D12_RESOURCE_STATE_COMMON, nullptr, &texture.Allocation, IID_PPV_ARGS(&texture.Resource)),
+                "CreateResource (texture)"))
+            return {};
+        return FinishTexture(texture, desc);
+    }
+
+    TextureHandle DX12Device::CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset)
+    {
+        const Heap* memory = _heaps.Get(heap.Id);
+        D3D12_RESOURCE_DESC resource;
+        if (!memory || !DescribeTexture(desc, resource))
+            return {};
+        Texture texture;
+        if (!Check(_allocator->CreateAliasingResource(memory->Allocation.Get(), offset, &resource, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&texture.Resource)),
+                "CreateAliasingResource (texture)"))
+            return {};
+        return FinishTexture(texture, desc);
+    }
+
+    bool DX12Device::GetTextureMemory(const TextureDesc& desc, MemoryRequirements& requirements)
+    {
+        D3D12_RESOURCE_DESC resource;
+        if (!_caps.PlacedTextures || !DescribeTexture(desc, resource))
+            return false;
+        const D3D12_RESOURCE_ALLOCATION_INFO info = _device->GetResourceAllocationInfo(0, 1, &resource);
+        if (info.SizeInBytes == UINT64_MAX)
+            return false;
+        requirements.Size = info.SizeInBytes;
+        requirements.Alignment = info.Alignment;
+        requirements.TypeBits = 1;
+        return true;
+    }
+
+    HeapHandle DX12Device::CreateHeap(uint64_t size, uint32_t typeBits, const char* debugName)
+    {
+        if (!_caps.PlacedTextures || size == 0 || (typeBits & 1u) == 0)
+            return {};
+        D3D12MA::ALLOCATION_DESC allocation = {};
+        allocation.HeapType = D3D12_HEAP_TYPE_DEFAULT;
+        allocation.Flags = D3D12MA::ALLOCATION_FLAG_COMMITTED;
+        D3D12_RESOURCE_ALLOCATION_INFO info = {};
+        info.SizeInBytes = (size + D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT - 1) / D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT * D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
+        info.Alignment = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
+        Heap heap;
+        if (!Check(_allocator->AllocateMemory(&allocation, &info, &heap.Allocation), "AllocateMemory (heap)"))
+            return {};
+        heap.Size = info.SizeInBytes;
+        if (debugName)
+        {
+            wchar_t wide[128];
+            Widen(debugName, wide, 128);
+            heap.Allocation->SetName(wide);
+            if (ID3D12Heap* native = heap.Allocation->GetHeap())
+                native->SetName(wide);
+        }
+        return { _heaps.Add(std::move(heap)) };
+    }
+
+    void DX12Device::DestroyHeap(HeapHandle heap)
+    {
+        Heap removed;
+        if (_heaps.Remove(heap.Id, removed))
+            Retire(nullptr, InvalidBindless, UINT32_MAX, UINT32_MAX, removed.Allocation);
+    }
+
+    TextureHandle DX12Device::FinishTexture(Texture& texture, const TextureDesc& desc)
+    {
+        const DXGI_FORMAT format = ToDxgi(desc.Format);
+        const DXGI_FORMAT targetFormat = desc.TargetFormat == Format::Unknown ? format : ToDxgi(desc.TargetFormat);
+        const bool depth = desc.Format == Format::D32Float;
+        const bool sampled = Any(desc.Usage, TextureUsage::Sampled);
         texture.Format = format;
         texture.TargetFormat = targetFormat;
         texture.Width = desc.Width;
         texture.Height = desc.Height;
-        texture.MipCount = resource.MipLevels;
+        texture.MipCount = static_cast<uint32_t>((std::max)(desc.MipCount, 1u));
         texture.Depth = depth;
-        if (!Check(_allocator->CreateResource(&allocation, &resource, D3D12_RESOURCE_STATE_COMMON, nullptr, &texture.Allocation, IID_PPV_ARGS(&texture.Resource)),
-                "CreateResource (texture)"))
-            return {};
         SetName(texture.Resource.Get(), desc.DebugName);
 
         if (sampled)

@@ -121,6 +121,7 @@ namespace xg {
         UISurfaceState* FindSurface(uint64_t id);
         bool CreateRenderViewTargets(RenderViewState& view, uint32_t width, uint32_t height);
         void LogFrameStats(double cpuMs);
+        void LogTransientHeaps();
         void UpdateLastStats(double cpuMs);
 
         static constexpr uint32_t MaxTextures = 512;
@@ -154,6 +155,7 @@ namespace xg {
 
         bool _statsEnabled = false;
         bool _dumpGraphs = false;
+        uint64_t _loggedHeapBytes = 0;
         bool _reportedGraphError = false;
         uint64_t _statsFrames = 0;
         double _statsCpuMs = 0.0;

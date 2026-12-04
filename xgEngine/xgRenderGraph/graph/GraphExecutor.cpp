@@ -83,6 +83,37 @@ namespace xg::rg {
                     return false;
             return true;
         }
+
+        template <typename Entry>
+        bool SameDesc(const Entry& entry, const TextureResource& texture)
+        {
+            return entry.Width == texture.Width && entry.Height == texture.Height && entry.Format == texture.Info.Format
+                && entry.TargetFormat == texture.Info.TargetFormat && entry.MipCount == texture.Info.MipCount && entry.Usage == texture.Usage;
+        }
+
+        template <typename Entry>
+        void SetDesc(Entry& entry, const TextureResource& texture)
+        {
+            entry.Width = texture.Width;
+            entry.Height = texture.Height;
+            entry.Format = texture.Info.Format;
+            entry.TargetFormat = texture.Info.TargetFormat;
+            entry.MipCount = texture.Info.MipCount;
+            entry.Usage = texture.Usage;
+        }
+
+        rhi::TextureDesc DescOf(const TextureResource& texture)
+        {
+            rhi::TextureDesc desc;
+            desc.Width = texture.Width;
+            desc.Height = texture.Height;
+            desc.MipCount = texture.Info.MipCount;
+            desc.Format = texture.Info.Format;
+            desc.TargetFormat = texture.Info.TargetFormat;
+            desc.Usage = texture.Usage;
+            desc.DebugName = texture.Name.c_str();
+            return desc;
+        }
     }
 
     GraphExecutor::~GraphExecutor()
@@ -95,6 +126,186 @@ namespace xg::rg {
         for (PoolEntry& entry : _pool)
             _device.DestroyTexture(entry.Texture);
         _pool.clear();
+        while (!_heaps.empty())
+            DestroyHeap(_heaps.size() - 1);
+        _placed.clear();
+        _requirements.clear();
+        _layouts.clear();
+    }
+
+    void GraphExecutor::SetAliasing(bool enabled)
+    {
+        if (enabled == _aliasing)
+            return;
+        Clear();
+        _aliasing = enabled;
+    }
+
+    uint64_t GraphExecutor::HeapBytes() const
+    {
+        uint64_t bytes = 0;
+        for (const Heap& heap : _heaps)
+            bytes += heap.Size;
+        return bytes;
+    }
+
+    const GraphExecutor::Requirement& GraphExecutor::RequirementOf(const TextureResource& texture)
+    {
+        for (const Requirement& requirement : _requirements)
+            if (SameDesc(requirement.Key, texture))
+                return requirement;
+        Requirement requirement;
+        SetDesc(requirement.Key, texture);
+        requirement.Valid = _device.GetTextureMemory(DescOf(texture), requirement.Memory) && requirement.Memory.Size != 0 && requirement.Memory.TypeBits != 0;
+        _requirements.push_back(requirement);
+        return _requirements.back();
+    }
+
+    GraphExecutor::Layout* GraphExecutor::LayoutOf(const RenderGraph& graph, const std::vector<size_t>& blockEnd)
+    {
+        const uint64_t hash = graph.Compiled().Hash;
+        for (Layout& layout : _layouts)
+        {
+            if (layout.Hash == hash)
+            {
+                layout.LastFrame = _frame;
+                ++_layoutHits;
+                _stats.LayoutCached = true;
+                return &layout;
+            }
+        }
+        ++_layoutMisses;
+        Layout layout;
+        layout.Hash = hash;
+        layout.LastFrame = _frame;
+        std::vector<AliasRequest> requests;
+        const auto& textures = graph.TextureResources();
+        for (uint32_t i = 0; i < textures.size(); ++i)
+        {
+            const TextureResource& texture = textures[i];
+            if (texture.Imported || texture.FirstPass == UINT32_MAX || texture.LastPass >= blockEnd.size())
+                continue;
+            const Requirement& requirement = RequirementOf(texture);
+            if (!requirement.Valid)
+                continue;
+            AliasRequest request;
+            request.Size = requirement.Memory.Size;
+            request.Alignment = (std::max)(requirement.Memory.Alignment, uint64_t{ 1 });
+            request.TypeBits = requirement.Memory.TypeBits;
+            request.First = texture.FirstPass;
+            request.Last = static_cast<uint32_t>(blockEnd[texture.LastPass]);
+            requests.push_back(request);
+            layout.Resources.push_back(i);
+        }
+        layout.Plan = PlanAliasing(requests);
+        if (_layouts.size() >= MaxLayouts)
+        {
+            size_t oldest = 0;
+            for (size_t i = 1; i < _layouts.size(); ++i)
+                if (_layouts[i].LastFrame < _layouts[oldest].LastFrame)
+                    oldest = i;
+            _layouts.erase(_layouts.begin() + static_cast<std::ptrdiff_t>(oldest));
+        }
+        _layouts.push_back(std::move(layout));
+        return &_layouts.back();
+    }
+
+    uint32_t GraphExecutor::EnsureHeap(uint32_t typeBits, uint64_t size)
+    {
+        uint64_t wanted = size;
+        for (size_t i = 0; i < _heaps.size(); ++i)
+        {
+            Heap& heap = _heaps[i];
+            if (heap.TypeBits != typeBits)
+                continue;
+            if (heap.Size >= size)
+            {
+                heap.Peak = (std::max)(heap.Peak, size);
+                return static_cast<uint32_t>(i);
+            }
+            wanted = (std::max)(size, heap.Size + heap.Size / 2);
+            DestroyHeap(i);
+            break;
+        }
+        wanted = (wanted + HeapGranularity - 1) / HeapGranularity * HeapGranularity;
+        Heap heap;
+        heap.Handle = _device.CreateHeap(wanted, typeBits, "Transient Heap");
+        if (!heap.Handle)
+            return UINT32_MAX;
+        heap.TypeBits = typeBits;
+        heap.Size = wanted;
+        heap.Peak = size;
+        _heaps.push_back(heap);
+        return static_cast<uint32_t>(_heaps.size() - 1);
+    }
+
+    void GraphExecutor::DestroyHeap(size_t index)
+    {
+        const rhi::HeapHandle handle = _heaps[index].Handle;
+        for (size_t i = _placed.size(); i > 0; --i)
+        {
+            if (_placed[i - 1].Heap == handle)
+            {
+                _device.DestroyTexture(_placed[i - 1].Texture.Texture);
+                _placed.erase(_placed.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            }
+        }
+        _device.DestroyHeap(handle);
+        _heaps.erase(_heaps.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+
+    uint32_t GraphExecutor::FindPlaced(const TextureResource& texture, rhi::HeapHandle heap, uint64_t offset)
+    {
+        for (uint32_t i = 0; i < _placed.size(); ++i)
+        {
+            Placed& placed = _placed[i];
+            if (placed.Heap == heap && placed.Offset == offset && SameDesc(placed.Texture, texture))
+            {
+                placed.Texture.LastFrame = _frame;
+                return i;
+            }
+        }
+        Placed placed;
+        SetDesc(placed.Texture, texture);
+        placed.Heap = heap;
+        placed.Offset = offset;
+        placed.Texture.LastFrame = _frame;
+        placed.Texture.Texture = _device.CreatePlacedTexture(DescOf(texture), heap, offset);
+        if (!placed.Texture.Texture)
+            return UINT32_MAX;
+        ++_stats.TransientsCreated;
+        _placed.push_back(placed);
+        return static_cast<uint32_t>(_placed.size() - 1);
+    }
+
+    bool GraphExecutor::PlaceTransients(const RenderGraph& graph, const std::vector<size_t>& blockEnd, std::vector<uint32_t>& placedIndex)
+    {
+        Layout* layout = LayoutOf(graph, blockEnd);
+        if (!layout)
+            return false;
+        const AliasPlan& plan = layout->Plan;
+        std::vector<uint32_t> heaps(plan.Heaps.size(), UINT32_MAX);
+        for (size_t h = 0; h < plan.Heaps.size(); ++h)
+            heaps[h] = EnsureHeap(plan.Heaps[h].TypeBits, plan.Heaps[h].Size);
+        std::vector<rhi::HeapHandle> handles(heaps.size());
+        for (size_t h = 0; h < heaps.size(); ++h)
+            if (heaps[h] != UINT32_MAX)
+                handles[h] = _heaps[heaps[h]].Handle;
+
+        const auto& textures = graph.TextureResources();
+        for (size_t r = 0; r < layout->Resources.size(); ++r)
+        {
+            const AliasPlacement& placement = plan.Placements[r];
+            if (placement.Heap >= handles.size() || !handles[placement.Heap])
+                continue;
+            const uint32_t resource = layout->Resources[r];
+            placedIndex[resource] = FindPlaced(textures[resource], handles[placement.Heap], placement.Offset);
+            if (placedIndex[resource] != UINT32_MAX)
+                ++_stats.TransientsPlaced;
+        }
+        _stats.TransientBytes = plan.RequestedBytes;
+        _stats.PlacedBytes = plan.PlacedBytes;
+        return true;
     }
 
     uint32_t GraphExecutor::Acquire(const TextureResource& texture)
@@ -148,6 +359,7 @@ namespace xg::rg {
 
         std::vector<rhi::TextureHandle> physical(textures.size());
         std::vector<uint32_t> poolIndex(textures.size(), UINT32_MAX);
+        std::vector<uint32_t> placedIndex(textures.size(), UINT32_MAX);
         for (size_t i = 0; i < textures.size(); ++i)
             if (textures[i].Imported)
                 physical[i] = textures[i].Texture;
@@ -160,6 +372,16 @@ namespace xg::rg {
             const Pass& pass = passes[compiled.Order[o]];
             merge[o] = previous.Type == PassType::Raster && pass.Type == PassType::Raster && previous.Group == pass.Group
                 && SameAttachments(previous, pass) && LoadsEverything(pass) && OnlyWriteAfterWrite(compiled.Before[o]);
+        }
+        if (_aliasing)
+        {
+            std::vector<size_t> blockEnd(count);
+            for (size_t o = count; o > 0; --o)
+                blockEnd[o - 1] = o < count && merge[o] ? blockEnd[o] : o - 1;
+            PlaceTransients(graph, blockEnd, placedIndex);
+            for (size_t i = 0; i < textures.size(); ++i)
+                if (placedIndex[i] != UINT32_MAX)
+                    physical[i] = _placed[placedIndex[i]].Texture.Texture;
         }
 
         Context context(_device, commands, graph, physical);
@@ -195,7 +417,7 @@ namespace xg::rg {
             for (const TextureUse& use : pass.Textures)
             {
                 const TextureResource& texture = textures[use.Resource];
-                if (!texture.Imported && poolIndex[use.Resource] == UINT32_MAX)
+                if (!texture.Imported && poolIndex[use.Resource] == UINT32_MAX && placedIndex[use.Resource] == UINT32_MAX)
                 {
                     const uint32_t entry = Acquire(texture);
                     if (entry == UINT32_MAX)
@@ -216,6 +438,17 @@ namespace xg::rg {
                         continue;
                     }
                     rhi::TextureState before = static_cast<rhi::TextureState>(barrier.Before);
+                    const rhi::TextureState after = static_cast<rhi::TextureState>(barrier.After);
+                    if (const uint32_t placed = placedIndex[barrier.Resource]; placed != UINT32_MAX)
+                    {
+                        PoolEntry& entry = _placed[placed].Texture;
+                        if (before == rhi::TextureState::Undefined)
+                            commands.AliasTexture(physical[barrier.Resource], entry.State, after);
+                        else
+                            commands.TextureBarrier(physical[barrier.Resource], before, after, barrier.Discard);
+                        entry.State = after;
+                        continue;
+                    }
                     bool discard = barrier.Discard;
                     const uint32_t entry = poolIndex[barrier.Resource];
                     if (entry != UINT32_MAX && before == rhi::TextureState::Undefined)
@@ -351,6 +584,28 @@ namespace xg::rg {
             {
                 _device.DestroyTexture(entry.Texture);
                 _pool.erase(_pool.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            }
+        }
+        for (size_t i = _placed.size(); i > 0; --i)
+        {
+            if (_frame - _placed[i - 1].Texture.LastFrame > PoolKeepFrames)
+            {
+                _device.DestroyTexture(_placed[i - 1].Texture.Texture);
+                _placed.erase(_placed.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            }
+        }
+        for (size_t i = _layouts.size(); i > 0; --i)
+            if (_frame - _layouts[i - 1].LastFrame > PoolKeepFrames)
+                _layouts.erase(_layouts.begin() + static_cast<std::ptrdiff_t>(i - 1));
+        if (_frame % PoolKeepFrames == 0)
+        {
+            for (size_t i = _heaps.size(); i > 0; --i)
+            {
+                Heap& heap = _heaps[i - 1];
+                if (heap.Peak == 0 || heap.Size > 2 * heap.Peak + HeapGranularity)
+                    DestroyHeap(i - 1);
+                else
+                    heap.Peak = 0;
             }
         }
     }
