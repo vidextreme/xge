@@ -197,6 +197,7 @@ namespace xgEditor.CoreCLR
             MaterialAssets.Register(Pipeline);
             ArchetypeAssets.Register(Pipeline);
             RenderTextureAssets.Register(Pipeline);
+            ProfileAssets.Register(Pipeline);
             Sync();
             _startupScanned = true;
             Tags = new AssetTags(this);
@@ -949,6 +950,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.Archetype => Icon.Blocks,
                     AssetKind.Pipeline => Icon.Effects,
                     AssetKind.RenderTexture => Icon.Camera,
+                    AssetKind.Profile => Icon.Lighting,
                     _ => Icon.File,
                 };
                 _buildTasks[path] = BackgroundTasks.Add("Import " + AssetNames.DisplayName(path), icon, () => CancelBuild(path));

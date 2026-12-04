@@ -760,12 +760,21 @@ namespace xg {
             RenderResources& _resources;
         };
 
-        // Draws the frame's debug lines of one kind (depth-tested or overlay) from the frame's upload memory.
-        void RecordDebugLines(RenderResources& resources, rhi::CommandList& commands, const float* viewProjection, bool overlay)
+        bool DrawsLine(const DebugLine& line, bool overlay, bool sceneView)
+        {
+            const uint32_t flags = static_cast<uint32_t>(line.Flags);
+            if (!sceneView && (flags & static_cast<uint32_t>(DebugLineFlags::SceneOnly)) != 0)
+                return false;
+            return ((flags & static_cast<uint32_t>(DebugLineFlags::NoDepthTest)) != 0) == overlay;
+        }
+
+        // Draws the frame's debug lines of one kind (depth-tested or overlay) from the frame's upload memory. Lines
+        // flagged SceneOnly are skipped outside Scene views.
+        void RecordDebugLines(RenderResources& resources, rhi::CommandList& commands, const float* viewProjection, bool overlay, bool sceneView)
         {
             uint32_t count = 0;
             for (const DebugLine& line : resources.DebugLines)
-                if (((static_cast<uint32_t>(line.Flags) & static_cast<uint32_t>(DebugLineFlags::NoDepthTest)) != 0) == overlay)
+                if (DrawsLine(line, overlay, sceneView))
                     ++count;
             if (count == 0)
                 return;
@@ -775,7 +784,7 @@ namespace xg {
             auto* vertices = reinterpret_cast<SceneVertex*>(slice.Cpu);
             for (const DebugLine& line : resources.DebugLines)
             {
-                if (((static_cast<uint32_t>(line.Flags) & static_cast<uint32_t>(DebugLineFlags::NoDepthTest)) != 0) != overlay)
+                if (!DrawsLine(line, overlay, sceneView))
                     continue;
                 Color32 color;
                 std::memcpy(&color, &line.Color, sizeof(color));
@@ -801,9 +810,10 @@ namespace xg {
                     return;
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
-                AddViewPass(setup, "View.DebugLines", [resources, data](rg::PassContext& context) {
-                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, false);
-                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, true);
+                const bool sceneView = view.Kind == rg::ViewKind::Scene;
+                AddViewPass(setup, "View.DebugLines", [resources, data, sceneView](rg::PassContext& context) {
+                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, false, sceneView);
+                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, true, sceneView);
                 });
             }
 

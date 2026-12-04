@@ -65,6 +65,38 @@ namespace xg
         Once = 2,
     };
 
+    // Where a volume (xg::VolumeData) applies: everywhere, inside a box (Size along the actor's axes) or a sphere
+    // (diameter Size.x), scaled by the actor's transform.
+    XG_ENUM()
+    enum class VolumeShape : uint32_t
+    {
+        Global = 0,
+        Box = 1,
+        Sphere = 2,
+    };
+
+    // A settings volume in the "xg.Volume" pool (one per actor): its profile (a .xpp asset) overrides render feature
+    // settings for cameras inside the shape, fading in over BlendDistance world units outside it. Volumes apply in
+    // Priority order (higher last, so it wins), each scaled by Weight. 8-byte aligned.
+    XG_SERIALIZABLE(managed, key = "xg.Volume")
+    struct VolumeData
+    {
+        XG_FIELD(type = AssetReference, asset = profile)
+        ResourceGUID Profile;
+        VolumeShape Shape;
+        int32_t Priority;
+        XG_FIELD(min = 0, max = 1)
+        float Weight;
+        XG_FIELD(min = 0, max = 100)
+        float BlendDistance;
+        // x, y, z; the fourth float pads it like the 16-byte managed Vector3.
+        XG_FIELD(type = Vector3)
+        float Size[4];
+    };
+    static_assert(sizeof(VolumeData) == 48, "VolumeData is mirrored in managed code");
+
+    inline constexpr const char* VolumeDataKey = "xg.Volume";
+
     // Camera settings in the "xg.Camera" pool (one per actor). The camera looks down its actor's +Z with +Y up, from the
     // actor's world position. Background is linear RGBA. 8-byte aligned like the managed struct.
     XG_SERIALIZABLE(managed, key = "xg.Camera")
@@ -161,6 +193,8 @@ namespace xg
         None = 0,
         // Drawn over everything instead of being hidden by nearer geometry.
         NoDepthTest = 1u << 0,
+        // Drawn only in Scene views (editor gizmos), never in Game views, render textures or the player.
+        SceneOnly = 1u << 1,
     };
 
     // One world-space line for one frame. Color is RGBA8 in sRGB (R in the low byte), like vertex colours.
@@ -227,6 +261,7 @@ namespace xg
         RenderSettingDesc = 15,
         RenderPipelineEntry = 16,
         RenderFeatureInfo = 17,
+        VolumeData = 18,
     };
 
     // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
@@ -274,5 +309,9 @@ namespace xg
         virtual void SetRenderQualityTier(uint32_t tier) = 0;
         // Copies up to size bytes of a type's default settings into data; returns the block's size (0: no settings).
         virtual uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const = 0;
+        // The "xg.Volume" pool (VolumeData), and an instance's settings as a camera at position (3 floats) sees them
+        // through the volumes (0 without a renderer).
+        virtual DataTypeID GetVolumeType() const = 0;
+        virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
     };
 }

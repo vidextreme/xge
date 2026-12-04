@@ -12,6 +12,9 @@ Scene groups (Hierarchy)
                   The camera renders only while something reads the texture: clear the Mirror's Model and nothing
                   does, so the camera is skipped.
                   Select Mirror.xrt to change its size or update mode and to see a live preview.
+  Volumes         Global Look applies Profiles/Warm.xpp everywhere; Noir Zone is a box around the Mirror Camera with
+                  Profiles/Noir.xpp at a higher priority, so the mirror shows the room in black and white. A profile
+                  overrides render feature settings by name; select one to edit it. Volumes blend per camera.
   Main Camera     The Game panel and Standalone play render through it.
 
 Render features (the Scene and Game panels, no actor to select)
@@ -25,7 +28,7 @@ Scripts (runtime; everything under Assets except Editor folders)
   Hello.cs           [GameInit] / [GameUpdate] / [GameShutdown] static hooks.
   Spinner.cs         IComponentUpdate<T>: a per-object OnUpdate. See Spinning Cube, Sun.
   RingSpinner.cs     OnUpdate over the actor's children (ActorTree.GetChildren). See Tower Ring.
-  Orbiter.cs         Orbits around the parent. [InspectorButton] methods and an [Angle] field. See Planet, Moon.
+  Orbiter.cs         Orbits around the parent. [InspectorButton] methods, an [Angle] field and IDrawGizmos (draws its orbit in the Scene view). See Planet, Moon.
   Bobber.cs          ComponentDataSet + IComponentDataUpdate: ECS-style OnDataUpdate. See Bobbers, Blocky.
   AngleAttribute.cs  A PropertyAttribute; its drawer is Editor/AngleDrawer.cs.
   Wave.cs            A struct with its own drawer, Editor/WaveDrawer.cs.

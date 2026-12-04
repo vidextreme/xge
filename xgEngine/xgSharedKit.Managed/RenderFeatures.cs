@@ -189,6 +189,9 @@ namespace xg
         // Declares this view's passes. Throwing (or misusing the builder) disables the instance and logs once.
         protected internal abstract void Setup(RenderFeatureBuilder builder);
 
+        // True while Setup runs on the view's settings (the instance's values with the volumes at the camera blended in).
+        internal bool InSetup { get; set; }
+
         internal virtual RenderSettingsLayout? SettingsLayout => null;
         internal virtual void EncodeSettings(Span<byte> data) { }
         internal virtual void LoadSettings(ReadOnlySpan<byte> data) { }
@@ -786,11 +789,26 @@ namespace xg
         public static bool SetSetting(ulong feature, string name, Vector3 value) => SetSetting(feature, name, value.x, value.y, value.z);
         public static bool SetSetting(ulong feature, string name, Vector4 value) => SetSetting(feature, name, value.x, value.y, value.z, value.w);
 
+        // A copy of an instance's settings block as a camera at position sees it through the settings volumes (Volume).
+        public static byte[] GetSettingsDataAt(ulong feature, Vector3 position)
+        {
+            if (feature == 0 || ScriptRuntime._enginePtr == 0)
+                return Array.Empty<byte>();
+            byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
+            float* at = stackalloc float[3] { position.x, position.y, position.z };
+            uint size = XG_RenderGetFeatureSettingsAt(ScriptRuntime._enginePtr, feature, at, buffer, RenderSettingsLayout.MaxSize);
+            return new ReadOnlySpan<byte>(buffer, (int)Math.Min(size, (uint)RenderSettingsLayout.MaxSize)).ToArray();
+        }
+
         // One setting of any instance as floats (Int and Bool as one value), or null when there is no such setting.
-        public static float[]? GetSetting(ulong feature, string name)
+        public static float[]? GetSetting(ulong feature, string name) => ReadSetting(feature, name, GetSettingsData(feature));
+
+        // GetSetting as a camera at position sees it through the settings volumes.
+        public static float[]? GetSettingAt(ulong feature, string name, Vector3 position) => ReadSetting(feature, name, GetSettingsDataAt(feature, position));
+
+        private static float[]? ReadSetting(ulong feature, string name, byte[] data)
         {
             RenderFeatureSettingInfo? setting = GetSettingsOf(feature).Find(s => s.Name == name);
-            byte[] data = GetSettingsData(feature);
             if (setting is null || data.Length < setting.Offset + setting.Size)
                 return null;
             ReadOnlySpan<byte> value = data.AsSpan((int)setting.Offset, (int)setting.Size);
@@ -912,12 +930,16 @@ namespace xg
                 if (GCHandle.FromIntPtr(user).Target is not RenderFeature feature)
                     return 1;
                 RenderFeatureBuilder builder = new(api, context);
+                bool viewSettings = false;
                 if (feature.SettingsLayout is not null && api->Size >= (uint)sizeof(SetupApi) && api->GetSettings is not null)
                 {
                     uint size = 0;
                     void* data = api->GetSettings(context, &size);
                     if (data is not null)
+                    {
                         feature.LoadSettings(new ReadOnlySpan<byte>(data, (int)size));
+                        viewSettings = true;
+                    }
                 }
                 ulong frame = builder.View.Frame;
                 if (frame != _executeFrame)
@@ -925,7 +947,15 @@ namespace xg
                     _executes.Clear();
                     _executeFrame = frame;
                 }
-                feature.Setup(builder);
+                feature.InSetup = viewSettings;
+                try
+                {
+                    feature.Setup(builder);
+                }
+                finally
+                {
+                    feature.InSetup = false;
+                }
                 return 0;
             }
             catch (Exception e)
@@ -1155,6 +1185,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureSettings")]
         private static partial uint XG_RenderGetFeatureSettings(nint engine, ulong feature, void* data, uint size);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureSettingsAt")]
+        private static partial uint XG_RenderGetFeatureSettingsAt(nint engine, ulong feature, float* position, void* data, uint size);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetFeatureSettings")]
         private static partial uint XG_RenderSetFeatureSettings(nint engine, ulong feature, uint offset, void* data, uint size);

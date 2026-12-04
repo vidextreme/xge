@@ -33,6 +33,8 @@ struct XG_RenderSetupContext
     xg::ViewResources* Targets = nullptr;
     xg::ExternalSlots* Slots = nullptr;
     std::vector<PassState> Passes;
+    // The instance's settings blended by the volumes at the view's camera (empty: its own block).
+    std::vector<uint8_t> ViewSettings;
     char Error[256] = {};
 };
 
@@ -489,7 +491,7 @@ namespace xg {
 
         const void* SetupGetSettings(XG_RenderSetupContext* context, uint32_t* size)
         {
-            const std::vector<uint8_t>& settings = context->Feature->Settings;
+            const std::vector<uint8_t>& settings = context->ViewSettings.empty() ? context->Feature->Settings : context->ViewSettings;
             if (size)
                 *size = static_cast<uint32_t>(settings.size());
             return settings.empty() ? nullptr : settings.data();
@@ -1063,6 +1065,83 @@ namespace xg {
         return 0;
     }
 
+    uint64_t ExternalFeatures::CreateProfile(const RenderProfileDesc* desc)
+    {
+        if (!desc || desc->Size < sizeof(RenderProfileDesc) || (desc->OverrideCount != 0 && !desc->Overrides) || desc->OverrideCount > 4096)
+        {
+            xg::Log(xg::MessageType::Warning, "[RenderFeatures] CreateRenderProfile: invalid desc");
+            return 0;
+        }
+        VolumeProfile profile;
+        profile.Id = _nextProfile++;
+        for (uint32_t i = 0; i < desc->OverrideCount; ++i)
+        {
+            const RenderProfileOverride& in = desc->Overrides[i];
+            if (!HasText(in.Type) || !HasText(in.Setting))
+                continue;
+            VolumeOverride entry;
+            entry.Type = in.Type;
+            entry.Setting = in.Setting;
+            std::memcpy(entry.Value, in.Value, sizeof(entry.Value));
+            profile.Overrides.push_back(std::move(entry));
+        }
+        _profiles.push_back(std::move(profile));
+        return _profiles.back().Id;
+    }
+
+    void ExternalFeatures::DestroyProfile(uint64_t profile)
+    {
+        _profiles.erase(std::remove_if(_profiles.begin(), _profiles.end(), [profile](const VolumeProfile& p) { return p.Id == profile; }), _profiles.end());
+    }
+
+    void ExternalFeatures::SetVolumes(const SceneVolume* volumes, uint32_t count)
+    {
+        _volumes.assign(volumes, volumes + (volumes ? count : 0));
+        SortVolumes(_volumes);
+    }
+
+    bool ExternalFeatures::BlendAt(const ExternalFeature& feature, const float* position, std::vector<uint8_t>& out) const
+    {
+        out.clear();
+        if (_volumes.empty() || _profiles.empty() || feature.Settings.empty() || !position)
+            return false;
+        const ExternalFeatureType* type = FindTypeOf(feature.Type);
+        if (!type || type->Settings.empty())
+            return false;
+        VolumeSettingInfo infos[MaxSettings];
+        const uint32_t count = static_cast<uint32_t>((std::min)(type->Settings.size(), static_cast<size_t>(MaxSettings)));
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const ExternalSetting& setting = type->Settings[i];
+            infos[i] = { setting.Name, setting.Type, setting.Offset, setting.Min, setting.Max };
+        }
+        out = feature.Settings;
+        if (!BlendVolumeSettings(type->Id, infos, count, out.data(), static_cast<uint32_t>(out.size()), position, _volumes, _profiles))
+        {
+            out.clear();
+            return false;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+            ClampSetting(type->Settings[i], out.data());
+        return true;
+    }
+
+    uint32_t ExternalFeatures::GetSettingsAt(uint64_t id, const float* position, void* data, uint32_t size) const
+    {
+        for (const ExternalFeature& feature : _features)
+        {
+            if (feature.Id != id)
+                continue;
+            std::vector<uint8_t> blended;
+            const std::vector<uint8_t>& source = BlendAt(feature, position, blended) ? blended : feature.Settings;
+            const uint32_t total = static_cast<uint32_t>(source.size());
+            if (data && size != 0 && total != 0)
+                std::memcpy(data, source.data(), (std::min)(size, total));
+            return total;
+        }
+        return 0;
+    }
+
     bool ExternalFeatures::SetSettings(uint64_t id, uint32_t offset, const void* data, uint32_t size)
     {
         ExternalFeature* feature = Find(id);
@@ -1151,6 +1230,12 @@ namespace xg {
             context->View = view;
             context->Targets = targets;
             context->Slots = &slots;
+            if (view->View->World == 0)
+            {
+                const RenderViewCamera& camera = view->View->Camera;
+                const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
+                BlendAt(*feature, eye, context->ViewSettings);
+            }
             const XG_RenderSetupFn setupFn = type->Setup;
             void* user = feature->User;
             const int32_t result = setupFn(user, &_setupApi, context.get());

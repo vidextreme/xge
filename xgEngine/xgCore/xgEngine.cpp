@@ -31,6 +31,7 @@
 #include "TextureResources.h"
 #include "ModelResources.h"
 #include "ShaderResources.h"
+#include "ProfileResources.h"
 #include "MaterialResources.h"
 #include "LoggerImpl.h"
 #include "SceneGraphFactoryImpl.h"
@@ -234,7 +235,13 @@ namespace xg
         if (resources && _modelType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _modelType);
         if (_renderScene)
+        {
             _renderScene->SetTextureResources(nullptr, 0);
+            _renderScene->SetProfileResources(nullptr, 0);
+        }
+        if (resources && _profileType != 0)
+            resources->UnregisterType(_rootModule->GetModuleId(), _profileType);
+        _profileType = 0;
         if (resources && _textureType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _textureType);
         _textureType = 0;
@@ -260,6 +267,9 @@ namespace xg
             _shaderType = RegisterShaderResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _materialType = RegisterMaterialResources(*resources, _rootModule->GetModuleId(), Renderer.get(), _shaderType, _textureType);
             _archetypeType = RegisterArchetypeResources(*resources, _rootModule->GetModuleId());
+            _profileType = RegisterProfileResources(*resources, _rootModule->GetModuleId(), Renderer.get());
+            if (_renderScene)
+                _renderScene->SetProfileResources(resources, _profileType);
         }
         return true;
     }

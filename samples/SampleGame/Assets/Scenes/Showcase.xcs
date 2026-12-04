@@ -44,6 +44,11 @@
       "id": "55d919090bc2404cab75c581ecacc3d3",
       "name": "Render Textures",
       "parent": null
+    },
+    {
+      "id": "4a0ec4ca0c6c468f8d8e2aa19a23275e",
+      "name": "Volumes",
+      "parent": null
     }
   ],
   "actors": [
@@ -1508,6 +1513,110 @@
                     "Hi": 10905273713314057652,
                     "Lo": 13361609837467751432
                   }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0ac9cceae7674c2988d91a3440d04086",
+      "name": "Global Look",
+      "parent": null,
+      "group": "4a0ec4ca0c6c468f8d8e2aa19a23275e",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "e1a694e2fd8c4651",
+          "type": "xg.Volume, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Profile": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 2869098062145736295,
+                    "Lo": 11001234497638878460
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e0d20079bac04c6b951cf16c3efe1ed1",
+      "name": "Noir Zone",
+      "parent": null,
+      "group": "4a0ec4ca0c6c468f8d8e2aa19a23275e",
+      "transform": {
+        "position": [
+          7.9625,
+          2.3,
+          7.4073
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "0f69b393bf584087",
+          "type": "xg.Volume, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Profile": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3674863241557395461,
+                    "Lo": 10722863192287609574
+                  }
+                }
+              },
+              "Shape": {
+                "type": "xg.VolumeShape",
+                "value": "Box"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 1
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 3,
+                  "y": 3,
+                  "z": 3
                 }
               }
             }

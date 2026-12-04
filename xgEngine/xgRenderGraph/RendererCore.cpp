@@ -1461,4 +1461,24 @@ namespace xg {
         return _external.GetTypeDefaults(type, data, size);
     }
 
+    uint64_t RendererCore::CreateRenderProfile(const RenderProfileDesc* desc)
+    {
+        return _external.CreateProfile(desc);
+    }
+
+    void RendererCore::DestroyRenderProfile(uint64_t profile)
+    {
+        _external.DestroyProfile(profile);
+    }
+
+    void RendererCore::SetSceneVolumes(const SceneVolume* volumes, uint32_t count)
+    {
+        _external.SetVolumes(volumes, count);
+    }
+
+    uint32_t RendererCore::GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const
+    {
+        return _external.GetSettingsAt(feature, position, data, size);
+    }
+
 }

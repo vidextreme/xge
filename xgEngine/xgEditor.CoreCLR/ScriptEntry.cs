@@ -1304,6 +1304,86 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // XG_RENDER_POST_TEST=<global .xpp>:<zone .xpp>: at frame 60 creates "Post Test Global" (a Global volume with the first
+        // profile at Weight 0.5), "Post Test Zone" (a 4 m Box volume at (30, 1.5, 0) with the second profile, Blend Distance 2,
+        // Priority 1) and "Post Test Camera" (the Main camera, Priority 100, looking back at the stage). The camera starts outside the zone (x = 24),
+        // moves to its blend edge (x = 27, half way) at 150 and inside it (x = 30) at 240; 30 frames after each stop it
+        // logs every setting both profiles override, blended at the camera, for each instance of that type.
+        private static ActorID _postTestCamera;
+
+        private static void PostTest(int frame, string options)
+        {
+            string[] parts = options.Split(':');
+            AssetDatabase? assets = ProjectService.Assets;
+            if (frame == 60)
+            {
+                string? global = parts.Length > 0 ? assets?.GuidOf(parts[0]) : null;
+                string? zone = parts.Length > 1 ? assets?.GuidOf(parts[1]) : null;
+                if (global is null || zone is null)
+                {
+                    Debug.LogWarning($"[Post] Needs <global .xpp>:<zone .xpp> of the open project ({options})");
+                    return;
+                }
+                Actor? globalActor = SceneManager.CreateActor("Post Test Global");
+                if (globalActor is not null)
+                {
+                    globalActor.AddTransform();
+                    Volume volume = globalActor.AddComponent<Volume>();
+                    volume.Profile = AssetReference.FromText(global);
+                    volume.Weight = 0.5f;
+                }
+                Actor? zoneActor = SceneManager.CreateActor("Post Test Zone");
+                if (zoneActor is not null)
+                {
+                    zoneActor.AddTransform().LocalPosition = new Vector3(30.0f, 1.5f, 0.0f);
+                    Volume volume = zoneActor.AddComponent<Volume>();
+                    volume.Profile = AssetReference.FromText(zone);
+                    volume.Shape = VolumeShape.Box;
+                    volume.Size = new Vector3(4.0f, 4.0f, 4.0f);
+                    volume.BlendDistance = 2.0f;
+                    volume.Priority = 1;
+                }
+                Actor? camera = SceneManager.CreateCamera();
+                if (camera is null)
+                    return;
+                SceneManager.Rename(camera.ID, "Post Test Camera");
+                ComponentData.Get<CameraData>(camera.ID).Priority = 100;
+                camera.Transform!.LocalPosition = new Vector3(24.0f, 1.5f, 0.0f);
+                camera.Transform.LocalEulerAngles = new Vector3(8.0f, 270.0f, 0.0f);
+                _postTestCamera = camera.ID;
+                Debug.Log($"[Post] created the volumes: global {parts[0]} at weight 0.5, zone {parts[1]} at (30, 1.5, 0)");
+            }
+            else if ((frame == 150 || frame == 240) && _postTestCamera.Value != 0)
+            {
+                Transform.Of(_postTestCamera).LocalPosition = new Vector3(frame == 150 ? 27.0f : 30.0f, 1.5f, 0.0f);
+            }
+            else if ((frame == 120 || frame == 210 || frame == 300) && _postTestCamera.Value != 0 && assets is not null)
+            {
+                Vector3 position = Transform.Of(_postTestCamera).World.Position;
+                string where = frame switch { 120 => "outside the zone", 210 => "at the zone's blend edge", _ => "inside the zone" };
+                Debug.Log($"[Post] camera at x = {position.x:0.##} ({where})");
+                HashSet<string> logged = new();
+                foreach (string part in parts.Take(2))
+                {
+                    if (assets.FullPath(part) is not { } full || !File.Exists(full))
+                        continue;
+                    xg.editor.ProfileAsset profile = xg.editor.ProfileAsset.Read(full);
+                    foreach (xg.editor.ProfileFeature feature in profile.Features)
+                        foreach (ulong handle in RenderFeatures.GetInstances().Where(i => i.Type == RenderFeatures.FindType(feature.Type)).Select(i => i.Handle))
+                            foreach (xg.editor.ProfileOverride entry in feature.Overrides)
+                            {
+                                if (!logged.Add($"{handle}/{entry.Setting}"))
+                                    continue;
+                                float[]? own = RenderFeatures.GetSetting(handle, entry.Setting);
+                                float[]? blended = RenderFeatures.GetSettingAt(handle, entry.Setting, position);
+                                Debug.Log($"[Post]   {feature.Type}.{entry.Setting}: {Format(own)} -> {Format(blended)}");
+                            }
+                }
+            }
+
+            static string Format(float[]? value) => value is null ? "(none)" : string.Join(", ", value.Select(v => v.ToString("0.###")));
+        }
+
         private static void CameraTest(int frame, string options)
         {
             if (options == "check")
@@ -1821,6 +1901,8 @@ namespace xgEditor.CoreCLR
                 EngineAssetsTest(frame);
             if (Environment.GetEnvironmentVariable("XG_RENDER_TARGET_TEST") is { Length: > 0 } targetTest)
                 RenderTargetTest(frame, targetTest);
+            if (Environment.GetEnvironmentVariable("XG_RENDER_POST_TEST") is { Length: > 0 } postTest)
+                PostTest(frame, postTest);
             if (Environment.GetEnvironmentVariable("XG_RENDER_TEST") == "1")
                 RenderTest(frame);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_MESH_RENDERER") is { Length: > 0 } meshTest)
@@ -1863,6 +1945,7 @@ namespace xgEditor.CoreCLR
             CompositionThumbnails.Update();
             CompositionComponents.Update();
             SceneManager.Update();
+            ComponentGizmos.Update();
             SceneSmoke.Update();
             TransformSmoke.Update();
             DataSmoke.Update();

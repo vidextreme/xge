@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 9;
+    constexpr int32_t RenderApiVersion = 10;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine)
     {
@@ -48,6 +48,7 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::RenderSettingDesc: return sizeof(XG_RenderSettingDesc);
     case xg::RenderTypeId::RenderPipelineEntry: return sizeof(XG_RenderPipelineEntry);
     case xg::RenderTypeId::RenderFeatureInfo: return sizeof(XG_RenderFeatureInfo);
+    case xg::RenderTypeId::VolumeData:       return sizeof(xg::VolumeData);
     default:                                 return 0;
     }
 }
@@ -185,4 +186,11 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeDefaults(xg::ScriptEngine* engi
 {
     xg::RenderSceneSystem* scene = RenderSceneOf(engine);
     return scene ? scene->GetRenderFeatureTypeDefaults(type, data, size) : 0;
+}
+
+// An instance's settings as a camera at position (3 floats) sees them through the settings volumes.
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettingsAt(xg::ScriptEngine* engine, uint64_t feature, const float* position, void* data, uint32_t size)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && position ? scene->GetRenderFeatureSettingsAt(feature, position, data, size) : 0;
 }

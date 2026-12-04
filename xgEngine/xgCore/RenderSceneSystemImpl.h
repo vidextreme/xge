@@ -23,6 +23,7 @@ namespace xg
 
         DataTypeID GetCameraType() const override { return _cameraType; }
         DataTypeID GetEnvironmentType() const override { return _environmentType; }
+        DataTypeID GetVolumeType() const override { return _volumeType; }
         bool AddDebugLines(const DebugLine* lines, uint32_t count) override;
         uint32_t GetDebugLineCount() const override { return static_cast<uint32_t>(_lines.size()); }
         bool GetRenderStats(RenderStats* stats) const override;
@@ -44,12 +45,15 @@ namespace xg
         uint32_t GetRenderQualityTier() const override;
         void SetRenderQualityTier(uint32_t tier) override;
         uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const override;
+        uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const override;
 
         // The renderer features go to (null while none is loaded).
         void SetRenderer(Renderer* renderer) { _renderer = renderer; }
         // Where cameras with a render texture target find it (the "texture" resource type). Null releases every target
         // (before the type goes away).
         void SetTextureResources(ResourceSystem* resources, ResourceTypeID textureType);
+        // Where volumes find their profiles (the "profile" resource type). Null releases them (before the type goes away).
+        void SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType);
 
         // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
@@ -69,7 +73,18 @@ namespace xg
             bool Seen = false;
         };
 
+        // A profile volumes use, with the resource it holds.
+        struct ProfileUse
+        {
+            ResourceGUID Profile = {};
+            ResourceHandle Handle = 0;
+            bool Seen = false;
+        };
+
         void CollectCameras();
+        void CollectVolumes();
+        ResourceHandle UseProfile(const ResourceGUID& profile);
+        void ReleaseProfiles();
         bool CollectEnvironment(const LightSystemImpl* lights);
         void UseTarget(ActorID actor, const ResourceGUID& texture);
         void ReleaseTargets();
@@ -80,6 +95,12 @@ namespace xg
         Renderer* _renderer = nullptr;
         DataTypeID _cameraType = 0;
         DataTypeID _environmentType = 0;
+        DataTypeID _volumeType = 0;
+        ResourceSystem* _profileResources = nullptr;
+        ResourceTypeID _profileType = 0;
+        std::vector<ProfileUse> _profiles;
+        std::vector<SceneVolume> _volumes;
+        bool _volumesSubmitted = false;
         uint32_t _moduleId = 0;
         ResourceSystem* _resources = nullptr;
         ResourceTypeID _textureType = 0;

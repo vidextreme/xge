@@ -9,10 +9,11 @@ namespace SampleGame
     //   is metadata only and is compiled out of player builds.
     // - [Angle] on Phase picks the custom drawer in Editor/AngleDrawer.cs.
     // - Editor/OrbiterPreview.cs adds a card under this component (IComponentPreview). Game code never references it.
+    // - IDrawGizmos draws its orbit in the Scene view (OnDrawGizmos below); a player build never calls it.
     [ComponentIcon("Globe", Color = "#4FA3E0")]
     [ComponentDescription("Moves its actor on a circle around its parent during play. Radius and Height are in the parent's space; Speed is in degrees per second.")]
     [RequireComponent(typeof(Transform))]
-    public sealed class Orbiter : Component, IComponentUpdate<Orbiter>
+    public sealed class Orbiter : Component, IComponentUpdate<Orbiter>, IDrawGizmos
     {
         [NotchTags("m")]
         [Tooltip("Distance from the parent")]
@@ -43,6 +44,21 @@ namespace SampleGame
         {
             component.Phase = SampleMath.Wrap360(component.Phase + component.Speed * deltaTime);
             component.SnapToOrbit();
+        }
+
+        // The orbit circle in the parent's space, brighter when selected, with a spoke to the actor's place on it.
+        public void OnDrawGizmos(in GizmoContext context)
+        {
+            if (ActorTree.GetParent(context.Actor) is not ActorID parent || !Transform.Exists(parent))
+                return;
+            using (Gizmos.Local(Transform.Of(parent).World))
+            {
+                Vector3 center = new(0.0f, Height, 0.0f);
+                Gizmos.Color = new Color(0.08f, 0.37f, 0.75f, context.IsSelected ? 1.0f : 0.35f);
+                Gizmos.DrawWireCircle(center, new Vector3(0.0f, 1.0f, 0.0f), Radius, 64);
+                if (context.IsSelected)
+                    Gizmos.DrawLine(center, OrbitPosition);
+            }
         }
 
         // Back to the start of the orbit.

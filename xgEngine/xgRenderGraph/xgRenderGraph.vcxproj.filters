@@ -34,6 +34,9 @@
     <ClInclude Include="features\ExternalFeatures.h">
       <Filter>features</Filter>
     </ClInclude>
+    <ClInclude Include="features\SettingVolumes.h">
+      <Filter>features</Filter>
+    </ClInclude>
     <ClInclude Include="features\RenderResources.h">
       <Filter>features</Filter>
     </ClInclude>
@@ -56,6 +59,9 @@
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="features\ExternalFeatures.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="features\SettingVolumes.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="features\ForwardFeatures.cpp">

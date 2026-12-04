@@ -47,6 +47,7 @@
     <Compile Include="assets\ArchetypeAssets.cs" />
     <Compile Include="assets\PipelineAssets.cs" />
     <Compile Include="assets\RenderTextureAssets.cs" />
+    <Compile Include="assets\ProfileAssets.cs" />
     <Compile Include="assets\SceneAssets.cs" />
     <Compile Include="settings\SettingsModel.cs" />
     <Compile Include="settings\SettingsPages.cs" />

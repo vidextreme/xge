@@ -21,7 +21,6 @@ namespace xg.editor
         private static List<EngineAsset>? _assets;
         private static Dictionary<string, EngineAsset> _byGuid = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, EngineAsset> _byPath = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly string[] _kindNames = { "shader", "material", "mesh", "image", "archetype" };
         private const string InternalFolder = Prefix + "materials/";
         private const string ErrorShaderPath = Prefix + "shaders/surface.error.hlsl";
 
@@ -89,13 +88,13 @@ namespace xg.editor
             return _byGuid.TryGetValue(guidOrPath, out EngineAsset? byGuid) ? byGuid : _byPath.GetValueOrDefault(guidOrPath.Replace('\\', '/'));
         }
 
-        // Built-in assets of a Navigator kind name ("material", "mesh", "shader", "image"; anything else lists all), sorted
-        // by path, without the internal assets.
+        // Built-in assets of a Navigator kind name ("material", "mesh", "shader", "image"; "other" or empty lists all, a kind
+        // no built-in has, like "profile", none), sorted by path, without the internal assets.
         public static IReadOnlyList<AssetChoice> List(string kind)
         {
             if (kind.Equals("texture", StringComparison.OrdinalIgnoreCase))
                 kind = "image";
-            bool any = _kindNames.All(k => !k.Equals(kind, StringComparison.OrdinalIgnoreCase));
+            bool any = kind.Length == 0 || kind.Equals("other", StringComparison.OrdinalIgnoreCase);
             return Load().Where(a => !IsInternalPath(a.Path) && (any || a.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)))
                 .Select(a => new AssetChoice(a.Guid, a.Path, a.Name)).ToList();
         }

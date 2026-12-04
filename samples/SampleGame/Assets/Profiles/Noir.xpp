@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "32ffbca5df2b480594cf4342df6a02e6",
+    "tags": [],
+    "items": [
+      {
+        "kind": "profile",
+        "path": "",
+        "guid": "068e995718604cf093836a748a88e2ed"
+      }
+    ]
+  },
+  "features": {
+    "sample.ColorAdjust": {
+      "Saturation": -1,
+      "Contrast": 0.35,
+      "ColorFilter": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "sample.Vignette": {
+      "Intensity": 0.6,
+      "Smoothness": 0.35,
+      "Color": [
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  }
+}

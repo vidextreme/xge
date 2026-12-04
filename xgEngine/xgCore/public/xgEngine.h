@@ -116,6 +116,7 @@ namespace xg
         uint32_t _shaderType = 0;
         uint32_t _materialType = 0;
         uint32_t _archetypeType = 0;
+        uint32_t _profileType = 0;
         MeshRenderSystemImpl* _meshRenderSystem = nullptr;
         LightSystemImpl* _lightSystem = nullptr;
         RenderSceneSystemImpl* _renderScene = nullptr;

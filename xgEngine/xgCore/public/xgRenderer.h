@@ -61,6 +61,42 @@ namespace xg {
     };
     static_assert(sizeof(RenderTargetDesc) == 24, "RenderTargetDesc is a stable renderer ABI record");
 
+    // One override of a settings profile: the setting Setting (by name) of every instance of the feature type Type
+    // (by id). Value holds the setting's components (Int and Bool settings read Value[0]).
+    struct RenderProfileOverride
+    {
+        const char* Type;
+        const char* Setting;
+        float Value[4];
+    };
+    static_assert(sizeof(RenderProfileOverride) == 32, "RenderProfileOverride is a stable renderer ABI record");
+
+    // A settings profile (CreateRenderProfile). Size is sizeof(RenderProfileDesc); fields are only appended. The renderer
+    // copies the overrides and matches them to feature types by name every frame, so types may register later.
+    struct RenderProfileDesc
+    {
+        uint32_t Size;
+        uint32_t OverrideCount;
+        const RenderProfileOverride* Overrides;
+    };
+    static_assert(sizeof(RenderProfileDesc) == 16, "RenderProfileDesc is a stable renderer ABI record");
+
+    // A settings volume of the scene in world space (SetSceneVolumes): Profile is a CreateRenderProfile id; Axes are the
+    // unit X, Y and Z axes of the shape (rows), Extents its half sizes along them (a sphere's radius in Extents[0]).
+    struct SceneVolume
+    {
+        uint64_t Profile;
+        VolumeShape Shape;
+        int32_t Priority;
+        float Weight;
+        float BlendDistance;
+        float Center[3];
+        float Extents[3];
+        float Axes[9];
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(SceneVolume) == 88, "SceneVolume is a stable renderer ABI record");
+
     struct TextureDesc
     {
         int32_t Width;
@@ -496,6 +532,14 @@ namespace xg {
         virtual uint64_t CreateRenderTarget(const RenderTargetDesc* desc) = 0;
         // The scene camera (SetSceneCameras, by actor) that renders into it; 0 = none, the texture keeps its contents.
         virtual void SetRenderTargetCamera(uint64_t id, uint64_t cameraActor) = 0;
+
+        // Settings profiles and volumes: each scene view (world 0) runs its render features with their settings blended
+        // by the volumes at its camera. Returns 0 on failure.
+        virtual uint64_t CreateRenderProfile(const RenderProfileDesc* desc) = 0;
+        virtual void DestroyRenderProfile(uint64_t profile) = 0;
+        virtual void SetSceneVolumes(const SceneVolume* volumes, uint32_t count) = 0;
+        // An instance's settings as a camera at position (3 floats) would see them; returns the block's size.
+        virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

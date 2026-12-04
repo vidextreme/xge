@@ -135,7 +135,7 @@ namespace xg
     public static partial class RenderLayout
     {
         // The XG_Render* exports this assembly was written against.
-        public const int ApiVersion = 9;
+        public const int ApiVersion = 10;
 
         public static (RenderTypeId Id, string Name, int ManagedSize)[] ManagedSizes() =>
         [
@@ -145,6 +145,7 @@ namespace xg
             (RenderTypeId.RenderStats, nameof(RenderStats), Unsafe.SizeOf<RenderStats>()),
             (RenderTypeId.MeshRendererData, nameof(MeshRendererData), Unsafe.SizeOf<MeshRendererData>()),
             (RenderTypeId.EnvironmentData, nameof(EnvironmentData), Unsafe.SizeOf<EnvironmentData>()),
+            (RenderTypeId.VolumeData, nameof(VolumeData), Unsafe.SizeOf<VolumeData>()),
         ];
 
         // Throws InvalidOperationException naming every mismatch.

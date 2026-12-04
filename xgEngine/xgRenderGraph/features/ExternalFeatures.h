@@ -7,6 +7,7 @@
 // so it never breaks the frame.
 #pragma once
 #include "features/RenderResources.h"
+#include "features/SettingVolumes.h"
 #include "xgRenderPass.h"
 #include <string>
 #include <unordered_set>
@@ -133,6 +134,16 @@ namespace xg {
         // Writes size bytes at offset into an instance's settings, clamping the settings it touches to their range.
         bool SetSettings(uint64_t id, uint32_t offset, const void* data, uint32_t size);
 
+        // Settings profiles and the scene's volumes (SettingVolumes.h). Scene views (world 0) run their instances with
+        // the settings blended at their camera.
+        uint64_t CreateProfile(const RenderProfileDesc* desc);
+        void DestroyProfile(uint64_t profile);
+        void SetVolumes(const SceneVolume* volumes, uint32_t count);
+        // Like GetSettings, blended by the volumes at position.
+        uint32_t GetSettingsAt(uint64_t id, const float* position, void* data, uint32_t size) const;
+        // The instance's settings blended at position into out; false when no volume changes them (out is left empty).
+        bool BlendAt(const ExternalFeature& feature, const float* position, std::vector<uint8_t>& out) const;
+
         // The renderer's frame counter, given to features (XG_RenderViewInfo::Frame).
         void BeginFrame(uint64_t frame) { _frame = frame; }
 
@@ -151,6 +162,9 @@ namespace xg {
 
         std::vector<ExternalFeatureType> _types;
         std::vector<ExternalFeature> _features;
+        std::vector<VolumeProfile> _profiles;
+        std::vector<SceneVolume> _volumes;
+        uint64_t _nextProfile = 1;
         uint64_t _nextType = 1;
         uint64_t _nextId = 1;
         uint64_t _nextSequence = 0;

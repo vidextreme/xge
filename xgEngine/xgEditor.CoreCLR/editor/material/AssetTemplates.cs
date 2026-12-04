@@ -97,6 +97,14 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, texture.ToJSON());
         }
 
+        public static string? CreateProfile(string folder, string name = "New Profile.xpp")
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            ProfileAsset profile = new() { Meta = NewMeta() };
+            return assets.CreateAsset(folder, name, profile.ToJSON());
+        }
+
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>
             new() { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() };
 

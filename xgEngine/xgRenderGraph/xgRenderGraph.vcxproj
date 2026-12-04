@@ -96,6 +96,7 @@
     <ClInclude Include="graph\RenderPipeline.h" />
     <ClInclude Include="features\RenderResources.h" />
     <ClInclude Include="features\ExternalFeatures.h" />
+    <ClInclude Include="features\SettingVolumes.h" />
     <ClInclude Include="graph\DrawSource.h" />
     <ClInclude Include="scene\GpuScene.h" />
   </ItemGroup>
@@ -106,6 +107,7 @@
     <ClCompile Include="graph\RenderPipeline.cpp" />
     <ClCompile Include="features\ForwardFeatures.cpp" />
     <ClCompile Include="features\ExternalFeatures.cpp" />
+    <ClCompile Include="features\SettingVolumes.cpp" />
     <ClCompile Include="graph\DrawSource.cpp" />
     <ClCompile Include="scene\GpuScene.cpp" />
   </ItemGroup>

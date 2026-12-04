@@ -15,6 +15,9 @@
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include "scene/GpuScene.h"
+#include "features/SettingVolumes.h"
+#include "xgRenderPass.h"
+#include <cmath>
 
 using namespace xg;
 using namespace xg::rg;
@@ -773,6 +776,75 @@ namespace
         board.Clear();
         XG_CHECK(board.Find<A>() == nullptr);
     }
+
+    SceneVolume MakeVolume(uint64_t profile, VolumeShape shape, int32_t priority, float weight, float blend, float x, float extent)
+    {
+        SceneVolume volume = {};
+        volume.Profile = profile;
+        volume.Shape = shape;
+        volume.Priority = priority;
+        volume.Weight = weight;
+        volume.BlendDistance = blend;
+        volume.Center[0] = x;
+        volume.Extents[0] = volume.Extents[1] = volume.Extents[2] = extent;
+        volume.Axes[0] = volume.Axes[4] = volume.Axes[8] = 1.0f;
+        return volume;
+    }
+
+    bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+
+    void TestSettingVolumes()
+    {
+        const float origin[3] = { 0.0f, 0.0f, 0.0f };
+        const float edge[3] = { 3.0f, 0.0f, 0.0f };
+        const float outside[3] = { 10.0f, 0.0f, 0.0f };
+        const float corner[3] = { 2.0f + 0.6f, 2.0f + 0.8f, 0.0f };
+        SceneVolume box = MakeVolume(1, VolumeShape::Box, 0, 1.0f, 2.0f, 0.0f, 2.0f);
+        XG_CHECK(VolumeInfluence(box, origin) == 1.0f);
+        XG_CHECK(Near(VolumeInfluence(box, edge), 0.5f));
+        XG_CHECK(VolumeInfluence(box, outside) == 0.0f);
+        XG_CHECK(Near(VolumeInfluence(box, corner), 0.5f));
+        SceneVolume sphere = MakeVolume(1, VolumeShape::Sphere, 0, 1.0f, 0.0f, 0.0f, 2.0f);
+        XG_CHECK(VolumeInfluence(sphere, origin) == 1.0f && VolumeInfluence(sphere, edge) == 0.0f);
+        XG_CHECK(VolumeInfluence(MakeVolume(1, VolumeShape::Global, 0, 1.0f, 0.0f, 0.0f, 0.0f), outside) == 1.0f);
+
+        struct Block { float Intensity; float Tint[4]; int32_t Steps; int32_t Enabled; } base = { 0.2f, { 1.0f, 1.0f, 1.0f, 1.0f }, 2, 0 };
+        const VolumeSettingInfo settings[] = {
+            { "Intensity", XG_RenderSettingFloat, 0 },
+            { "Tint", XG_RenderSettingColor, 4 },
+            { "Steps", XG_RenderSettingInt, 20 },
+            { "Enabled", XG_RenderSettingBool, 24 },
+        };
+        std::vector<VolumeProfile> profiles(2);
+        profiles[0].Id = 1;
+        profiles[0].Overrides = { { "game.Look", "Intensity", { 1.0f } }, { "game.Look", "Tint", { 0.0f, 0.5f, 1.0f, 1.0f } },
+            { "game.Look", "Steps", { 6.0f } }, { "game.Look", "Enabled", { 1.0f } }, { "game.Other", "Intensity", { 9.0f } } };
+        profiles[1].Id = 2;
+        profiles[1].Overrides = { { "game.Look", "Intensity", { 0.0f } } };
+
+        std::vector<SceneVolume> volumes = { box };
+        Block block = base;
+        XG_CHECK(BlendVolumeSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), edge, volumes, profiles));
+        XG_CHECK(Near(block.Intensity, 0.6f) && Near(block.Tint[0], 0.5f) && Near(block.Tint[1], 0.75f) && block.Steps == 4 && block.Enabled == 1);
+        block = base;
+        XG_CHECK(!BlendVolumeSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), outside, volumes, profiles));
+        XG_CHECK(block.Intensity == 0.2f);
+        XG_CHECK(!BlendVolumeSettings("game.Unknown", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, volumes, profiles));
+
+        volumes = { MakeVolume(2, VolumeShape::Global, 5, 0.5f, 0.0f, 0.0f, 0.0f), MakeVolume(1, VolumeShape::Global, 0, 1.0f, 0.0f, 0.0f, 0.0f) };
+        SortVolumes(volumes);
+        XG_CHECK(volumes[0].Profile == 1 && volumes[1].Profile == 2);
+        block = base;
+        BlendVolumeSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, volumes, profiles);
+        XG_CHECK(Near(block.Intensity, 0.5f));
+        volumes[1].Weight = 0.0f;
+        block = base;
+        BlendVolumeSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, volumes, profiles);
+        XG_CHECK(Near(block.Intensity, 1.0f));
+        volumes[0].Profile = 99;
+        block = base;
+        XG_CHECK(!BlendVolumeSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, volumes, profiles));
+    }
 }
 
 int main()
@@ -789,6 +861,7 @@ int main()
     TestCheckpoint();
     TestDrawSort();
     TestGpuScene();
+    TestSettingVolumes();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);
     return _failures == 0 ? 0 : 1;
 }

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "RenderSceneSystemImpl.h"
+#include "ProfileResources.h"
 #include <cmath>
 #include <cstring>
 
@@ -11,6 +12,7 @@ namespace xg
     {
         constexpr uint64_t CameraLayoutHash = 0x6361'0002'0058ull;
         constexpr uint64_t EnvironmentLayoutHash = 0x656e'0002'0068ull;
+        constexpr uint64_t VolumeLayoutHash = 0x766f'0002'0030ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
         constexpr float DefaultShadowNormalBias = 0.02f;
@@ -26,6 +28,8 @@ namespace xg
         _cameraType = registry ? registry->RegisterType(ownerModuleId, &desc) : 0;
         const DataTypeDesc environment = { EnvironmentDataKey, sizeof(EnvironmentData), alignof(EnvironmentData), EnvironmentLayoutHash, DataTypeFlags::None };
         _environmentType = registry ? registry->RegisterType(ownerModuleId, &environment) : 0;
+        const DataTypeDesc volume = { VolumeDataKey, sizeof(VolumeData), alignof(VolumeData), VolumeLayoutHash, DataTypeFlags::None };
+        _volumeType = registry ? registry->RegisterType(ownerModuleId, &volume) : 0;
     }
 
     RenderSceneSystemImpl::~RenderSceneSystemImpl() = default;
@@ -38,8 +42,12 @@ namespace xg
     void RenderSceneSystemImpl::Detach()
     {
         ReleaseTargets();
+        ReleaseProfiles();
         _resources = nullptr;
         _textureType = 0;
+        _profileResources = nullptr;
+        _profileType = 0;
+        _volumes.clear();
         _lines.clear();
         _lines.shrink_to_fit();
         _cameras.clear();
@@ -145,6 +153,11 @@ namespace xg
         return _renderer ? _renderer->GetRenderFeatureTypeDefaults(type, data, size) : 0;
     }
 
+    uint32_t RenderSceneSystemImpl::GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const
+    {
+        return _renderer ? _renderer->GetRenderFeatureSettingsAt(feature, position, data, size) : 0;
+    }
+
     bool RenderSceneSystemImpl::AddDebugLines(const DebugLine* lines, uint32_t count)
     {
         if (_detached || !lines || count == 0)
@@ -166,6 +179,106 @@ namespace xg
         _boundTextures.clear();
         _resources = resources;
         _textureType = textureType;
+    }
+
+    void RenderSceneSystemImpl::SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType)
+    {
+        ReleaseProfiles();
+        _profileResources = resources;
+        _profileType = profileType;
+    }
+
+    void RenderSceneSystemImpl::ReleaseProfiles()
+    {
+        if (_profileResources)
+            for (const ProfileUse& use : _profiles)
+                if (use.Handle != 0)
+                    _profileResources->Release(_moduleId, use.Handle);
+        _profiles.clear();
+    }
+
+    ResourceHandle RenderSceneSystemImpl::UseProfile(const ResourceGUID& profile)
+    {
+        if (!_profileResources || _profileType == 0 || IsZero(profile))
+            return 0;
+        for (ProfileUse& use : _profiles)
+        {
+            if (use.Profile.Hi != profile.Hi || use.Profile.Lo != profile.Lo)
+                continue;
+            if (!use.Seen && use.Handle != 0 && _profileResources->IsStale(use.Handle))
+            {
+                _profileResources->Release(_moduleId, use.Handle);
+                const ResourceID id = { profile, {} };
+                use.Handle = _profileResources->Acquire(_moduleId, _profileType, &id);
+            }
+            use.Seen = true;
+            return use.Handle;
+        }
+        ProfileUse use;
+        use.Profile = profile;
+        const ResourceID id = { profile, {} };
+        use.Handle = _profileResources->Acquire(_moduleId, _profileType, &id);
+        use.Seen = true;
+        _profiles.push_back(use);
+        return use.Handle;
+    }
+
+    void RenderSceneSystemImpl::CollectVolumes()
+    {
+        _volumes.clear();
+        for (ProfileUse& use : _profiles)
+            use.Seen = false;
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        const auto* elements = _registry && _volumeType != 0 ? static_cast<const VolumeData*>(_registry->GetDense(_volumeType, &owners, &count)) : nullptr;
+        for (uint32_t i = 0; i < count && elements; ++i)
+        {
+            const VolumeData& data = elements[i];
+            const ResourceHandle handle = UseProfile(data.Profile);
+            if (handle == 0 || data.Weight <= 0.0f || _profileResources->GetState(handle) != ResourceState::Ready)
+                continue;
+            const auto* info = static_cast<const ProfileResourceInfo*>(_profileResources->GetData(handle));
+            if (!info || info->ProfileId == 0)
+                continue;
+            SceneVolume volume = {};
+            volume.Profile = info->ProfileId;
+            volume.Shape = data.Shape;
+            volume.Priority = data.Priority;
+            volume.Weight = data.Weight;
+            volume.BlendDistance = std::fmax(data.BlendDistance, 0.0f);
+            volume.Axes[0] = volume.Axes[4] = volume.Axes[8] = 1.0f;
+            float scale[3] = { 1.0f, 1.0f, 1.0f };
+            TransformData world;
+            if (_transforms && _transforms->Has(owners[i]) && _transforms->GetWorld(owners[i], &world))
+            {
+                const float x = world.Rotation[0], y = world.Rotation[1], z = world.Rotation[2], w = world.Rotation[3];
+                const float axes[9] = {
+                    1.0f - 2.0f * (y * y + z * z), 2.0f * (x * y + w * z), 2.0f * (x * z - w * y),
+                    2.0f * (x * y - w * z), 1.0f - 2.0f * (x * x + z * z), 2.0f * (y * z + w * x),
+                    2.0f * (x * z + w * y), 2.0f * (y * z - w * x), 1.0f - 2.0f * (x * x + y * y),
+                };
+                std::memcpy(volume.Axes, axes, sizeof(axes));
+                for (int c = 0; c < 3; ++c)
+                {
+                    volume.Center[c] = world.Position[c];
+                    scale[c] = std::fabs(world.Scale[c]);
+                }
+            }
+            if (data.Shape == VolumeShape::Sphere)
+                volume.Extents[0] = std::fabs(data.Size[0]) * 0.5f * std::fmax(scale[0], std::fmax(scale[1], scale[2]));
+            else
+                for (int c = 0; c < 3; ++c)
+                    volume.Extents[c] = std::fabs(data.Size[c]) * 0.5f * scale[c];
+            _volumes.push_back(volume);
+        }
+        for (size_t i = _profiles.size(); i > 0; --i)
+        {
+            if (_profiles[i - 1].Seen)
+                continue;
+            if (_profileResources && _profiles[i - 1].Handle != 0)
+                _profileResources->Release(_moduleId, _profiles[i - 1].Handle);
+            _profiles.erase(_profiles.begin() + static_cast<std::ptrdiff_t>(i - 1));
+        }
     }
 
     void RenderSceneSystemImpl::ReleaseTargets()
@@ -350,6 +463,12 @@ namespace xg
         }
         if (!_targets.empty() || !_boundTextures.empty())
             SubmitTargets(renderer);
+        CollectVolumes();
+        if (renderer && (!_volumes.empty() || _volumesSubmitted))
+        {
+            renderer->SetSceneVolumes(_volumes.data(), static_cast<uint32_t>(_volumes.size()));
+            _volumesSubmitted = !_volumes.empty();
+        }
         if (renderer && (!_lines.empty() || _submitted))
         {
             renderer->SubmitDebugDraw(_lines.data(), static_cast<uint32_t>(_lines.size()));

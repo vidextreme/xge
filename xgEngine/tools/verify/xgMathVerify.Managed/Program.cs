@@ -90,6 +90,7 @@ internal static class Program
         Run(nameof(TestArchetypeAsset), TestArchetypeAsset);
         Run(nameof(TestPipelineAsset), TestPipelineAsset);
         Run(nameof(TestRenderTextureAsset), TestRenderTextureAsset);
+        Run(nameof(TestProfileAsset), TestProfileAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestJSONNumber), TestJSONNumber);
@@ -1307,6 +1308,45 @@ internal static class Program
             "the RTHD header: width, height, format, update, flags, layout");
         Check(RenderTextureAsset.UpdateLabel(RenderTextureUpdate.WhenRead) == "When Read" && RenderTextureAsset.ParseUpdate("EVERYFRAME") == RenderTextureUpdate.EveryFrame,
             "update labels and keys");
+    }
+
+    private static void TestProfileAsset()
+    {
+        Check(ProfileAsset.IsProfile("Assets/Warm.XPP") && AssetMetaStore.IsEmbedded("Assets/Warm.xpp"), "the .xpp extension embeds its meta");
+        ProfileAsset empty = ProfileAsset.Parse("{}");
+        Check(empty.Features.Count == 0 && empty.OverrideCount == 0 && empty.Meta is null, "an empty profile");
+
+        ProfileAsset asset = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid() } };
+        asset.Set("sample.ColorAdjust", "Saturation", 0.25f);
+        asset.Set("sample.ColorAdjust", "Tint", 1.0f, 0.8f, 0.6f, 1.0f);
+        asset.Set("sample.Vignette", "Enabled", 1.0f);
+        asset.Set("sample.ColorAdjust", "Saturation", 0.5f);
+        Check(asset.Features.Count == 2 && asset.OverrideCount == 3 && asset.Find("sample.ColorAdjust")!.Find("Saturation")!.Value[0] == 0.5f, "Set adds and replaces overrides");
+        string json = asset.ToJSON();
+        ProfileAsset parsed = ProfileAsset.Parse(json);
+        Check(parsed.SameAs(asset) && parsed.Find("sample.ColorAdjust")!.Find("Tint")!.Value.Length == 4, "JSON round trip");
+        Check(json.IndexOf("\"meta\"") < json.IndexOf("\"features\"") && !asset.ContentJSON().Contains("\"meta\""), "the meta block comes first; the content hash ignores it");
+        Check(json.Contains("\"Saturation\": 0.5"), "a single value is written as a number");
+
+        ProfileAsset loose = ProfileAsset.Parse("{ \"features\": { \"game.Look\": { \"On\": true, \"Steps\": [3] } }, \"note\": 1 }");
+        Check(loose.Find("game.Look")!.Find("On")!.Value[0] == 1.0f && loose.Find("game.Look")!.Find("Steps")!.Value[0] == 3.0f, "bools and arrays read as floats");
+        Check(loose.ToJSON().Contains("\"note\": 1"), "unknown keys are kept");
+        Check(asset.Remove("sample.Vignette", "Enabled") && asset.Find("sample.Vignette") is null && !asset.Remove("sample.Vignette", "Enabled"), "removing the last override drops the feature");
+        bool rejected = false;
+        try { ProfileAsset.Parse("{ \"features\": { \"game.Look\": { \"Bad\": [1, 2, 3, 4, 5] } } }"); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "more than 4 values are refused");
+
+        List<ChunkData> chunks = ProfileAssets.Chunks(parsed);
+        Check(chunks.Count == 3 && chunks[0].Type == ProfileAssets.HeaderChunk && BitConverter.ToInt32(chunks[0].Data, 0) == ProfileAssets.LayoutVersion
+            && BitConverter.ToInt32(chunks[0].Data, 4) == 3, "PFHD: layout version and override count");
+        byte[] records = chunks[1].Data;
+        byte[] strings = chunks[2].Data;
+        string At(int offset) => System.Text.Encoding.UTF8.GetString(strings, offset, Array.IndexOf(strings, (byte)0, offset) - offset);
+        Check(records.Length == 3 * ProfileAssets.RecordSize && At(BitConverter.ToInt32(records, 0)) == "sample.ColorAdjust" && At(BitConverter.ToInt32(records, 4)) == "Saturation"
+            && BitConverter.ToSingle(records, 8) == 0.5f && BitConverter.ToSingle(records, 12) == 0.0f, "PFOV records point into PFST");
+        Check(BitConverter.ToInt32(records, ProfileAssets.RecordSize) == BitConverter.ToInt32(records, 0) && BitConverter.ToSingle(records, ProfileAssets.RecordSize + 16) == 0.6f,
+            "strings are shared and vectors keep every component");
     }
 
     private static void TestArchetypeAsset()
