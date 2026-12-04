@@ -17,8 +17,6 @@ namespace xg
 
         EnsureRendererLoaded();
 
-        // Extract raw pointer before reset
-
         XG_MODULE_PROCEDURE(xg, Renderer, XG_DestroyRenderer);
         if (!XG_MODULE_CALL(XG_DestroyRenderer))
             return;
@@ -26,11 +24,6 @@ namespace xg
     }
     void DestroyRenderer(RendererUnique& renderer)
     {
-        if (!renderer)
-            return;
-
-        DestroyRendererRaw(renderer.get());
-
         renderer.reset();
     }
     RendererUnique CreateRenderer(Window& window)

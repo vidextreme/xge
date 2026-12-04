@@ -8,7 +8,7 @@
 #include "xgVec3.h"
 
 #include <functional>
-#include <memory>
+#include "xgPointers.h"
 #include <string>
 #include <utility>
 
@@ -549,7 +549,7 @@ namespace xg::imui
     public:
         MenuCommand() = default;
         MenuCommand(const char* path, const char* shortcut, std::function<void()> action)
-            : _action(std::make_unique<std::function<void()>>(std::move(action)))
+            : _action(xgMakeUnique<std::function<void()>>(std::move(action)))
         {
             _handle = XG_ImUIRegisterMenuItem(path, shortcut, &MenuCommand::Invoke, _action.get());
         }
@@ -569,6 +569,6 @@ namespace xg::imui
         static void Invoke(void* user) { (*static_cast<std::function<void()>*>(user))(); }
 
         MenuItemHandle _handle = nullptr;
-        std::unique_ptr<std::function<void()>> _action;
+        xgUniquePtr<std::function<void()>> _action;
     };
 }

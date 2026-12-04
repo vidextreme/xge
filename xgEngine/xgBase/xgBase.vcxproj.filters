@@ -59,6 +59,9 @@
     <ClInclude Include="public\xgHandles.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgPointers.h">
+      <Filter>public</Filter>
+    </ClInclude>
     <ClInclude Include="public\xgCodecRegistry.h">
       <Filter>public</Filter>
     </ClInclude>

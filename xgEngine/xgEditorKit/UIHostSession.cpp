@@ -1,7 +1,6 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
-#include <memory>
 #include <unordered_map>
 #include "xgUIHostSession.h"
 #include "xgEngine.h"
@@ -74,7 +73,7 @@ namespace xg
         }
 
         _engine = &engine;
-        _listener = std::make_unique<ListenerBinding<UIHostSession>>(this, &UIHostSession::OnEvent);
+        _listener = xgMakeUnique<ListenerBinding<UIHostSession>>(this, &UIHostSession::OnEvent);
         if (auto* dispatcher = engine.GetSubsystem<EventDispatcher>())
             dispatcher->AddListener(_listener.get());
         _ready = true;

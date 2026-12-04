@@ -7,7 +7,7 @@
 #pragma once
 #include "graph/Blackboard.h"
 #include "graph/RenderGraph.h"
-#include <memory>
+#include "xgPointers.h"
 #include <vector>
 
 namespace xg::rg {
@@ -67,7 +67,7 @@ namespace xg::rg {
     public:
         explicit RenderPipeline(const char* name) : _name(name) {}
 
-        RenderFeature& Add(std::unique_ptr<RenderFeature> feature);
+        RenderFeature& Add(xgUniquePtr<RenderFeature> feature);
         RenderFeature* Find(const char* name);
         uint32_t IndexOf(const char* name) const;
 
@@ -77,12 +77,12 @@ namespace xg::rg {
         const char* Name() const { return _name; }
         QualityTier Tier() const { return _tier; }
         void SetTier(QualityTier tier) { _tier = tier; }
-        const std::vector<std::unique_ptr<RenderFeature>>& Features() const { return _features; }
+        const std::vector<xgUniquePtr<RenderFeature>>& Features() const { return _features; }
 
     private:
         const char* _name;
         QualityTier _tier = QualityTier::High;
-        std::vector<std::unique_ptr<RenderFeature>> _features;
+        std::vector<xgUniquePtr<RenderFeature>> _features;
     };
 
     // A raster pass that draws one fullscreen triangle with pipeline into target (load preserved), reading inputs.

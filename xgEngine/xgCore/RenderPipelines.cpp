@@ -368,7 +368,7 @@ namespace xg
                 loaded->DropDraft = true;
             return true;
         }
-        auto draft = std::make_unique<PipelineData>();
+        auto draft = xgMakeUnique<PipelineData>();
         if (!ParsePipelineData(static_cast<const uint8_t*>(data), size, *draft))
             return false;
         Loaded& loaded = Use(*pipeline);

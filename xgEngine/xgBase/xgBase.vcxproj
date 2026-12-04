@@ -148,6 +148,7 @@
     <ClInclude Include="public\xgEventHelpers.h" />
     <ClInclude Include="public\xgEventQueue.h" />
     <ClInclude Include="public\xgHandles.h" />
+    <ClInclude Include="public\xgPointers.h" />
     <ClInclude Include="public\xgID.h" />
     <ClInclude Include="public\xgJSON.h" />
     <ClInclude Include="public\xgReflectJSON.h" />

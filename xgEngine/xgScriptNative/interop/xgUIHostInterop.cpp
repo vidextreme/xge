@@ -16,7 +16,7 @@ namespace xg
         constexpr uint32_t UIHostNoLayoutFile = 1u << 2;
         constexpr uint32_t UIHostCustomFrame = 1u << 3;
 
-        std::unique_ptr<UIHostSession> _uiHostSession;
+        xg::xgUniquePtr<UIHostSession> _uiHostSession;
         ScriptEngine* _uiHostEngine = nullptr;
 
         Window* MainWindowOf(ScriptEngine* engine)
@@ -39,7 +39,7 @@ XG_MODULE_EXPORT bool XG_UIHostStart(xg::ScriptEngine* engine, uint32_t callerMo
     options.CustomFrame = (flags & xg::UIHostCustomFrame) != 0;
     if (flags & xg::UIHostNoLayoutFile)
         options.LayoutFile = "";
-    auto session = std::make_unique<xg::UIHostSession>();
+    auto session = xg::xgMakeUnique<xg::UIHostSession>();
     if (!session->Start(*static_cast<xg::Engine*>(engine), options))
         return false;
     xg::_uiHostSession = std::move(session);

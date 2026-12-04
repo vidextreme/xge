@@ -45,12 +45,12 @@ namespace xg
             entry->ModuleId = moduleId;
             return existing->second;
         }
-        auto entry = std::make_unique<TypeEntry>();
+        auto entry = xgMakeUnique<TypeEntry>();
         entry->Key = desc->Key;
         entry->Desc = *desc;
         entry->Desc.Key = entry->Key.c_str();
         entry->ModuleId = moduleId;
-        entry->Pool = std::make_unique<ComponentPool>(desc->Size, desc->Align);
+        entry->Pool = xgMakeUnique<ComponentPool>(desc->Size, desc->Align);
         _types.push_back(std::move(entry));
         const DataTypeID id = static_cast<DataTypeID>(_types.size());
         _keys.emplace(desc->Key, id);
@@ -343,7 +343,7 @@ namespace xg
         }
 
         ComponentPool& old = *entry.Pool;
-        auto pool = std::make_unique<ComponentPool>(desc.Size, desc.Align);
+        auto pool = xgMakeUnique<ComponentPool>(desc.Size, desc.Align);
         const uint32_t count = old.Count();
         for (uint32_t slot = 0; slot < count; ++slot)
         {

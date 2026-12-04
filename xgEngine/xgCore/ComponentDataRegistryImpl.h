@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
+#include "xgPointers.h"
 #include "xgComponentData.h"
 #include "ComponentPool.h"
 
@@ -54,7 +55,7 @@ namespace xg
             uint32_t ModuleId = 0;
             uint32_t UpdaterModule = 0;
             std::string Layout;
-            std::unique_ptr<ComponentPool> Pool;
+            xgUniquePtr<ComponentPool> Pool;
         };
 
         TypeEntry* Find(DataTypeID type);
@@ -62,7 +63,7 @@ namespace xg
         uint64_t NextVersion() { return ++_version; }
         void Migrate(TypeEntry& entry, const DataTypeDesc& desc, const char* layout);
 
-        std::vector<std::unique_ptr<TypeEntry>> _types;
+        std::vector<xgUniquePtr<TypeEntry>> _types;
         std::unordered_map<std::string, DataTypeID> _keys;
         uint64_t _version = 0;
     };

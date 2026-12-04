@@ -5,7 +5,7 @@
 #include "xgEvent.h"
 #include "xgUIDraw.h"
 
-#include <memory>   // allowed (non‑public header)
+#include "xgPointers.h"
 
 namespace xg
 {
@@ -55,9 +55,9 @@ namespace xg
         bool _editorShell = true;
         bool _multiViewport = true;
 
-        std::unique_ptr<UIHostSession> _uiHost;
-        std::unique_ptr<NativeTestWindow> _nativeTestWindow;
-        std::unique_ptr<NativeFloatingWindow> _nativeFloatingWindow;
-        std::unique_ptr<SceneViewWindow> _sceneViewWindows[2];
+        xgUniquePtr<UIHostSession> _uiHost;
+        xgUniquePtr<NativeTestWindow> _nativeTestWindow;
+        xgUniquePtr<NativeFloatingWindow> _nativeFloatingWindow;
+        xgUniquePtr<SceneViewWindow> _sceneViewWindows[2];
     };
 }

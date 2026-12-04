@@ -178,7 +178,7 @@ namespace xg
         options.EditorShell = _editorShell;
         options.MultiViewport = _multiViewport;
         options.LayoutFile = "";
-        auto host = std::make_unique<UIHostSession>();
+        auto host = xgMakeUnique<UIHostSession>();
         if (!host->Start(*engine, options))
         {
             xg::Log(xg::MessageType::Error, "EditorKernel: editor UI disabled");
@@ -186,16 +186,16 @@ namespace xg
         }
         _uiHost = std::move(host);
 
-        _nativeTestWindow = std::make_unique<NativeTestWindow>();
-        _nativeFloatingWindow = std::make_unique<NativeFloatingWindow>();
+        _nativeTestWindow = xgMakeUnique<NativeTestWindow>();
+        _nativeFloatingWindow = xgMakeUnique<NativeFloatingWindow>();
 
         SetSceneViewRenderer(engine->Renderer.valid() ? engine->Renderer.get() : nullptr);
         const float clearA[3] = { 0.16f, 0.18f, 0.22f };
         const float clearB[3] = { 0.22f, 0.17f, 0.15f };
         const bool outside = TestFloatOutside();
-        _sceneViewWindows[0] = std::make_unique<SceneViewWindow>("Scene View 1", "Tests/Scene View 1",
+        _sceneViewWindows[0] = xgMakeUnique<SceneViewWindow>("Scene View 1", "Tests/Scene View 1",
             outside ? Rect::FromXYWH(-200.0f, 400.0f, 400.0f, 280.0f) : Rect::FromXYWH(20.0f, 330.0f, 400.0f, 300.0f), 0.6f, clearA, outside);
-        _sceneViewWindows[1] = std::make_unique<SceneViewWindow>("Scene View 2", "Tests/Scene View 2", Rect::FromXYWH(440.0f, 330.0f, 400.0f, 300.0f), 2.4f, clearB);
+        _sceneViewWindows[1] = xgMakeUnique<SceneViewWindow>("Scene View 2", "Tests/Scene View 2", Rect::FromXYWH(440.0f, 330.0f, 400.0f, 300.0f), 2.4f, clearB);
     }
 
     void EditorKernelModule::ShutdownUI()

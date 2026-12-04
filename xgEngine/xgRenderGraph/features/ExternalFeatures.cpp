@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
-#include <memory>
+#include "xgPointers.h"
 
 struct XG_RenderSetupContext
 {
@@ -1584,7 +1584,7 @@ namespace xg {
             const ViewResources savedTargets = *targets;
             const ExternalSlots savedSlots = slots;
 
-            auto context = std::make_unique<XG_RenderSetupContext>();
+            auto context = xgMakeUnique<XG_RenderSetupContext>();
             context->Features = this;
             context->Feature = feature;
             context->Type = type;
@@ -1720,7 +1720,7 @@ namespace xg {
 
     void AddGapFeature(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& features, uint32_t gap)
     {
-        pipeline.Add(std::make_unique<GapFeature>(resources, features, gap));
+        pipeline.Add(xgMakeUnique<GapFeature>(resources, features, gap));
     }
 
 }

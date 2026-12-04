@@ -15,7 +15,7 @@
 #include "rhi/xgRHI.h"
 #include "D3D12MemAlloc.h"
 #include <array>
-#include <memory>
+#include "xgPointers.h"
 #include <vector>
 
 namespace xg::rhi {
@@ -247,7 +247,7 @@ namespace xg::rhi {
         {
             std::vector<ComPtr<ID3D12CommandAllocator>> Allocators;
             std::vector<ComPtr<ID3D12GraphicsCommandList>> Commands;
-            std::vector<std::unique_ptr<DX12CommandList>> Lists;
+            std::vector<xgUniquePtr<DX12CommandList>> Lists;
             uint32_t Used = 0;
             uint64_t Value = 0;
             BufferHandle Arena;

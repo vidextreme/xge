@@ -943,7 +943,7 @@ namespace xg::rhi {
             commands->SetName(name);
             frame.Allocators.push_back(allocator);
             frame.Commands.push_back(commands);
-            frame.Lists.push_back(std::make_unique<DX12CommandList>(*this));
+            frame.Lists.push_back(xgMakeUnique<DX12CommandList>(*this));
         }
         const uint32_t index = frame.Used++;
         if (!Check(frame.Commands[index]->Reset(frame.Allocators[index].Get(), nullptr), "CommandList Reset"))

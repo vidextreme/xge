@@ -185,7 +185,7 @@ namespace xg {
         }
     }
 
-    RendererCore::RendererCore(std::unique_ptr<rhi::Device> device, const char* name)
+    RendererCore::RendererCore(xgUniquePtr<rhi::Device> device, const char* name)
         : _device(std::move(device)), _name(name)
     {
         _resources.Device = _device.get();
@@ -220,9 +220,9 @@ namespace xg {
             xg::Log(xg::MessageType::Error, "%s: the device has no bindless textures", _name);
             return false;
         }
-        _executor = std::make_unique<rg::GraphExecutor>(*_device);
+        _executor = xgMakeUnique<rg::GraphExecutor>(*_device);
         _executor->SetAliasing(caps.PlacedTextures && !EnvironmentFlag("XG_RENDER_NO_ALIAS"));
-        _history = std::make_unique<rg::HistoryStore>(*_device);
+        _history = xgMakeUnique<rg::HistoryStore>(*_device);
         _resources.History = _history.get();
 
         _resources.Textures.resize(MaxTextures);
@@ -795,7 +795,7 @@ namespace xg {
     {
         if (_failed)
             return 0;
-        auto surface = std::make_unique<UISurfaceState>();
+        auto surface = xgMakeUnique<UISurfaceState>();
         surface->Surface = _device->CreateSurface(window.GetNativeHandle(), true);
         if (!surface->Surface)
             return 0;

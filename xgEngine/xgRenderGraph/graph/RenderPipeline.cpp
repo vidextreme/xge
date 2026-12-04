@@ -17,7 +17,7 @@ namespace xg::rg {
         return "?";
     }
 
-    RenderFeature& RenderPipeline::Add(std::unique_ptr<RenderFeature> feature)
+    RenderFeature& RenderPipeline::Add(xgUniquePtr<RenderFeature> feature)
     {
         _features.push_back(std::move(feature));
         return *_features.back();

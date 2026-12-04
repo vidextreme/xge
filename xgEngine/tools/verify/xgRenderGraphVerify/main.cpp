@@ -20,6 +20,8 @@
 #include "features/SettingVolumes.h"
 #include "features/StageCut.h"
 #include "xgRenderPass.h"
+#include "xgHandles.h"
+#include "xgPointers.h"
 #include <cmath>
 
 using namespace xg;
@@ -943,10 +945,10 @@ namespace
         int all = 0;
         int high = 0;
         RenderPipeline pipeline("Test");
-        pipeline.Add(std::make_unique<CountingFeature>("Before", FeatureScope::BeforeViews, AllViewKinds, QualityTier::Low, before));
-        pipeline.Add(std::make_unique<CountingFeature>("SceneOnly", FeatureScope::View, ViewKindBit(ViewKind::Scene), QualityTier::Low, sceneOnly));
-        pipeline.Add(std::make_unique<CountingFeature>("All", FeatureScope::View, AllViewKinds, QualityTier::Low, all));
-        pipeline.Add(std::make_unique<CountingFeature>("High", FeatureScope::View, AllViewKinds, QualityTier::High, high));
+        pipeline.Add(xgMakeUnique<CountingFeature>("Before", FeatureScope::BeforeViews, AllViewKinds, QualityTier::Low, before));
+        pipeline.Add(xgMakeUnique<CountingFeature>("SceneOnly", FeatureScope::View, ViewKindBit(ViewKind::Scene), QualityTier::Low, sceneOnly));
+        pipeline.Add(xgMakeUnique<CountingFeature>("All", FeatureScope::View, AllViewKinds, QualityTier::Low, all));
+        pipeline.Add(xgMakeUnique<CountingFeature>("High", FeatureScope::View, AllViewKinds, QualityTier::High, high));
         pipeline.SetTier(QualityTier::Medium);
         XG_CHECK(pipeline.IndexOf("All") == 2);
         XG_CHECK(pipeline.Find("Missing") == nullptr);
@@ -1198,10 +1200,159 @@ namespace
         block = base;
         XG_CHECK(!BlendVolumeSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, volumes, profiles));
     }
+
+    struct CountedBase
+    {
+        static inline int _alive = 0;
+        int RefCount = 1;
+        CountedBase() { ++_alive; }
+        virtual ~CountedBase() { --_alive; }
+        void AddRef() { ++RefCount; }
+        void Release() { if (--RefCount == 0) delete this; }
+    };
+
+    struct CountedDerived final : CountedBase
+    {
+        int Value;
+        explicit CountedDerived(int value) : Value(value) {}
+    };
+
+    void TestPointers()
+    {
+        CountedBase::_alive = 0;
+        {
+            xgUniquePtr<CountedDerived> derived = xgMakeUnique<CountedDerived>(7);
+            XG_CHECK(derived && derived->Value == 7 && CountedBase::_alive == 1);
+            xgUniquePtr<CountedBase> base = std::move(derived);
+            XG_CHECK(!derived && derived == nullptr && base != nullptr && CountedBase::_alive == 1);
+            static_assert(sizeof(xgUniquePtr<CountedBase>) == sizeof(void*));
+            CountedBase* raw = base.release();
+            XG_CHECK(!base && CountedBase::_alive == 1);
+            base.reset(raw);
+            base.reset(new CountedDerived(2));
+            XG_CHECK(CountedBase::_alive == 1);
+            base = nullptr;
+            XG_CHECK(CountedBase::_alive == 0);
+
+            std::vector<xgUniquePtr<CountedBase>> list;
+            for (int i = 0; i < 4; ++i)
+                list.push_back(xgMakeUnique<CountedDerived>(i));
+            XG_CHECK(CountedBase::_alive == 4);
+            list.clear();
+            XG_CHECK(CountedBase::_alive == 0);
+
+            xgUniquePtr<int[]> array = xgMakeUnique<int[]>(3);
+            XG_CHECK(array[0] == 0 && array[2] == 0);
+        }
+        {
+            xgSharedPtr<CountedDerived> a = xgMakeShared<CountedDerived>(5);
+            XG_CHECK(a.use_count() == 1 && CountedBase::_alive == 1);
+            xgSharedPtr<CountedBase> b = a;
+            XG_CHECK(a.use_count() == 2 && b->RefCount == 1);
+            xgWeakPtr<CountedBase> weak = b;
+            XG_CHECK(!weak.expired() && weak.lock() == a);
+            a.reset();
+            XG_CHECK(CountedBase::_alive == 1 && !weak.expired());
+            b = nullptr;
+            XG_CHECK(CountedBase::_alive == 0 && weak.expired() && !weak.lock());
+
+            xgSharedPtr<CountedBase> fromUnique = xgUniquePtr<CountedBase>(new CountedDerived(1));
+            XG_CHECK(fromUnique.use_count() == 1 && CountedBase::_alive == 1);
+            xgSharedPtr<CountedDerived> cast = xgDynamicPointerCast<CountedDerived>(fromUnique);
+            XG_CHECK(cast && cast->Value == 1 && fromUnique.use_count() == 2);
+            xgSharedPtr<CountedBase> none = cast ? xgSharedPtr<CountedBase>(cast) : nullptr;
+            XG_CHECK(none.use_count() == 3);
+            cast.reset();
+            none.reset();
+            fromUnique.reset();
+            XG_CHECK(CountedBase::_alive == 0);
+
+            int deleted = 0;
+            {
+                xgSharedPtr<int> custom(new int(3), [&deleted](int* p) { ++deleted; delete p; });
+                xgSharedPtr<int> copy = custom;
+            }
+            XG_CHECK(deleted == 1);
+        }
+        {
+            CountedDerived* object = new CountedDerived(9);
+            xgRefPtr<CountedBase> adopted = xgRefPtr<CountedBase>::Adopt(object);
+            XG_CHECK(object->RefCount == 1);
+            xgRefPtr<CountedBase> retained = xgRefPtr<CountedBase>::Retain(object);
+            XG_CHECK(object->RefCount == 2);
+            xgRefPtr<CountedBase> copy = retained;
+            XG_CHECK(object->RefCount == 3);
+            copy = adopted;
+            XG_CHECK(object->RefCount == 3);
+            adopted.reset();
+            retained.reset();
+            copy.reset();
+            XG_CHECK(CountedBase::_alive == 0);
+        }
+    }
+
+    int _handleDestroyed = 0;
+    void DestroyCounted(void* p) { ++_handleDestroyed; delete static_cast<CountedBase*>(p); }
+    void AddRefCounted(void* p) { static_cast<CountedBase*>(p)->AddRef(); }
+    void ReleaseCounted(void* p) { static_cast<CountedBase*>(p)->Release(); }
+
+    CountedBase* _weakTarget = nullptr;
+    xgRefHandle LockCounted(void*)
+    {
+        if (!_weakTarget)
+            return XG_EMPTY_REF_HANDLE();
+        _weakTarget->AddRef();
+        return xgRefHandle{ _weakTarget, &AddRefCounted, &ReleaseCounted };
+    }
+
+    void TestHandles()
+    {
+        CountedBase::_alive = 0;
+        _handleDestroyed = 0;
+        {
+            xgUnique<CountedBase> unique(xgUniqueHandle{ new CountedDerived(1), &DestroyCounted });
+            xgUnique<CountedBase> moved = std::move(unique);
+            XG_CHECK(!unique && moved && CountedBase::_alive == 1);
+            xgUniqueHandle released = moved.release();
+            XG_CHECK(!moved && _handleDestroyed == 0);
+            moved.reset(released);
+            moved.reset();
+            moved.reset();
+            XG_CHECK(_handleDestroyed == 1 && CountedBase::_alive == 0);
+        }
+        {
+            CountedDerived* object = new CountedDerived(2);
+            xgRefHandle handle{ object, &AddRefCounted, &ReleaseCounted };
+            xgRef<CountedBase> adopted = xgRef<CountedBase>::Adopt(handle);
+            XG_CHECK(object->RefCount == 1);
+            xgRef<CountedBase> retained = xgRef<CountedBase>::Retain(handle);
+            XG_CHECK(object->RefCount == 2);
+            xgRef<CountedBase> copy;
+            copy = retained;
+            copy = copy;
+            XG_CHECK(object->RefCount == 3);
+
+            _weakTarget = object;
+            xgWeak<CountedBase> weak(xgWeakHandle{ object, &LockCounted });
+            XG_CHECK(!weak.expired() && object->RefCount == 3);
+            {
+                xgRef<CountedBase> locked = weak.lock();
+                XG_CHECK(locked && object->RefCount == 4);
+            }
+            XG_CHECK(object->RefCount == 3);
+            adopted.reset();
+            retained.reset();
+            copy.reset();
+            _weakTarget = nullptr;
+            XG_CHECK(CountedBase::_alive == 0 && weak.expired());
+        }
+    }
 }
 
 int main()
 {
+    TestPointers();
+    TestHandles();
     TestEditorSchedule();
     TestCulling();
     TestErrors();

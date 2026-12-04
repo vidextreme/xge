@@ -12,7 +12,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <memory>
+#include "xgPointers.h"
 
 namespace xg {
 
@@ -359,7 +359,7 @@ namespace xg {
         }
 
         // The view's shadow binding inside a pass's execute (null shadow when the view has none).
-        ShadowBinding BindShadow(rg::PassContext& context, const std::shared_ptr<ViewShadow>& shadow)
+        ShadowBinding BindShadow(rg::PassContext& context, const xgSharedPtr<ViewShadow>& shadow)
         {
             ShadowBinding binding;
             if (shadow)
@@ -370,10 +370,10 @@ namespace xg {
             return binding;
         }
 
-        std::shared_ptr<ViewShadow> ShadowOf(rg::ViewSetup& setup)
+        xgSharedPtr<ViewShadow> ShadowOf(rg::ViewSetup& setup)
         {
             const ViewShadow* shadow = setup.View.Find<ViewShadow>();
-            return shadow ? std::make_shared<ViewShadow>(*shadow) : nullptr;
+            return shadow ? xgMakeShared<ViewShadow>(*shadow) : nullptr;
         }
 
         float Dot3(const float* a, const float* b)
@@ -508,7 +508,7 @@ namespace xg {
                 shadow.Map = pass.WriteDepth(pass.CreateTexture(map), rhi::LoadOp::Clear, 1.0f);
                 RenderResources* resources = &_resources;
                 const RenderViewState* target = &state;
-                const std::shared_ptr<ViewShadow> data = std::make_shared<ViewShadow>(shadow);
+                const xgSharedPtr<ViewShadow> data = xgMakeShared<ViewShadow>(shadow);
                 pass.SetExecute([resources, target, data](rg::PassContext& context) {
                     RecordShadowCasters(*resources, context.Commands(), *target, data->Matrix);
                 });
@@ -740,7 +740,7 @@ namespace xg {
                 RenderViewState* state = view.View;
                 const ViewData* data = &view;
                 const DrawMode mode = _mode;
-                const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+                const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 AddViewPass(setup, "View.Materials", [resources, state, data, shadow, mode](rg::PassContext& context) {
                     RecordSceneDraws(*resources, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, BindShadow(context, shadow), mode);
                 }, true);
@@ -766,7 +766,7 @@ namespace xg {
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
                 const DrawMode mode = _mode;
-                const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+                const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 AddViewPass(setup, "View.Scene", [resources, state, data, shadow, mode](rg::PassContext& context) {
                     RecordSceneDraws(*resources, context.Commands(), resources->WorldOf(*state).Draws, data->ViewProjection,
                         HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, BindShadow(context, shadow), mode);
@@ -903,7 +903,7 @@ namespace xg {
                 const rg::TextureRef inputs[4] = { targets->Color, gbuffer->Albedo, gbuffer->Normal, targets->Depth };
                 for (const rg::TextureRef& input : inputs)
                     pass.Read(input);
-                const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+                const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 if (shadow)
                     pass.Read(shadow->Map);
                 targets->Color = pass.WriteColor(CreateViewTexture(pass, *state, "View Lit Color", RenderResources::SceneColorFormat), rhi::LoadOp::DontCare);
@@ -1175,12 +1175,12 @@ namespace xg {
         {
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
             AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
-            pipeline.Add(std::make_unique<OutputTransformFeature>(resources));
+            pipeline.Add(xgMakeUnique<OutputTransformFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
-            pipeline.Add(std::make_unique<GridFeature>(resources));
-            pipeline.Add(std::make_unique<DebugLinesFeature>(resources));
+            pipeline.Add(xgMakeUnique<GridFeature>(resources));
+            pipeline.Add(xgMakeUnique<DebugLinesFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);
-            pipeline.Add(std::make_unique<UIFeature>(resources));
+            pipeline.Add(xgMakeUnique<UIFeature>(resources));
         }
 
         ShaderPassTags TagsOf(RenderResources& resources, const SceneDraw& draw)
@@ -1259,7 +1259,7 @@ namespace xg {
         RenderResources* shared = &resources;
         const RenderViewState* state = view.View;
         const ViewData* data = &view;
-        const std::shared_ptr<ViewShadow> shadow = ShadowOf(setup);
+        const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
         const ShaderPassTags filter = tags != 0 ? static_cast<ShaderPassTags>(tags) : ShaderPassTags::Forward;
         pass.SetExecute([shared, state, data, shadow, filter, material, selectedOnly](rg::PassContext& context) {
             const ShadowBinding binding = BindShadow(context, shadow);
@@ -1276,25 +1276,25 @@ namespace xg {
 
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
-        pipeline.Add(std::make_unique<ShadowFeature>(resources));
-        pipeline.Add(std::make_unique<ViewClearFeature>(resources));
-        pipeline.Add(std::make_unique<TestCubeFeature>(resources));
-        pipeline.Add(std::make_unique<ViewDrawsFeature>(resources));
-        pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources, DrawMode::Forward));
-        pipeline.Add(std::make_unique<SceneDrawsFeature>(resources, DrawMode::Forward));
+        pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
+        pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
+        pipeline.Add(xgMakeUnique<TestCubeFeature>(resources));
+        pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
+        pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::Forward));
+        pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::Forward));
         AddPostFeatures(pipeline, resources, external);
     }
 
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
-        pipeline.Add(std::make_unique<ShadowFeature>(resources));
-        pipeline.Add(std::make_unique<ViewClearFeature>(resources));
-        pipeline.Add(std::make_unique<TestCubeFeature>(resources));
-        pipeline.Add(std::make_unique<ViewDrawsFeature>(resources));
-        pipeline.Add(std::make_unique<GBufferFeature>(resources));
-        pipeline.Add(std::make_unique<DeferredLightingFeature>(resources));
-        pipeline.Add(std::make_unique<MaterialDrawsFeature>(resources, DrawMode::ForwardOnly));
-        pipeline.Add(std::make_unique<SceneDrawsFeature>(resources, DrawMode::ForwardOnly));
+        pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
+        pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
+        pipeline.Add(xgMakeUnique<TestCubeFeature>(resources));
+        pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
+        pipeline.Add(xgMakeUnique<GBufferFeature>(resources));
+        pipeline.Add(xgMakeUnique<DeferredLightingFeature>(resources));
+        pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::ForwardOnly));
+        pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::ForwardOnly));
         AddPostFeatures(pipeline, resources, external);
     }
 

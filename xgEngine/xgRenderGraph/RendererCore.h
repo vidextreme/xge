@@ -10,7 +10,7 @@
 #include "graph/GraphExecutor.h"
 #include "graph/RenderPipeline.h"
 #include "scene/GpuScene.h"
-#include <memory>
+#include "xgPointers.h"
 #include <vector>
 
 namespace xg {
@@ -18,7 +18,7 @@ namespace xg {
     class RendererCore : public Renderer {
     public:
         // name: the log prefix ("RendererVulkan").
-        RendererCore(std::unique_ptr<rhi::Device> device, const char* name);
+        RendererCore(xgUniquePtr<rhi::Device> device, const char* name);
         ~RendererCore() override;
 
         bool Initialize(Window& window);
@@ -129,7 +129,7 @@ namespace xg {
         static constexpr uint32_t MaxRenderViews = 16;
         static constexpr uint32_t MaxRenderTargets = 32;
 
-        std::unique_ptr<rhi::Device> _device;
+        xgUniquePtr<rhi::Device> _device;
         const char* _name;
         bool _failed = false;
 
@@ -139,14 +139,14 @@ namespace xg {
         rg::RenderPipeline _deferred{ "xg.Deferred" };
         uint8_t _viewBases[4] = {};
         ExternalFeatures _external;
-        std::unique_ptr<rg::GraphExecutor> _executor;
-        std::unique_ptr<rg::HistoryStore> _history;
+        xgUniquePtr<rg::GraphExecutor> _executor;
+        xgUniquePtr<rg::HistoryStore> _history;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;
         rg::RenderGraph _readbackGraph;
 
         UISurfaceState _main;
-        std::vector<std::unique_ptr<UISurfaceState>> _surfaces;
+        std::vector<xgUniquePtr<UISurfaceState>> _surfaces;
         uint64_t _nextSurfaceId = 1;
         std::vector<uint32_t> _freeTextureSlots;
         std::vector<uint32_t> _freeMeshes;

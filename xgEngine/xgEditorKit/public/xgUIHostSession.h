@@ -1,7 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
-#include <memory>
+#include "xgPointers.h"
 #include "xgEvent.h"
 #include "xgUIDraw.h"
 
@@ -45,7 +45,7 @@ namespace xg
         Engine* _engine = nullptr;
         UIRenderTargetUnique _ownedTarget;
         UIRenderTarget* _target = nullptr;
-        std::unique_ptr<EventListener> _listener;
+        xgUniquePtr<EventListener> _listener;
         bool _ready = false;
     };
 }

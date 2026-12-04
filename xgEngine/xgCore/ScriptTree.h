@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 #include <vector>
-#include <memory>
+#include "xgPointers.h"
 #include "xgScriptModule.h"
 #include "xgCallback.h"
 #include <functional>
@@ -67,7 +67,7 @@ namespace xg
     private:
         ScriptModule* _module;
         ScriptNode* _parent;
-        std::vector<std::unique_ptr<ScriptNode>> _children;
+        std::vector<xgUniquePtr<ScriptNode>> _children;
 
         std::unordered_map<TypeID, Subsystem*> _subsystems;
         // Registration order: a subsystem may use the ones registered before it until it is destroyed.

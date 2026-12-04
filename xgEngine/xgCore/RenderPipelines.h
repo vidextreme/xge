@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 #include <cstdint>
-#include <memory>
+#include "xgPointers.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -103,7 +103,7 @@ namespace xg
             // The rebuilt data's handle while it loads; it replaces Handle once ready.
             ResourceHandle Next = 0;
             ResourceHandle Logged = 0;
-            std::unique_ptr<PipelineData> Draft;
+            xgUniquePtr<PipelineData> Draft;
             // The draft was dropped; it runs until the pipeline's data is current.
             bool DropDraft = false;
             bool Reported = false;

@@ -5,7 +5,7 @@
 // created by the feature that produces it and read by the ones after it (ViewResources: Color, Depth).
 #pragma once
 #include <cstdint>
-#include <memory>
+#include "xgPointers.h"
 #include <vector>
 
 namespace xg::rg {
@@ -21,7 +21,7 @@ namespace xg::rg {
                 *existing = T();
                 return *existing;
             }
-            auto entry = std::make_unique<Entry<T>>();
+            auto entry = xgMakeUnique<Entry<T>>();
             T& value = entry->Value;
             _entries.push_back({ Key<T>(), std::move(entry) });
             return value;
@@ -58,7 +58,7 @@ namespace xg::rg {
         struct Slot
         {
             uintptr_t Type;
-            std::unique_ptr<EntryBase> Value;
+            xgUniquePtr<EntryBase> Value;
         };
 
         template <typename T>

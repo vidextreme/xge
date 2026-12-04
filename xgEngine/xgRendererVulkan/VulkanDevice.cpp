@@ -1015,7 +1015,7 @@ namespace xg::rhi {
             if (!Check(vkAllocateCommandBuffers(_device, &allocInfo, &commands), "vkAllocateCommandBuffers"))
                 return nullptr;
             frame.Commands.push_back(commands);
-            frame.Lists.push_back(std::make_unique<VulkanCommandList>(*this));
+            frame.Lists.push_back(xgMakeUnique<VulkanCommandList>(*this));
         }
         const uint32_t index = frame.Used++;
         VkCommandBufferBeginInfo begin = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };

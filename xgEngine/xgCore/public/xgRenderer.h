@@ -575,7 +575,7 @@ namespace xg {
 	XG_DECLARE_UNIQUE(Renderer)
 
     XG_API RendererUnique CreateRenderer(Window& window);
-    XG_API void      DestroyRenderer(Renderer* renderer);
+    XG_API void      DestroyRenderer(RendererUnique& renderer);
 
 }
 

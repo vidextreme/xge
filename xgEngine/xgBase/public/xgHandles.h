@@ -3,6 +3,10 @@
 #pragma once
 #include "xgBase.h"
 
+// ABI-stable owning handles for objects that cross DLL boundaries. Each handle carries
+// the functions that free or count the object, so whichever module made it also frees it.
+// Inside one module use xgPointers.h (xg::UniquePtr, xg::SharedPtr, xg::RefPtr) instead.
+
 namespace xg
 {
 
@@ -12,24 +16,24 @@ namespace xg
     // ------------------------------------------------------------
     //
 
-    struct XG_API xgUniqueHandle
+    struct xgUniqueHandle
     {
         void* ptr;
         void (*destroy)(void*);
     };
 
-    struct XG_API xgRefHandle
+    struct xgRefHandle
     {
         void* ptr;
         void (*add_ref)(void*);
         void (*release)(void*);
     };
 
-    struct XG_API xgWeakHandle
+    // lock returns a handle that already holds a reference (null ptr when expired); the caller owns it.
+    struct xgWeakHandle
     {
         void* ptr;
         xgRefHandle(*lock)(void*);
-        xgUniqueHandle(*promote)(void*);
     };
 
 
@@ -44,6 +48,7 @@ namespace xg
     {
     public:
         XG_FORCEINLINE xgUnique() : _handle{ nullptr, nullptr } {}
+        XG_FORCEINLINE xgUnique(decltype(nullptr)) : _handle{ nullptr, nullptr } {}
         XG_FORCEINLINE explicit xgUnique(xgUniqueHandle handle) : _handle(handle) {}
 
         xgUnique(const xgUnique&) = delete;
@@ -65,6 +70,12 @@ namespace xg
             return *this;
         }
 
+        XG_FORCEINLINE xgUnique& operator=(decltype(nullptr)) noexcept
+        {
+            reset();
+            return *this;
+        }
+
         XG_FORCEINLINE ~xgUnique()
         {
             reset();
@@ -76,14 +87,38 @@ namespace xg
 
         XG_FORCEINLINE void reset()
         {
-            if (_handle.ptr)
-            {
-                _handle.destroy(_handle.ptr);
-                _handle.ptr = nullptr;
-            }
+            xgUniqueHandle old = _handle;
+            _handle = { nullptr, nullptr };
+            if (old.ptr && old.destroy)
+                old.destroy(old.ptr);
         }
+
+        XG_FORCEINLINE void reset(xgUniqueHandle handle)
+        {
+            xgUniqueHandle old = _handle;
+            _handle = handle;
+            if (old.ptr && old.destroy && old.ptr != handle.ptr)
+                old.destroy(old.ptr);
+        }
+
+        // Gives up ownership without destroying; the caller must free the object through its module.
+        XG_FORCEINLINE xgUniqueHandle release()
+        {
+            xgUniqueHandle old = _handle;
+            _handle = { nullptr, nullptr };
+            return old;
+        }
+
+        XG_FORCEINLINE void swap(xgUnique& other) noexcept
+        {
+            xgUniqueHandle tmp = _handle;
+            _handle = other._handle;
+            other._handle = tmp;
+        }
+
         XG_FORCEINLINE bool valid() const { return _handle.ptr != nullptr; }
         XG_FORCEINLINE explicit operator bool() const { return valid(); }
+        XG_FORCEINLINE bool operator==(decltype(nullptr)) const { return !valid(); }
 
     private:
         xgUniqueHandle _handle;
@@ -101,28 +136,35 @@ namespace xg
     {
     public:
         XG_FORCEINLINE xgRef() : _handle{ nullptr, nullptr, nullptr } {}
+        XG_FORCEINLINE xgRef(decltype(nullptr)) : _handle{ nullptr, nullptr, nullptr } {}
 
-        XG_FORCEINLINE explicit xgRef(xgRefHandle handle) : _handle(handle)
+        // Takes over the reference the handle already holds (no AddRef).
+        XG_FORCEINLINE explicit xgRef(xgRefHandle handle) : _handle(handle) {}
+
+        XG_FORCEINLINE static xgRef Adopt(xgRefHandle handle) { return xgRef(handle); }
+
+        // Adds a reference of its own; the caller keeps theirs.
+        XG_FORCEINLINE static xgRef Retain(xgRefHandle handle)
         {
-            if (_handle.ptr)
-                _handle.add_ref(_handle.ptr);
+            if (handle.ptr && handle.add_ref)
+                handle.add_ref(handle.ptr);
+            return xgRef(handle);
         }
 
         XG_FORCEINLINE xgRef(const xgRef& other) : _handle(other._handle)
         {
-            if (_handle.ptr)
+            if (_handle.ptr && _handle.add_ref)
                 _handle.add_ref(_handle.ptr);
         }
 
         XG_FORCEINLINE xgRef& operator=(const xgRef& other)
         {
-            if (this != &other)
-            {
-                reset();
-                _handle = other._handle;
-                if (_handle.ptr)
-                    _handle.add_ref(_handle.ptr);
-            }
+            if (other._handle.ptr && other._handle.add_ref)
+                other._handle.add_ref(other._handle.ptr);
+            xgRefHandle old = _handle;
+            _handle = other._handle;
+            if (old.ptr && old.release)
+                old.release(old.ptr);
             return *this;
         }
 
@@ -135,9 +177,11 @@ namespace xg
         {
             if (this != &other)
             {
-                reset();
+                xgRefHandle old = _handle;
                 _handle = other._handle;
                 other._handle = { nullptr, nullptr, nullptr };
+                if (old.ptr && old.release)
+                    old.release(old.ptr);
             }
             return *this;
         }
@@ -153,15 +197,32 @@ namespace xg
 
         XG_FORCEINLINE void reset()
         {
-            if (_handle.ptr)
-            {
-                _handle.release(_handle.ptr);
-                _handle.ptr = nullptr;
-            }
+            xgRefHandle old = _handle;
+            _handle = { nullptr, nullptr, nullptr };
+            if (old.ptr && old.release)
+                old.release(old.ptr);
+        }
+
+        // Gives up the reference without releasing it.
+        XG_FORCEINLINE xgRefHandle release()
+        {
+            xgRefHandle old = _handle;
+            _handle = { nullptr, nullptr, nullptr };
+            return old;
+        }
+
+        XG_FORCEINLINE const xgRefHandle& handle() const { return _handle; }
+
+        XG_FORCEINLINE void swap(xgRef& other) noexcept
+        {
+            xgRefHandle tmp = _handle;
+            _handle = other._handle;
+            other._handle = tmp;
         }
 
         XG_FORCEINLINE bool valid() const { return _handle.ptr != nullptr; }
         XG_FORCEINLINE explicit operator bool() const { return valid(); }
+        XG_FORCEINLINE bool operator==(decltype(nullptr)) const { return !valid(); }
 
     private:
         xgRefHandle _handle;
@@ -178,19 +239,15 @@ namespace xg
     class xgWeak
     {
     public:
-        XG_FORCEINLINE xgWeak() : _handle{ nullptr, nullptr, nullptr } {}
+        XG_FORCEINLINE xgWeak() : _handle{ nullptr, nullptr } {}
         XG_FORCEINLINE explicit xgWeak(xgWeakHandle handle) : _handle(handle) {}
 
-        XG_FORCEINLINE xgWeak(const xgWeak& other) : _handle(other._handle) {}
-        XG_FORCEINLINE xgWeak& operator=(const xgWeak& other)
-        {
-            _handle = other._handle;
-            return *this;
-        }
+        XG_FORCEINLINE xgWeak(const xgWeak& other) = default;
+        XG_FORCEINLINE xgWeak& operator=(const xgWeak& other) = default;
 
         XG_FORCEINLINE xgWeak(xgWeak&& other) noexcept : _handle(other._handle)
         {
-            other._handle = { nullptr, nullptr, nullptr };
+            other._handle = { nullptr, nullptr };
         }
 
         XG_FORCEINLINE xgWeak& operator=(xgWeak&& other) noexcept
@@ -198,7 +255,7 @@ namespace xg
             if (this != &other)
             {
                 _handle = other._handle;
-                other._handle = { nullptr, nullptr, nullptr };
+                other._handle = { nullptr, nullptr };
             }
             return *this;
         }
@@ -206,40 +263,32 @@ namespace xg
         XG_FORCEINLINE xgRef<T> lock() const
         {
             if (!_handle.ptr || !_handle.lock)
-                return xgRef<T>(xgRefHandle{ nullptr, nullptr, nullptr });
+                return xgRef<T>();
 
-            return xgRef<T>(_handle.lock(_handle.ptr));
-        }
-
-        XG_FORCEINLINE xgUnique<T> promote() const
-        {
-            if (!_handle.ptr || !_handle.promote)
-                return xgUnique<T>(xgUniqueHandle{ nullptr, nullptr });
-
-            return xgUnique<T>(_handle.promote(_handle.ptr));
+            return xgRef<T>::Adopt(_handle.lock(_handle.ptr));
         }
 
         XG_FORCEINLINE bool expired() const
         {
-            if (!_handle.ptr || !_handle.lock)
-                return true;
-
-            xgRefHandle strong = _handle.lock(_handle.ptr);
-            return strong.ptr == nullptr;
+            return !lock().valid();
         }
+
+        XG_FORCEINLINE void reset() { _handle = { nullptr, nullptr }; }
 
     private:
         xgWeakHandle _handle;
     };
 
+}//namespace xg
 
-    //
-    // ------------------------------------------------------------
-    // EMPTY HANDLE HELPERS
-    // ------------------------------------------------------------
+
+//
+// ------------------------------------------------------------
+// EMPTY HANDLE HELPERS
+// ------------------------------------------------------------
 #define XG_EMPTY_UNIQUE_HANDLE() xg::xgUniqueHandle{ nullptr, nullptr }
 #define XG_EMPTY_REF_HANDLE()    xg::xgRefHandle{ nullptr, nullptr, nullptr }
-#define XG_EMPTY_WEAK_HANDLE()   xg::xgWeakHandle{ nullptr, nullptr, nullptr }
+#define XG_EMPTY_WEAK_HANDLE()   xg::xgWeakHandle{ nullptr, nullptr }
 
 
 //
@@ -256,12 +305,12 @@ namespace xg
 // UNIQUE HANDLE TYPE DECLARATION
 // ------------------------------------------------------------
 #define XG_DECLARE_UNIQUE_TYPE(T)                                      \
-    extern "C" XG_MODULE_EXPORT void XG_##T##Destroy(void* p)               \
+    extern "C" XG_MODULE_EXPORT void XG_##T##Destroy(void* p)          \
     { if (p) delete static_cast<T*>(p); }                              \
                                                                        \
     XG_FORCEINLINE xg::xgUniqueHandle Make##T##UniqueHandle(T* p)      \
     {                                                                  \
-        return p ? xg::xgUniqueHandle{ p, &XG_##T##Destroy }                \
+        return p ? xg::xgUniqueHandle{ p, &XG_##T##Destroy }           \
                  : XG_EMPTY_UNIQUE_HANDLE();                           \
     }                                                                  \
                                                                        \
@@ -272,55 +321,19 @@ namespace xg
 // ------------------------------------------------------------
 // REFCOUNTED HANDLE TYPE DECLARATION
 // ------------------------------------------------------------
+// Make<T>RefHandle does not add a reference: wrap it with xgRef<T>::Adopt to take over the
+// caller's reference, or xgRef<T>::Retain to add one.
 #define XG_DECLARE_REFCOUNTED_TYPE(T)                                  \
-    extern "C" XG_MODULE_EXPORT void XG_##T##AddRef(void* p)                \
+    extern "C" XG_MODULE_EXPORT void XG_##T##AddRef(void* p)           \
     { if (p) static_cast<T*>(p)->AddRef(); }                           \
                                                                        \
-    extern "C" XG_MODULE_EXPORT void XG_##T##Release(void* p)               \
+    extern "C" XG_MODULE_EXPORT void XG_##T##Release(void* p)          \
     { if (p) static_cast<T*>(p)->Release(); }                          \
                                                                        \
     XG_FORCEINLINE xg::xgRefHandle Make##T##RefHandle(T* p)            \
     {                                                                  \
-        return p ? xg::xgRefHandle{ p, &XG_##T##AddRef, &XG_##T##Release }       \
+        return p ? xg::xgRefHandle{ p, &XG_##T##AddRef, &XG_##T##Release } \
                  : XG_EMPTY_REF_HANDLE();                              \
     }                                                                  \
                                                                        \
     using T##Ref = xg::xgRef<T>;
-
-
-//
-// ------------------------------------------------------------
-// STL-FREE FACTORY WRAPPERS (0–4 parameters)
-// ------------------------------------------------------------
-#define XG_WRAP_UNIQUE_FACTORY0(T, fn) \
-    T##Unique Create##T() { return T##Unique(fn()); }
-
-#define XG_WRAP_UNIQUE_FACTORY1(T, fn, A1) \
-    T##Unique Create##T(A1 a1) { return T##Unique(fn(a1)); }
-
-#define XG_WRAP_UNIQUE_FACTORY2(T, fn, A1, A2) \
-    T##Unique Create##T(A1 a1, A2 a2) { return T##Unique(fn(a1, a2)); }
-
-#define XG_WRAP_UNIQUE_FACTORY3(T, fn, A1, A2, A3) \
-    T##Unique Create##T(A1 a1, A2 a2, A3 a3) { return T##Unique(fn(a1, a2, a3)); }
-
-#define XG_WRAP_UNIQUE_FACTORY4(T, fn, A1, A2, A3, A4) \
-    T##Unique Create##T(A1 a1, A2 a2, A3 a3, A4 a4) { return T##Unique(fn(a1, a2, a3, a4)); }
-
-
-#define XG_WRAP_REF_FACTORY0(T, fn) \
-    T##Ref Load##T() { return T##Ref(fn()); }
-
-#define XG_WRAP_REF_FACTORY1(T, fn, A1) \
-    T##Ref Load##T(A1 a1) { return T##Ref(fn(a1)); }
-
-#define XG_WRAP_REF_FACTORY2(T, fn, A1, A2) \
-    T##Ref Load##T(A1 a1, A2 a2) { return T##Ref(fn(a1, a2)); }
-
-#define XG_WRAP_REF_FACTORY3(T, fn, A1, A2, A3) \
-    T##Ref Load##T(A1 a1, A2 a2, A3 a3) { return T##Ref(fn(a1, a2, a3)); }
-
-#define XG_WRAP_REF_FACTORY4(T, fn, A1, A2, A3, A4) \
-    T##Ref Load##T(A1 a1, A2 a2, A3 a3, A4 a4) { return T##Ref(fn(a1, a2, a3, a4)); }
-
-}//namespace xg

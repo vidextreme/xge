@@ -8,7 +8,7 @@
 #include "rhi/xgRHI.h"
 #include "VulkanMemory.h"
 #include <array>
-#include <memory>
+#include "xgPointers.h"
 #include <vector>
 
 namespace xg::rhi {
@@ -215,7 +215,7 @@ namespace xg::rhi {
         {
             VkCommandPool Pool = VK_NULL_HANDLE;
             std::vector<VkCommandBuffer> Commands;
-            std::vector<std::unique_ptr<VulkanCommandList>> Lists;
+            std::vector<xgUniquePtr<VulkanCommandList>> Lists;
             uint32_t Used = 0;
             uint64_t Value = 0;
             BufferHandle Arena;
