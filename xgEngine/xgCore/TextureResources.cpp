@@ -12,6 +12,8 @@ namespace xg
     {
         constexpr uint32_t TagHeader = MakeChunkTag('T', 'X', 'H', 'D');
         constexpr uint32_t TagPixels = MakeChunkTag('T', 'X', 'P', 'X');
+        constexpr uint32_t TagRenderTexture = MakeChunkTag('R', 'T', 'H', 'D');
+        constexpr uint32_t RenderTextureLayoutVersion = 1;
         constexpr uint32_t HeaderLayoutVersion = 2;
         constexpr uint32_t HeaderFlagSRGB = 1;
 
@@ -27,6 +29,9 @@ namespace xg
             TextureDesc Desc = {};
             uint32_t Usage = 0;
             std::vector<TextureMip> Mips;
+            // A render texture asset (.xdr): created with CreateRenderTarget instead of uploaded.
+            bool Target = false;
+            RenderTargetDesc TargetDesc = {};
         };
 
         TextureContext _context;
@@ -139,6 +144,39 @@ namespace xg
             return true;
         }
 
+        // RTHD of the file's first item: width, height, format (0 = RGBA8 sRGB), update mode, flags, layout version.
+        bool ReadRenderTexture(const uint8_t* data, uint64_t size, RenderTargetDesc& desc)
+        {
+            uint64_t cursor = sizeof(ChunkFileHeader);
+            while (cursor < size)
+            {
+                ChunkView item;
+                if (!chunkfile::ReadChunk(data, size, cursor, item))
+                    return false;
+                if (item.Type != ChunkTagItem)
+                    continue;
+                uint64_t inner = item.Offset + sizeof(ResourceGUID);
+                const uint64_t innerEnd = item.Offset + item.Size;
+                while (inner < innerEnd)
+                {
+                    ChunkView child;
+                    if (!chunkfile::ReadChunk(data, innerEnd, inner, child))
+                        return false;
+                    if (child.Type != TagRenderTexture || child.Size < 24 || ReadU32(data, child.Offset + 20) != RenderTextureLayoutVersion)
+                        continue;
+                    desc = {};
+                    desc.Size = sizeof(RenderTargetDesc);
+                    desc.Width = static_cast<int32_t>(ReadU32(data, child.Offset));
+                    desc.Height = static_cast<int32_t>(ReadU32(data, child.Offset + 4));
+                    desc.Update = static_cast<RenderTextureUpdate>(ReadU32(data, child.Offset + 12));
+                    desc.Flags = ReadU32(data, child.Offset + 16);
+                    return desc.Width > 0 && desc.Height > 0 && desc.Width <= 8192 && desc.Height <= 8192 && ReadU32(data, child.Offset + 8) == 0;
+                }
+                return false;
+            }
+            return false;
+        }
+
         bool LoadTexture(const ResourceID* id, void* user, void** outData)
         {
             auto* context = static_cast<TextureContext*>(user);
@@ -147,7 +185,24 @@ namespace xg
             FormatResourceID(id, text, ResourceIDTextCapacity);
             if (!context->Resources->ReadFile(&id->File, "xdt", &texture->Blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Textures] %s: no .xdt in the resource sources", text);
+                if (context->Resources->ReadFile(&id->File, "xdr", &texture->Blob))
+                {
+                    const auto* data = static_cast<const uint8_t*>(texture->Blob.Data);
+                    const bool valid = ValidateChunkFile(data, texture->Blob.Size) == ChunkFileStatus::Valid
+                        && ReadRenderTexture(data, texture->Blob.Size, texture->TargetDesc);
+                    context->Resources->FreeBlob(&texture->Blob);
+                    texture->Blob = {};
+                    if (!valid)
+                    {
+                        xg::Log(xg::MessageType::Warning, "[Textures] %s: not a valid render texture", text);
+                        delete texture;
+                        return false;
+                    }
+                    texture->Target = true;
+                    *outData = texture;
+                    return true;
+                }
+                xg::Log(xg::MessageType::Warning, "[Textures] %s: no .xdt or .xdr in the resource sources", text);
                 delete texture;
                 return false;
             }
@@ -187,8 +242,18 @@ namespace xg
         {
             auto* context = static_cast<TextureContext*>(user);
             auto* texture = static_cast<LoadedTexture*>(data);
-            const uint64_t id = context->Target->CreateTexture(&texture->Desc, texture->Mips.data());
             TextureResourceInfo* info = nullptr;
+            if (texture->Target)
+            {
+                const uint64_t target = context->Target->CreateRenderTarget(&texture->TargetDesc);
+                if (target != 0)
+                    info = new TextureResourceInfo{ target, texture->TargetDesc.Width, texture->TargetDesc.Height, 1, TextureFormat::RGBA8, 0,
+                        static_cast<TextureFlags>(static_cast<uint32_t>(TextureFlags::SRGB) | static_cast<uint32_t>(TextureFlags::RenderTarget)) };
+                delete texture;
+                *outData = info;
+                return info != nullptr;
+            }
+            const uint64_t id = context->Target->CreateTexture(&texture->Desc, texture->Mips.data());
             if (id != 0)
             {
                 info = new TextureResourceInfo{ id, texture->Desc.Width, texture->Desc.Height, texture->Desc.MipCount,

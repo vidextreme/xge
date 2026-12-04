@@ -7,6 +7,11 @@ Scene groups (Hierarchy)
   Mesh Renderers  Built-in meshes with the default material, Materials/Red, Blue and Tinted
                   (Tinted uses the project's own shader, Shaders/surface.tinted.hlsl).
   Scripts         Spinning Cube (OnUpdate) and Bobbers (OnDataUpdate).
+  Render Textures Mirror Camera draws into RenderTextures/Mirror.xrt (its Target is Render texture), and Mirror shows
+                  it through Materials/Mirror.xcm, whose shader (Shaders/surface.mirror.hlsl) flips it like a mirror.
+                  The camera renders only while something reads the texture: clear the Mirror's Model and nothing
+                  does, so the camera is skipped.
+                  Select Mirror.xrt to change its size or update mode and to see a live preview.
   Main Camera     The Game panel and Standalone play render through it.
 
 Render features (the Scene and Game panels, no actor to select)

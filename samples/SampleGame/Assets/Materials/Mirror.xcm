@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "75a365950aaf495dbf7467a839580424",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "849c778f2b844807aad2318f4679606e"
+      }
+    ],
+    "names": {
+      "058c3cc2619d48909c86479536986653": "Assets/Shaders/surface.mirror.hlsl",
+      "975750a9e47d4db4b96df95ab5a15408": "Assets/RenderTextures/Mirror.xrt"
+    }
+  },
+  "shader": "058c3cc2619d48909c86479536986653",
+  "params": {
+    "Tint": [
+      0.92,
+      0.96,
+      1,
+      1
+    ],
+    "Edge_shade": [
+      0.35
+    ]
+  },
+  "textures": {
+    "Reflection": "975750a9e47d4db4b96df95ab5a15408"
+  }
+}

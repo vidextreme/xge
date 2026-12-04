@@ -482,7 +482,7 @@ namespace xgEditor.CoreCLR
             }
             string guid = driver.TextureGuid(texture);
             string label = ShaderAnnotations.DisplayName(texture.Name);
-            if (picker.Field("texture_" + texture.Name, label, "image", ref guid, texture.Usage.ToString().ToLowerInvariant()))
+            if (picker.Field("texture_" + texture.Name, label, "texture", ref guid, texture.Usage.ToString().ToLowerInvariant()))
                 driver.SetTexture(texture.Name, guid);
         }
 

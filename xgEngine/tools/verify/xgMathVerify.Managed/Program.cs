@@ -89,6 +89,7 @@ internal static class Program
         Run(nameof(TestEmbeddedMeta), TestEmbeddedMeta);
         Run(nameof(TestArchetypeAsset), TestArchetypeAsset);
         Run(nameof(TestPipelineAsset), TestPipelineAsset);
+        Run(nameof(TestRenderTextureAsset), TestRenderTextureAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestJSONNumber), TestJSONNumber);
@@ -1275,6 +1276,37 @@ internal static class Program
         List<string> problems = asset.Problems(types);
         Check(problems.Count == 5, $"problems: gap, code-only type, unknown type, duplicate key and id ({string.Join("; ", problems)})");
         Check(asset.Problems(null).Count == 2, "without types only the pipeline's own problems");
+    }
+
+    private static void TestRenderTextureAsset()
+    {
+        Check(RenderTextureAsset.IsRenderTexture("Assets/Mirror.XRT") && AssetMetaStore.IsEmbedded("Assets/Mirror.xrt"), "the .xrt extension embeds its meta");
+        RenderTextureAsset fresh = RenderTextureAsset.Parse("{}");
+        Check(fresh.Width == 512 && fresh.Height == 512 && fresh.Update == RenderTextureUpdate.WhenRead && fresh.Meta is null, "defaults: 512 x 512, When Read");
+
+        RenderTextureAsset asset = new() { Width = 640, Height = 360, Update = RenderTextureUpdate.EveryFrame, Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid() } };
+        string json = asset.ToJSON();
+        RenderTextureAsset parsed = RenderTextureAsset.Parse(json);
+        Check(parsed.SameAs(asset) && parsed.Width == 640 && parsed.Update == RenderTextureUpdate.EveryFrame && json.Contains("\"everyFrame\"") && json.Contains("\"rgba8srgb\""),
+            "JSON round trip");
+        Check(json.IndexOf("\"meta\"") < json.IndexOf("\"width\"") && parsed.Meta?["guid"]?.GetValue<string>() == asset.Meta["guid"]!.GetValue<string>(), "the meta block comes first and survives");
+        Check(!asset.ContentJSON().Contains("\"meta\""), "the content hash ignores the meta");
+
+        RenderTextureAsset clamped = RenderTextureAsset.Parse("{ \"width\": 0, \"height\": 100000, \"update\": \"once\", \"note\": \"kept\" }");
+        Check(clamped.Width == 1 && clamped.Height == RenderTextureAsset.MaxSize && clamped.Update == RenderTextureUpdate.Once, "sizes clamp to 1..8192");
+        Check(clamped.ToJSON().Contains("\"note\": \"kept\""), "unknown keys are kept");
+        bool rejected = false;
+        try { RenderTextureAsset.Parse("{ \"format\": \"rgba16f\" }"); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "unknown formats are refused");
+        Check(clamped.ByteSize == 1L * 8192 * 4 && asset.ByteSize == 640L * 360 * 4, "byte size of the colour target");
+
+        byte[] header = RenderTextureAssets.Header(asset);
+        Check(header.Length == 24 && BitConverter.ToInt32(header, 0) == 640 && BitConverter.ToInt32(header, 4) == 360 && BitConverter.ToInt32(header, 8) == 0
+            && BitConverter.ToUInt32(header, 12) == (uint)RenderTextureUpdate.EveryFrame && BitConverter.ToInt32(header, 20) == RenderTextureAssets.LayoutVersion,
+            "the RTHD header: width, height, format, update, flags, layout");
+        Check(RenderTextureAsset.UpdateLabel(RenderTextureUpdate.WhenRead) == "When Read" && RenderTextureAsset.ParseUpdate("EVERYFRAME") == RenderTextureUpdate.EveryFrame,
+            "update labels and keys");
     }
 
     private static void TestArchetypeAsset()

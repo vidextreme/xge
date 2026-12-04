@@ -15,13 +15,14 @@ namespace xgEditor.CoreCLR
     {
         private const float RowHeight = 22.0f;
         private static readonly string[] _fovAxes = { "Vertical", "Horizontal" };
-        private static readonly string[] _targets = { "Game view" };
+        private static readonly string[] _targets = { "Game view", "Render texture" };
         private static readonly Icon[] _projectionIcons = { Icon.Sphere, Icon.TwoD };
         private static readonly string[] _projectionNames = { "Perspective", "Orthographic" };
         private static readonly Icon[] _clearIcons = { Icon.Material, Icon.Globe, Icon.Stack };
         private static readonly string[] _clearNames = { "Solid color: clear to the background color", "Skybox", "None: keep the previous contents" };
         private static readonly bool[] _clearEnabled = { true, false, true };
         private const float RadioCell = 34.0f;
+        private readonly AssetPicker _targetTexture = new();
 
         public string DataType => typeof(CameraData).FullName!;
 
@@ -80,7 +81,13 @@ namespace xgEditor.CoreCLR
             int target = (int)camera.Target;
             if (Gui.Combo("Target", ref target, _targets))
                 camera.Target = (CameraTarget)target;
-            Gui.Tooltip("Render textures come later");
+            Gui.Tooltip("Game view: the camera can be the main camera. Render texture: it draws into a render texture asset instead");
+            if (camera.Target == CameraTarget.RenderTexture)
+            {
+                string guid = camera.TargetTexture.ToString();
+                if (_targetTexture.Field("target_texture", "Render texture", "rendertexture", ref guid))
+                    camera.TargetTexture = AssetReference.FromText(guid);
+            }
             bool frustum = (camera.Flags & CameraFlags.ShowFrustum) != 0;
             if (Gui.Checkbox("Show frustum", ref frustum))
                 camera.Flags = frustum ? camera.Flags | CameraFlags.ShowFrustum : camera.Flags & ~CameraFlags.ShowFrustum;

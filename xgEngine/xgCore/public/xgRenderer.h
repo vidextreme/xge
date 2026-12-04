@@ -44,7 +44,22 @@ namespace xg {
         None = 0,
         // Color data stored in sRGB: sampled through an sRGB view, so shaders read linear values.
         SRGB = 1u << 0,
+        // A render texture (CreateRenderTarget): a camera renders into it.
+        RenderTarget = 1u << 1,
     };
+
+    // A render texture: an sRGB colour target a scene camera renders into (SetRenderTargetCamera), sampled like any
+    // texture. Update says when it's rendered. Size is sizeof(RenderTargetDesc); fields are only appended.
+    struct RenderTargetDesc
+    {
+        uint32_t Size;
+        int32_t Width;
+        int32_t Height;
+        RenderTextureUpdate Update;
+        uint32_t Flags;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(RenderTargetDesc) == 24, "RenderTargetDesc is a stable renderer ABI record");
 
     struct TextureDesc
     {
@@ -476,6 +491,11 @@ namespace xg {
         virtual void SetRenderQualityTier(uint32_t tier) = 0;
         // Copies up to size bytes of a type's default settings into data; returns the block's size (0: no settings).
         virtual uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const = 0;
+
+        // Render textures. The id is also a texture id (materials, UI); DestroyTexture destroys it. Returns 0 on failure.
+        virtual uint64_t CreateRenderTarget(const RenderTargetDesc* desc) = 0;
+        // The scene camera (SetSceneCameras, by actor) that renders into it; 0 = none, the texture keeps its contents.
+        virtual void SetRenderTargetCamera(uint64_t id, uint64_t cameraActor) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

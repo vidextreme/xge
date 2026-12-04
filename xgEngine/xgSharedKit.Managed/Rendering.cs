@@ -122,7 +122,7 @@ namespace xg
         }
 
         public override readonly string ToString() =>
-            $"frame {Frame}: {Views} view(s), {Passes} passes, {RenderPasses} render passes, {Barriers} barriers, {Draws} draws, {Culled} culled, {Lights} light(s), {DebugLines} debug line(s), CPU {CpuMs:F2} ms";
+            $"frame {Frame}: {Views} view(s), {Passes} passes, {RenderPasses} render passes, {Barriers} barriers, {Draws} draws, {Culled} culled, {Lights} light(s), {DebugLines} debug line(s), {RenderTargets} render texture(s) ({RenderTargetsSkipped} skipped), CPU {CpuMs:F2} ms";
 
         private static unsafe partial class Native
         {
@@ -135,7 +135,7 @@ namespace xg
     public static partial class RenderLayout
     {
         // The XG_Render* exports this assembly was written against.
-        public const int ApiVersion = 8;
+        public const int ApiVersion = 9;
 
         public static (RenderTypeId Id, string Name, int ManagedSize)[] ManagedSizes() =>
         [

@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "058c3cc2619d48909c86479536986653",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "surface.mirror",
+      "guid": "4bb49ec94c0e489ebf559c0e0fc0a889"
+    }
+  ]
+}

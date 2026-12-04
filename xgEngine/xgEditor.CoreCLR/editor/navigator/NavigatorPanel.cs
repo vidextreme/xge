@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -704,6 +704,7 @@ namespace xgEditor.CoreCLR
                 case "mat": case "materials": case "xcm": kind = AssetKind.Material; return true;
                 case "archetype": case "archetypes": case "objects": case "xco": kind = AssetKind.Archetype; return true;
                 case "pipeline": case "pipelines": case "xrp": kind = AssetKind.Pipeline; return true;
+                case "rendertextures": case "rt": case "xrt": kind = AssetKind.RenderTexture; return true;
                 case "shaders": case "hlsl": kind = AssetKind.Shader; return true;
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
                 case "scenes": kind = AssetKind.Scene; return true;

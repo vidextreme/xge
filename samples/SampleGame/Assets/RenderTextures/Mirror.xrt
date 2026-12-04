@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "975750a9e47d4db4b96df95ab5a15408",
+    "tags": [],
+    "items": [
+      {
+        "kind": "rendertexture",
+        "path": "",
+        "guid": "561bd08dde8b4587b0672955d6003a68"
+      }
+    ]
+  },
+  "width": 1024,
+  "height": 614,
+  "format": "rgba8srgb",
+  "update": "whenRead"
+}

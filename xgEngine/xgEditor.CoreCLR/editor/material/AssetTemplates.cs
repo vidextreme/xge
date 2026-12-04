@@ -89,6 +89,14 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, pipeline.ToJSON());
         }
 
+        public static string? CreateRenderTexture(string folder, string name = "New Render Texture.xrt")
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            RenderTextureAsset texture = new() { Meta = NewMeta() };
+            return assets.CreateAsset(folder, name, texture.ToJSON());
+        }
+
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>
             new() { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() };
 

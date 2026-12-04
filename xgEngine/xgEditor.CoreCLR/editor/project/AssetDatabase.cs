@@ -196,6 +196,7 @@ namespace xgEditor.CoreCLR
             ShaderAssets.Register(Pipeline, new DxcShaderCompiler(ProjectFiles.SdkDirectory));
             MaterialAssets.Register(Pipeline);
             ArchetypeAssets.Register(Pipeline);
+            RenderTextureAssets.Register(Pipeline);
             Sync();
             _startupScanned = true;
             Tags = new AssetTags(this);
@@ -947,6 +948,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.Shader => Icon.Code,
                     AssetKind.Archetype => Icon.Blocks,
                     AssetKind.Pipeline => Icon.Effects,
+                    AssetKind.RenderTexture => Icon.Camera,
                     _ => Icon.File,
                 };
                 _buildTasks[path] = BackgroundTasks.Add("Import " + AssetNames.DisplayName(path), icon, () => CancelBuild(path));

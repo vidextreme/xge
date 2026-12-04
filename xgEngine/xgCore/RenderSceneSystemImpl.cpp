@@ -9,7 +9,7 @@ namespace xg
 {
     namespace
     {
-        constexpr uint64_t CameraLayoutHash = 0x6361'0001'004cull;
+        constexpr uint64_t CameraLayoutHash = 0x6361'0002'0058ull;
         constexpr uint64_t EnvironmentLayoutHash = 0x656e'0002'0068ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
@@ -20,6 +20,7 @@ namespace xg
     RenderSceneSystemImpl::RenderSceneSystemImpl(ComponentDataRegistry* registry, TransformSystem* transforms, uint32_t ownerModuleId)
         : _registry(registry)
         , _transforms(transforms)
+        , _moduleId(ownerModuleId)
     {
         const DataTypeDesc desc = { CameraDataKey, sizeof(CameraData), alignof(CameraData), CameraLayoutHash, DataTypeFlags::None };
         _cameraType = registry ? registry->RegisterType(ownerModuleId, &desc) : 0;
@@ -36,6 +37,9 @@ namespace xg
 
     void RenderSceneSystemImpl::Detach()
     {
+        ReleaseTargets();
+        _resources = nullptr;
+        _textureType = 0;
         _lines.clear();
         _lines.shrink_to_fit();
         _cameras.clear();
@@ -156,21 +160,103 @@ namespace xg
         return true;
     }
 
+    void RenderSceneSystemImpl::SetTextureResources(ResourceSystem* resources, ResourceTypeID textureType)
+    {
+        ReleaseTargets();
+        _boundTextures.clear();
+        _resources = resources;
+        _textureType = textureType;
+    }
+
+    void RenderSceneSystemImpl::ReleaseTargets()
+    {
+        if (_resources)
+            for (const TextureTarget& target : _targets)
+                if (target.Handle != 0)
+                    _resources->Release(_moduleId, target.Handle);
+        _targets.clear();
+    }
+
+    void RenderSceneSystemImpl::UseTarget(ActorID actor, const ResourceGUID& texture)
+    {
+        if (!_resources || _textureType == 0)
+            return;
+        const ResourceID id = { texture, {} };
+        for (TextureTarget& target : _targets)
+        {
+            if (target.Actor != actor)
+                continue;
+            target.Seen = true;
+            const bool changed = target.Texture.Hi != texture.Hi || target.Texture.Lo != texture.Lo;
+            if (changed || (target.Handle != 0 && _resources->IsStale(target.Handle)))
+            {
+                if (target.Handle != 0)
+                    _resources->Release(_moduleId, target.Handle);
+                target.Texture = texture;
+                target.Handle = _resources->Acquire(_moduleId, _textureType, &id);
+            }
+            return;
+        }
+        TextureTarget target;
+        target.Actor = actor;
+        target.Texture = texture;
+        target.Handle = _resources->Acquire(_moduleId, _textureType, &id);
+        target.Seen = true;
+        _targets.push_back(target);
+    }
+
+    void RenderSceneSystemImpl::SubmitTargets(Renderer* renderer)
+    {
+        if (!renderer)
+            return;
+        std::vector<std::pair<uint64_t, ActorID>> bound;
+        for (const TextureTarget& target : _targets)
+        {
+            if (!_resources || target.Handle == 0 || _resources->GetState(target.Handle) != ResourceState::Ready)
+                continue;
+            const auto* info = static_cast<const TextureResourceInfo*>(_resources->GetData(target.Handle));
+            if (info && (static_cast<uint32_t>(info->Flags) & static_cast<uint32_t>(TextureFlags::RenderTarget)) != 0)
+                bound.emplace_back(info->TextureId, target.Actor);
+        }
+        for (uint64_t texture : _boundTextures)
+        {
+            bool still = false;
+            for (const auto& entry : bound)
+                still = still || entry.first == texture;
+            if (!still)
+                renderer->SetRenderTargetCamera(texture, 0);
+        }
+        _boundTextures.clear();
+        for (const auto& entry : bound)
+        {
+            renderer->SetRenderTargetCamera(entry.first, entry.second);
+            _boundTextures.push_back(entry.first);
+        }
+    }
+
     void RenderSceneSystemImpl::CollectCameras()
     {
         _cameras.clear();
+        for (TextureTarget& target : _targets)
+            target.Seen = false;
         if (!_registry || !_transforms || _cameraType == 0)
+        {
+            ReleaseTargets();
             return;
+        }
         const ActorID* owners = nullptr;
         uint32_t count = 0;
         const auto* elements = static_cast<const CameraData*>(_registry->GetDense(_cameraType, &owners, &count));
         uint32_t main = UINT32_MAX;
         for (uint32_t i = 0; i < count && elements; ++i)
-            if ((static_cast<uint32_t>(elements[i].Flags) & static_cast<uint32_t>(CameraFlags::Main)) != 0 && (main == UINT32_MAX || elements[i].Priority > elements[main].Priority))
+            if ((static_cast<uint32_t>(elements[i].Flags) & static_cast<uint32_t>(CameraFlags::Main)) != 0 && elements[i].Target != CameraTarget::RenderTexture
+                && (main == UINT32_MAX || elements[i].Priority > elements[main].Priority))
                 main = i;
         for (uint32_t i = 0; i < count && elements; ++i)
         {
             const CameraData& data = elements[i];
+            if (data.Target == CameraTarget::RenderTexture && !IsZero(data.TargetTexture))
+                UseTarget(owners[i], data.TargetTexture);
             TransformData world;
             if (!_transforms->Has(owners[i]) || !_transforms->GetWorld(owners[i], &world))
                 continue;
@@ -199,6 +285,14 @@ namespace xg
             for (int c = 0; c < 4; ++c)
                 camera.ClearColor[c] = data.Clear == CameraClear::Skybox && _hasEnvironment ? _environment.SkyColor[c] : data.Background[c];
             _cameras.push_back(camera);
+        }
+        for (size_t i = _targets.size(); i > 0; --i)
+        {
+            if (_targets[i - 1].Seen)
+                continue;
+            if (_resources && _targets[i - 1].Handle != 0)
+                _resources->Release(_moduleId, _targets[i - 1].Handle);
+            _targets.erase(_targets.begin() + static_cast<std::ptrdiff_t>(i - 1));
         }
     }
 
@@ -254,6 +348,8 @@ namespace xg
             renderer->SetSceneCameras(_cameras.data(), static_cast<uint32_t>(_cameras.size()));
             _camerasSubmitted = !_cameras.empty();
         }
+        if (!_targets.empty() || !_boundTextures.empty())
+            SubmitTargets(renderer);
         if (renderer && (!_lines.empty() || _submitted))
         {
             renderer->SubmitDebugDraw(_lines.data(), static_cast<uint32_t>(_lines.size()));

@@ -76,6 +76,12 @@ namespace xgEditor.CoreCLR
             Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xrp) in the Navigator's folder")]
         public static void CreatePipeline() => AssetCreate.Pipeline(NavigatorFolder);
 
+        [ToolButton("Create Render Texture", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Camera), Priority = 38,
+            Validate = nameof(HasProject), Tooltip = "Create a render texture (.xrt) a camera can render into, in the Navigator's folder")]
+        [ContextMenuButton("Create Render Texture", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Camera), Priority = 38,
+            Validate = nameof(HasProject), Tooltip = "Create a render texture (.xrt) a camera can render into, in the Navigator's folder")]
+        public static void CreateRenderTexture() => AssetCreate.RenderTexture(NavigatorFolder);
+
         [ToolButton("Edit Pipeline", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,
             Validate = nameof(PipelineSelected), Tooltip = "Open the selected render pipeline in the Pipeline Editor")]
         [ContextMenuButton("Edit Pipeline", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,

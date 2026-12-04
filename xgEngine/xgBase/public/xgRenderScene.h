@@ -9,6 +9,7 @@
 #include <cstdint>
 #include "xgComponentData.h"
 #include "xgRenderPass.h"
+#include "xgResources.h"
 
 namespace xg
 {
@@ -45,14 +46,27 @@ namespace xg
         None = 2,
     };
 
+    // GameView: the camera can be the main camera (the Game view). RenderTexture: it renders into TargetTexture (a render
+    // texture asset) and is never the main camera.
     XG_ENUM()
     enum class CameraTarget : uint32_t
     {
         GameView = 0,
+        RenderTexture = 1,
+    };
+
+    // When a render texture is rendered: WhenRead in frames where a drawn material or the UI samples it, EveryFrame
+    // always, Once the first frame its camera is known (then it keeps its contents).
+    XG_ENUM()
+    enum class RenderTextureUpdate : uint32_t
+    {
+        WhenRead = 0,
+        EveryFrame = 1,
+        Once = 2,
     };
 
     // Camera settings in the "xg.Camera" pool (one per actor). The camera looks down its actor's +Z with +Y up, from the
-    // actor's world position. Background is linear RGBA. 4-byte aligned like the managed struct.
+    // actor's world position. Background is linear RGBA. 8-byte aligned like the managed struct.
     XG_SERIALIZABLE(managed, key = "xg.Camera")
     struct CameraData
     {
@@ -73,10 +87,11 @@ namespace xg
         XG_FIELD(type = Vector4)
         float Viewport[4];
         CameraTarget Target;
-        XG_FIELD(hide)
-        uint32_t Reserved;
+        // The render texture asset the camera draws into when Target is RenderTexture.
+        XG_FIELD(type = AssetReference, asset = rendertexture)
+        ResourceGUID TargetTexture;
     };
-    static_assert(sizeof(CameraData) == 76, "CameraData is mirrored in managed code");
+    static_assert(sizeof(CameraData) == 88, "CameraData is mirrored in managed code");
 
     inline constexpr const char* CameraDataKey = "xg.Camera";
 
@@ -182,8 +197,13 @@ namespace xg
         // The scene's instances in the GPU scene buffer, and how many were uploaded this frame (only changed ones).
         uint32_t Instances;
         uint32_t InstanceUploads;
+        // Render textures rendered this frame, those skipped (nothing read them, or no camera), and the GPU memory of
+        // every render texture's colour target.
+        uint32_t RenderTargets;
+        uint32_t RenderTargetsSkipped;
+        uint64_t RenderTargetBytes;
     };
-    static_assert(sizeof(RenderStats) == 64, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 80, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

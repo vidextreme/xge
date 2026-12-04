@@ -7,7 +7,8 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The asset pickers' view of the open project (AssetBrowser.Current while a project is open).
+    // The asset pickers' view of the open project (AssetBrowser.Current while a project is open). Kinds are AssetKind type
+    // names; "texture" is anything a material samples (images and render textures).
     public sealed class ProjectAssetBrowser : IAssetBrowser
     {
         private readonly AssetDatabase _assets;
@@ -23,11 +24,10 @@ namespace xgEditor.CoreCLR
         {
             if (_lists.TryGetValue(kind, out var cached) && cached.Version == _assets.Version)
                 return cached.List;
-            bool any = !AssetTags.TryParseType(kind, out AssetKind wanted);
             List<AssetChoice> list = new();
             foreach (AssetEntry entry in _assets.Index.Entries)
             {
-                if (entry.IsFolder || (!any && entry.Kind != wanted))
+                if (entry.IsFolder || !Matches(kind, entry.Kind))
                     continue;
                 string? guid = _assets.GuidOf(entry.RelPath);
                 if (guid is not null)
@@ -44,17 +44,33 @@ namespace xgEditor.CoreCLR
             {
                 if (Selection.Objects[i] is not AssetRef asset)
                     continue;
-                if (AssetTags.TryParseType(kind, out AssetKind wanted) && AssetIndex.KindOf(Path.GetExtension(asset.Path).TrimStart('.')) != wanted)
+                if (!Matches(kind, AssetIndex.KindOf(Path.GetExtension(asset.Path).TrimStart('.'))))
                     continue;
                 return _assets.GuidOf(asset.Path);
             }
             return null;
         }
 
-        public Icon IconOf(string kind) => AssetTags.TryParseType(kind, out AssetKind wanted) ? AssetIndex.IconOf(wanted) : Icon.File;
+        public Icon IconOf(string kind) => TryKind(kind, out AssetKind wanted) ? AssetIndex.IconOf(wanted) : Icon.File;
 
         public Color32 IconColorOf(string kind) =>
-            AssetTags.TryParseType(kind, out AssetKind wanted) ? AssetIndex.IconColorOf(wanted) : Style.Color(StyleColor.Icon);
+            TryKind(kind, out AssetKind wanted) ? AssetIndex.IconColorOf(wanted) : Style.Color(StyleColor.Icon);
+
+        public static bool Matches(string kind, AssetKind entry) =>
+            kind.Equals(TextureKind, StringComparison.OrdinalIgnoreCase) ? entry is AssetKind.Image or AssetKind.RenderTexture :
+            !AssetTags.TryParseType(kind, out AssetKind wanted) || entry == wanted;
+
+        public const string TextureKind = "texture";
+
+        private static bool TryKind(string kind, out AssetKind wanted)
+        {
+            if (kind.Equals(TextureKind, StringComparison.OrdinalIgnoreCase))
+            {
+                wanted = AssetKind.Image;
+                return true;
+            }
+            return AssetTags.TryParseType(kind, out wanted);
+        }
 
         public Texture? ThumbnailOf(string guid)
         {

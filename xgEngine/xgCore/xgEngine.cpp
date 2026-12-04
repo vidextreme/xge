@@ -233,6 +233,8 @@ namespace xg
         _shaderType = 0;
         if (resources && _modelType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _modelType);
+        if (_renderScene)
+            _renderScene->SetTextureResources(nullptr, 0);
         if (resources && _textureType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _textureType);
         _textureType = 0;
@@ -252,6 +254,8 @@ namespace xg
         if (resources)
         {
             _textureType = RegisterTextureResources(*resources, _rootModule->GetModuleId(), Renderer.get());
+            if (_renderScene)
+                _renderScene->SetTextureResources(resources, _textureType);
             _modelType = RegisterModelResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _shaderType = RegisterShaderResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _materialType = RegisterMaterialResources(*resources, _rootModule->GetModuleId(), Renderer.get(), _shaderType, _textureType);

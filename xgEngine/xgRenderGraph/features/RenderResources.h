@@ -112,6 +112,15 @@ namespace xg {
         // Scene and material draws of the last frame, after culling against the view.
         uint32_t Drawn = 0;
         uint32_t Culled = 0;
+        // A render texture (CreateRenderTarget): renders through the scene camera of CameraActor, only in frames where
+        // Active (its Update mode, or a view drawn this frame or the UI samples it).
+        bool Target = false;
+        uint64_t CameraActor = 0;
+        RenderTextureUpdate Update = RenderTextureUpdate::WhenRead;
+        bool Active = true;
+        bool EverRendered = false;
+        // Render textures this view's materials sample, declared as reads of their colour this frame.
+        std::vector<uint64_t> ReadTargets;
     };
 
     struct UISurfaceState

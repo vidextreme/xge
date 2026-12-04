@@ -230,6 +230,12 @@ namespace xg {
             return (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0;
         }
 
+        // A render texture can't be sampled while its own view renders into it: those slots get the white texture.
+        uint64_t SampledTexture(uint64_t texture, const RenderViewState& view)
+        {
+            return view.Target && texture == view.Id ? 0 : texture;
+        }
+
         // The draws to record, culled against the view and sorted by pipeline, material and depth.
         void CollectDraws(RenderResources& resources, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
             uint32_t& drawn, uint32_t& culled)
@@ -290,7 +296,7 @@ namespace xg {
                     MaterialConstants constants = {};
                     std::memcpy(constants.Params, material->Params, sizeof(constants.Params));
                     for (int i = 0; i < MaterialTextureSlots; ++i)
-                        constants.Textures[i] = resources.TextureIndex(material->Textures[i]);
+                        constants.Textures[i] = resources.TextureIndex(SampledTexture(material->Textures[i], counts));
                     if (!commands.SetConstants(&constants, sizeof(constants)))
                         continue;
                     RecordLitMesh(commands, *mesh, draw.World, viewProjection, 0);
@@ -301,7 +307,7 @@ namespace xg {
                     commands.BindPipeline(resources.LitPipeline);
                     bound = resources.LitPipeline;
                 }
-                RecordLitMesh(commands, *mesh, draw.World, viewProjection, resources.TextureIndex(material ? material->Textures[0] : 0));
+                RecordLitMesh(commands, *mesh, draw.World, viewProjection, resources.TextureIndex(material ? SampledTexture(material->Textures[0], counts) : 0));
             }
         }
 
@@ -311,7 +317,8 @@ namespace xg {
         }
 
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
-        // also read the view's shadow map.
+        // also read the view's shadow map and the render textures its materials sample that were rendered earlier in
+        // this graph.
         template <typename Record>
         void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false)
         {
@@ -321,6 +328,11 @@ namespace xg {
             pass.SetGroup(view.Group);
             if (const ViewShadow* shadow = readsShadow ? setup.View.Find<ViewShadow>() : nullptr)
                 pass.Read(shadow->Map);
+            if (const FrameData* frame = readsShadow ? setup.Frame.Find<FrameData>() : nullptr)
+                for (uint64_t target : view.View->ReadTargets)
+                    for (const auto& entry : frame->ViewColors)
+                        if (entry.first == target)
+                            pass.Read(entry.second);
             targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
             targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
             pass.SetExecute(std::forward<Record>(record));

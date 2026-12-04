@@ -4,6 +4,7 @@
 #include <vector>
 #include "xgRenderScene.h"
 #include "xgRenderer.h"
+#include "xgResources.h"
 #include "xgTransforms.h"
 #include "LightSystemImpl.h"
 
@@ -46,6 +47,9 @@ namespace xg
 
         // The renderer features go to (null while none is loaded).
         void SetRenderer(Renderer* renderer) { _renderer = renderer; }
+        // Where cameras with a render texture target find it (the "texture" resource type). Null releases every target
+        // (before the type goes away).
+        void SetTextureResources(ResourceSystem* resources, ResourceTypeID textureType);
 
         // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
@@ -56,14 +60,31 @@ namespace xg
     private:
         static constexpr uint32_t MaxDebugLines = 1u << 18;
 
+        // A camera with Target RenderTexture and the texture resource it holds.
+        struct TextureTarget
+        {
+            ActorID Actor = 0;
+            ResourceGUID Texture = {};
+            ResourceHandle Handle = 0;
+            bool Seen = false;
+        };
+
         void CollectCameras();
         bool CollectEnvironment(const LightSystemImpl* lights);
+        void UseTarget(ActorID actor, const ResourceGUID& texture);
+        void ReleaseTargets();
+        void SubmitTargets(Renderer* renderer);
 
         ComponentDataRegistry* _registry = nullptr;
         TransformSystem* _transforms = nullptr;
         Renderer* _renderer = nullptr;
         DataTypeID _cameraType = 0;
         DataTypeID _environmentType = 0;
+        uint32_t _moduleId = 0;
+        ResourceSystem* _resources = nullptr;
+        ResourceTypeID _textureType = 0;
+        std::vector<TextureTarget> _targets;
+        std::vector<uint64_t> _boundTextures;
         std::vector<SceneCamera> _cameras;
         bool _camerasSubmitted = false;
         SceneEnvironment _environment = {};

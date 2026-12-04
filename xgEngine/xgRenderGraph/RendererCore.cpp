@@ -16,6 +16,7 @@
 #include "spv.scene.lit.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -133,6 +134,8 @@ namespace xg {
         // scene, the Game panel renders through the main camera, everything else is a scene view.
         rg::ViewKind KindOf(const RenderViewState& view)
         {
+            if (view.Target)
+                return rg::ViewKind::Game;
             if (view.World != 0 || HasFlag(view.Flags, RenderViewFlags::HideTestScene))
                 return rg::ViewKind::Preview;
             if (HasFlag(view.Flags, RenderViewFlags::UseMainCamera))
@@ -392,7 +395,15 @@ namespace xg {
         const rg::ExecuteStats& graph = _executor->LastStats();
         RenderStats stats = {};
         stats.Size = sizeof(RenderStats);
-        stats.Views = static_cast<uint32_t>(_resources.Views.size());
+        for (const RenderViewState& view : _resources.Views)
+        {
+            if (!view.Target)
+                ++stats.Views;
+            else
+                stats.RenderTargetBytes += static_cast<uint64_t>(view.Width) * view.Height * 4;
+        }
+        stats.RenderTargets = _targetsRendered;
+        stats.RenderTargetsSkipped = _targetsSkipped;
         stats.Passes = graph.Passes;
         stats.RenderPasses = graph.RenderPasses;
         stats.Barriers = graph.Barriers;
@@ -446,7 +457,7 @@ namespace xg {
             drawn += view.Drawn;
             culled += view.Culled;
             xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled", static_cast<unsigned long long>(view.Id),
-                rg::NameOf(KindOf(view)), view.Width, view.Height, view.Drawn, view.Culled);
+                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : rg::NameOf(KindOf(view)), view.Width, view.Height, view.Drawn, view.Culled);
         }
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
             _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
@@ -455,22 +466,26 @@ namespace xg {
         _statsWaitMs = 0.0;
     }
 
-    void RendererCore::ResolveViewCamera(RenderViewState& view) const
+    bool RendererCore::ResolveViewCamera(RenderViewState& view) const
     {
         view.Camera = view.OwnCamera;
         view.OrthographicSize = view.OwnOrthographicSize;
         view.CameraNoClear = false;
-        if (!HasFlag(view.Flags, RenderViewFlags::UseMainCamera))
-            return;
+        if (!view.Target && !HasFlag(view.Flags, RenderViewFlags::UseMainCamera))
+            return true;
         const SceneCamera* main = nullptr;
         for (const SceneCamera& camera : _resources.Cameras)
-            if ((static_cast<uint32_t>(camera.Flags) & static_cast<uint32_t>(SceneCameraFlags::Main)) != 0)
+        {
+            const bool match = view.Target ? view.CameraActor != 0 && camera.Actor == view.CameraActor
+                : (static_cast<uint32_t>(camera.Flags) & static_cast<uint32_t>(SceneCameraFlags::Main)) != 0;
+            if (match)
             {
                 main = &camera;
                 break;
             }
+        }
         if (!main)
-            return;
+            return !view.Target;
         const float aspect = view.Height > 0 ? static_cast<float>(view.Width) / static_cast<float>(view.Height) : 1.0f;
         float fovY = main->FieldOfView;
         if (main->FovAxis == 1 && aspect > 0.0f)
@@ -484,6 +499,116 @@ namespace xg {
         view.Camera.ClearColor = Color(main->ClearColor[0], main->ClearColor[1], main->ClearColor[2], main->ClearColor[3]);
         view.OrthographicSize = main->OrthographicSize;
         view.CameraNoClear = (static_cast<uint32_t>(main->Flags) & static_cast<uint32_t>(SceneCameraFlags::NoClear)) != 0;
+        return true;
+    }
+
+    void RendererCore::PlanRenderTargets()
+    {
+        _targetsRendered = 0;
+        _targetsSkipped = 0;
+        bool anyTarget = false;
+        for (RenderViewState& view : _resources.Views)
+        {
+            view.ReadTargets.clear();
+            view.Active = !view.Target;
+            anyTarget = anyTarget || view.Target;
+        }
+        if (!anyTarget)
+            return;
+
+        auto isTarget = [this](uint64_t id) {
+            const RenderViewState* view = _resources.FindView(id);
+            return view && view->Target;
+        };
+        auto addReads = [&](RenderViewState& view, uint64_t materialId) {
+            const RenderMaterial* material = _resources.FindMaterial(materialId);
+            if (!material)
+                return;
+            for (uint64_t texture : material->Textures)
+                if (texture != 0 && texture != view.Id && isTarget(texture)
+                    && std::find(view.ReadTargets.begin(), view.ReadTargets.end(), texture) == view.ReadTargets.end())
+                    view.ReadTargets.push_back(texture);
+        };
+        for (RenderViewState& view : _resources.Views)
+        {
+            if (view.World != 0 || !HasFlag(view.Flags, RenderViewFlags::HideSceneDraws))
+            {
+                const bool hideHidden = HasFlag(view.Flags, RenderViewFlags::HideEditorHidden);
+                for (const SceneDraw& draw : _resources.WorldOf(view).Draws)
+                    if (draw.Material != 0 && !(hideHidden && (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0))
+                        addReads(view, draw.Material);
+            }
+            for (const SceneDraw& draw : view.MaterialDraws)
+                addReads(view, draw.Material);
+        }
+
+        auto hasCamera = [this](const RenderViewState& view) {
+            if (view.CameraActor == 0)
+                return false;
+            for (const SceneCamera& camera : _resources.Cameras)
+                if (camera.Actor == view.CameraActor)
+                    return true;
+            return false;
+        };
+        auto shows = [](const UISurfaceState& surface, uint64_t id) {
+            for (const UIDrawCommand& command : surface.Commands)
+                if (command.TextureId == id)
+                    return true;
+            return false;
+        };
+        for (RenderViewState& view : _resources.Views)
+        {
+            if (!view.Target || !hasCamera(view))
+                continue;
+            bool shown = shows(_main, view.Id);
+            for (const auto& surface : _surfaces)
+                shown = shown || shows(*surface, view.Id);
+            view.Active = shown || view.Update == RenderTextureUpdate::EveryFrame || (view.Update == RenderTextureUpdate::Once && !view.EverRendered);
+        }
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            for (const RenderViewState& reader : _resources.Views)
+            {
+                if (!reader.Active)
+                    continue;
+                for (uint64_t id : reader.ReadTargets)
+                {
+                    RenderViewState* target = _resources.FindView(id);
+                    if (target && !target->Active && hasCamera(*target))
+                    {
+                        target->Active = true;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        for (const RenderViewState& view : _resources.Views)
+            if (view.Target)
+                ++(view.Active ? _targetsRendered : _targetsSkipped);
+    }
+
+    void RendererCore::SetupView(size_t index, rg::RenderGraph& graph, FrameData& frame)
+    {
+        RenderViewState& view = _resources.Views[index];
+        view.Drawn = 0;
+        view.Culled = 0;
+        if (!view.Active || !ResolveViewCamera(view))
+            return;
+        UpdateHistory(view);
+        view.EverRendered = true;
+        rg::Blackboard& board = _viewBoards[index];
+        board.Clear();
+        ViewData& data = board.Add<ViewData>();
+        data.View = &view;
+        data.Kind = KindOf(view);
+        ViewProjectionLH(view.Camera, static_cast<float>(view.Width) / static_cast<float>(view.Height), view.OrthographicSize, data.ViewProjection);
+        std::snprintf(data.Group, sizeof(data.Group), view.Target ? "Render Texture %llu (%ux%u)" : "Render View %llu (%ux%u)",
+            static_cast<unsigned long long>(view.Id), view.Width, view.Height);
+        rg::ViewSetup viewSetup{ graph, _frameBoard, board, data.Kind };
+        _pipeline.SetupView(viewSetup);
+        if (const ViewResources* targets = board.Find<ViewResources>())
+            frame.ViewColors.emplace_back(view.Id, targets->Color);
     }
 
     void RendererCore::UpdateHistory(RenderViewState& view)
@@ -528,25 +653,13 @@ namespace xg {
         {
             if (_viewBoards.size() < _resources.Views.size())
                 _viewBoards.resize(_resources.Views.size());
+            PlanRenderTargets();
             for (size_t i = 0; i < _resources.Views.size(); ++i)
-            {
-                RenderViewState& view = _resources.Views[i];
-                ResolveViewCamera(view);
-                UpdateHistory(view);
-                view.Drawn = 0;
-                view.Culled = 0;
-                rg::Blackboard& board = _viewBoards[i];
-                board.Clear();
-                ViewData& data = board.Add<ViewData>();
-                data.View = &view;
-                data.Kind = KindOf(view);
-                ViewProjectionLH(view.Camera, static_cast<float>(view.Width) / static_cast<float>(view.Height), view.OrthographicSize, data.ViewProjection);
-                std::snprintf(data.Group, sizeof(data.Group), "Render View %llu (%ux%u)", static_cast<unsigned long long>(view.Id), view.Width, view.Height);
-                rg::ViewSetup viewSetup{ graph, _frameBoard, board, data.Kind };
-                _pipeline.SetupView(viewSetup);
-                if (const ViewResources* targets = board.Find<ViewResources>())
-                    frame.ViewColors.emplace_back(view.Id, targets->Color);
-            }
+                if (_resources.Views[i].Target)
+                    SetupView(i, graph, frame);
+            for (size_t i = 0; i < _resources.Views.size(); ++i)
+                if (!_resources.Views[i].Target)
+                    SetupView(i, graph, frame);
         }
         _pipeline.SetupFrame(frameSetup, rg::FeatureScope::AfterViews);
 
@@ -788,6 +901,11 @@ namespace xg {
     {
         if (id == 0 || id == _resources.WhiteTexture)
             return;
+        if (const RenderViewState* target = _resources.FindView(id); target && target->Target)
+        {
+            DestroyRenderView(id);
+            return;
+        }
         for (RenderViewState& view : _resources.Views)
             if (view.Texture == id)
                 view.Texture = 0;
@@ -1105,7 +1223,8 @@ namespace xg {
 
     uint64_t RendererCore::CreateRenderView(int32_t width, int32_t height)
     {
-        if (_failed || !_resources.TexturedPipeline || _freeTextureSlots.empty() || _resources.Views.size() >= MaxRenderViews)
+        const auto views = std::count_if(_resources.Views.begin(), _resources.Views.end(), [](const RenderViewState& view) { return !view.Target; });
+        if (_failed || !_resources.TexturedPipeline || _freeTextureSlots.empty() || views >= MaxRenderViews)
             return 0;
         RenderViewState view;
         view.Id = static_cast<uint64_t>(_freeTextureSlots.back()) + 1;
@@ -1116,6 +1235,39 @@ namespace xg {
         _freeTextureSlots.pop_back();
         _resources.Views.push_back(view);
         return view.Id;
+    }
+
+    uint64_t RendererCore::CreateRenderTarget(const RenderTargetDesc* desc)
+    {
+        if (!desc || desc->Size < sizeof(RenderTargetDesc) || _failed || !_resources.TexturedPipeline || _freeTextureSlots.empty())
+            return 0;
+        const auto targets = std::count_if(_resources.Views.begin(), _resources.Views.end(), [](const RenderViewState& view) { return view.Target; });
+        if (targets >= MaxRenderTargets)
+        {
+            xg::Log(xg::MessageType::Warning, "[Render] more than %u render textures", MaxRenderTargets);
+            return 0;
+        }
+        RenderViewState view;
+        view.Id = static_cast<uint64_t>(_freeTextureSlots.back()) + 1;
+        view.Camera = DefaultCamera();
+        view.OwnCamera = view.Camera;
+        view.Target = true;
+        view.Active = false;
+        view.Update = static_cast<uint32_t>(desc->Update) <= static_cast<uint32_t>(RenderTextureUpdate::Once) ? desc->Update : RenderTextureUpdate::WhenRead;
+        const uint32_t width = static_cast<uint32_t>(std::clamp(desc->Width, 1, 8192));
+        const uint32_t height = static_cast<uint32_t>(std::clamp(desc->Height, 1, 8192));
+        if (!CreateRenderViewTargets(view, width, height))
+            return 0;
+        _freeTextureSlots.pop_back();
+        _resources.Views.push_back(view);
+        return view.Id;
+    }
+
+    void RendererCore::SetRenderTargetCamera(uint64_t id, uint64_t cameraActor)
+    {
+        RenderViewState* view = _resources.FindView(id);
+        if (view && view->Target)
+            view->CameraActor = cameraActor;
     }
 
     bool RendererCore::ResizeRenderView(uint64_t id, int32_t width, int32_t height)

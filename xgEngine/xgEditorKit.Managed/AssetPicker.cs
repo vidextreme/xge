@@ -15,7 +15,8 @@ namespace xg.editor
     {
         // Project-relative path of an asset GUID, or null when no asset has it.
         string? PathOf(string guid);
-        // Assets of a Navigator kind ("mesh", "material", "image", "shader"), sorted by path.
+        // Assets of a Navigator kind ("mesh", "material", "image", "shader"; "texture" = images and render textures),
+        // sorted by path.
         IReadOnlyList<AssetChoice> List(string kind);
         // The GUID of the last selected asset of that kind, or null.
         string? SelectedGuid(string kind);
@@ -26,7 +27,7 @@ namespace xg.editor
         // A thumbnail of the asset, or null (the field shows the kind icon).
         Texture? ThumbnailOf(string guid) => null;
         // Whether assets of a kind have thumbnails: their fields and drop-down rows are larger to show them.
-        bool HasThumbnails(string kind) => kind is "material" or "archetype" or "mesh" or "image";
+        bool HasThumbnails(string kind) => kind is "material" or "archetype" or "mesh" or "image" or "texture";
         // Built-in engine assets of a kind, listed in their own section after None.
         IReadOnlyList<AssetChoice> ListBuiltIn(string kind) => EngineAssets.List(kind);
     }

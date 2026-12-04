@@ -93,6 +93,8 @@ namespace xg.editor
         // by path, without the internal assets.
         public static IReadOnlyList<AssetChoice> List(string kind)
         {
+            if (kind.Equals("texture", StringComparison.OrdinalIgnoreCase))
+                kind = "image";
             bool any = _kindNames.All(k => !k.Equals(kind, StringComparison.OrdinalIgnoreCase));
             return Load().Where(a => !IsInternalPath(a.Path) && (any || a.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)))
                 .Select(a => new AssetChoice(a.Guid, a.Path, a.Name)).ToList();

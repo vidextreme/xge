@@ -86,6 +86,8 @@ namespace xg {
         uint32_t GetRenderQualityTier() const override;
         void SetRenderQualityTier(uint32_t tier) override;
         uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const override;
+        uint64_t CreateRenderTarget(const RenderTargetDesc* desc) override;
+        void SetRenderTargetCamera(uint64_t id, uint64_t cameraActor) override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -102,7 +104,11 @@ namespace xg {
         bool DrawSurface(UISurfaceState& surface, bool withRenderViews);
         bool BuildAndExecute(UISurfaceState& surface, rhi::CommandList& commands, rhi::Format format, uint32_t width, uint32_t height, bool withRenderViews);
         void UpdateHistory(RenderViewState& view);
-        void ResolveViewCamera(RenderViewState& view) const;
+        // False for a render texture without its camera this frame.
+        bool ResolveViewCamera(RenderViewState& view) const;
+        // Which render textures render this frame and what each view reads (before the views are set up).
+        void PlanRenderTargets();
+        void SetupView(size_t index, rg::RenderGraph& graph, FrameData& frame);
         void StoreDrawList(UISurfaceState& surface, const UIDrawList* list);
         UISurfaceState* FindSurface(uint64_t id);
         bool CreateRenderViewTargets(RenderViewState& view, uint32_t width, uint32_t height);
@@ -111,6 +117,7 @@ namespace xg {
 
         static constexpr uint32_t MaxTextures = 512;
         static constexpr uint32_t MaxRenderViews = 16;
+        static constexpr uint32_t MaxRenderTargets = 32;
 
         std::unique_ptr<rhi::Device> _device;
         const char* _name;
@@ -142,6 +149,8 @@ namespace xg {
         double _statsWaitMs = 0.0;
         RenderStats _lastStats = {};
         uint64_t _renderedFrames = 0;
+        uint32_t _targetsRendered = 0;
+        uint32_t _targetsSkipped = 0;
     };
 
 }

@@ -1245,6 +1245,65 @@ namespace xgEditor.CoreCLR
                 $"ortho {data.OrthographicSize}, far {data.Far}, viewport {data.Viewport.x},{data.Viewport.y},{data.Viewport.z},{data.Viewport.w}");
         }
 
+        // XG_RENDER_TARGET_TEST=<.xrt>:<.xcm>[:keep]: at frame 60 creates "Mirror Camera" (Target Render Texture into the .xrt, at
+        // (0, 1.5, 4) looking back at the origin), "Mirror" (a quad with the .xcm, which samples the .xrt, at (0, 1.5, 1.5))
+        // and "Mirror Subject" (a built-in sphere at the origin); logs the render stats at 180, hides the Mirror's draw at 200
+        // (nothing reads the render texture any more, so its camera is skipped; not with keep) and logs them again at 320.
+        private static MeshRenderer? _mirrorRenderer;
+
+        private static void RenderTargetTest(int frame, string options)
+        {
+            string[] parts = options.Split(':');
+            AssetDatabase? assets = ProjectService.Assets;
+            if (frame == 60)
+            {
+                string? target = parts.Length > 0 ? assets?.GuidOf(parts[0]) : null;
+                string? material = parts.Length > 1 ? assets?.GuidOf(parts[1]) : null;
+                if (target is null || material is null)
+                {
+                    Debug.LogWarning($"[RenderTarget] Needs <.xrt>:<.xcm> of the open project ({options})");
+                    return;
+                }
+                Actor? camera = SceneManager.CreateCamera();
+                if (camera is null)
+                    return;
+                SceneManager.Rename(camera.ID, "Mirror Camera");
+                camera.Transform!.LocalPosition = new Vector3(0.0f, 1.5f, 4.0f);
+                camera.Transform.LocalEulerAngles = new Vector3(10.0f, 180.0f, 0.0f);
+                ref CameraData data = ref ComponentData.Get<CameraData>(camera.ID);
+                data.Flags &= ~CameraFlags.Main;
+                data.Target = CameraTarget.RenderTexture;
+                data.TargetTexture = AssetReference.FromText(target);
+                Actor? mirror = SceneManager.CreateActor("Mirror");
+                if (mirror is not null)
+                {
+                    mirror.AddTransform().LocalPosition = new Vector3(0.0f, 1.5f, 1.5f);
+                    mirror.Transform!.LocalScale = new Vector3(2.0f, 2.0f, 2.0f);
+                    MeshRenderer renderer = mirror.AddComponent<MeshRenderer>();
+                    renderer.Model = AssetReference.FromText(xg.editor.EngineAssets.Quad);
+                    renderer.Material = AssetReference.FromText(material);
+                    _mirrorRenderer = renderer;
+                }
+                Actor? subject = SceneManager.CreateActor("Mirror Subject");
+                if (subject is not null)
+                {
+                    subject.AddTransform().LocalPosition = new Vector3(0.0f, 0.5f, 0.0f);
+                    subject.AddComponent<MeshRenderer>().Model = AssetReference.FromText(xg.editor.EngineAssets.Sphere);
+                }
+                Debug.Log($"[RenderTarget] created the mirror: camera into {parts[0]}, quad with {parts[1]}");
+            }
+            else if (frame == 180 || frame == 320)
+            {
+                if (RenderStats.TryGet(out RenderStats stats))
+                    Debug.Log($"[RenderTarget] frame {frame} ({(frame == 180 || options.EndsWith(":keep", StringComparison.Ordinal) ? "mirror drawn" : "mirror hidden")}): {stats.RenderTargets} rendered, {stats.RenderTargetsSkipped} skipped, {stats.RenderTargetBytes} bytes, {stats.Views} view(s)");
+            }
+            else if (frame == 200 && _mirrorRenderer is not null && !options.EndsWith(":keep", StringComparison.Ordinal))
+            {
+                _mirrorRenderer.Model = default;
+                Debug.Log("[RenderTarget] hid the mirror's draw");
+            }
+        }
+
         private static void CameraTest(int frame, string options)
         {
             if (options == "check")
@@ -1760,6 +1819,8 @@ namespace xgEditor.CoreCLR
                 CameraTest(frame, cameraTest);
             if (Environment.GetEnvironmentVariable("XG_ENGINE_ASSETS_TEST") == "1")
                 EngineAssetsTest(frame);
+            if (Environment.GetEnvironmentVariable("XG_RENDER_TARGET_TEST") is { Length: > 0 } targetTest)
+                RenderTargetTest(frame, targetTest);
             if (Environment.GetEnvironmentVariable("XG_RENDER_TEST") == "1")
                 RenderTest(frame);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_MESH_RENDERER") is { Length: > 0 } meshTest)

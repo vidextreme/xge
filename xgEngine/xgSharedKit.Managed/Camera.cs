@@ -102,6 +102,7 @@ namespace xg
         }
 
         // The actor of the Main camera with the highest Priority, from any module; ActorID.InvalidID when there is none.
+        // Cameras that render into a render texture never count.
         public static ActorID Main
         {
             get
@@ -113,7 +114,7 @@ namespace xg
                 int priority = int.MinValue;
                 for (int i = 0; i < cameras.Length; i++)
                 {
-                    if ((cameras[i].Flags & CameraFlags.Main) == 0 || cameras[i].Priority < priority)
+                    if ((cameras[i].Flags & CameraFlags.Main) == 0 || cameras[i].Target == CameraTarget.RenderTexture || cameras[i].Priority < priority)
                         continue;
                     if (cameras[i].Priority == priority && best.Value != 0)
                         continue;

@@ -39,6 +39,11 @@
       "id": "58939970b9964e75a145c4657abbee71",
       "name": "Scripts",
       "parent": null
+    },
+    {
+      "id": "55d919090bc2404cab75c581ecacc3d3",
+      "name": "Render Textures",
+      "parent": null
     }
   ],
   "actors": [
@@ -1345,6 +1350,164 @@
                   "Amplitude": 0.4,
                   "Frequency": 0.5,
                   "Phase": 288
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cc74989e00a14f5680139abc2f8447c6",
+      "name": "Mirror",
+      "parent": null,
+      "group": "55d919090bc2404cab75c581ecacc3d3",
+      "transform": {
+        "position": [
+          8.0,
+          2.3,
+          7.5
+        ],
+        "rotation": [
+          0,
+          0.190809,
+          0,
+          0.981627
+        ],
+        "scale": [
+          6,
+          3.6,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "d09dbf6044d44796",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 2235409985757987937,
+                    "Lo": 12281580505189200227
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 8476730614445197661,
+                    "Lo": 13795765530756908068
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "14805eb939614a47b891376b5a63da60",
+      "name": "Mirror Frame",
+      "parent": null,
+      "group": "55d919090bc2404cab75c581ecacc3d3",
+      "transform": {
+        "position": [
+          8.0375,
+          2.3,
+          7.5927
+        ],
+        "rotation": [
+          0,
+          0.190809,
+          0,
+          0.981627
+        ],
+        "scale": [
+          6.4,
+          4.0,
+          0.16
+        ]
+      },
+      "components": [
+        {
+          "id": "e559fede66364d57",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 4541775081501770536,
+                    "Lo": 9916229173770778693
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c0b4f4dce87344afad3d2dd76f9f292a",
+      "name": "Mirror Camera",
+      "parent": null,
+      "group": "55d919090bc2404cab75c581ecacc3d3",
+      "transform": {
+        "position": [
+          7.9625,
+          2.3,
+          7.4073
+        ],
+        "rotation": [
+          -0.01331,
+          0.979236,
+          -0.068475,
+          -0.190344
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "5b4cda0e2f6444d2",
+          "type": "xg.Camera, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "ShowFrustum"
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "RenderTexture"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10905273713314057652,
+                    "Lo": 13361609837467751432
+                  }
                 }
               }
             }

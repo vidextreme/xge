@@ -39,6 +39,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\MaterialAssets.cs" Link="assets\MaterialAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ArchetypeAssets.cs" Link="assets\ArchetypeAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PipelineAssets.cs" Link="assets\PipelineAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\RenderTextureAssets.cs" Link="assets\RenderTextureAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneAssets.cs" Link="assets\SceneAssets.cs" />
   </ItemGroup>
 
