@@ -459,6 +459,21 @@ namespace xg {
         // XG_RenderFeatureState.
         virtual int32_t GetRenderFeatureState(uint64_t feature) const = 0;
         virtual uint32_t UnregisterRenderFeatures(uint32_t owner) = 0;
+        // Settings of render feature types and instances (xgRenderPass.h): a type's setting descs, an instance's type, and
+        // its settings block (Get returns the block's size and copies up to size bytes; Set writes size bytes at offset and
+        // clamps the settings it touches).
+        virtual bool GetRenderFeatureTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const = 0;
+        virtual uint64_t GetRenderFeatureType(uint64_t feature) const = 0;
+        virtual uint32_t GetRenderFeatureSettings(uint64_t feature, void* data, uint32_t size) const = 0;
+        virtual bool SetRenderFeatureSettings(uint64_t feature, uint32_t offset, const void* data, uint32_t size) = 0;
+        // The base pipeline's features in order, the added instances of every module (both fill up to capacity entries,
+        // each with Size set, and return the full count) and the quality tier (XG_RenderQualityTier).
+        virtual uint32_t GetRenderPipelineLayout(XG_RenderPipelineEntry* entries, uint32_t capacity) const = 0;
+        virtual uint32_t GetRenderFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const = 0;
+        virtual uint32_t GetRenderQualityTier() const = 0;
+        virtual void SetRenderQualityTier(uint32_t tier) = 0;
+        // Copies up to size bytes of a type's default settings into data; returns the block's size (0: no settings).
+        virtual uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);

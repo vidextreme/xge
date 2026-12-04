@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "3256c93d1946465cb518cd21d4b94652",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "pass.coloradjust",
+      "guid": "ecd35094e6bf48bc9ecf351e34b5b1ea"
+    }
+  ]
+}

@@ -9,6 +9,13 @@ Scene groups (Hierarchy)
   Scripts         Spinning Cube (OnUpdate) and Bobbers (OnDataUpdate).
   Main Camera     The Game panel and Standalone play render through it.
 
+Render features (the Scene and Game panels, no actor to select)
+  A light colour adjustment and a soft vignette, added by PostEffects.cs when the scripts load.
+  Pipelines/Showcase.xrp arranges the same two feature types as a render pipeline asset instead: double-click it
+  for the Pipeline Editor. "Game Grade" runs in Game views only and turns off at the Low tier; "Soft Vignette"
+  needs the Medium tier and is stronger at High. It isn't active by default (it would stack on PostEffects.cs):
+  press Make Active, or pick it in Project Settings > Rendering. Pipelines run in the editor only for now.
+
 Scripts (runtime; everything under Assets except Editor folders)
   Hello.cs           [GameInit] / [GameUpdate] / [GameShutdown] static hooks.
   Spinner.cs         IComponentUpdate<T>: a per-object OnUpdate. See Spinning Cube, Sun.
@@ -17,5 +24,11 @@ Scripts (runtime; everything under Assets except Editor folders)
   Bobber.cs          ComponentDataSet + IComponentDataUpdate: ECS-style OnDataUpdate. See Bobbers, Blocky.
   AngleAttribute.cs  A PropertyAttribute; its drawer is Editor/AngleDrawer.cs.
   Wave.cs            A struct with its own drawer, Editor/WaveDrawer.cs.
+  ColorAdjust.cs     A render feature with settings (RenderFeature<TSettings>, [Setting] ranges, defaults from the
+                     struct's constructor). Its pass shader is Shaders/pass.coloradjust.hlsl (//@pass fullscreen).
+  Vignette.cs        Another one: Vector2 and Color settings. Shader: Shaders/pass.vignette.hlsl.
+  FullscreenPass.cs  The fullscreen pass both use: read the view colour, draw into a new texture, copy it back.
+  PassShader.cs      Loads a pass shader asset by its GUID for a feature.
+  PostEffects.cs     Adds an instance of each with settings at [GameInit], and again at [GameReload].
 
 Editor scripts (Editor folders; editor only, never in a game build): see Editor/README.txt.

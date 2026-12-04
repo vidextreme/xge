@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -703,6 +703,7 @@ namespace xgEditor.CoreCLR
                 case "meshes": case "model": case "models": kind = AssetKind.Mesh; return true;
                 case "mat": case "materials": case "xcm": kind = AssetKind.Material; return true;
                 case "archetype": case "archetypes": case "objects": case "xco": kind = AssetKind.Archetype; return true;
+                case "pipeline": case "pipelines": case "xrp": kind = AssetKind.Pipeline; return true;
                 case "shaders": case "hlsl": kind = AssetKind.Shader; return true;
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
                 case "scenes": kind = AssetKind.Scene; return true;
@@ -1720,6 +1721,8 @@ namespace xgEditor.CoreCLR
                     MaterialEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ArchetypeAsset.IsArchetype(entry.RelPath))
                     ArchetypeEditorPanel.Open(entry.RelPath);
+                else if (xg.editor.PipelineAsset.IsPipeline(entry.RelPath))
+                    PipelineEditorPanel.Open(entry.RelPath);
                 else if (ModelEditorPanel.IsModel(entry.RelPath))
                     ModelEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.SceneAsset.IsScene(entry.RelPath))

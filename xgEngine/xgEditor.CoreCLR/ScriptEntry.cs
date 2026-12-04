@@ -614,12 +614,14 @@ namespace xgEditor.CoreCLR
         public int Ammo;
     }
 
-    // Test hook (XG_RENDER_FEATURE_TEST=managed[,throw|,misuse][,types] or cross[,types]): the managed twin of the native
-    // grayscale feature type (xgGameKernel). managed registers the "editor.Grayscale" type and adds an instance that
-    // turns Scene and Game views gray with engine/assets/shaders/pass.grayscale.hlsl (throw: its setup throws; misuse: it
-    // publishes through its read-only slot; either way it is disabled). cross adds an instance of the native
-    // "kernel.Grayscale" type instead, once xgGameKernel registered it. types lists every registered type. Logs
-    // [RenderFeature] lines.
+    // Test hook (XG_RENDER_FEATURE_TEST=managed[,throw|,misuse|,half][,types], cross[,types] or sample,managed[,off]): the
+    // managed twin of the native grayscale feature type (xgGameKernel). managed registers the "editor.Grayscale" type and
+    // adds an instance that turns Scene and Game views gray with engine/assets/shaders/pass.grayscale.hlsl (throw: its
+    // setup throws; misuse: it publishes through its read-only slot; either way it is disabled; half: its Amount setting
+    // goes to 0.5 once added). cross adds an instance of the native "kernel.Grayscale" type instead, once xgGameKernel
+    // registered it. sample,managed adds instances of SampleGame's sample.ColorAdjust and sample.Vignette (registered by
+    // that project's scripts) with the same settings and steps as the native sample test. types lists every registered
+    // type. Logs [RenderFeature] lines.
     internal static class RenderFeatureSmoke
     {
         private const string GrayscaleShaderGuid = "018d9343486d413999b851bfc7d3eff0";
@@ -630,8 +632,19 @@ namespace xgEditor.CoreCLR
             public readonly float Strength = strength, Param1 = 0.0f, Param2 = 0.0f, Param3 = 0.0f;
         }
 
-        [RenderFeature("editor.Grayscale", DisplayName = "Grayscale (managed)", Default = RenderGap.AfterOpaque, Views = RenderViewKinds.Scene | RenderViewKinds.Game)]
-        private sealed class Grayscale : RenderFeature
+        private struct GrayscaleSettings
+        {
+            [Setting(Min = 0.0f, Max = 1.0f)]
+            public float Amount;
+
+            public GrayscaleSettings()
+            {
+                Amount = 1.0f;
+            }
+        }
+
+        [RenderFeature("editor.Grayscale", DisplayName = "Grayscale (managed)", Default = RenderGap.AfterOpaque, Views = RenderViewKinds.Scene | RenderViewKinds.Game, Icon = "Image")]
+        private sealed class Grayscale : RenderFeature<GrayscaleSettings>
         {
             [Slot(RenderSlotAccess.ReadWrite, Format = RenderFormatClass.Color)]
             public RenderSlot Target { get; private set; }
@@ -647,7 +660,8 @@ namespace xgEditor.CoreCLR
             {
                 if (Throw)
                     throw new InvalidOperationException("RenderFeatureSmoke: the grayscale setup throws on purpose");
-                if (Shader == 0)
+                float amount = Settings.Amount;
+                if (Shader == 0 || amount <= 0.0f)
                     return;
                 RenderTexture color = builder.Get(Target);
                 RenderTexture gray = builder.CreateTexture("Grayscale");
@@ -657,7 +671,7 @@ namespace xgEditor.CoreCLR
                 ulong shader = Shader;
                 pass.SetExecute(commands =>
                 {
-                    GrayscaleConstants constants = new(commands.TextureIndex(color), 1.0f);
+                    GrayscaleConstants constants = new(commands.TextureIndex(color), amount);
                     commands.BindShader(shader);
                     commands.PushConstants(constants);
                     commands.DrawFullscreen();
@@ -673,6 +687,12 @@ namespace xgEditor.CoreCLR
         static bool _throw;
         static bool _misuse;
         static bool _types;
+        static bool _half;
+        static bool _sample;
+        static int _sampleStart = -1;
+        static bool _off;
+        static ulong _adjust;
+        static ulong _vignette;
         static int _frame = -1;
         static int _stateFrame;
 
@@ -682,8 +702,11 @@ namespace xgEditor.CoreCLR
             if (mode is null)
                 return;
             _cross = mode.StartsWith("cross", StringComparison.Ordinal);
-            if (!_cross && !mode.StartsWith("managed", StringComparison.Ordinal))
+            _sample = mode.StartsWith("sample", StringComparison.Ordinal) && mode.Contains("managed", StringComparison.Ordinal);
+            if (!_cross && !_sample && !mode.StartsWith("managed", StringComparison.Ordinal))
                 return;
+            _half = mode.Contains("half", StringComparison.Ordinal);
+            _off = mode.Contains("off", StringComparison.Ordinal);
             _throw = mode.Contains("throw", StringComparison.Ordinal);
             _misuse = mode.Contains("misuse", StringComparison.Ordinal);
             _types = mode.Contains("types", StringComparison.Ordinal);
@@ -695,6 +718,11 @@ namespace xgEditor.CoreCLR
             if (_frame < 0)
                 return;
             int frame = _frame++;
+            if (_sample)
+            {
+                UpdateSample(frame);
+                return;
+            }
             if (_cross)
             {
                 if (_crossFeature == 0 && frame > 10 && RenderFeatures.FindType("kernel.Grayscale") != 0)
@@ -741,6 +769,11 @@ namespace xgEditor.CoreCLR
                 _feature = new Grayscale { Shader = shader, Throw = _throw, Misuse = _misuse };
                 bool added = RenderFeatures.Add(_feature);
                 Debug.Log($"[RenderFeature] managed grayscale {(added ? "added" : "failed to add")} (shader {shader}, {_feature.Target}, {_feature.Source})");
+                if (_half && added)
+                {
+                    _feature.Settings = new GrayscaleSettings { Amount = 0.5f };
+                    Debug.Log($"[RenderFeature] managed grayscale Amount={_feature.Settings.Amount} (native {Describe(_feature.Handle)})");
+                }
                 _stateFrame = frame + 60;
             }
             else if (_feature is not null && frame == _stateFrame)
@@ -750,6 +783,70 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        private static void UpdateSample(int frame)
+        {
+            if (_sampleStart < 0)
+            {
+                if (RenderFeatures.FindType("sample.ColorAdjust") == 0 || RenderFeatures.FindType("sample.Vignette") == 0)
+                {
+                    if (frame > 1800)
+                    {
+                        Debug.LogError("[RenderFeature] the SampleGame feature types never registered (open samples/SampleGame)");
+                        _frame = -1;
+                    }
+                    return;
+                }
+                _sampleStart = frame;
+                RenderFeatureOptions options = new() { Views = RenderViewKinds.Scene | RenderViewKinds.Game };
+                _adjust = RenderFeatures.Add("sample.ColorAdjust", options);
+                _vignette = RenderFeatures.Add("sample.Vignette", options);
+                if (_adjust == 0 || _vignette == 0)
+                {
+                    Debug.LogError("[RenderFeature] the SampleGame feature types couldn't be added from the editor module");
+                    _frame = -1;
+                    return;
+                }
+                RenderFeatures.SetSetting(_adjust, "Exposure", 0.5f);
+                RenderFeatures.SetSetting(_adjust, "Contrast", 0.25f);
+                RenderFeatures.SetSetting(_adjust, "Saturation", -0.5f);
+                RenderFeatures.SetSetting(_adjust, "ColorFilter", new Color(1.0f, 0.9f, 0.8f, 1.0f));
+                RenderFeatures.SetSetting(_vignette, "Intensity", 0.6f);
+                RenderFeatures.SetSetting(_vignette, "Color", 0.1f, 0.0f, 0.2f);
+                LogSample();
+            }
+            else if (frame == _sampleStart + 60)
+            {
+                if (_off)
+                {
+                    RenderFeatures.SetSetting(_adjust, "Exposure", 0.0f);
+                    RenderFeatures.SetSetting(_adjust, "Contrast", 0.0f);
+                    RenderFeatures.SetSetting(_adjust, "Saturation", 0.0f);
+                    RenderFeatures.SetSetting(_adjust, "ColorFilter", new Color(1.0f, 1.0f, 1.0f, 1.0f));
+                    RenderFeatures.SetSetting(_vignette, "Intensity", 0.0f);
+                }
+                else
+                {
+                    RenderFeatures.SetSetting(_vignette, "Intensity", 5.0f);
+                }
+                LogSample();
+            }
+            else if (frame == _sampleStart + 120)
+            {
+                Debug.Log($"[RenderFeature] managed sample features: sample.ColorAdjust {RenderFeatures.GetState(_adjust).ToString().ToLowerInvariant()}, " +
+                    $"sample.Vignette {RenderFeatures.GetState(_vignette).ToString().ToLowerInvariant()}");
+                Finish();
+            }
+        }
+
+        private static void LogSample()
+        {
+            Debug.Log($"[RenderFeature] managed sample.ColorAdjust: {Describe(_adjust)}");
+            Debug.Log($"[RenderFeature] managed sample.Vignette: {Describe(_vignette)}");
+        }
+
+        private static string Describe(ulong feature) =>
+            string.Join(" ", RenderFeatures.GetSettingsOf(feature).Select(s => $"{s.Name}={string.Join(",", RenderFeatures.GetSetting(feature, s.Name) ?? Array.Empty<float>())}"));
+
         private static void Finish()
         {
             _frame = -1;
@@ -758,8 +855,9 @@ namespace xgEditor.CoreCLR
             foreach (RenderFeatureTypeInfo type in RenderFeatures.GetTypes())
             {
                 string slots = string.Join(", ", type.Slots.Select(s => $"{s.Name} ({s.Access} {s.Format} -> {s.Default}{(s.Optional ? ", optional" : "")})"));
-                Debug.Log($"[RenderFeature] type {type.Id} (\"{type.DisplayName}\") of module {type.Owner}: default {type.DefaultGap}, views {type.Views}, " +
-                    $"{(type.Creatable ? "creatable" : "code only")}, {type.InstanceCount} instance(s); slots: {slots}");
+                string settings = string.Join(", ", type.Settings.Select(s => $"{s.Name} {s.Type} @{s.Offset}{(s.Min < s.Max ? $" [{s.Min}..{s.Max}]" : "")}"));
+                Debug.Log($"[RenderFeature] type {type.Id} (\"{type.DisplayName}\") of {(type.Builtin ? "the engine" : $"module {type.Owner}")}: default {type.DefaultGap}, views {type.Views}, " +
+                    $"{(type.Creatable ? "creatable" : "code only")}, {type.InstanceCount} instance(s); slots: {slots}; settings ({type.SettingsSize} bytes): {(settings.Length > 0 ? settings : "none")}");
             }
         }
     }
@@ -1448,6 +1546,75 @@ namespace xgEditor.CoreCLR
         // XG_UI_TEST_SELECT_ADD=<asset path> adds that asset to the selection after 60 frames, and
         // XG_UI_TEST_SELECT_SET=<asset path> replaces the selection with it after 120 frames.
         // XG_JOB_TEST=1: 16 managed worker jobs (one throws on purpose), joined by a main-thread continuation.
+        private static void PipelineEditTest(string spec)
+        {
+            string[] parts = spec.Split(':');
+            PipelineEditorPanel panel = PipelineEditorPanel.Open(parts[0]);
+            if (panel.Driver is not { } driver)
+                return;
+            foreach (string option in parts.Skip(1))
+            {
+                string[] pair = option.Split('=', 2);
+                string value = pair.Length > 1 ? pair[1] : string.Empty;
+                switch (pair[0])
+                {
+                    case "select":
+                        Debug.Log($"[Debug] Pipeline editor select {value}: {panel.View.SelectByType(value)}");
+                        break;
+                    case "tab" when int.TryParse(value, out int tab):
+                        panel.View.Tab = tab;
+                        break;
+                    case "preview":
+                        panel.View.PreviewOpen = value != "0";
+                        break;
+                    case "view":
+                        if (value == "frame")
+                            panel.View.FrameSelection();
+                        else if (value == "reset")
+                            panel.View.ResetView();
+                        break;
+                    case "widths" when value.Split(',') is { Length: 2 } widths:
+                        panel.View.LeftWidth = float.Parse(widths[0], System.Globalization.CultureInfo.InvariantCulture);
+                        panel.View.RightWidth = float.Parse(widths[1], System.Globalization.CultureInfo.InvariantCulture);
+                        break;
+                    case "autoapply":
+                        driver.AutoApply = value != "0";
+                        break;
+                    case "tier" when xg.editor.PipelineAsset.ParseTier(value) is RenderQualityTier tier:
+                        PipelineRuntime.EditorTier = tier;
+                        break;
+                    case "add":
+                    {
+                        xg.editor.PipelineFeatureAsset added = driver.Add(value, panel.View.SelectedFeature?.Id);
+                        panel.View.Select(added);
+                        Debug.Log($"[Debug] Pipeline added {added.Key} at {added.Gap} (pending: {driver.HasPendingChanges})");
+                        break;
+                    }
+                    case "set" when value.Split('=', 2) is { Length: 2 } assignment && assignment[0].LastIndexOf('.') is int dot and > 0:
+                    {
+                        string type = assignment[0][..dot];
+                        string setting = assignment[0][(dot + 1)..];
+                        float[] values = assignment[1].Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                        if (driver.Draft.Features.FirstOrDefault(f => f.Type == type || f.Key == type) is { } feature)
+                        {
+                            driver.SetSetting(feature.Id, setting, values, panel.View.EditTier);
+                            Debug.Log($"[Debug] Pipeline set {feature.Key}.{setting} = {assignment[1]} (pending: {driver.HasPendingChanges})");
+                        }
+                        else
+                            Debug.LogWarning($"[Debug] Pipeline has no {type} feature");
+                        break;
+                    }
+                    case "active":
+                        PipelineEditorView.MakeActive(driver);
+                        break;
+                    case "save":
+                        driver.Apply();
+                        Debug.Log($"[Debug] Pipeline saved {driver.Path} (pending: {driver.HasPendingChanges})");
+                        break;
+                }
+            }
+        }
+
         private static void ManagedJobTest()
         {
             int mainThread = Environment.CurrentManagedThreadId;
@@ -1527,6 +1694,24 @@ namespace xgEditor.CoreCLR
                     }
                 }
             }
+            if (frame == 20 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineEdit)
+                PipelineEditTest(pipelineEdit);
+            if (frame == 60 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineMenu && pipelineMenu.Split(':').Contains("menu")
+                && xg.imui.ImUI.RegisteredPanels.OfType<PipelineEditorPanel>().FirstOrDefault() is { Driver: { } menuDriver } menuPanel)
+            {
+                if (menuPanel.View.SelectedFeature is { } menuFeature)
+                    menuPanel.View.OpenFeatureMenu(menuDriver, menuFeature, new xg.math.Vector2(300.0f, 200.0f));
+                else
+                    menuPanel.View.OpenAddMenu(menuDriver, new xg.math.Vector2(300.0f, 200.0f));
+            }
+            if (frame == 180 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 }
+                && xg.imui.ImUI.RegisteredPanels.OfType<PipelineEditorPanel>().FirstOrDefault()?.Driver is { } pipelineCheck)
+            {
+                Debug.Log($"[Debug] Pipeline {pipelineCheck.Path}: {pipelineCheck.Draft.Features.Count} feature(s), pending {pipelineCheck.HasPendingChanges}, "
+                    + $"active {pipelineCheck.IsActive}, tier {PipelineRuntime.Tier}, problems {pipelineCheck.Problems().Count}");
+                foreach (xg.editor.PipelineFeatureAsset feature in pipelineCheck.Draft.Features)
+                    Debug.Log($"[Debug] Pipeline feature {feature.Key} at {feature.Gap}: {PipelineEditorView.StatusOf(pipelineCheck, feature, PipelineRuntime.Tier).Text}");
+            }
             if (frame == 120 && Environment.GetEnvironmentVariable("XG_UI_TEST_ARCHETYPE_EDIT") is { Length: > 0 } objectParam
                 && objectParam.Split(':').FirstOrDefault(o => o.StartsWith("materialparam=")) is string paramOption
                 && paramOption["materialparam=".Length..].Split('=') is { Length: 2 } param
@@ -1602,6 +1787,7 @@ namespace xgEditor.CoreCLR
         {
             ProjectService.Assets?.Update();
             ProjectService.Update();
+            PipelineRuntime.Update();
             AssetThumbnails.NewFrame();
             PlayMode.Update(dt);
             UpdateSelectionHooks();

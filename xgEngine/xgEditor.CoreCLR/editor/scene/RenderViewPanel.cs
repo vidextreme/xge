@@ -44,6 +44,15 @@ namespace xgEditor.CoreCLR
         // Reads View's input and sets the camera properties.
         protected abstract void UpdateView();
 
+        // The camera the view renders with (other views follow it, like the Pipeline Editor's preview).
+        public void GetCamera(out Vector3 eye, out Vector3 target, out Vector3 up, out float fovY)
+        {
+            eye = CameraEye;
+            target = CameraTarget;
+            up = CameraUp;
+            fovY = CameraFovY;
+        }
+
         // SceneViews.Flag* bits sent to the view (re-sent when they change).
         protected virtual uint ViewFlags => 0;
 

@@ -7,14 +7,15 @@ using System.Text.Json.Nodes;
 namespace xg.editor
 {
     // Where an asset's meta lives. Imported sources (".png", ".fbx", ".hlsl") keep it in the ".xmd" next to them;
-    // compositions the editor authors (".xc*" JSON files) embed it as their top-level "meta" object (guid, tags,
+    // compositions the editor authors (".xc*" and ".xrp" JSON files) embed it as their top-level "meta" object (guid, tags,
     // optional items, names and any other keys), so they're a single file.
     public static class AssetMetaStore
     {
         public const string EmbeddedKey = "meta";
 
         public static bool IsEmbedded(string path) =>
-            Path.GetExtension(path) is { Length: > 3 } extension && extension.StartsWith(".xc", StringComparison.OrdinalIgnoreCase);
+            Path.GetExtension(path) is { Length: > 3 } extension
+                && (extension.StartsWith(".xc", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xrp", StringComparison.OrdinalIgnoreCase));
 
         // The asset's meta (full path of the asset file). Throws IOException/JsonException when it can't be read.
         public static AssetMeta Read(string assetFull)

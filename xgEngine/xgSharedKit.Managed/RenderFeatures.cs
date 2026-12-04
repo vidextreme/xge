@@ -124,7 +124,8 @@ namespace xg
     }
 
     // Makes a RenderFeature class a feature type: Id is its stable id ("game.Bloom"), Default its gap, Allowed the gaps
-    // instances may go in (None = any), Views the view kinds it runs for.
+    // instances may go in (None = any), Views the view kinds it runs for. Icon is the editor's icon for it: a built-in
+    // icon name ("Effects") or a project image path, with an optional "#RRGGBB" IconColor.
     [AttributeUsage(AttributeTargets.Class, Inherited = false)]
     public sealed class RenderFeatureAttribute : Attribute
     {
@@ -138,6 +139,8 @@ namespace xg
         public RenderGap Default { get; set; } = RenderGap.AfterOpaque;
         public RenderGaps Allowed { get; set; } = RenderGaps.None;
         public RenderViewKinds Views { get; set; } = RenderViewKinds.All;
+        public string? Icon { get; set; }
+        public string? IconColor { get; set; }
     }
 
     // A slot of a feature type, on a public RenderSlot field or a public RenderSlot property with any setter
@@ -182,6 +185,10 @@ namespace xg
 
         // Declares this view's passes. Throwing (or misusing the builder) disables the instance and logs once.
         protected internal abstract void Setup(RenderFeatureBuilder builder);
+
+        internal virtual RenderSettingsLayout? SettingsLayout => null;
+        internal virtual void EncodeSettings(Span<byte> data) { }
+        internal virtual void LoadSettings(ReadOnlySpan<byte> data) { }
     }
 
     // Where an instance goes and what its slots bind to; unset members take the type's.
@@ -199,19 +206,25 @@ namespace xg
 
     // A registered feature type of any module (RenderFeatures.GetTypes).
     public sealed record RenderFeatureTypeInfo(ulong Handle, string Id, string DisplayName, uint Owner, RenderGap DefaultGap, RenderGaps AllowedGaps,
-        RenderViewKinds Views, bool Creatable, int InstanceCount, IReadOnlyList<RenderFeatureSlotInfo> Slots);
+        RenderViewKinds Views, bool Creatable, int InstanceCount, IReadOnlyList<RenderFeatureSlotInfo> Slots, bool Builtin,
+        IReadOnlyList<RenderFeatureSettingInfo> Settings, uint SettingsSize, string Icon = "", string IconColor = "");
 
     // What a [RenderFeature] class declares (RenderFeatures.Describe).
     public sealed class RenderFeatureDescriptor
     {
-        internal RenderFeatureDescriptor(Type type, RenderFeatureAttribute attribute, List<(RenderFeatureSlotInfo Slot, MemberInfo Member)> slots)
+        internal RenderFeatureDescriptor(Type type, RenderFeatureAttribute attribute, List<(RenderFeatureSlotInfo Slot, MemberInfo Member)> slots,
+            RenderSettingsLayout? settings)
         {
+            SettingsLayout = settings;
+            Settings = settings?.Settings ?? Array.Empty<RenderFeatureSettingInfo>();
             Type = type;
             Id = attribute.Id;
             DisplayName = attribute.DisplayName ?? attribute.Id;
             Default = attribute.Default;
             Allowed = attribute.Allowed;
             Views = attribute.Views;
+            Icon = attribute.Icon ?? string.Empty;
+            IconColor = attribute.IconColor ?? string.Empty;
             Slots = slots.Select(s => s.Slot).ToArray();
             Members = slots.Select(s => s.Member).ToArray();
         }
@@ -222,8 +235,13 @@ namespace xg
         public RenderGap Default { get; }
         public RenderGaps Allowed { get; }
         public RenderViewKinds Views { get; }
+        public string Icon { get; }
+        public string IconColor { get; }
         public IReadOnlyList<RenderFeatureSlotInfo> Slots { get; }
+        // The settings of a RenderFeature<TSettings> type (empty otherwise).
+        public IReadOnlyList<RenderFeatureSettingInfo> Settings { get; }
         internal MemberInfo[] Members { get; }
+        internal RenderSettingsLayout? SettingsLayout { get; }
 
         // Gives every [Slot] member of an instance its slot.
         internal void AssignSlots(RenderFeature feature)
@@ -445,7 +463,18 @@ namespace xg
             }
             if (slots.Count > 16)
                 throw new ArgumentException($"{type.FullName} has {slots.Count} slots (at most 16)", nameof(type));
-            return new RenderFeatureDescriptor(type, attribute, slots);
+            if (attribute.Id.StartsWith("xg.", StringComparison.Ordinal))
+                throw new ArgumentException($"{type.FullName}: ids starting with \"xg.\" belong to the engine", nameof(type));
+            return new RenderFeatureDescriptor(type, attribute, slots, SettingsLayoutOf(type));
+        }
+
+        [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "RenderFeature<TSettings> annotates TSettings, which keeps its fields and constructor.")]
+        private static RenderSettingsLayout? SettingsLayoutOf(Type type)
+        {
+            for (Type? t = type; t is not null; t = t.BaseType)
+                if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(RenderFeature<>))
+                    return RenderSettingsLayout.Of(t.GetGenericArguments()[0]);
+            return null;
         }
 
         public static ulong RegisterType<[DynamicallyAccessedMembers(FeatureMembers)] T>() where T : RenderFeature => RegisterType(typeof(T));
@@ -473,6 +502,10 @@ namespace xg
             entry.Self = GCHandle.Alloc(entry);
             int slotCount = descriptor.Slots.Count;
             SlotDescAbi* slots = stackalloc SlotDescAbi[Math.Max(slotCount, 1)];
+            RenderSettingsLayout? layout = descriptor.SettingsLayout;
+            int settingCount = layout?.Settings.Count ?? 0;
+            SettingDescAbi* settings = stackalloc SettingDescAbi[Math.Max(settingCount, 1)];
+            byte* defaults = stackalloc byte[RenderSettingsLayout.MaxSize];
             List<nint> strings = new();
             try
             {
@@ -489,6 +522,22 @@ namespace xg
                         Default = Utf8Alloc(slot.Default, strings),
                     };
                 }
+                for (int i = 0; i < settingCount; i++)
+                {
+                    RenderFeatureSettingInfo setting = layout!.Settings[i];
+                    settings[i] = new SettingDescAbi
+                    {
+                        Size = (uint)sizeof(SettingDescAbi),
+                        Type = (uint)setting.Type,
+                        Offset = setting.Offset,
+                        Name = Utf8Alloc(setting.Name, strings),
+                        DisplayName = Utf8Alloc(setting.DisplayName, strings),
+                        Min = setting.Min,
+                        Max = setting.Max,
+                    };
+                }
+                if (layout is not null)
+                    layout.Encode(layout.CreateDefaults(), new Span<byte>(defaults, (int)layout.Size));
                 FeatureTypeDescAbi desc = new()
                 {
                     Size = (uint)sizeof(FeatureTypeDescAbi),
@@ -503,6 +552,12 @@ namespace xg
                     Create = &CreateTrampoline,
                     Destroy = &DestroyTrampoline,
                     User = GCHandle.ToIntPtr(entry.Self),
+                    Settings = layout is null ? null : settings,
+                    SettingCount = (uint)settingCount,
+                    SettingsSize = layout?.Size ?? 0,
+                    SettingDefaults = layout is null ? null : defaults,
+                    Icon = descriptor.Icon.Length > 0 ? Utf8Alloc(descriptor.Icon, strings) : null,
+                    IconColor = descriptor.IconColor.Length > 0 ? Utf8Alloc(descriptor.IconColor, strings) : null,
                 };
                 entry.Handle = XG_RenderRegisterFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &desc);
             }
@@ -556,7 +611,9 @@ namespace xg
                 return false;
             _types[feature.GetType()].Descriptor.AssignSlots(feature);
             GCHandle handle = GCHandle.Alloc(feature);
-            ulong result = AddInstance(type, options, GCHandle.ToIntPtr(handle));
+            Span<byte> settings = stackalloc byte[(int)(feature.SettingsLayout?.Size ?? 0)];
+            feature.EncodeSettings(settings);
+            ulong result = AddInstance(type, options, GCHandle.ToIntPtr(handle), settings);
             if (result == 0)
             {
                 handle.Free();
@@ -578,7 +635,7 @@ namespace xg
                 Debug.LogError($"[Render] no render feature type \"{typeId}\" is registered");
                 return 0;
             }
-            return AddInstance(type, options, 0);
+            return AddInstance(type, options, 0, default);
         }
 
         // The handle of a registered type of any module (0 when there is none).
@@ -649,8 +706,96 @@ namespace xg
             {
                 TypeInfoAbi info = infos[i];
                 result.Add(new RenderFeatureTypeInfo(info.Type, Text(info.Id), Text(info.DisplayName), info.Owner, (RenderGap)info.DefaultGap,
-                    (RenderGaps)info.AllowedGaps, (RenderViewKinds)info.ViewKinds, (info.Flags & 1u) != 0, (int)info.InstanceCount, SlotsOf(info.Type, info.SlotCount)));
+                    (RenderGaps)info.AllowedGaps, (RenderViewKinds)info.ViewKinds, (info.Flags & 1u) != 0, (int)info.InstanceCount, SlotsOf(info.Type, info.SlotCount),
+                    (info.Flags & 2u) != 0, SettingsOfType(info.Type, info.SettingCount), info.SettingsSize, Text(info.Icon), Text(info.IconColor)));
             }
+            return result;
+        }
+
+        private static List<RenderFeatureSettingInfo> SettingsOfType(ulong type, uint count)
+        {
+            List<RenderFeatureSettingInfo> settings = new();
+            for (uint i = 0; i < count; i++)
+            {
+                SettingDescAbi desc = new() { Size = (uint)sizeof(SettingDescAbi) };
+                if (XG_RenderGetFeatureTypeSetting(ScriptRuntime._enginePtr, type, i, &desc) == 0)
+                    break;
+                settings.Add(new RenderFeatureSettingInfo(Text(desc.Name), Text(desc.DisplayName), (RenderSettingType)desc.Type, desc.Offset, desc.Min, desc.Max));
+            }
+            return settings;
+        }
+
+        // The type of an added instance of any module (0 when there is none).
+        public static ulong GetFeatureType(ulong feature) =>
+            feature == 0 || ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetFeatureType(ScriptRuntime._enginePtr, feature);
+
+        // The settings an instance's type declares (empty for none or an unknown instance).
+        public static List<RenderFeatureSettingInfo> GetSettingsOf(ulong feature)
+        {
+            ulong type = GetFeatureType(feature);
+            return type == 0 ? new() : SettingsOfType(type, RenderSettingsLayout.MaxSettings);
+        }
+
+        // A copy of an instance's settings block (empty for none).
+        public static byte[] GetSettingsData(ulong feature)
+        {
+            if (feature == 0 || ScriptRuntime._enginePtr == 0)
+                return Array.Empty<byte>();
+            byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
+            uint size = XG_RenderGetFeatureSettings(ScriptRuntime._enginePtr, feature, buffer, RenderSettingsLayout.MaxSize);
+            return new ReadOnlySpan<byte>(buffer, (int)Math.Min(size, (uint)RenderSettingsLayout.MaxSize)).ToArray();
+        }
+
+        // Writes bytes at offset into an instance's settings block; the renderer clamps the settings they touch.
+        public static bool SetSettingsData(ulong feature, uint offset, ReadOnlySpan<byte> data)
+        {
+            if (feature == 0 || ScriptRuntime._enginePtr == 0 || data.IsEmpty)
+                return false;
+            fixed (byte* bytes = data)
+                return XG_RenderSetFeatureSettings(ScriptRuntime._enginePtr, feature, offset, bytes, (uint)data.Length) != 0;
+        }
+
+        // Sets one setting of any instance by name from its components (one for Float, Int and Bool; missing components
+        // keep their values). False when the instance has no such setting.
+        public static bool SetSetting(ulong feature, string name, params ReadOnlySpan<float> values)
+        {
+            RenderFeatureSettingInfo? setting = GetSettingsOf(feature).Find(s => s.Name == name);
+            if (setting is null || values.IsEmpty)
+                return false;
+            Span<byte> data = stackalloc byte[(int)setting.Size];
+            if (setting.Type is RenderSettingType.Int or RenderSettingType.Bool)
+            {
+                int number = setting.Type == RenderSettingType.Bool ? (values[0] != 0.0f ? 1 : 0) : (int)values[0];
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data, number);
+                return SetSettingsData(feature, setting.Offset, data);
+            }
+            byte[] current = GetSettingsData(feature);
+            if (current.Length >= setting.Offset + setting.Size)
+                current.AsSpan((int)setting.Offset, (int)setting.Size).CopyTo(data);
+            for (int i = 0; i < values.Length && i * 4 < data.Length; i++)
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(data.Slice(i * 4), values[i]);
+            return SetSettingsData(feature, setting.Offset, data);
+        }
+
+        public static bool SetSetting(ulong feature, string name, bool value) => SetSetting(feature, name, value ? 1.0f : 0.0f);
+        public static bool SetSetting(ulong feature, string name, Color value) => SetSetting(feature, name, value.r, value.g, value.b, value.a);
+        public static bool SetSetting(ulong feature, string name, Vector2 value) => SetSetting(feature, name, value.x, value.y);
+        public static bool SetSetting(ulong feature, string name, Vector3 value) => SetSetting(feature, name, value.x, value.y, value.z);
+        public static bool SetSetting(ulong feature, string name, Vector4 value) => SetSetting(feature, name, value.x, value.y, value.z, value.w);
+
+        // One setting of any instance as floats (Int and Bool as one value), or null when there is no such setting.
+        public static float[]? GetSetting(ulong feature, string name)
+        {
+            RenderFeatureSettingInfo? setting = GetSettingsOf(feature).Find(s => s.Name == name);
+            byte[] data = GetSettingsData(feature);
+            if (setting is null || data.Length < setting.Offset + setting.Size)
+                return null;
+            ReadOnlySpan<byte> value = data.AsSpan((int)setting.Offset, (int)setting.Size);
+            if (setting.Type is RenderSettingType.Int or RenderSettingType.Bool)
+                return new[] { (float)System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(value) };
+            float[] result = new float[setting.Size / 4];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(value.Slice(i * 4));
             return result;
         }
 
@@ -668,7 +813,7 @@ namespace xg
             return slots;
         }
 
-        private static ulong AddInstance(ulong type, RenderFeatureOptions? options, nint user)
+        private static ulong AddInstance(ulong type, RenderFeatureOptions? options, nint user, ReadOnlySpan<byte> settings)
         {
             List<nint> strings = new();
             try
@@ -688,18 +833,23 @@ namespace xg
                         if (!slots.Any(s => s.Name == name))
                             Debug.LogWarning($"[Render] binding for an unknown slot \"{name}\" ignored");
                 }
-                FeatureDescAbi desc = new()
+                fixed (byte* settingsData = settings)
                 {
-                    Size = (uint)sizeof(FeatureDescAbi),
-                    Gap = options?.Gap is RenderGap gap ? (uint)gap : uint.MaxValue,
-                    ViewKinds = (uint)(options?.Views ?? 0),
-                    Order = options?.Order ?? 0,
-                    Name = string.IsNullOrEmpty(options?.Name) ? null : Utf8Alloc(options!.Name, strings),
-                    Bindings = (byte**)bindings,
-                    BindingCount = bindingCount,
-                    User = user,
-                };
-                return XG_RenderAddFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, &desc);
+                    FeatureDescAbi desc = new()
+                    {
+                        Size = (uint)sizeof(FeatureDescAbi),
+                        Gap = options?.Gap is RenderGap gap ? (uint)gap : uint.MaxValue,
+                        ViewKinds = (uint)(options?.Views ?? 0),
+                        Order = options?.Order ?? 0,
+                        Name = string.IsNullOrEmpty(options?.Name) ? null : Utf8Alloc(options!.Name, strings),
+                        Bindings = (byte**)bindings,
+                        BindingCount = bindingCount,
+                        User = user,
+                        Settings = settings.IsEmpty ? null : settingsData,
+                        SettingsSize = (uint)settings.Length,
+                    };
+                    return XG_RenderAddFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, &desc);
+                }
             }
             finally
             {
@@ -759,6 +909,13 @@ namespace xg
                 if (GCHandle.FromIntPtr(user).Target is not RenderFeature feature)
                     return 1;
                 RenderFeatureBuilder builder = new(api, context);
+                if (feature.SettingsLayout is not null && api->Size >= (uint)sizeof(SetupApi) && api->GetSettings is not null)
+                {
+                    uint size = 0;
+                    void* data = api->GetSettings(context, &size);
+                    if (data is not null)
+                        feature.LoadSettings(new ReadOnlySpan<byte>(data, (int)size));
+                }
                 ulong frame = builder.View.Frame;
                 if (frame != _executeFrame)
                 {
@@ -845,6 +1002,25 @@ namespace xg
             public delegate* unmanaged[Cdecl]<nint, nint> Create;
             public delegate* unmanaged[Cdecl]<nint, nint, void> Destroy;
             public nint User;
+            public SettingDescAbi* Settings;
+            public uint SettingCount;
+            public uint SettingsSize;
+            public void* SettingDefaults;
+            public byte* Icon;
+            public byte* IconColor;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct SettingDescAbi
+        {
+            public uint Size;
+            public uint Type;
+            public uint Offset;
+            public uint Flags;
+            public byte* Name;
+            public byte* DisplayName;
+            public float Min;
+            public float Max;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -859,6 +1035,9 @@ namespace xg
             public uint BindingCount;
             public uint Flags;
             public nint User;
+            public void* Settings;
+            public uint SettingsSize;
+            public uint Reserved;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -875,6 +1054,10 @@ namespace xg
             public uint Flags;
             public byte* Id;
             public byte* DisplayName;
+            public uint SettingCount;
+            public uint SettingsSize;
+            public byte* Icon;
+            public byte* IconColor;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -903,6 +1086,7 @@ namespace xg
             public delegate* unmanaged[Cdecl]<nint, uint, RenderTexture, uint, float*, RenderTexture> WriteColor;
             public delegate* unmanaged[Cdecl]<nint, uint, delegate* unmanaged[Cdecl]<nint, ulong, CommandApi*, nint, int>, nint, ulong, int> SetExecute;
             public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, RenderTexture, RenderTexture> Copy;
+            public delegate* unmanaged[Cdecl]<nint, uint*, void*> GetSettings;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -928,6 +1112,9 @@ namespace xg
             (RenderTypeId.RenderSlotDesc, "XG_RenderSlotDesc", sizeof(SlotDescAbi)),
             (RenderTypeId.RenderFeatureDesc, "XG_RenderFeatureDesc", sizeof(FeatureDescAbi)),
             (RenderTypeId.RenderFeatureTypeInfo, "XG_RenderFeatureTypeInfo", sizeof(TypeInfoAbi)),
+            (RenderTypeId.RenderSettingDesc, "XG_RenderSettingDesc", sizeof(SettingDescAbi)),
+            (RenderTypeId.RenderPipelineEntry, "XG_RenderPipelineEntry", sizeof(PipelineEntryAbi)),
+            (RenderTypeId.RenderFeatureInfo, "XG_RenderFeatureInfo", sizeof(FeatureInfoAbi)),
         ];
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderRegisterFeatureType")]
@@ -956,5 +1143,17 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureState")]
         private static partial int XG_RenderGetFeatureState(nint engine, ulong feature);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureTypeSetting")]
+        private static partial uint XG_RenderGetFeatureTypeSetting(nint engine, ulong type, uint setting, SettingDescAbi* desc);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureType")]
+        private static partial ulong XG_RenderGetFeatureType(nint engine, ulong feature);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureSettings")]
+        private static partial uint XG_RenderGetFeatureSettings(nint engine, ulong feature, void* data, uint size);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetFeatureSettings")]
+        private static partial uint XG_RenderSetFeatureSettings(nint engine, ulong feature, uint offset, void* data, uint size);
     }
 }

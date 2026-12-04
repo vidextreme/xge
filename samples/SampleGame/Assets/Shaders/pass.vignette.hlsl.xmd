@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "365b79c5648a4b6289b4040545c15ab3",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "pass.vignette",
+      "guid": "6880d90ea3634072b7cc0b3b138338e1"
+    }
+  ]
+}

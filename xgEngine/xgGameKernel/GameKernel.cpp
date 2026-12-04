@@ -15,6 +15,8 @@
 #include "xgRenderPass.hpp"
 #include "xgRenderScene.h"
 #include "xgResources.h"
+#include <cstddef>
+#include <cstdio>
 #include <cstring>
 
 namespace xg
@@ -38,6 +40,14 @@ namespace xg
 				{ "Target", render::SlotAccess::ReadWrite, render::FormatClass::Color, "xg.View.Color" },
 			};
 
+			struct Settings
+			{
+				float Amount = 1.0f;
+			};
+			static constexpr render::Setting SettingFields[] = {
+				{ "Amount", render::SettingType::Float, offsetof(Settings, Amount), 0.0f, 1.0f },
+			};
+
 			explicit Grayscale(void* shared) : _shared(static_cast<const GameKernelModule::GrayscaleShared*>(shared)) {}
 
 			bool Setup(render::FeatureBuilder& f) override
@@ -46,11 +56,15 @@ namespace xg
 					return false;
 				if (_shared->Shader == 0)
 					return true;
+				const Settings settings = f.GetSettings<Settings>();
+				if (settings.Amount <= 0.0f)
+					return true;
 				const render::Texture color = f.Get(Target);
 				render::Texture gray = f.CreateTexture("Grayscale");
 				render::PassBuilder pass = f.AddPass("Grayscale");
 				pass.Read(color);
 				gray = pass.WriteColor(gray, render::LoadOp::DontCare);
+				_amount = settings.Amount;
 				pass.SetExecute<&Grayscale::Execute>((static_cast<uint64_t>(color.Value.Index) << 32) | color.Value.Version);
 				return f.Set(Target, f.Copy("CopyBack", gray, color));
 			}
@@ -58,13 +72,47 @@ namespace xg
 			bool Execute(render::PassCommands& commands, uint64_t data)
 			{
 				const render::Texture input = { { static_cast<uint32_t>(data >> 32), static_cast<uint32_t>(data) } };
-				const GrayscaleConstants constants = { { commands.TextureIndex(input), 0, 0, 0 }, { 1.0f, 0.0f, 0.0f, 0.0f } };
+				const GrayscaleConstants constants = { { commands.TextureIndex(input), 0, 0, 0 }, { _amount, 0.0f, 0.0f, 0.0f } };
 				return commands.BindShader(_shared->Shader) && commands.PushConstants(constants) && commands.DrawFullscreen();
 			}
 
 		private:
 			const GameKernelModule::GrayscaleShared* _shared;
+			float _amount = 1.0f;
 		};
+
+		void LogSettings(RenderSceneSystem* scene, uint64_t feature, const char* label)
+		{
+			char text[512] = {};
+			size_t length = 0;
+			const uint64_t type = scene->GetRenderFeatureType(feature);
+			uint8_t block[256] = {};
+			const uint32_t size = scene->GetRenderFeatureSettings(feature, block, sizeof(block));
+			for (uint32_t i = 0; type != 0 && length < sizeof(text) - 64; ++i)
+			{
+				XG_RenderSettingDesc desc = {};
+				desc.Size = sizeof(desc);
+				if (!scene->GetRenderFeatureTypeSetting(type, i, &desc))
+					break;
+				float values[4] = {};
+				uint32_t count = 1;
+				if (desc.Type == XG_RenderSettingInt || desc.Type == XG_RenderSettingBool)
+				{
+					int32_t number = 0;
+					std::memcpy(&number, block + desc.Offset, sizeof(number));
+					values[0] = static_cast<float>(number);
+				}
+				else
+				{
+					count = desc.Type == XG_RenderSettingFloat ? 1u : desc.Type == XG_RenderSettingFloat2 ? 2u : desc.Type == XG_RenderSettingFloat3 ? 3u : 4u;
+					std::memcpy(values, block + desc.Offset, count * sizeof(float));
+				}
+				length += std::snprintf(text + length, sizeof(text) - length, "%s%s=", i ? " " : "", desc.Name);
+				for (uint32_t c = 0; c < count; ++c)
+					length += std::snprintf(text + length, sizeof(text) - length, c ? ",%g" : "%g", values[c]);
+			}
+			xg::Log(xg::MessageType::Info, "[RenderFeature] %s (%u bytes): %s", label, size, text);
+		}
 	}
 
 	GameKernelModule::GameKernelModule(const char* id, int moduleID, ScriptHost* host, const char* group)
@@ -87,6 +135,12 @@ namespace xg
 			_featureTestFrame = 0;
 			_grayscaleInstance = featureTest[0] == 'n';
 			_grayscale.Fail = std::strstr(featureTest, "throw") != nullptr;
+			_grayscaleHalf = std::strstr(featureTest, "half") != nullptr;
+		}
+		else if (std::strncmp(featureTest, "sample", 6) == 0 && !std::strstr(featureTest, "managed"))
+		{
+			_sampleTestFrame = 0;
+			_sampleTestOff = std::strstr(featureTest, "off") != nullptr;
 		}
 
 		return true;
@@ -97,6 +151,83 @@ namespace xg
 			LightTest();
 		if (_featureTestFrame >= 0)
 			RenderFeatureTest();
+		if (_sampleTestFrame >= 0)
+			SampleFeatureTest();
+	}
+
+	// XG_RENDER_FEATURE_TEST=sample[,off] (sample,managed is the C# twin in ScriptEntry.cs), with samples/SampleGame open:
+	// once the project's scripts registered sample.ColorAdjust and sample.Vignette (C# types), adds an instance of each
+	// (Scene and Game views, made by the managed types) on top of the sample's own, with settings, and logs them; 60 frames
+	// later sets the vignette intensity out of range (clamped) and tries a write past its settings block, and 60 after that
+	// logs both states. off sets both to their identity values instead, so they add no passes. Logs [RenderFeature].
+	void GameKernelModule::SampleFeatureTest()
+	{
+		const int32_t frame = _sampleTestFrame++;
+		RenderSceneSystem* scene = _engine ? _engine->GetSubsystem<RenderSceneSystem>() : nullptr;
+		if (!scene)
+		{
+			_sampleTestFrame = -1;
+			return;
+		}
+		if (_sampleTestStart < 0)
+		{
+			const uint64_t adjustType = scene->FindRenderFeatureType("sample.ColorAdjust");
+			const uint64_t vignetteType = scene->FindRenderFeatureType("sample.Vignette");
+			if (adjustType == 0 || vignetteType == 0)
+			{
+				if (frame > 1800)
+				{
+					xg::Log(xg::MessageType::Error, "[RenderFeature] the SampleGame feature types never registered (open samples/SampleGame)");
+					_sampleTestFrame = -1;
+				}
+				return;
+			}
+			_sampleTestStart = frame;
+			struct { float Exposure, Contrast, Saturation; float Filter[4]; } adjust = { 0.5f, 0.25f, -0.5f, { 1.0f, 0.9f, 0.8f, 1.0f } };
+			render::Options options;
+			options.Views = render::Scene | render::Game;
+			options.Settings = &adjust;
+			options.SettingsSize = sizeof(adjust);
+			_sampleAdjust = render::AddFeature(scene, GetModuleId(), adjustType, options);
+			options.Settings = nullptr;
+			options.SettingsSize = 0;
+			_sampleVignette = render::AddFeature(scene, GetModuleId(), vignetteType, options);
+			render::SetSetting(scene, _sampleVignette, "Intensity", 0.6f);
+			const float color[3] = { 0.1f, 0.0f, 0.2f };
+			render::SetSetting(scene, _sampleVignette, "Color", color, 3);
+			LogSettings(scene, _sampleAdjust, "native sample.ColorAdjust");
+			LogSettings(scene, _sampleVignette, "native sample.Vignette");
+		}
+		else if (frame == _sampleTestStart + 60)
+		{
+			if (_sampleTestOff)
+			{
+				const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+				render::SetSetting(scene, _sampleAdjust, "Exposure", 0.0f);
+				render::SetSetting(scene, _sampleAdjust, "Contrast", 0.0f);
+				render::SetSetting(scene, _sampleAdjust, "Saturation", 0.0f);
+				render::SetSetting(scene, _sampleAdjust, "ColorFilter", white, 4);
+				render::SetSetting(scene, _sampleVignette, "Intensity", 0.0f);
+			}
+			else
+			{
+				render::SetSetting(scene, _sampleVignette, "Intensity", 5.0f);
+				const bool rejected = !scene->SetRenderFeatureSettings(_sampleVignette, 30, "abcd", 4);
+				xg::Log(rejected ? xg::MessageType::Info : xg::MessageType::Error, "[RenderFeature] a write past the settings block was %s",
+					rejected ? "rejected" : "accepted");
+			}
+			LogSettings(scene, _sampleAdjust, "native sample.ColorAdjust");
+			LogSettings(scene, _sampleVignette, "native sample.Vignette");
+		}
+		else if (frame == _sampleTestStart + 120)
+		{
+			static const char* const names[] = { "disabled", "enabled", "failed" };
+			const int32_t adjust = render::State(scene, _sampleAdjust);
+			const int32_t vignette = render::State(scene, _sampleVignette);
+			xg::Log(xg::MessageType::Info, "[RenderFeature] native sample features: sample.ColorAdjust %s, sample.Vignette %s", adjust >= 0 && adjust <= 2 ? names[adjust] : "unknown",
+				vignette >= 0 && vignette <= 2 ? names[vignette] : "unknown");
+			_sampleTestFrame = -1;
+		}
 	}
 
 	// XG_RENDER_FEATURE_TEST=native[,throw] or cross: loads the built-in grayscale pass shader and registers the
@@ -140,7 +271,7 @@ namespace xg
 			}
 			_grayscale.Shader = info->ShaderId;
 			_grayscaleType = render::RegisterFeatureType<Grayscale>(scene, GetModuleId(),
-				{ "kernel.Grayscale", "Grayscale (native)", render::Gap::AfterOpaque, 0, render::Scene | render::Game }, &_grayscale);
+				{ "kernel.Grayscale", "Grayscale (native)", render::Gap::AfterOpaque, 0, render::Scene | render::Game, "Image" }, &_grayscale);
 			if (_grayscaleType == 0)
 			{
 				xg::Log(xg::MessageType::Error, "[RenderFeature] the native grayscale type failed to register");
@@ -156,6 +287,11 @@ namespace xg
 			_grayscaleFeature = render::AddFeature(scene, GetModuleId(), _grayscaleType);
 			xg::Log(_grayscaleFeature ? xg::MessageType::Info : xg::MessageType::Error, "[RenderFeature] native grayscale %s (shader %llu)",
 				_grayscaleFeature ? "added" : "failed to add", static_cast<unsigned long long>(info->ShaderId));
+			if (_grayscaleHalf && _grayscaleFeature)
+			{
+				render::SetSetting(scene, _grayscaleFeature, "Amount", 0.5f);
+				LogSettings(scene, _grayscaleFeature, "native grayscale");
+			}
 			_featureStateFrame = frame + 60;
 		}
 		else if (_grayscaleFeature != 0 && frame == _featureStateFrame)

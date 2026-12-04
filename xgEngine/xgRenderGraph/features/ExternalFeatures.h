@@ -23,17 +23,31 @@ namespace xg {
         uint32_t Flags = 0;
     };
 
+    struct ExternalSetting
+    {
+        std::string Name;
+        std::string DisplayName;
+        uint32_t Type = 0;
+        uint32_t Offset = 0;
+        float Min = 0.0f;
+        float Max = 0.0f;
+    };
+
     struct ExternalFeatureType
     {
         uint64_t Handle = 0;
         uint32_t Owner = 0;
         std::string Id;
         std::string DisplayName;
+        std::string Icon;
+        std::string IconColor;
         uint32_t DefaultGap = 0;
         uint32_t AllowedGaps = 0;
         uint32_t ViewKinds = 0;
         uint32_t Flags = 0;
         std::vector<ExternalSlot> Slots;
+        std::vector<ExternalSetting> Settings;
+        std::vector<uint8_t> SettingDefaults;
         XG_RenderSetupFn Setup = nullptr;
         XG_RenderCreateFn Create = nullptr;
         XG_RenderDestroyFn Destroy = nullptr;
@@ -64,6 +78,8 @@ namespace xg {
         int32_t Order = 0;
         uint64_t Sequence = 0;
         std::vector<ExternalBinding> Bindings;
+        // The instance's settings block (the type's SettingDefaults size).
+        std::vector<uint8_t> Settings;
         void* User = nullptr;
         // User came from the type's Create, so Destroy frees it.
         bool Created = false;
@@ -83,6 +99,10 @@ namespace xg {
         static constexpr uint64_t TypeHandleBit = 1ull << 63;
 
         ExternalFeatures();
+        // Frees the instances of built-in types; module instances are never called here (their modules may be gone).
+        ~ExternalFeatures();
+        ExternalFeatures(const ExternalFeatures&) = delete;
+        ExternalFeatures& operator=(const ExternalFeatures&) = delete;
 
         uint64_t RegisterType(uint32_t owner, const XG_RenderFeatureTypeDesc* desc);
         bool UnregisterType(uint64_t type);
@@ -90,6 +110,9 @@ namespace xg {
         // Fills up to capacity infos (in registration order) and returns how many types there are.
         uint32_t GetTypes(XG_RenderFeatureTypeInfo* infos, uint32_t capacity) const;
         bool GetTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const;
+        bool GetTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const;
+        // Copies up to size bytes of a type's default settings into data; returns the block's size.
+        uint32_t GetTypeDefaults(uint64_t type, void* data, uint32_t size) const;
 
         uint64_t Add(uint32_t owner, uint64_t type, const XG_RenderFeatureDesc* desc);
         bool Remove(uint64_t id);
@@ -98,6 +121,14 @@ namespace xg {
         uint32_t UnregisterOwner(uint32_t owner);
         void SetEnabled(uint64_t id, bool enabled);
         int32_t State(uint64_t id) const;
+        // Fills up to capacity infos (in run order within each gap) and returns how many instances there are.
+        uint32_t GetFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const;
+        uint64_t TypeOf(uint64_t id) const;
+        // Copies up to size bytes of an instance's settings into data; returns the block's size (0: no such instance or
+        // no settings).
+        uint32_t GetSettings(uint64_t id, void* data, uint32_t size) const;
+        // Writes size bytes at offset into an instance's settings, clamping the settings it touches to their range.
+        bool SetSettings(uint64_t id, uint32_t offset, const void* data, uint32_t size);
 
         // The renderer's frame counter, given to features (XG_RenderViewInfo::Frame).
         void BeginFrame(uint64_t frame) { _frame = frame; }

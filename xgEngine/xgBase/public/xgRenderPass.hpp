@@ -25,12 +25,22 @@
 //         bool Execute(xg::render::PassCommands& cmd, uint64_t data) { ... }
 //     };
 //
+// Settings: a nested trivially copyable struct Settings (its member initializers are the defaults) and a
+// static constexpr Setting SettingFields[] describing its members; setup reads them with f.GetSettings<Settings>().
+//
+//     struct Settings { float Amount = 1.0f; };
+//     static constexpr xg::render::Setting SettingFields[] = {
+//         { "Amount", xg::render::SettingType::Float, offsetof(Settings, Amount), 0.0f, 1.0f },
+//     };
+//
 //     uint64_t type = xg::render::RegisterFeatureType<Grayscale>(scene, moduleId, { "game.Grayscale", "Grayscale" });
 //     uint64_t feature = xg::render::AddFeature(scene, moduleId, type);
 #pragma once
 #include "xgRenderPass.h"
 #include "xgRenderScene.h"
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 namespace xg::render {
@@ -78,6 +88,31 @@ namespace xg::render {
         Load = XG_RenderLoad,
         Clear = XG_RenderClear,
         DontCare = XG_RenderDontCare,
+    };
+
+    enum class SettingType : uint32_t
+    {
+        Float = XG_RenderSettingFloat,
+        // int32_t.
+        Int = XG_RenderSettingInt,
+        // int32_t, 0 or 1 (bool members are one byte, so settings use int32_t).
+        Bool = XG_RenderSettingBool,
+        Float2 = XG_RenderSettingFloat2,
+        Float3 = XG_RenderSettingFloat3,
+        Float4 = XG_RenderSettingFloat4,
+        // 4 floats, linear RGBA.
+        Color = XG_RenderSettingColor,
+    };
+
+    // A setting of a feature type: a member of its Settings struct. Min < Max clamps the value.
+    struct Setting
+    {
+        const char* Name;
+        SettingType Type;
+        size_t Offset;
+        float Min = 0.0f;
+        float Max = 0.0f;
+        const char* DisplayName = nullptr;
     };
 
     // A version of a graph texture, valid only during the frame's setup and execute.
@@ -212,6 +247,28 @@ namespace xg::render {
         // A built-in pass that copies source into destination (same size); returns the written version.
         Texture Copy(const char* name, Texture source, Texture destination) { return { _api->Copy(_context, name, source.Value, destination.Value) }; }
 
+        // The instance's current settings block, null when it has none.
+        const void* SettingsData(uint32_t& size) const
+        {
+            size = 0;
+            if (_api->Size < offsetof(XG_RenderSetupApi, GetSettings) + sizeof(_api->GetSettings) || !_api->GetSettings)
+                return nullptr;
+            return _api->GetSettings(_context, &size);
+        }
+
+        // The instance's current settings as S (the type's Settings struct); S's defaults when the block doesn't match.
+        template <class S>
+        S GetSettings() const
+        {
+            static_assert(std::is_trivially_copyable_v<S>, "settings are trivially copyable");
+            S settings{};
+            uint32_t size = 0;
+            const void* data = SettingsData(size);
+            if (data && size == sizeof(S))
+                std::memcpy(&settings, data, sizeof(S));
+            return settings;
+        }
+
     private:
         const XG_RenderSetupApi* _api;
         XG_RenderSetupContext* _context;
@@ -236,6 +293,9 @@ namespace xg::render {
         uint32_t AllowedGaps = 0;
         // ViewKind bits (0 = every kind).
         uint32_t Views = 0;
+        // Editor icon: a built-in icon name or a project image path, and an optional "#RRGGBB" tint.
+        const char* Icon = nullptr;
+        const char* IconColor = nullptr;
     };
 
     // Where an instance goes and what its slots bind to; the defaults take the type's.
@@ -248,6 +308,9 @@ namespace xg::render {
         // Entry names per slot, in slot order; null entries keep the slot's default.
         const char* const* Bindings = nullptr;
         uint32_t BindingCount = 0;
+        // The instance's first settings (the type's Settings struct; null = its defaults).
+        const void* Settings = nullptr;
+        uint32_t SettingsSize = 0;
     };
 
     namespace detail
@@ -313,8 +376,79 @@ namespace xg::render {
             desc.Bindings = options.Bindings;
             desc.BindingCount = options.BindingCount;
             desc.User = user;
+            desc.Settings = options.Settings;
+            desc.SettingsSize = options.SettingsSize;
             return desc;
         }
+
+        // Fills the slot and setting descs of T into desc; false when T declares too many.
+        template <class T, class Defaults>
+        bool FillTypeDesc(XG_RenderFeatureTypeDesc& desc, XG_RenderSlotDesc (&slots)[16], XG_RenderSettingDesc (&settings)[32], const Defaults& defaults)
+        {
+            uint32_t slotCount = 0;
+            if constexpr (requires { T::Slots; })
+            {
+                for (const Slot& slot : T::Slots)
+                {
+                    if (slotCount == 16)
+                        return false;
+                    XG_RenderSlotDesc& out = slots[slotCount++];
+                    out.Size = sizeof(out);
+                    out.Access = static_cast<uint32_t>(slot.Access);
+                    out.Format = static_cast<uint32_t>(slot.Format);
+                    out.Flags = slot.Optional ? XG_RenderSlotOptional : 0u;
+                    out.Name = slot.Name;
+                    out.Default = slot.Default;
+                }
+            }
+            desc.Slots = slots;
+            desc.SlotCount = slotCount;
+            if constexpr (requires { T::SettingFields; typename T::Settings; })
+            {
+                static_assert(std::is_trivially_copyable_v<typename T::Settings> && sizeof(typename T::Settings) % 4 == 0 && sizeof(typename T::Settings) <= 256,
+                    "Settings is trivially copyable, up to 256 bytes, a multiple of 4");
+                uint32_t settingCount = 0;
+                for (const Setting& setting : T::SettingFields)
+                {
+                    if (settingCount == 32)
+                        return false;
+                    XG_RenderSettingDesc& out = settings[settingCount++];
+                    out.Size = sizeof(out);
+                    out.Type = static_cast<uint32_t>(setting.Type);
+                    out.Offset = static_cast<uint32_t>(setting.Offset);
+                    out.Name = setting.Name;
+                    out.DisplayName = setting.DisplayName;
+                    out.Min = setting.Min;
+                    out.Max = setting.Max;
+                }
+                desc.Settings = settings;
+                desc.SettingCount = settingCount;
+                desc.SettingsSize = static_cast<uint32_t>(sizeof(typename T::Settings));
+                desc.SettingDefaults = &defaults;
+            }
+            return true;
+        }
+    }
+
+    // The type desc of T without its slots and settings (FillTypeDesc adds them); for registries other than
+    // RenderSceneSystem, such as the renderer's own built-in types.
+    template <class T>
+    XG_RenderFeatureTypeDesc MakeTypeDesc(const TypeInfo& info, void* context = nullptr)
+    {
+        XG_RenderFeatureTypeDesc desc = {};
+        desc.Size = sizeof(desc);
+        desc.DefaultGap = static_cast<uint32_t>(info.Default);
+        desc.AllowedGaps = info.AllowedGaps;
+        desc.ViewKinds = info.Views;
+        desc.Id = info.Id;
+        desc.DisplayName = info.DisplayName;
+        desc.Icon = info.Icon;
+        desc.IconColor = info.IconColor;
+        desc.Setup = &detail::Setup;
+        desc.Create = &detail::Create<T>;
+        desc.Destroy = &detail::Destroy;
+        desc.User = context;
+        return desc;
     }
 
     // Registers feature type T (a Feature with optional static constexpr Slot Slots[]); instances are made with new T
@@ -325,38 +459,24 @@ namespace xg::render {
         static_assert(std::is_base_of_v<Feature, T>, "feature types derive from xg::render::Feature");
         if (!scene)
             return 0;
+        XG_RenderFeatureTypeDesc desc = MakeTypeDesc<T>(info, context);
         XG_RenderSlotDesc slots[16] = {};
-        uint32_t slotCount = 0;
-        if constexpr (requires { T::Slots; })
+        XG_RenderSettingDesc settings[32] = {};
+        if constexpr (requires { typename T::Settings; })
         {
-            for (const Slot& slot : T::Slots)
-            {
-                if (slotCount == 16)
-                    return 0;
-                XG_RenderSlotDesc& desc = slots[slotCount++];
-                desc.Size = sizeof(desc);
-                desc.Access = static_cast<uint32_t>(slot.Access);
-                desc.Format = static_cast<uint32_t>(slot.Format);
-                desc.Flags = slot.Optional ? XG_RenderSlotOptional : 0u;
-                desc.Name = slot.Name;
-                desc.Default = slot.Default;
-            }
+            const typename T::Settings defaults{};
+            if (!detail::FillTypeDesc<T>(desc, slots, settings, defaults))
+                return 0;
+            return scene->RegisterRenderFeatureType(moduleId, &desc);
         }
-        XG_RenderFeatureTypeDesc desc = {};
-        desc.Size = sizeof(desc);
-        desc.DefaultGap = static_cast<uint32_t>(info.Default);
-        desc.AllowedGaps = info.AllowedGaps;
-        desc.ViewKinds = info.Views;
-        desc.Id = info.Id;
-        desc.DisplayName = info.DisplayName;
-        desc.Slots = slots;
-        desc.SlotCount = slotCount;
-        desc.Setup = &detail::Setup;
-        desc.Create = &detail::Create<T>;
-        desc.Destroy = &detail::Destroy;
-        desc.User = context;
-        return scene->RegisterRenderFeatureType(moduleId, &desc);
+        else
+        {
+            if (!detail::FillTypeDesc<T>(desc, slots, settings, 0))
+                return 0;
+            return scene->RegisterRenderFeatureType(moduleId, &desc);
+        }
     }
+
 
     // Adds an instance the renderer makes with the type's Create (and frees when it's removed).
     inline uint64_t AddFeature(RenderSceneSystem* scene, uint32_t moduleId, uint64_t type, const Options& options = {})
@@ -392,5 +512,67 @@ namespace xg::render {
     inline int32_t State(RenderSceneSystem* scene, uint64_t feature)
     {
         return scene ? scene->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
+    }
+
+    // Reads an instance's whole settings block as S; false when the sizes differ.
+    template <class S>
+    bool GetSettings(RenderSceneSystem* scene, uint64_t feature, S& settings)
+    {
+        static_assert(std::is_trivially_copyable_v<S>, "settings are trivially copyable");
+        return scene && scene->GetRenderFeatureSettings(feature, &settings, static_cast<uint32_t>(sizeof(S))) == sizeof(S);
+    }
+
+    // Replaces an instance's whole settings block (clamped by the renderer).
+    template <class S>
+    bool SetSettings(RenderSceneSystem* scene, uint64_t feature, const S& settings)
+    {
+        static_assert(std::is_trivially_copyable_v<S>, "settings are trivially copyable");
+        return scene && scene->GetRenderFeatureSettings(feature, nullptr, 0) == sizeof(S)
+            && scene->SetRenderFeatureSettings(feature, 0, &settings, static_cast<uint32_t>(sizeof(S)));
+    }
+
+    // Finds a setting of an instance's type by name; false when there is none.
+    inline bool FindSetting(RenderSceneSystem* scene, uint64_t feature, const char* name, XG_RenderSettingDesc& desc)
+    {
+        const uint64_t type = scene && name ? scene->GetRenderFeatureType(feature) : 0;
+        for (uint32_t i = 0; type != 0; ++i)
+        {
+            desc = {};
+            desc.Size = sizeof(desc);
+            if (!scene->GetRenderFeatureTypeSetting(type, i, &desc))
+                return false;
+            if (desc.Name && std::strcmp(desc.Name, name) == 0)
+                return true;
+        }
+        return false;
+    }
+
+    // Sets one setting by name from count floats (an Int or Bool setting takes one value, converted).
+    inline bool SetSetting(RenderSceneSystem* scene, uint64_t feature, const char* name, const float* values, uint32_t count)
+    {
+        XG_RenderSettingDesc desc;
+        if (!values || count == 0 || !FindSetting(scene, feature, name, desc))
+            return false;
+        if (desc.Type == XG_RenderSettingInt || desc.Type == XG_RenderSettingBool)
+        {
+            const int32_t number = desc.Type == XG_RenderSettingBool ? (values[0] != 0.0f ? 1 : 0) : static_cast<int32_t>(values[0]);
+            return scene->SetRenderFeatureSettings(feature, desc.Offset, &number, sizeof(number));
+        }
+        const uint32_t components = desc.Type == XG_RenderSettingFloat ? 1u : desc.Type == XG_RenderSettingFloat2 ? 2u : desc.Type == XG_RenderSettingFloat3 ? 3u : 4u;
+        float buffer[4] = {};
+        if (count < components && scene->GetRenderFeatureSettings(feature, nullptr, 0) != 0)
+        {
+            uint8_t block[256];
+            const uint32_t size = scene->GetRenderFeatureSettings(feature, block, sizeof(block));
+            if (desc.Offset + components * 4 <= size)
+                std::memcpy(buffer, block + desc.Offset, components * 4);
+        }
+        std::memcpy(buffer, values, (count < components ? count : components) * sizeof(float));
+        return scene->SetRenderFeatureSettings(feature, desc.Offset, buffer, components * 4);
+    }
+
+    inline bool SetSetting(RenderSceneSystem* scene, uint64_t feature, const char* name, float value)
+    {
+        return SetSetting(scene, feature, name, &value, 1);
     }
 }

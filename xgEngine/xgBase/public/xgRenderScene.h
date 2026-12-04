@@ -189,6 +189,9 @@ namespace xg
         RenderSlotDesc = 12,
         RenderFeatureDesc = 13,
         RenderFeatureTypeInfo = 14,
+        RenderSettingDesc = 15,
+        RenderPipelineEntry = 16,
+        RenderFeatureInfo = 17,
     };
 
     // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
@@ -221,5 +224,20 @@ namespace xg
         virtual void RemoveRenderFeature(uint64_t feature) = 0;
         virtual void SetRenderFeatureEnabled(uint64_t feature, bool enabled) = 0;
         virtual int32_t GetRenderFeatureState(uint64_t feature) const = 0;
+        // Settings of render feature types and instances (xgRenderPass.h): a type's setting descs, an instance's type, and
+        // its settings block (Get returns the block's size and copies up to size bytes; Set writes size bytes at offset and
+        // clamps the settings it touches).
+        virtual bool GetRenderFeatureTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const = 0;
+        virtual uint64_t GetRenderFeatureType(uint64_t feature) const = 0;
+        virtual uint32_t GetRenderFeatureSettings(uint64_t feature, void* data, uint32_t size) const = 0;
+        virtual bool SetRenderFeatureSettings(uint64_t feature, uint32_t offset, const void* data, uint32_t size) = 0;
+        // The base pipeline's features in order (each with Size set), the added instances of every module, and the
+        // quality tier (XG_RenderQualityTier). The listings fill up to capacity and return the full count.
+        virtual uint32_t GetRenderPipelineLayout(XG_RenderPipelineEntry* entries, uint32_t capacity) const = 0;
+        virtual uint32_t GetRenderFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const = 0;
+        virtual uint32_t GetRenderQualityTier() const = 0;
+        virtual void SetRenderQualityTier(uint32_t tier) = 0;
+        // Copies up to size bytes of a type's default settings into data; returns the block's size (0: no settings).
+        virtual uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const = 0;
     };
 }

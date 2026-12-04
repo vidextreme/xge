@@ -77,6 +77,15 @@ namespace xg {
         void SetRenderFeatureEnabled(uint64_t feature, bool enabled) override;
         int32_t GetRenderFeatureState(uint64_t feature) const override;
         uint32_t UnregisterRenderFeatures(uint32_t owner) override;
+        bool GetRenderFeatureTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const override;
+        uint64_t GetRenderFeatureType(uint64_t feature) const override;
+        uint32_t GetRenderFeatureSettings(uint64_t feature, void* data, uint32_t size) const override;
+        bool SetRenderFeatureSettings(uint64_t feature, uint32_t offset, const void* data, uint32_t size) override;
+        uint32_t GetRenderPipelineLayout(XG_RenderPipelineEntry* entries, uint32_t capacity) const override;
+        uint32_t GetRenderFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const override;
+        uint32_t GetRenderQualityTier() const override;
+        void SetRenderQualityTier(uint32_t tier) override;
+        uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;

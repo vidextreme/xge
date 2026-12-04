@@ -80,6 +80,15 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, scene.ToJSON());
         }
 
+        // An empty render pipeline over the base pipeline. Returns its path.
+        public static string? CreatePipeline(string folder, string name = "New Pipeline.xrp")
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            PipelineAsset pipeline = new() { Meta = NewMeta() };
+            return assets.CreateAsset(folder, name, pipeline.ToJSON());
+        }
+
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>
             new() { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() };
 

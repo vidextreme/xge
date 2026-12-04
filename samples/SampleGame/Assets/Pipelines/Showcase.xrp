@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "guid": "787212615d8c4e49bbf0bf9ec8b3125e",
+    "tags": []
+  },
+  "version": 1,
+  "base": "xg.Forward",
+  "features": [
+    {
+      "id": "b5091fbc65f94111",
+      "type": "sample.ColorAdjust",
+      "name": "Game Grade",
+      "enabled": true,
+      "gap": "afterPost",
+      "views": [
+        "game"
+      ],
+      "settings": {
+        "Exposure": [
+          -2.3
+        ],
+        "Contrast": [
+          0.15
+        ],
+        "Saturation": [
+          0.2
+        ],
+        "ColorFilter": [
+          1,
+          0.824138,
+          0.824138,
+          1
+        ]
+      },
+      "tiers": {
+        "low": {
+          "enabled": false
+        }
+      }
+    },
+    {
+      "id": "3332817e3c824f81",
+      "type": "sample.Vignette",
+      "name": "Soft Vignette",
+      "enabled": true,
+      "gap": "afterPost",
+      "minTier": "medium",
+      "settings": {
+        "Intensity": [
+          0.3
+        ],
+        "Smoothness": [
+          0.5
+        ]
+      },
+      "tiers": {
+        "high": {
+          "settings": {
+            "Intensity": [
+              0.45
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

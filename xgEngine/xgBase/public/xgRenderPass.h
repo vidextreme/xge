@@ -21,6 +21,11 @@
 // declared is rolled back. The renderer owns nothing of a module: when a module unloads, the engine drops its types (with
 // every instance of them) and its instances without calling it.
 //
+// A type may declare settings: named values (floats, ints, bools, vectors, colours) at offsets in a block of up to
+// 256 bytes, with defaults. Each instance has its own copy, which the renderer owns: assets and code change it with
+// SetRenderFeatureSettings, and setup reads the current values with GetSettings (copying what its execute needs into the
+// pass data). The engine's own types (ids starting with "xg.") are registered by the renderer and run on this ABI too.
+//
 // Colour textures (the view colour and RGBA8 transients) hold sRGB-encoded colour and are written through an sRGB
 // target: pass shaders (pass.common.hlsli) read with XGSampleInput, which decodes, and return linear colour.
 #pragma once
@@ -79,6 +84,19 @@ extern "C" {
     {
         // A read slot whose entry isn't available gives an invalid texture instead of failing the feature.
         XG_RenderSlotOptional = 1u << 0,
+    };
+
+    // The value kind of a setting and its size in the block: Float, Int and Bool (0 or 1) are 4 bytes, Float2..4 are 8, 12
+    // and 16, Color is 4 floats (linear RGBA). Every setting is 4-byte aligned.
+    enum XG_RenderSettingType : uint32_t
+    {
+        XG_RenderSettingFloat = 1,
+        XG_RenderSettingInt = 2,
+        XG_RenderSettingBool = 3,
+        XG_RenderSettingFloat2 = 4,
+        XG_RenderSettingFloat3 = 5,
+        XG_RenderSettingFloat4 = 6,
+        XG_RenderSettingColor = 7,
     };
 
     // A version of a graph texture; valid only during the frame's setup and execute. Index UINT32_MAX = none.
@@ -141,6 +159,8 @@ extern "C" {
         int32_t (*SetExecute)(XG_RenderSetupContext* context, uint32_t pass, XG_RenderExecuteFn execute, void* user, uint64_t data);
         // A built-in pass that copies source into destination (same size); returns the written version.
         XG_RenderTexture (*Copy)(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, XG_RenderTexture destination);
+        // The instance's settings block (null when the type has none; size gets its byte count). Valid during setup only.
+        const void* (*GetSettings)(XG_RenderSetupContext* context, uint32_t* size);
     };
 
     struct XG_RenderCommandApi
@@ -181,6 +201,24 @@ extern "C" {
         const char* Default;
     };
 
+    // A setting of a feature type. Min < Max clamps Float, Int and the vector components when values are set; Min >= Max
+    // leaves them unclamped.
+    struct XG_RenderSettingDesc
+    {
+        uint32_t Size;
+        // XG_RenderSettingType.
+        uint32_t Type;
+        // Byte offset in the settings block (a multiple of 4).
+        uint32_t Offset;
+        uint32_t Flags;
+        // Unique within the type ("Intensity").
+        const char* Name;
+        // Optional label for editors (the name when null).
+        const char* DisplayName;
+        float Min;
+        float Max;
+    };
+
     struct XG_RenderFeatureTypeDesc
     {
         uint32_t Size;
@@ -201,6 +239,15 @@ extern "C" {
         XG_RenderCreateFn Create;
         XG_RenderDestroyFn Destroy;
         void* User;
+        // Optional settings: SettingCount descs over a block of SettingsSize bytes (at most 256, a multiple of 4), with
+        // SettingDefaults (SettingsSize bytes; null = zeros) as every new instance's values.
+        const XG_RenderSettingDesc* Settings;
+        uint32_t SettingCount;
+        uint32_t SettingsSize;
+        const void* SettingDefaults;
+        // Optional editor icon: a built-in icon name or a project image path, and a "#RRGGBB" tint; copied.
+        const char* Icon;
+        const char* IconColor;
     };
 
     // An instance of a registered type.
@@ -222,13 +269,22 @@ extern "C" {
         uint32_t Flags;
         // The user pointer setup and execute get; null makes one with the type's Create (and frees it with Destroy).
         void* User;
+        // The instance's first settings: SettingsSize bytes, which must be the type's block size (null = the defaults).
+        const void* Settings;
+        uint32_t SettingsSize;
+        uint32_t Reserved;
     };
 
     enum XG_RenderFeatureTypeFlags : uint32_t
     {
         // XG_RenderFeatureTypeInfo::Flags: the type has a Create callback, so assets can make instances of it.
         XG_RenderFeatureTypeCreatable = 1u << 0,
+        // One of the engine's own types, registered by the renderer (owner XG_RenderBuiltinOwner).
+        XG_RenderFeatureTypeBuiltin = 1u << 1,
     };
+
+    // The owner of the engine's built-in types; no module has this id.
+    enum : uint32_t { XG_RenderBuiltinOwner = 0xFFFFFFFFu };
 
     // A registered type, for listings (Add Feature pickers). The strings stay valid until the type is unregistered.
     struct XG_RenderFeatureTypeInfo
@@ -246,6 +302,11 @@ extern "C" {
         uint32_t Flags;
         const char* Id;
         const char* DisplayName;
+        uint32_t SettingCount;
+        uint32_t SettingsSize;
+        // Empty strings when the type declared none.
+        const char* Icon;
+        const char* IconColor;
     };
 
     // GetRenderFeatureState results.
@@ -256,5 +317,71 @@ extern "C" {
         XG_RenderFeatureEnabled = 1,
         // Disabled after a callback failed or misused a table; SetEnabled(true) retries it.
         XG_RenderFeatureFailed = 2,
+    };
+
+    // The renderer's quality tier: base features with a higher minimum tier are skipped.
+    enum XG_RenderQualityTier : uint32_t
+    {
+        XG_RenderQualityLow = 0,
+        XG_RenderQualityMedium = 1,
+        XG_RenderQualityHigh = 2,
+    };
+
+    enum XG_RenderPipelineEntryKind : uint32_t
+    {
+        // One of the base pipeline's own features (fixed; editors show it locked).
+        XG_RenderPipelineCore = 0,
+        // A gap where instances of feature types run (Gap holds the XG_RenderGap).
+        XG_RenderPipelineGap = 1,
+    };
+
+    enum XG_RenderPipelineScope : uint32_t
+    {
+        XG_RenderPipelineBeforeViews = 0,
+        XG_RenderPipelineView = 1,
+        XG_RenderPipelineAfterViews = 2,
+    };
+
+    // A feature of the base pipeline, in the order it runs (GetRenderPipelineLayout). Name stays valid while the
+    // renderer exists.
+    struct XG_RenderPipelineEntry
+    {
+        uint32_t Size;
+        // XG_RenderPipelineEntryKind.
+        uint32_t Kind;
+        // XG_RenderGap for gaps, otherwise XG_RenderGapDefault.
+        uint32_t Gap;
+        // XG_RenderPipelineScope.
+        uint32_t Scope;
+        // XG_RenderViewKindBits it runs for.
+        uint32_t ViewKinds;
+        // XG_RenderQualityTier it needs.
+        uint32_t MinimumTier;
+        // 1 when it is on.
+        uint32_t Enabled;
+        uint32_t Reserved;
+        const char* Name;
+    };
+
+    // An added instance of any module, for listings (GetRenderFeatures), in the order the instances run within a gap.
+    // Name and Key stay valid until the instance is removed.
+    struct XG_RenderFeatureInfo
+    {
+        uint32_t Size;
+        // The module that added it.
+        uint32_t Owner;
+        uint64_t Feature;
+        uint64_t Type;
+        // XG_RenderGap.
+        uint32_t Gap;
+        // XG_RenderViewKindBits.
+        uint32_t ViewKinds;
+        int32_t Order;
+        // XG_RenderFeatureState.
+        int32_t State;
+        // The instance's name (empty for none).
+        const char* Name;
+        // "<type id>" or "<type id>/<name>".
+        const char* Key;
     };
 }

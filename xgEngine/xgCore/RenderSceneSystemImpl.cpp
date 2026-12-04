@@ -95,6 +95,52 @@ namespace xg
         return _renderer ? _renderer->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
     }
 
+    bool RenderSceneSystemImpl::GetRenderFeatureTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const
+    {
+        return _renderer && _renderer->GetRenderFeatureTypeSetting(type, setting, desc);
+    }
+
+    uint64_t RenderSceneSystemImpl::GetRenderFeatureType(uint64_t feature) const
+    {
+        return _renderer ? _renderer->GetRenderFeatureType(feature) : 0;
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderFeatureSettings(uint64_t feature, void* data, uint32_t size) const
+    {
+        return _renderer ? _renderer->GetRenderFeatureSettings(feature, data, size) : 0;
+    }
+
+    bool RenderSceneSystemImpl::SetRenderFeatureSettings(uint64_t feature, uint32_t offset, const void* data, uint32_t size)
+    {
+        return _renderer && _renderer->SetRenderFeatureSettings(feature, offset, data, size);
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderPipelineLayout(XG_RenderPipelineEntry* entries, uint32_t capacity) const
+    {
+        return _renderer ? _renderer->GetRenderPipelineLayout(entries, capacity) : 0;
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const
+    {
+        return _renderer ? _renderer->GetRenderFeatures(infos, capacity) : 0;
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderQualityTier() const
+    {
+        return _renderer ? _renderer->GetRenderQualityTier() : XG_RenderQualityHigh;
+    }
+
+    void RenderSceneSystemImpl::SetRenderQualityTier(uint32_t tier)
+    {
+        if (_renderer)
+            _renderer->SetRenderQualityTier(tier);
+    }
+
+    uint32_t RenderSceneSystemImpl::GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const
+    {
+        return _renderer ? _renderer->GetRenderFeatureTypeDefaults(type, data, size) : 0;
+    }
+
     bool RenderSceneSystemImpl::AddDebugLines(const DebugLine* lines, uint32_t count)
     {
         if (_detached || !lines || count == 0)

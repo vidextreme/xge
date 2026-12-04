@@ -70,6 +70,26 @@ namespace xgEditor.CoreCLR
         public static ToolUsability ArchetypeSelected() =>
             Selection.Objects.LastOrDefault() is AssetRef asset && ArchetypeAsset.IsArchetype(asset.Path) ? ToolUsability.Usable : ToolUsability.Unusable;
 
+        [ToolButton("Create Pipeline", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 36,
+            Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xrp) in the Navigator's folder")]
+        [ContextMenuButton("Create Pipeline", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 36,
+            Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xrp) in the Navigator's folder")]
+        public static void CreatePipeline() => AssetCreate.Pipeline(NavigatorFolder);
+
+        [ToolButton("Edit Pipeline", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,
+            Validate = nameof(PipelineSelected), Tooltip = "Open the selected render pipeline in the Pipeline Editor")]
+        [ContextMenuButton("Edit Pipeline", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,
+            Validate = nameof(PipelineSelected), Tooltip = "Open the selected render pipeline in the Pipeline Editor")]
+        public static void EditPipeline()
+        {
+            if (Selection.Objects.LastOrDefault() is AssetRef asset && PipelineAsset.IsPipeline(asset.Path))
+                PipelineEditorPanel.Open(asset.Path);
+        }
+
+        [ToolValidator]
+        public static ToolUsability PipelineSelected() =>
+            Selection.Objects.LastOrDefault() is AssetRef asset && PipelineAsset.IsPipeline(asset.Path) ? ToolUsability.Usable : ToolUsability.Unusable;
+
         [ToolButton("Edit Model", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,
             Validate = nameof(ModelSelected), Tooltip = "Open the selected model's import in the Model Editor")]
         [ContextMenuButton("Edit Model", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Mesh), Priority = 38,

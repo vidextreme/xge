@@ -96,6 +96,10 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.Archetype, "Create Archetype", folder, "New Archetype", xg.editor.ArchetypeAsset.Extension, AssetTemplates.CreateObject,
                 path => ArchetypeEditorPanel.Open(path));
 
+        public static void Pipeline(string folder) =>
+            Prompt(AssetKind.Pipeline, "Create Pipeline", folder, "New Pipeline", xg.editor.PipelineAsset.Extension, AssetTemplates.CreatePipeline,
+                path => PipelineEditorPanel.Open(path));
+
         public static void ArchetypeFromModel(string model)
         {
             int slash = model.LastIndexOf('/');
@@ -117,7 +121,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|scene|folder|model=<path>|group:<name>[:ok|:cancel]): opens
+        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|scene|folder|model=<path>|group:<name>[:ok|:cancel]): opens
         // the prompt at frame 60, types the name at 90, logs at 120 and answers at 150 (no answer = stays open).
         public static void Hook(string spec, int frame)
         {
@@ -130,6 +134,7 @@ namespace xgEditor.CoreCLR
                     case "material": Material(folder); break;
                     case "shader": Shader(folder); break;
                     case "archetype": Archetype(folder); break;
+                    case "pipeline": Pipeline(folder); break;
                     case "scene": Scene(folder); break;
                     case "folder": Folder(folder); break;
                     case "group" when SceneManager.Active is { } scene: VisibilityContextMenu.PromptGroup(scene, null); break;

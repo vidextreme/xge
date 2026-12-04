@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 4;
+    constexpr int32_t RenderApiVersion = 7;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine)
     {
@@ -45,6 +45,9 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::RenderSlotDesc:   return sizeof(XG_RenderSlotDesc);
     case xg::RenderTypeId::RenderFeatureDesc: return sizeof(XG_RenderFeatureDesc);
     case xg::RenderTypeId::RenderFeatureTypeInfo: return sizeof(XG_RenderFeatureTypeInfo);
+    case xg::RenderTypeId::RenderSettingDesc: return sizeof(XG_RenderSettingDesc);
+    case xg::RenderTypeId::RenderPipelineEntry: return sizeof(XG_RenderPipelineEntry);
+    case xg::RenderTypeId::RenderFeatureInfo: return sizeof(XG_RenderFeatureInfo);
     default:                                 return 0;
     }
 }
@@ -121,4 +124,65 @@ XG_MODULE_EXPORT int32_t XG_RenderGetFeatureState(xg::ScriptEngine* engine, uint
 {
     xg::RenderSceneSystem* scene = RenderSceneOf(engine);
     return scene ? scene->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeSetting(xg::ScriptEngine* engine, uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && scene->GetRenderFeatureTypeSetting(type, setting, desc) ? 1u : 0u;
+}
+
+// The type of an instance, or 0.
+XG_MODULE_EXPORT uint64_t XG_RenderGetFeatureType(xg::ScriptEngine* engine, uint64_t feature)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderFeatureType(feature) : 0;
+}
+
+// Copies up to size bytes of an instance's settings into data; returns the block's size.
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettings(xg::ScriptEngine* engine, uint64_t feature, void* data, uint32_t size)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderFeatureSettings(feature, data, size) : 0;
+}
+
+// Writes size bytes at offset into an instance's settings (clamped to each setting's range).
+XG_MODULE_EXPORT uint32_t XG_RenderSetFeatureSettings(xg::ScriptEngine* engine, uint64_t feature, uint32_t offset, const void* data, uint32_t size)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene && scene->SetRenderFeatureSettings(feature, offset, data, size) ? 1u : 0u;
+}
+
+// Fills up to capacity entries (each with Size set) with the base pipeline's features in order; returns the count.
+XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineLayout(xg::ScriptEngine* engine, XG_RenderPipelineEntry* entries, uint32_t capacity)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderPipelineLayout(entries, capacity) : 0;
+}
+
+// Fills up to capacity infos (each with Size set) with the added instances of every module; returns the count.
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatures(xg::ScriptEngine* engine, XG_RenderFeatureInfo* infos, uint32_t capacity)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderFeatures(infos, capacity) : 0;
+}
+
+// XG_RenderQualityTier.
+XG_MODULE_EXPORT uint32_t XG_RenderGetQualityTier(xg::ScriptEngine* engine)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderQualityTier() : XG_RenderQualityHigh;
+}
+
+XG_MODULE_EXPORT void XG_RenderSetQualityTier(xg::ScriptEngine* engine, uint32_t tier)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+        scene->SetRenderQualityTier(tier);
+}
+
+// Copies up to size bytes of a type's default settings into data; returns the block's size.
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeDefaults(xg::ScriptEngine* engine, uint64_t type, void* data, uint32_t size)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    return scene ? scene->GetRenderFeatureTypeDefaults(type, data, size) : 0;
 }

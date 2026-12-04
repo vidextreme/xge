@@ -128,12 +128,12 @@ namespace xg {
         }
 
         // Views don't carry their kind through the renderer ABI yet: material previews and thumbnails hide the test
-        // scene, the Game panel hides editor-only actors, everything else is a scene view.
+        // scene, the Game panel renders through the main camera, everything else is a scene view.
         rg::ViewKind KindOf(const RenderViewState& view)
         {
             if (view.World != 0 || HasFlag(view.Flags, RenderViewFlags::HideTestScene))
                 return rg::ViewKind::Preview;
-            if (HasFlag(view.Flags, RenderViewFlags::HideEditorHidden))
+            if (HasFlag(view.Flags, RenderViewFlags::UseMainCamera))
                 return rg::ViewKind::Game;
             return rg::ViewKind::Scene;
         }
@@ -1216,6 +1216,82 @@ namespace xg {
     uint32_t RendererCore::UnregisterRenderFeatures(uint32_t owner)
     {
         return _external.UnregisterOwner(owner);
+    }
+
+    bool RendererCore::GetRenderFeatureTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const
+    {
+        return _external.GetTypeSetting(type, setting, desc);
+    }
+
+    uint64_t RendererCore::GetRenderFeatureType(uint64_t feature) const
+    {
+        return _external.TypeOf(feature);
+    }
+
+    uint32_t RendererCore::GetRenderFeatureSettings(uint64_t feature, void* data, uint32_t size) const
+    {
+        return _external.GetSettings(feature, data, size);
+    }
+
+    bool RendererCore::SetRenderFeatureSettings(uint64_t feature, uint32_t offset, const void* data, uint32_t size)
+    {
+        return _external.SetSettings(feature, offset, data, size);
+    }
+
+    uint32_t RendererCore::GetRenderPipelineLayout(XG_RenderPipelineEntry* entries, uint32_t capacity) const
+    {
+        const auto& features = _pipeline.Features();
+        const uint32_t count = static_cast<uint32_t>(features.size());
+        if (!entries)
+            return count;
+        for (uint32_t i = 0; i < count && i < capacity; ++i)
+        {
+            if (entries[i].Size < sizeof(XG_RenderPipelineEntry))
+                return 0;
+            const rg::RenderFeature& feature = *features[i];
+            XG_RenderPipelineEntry& entry = entries[i];
+            entry.Kind = XG_RenderPipelineCore;
+            entry.Gap = XG_RenderGapDefault;
+            for (uint32_t gap = 0; gap < XG_RenderGapCount; ++gap)
+            {
+                if (std::strcmp(feature.Name(), ExternalGapName(gap)) == 0)
+                {
+                    entry.Kind = XG_RenderPipelineGap;
+                    entry.Gap = gap;
+                }
+            }
+            entry.Scope = static_cast<uint32_t>(feature.Scope());
+            entry.ViewKinds = feature.ViewKinds();
+            entry.MinimumTier = static_cast<uint32_t>(feature.MinimumTier());
+            entry.Enabled = feature.Enabled() ? 1u : 0u;
+            entry.Reserved = 0;
+            entry.Name = feature.Name();
+        }
+        return count;
+    }
+
+    uint32_t RendererCore::GetRenderFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const
+    {
+        return _external.GetFeatures(infos, capacity);
+    }
+
+    uint32_t RendererCore::GetRenderQualityTier() const
+    {
+        return static_cast<uint32_t>(_pipeline.Tier());
+    }
+
+    void RendererCore::SetRenderQualityTier(uint32_t tier)
+    {
+        const rg::QualityTier next = static_cast<rg::QualityTier>((std::min)(tier, static_cast<uint32_t>(XG_RenderQualityHigh)));
+        if (next == _pipeline.Tier())
+            return;
+        _pipeline.SetTier(next);
+        xg::Log(xg::MessageType::Info, "[Render] quality tier %u", static_cast<uint32_t>(next));
+    }
+
+    uint32_t RendererCore::GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const
+    {
+        return _external.GetTypeDefaults(type, data, size);
     }
 
 }

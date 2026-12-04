@@ -1,0 +1,381 @@
+﻿// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace xg.editor
+{
+    // What one quality tier changes on a feature: its own enabled state and setting values (unset = the feature's).
+    public sealed class PipelineTierAsset
+    {
+        public bool? Enabled { get; set; }
+        public Dictionary<string, float[]> Settings { get; } = new(StringComparer.Ordinal);
+
+        public bool IsEmpty => Enabled is null && Settings.Count == 0;
+
+        public PipelineTierAsset Clone()
+        {
+            PipelineTierAsset copy = new() { Enabled = Enabled };
+            foreach ((string name, float[] values) in Settings)
+                copy.Settings[name] = (float[])values.Clone();
+            return copy;
+        }
+    }
+
+    // One feature instance of a pipeline: a registered type, where it runs (gap, list order within the gap), the views
+    // it runs for (0 = every kind its type allows), the lowest tier it runs at, its settings, slot bindings and per-tier
+    // overrides. Settings the type doesn't declare are kept and ignored.
+    public sealed class PipelineFeatureAsset
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public bool Enabled { get; set; } = true;
+        public RenderGap Gap { get; set; } = RenderGap.AfterOpaque;
+        public RenderViewKinds Views { get; set; }
+        public RenderQualityTier MinTier { get; set; } = RenderQualityTier.Low;
+        public Dictionary<string, float[]> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Bindings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<RenderQualityTier, PipelineTierAsset> Tiers { get; } = new();
+
+        public PipelineFeatureAsset Clone()
+        {
+            PipelineFeatureAsset copy = new() { Id = Id, Type = Type, Name = Name, Enabled = Enabled, Gap = Gap, Views = Views, MinTier = MinTier };
+            foreach ((string name, float[] values) in Settings)
+                copy.Settings[name] = (float[])values.Clone();
+            foreach ((string slot, string entry) in Bindings)
+                copy.Bindings[slot] = entry;
+            foreach ((RenderQualityTier tier, PipelineTierAsset values) in Tiers)
+                copy.Tiers[tier] = values.Clone();
+            return copy;
+        }
+
+        // Whether the feature runs at a tier: enabled, at or above its minimum tier, and not turned off by the tier.
+        public bool RunsAt(RenderQualityTier tier) =>
+            tier >= MinTier && (Tiers.TryGetValue(tier, out PipelineTierAsset? values) && values.Enabled is bool enabled ? enabled : Enabled);
+
+        // The value of a setting at a tier (the tier's override, else the feature's), or null when neither sets it.
+        public float[]? SettingAt(string name, RenderQualityTier tier) =>
+            Tiers.TryGetValue(tier, out PipelineTierAsset? values) && values.Settings.TryGetValue(name, out float[]? overridden) ? overridden
+                : Settings.TryGetValue(name, out float[]? own) ? own : null;
+
+        // "<type>" or "<type>/<name>", like the renderer's instance keys.
+        public string Key => Name.Length > 0 ? Type + "/" + Name : Type;
+    }
+
+    // A render pipeline asset (.xrp): JSON with an embedded meta block, the base pipeline it fills ("xg.Forward") and
+    // its feature instances in run order. Quality tiers are overrides inside each feature, so one asset covers every
+    // tier. Unknown top-level keys are kept.
+    public sealed class PipelineAsset
+    {
+        public const int CurrentVersion = 1;
+        public const string Extension = ".xrp";
+        public const string DefaultBase = "xg.Forward";
+
+        public int Version { get; set; } = CurrentVersion;
+        public JsonObject? Meta { get; set; }
+        public string Base { get; set; } = DefaultBase;
+        public List<PipelineFeatureAsset> Features { get; } = new();
+        public JsonObject Extra { get; private set; } = new();
+
+        public static bool IsPipeline(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
+
+        public static string NewId() => Convert.ToHexStringLower(Guid.NewGuid().ToByteArray().AsSpan(0, 8));
+
+        public PipelineAsset Clone()
+        {
+            PipelineAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Base = Base, Extra = Extra.DeepClone().AsObject() };
+            foreach (PipelineFeatureAsset feature in Features)
+                copy.Features.Add(feature.Clone());
+            return copy;
+        }
+
+        public PipelineFeatureAsset? Find(string? id) => string.IsNullOrEmpty(id) ? null : Features.FirstOrDefault(f => f.Id == id);
+
+        // The features of a gap in run order.
+        public IEnumerable<PipelineFeatureAsset> InGap(RenderGap gap) => Features.Where(f => f.Gap == gap);
+
+        // Moves a feature to a gap (at its end, or before another feature of that gap). False when nothing changed.
+        public bool Move(string id, RenderGap gap, string? before = null)
+        {
+            if (Find(id) is not PipelineFeatureAsset feature || before == id)
+                return false;
+            Features.Remove(feature);
+            feature.Gap = gap;
+            int index;
+            if (Find(before) is PipelineFeatureAsset target && target.Gap == gap)
+                index = Features.IndexOf(target);
+            else
+            {
+                int last = Features.FindLastIndex(f => f.Gap == gap);
+                index = last >= 0 ? last + 1 : InsertionPoint(gap);
+            }
+            Features.Insert(index, feature);
+            return true;
+        }
+
+        // Swaps a feature with the previous (step -1) or next (step 1) feature of its gap. False at either end.
+        public bool Step(string id, int step)
+        {
+            if (Find(id) is not PipelineFeatureAsset feature)
+                return false;
+            List<PipelineFeatureAsset> gap = InGap(feature.Gap).ToList();
+            int at = gap.IndexOf(feature);
+            int to = at + step;
+            if (to < 0 || to >= gap.Count)
+                return false;
+            int a = Features.IndexOf(feature);
+            int b = Features.IndexOf(gap[to]);
+            (Features[a], Features[b]) = (Features[b], Features[a]);
+            return true;
+        }
+
+        // Where a gap's first feature goes when the gap is empty: after every feature of an earlier gap.
+        private int InsertionPoint(RenderGap gap)
+        {
+            int index = 0;
+            for (int i = 0; i < Features.Count; i++)
+                if (Features[i].Gap < gap)
+                    index = i + 1;
+            return index;
+        }
+
+        // Problems that stop features from being added (types are the registered ones; null skips the type checks).
+        public List<string> Problems(IReadOnlyList<RenderFeatureTypeInfo>? types)
+        {
+            List<string> problems = new();
+            HashSet<string> keys = new(StringComparer.Ordinal);
+            HashSet<string> ids = new(StringComparer.Ordinal);
+            foreach (PipelineFeatureAsset feature in Features)
+            {
+                string label = feature.Name.Length > 0 ? $"{feature.Type} \"{feature.Name}\"" : feature.Type;
+                if (feature.Type.Length == 0)
+                    problems.Add("A feature has no type");
+                if (!ids.Add(feature.Id))
+                    problems.Add($"{label}: its id {feature.Id} is used twice");
+                if (!keys.Add(feature.Key))
+                    problems.Add($"{label} is in the pipeline twice; give one a name");
+                if (types is null || feature.Type.Length == 0)
+                    continue;
+                RenderFeatureTypeInfo? type = types.FirstOrDefault(t => t.Id == feature.Type);
+                if (type is null)
+                    problems.Add($"{label}: no such feature type is registered");
+                else if (!type.Creatable)
+                    problems.Add($"{label}: the type can only be added from code");
+                else if (type.AllowedGaps != RenderGaps.None && (type.AllowedGaps & (RenderGaps)(1u << (int)feature.Gap)) == 0)
+                    problems.Add($"{label}: {GapLabel(feature.Gap)} isn't allowed for this type");
+            }
+            return problems;
+        }
+
+        public static string GapLabel(RenderGap gap) => gap switch
+        {
+            RenderGap.AfterOpaque => "After Opaque",
+            RenderGap.BeforePost => "Before Post",
+            RenderGap.AfterPost => "After Post",
+            _ => "Overlay",
+        };
+
+        public bool SameAs(PipelineAsset other) => ContentJSON() == other.ContentJSON();
+
+        // The pipeline's JSON without the meta block.
+        public string ContentJSON() => Document(false).ToJsonString(JSONFile.Options) + "\r\n";
+
+        public string ToJSON() => Document(true).ToJsonString(JSONFile.Options) + "\r\n";
+
+        public bool Write(string path) => JSONFile.WriteText(path, ToJSON());
+
+        public static PipelineAsset Read(string path) => Parse(File.ReadAllText(path));
+
+        public static PipelineAsset Parse(string json)
+        {
+            JsonNode? root = JsonNode.Parse(json.TrimStart('﻿'), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (root is not JsonObject document)
+                throw new InvalidDataException("A pipeline is a JSON object");
+            PipelineAsset asset = new()
+            {
+                Version = document["version"] is JsonValue version && version.TryGetValue(out int number) ? number : CurrentVersion,
+                Meta = document[AssetMetaStore.EmbeddedKey]?.DeepClone() as JsonObject,
+                Base = Text(document["base"]) is { Length: > 0 } baseName ? baseName : DefaultBase,
+            };
+            if (asset.Version > CurrentVersion)
+                throw new InvalidDataException($"Pipeline version {asset.Version} is newer than {CurrentVersion}");
+            if (document["features"] is JsonArray features)
+                foreach (JsonNode? item in features)
+                    if (item is JsonObject feature)
+                        asset.Features.Add(ParseFeature(feature));
+            foreach ((string key, JsonNode? value) in document)
+                if (key is not ("version" or "base" or "features") && key != AssetMetaStore.EmbeddedKey)
+                    asset.Extra[key] = value?.DeepClone();
+            return asset;
+        }
+
+        private static PipelineFeatureAsset ParseFeature(JsonObject json)
+        {
+            PipelineFeatureAsset feature = new()
+            {
+                Id = Text(json["id"]) is { Length: > 0 } id ? id : NewId(),
+                Type = Text(json["type"]),
+                Name = Text(json["name"]),
+                Enabled = json["enabled"] is not JsonValue enabled || !enabled.TryGetValue(out bool on) || on,
+                Gap = ParseGap(Text(json["gap"])),
+                Views = ParseViews(json["views"]),
+                MinTier = ParseTier(Text(json["minTier"])) ?? RenderQualityTier.Low,
+            };
+            ReadSettings(json["settings"], feature.Settings);
+            if (json["bindings"] is JsonObject bindings)
+                foreach ((string slot, JsonNode? entry) in bindings)
+                    if (Text(entry) is { Length: > 0 } name)
+                        feature.Bindings[slot] = name;
+            if (json["tiers"] is JsonObject tiers)
+            {
+                foreach ((string key, JsonNode? value) in tiers)
+                {
+                    if (ParseTier(key) is not RenderQualityTier tier || value is not JsonObject block)
+                        continue;
+                    PipelineTierAsset values = new();
+                    if (block["enabled"] is JsonValue tierEnabled && tierEnabled.TryGetValue(out bool tierOn))
+                        values.Enabled = tierOn;
+                    ReadSettings(block["settings"], values.Settings);
+                    if (!values.IsEmpty)
+                        feature.Tiers[tier] = values;
+                }
+            }
+            return feature;
+        }
+
+        private static void ReadSettings(JsonNode? node, Dictionary<string, float[]> into)
+        {
+            if (node is not JsonObject settings)
+                return;
+            foreach ((string name, JsonNode? value) in settings)
+            {
+                if (value is JsonArray array)
+                    into[name] = array.Where(v => v is not null).Select(v => JSONNumber.ReadSingle(v!)).ToArray();
+                else if (value is JsonValue single && single.TryGetValue(out bool flag))
+                    into[name] = new[] { flag ? 1.0f : 0.0f };
+                else if (value is not null)
+                    into[name] = new[] { JSONNumber.ReadSingle(value) };
+            }
+        }
+
+        public static RenderGap ParseGap(string text) => text.ToLowerInvariant() switch
+        {
+            "beforepost" => RenderGap.BeforePost,
+            "afterpost" => RenderGap.AfterPost,
+            "overlay" => RenderGap.Overlay,
+            _ => RenderGap.AfterOpaque,
+        };
+
+        public static RenderQualityTier? ParseTier(string text) => text.ToLowerInvariant() switch
+        {
+            "low" => RenderQualityTier.Low,
+            "medium" => RenderQualityTier.Medium,
+            "high" => RenderQualityTier.High,
+            _ => null,
+        };
+
+        private static RenderViewKinds ParseViews(JsonNode? node)
+        {
+            RenderViewKinds views = 0;
+            if (node is JsonArray array)
+                foreach (JsonNode? item in array)
+                    views |= Text(item).ToLowerInvariant() switch
+                    {
+                        "scene" => RenderViewKinds.Scene,
+                        "game" => RenderViewKinds.Game,
+                        "preview" => RenderViewKinds.Preview,
+                        "thumbnail" => RenderViewKinds.Thumbnail,
+                        _ => 0,
+                    };
+            return views;
+        }
+
+        private static string GapKey(RenderGap gap) => gap switch
+        {
+            RenderGap.BeforePost => "beforePost",
+            RenderGap.AfterPost => "afterPost",
+            RenderGap.Overlay => "overlay",
+            _ => "afterOpaque",
+        };
+
+        private static string TierKey(RenderQualityTier tier) => tier switch
+        {
+            RenderQualityTier.Low => "low",
+            RenderQualityTier.Medium => "medium",
+            _ => "high",
+        };
+
+        private static JsonObject WriteSettings(Dictionary<string, float[]> settings)
+        {
+            JsonObject json = new();
+            foreach ((string name, float[] values) in settings)
+                json[name] = new JsonArray(values.Select(v => JSONNumber.Write(MathF.Round(v, 6))).ToArray());
+            return json;
+        }
+
+        private JsonObject Document(bool withMeta)
+        {
+            JsonObject document = new();
+            if (withMeta)
+                document[AssetMetaStore.EmbeddedKey] = Meta?.DeepClone() ?? new JsonObject();
+            document["version"] = Version;
+            document["base"] = Base;
+            JsonArray features = new();
+            foreach (PipelineFeatureAsset feature in Features)
+            {
+                JsonObject json = new()
+                {
+                    ["id"] = feature.Id,
+                    ["type"] = feature.Type,
+                };
+                if (feature.Name.Length > 0)
+                    json["name"] = feature.Name;
+                json["enabled"] = feature.Enabled;
+                json["gap"] = GapKey(feature.Gap);
+                if (feature.Views != 0)
+                {
+                    JsonArray views = new();
+                    foreach (RenderViewKinds kind in new[] { RenderViewKinds.Scene, RenderViewKinds.Game, RenderViewKinds.Preview, RenderViewKinds.Thumbnail })
+                        if ((feature.Views & kind) != 0)
+                            views.Add(kind.ToString().ToLowerInvariant());
+                    json["views"] = views;
+                }
+                if (feature.MinTier != RenderQualityTier.Low)
+                    json["minTier"] = TierKey(feature.MinTier);
+                if (feature.Settings.Count > 0)
+                    json["settings"] = WriteSettings(feature.Settings);
+                if (feature.Bindings.Count > 0)
+                {
+                    JsonObject bindings = new();
+                    foreach ((string slot, string entry) in feature.Bindings)
+                        bindings[slot] = entry;
+                    json["bindings"] = bindings;
+                }
+                JsonObject tiers = new();
+                foreach (RenderQualityTier tier in new[] { RenderQualityTier.Low, RenderQualityTier.Medium, RenderQualityTier.High })
+                {
+                    if (!feature.Tiers.TryGetValue(tier, out PipelineTierAsset? values) || values.IsEmpty)
+                        continue;
+                    JsonObject block = new();
+                    if (values.Enabled is bool enabled)
+                        block["enabled"] = enabled;
+                    if (values.Settings.Count > 0)
+                        block["settings"] = WriteSettings(values.Settings);
+                    tiers[TierKey(tier)] = block;
+                }
+                if (tiers.Count > 0)
+                    json["tiers"] = tiers;
+                features.Add(json);
+            }
+            document["features"] = features;
+            foreach ((string key, JsonNode? value) in Extra)
+                document[key] = value?.DeepClone();
+            return document;
+        }
+
+        private static string Text(JsonNode? node) =>
+            node is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
+    }
+}

@@ -30,6 +30,7 @@ namespace xg
 	private:
 		void LightTest();
 		void RenderFeatureTest();
+		void SampleFeatureTest();
 
 		ScriptEngine* _engine = nullptr;
 		int32_t _lightTestFrame = -1;
@@ -42,6 +43,12 @@ namespace xg
 		uint64_t _grayscaleType = 0;
 		uint64_t _grayscaleFeature = 0;
 		bool _grayscaleInstance = false;
+		bool _grayscaleHalf = false;
+		int32_t _sampleTestFrame = -1;
+		int32_t _sampleTestStart = -1;
+		bool _sampleTestOff = false;
+		uint64_t _sampleAdjust = 0;
+		uint64_t _sampleVignette = 0;
 		int32_t _featureStateFrame = 0;
 		bool _isValid = true;
 	};

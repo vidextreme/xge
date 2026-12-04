@@ -88,6 +88,7 @@ internal static class Program
         Run(nameof(TestMaterialAsset), TestMaterialAsset);
         Run(nameof(TestEmbeddedMeta), TestEmbeddedMeta);
         Run(nameof(TestArchetypeAsset), TestArchetypeAsset);
+        Run(nameof(TestPipelineAsset), TestPipelineAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestJSONNumber), TestJSONNumber);
@@ -97,6 +98,7 @@ internal static class Program
         Run(nameof(TestRichText), TestRichText);
         Run(nameof(TestSettingsModel), TestSettingsModel);
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
+        Run(nameof(TestRenderFeatureSettings), TestRenderFeatureSettings);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
         return _failures == 0 ? 0 : 1;
@@ -1225,6 +1227,56 @@ internal static class Program
             "data saved under the old field name (Object) and enum name (ObjectDriverFlags) applies to the renamed ones");
     }
 
+    private static void TestPipelineAsset()
+    {
+        PipelineAsset asset = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() } };
+        PipelineFeatureAsset adjust = new() { Id = PipelineAsset.NewId(), Type = "sample.ColorAdjust", Gap = RenderGap.AfterPost };
+        adjust.Settings["Contrast"] = new[] { 0.1f };
+        adjust.Tiers[RenderQualityTier.Low] = new PipelineTierAsset { Enabled = false };
+        PipelineFeatureAsset vignette = new() { Id = PipelineAsset.NewId(), Type = "sample.Vignette", Gap = RenderGap.AfterPost, Views = RenderViewKinds.Scene | RenderViewKinds.Game };
+        vignette.Settings["Intensity"] = new[] { 0.35f };
+        vignette.Tiers[RenderQualityTier.Medium] = new PipelineTierAsset();
+        vignette.Tiers[RenderQualityTier.Medium].Settings["Intensity"] = new[] { 0.2f };
+        PipelineFeatureAsset outline = new() { Id = PipelineAsset.NewId(), Type = "game.Outline", Gap = RenderGap.AfterOpaque, MinTier = RenderQualityTier.Medium, Name = "Selection" };
+        outline.Bindings["Mask"] = "game.Mask";
+        asset.Features.AddRange(new[] { adjust, vignette });
+        Check(asset.Move(outline.Id, RenderGap.AfterOpaque) == false, "Move needs a feature of the pipeline");
+        asset.Features.Add(outline);
+        Check(asset.Move(outline.Id, RenderGap.AfterOpaque) && asset.Features[0] == outline, "an earlier gap's feature goes before the later gaps");
+
+        string json = asset.ToJSON();
+        PipelineAsset parsed = PipelineAsset.Parse(json);
+        Check(parsed.SameAs(asset) && json.Contains("\"meta\"") && json.Contains("\"afterPost\"") && !json.Contains("\"minTier\": \"low\""),
+            "JSON round trip with the embedded meta; defaults stay out");
+        PipelineFeatureAsset parsedOutline = parsed.Find(outline.Id)!;
+        Check(parsedOutline.Name == "Selection" && parsedOutline.MinTier == RenderQualityTier.Medium && parsedOutline.Bindings["Mask"] == "game.Mask",
+            "names, minimum tiers and bindings survive");
+        Check(!parsed.Find(vignette.Id)!.Tiers.ContainsKey(RenderQualityTier.Low) && parsed.Find(vignette.Id)!.Views == (RenderViewKinds.Scene | RenderViewKinds.Game),
+            "views survive and empty tiers stay out");
+
+        Check(!adjust.RunsAt(RenderQualityTier.Low) && adjust.RunsAt(RenderQualityTier.High), "a tier can turn a feature off");
+        Check(!outline.RunsAt(RenderQualityTier.Low) && outline.RunsAt(RenderQualityTier.Medium), "the minimum tier");
+        Check(vignette.SettingAt("Intensity", RenderQualityTier.Medium)![0] == 0.2f && vignette.SettingAt("Intensity", RenderQualityTier.High)![0] == 0.35f
+            && vignette.SettingAt("Smoothness", RenderQualityTier.High) is null, "tier setting overrides fall back to the feature's values");
+
+        Check(asset.Step(vignette.Id, -1) && asset.InGap(RenderGap.AfterPost).First() == vignette && !asset.Step(vignette.Id, -1), "Step swaps within a gap");
+        Check(asset.Move(adjust.Id, RenderGap.BeforePost) && asset.Features.IndexOf(adjust) < asset.Features.IndexOf(vignette), "a moved feature lands in its gap's place");
+        Check(asset.Move(adjust.Id, RenderGap.AfterPost, vignette.Id) && asset.InGap(RenderGap.AfterPost).First() == adjust, "Move before a feature of the same gap");
+
+        List<RenderFeatureTypeInfo> types = new()
+        {
+            new(1, "sample.ColorAdjust", "Color Adjustments", 1, RenderGap.AfterPost, RenderGaps.BeforePost | RenderGaps.AfterPost, RenderViewKinds.All, true, 0,
+                Array.Empty<RenderFeatureSlotInfo>(), false, Array.Empty<RenderFeatureSettingInfo>(), 0),
+            new(2, "sample.Vignette", "Vignette", 1, RenderGap.AfterPost, RenderGaps.None, RenderViewKinds.All, false, 0,
+                Array.Empty<RenderFeatureSlotInfo>(), false, Array.Empty<RenderFeatureSettingInfo>(), 0),
+        };
+        asset.Move(adjust.Id, RenderGap.Overlay);
+        asset.Features.Add(new PipelineFeatureAsset { Id = adjust.Id, Type = "sample.ColorAdjust", Gap = RenderGap.AfterPost });
+        List<string> problems = asset.Problems(types);
+        Check(problems.Count == 5, $"problems: gap, code-only type, unknown type, duplicate key and id ({string.Join("; ", problems)})");
+        Check(asset.Problems(null).Count == 2, "without types only the pipeline's own problems");
+    }
+
     private static void TestArchetypeAsset()
     {
         const string model = "7d0000000000000000000000000000b1";
@@ -1631,6 +1683,118 @@ internal static class Program
     private sealed class OutOfRangeFeature : RenderFeature
     {
         protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    private struct BloomSettings
+    {
+        [Setting(Min = 0.0f, Max = 10.0f, DisplayName = "Bloom Intensity")]
+        public float Intensity;
+        public int Iterations;
+        public bool HighQuality;
+        [Setting(Name = "Tint")]
+        public Color Color;
+        public Vector2 Offset;
+        public Vector3 Direction;
+
+        public BloomSettings()
+        {
+            Intensity = 1.5f;
+            Iterations = 4;
+            HighQuality = true;
+            Color = new Color(1.0f, 0.5f, 0.25f, 1.0f);
+            Offset = new Vector2(0.25f, 0.75f);
+            Direction = new Vector3(1.0f, 2.0f, 3.0f);
+        }
+    }
+
+#pragma warning disable CS0649
+    private struct BadSettings
+    {
+        public double Value;
+    }
+
+    private struct DuplicateSettings
+    {
+        public float A;
+        [Setting(Name = "A")]
+        public float B;
+    }
+#pragma warning restore CS0649
+
+    [RenderFeature("test.Bloom")]
+    private sealed class BloomFeature : RenderFeature<BloomSettings>
+    {
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("test.BadSettings")]
+    private sealed class BadSettingsFeature : RenderFeature<BadSettings>
+    {
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    [RenderFeature("xg.Reserved")]
+    private sealed class ReservedFeature : RenderFeature
+    {
+        protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    private static void TestRenderFeatureSettings()
+    {
+        RenderFeatureDescriptor bloom = RenderFeatures.Describe(typeof(BloomFeature));
+        Check(bloom.Settings.Select(s => s.Name).SequenceEqual(["Intensity", "Iterations", "HighQuality", "Tint", "Offset", "Direction"]),
+            "settings follow the struct's field order, with Name overrides");
+        Check(bloom.Settings.Select(s => s.Offset).SequenceEqual([0u, 4u, 8u, 12u, 28u, 36u]) && bloom.SettingsLayout!.Size == 48,
+            "settings are packed at 4-byte offsets (Vector3 takes 12 bytes)");
+        Check(bloom.Settings[0] == new RenderFeatureSettingInfo("Intensity", "Bloom Intensity", RenderSettingType.Float, 0, 0.0f, 10.0f)
+            && bloom.Settings[2].Type == RenderSettingType.Bool && bloom.Settings[3].Type == RenderSettingType.Color && bloom.Settings[3].Size == 16
+            && bloom.Settings[5].Type == RenderSettingType.Float3, "types, ranges and display names");
+        Check(RenderFeatures.Describe(typeof(PlainFeature)).Settings.Count == 0, "a feature without settings has none");
+
+        RenderSettingsLayout layout = bloom.SettingsLayout!;
+        byte[] block = new byte[layout.Size];
+        layout.Encode(layout.CreateDefaults(), block);
+        Check(BitConverter.ToSingle(block, 0) == 1.5f && BitConverter.ToInt32(block, 4) == 4 && BitConverter.ToInt32(block, 8) == 1
+            && BitConverter.ToSingle(block, 16) == 0.5f && BitConverter.ToSingle(block, 32) == 0.75f && BitConverter.ToSingle(block, 44) == 3.0f,
+            "the defaults come from the parameterless constructor, bools as 4 bytes");
+        BitConverter.GetBytes(7.0f).CopyTo(block, 0);
+        BitConverter.GetBytes(0).CopyTo(block, 8);
+        BloomSettings decoded = (BloomSettings)layout.Decode(block);
+        Check(decoded.Intensity == 7.0f && !decoded.HighQuality && decoded.Iterations == 4 && decoded.Color.g == 0.5f && decoded.Direction.y == 2.0f,
+            "a block decodes back into the struct");
+
+        BloomFeature feature = new();
+        Check(feature.Settings.Intensity == 1.5f, "an instance starts with the defaults");
+        feature.Settings = decoded;
+        Check(feature.Settings.Intensity == 7.0f && feature.Handle == 0, "a feature that isn't added keeps its settings locally");
+        byte[] encoded = new byte[layout.Size];
+        feature.EncodeSettings(encoded);
+        Check(encoded.AsSpan().SequenceEqual(block), "the local settings encode into the block Add passes");
+
+        static bool Rejects(Type type)
+        {
+            try
+            {
+                RenderFeatures.Describe(type);
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+        }
+        Check(Rejects(typeof(BadSettingsFeature)), "a settings field of an unsupported type is rejected");
+        Check(Rejects(typeof(ReservedFeature)), "ids starting with xg. are the engine's");
+        bool duplicate = false;
+        try
+        {
+            RenderSettingsLayout.Of(typeof(DuplicateSettings));
+        }
+        catch (ArgumentException)
+        {
+            duplicate = true;
+        }
+        Check(duplicate, "two settings can't share a name");
     }
 
     private static void TestRenderFeatureDescriptor()

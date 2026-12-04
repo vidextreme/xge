@@ -946,6 +946,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.Material => Icon.Material,
                     AssetKind.Shader => Icon.Code,
                     AssetKind.Archetype => Icon.Blocks,
+                    AssetKind.Pipeline => Icon.Effects,
                     _ => Icon.File,
                 };
                 _buildTasks[path] = BackgroundTasks.Add("Import " + AssetNames.DisplayName(path), icon, () => CancelBuild(path));

@@ -16,6 +16,7 @@ namespace xgEditor.CoreCLR
         Shader,
         Mesh,
         Archetype,
+        Pipeline,
         Audio,
         Scene,
         Text,
@@ -63,6 +64,9 @@ namespace xgEditor.CoreCLR
     {
         public const string RootFolder = "Assets";
 
+        // The icon colour of render pipelines (.xrp), also used by the Pipeline Editor.
+        public static readonly Color32 PipelineColor = new(110, 196, 226, 255);
+
         private static readonly Dictionary<string, AssetKind> _kinds = new(StringComparer.OrdinalIgnoreCase)
         {
             ["cs"] = AssetKind.Script,
@@ -72,6 +76,7 @@ namespace xgEditor.CoreCLR
             ["mat"] = AssetKind.Material, ["material"] = AssetKind.Material, ["xcm"] = AssetKind.Material,
             ["hlsl"] = AssetKind.Shader, ["hlsli"] = AssetKind.Shader,
             ["xco"] = AssetKind.Archetype,
+            ["xrp"] = AssetKind.Pipeline,
             ["fbx"] = AssetKind.Mesh, ["xcp"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
@@ -140,6 +145,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => Icon.Code,
             AssetKind.Mesh => Icon.Mesh,
             AssetKind.Archetype => Icon.Blocks,
+            AssetKind.Pipeline => Icon.Effects,
             AssetKind.Audio => Icon.Audio,
             AssetKind.Scene => Icon.Scene,
             _ => Icon.File,
@@ -154,6 +160,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => Style.Color(StyleColor.IconData),
             AssetKind.Mesh => Style.Color(StyleColor.IconComponent),
             AssetKind.Archetype => Style.Color(StyleColor.IconWarning),
+            AssetKind.Pipeline => PipelineColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
             _ => Style.Color(StyleColor.Icon),
         };
@@ -168,6 +175,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => "Shader",
             AssetKind.Mesh => "Mesh",
             AssetKind.Archetype => "Archetype",
+            AssetKind.Pipeline => "Pipeline",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scene",
             AssetKind.Text => "Text",
@@ -183,6 +191,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => "Shaders",
             AssetKind.Mesh => "Meshes",
             AssetKind.Archetype => "Archetypes",
+            AssetKind.Pipeline => "Pipelines",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scenes",
             AssetKind.Text => "Text",

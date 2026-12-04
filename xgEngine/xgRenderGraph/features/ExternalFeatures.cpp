@@ -4,6 +4,7 @@
 #include "xgLog.h"
 #include "xgEnv.h"
 #include <algorithm>
+#include <cstddef>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -57,6 +58,69 @@ namespace xg {
         constexpr uint32_t MaxDrawVertices = 3u * 65536u;
         constexpr uint32_t PushConstantBytes = 128;
         constexpr uint32_t AllGaps = (1u << XG_RenderGapCount) - 1u;
+        constexpr uint32_t MaxSettings = 32;
+        constexpr uint32_t MaxSettingsSize = 256;
+        constexpr size_t TypeDescWithoutSettings = offsetof(XG_RenderFeatureTypeDesc, Settings);
+        constexpr size_t FeatureDescWithoutSettings = offsetof(XG_RenderFeatureDesc, Settings);
+        constexpr size_t TypeInfoWithoutSettings = offsetof(XG_RenderFeatureTypeInfo, SettingCount);
+        constexpr size_t TypeDescWithoutIcon = offsetof(XG_RenderFeatureTypeDesc, Icon);
+        constexpr size_t TypeInfoWithoutIcon = offsetof(XG_RenderFeatureTypeInfo, Icon);
+
+        uint32_t SettingSize(uint32_t type)
+        {
+            switch (type)
+            {
+            case XG_RenderSettingFloat:
+            case XG_RenderSettingInt:
+            case XG_RenderSettingBool: return 4;
+            case XG_RenderSettingFloat2: return 8;
+            case XG_RenderSettingFloat3: return 12;
+            case XG_RenderSettingFloat4:
+            case XG_RenderSettingColor: return 16;
+            }
+            return 0;
+        }
+
+        void ClampSetting(const ExternalSetting& setting, uint8_t* block)
+        {
+            uint8_t* value = block + setting.Offset;
+            const bool ranged = setting.Min < setting.Max;
+            switch (setting.Type)
+            {
+            case XG_RenderSettingBool:
+            {
+                int32_t flag = 0;
+                std::memcpy(&flag, value, sizeof(flag));
+                flag = flag != 0 ? 1 : 0;
+                std::memcpy(value, &flag, sizeof(flag));
+                return;
+            }
+            case XG_RenderSettingInt:
+            {
+                if (!ranged)
+                    return;
+                int32_t number = 0;
+                std::memcpy(&number, value, sizeof(number));
+                const double clamped = (std::min)((std::max)(static_cast<double>(number), static_cast<double>(setting.Min)), static_cast<double>(setting.Max));
+                number = static_cast<int32_t>(clamped);
+                std::memcpy(value, &number, sizeof(number));
+                return;
+            }
+            default:
+                break;
+            }
+            const uint32_t count = SettingSize(setting.Type) / 4;
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                float component = 0.0f;
+                std::memcpy(&component, value + i * 4, sizeof(component));
+                if (component != component)
+                    component = ranged ? setting.Min : 0.0f;
+                else if (ranged && setting.Type != XG_RenderSettingColor)
+                    component = (std::min)((std::max)(component, setting.Min), setting.Max);
+                std::memcpy(value + i * 4, &component, sizeof(component));
+            }
+        }
 
         template <size_t N>
         bool Misuse(char (&error)[N], const char* format, ...)
@@ -410,9 +474,18 @@ namespace xg {
             return { state.Written.Index, state.Written.Version };
         }
 
+        const void* SetupGetSettings(XG_RenderSetupContext* context, uint32_t* size)
+        {
+            const std::vector<uint8_t>& settings = context->Feature->Settings;
+            if (size)
+                *size = static_cast<uint32_t>(settings.size());
+            return settings.empty() ? nullptr : settings.data();
+        }
+
         const XG_RenderSetupApi _setupApi = {
             sizeof(XG_RenderSetupApi), 0,
             &SetupGetView, &SetupGet, &SetupSet, &SetupCreateTexture, &SetupAddPass, &SetupRead, &SetupWriteColor, &SetupSetExecute, &SetupCopy,
+            &SetupGetSettings,
         };
 
         int32_t CommandBindShader(XG_RenderCommandContext* context, uint64_t shaderId)
@@ -500,17 +573,34 @@ namespace xg {
         char value[16];
         _allDisabled = xg::GetEnv("XG_RENDER_FEATURES", value, sizeof(value)) && value[0] == '0';
         if (_allDisabled)
-            xg::Log(xg::MessageType::Info, "[Render] XG_RENDER_FEATURES=0: render features of modules are off");
+            xg::Log(xg::MessageType::Info, "[Render] XG_RENDER_FEATURES=0: render features of modules are off (built-in ones still run)");
+    }
+
+    ExternalFeatures::~ExternalFeatures()
+    {
+        for (const ExternalFeature& feature : _features)
+        {
+            const ExternalFeatureType* type = FindTypeOf(feature.Type);
+            if (type && type->Owner == XG_RenderBuiltinOwner)
+                DestroyInstance(feature);
+        }
     }
 
     uint64_t ExternalFeatures::RegisterType(uint32_t owner, const XG_RenderFeatureTypeDesc* desc)
     {
         char error[256] = {};
-        const char* id = desc && desc->Size >= sizeof(XG_RenderFeatureTypeDesc) && HasText(desc->Id) ? desc->Id : nullptr;
-        if (!desc || desc->Size < sizeof(XG_RenderFeatureTypeDesc))
-            Misuse(error, "desc->Size must be at least %u", static_cast<uint32_t>(sizeof(XG_RenderFeatureTypeDesc)));
+        const char* id = desc && desc->Size >= TypeDescWithoutSettings && HasText(desc->Id) ? desc->Id : nullptr;
+        const bool hasSettings = desc && desc->Size >= TypeDescWithoutIcon && desc->SettingCount != 0;
+        if (!desc || desc->Size < TypeDescWithoutSettings)
+            Misuse(error, "desc->Size must be at least %u", static_cast<uint32_t>(TypeDescWithoutSettings));
         else if (!id)
             Misuse(error, "no id");
+        else if (owner != XG_RenderBuiltinOwner && StartsWith(id, "xg."))
+            Misuse(error, "ids starting with \"xg.\" belong to the engine");
+        else if (hasSettings && (!desc->Settings || desc->SettingCount > MaxSettings))
+            Misuse(error, "%u settings (at most %u)", desc->SettingCount, MaxSettings);
+        else if (hasSettings && (desc->SettingsSize == 0 || desc->SettingsSize > MaxSettingsSize || desc->SettingsSize % 4 != 0))
+            Misuse(error, "a settings block of %u bytes (1 to %u, a multiple of 4)", desc->SettingsSize, MaxSettingsSize);
         else if (!desc->Setup)
             Misuse(error, "no setup callback");
         else if (desc->DefaultGap >= XG_RenderGapCount)
@@ -554,6 +644,46 @@ namespace xg {
                     type.Slots.push_back(std::move(slot));
             }
         }
+        if (error[0] == '\0' && hasSettings)
+        {
+            std::vector<uint8_t> used(desc->SettingsSize, 0);
+            for (uint32_t i = 0; i < desc->SettingCount && error[0] == '\0'; ++i)
+            {
+                const XG_RenderSettingDesc& in = desc->Settings[i];
+                const uint32_t size = in.Size >= sizeof(XG_RenderSettingDesc) ? SettingSize(in.Type) : 0;
+                if (in.Size < sizeof(XG_RenderSettingDesc))
+                    Misuse(error, "setting %u: Size must be at least %u", i, static_cast<uint32_t>(sizeof(XG_RenderSettingDesc)));
+                else if (!HasText(in.Name) || size == 0)
+                    Misuse(error, "setting %u (%s) has no name or an unknown type %u", i, HasText(in.Name) ? in.Name : "no name", in.Type);
+                else if (in.Offset % 4 != 0 || in.Offset + size > desc->SettingsSize)
+                    Misuse(error, "setting \"%s\" at offset %u (%u bytes) is outside the %u-byte block or not 4-byte aligned", in.Name, in.Offset, size,
+                        desc->SettingsSize);
+                for (const ExternalSetting& other : type.Settings)
+                    if (error[0] == '\0' && other.Name == in.Name)
+                        Misuse(error, "two settings are named \"%s\"", in.Name);
+                for (uint32_t b = 0; error[0] == '\0' && b < size; ++b)
+                    if (used[in.Offset + b]++ != 0)
+                        Misuse(error, "setting \"%s\" overlaps another setting", in.Name);
+                if (error[0] != '\0')
+                    break;
+                ExternalSetting setting;
+                setting.Name = in.Name;
+                setting.DisplayName = HasText(in.DisplayName) ? in.DisplayName : in.Name;
+                setting.Type = in.Type;
+                setting.Offset = in.Offset;
+                setting.Min = in.Min;
+                setting.Max = in.Max;
+                type.Settings.push_back(std::move(setting));
+            }
+            if (error[0] == '\0')
+            {
+                type.SettingDefaults.assign(desc->SettingsSize, 0);
+                if (desc->SettingDefaults)
+                    std::memcpy(type.SettingDefaults.data(), desc->SettingDefaults, desc->SettingsSize);
+                for (const ExternalSetting& setting : type.Settings)
+                    ClampSetting(setting, type.SettingDefaults.data());
+            }
+        }
         if (error[0] != '\0')
         {
             xg::Log(xg::MessageType::Error, "[Render] module %u registered an invalid render feature type \"%s\": %s", owner, id ? id : "no id", error);
@@ -564,18 +694,27 @@ namespace xg {
         type.Owner = owner;
         type.Id = id;
         type.DisplayName = HasText(desc->DisplayName) ? desc->DisplayName : id;
+        if (desc->Size >= sizeof(XG_RenderFeatureTypeDesc))
+        {
+            type.Icon = HasText(desc->Icon) ? desc->Icon : "";
+            type.IconColor = HasText(desc->IconColor) ? desc->IconColor : "";
+        }
         type.DefaultGap = desc->DefaultGap;
         type.AllowedGaps = desc->AllowedGaps != 0 ? desc->AllowedGaps : AllGaps;
         type.ViewKinds = desc->ViewKinds != 0 ? desc->ViewKinds & rg::AllViewKinds : rg::AllViewKinds;
-        type.Flags = desc->Create ? XG_RenderFeatureTypeCreatable : 0u;
+        type.Flags = (desc->Create ? XG_RenderFeatureTypeCreatable : 0u) | (owner == XG_RenderBuiltinOwner ? XG_RenderFeatureTypeBuiltin : 0u);
         type.Setup = desc->Setup;
         type.Create = desc->Create;
         type.Destroy = desc->Destroy;
         type.User = desc->User;
         _types.push_back(std::move(type));
         const ExternalFeatureType& added = _types.back();
-        xg::Log(xg::MessageType::Info, "[Render] module %u registered render feature type \"%s\" (%zu slot(s), default %s)", owner, added.Id.c_str(),
-            added.Slots.size(), ExternalGapName(added.DefaultGap));
+        if (owner == XG_RenderBuiltinOwner)
+            xg::Log(xg::MessageType::Info, "[Render] registered built-in render feature type \"%s\" (%zu slot(s), %zu setting(s), default %s)",
+                added.Id.c_str(), added.Slots.size(), added.Settings.size(), ExternalGapName(added.DefaultGap));
+        else
+            xg::Log(xg::MessageType::Info, "[Render] module %u registered render feature type \"%s\" (%zu slot(s), %zu setting(s), default %s)", owner,
+                added.Id.c_str(), added.Slots.size(), added.Settings.size(), ExternalGapName(added.DefaultGap));
         return added.Handle;
     }
 
@@ -603,7 +742,7 @@ namespace xg {
         for (uint32_t i = 0; infos && i < capacity && i < count; ++i)
         {
             XG_RenderFeatureTypeInfo& info = infos[i];
-            if (info.Size < sizeof(XG_RenderFeatureTypeInfo))
+            if (info.Size < TypeInfoWithoutSettings)
                 break;
             const ExternalFeatureType& type = _types[i];
             info.Owner = type.Owner;
@@ -616,8 +755,34 @@ namespace xg {
             info.Flags = type.Flags;
             info.Id = type.Id.c_str();
             info.DisplayName = type.DisplayName.c_str();
+            if (info.Size >= TypeInfoWithoutIcon)
+            {
+                info.SettingCount = static_cast<uint32_t>(type.Settings.size());
+                info.SettingsSize = static_cast<uint32_t>(type.SettingDefaults.size());
+            }
+            if (info.Size >= sizeof(XG_RenderFeatureTypeInfo))
+            {
+                info.Icon = type.Icon.c_str();
+                info.IconColor = type.IconColor.c_str();
+            }
         }
         return count;
+    }
+
+    bool ExternalFeatures::GetTypeSetting(uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc) const
+    {
+        const ExternalFeatureType* entry = FindTypeOf(type);
+        if (!entry || setting >= entry->Settings.size() || !desc || desc->Size < sizeof(XG_RenderSettingDesc))
+            return false;
+        const ExternalSetting& source = entry->Settings[setting];
+        desc->Type = source.Type;
+        desc->Offset = source.Offset;
+        desc->Flags = 0;
+        desc->Name = source.Name.c_str();
+        desc->DisplayName = source.DisplayName.c_str();
+        desc->Min = source.Min;
+        desc->Max = source.Max;
+        return true;
     }
 
     bool ExternalFeatures::GetTypeSlot(uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc) const
@@ -641,8 +806,8 @@ namespace xg {
         ExternalFeature feature;
         if (!type)
             Misuse(error, "unknown type %llu", static_cast<unsigned long long>(typeHandle));
-        else if (desc && desc->Size < sizeof(XG_RenderFeatureDesc))
-            Misuse(error, "desc->Size must be at least %u", static_cast<uint32_t>(sizeof(XG_RenderFeatureDesc)));
+        else if (desc && desc->Size < FeatureDescWithoutSettings)
+            Misuse(error, "desc->Size must be at least %u", static_cast<uint32_t>(FeatureDescWithoutSettings));
         else
         {
             const uint32_t gap = desc && desc->Gap != XG_RenderGapDefault ? desc->Gap : type->DefaultGap;
@@ -654,6 +819,8 @@ namespace xg {
                 Misuse(error, "BindingCount without Bindings");
             else if (!(desc && desc->User) && !type->Create)
                 Misuse(error, "no user pointer, and the type has no Create callback");
+            else if (desc && desc->Size >= sizeof(XG_RenderFeatureDesc) && desc->Settings && desc->SettingsSize != type->SettingDefaults.size())
+                Misuse(error, "%u bytes of settings for a %zu-byte block", desc->SettingsSize, type->SettingDefaults.size());
             feature.Gap = gap;
             for (size_t i = 0; i < type->Slots.size() && error[0] == '\0'; ++i)
             {
@@ -670,6 +837,13 @@ namespace xg {
             return 0;
         }
 
+        feature.Settings = type->SettingDefaults;
+        if (desc && desc->Size >= sizeof(XG_RenderFeatureDesc) && desc->Settings && !feature.Settings.empty())
+        {
+            std::memcpy(feature.Settings.data(), desc->Settings, feature.Settings.size());
+            for (const ExternalSetting& setting : type->Settings)
+                ClampSetting(setting, feature.Settings.data());
+        }
         feature.User = desc ? desc->User : nullptr;
         if (!feature.User)
         {
@@ -699,7 +873,10 @@ namespace xg {
                 return a.Sequence < b.Sequence;
             });
         const uint64_t id = feature.Id;
-        xg::Log(xg::MessageType::Info, "[Render] module %u added render feature \"%s\" at %s", owner, feature.Key.c_str(), ExternalGapName(feature.Gap));
+        if (owner == XG_RenderBuiltinOwner)
+            xg::Log(xg::MessageType::Info, "[Render] added render feature \"%s\" at %s", feature.Key.c_str(), ExternalGapName(feature.Gap));
+        else
+            xg::Log(xg::MessageType::Info, "[Render] module %u added render feature \"%s\" at %s", owner, feature.Key.c_str(), ExternalGapName(feature.Gap));
         _features.insert(position, std::move(feature));
         return id;
     }
@@ -766,6 +943,8 @@ namespace xg {
 
     uint32_t ExternalFeatures::UnregisterOwner(uint32_t owner)
     {
+        if (owner == XG_RenderBuiltinOwner)
+            return 0;
         std::vector<uint64_t> types;
         for (const ExternalFeatureType& type : _types)
             if (type.Owner == owner)
@@ -813,6 +992,83 @@ namespace xg {
         return XG_RenderFeatureUnknown;
     }
 
+    uint32_t ExternalFeatures::GetTypeDefaults(uint64_t type, void* data, uint32_t size) const
+    {
+        const ExternalFeatureType* found = FindTypeOf(type);
+        if (!found)
+            return 0;
+        const uint32_t total = static_cast<uint32_t>(found->SettingDefaults.size());
+        if (data && size > 0 && total > 0)
+            std::memcpy(data, found->SettingDefaults.data(), (std::min)(size, total));
+        return total;
+    }
+
+    uint32_t ExternalFeatures::GetFeatures(XG_RenderFeatureInfo* infos, uint32_t capacity) const
+    {
+        const uint32_t count = static_cast<uint32_t>(_features.size());
+        if (!infos)
+            return count;
+        for (uint32_t i = 0; i < count && i < capacity; ++i)
+        {
+            if (infos[i].Size < sizeof(XG_RenderFeatureInfo))
+                return 0;
+            const ExternalFeature& feature = _features[i];
+            XG_RenderFeatureInfo& info = infos[i];
+            info.Owner = feature.Owner;
+            info.Feature = feature.Id;
+            info.Type = feature.Type;
+            info.Gap = feature.Gap;
+            info.ViewKinds = feature.ViewKinds;
+            info.Order = feature.Order;
+            info.State = feature.Failed ? XG_RenderFeatureFailed : feature.Enabled ? XG_RenderFeatureEnabled : XG_RenderFeatureDisabled;
+            info.Name = feature.Name.c_str();
+            info.Key = feature.Key.c_str();
+        }
+        return count;
+    }
+
+    uint64_t ExternalFeatures::TypeOf(uint64_t id) const
+    {
+        for (const ExternalFeature& feature : _features)
+            if (feature.Id == id)
+                return feature.Type;
+        return 0;
+    }
+
+    uint32_t ExternalFeatures::GetSettings(uint64_t id, void* data, uint32_t size) const
+    {
+        for (const ExternalFeature& feature : _features)
+        {
+            if (feature.Id != id)
+                continue;
+            const uint32_t total = static_cast<uint32_t>(feature.Settings.size());
+            if (data && size != 0 && total != 0)
+                std::memcpy(data, feature.Settings.data(), (std::min)(size, total));
+            return total;
+        }
+        return 0;
+    }
+
+    bool ExternalFeatures::SetSettings(uint64_t id, uint32_t offset, const void* data, uint32_t size)
+    {
+        ExternalFeature* feature = Find(id);
+        if (!feature || !data || size == 0)
+            return false;
+        const uint64_t end = static_cast<uint64_t>(offset) + size;
+        if (end > feature->Settings.size())
+        {
+            xg::Log(xg::MessageType::Error, "[Render] settings of render feature \"%s\": bytes %u..%llu are outside its %zu-byte block", feature->Key.c_str(),
+                offset, static_cast<unsigned long long>(end), feature->Settings.size());
+            return false;
+        }
+        std::memcpy(feature->Settings.data() + offset, data, size);
+        if (const ExternalFeatureType* type = FindTypeOf(feature->Type))
+            for (const ExternalSetting& setting : type->Settings)
+                if (setting.Offset < end && setting.Offset + SettingSize(setting.Type) > offset)
+                    ClampSetting(setting, feature->Settings.data());
+        return true;
+    }
+
     void ExternalFeatures::Fail(uint64_t id, const char* stage, const char* reason)
     {
         ExternalFeature* feature = Find(id);
@@ -825,7 +1081,7 @@ namespace xg {
 
     void ExternalFeatures::Run(uint32_t gap, rg::ViewSetup& setup, RenderResources& resources)
     {
-        if (_allDisabled || _features.empty())
+        if (_features.empty())
             return;
         ViewData* view = setup.View.Find<ViewData>();
         ViewResources* targets = setup.View.Find<ViewResources>();
@@ -845,7 +1101,7 @@ namespace xg {
             if (!feature || !feature->Enabled || feature->Failed)
                 continue;
             const ExternalFeatureType* type = FindTypeOf(feature->Type);
-            if (!type)
+            if (!type || (_allDisabled && type->Owner != XG_RenderBuiltinOwner))
                 continue;
 
             char missing[256] = {};
