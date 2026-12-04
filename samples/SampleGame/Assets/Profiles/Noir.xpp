@@ -12,6 +12,12 @@
     ]
   },
   "features": {
+    "sample.Bloom": {
+      "Threshold": 0.8,
+      "Intensity": 0.9,
+      "Scatter": 0.75,
+      "Softness": 4
+    },
     "sample.ColorAdjust": {
       "Saturation": -1,
       "Contrast": 0.35,

@@ -6,13 +6,19 @@
 #include "xgEnv.h"
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
+#include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
+#include "dxil.pass.downsample.h"
 #include "dxil.pass.output.h"
+#include "dxil.pass.upsample.h"
 #include "dxil.scene.lit.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
+#include "spv.pass.blur.h"
 #include "spv.pass.copy.h"
+#include "spv.pass.downsample.h"
 #include "spv.pass.output.h"
+#include "spv.pass.upsample.h"
 #include "spv.scene.lit.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
@@ -314,6 +320,17 @@ namespace xg {
         _resources.CopyPipelineHdr = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, copyPS, "Feature Copy (HDR)", true));
         if (!_resources.CopyPipeline || !_resources.CopyPipelineHdr)
             xg::Log(xg::MessageType::Warning, "%s: the copy pipeline failed to create; render features can't copy", _name);
+        const rhi::ShaderBytecode downsamplePS = Bytecode(shaders::dxil::_passDownsamplePS, sizeof(shaders::dxil::_passDownsamplePS), shaders::spirv::_passDownsamplePS, sizeof(shaders::spirv::_passDownsamplePS));
+        const rhi::ShaderBytecode blurPS = Bytecode(shaders::dxil::_passBlurPS, sizeof(shaders::dxil::_passBlurPS), shaders::spirv::_passBlurPS, sizeof(shaders::spirv::_passBlurPS));
+        const rhi::ShaderBytecode upsamplePS = Bytecode(shaders::dxil::_passUpsamplePS, sizeof(shaders::dxil::_passUpsamplePS), shaders::spirv::_passUpsamplePS, sizeof(shaders::spirv::_passUpsamplePS));
+        for (int hdr = 0; hdr < 2; ++hdr)
+        {
+            _resources.DownsamplePipeline[hdr] = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, downsamplePS, hdr ? "Feature Downsample (HDR)" : "Feature Downsample", hdr != 0));
+            _resources.BlurPipeline[hdr] = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, blurPS, hdr ? "Feature Blur (HDR)" : "Feature Blur", hdr != 0));
+            _resources.UpsamplePipeline[hdr] = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, upsamplePS, hdr ? "Feature Upsample (HDR)" : "Feature Upsample", hdr != 0));
+            if (!_resources.DownsamplePipeline[hdr] || !_resources.BlurPipeline[hdr] || !_resources.UpsamplePipeline[hdr])
+                xg::Log(xg::MessageType::Warning, "%s: a filter pipeline failed to create; render features can't downsample, blur or upsample", _name);
+        }
         rhi::GraphicsPipelineDesc output = FullscreenPipeline(
             Bytecode(shaders::dxil::_passOutputVS, sizeof(shaders::dxil::_passOutputVS), shaders::spirv::_passOutputVS, sizeof(shaders::spirv::_passOutputVS)),
             Bytecode(shaders::dxil::_passOutputPS, sizeof(shaders::dxil::_passOutputPS), shaders::spirv::_passOutputPS, sizeof(shaders::spirv::_passOutputPS)), "Output Transform");

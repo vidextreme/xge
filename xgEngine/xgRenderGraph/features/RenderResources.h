@@ -173,6 +173,11 @@ namespace xg {
         // HDR scene colour (CopyPipelineHdr).
         rhi::PipelineHandle CopyPipeline;
         rhi::PipelineHandle CopyPipelineHdr;
+        // The built-in filters of render features (pass.downsample/blur/upsample.hlsl), each for an sRGB target and
+        // for the HDR scene colour: index 0 LDR, 1 HDR.
+        rhi::PipelineHandle DownsamplePipeline[2];
+        rhi::PipelineHandle BlurPipeline[2];
+        rhi::PipelineHandle UpsamplePipeline[2];
         // pass.output.hlsl: the output transform, writing the view's sRGB target (OutputBlendPipeline: over what the
         // target holds, for views that don't clear).
         rhi::PipelineHandle OutputPipeline;

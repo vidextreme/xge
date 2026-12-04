@@ -13,7 +13,8 @@ namespace xgEditor.CoreCLR
     // Tags), the preview (hidden with Preview off) and the properties, split by resizable splitters. A feature selection
     // adds the property tabs (All, General, Slots, Settings, Tiers). Each tree row's eye says whether it runs in the
     // preview's view kind at the current tier; skipped rows are grayed. OnCompactGUI is the Inspector's one-column form.
-    // Instances other modules add from code show in their gaps as "Added by Code" rows.
+    // Instances other modules add from code show in their gaps as "Added by Code" rows; their settings can be stored in
+    // the pipeline (PipelineAsset.Code), which writes them over the code's values while it's active.
     public sealed unsafe class PipelineEditorView : IDisposable
     {
         private const float RowHeight = 22.0f;
@@ -117,8 +118,9 @@ namespace xgEditor.CoreCLR
         public bool SelectByType(string type)
         {
             PipelineFeatureAsset? feature = Driver?.Draft.Features.FirstOrDefault(f => f.Type == type || f.Key == type);
-            Selected = feature is null ? null : "f:" + feature.Id;
-            return feature is not null;
+            RenderFeatureInstanceInfo? code = feature is null ? CodeInstances().FirstOrDefault(c => c.Key == type) : null;
+            Selected = feature is not null ? "f:" + feature.Id : code is not null ? "x:" + code.Handle : null;
+            return Selected is not null;
         }
 
         public void OnGUI()
@@ -841,7 +843,7 @@ namespace xgEditor.CoreCLR
                         + $"\n{StatusOf(driver, feature, tier).Text}\nDrag to reorder; right-click for more.";
                 }
                 case RowKind.Code when row.Code is { } code:
-                    return $"{code.Key}\nAdded by Code (module {code.Owner}): the pipeline doesn't own it, so it can't be edited here.\n"
+                    return $"{code.Key}\nAdded by Code (module {code.Owner}): its code sets its gap and views; settings stored here replace the code's values.\n"
                         + $"Runs at {_gapNames[(int)code.Gap]} for {KindsText(code.Views)} ({code.State})";
             }
             return string.Empty;
@@ -1137,7 +1139,7 @@ namespace xgEditor.CoreCLR
             else if (key.StartsWith("c:", StringComparison.Ordinal) && Layout().FirstOrDefault(e => e.Name == key[2..]) is { } entry)
                 DrawCore(entry);
             else if (key.StartsWith("x:", StringComparison.Ordinal) && CodeInstances().FirstOrDefault(c => "x:" + c.Handle == key) is { } code)
-                DrawCode(code);
+                DrawCode(driver, code);
             else
                 Gui.Label(driver.Draft.Features.Count == 0 ? "No features yet: Add Feature... adds one." : "Select a feature in the tree.");
         }
@@ -1194,17 +1196,52 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawCode(RenderFeatureInstanceInfo code)
+        private static void DrawCode(PipelineToolDriver driver, RenderFeatureInstanceInfo code)
         {
-            DrawTitle(TypeIcon(PipelineTypes.All.FirstOrDefault(t => t.Handle == code.Type)), CodeLabel(code), "Added by Code");
+            RenderFeatureTypeInfo? type = PipelineTypes.All.FirstOrDefault(t => t.Handle == code.Type);
+            DrawTitle(TypeIcon(type), CodeLabel(code), "Added by Code");
             using (Gui.Card("##pipeline_code", "Added by Code", Icon.Info, null, Style.Color(StyleColor.Icon)))
             {
-                Gui.Label("A module added this instance from code, so the pipeline doesn't own it. Its code sets its gap, views and settings.");
+                Gui.Label("Added from code: its code sets the gap and views.");
+                Gui.Tooltip("Settings stored in this pipeline (*) replace the code's values each time the instance is added");
                 Gui.PropertyLabel("Key", code.Key);
                 Gui.PropertyLabel("Module", code.Owner.ToString());
                 Gui.PropertyLabel("Gap", _gapNames[(int)code.Gap]);
                 Gui.PropertyLabel("Views", KindsText(code.Views));
                 Gui.PropertyLabel("State", code.State.ToString());
+            }
+            DrawCodeSettings(driver, code, type);
+        }
+
+        private static void DrawCodeSettings(PipelineToolDriver driver, RenderFeatureInstanceInfo code, RenderFeatureTypeInfo? type)
+        {
+            using var card = Gui.Card("##pipeline_code_settings", "Settings", Icon.Settings, null, AssetIndex.PipelineColor);
+            if (type is null || type.Settings.Count == 0)
+            {
+                Gui.Label(type is null ? "The type isn't registered." : "This type has no settings.");
+                return;
+            }
+            if (!driver.IsActive)
+            {
+                Gui.Label("Not active: stored values don't run yet.");
+                Gui.Tooltip("Use Make Active, or assign the pipeline in Project Settings > Rendering");
+            }
+            Span<float> values = stackalloc float[4];
+            foreach (RenderFeatureSettingInfo setting in type.Settings)
+            {
+                float[]? stored = driver.Draft.CodeSetting(code.Key, setting.Name);
+                float[] shown = stored ?? RenderFeatures.GetSetting(code.Handle, setting.Name) ?? Default(type, setting);
+                int count = Math.Clamp((int)(setting.Size / 4), 1, 4);
+                for (int i = 0; i < count; i++)
+                    values[i] = i < shown.Length ? shown[i] : 0.0f;
+                Span<float> slice = values[..count];
+                bool changed = DrawSettingField(setting, stored is not null ? setting.DisplayName + " *" : setting.DisplayName, slice);
+                if (Gui.TakeRowRightClick() && stored is not null)
+                    driver.ResetCodeSetting(code.Key, setting.Name);
+                Gui.Tooltip(stored is not null ? $"{setting.Name} is stored in this pipeline (*); right-click the row to go back to the code's value"
+                    : $"{setting.Name} shows the instance's value from its code; changing it stores it in this pipeline");
+                if (changed)
+                    driver.SetCodeSetting(code.Key, setting.Name, slice.ToArray());
             }
         }
 
@@ -1331,42 +1368,7 @@ namespace xgEditor.CoreCLR
                 for (int i = 0; i < count; i++)
                     values[i] = i < shown.Length ? shown[i] : 0.0f;
                 Span<float> slice = values[..count];
-                bool changed = false;
-                switch (setting.Type)
-                {
-                    case RenderSettingType.Bool:
-                    {
-                        bool on = slice[0] != 0.0f;
-                        if (Gui.Checkbox(label, ref on))
-                        {
-                            slice[0] = on ? 1.0f : 0.0f;
-                            changed = true;
-                        }
-                        break;
-                    }
-                    case RenderSettingType.Int:
-                    {
-                        NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max) : default;
-                        style.Flags |= NumberFieldFlags.Integer;
-                        changed = Gui.Field(label, slice, style);
-                        slice[0] = MathF.Round(slice[0]);
-                        break;
-                    }
-                    case RenderSettingType.Color:
-                    {
-                        NumberFieldStyle style = NumberFieldStyle.Ranged(0.0f, setting.Max > setting.Min ? setting.Max : 1.0f, "r,g,b,a");
-                        style.Flags |= NumberFieldFlags.Color;
-                        changed = Gui.Field(label, slice, style);
-                        break;
-                    }
-                    default:
-                    {
-                        string? tags = count switch { 2 => "x,y", 3 => "x,y,z", 4 => "x,y,z,w", _ => null };
-                        NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max, tags) : NumberFieldStyle.Tagged(tags);
-                        changed = Gui.Field(label, slice, style);
-                        break;
-                    }
-                }
+                bool changed = DrawSettingField(setting, label, slice);
                 if (Gui.TakeRowRightClick() && set)
                     driver.ResetSetting(feature.Id, setting.Name, EditTier);
                 Gui.Tooltip(set ? $"{setting.Name} is set here (*); right-click the row to reset it"
@@ -1374,6 +1376,49 @@ namespace xgEditor.CoreCLR
                 if (changed)
                     driver.SetSetting(feature.Id, setting.Name, slice.ToArray(), EditTier);
             }
+        }
+
+        // One setting's field for its type and range; true when the user changed values.
+        private static bool DrawSettingField(RenderFeatureSettingInfo setting, string label, Span<float> slice)
+        {
+            int count = slice.Length;
+            bool changed = false;
+            switch (setting.Type)
+            {
+                case RenderSettingType.Bool:
+                {
+                    bool on = slice[0] != 0.0f;
+                    if (Gui.Checkbox(label, ref on))
+                    {
+                        slice[0] = on ? 1.0f : 0.0f;
+                        changed = true;
+                    }
+                    break;
+                }
+                case RenderSettingType.Int:
+                {
+                    NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max) : default;
+                    style.Flags |= NumberFieldFlags.Integer;
+                    changed = Gui.Field(label, slice, style);
+                    slice[0] = MathF.Round(slice[0]);
+                    break;
+                }
+                case RenderSettingType.Color:
+                {
+                    NumberFieldStyle style = NumberFieldStyle.Ranged(0.0f, setting.Max > setting.Min ? setting.Max : 1.0f, "r,g,b,a");
+                    style.Flags |= NumberFieldFlags.Color;
+                    changed = Gui.Field(label, slice, style);
+                    break;
+                }
+                default:
+                {
+                    string? tags = count switch { 2 => "x,y", 3 => "x,y,z", 4 => "x,y,z,w", _ => null };
+                    NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max, tags) : NumberFieldStyle.Tagged(tags);
+                    changed = Gui.Field(label, slice, style);
+                    break;
+                }
+            }
+            return changed;
         }
 
         private static float[] Default(RenderFeatureTypeInfo type, RenderFeatureSettingInfo setting) =>

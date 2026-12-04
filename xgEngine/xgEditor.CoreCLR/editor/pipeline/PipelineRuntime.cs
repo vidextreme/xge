@@ -9,7 +9,10 @@ namespace xgEditor.CoreCLR
 {
     // Applies the project's render pipelines (.xrp) to the renderer's feature registry: the pipelines that Project
     // Settings > Rendering assigns (a default plus optional Scene and Game ones), at the active quality tier. Each pipeline
-    // feature becomes an instance owned by the editor; instances other modules add from code are left alone. A pipeline
+    // feature becomes an instance owned by the editor. Instances other modules add from code keep their gap and views,
+    // but the settings the active pipelines store for their key (PipelineAsset.Code; the Game pipeline wins over the
+    // Scene one, which wins over the default) are written over the code's values whenever such an instance appears; the
+    // code's values come back when a stored value is removed. A pipeline
     // with a draft (the Pipeline Editor's Auto Apply) runs the draft instead of the saved file. Rebuilds when the structure
     // changes (types, gaps, order, views, names, bindings, which settings are set, or a type unloading), otherwise only
     // rewrites changed setting values.
@@ -28,6 +31,8 @@ namespace xgEditor.CoreCLR
         private static readonly Dictionary<string, (DateTime Stamp, PipelineAsset? Asset)> _files = new(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _reported = new(StringComparer.Ordinal);
         private static readonly List<AppliedFeature> _applied = new();
+        // Per instance added from code that has stored settings: its own settings block before them, and what was written.
+        private static readonly Dictionary<ulong, (byte[] Original, string Written)> _code = new();
         private static string _structure = string.Empty;
         private static string _values = string.Empty;
         private static string _settingsPath = string.Empty;
@@ -141,6 +146,16 @@ namespace xgEditor.CoreCLR
                     WriteSettings(HandleOf(item.Pipeline, item.Feature.Id), item.Feature, tier);
                 _values = valuesText;
             }
+            ApplyCode(assets);
+        }
+
+        // The settings the active pipelines store for an instance key added from code (null: none).
+        public static Dictionary<string, float[]>? StoredCodeSettings(string key)
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            CollectCode(assets).TryGetValue(key, out Dictionary<string, float[]>? settings);
+            return settings;
         }
 
         // Removes every instance the pipelines added.
@@ -150,10 +165,81 @@ namespace xgEditor.CoreCLR
                 if (applied.Handle != 0)
                     RenderFeatures.Remove(applied.Handle);
             _applied.Clear();
+            _code.Clear();
             _structure = string.Empty;
             _values = string.Empty;
             _files.Clear();
             Version++;
+        }
+
+        private static Dictionary<string, Dictionary<string, float[]>> CollectCode(AssetDatabase assets)
+        {
+            Dictionary<string, Dictionary<string, float[]>> stored = new(StringComparer.Ordinal);
+            foreach (string guid in new[] { _default, _scene, _game }.Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (Load(assets, guid) is not PipelineAsset pipeline)
+                    continue;
+                foreach ((string key, Dictionary<string, float[]> settings) in pipeline.Code)
+                {
+                    if (!stored.TryGetValue(key, out Dictionary<string, float[]>? merged))
+                        stored[key] = merged = new Dictionary<string, float[]>(StringComparer.Ordinal);
+                    foreach ((string name, float[] values) in settings)
+                        merged[name] = values;
+                }
+            }
+            return stored;
+        }
+
+        private static void ApplyCode(AssetDatabase assets)
+        {
+            Dictionary<string, Dictionary<string, float[]>> stored = CollectCode(assets);
+            if (stored.Count == 0 && _code.Count == 0)
+                return;
+            HashSet<ulong> seen = new();
+            foreach (RenderFeatureInstanceInfo instance in RenderFeatures.GetInstances())
+            {
+                if (IsApplied(instance.Handle))
+                    continue;
+                seen.Add(instance.Handle);
+                stored.TryGetValue(instance.Key, out Dictionary<string, float[]>? settings);
+                string signature = settings is null ? string.Empty : Signature(settings);
+                bool known = _code.TryGetValue(instance.Handle, out (byte[] Original, string Written) state);
+                if (known ? state.Written == signature : signature.Length == 0)
+                    continue;
+                if (!known)
+                    state = (RenderFeatures.GetSettingsData(instance.Handle), string.Empty);
+                else if (state.Original.Length > 0)
+                    RenderFeatures.SetSettingsData(instance.Handle, 0, state.Original);
+                int written = 0;
+                if (settings is not null)
+                {
+                    List<RenderFeatureSettingInfo> declared = RenderFeatures.GetSettingsOf(instance.Handle);
+                    foreach ((string name, float[] values) in settings)
+                        if (values.Length > 0 && declared.Any(s => s.Name == name) && RenderFeatures.SetSetting(instance.Handle, name, values))
+                            written++;
+                }
+                Debug.Log(settings is null ? $"[Pipelines] {instance.Key} (added from code) is back to its code's settings"
+                    : $"[Pipelines] Applied {written} stored setting(s) to {instance.Key} (added from code)");
+                if (signature.Length == 0)
+                    _code.Remove(instance.Handle);
+                else
+                    _code[instance.Handle] = (state.Original, signature);
+            }
+            foreach (ulong gone in _code.Keys.Where(h => !seen.Contains(h)).ToList())
+                _code.Remove(gone);
+        }
+
+        private static string Signature(Dictionary<string, float[]> settings)
+        {
+            StringBuilder text = new();
+            foreach ((string name, float[] values) in settings.OrderBy(s => s.Key, StringComparer.Ordinal))
+            {
+                text.Append(name).Append('=');
+                foreach (float value in values)
+                    text.Append(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
+                text.Append(';');
+            }
+            return text.ToString();
         }
 
         private static IEnumerable<string> SettingNames(PipelineFeatureAsset feature, RenderQualityTier tier)

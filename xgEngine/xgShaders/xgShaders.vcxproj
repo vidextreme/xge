@@ -37,6 +37,9 @@
     <None Include="src\scene.lit.hlsl" />
     <None Include="src\pass.copy.hlsl" />
     <None Include="src\pass.output.hlsl" />
+    <None Include="src\pass.blur.hlsl" />
+    <None Include="src\pass.downsample.hlsl" />
+    <None Include="src\pass.upsample.hlsl" />
     <None Include="include\surface.common.hlsli" />
     <None Include="include\surface.entry.hlsli" />
     <None Include="include\pass.common.hlsli" />

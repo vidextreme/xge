@@ -327,6 +327,40 @@ namespace xg
             fixed (byte* text = RenderFeatures.Utf8(name, bytes))
                 return _api->Copy(_context, text, source, destination);
         }
+
+        // Half of source's size (rounded up) through the engine's 13-tap downsample filter, in source's format (HDR or
+        // sRGB colour). Chain it for a mip pyramid. RenderTexture.None when the renderer has no filters.
+        public RenderTexture Downsample(string name, RenderTexture source)
+        {
+            if (!HasFilters)
+                return RenderTexture.None;
+            Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
+            fixed (byte* text = RenderFeatures.Utf8(name, bytes))
+                return _api->Downsample(_context, text, source);
+        }
+
+        // A separable Gaussian blur of source at its size (two passes); radius in source texels, 0..64.
+        public RenderTexture Blur(string name, RenderTexture source, float radius)
+        {
+            if (!HasFilters)
+                return RenderTexture.None;
+            Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
+            fixed (byte* text = RenderFeatures.Utf8(name, bytes))
+                return _api->Blur(_context, text, source, radius);
+        }
+
+        // A new texture at base's size: base plus weight times source scaled up through a 3x3 tent filter. One step back
+        // up a mip chain, or the composite of a glow onto the view colour.
+        public RenderTexture Upsample(string name, RenderTexture source, RenderTexture baseTexture, float weight = 1.0f)
+        {
+            if (!HasFilters)
+                return RenderTexture.None;
+            Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
+            fixed (byte* text = RenderFeatures.Utf8(name, bytes))
+                return _api->Upsample(_context, text, source, baseTexture, weight);
+        }
+
+        private bool HasFilters => _api->Size >= (uint)sizeof(RenderFeatures.SetupApi) && _api->Upsample != null;
     }
 
     public readonly unsafe struct RenderPassBuilder
@@ -931,7 +965,7 @@ namespace xg
                     return 1;
                 RenderFeatureBuilder builder = new(api, context);
                 bool viewSettings = false;
-                if (feature.SettingsLayout is not null && api->Size >= (uint)sizeof(SetupApi) && api->GetSettings is not null)
+                if (feature.SettingsLayout is not null && api->Size >= (uint)(sizeof(SetupApi) - 3 * sizeof(nint)) && api->GetSettings is not null)
                 {
                     uint size = 0;
                     void* data = api->GetSettings(context, &size);
@@ -1120,6 +1154,9 @@ namespace xg
             public delegate* unmanaged[Cdecl]<nint, uint, delegate* unmanaged[Cdecl]<nint, ulong, CommandApi*, nint, int>, nint, ulong, int> SetExecute;
             public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, RenderTexture, RenderTexture> Copy;
             public delegate* unmanaged[Cdecl]<nint, uint*, void*> GetSettings;
+            public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, RenderTexture> Downsample;
+            public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, float, RenderTexture> Blur;
+            public delegate* unmanaged[Cdecl]<nint, byte*, RenderTexture, RenderTexture, float, RenderTexture> Upsample;
         }
 
         [StructLayout(LayoutKind.Sequential)]

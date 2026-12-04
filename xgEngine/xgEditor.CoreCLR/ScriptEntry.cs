@@ -1739,6 +1739,11 @@ namespace xgEditor.CoreCLR
                             driver.SetSetting(feature.Id, setting, values, panel.View.EditTier);
                             Debug.Log($"[Debug] Pipeline set {feature.Key}.{setting} = {assignment[1]} (pending: {driver.HasPendingChanges})");
                         }
+                        else if (RenderFeatures.GetInstances().Any(i => i.Key == type && !PipelineRuntime.IsApplied(i.Handle)))
+                        {
+                            driver.SetCodeSetting(type, setting, values);
+                            Debug.Log($"[Debug] Pipeline stored {type}.{setting} = {assignment[1]} for the instance added from code (pending: {driver.HasPendingChanges})");
+                        }
                         else
                             Debug.LogWarning($"[Debug] Pipeline has no {type} feature");
                         break;

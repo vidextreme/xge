@@ -77,6 +77,10 @@ namespace xg.editor
         public JsonObject? Meta { get; set; }
         public string Base { get; set; } = DefaultBase;
         public List<PipelineFeatureAsset> Features { get; } = new();
+        // Stored settings of instances that modules add from code (the pipeline doesn't add them), by instance key
+        // ("<type>" or "<type>/<name>"). While the pipeline is active the editor writes them over the values the code
+        // gave each matching instance, every time the instance is added.
+        public SortedDictionary<string, Dictionary<string, float[]>> Code { get; } = new(StringComparer.Ordinal);
         public JsonObject Extra { get; private set; } = new();
 
         public static bool IsPipeline(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
@@ -88,7 +92,30 @@ namespace xg.editor
             PipelineAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Base = Base, Extra = Extra.DeepClone().AsObject() };
             foreach (PipelineFeatureAsset feature in Features)
                 copy.Features.Add(feature.Clone());
+            foreach ((string key, Dictionary<string, float[]> settings) in Code)
+                copy.Code[key] = settings.ToDictionary(s => s.Key, s => (float[])s.Value.Clone(), StringComparer.Ordinal);
             return copy;
+        }
+
+        // The stored value of a code instance's setting, or null.
+        public float[]? CodeSetting(string key, string name) =>
+            Code.TryGetValue(key, out Dictionary<string, float[]>? settings) && settings.TryGetValue(name, out float[]? values) ? values : null;
+
+        public void SetCodeSetting(string key, string name, float[] values)
+        {
+            if (!Code.TryGetValue(key, out Dictionary<string, float[]>? settings))
+                Code[key] = settings = new Dictionary<string, float[]>(StringComparer.Ordinal);
+            settings[name] = values;
+        }
+
+        // Drops a stored value (the code's own value runs again). False when it wasn't stored.
+        public bool ResetCodeSetting(string key, string name)
+        {
+            if (!Code.TryGetValue(key, out Dictionary<string, float[]>? settings) || !settings.Remove(name))
+                return false;
+            if (settings.Count == 0)
+                Code.Remove(key);
+            return true;
         }
 
         public PipelineFeatureAsset? Find(string? id) => string.IsNullOrEmpty(id) ? null : Features.FirstOrDefault(f => f.Id == id);
@@ -205,8 +232,18 @@ namespace xg.editor
                 foreach (JsonNode? item in features)
                     if (item is JsonObject feature)
                         asset.Features.Add(ParseFeature(feature));
+            if (document["code"] is JsonObject code)
+            {
+                foreach ((string key, JsonNode? value) in code)
+                {
+                    Dictionary<string, float[]> settings = new(StringComparer.Ordinal);
+                    ReadSettings(value, settings);
+                    if (key.Length > 0 && settings.Count > 0)
+                        asset.Code[key] = settings;
+                }
+            }
             foreach ((string key, JsonNode? value) in document)
-                if (key is not ("version" or "base" or "features") && key != AssetMetaStore.EmbeddedKey)
+                if (key is not ("version" or "base" or "features" or "code") && key != AssetMetaStore.EmbeddedKey)
                     asset.Extra[key] = value?.DeepClone();
             return asset;
         }
@@ -370,6 +407,13 @@ namespace xg.editor
                 features.Add(json);
             }
             document["features"] = features;
+            if (Code.Count > 0)
+            {
+                JsonObject code = new();
+                foreach ((string key, Dictionary<string, float[]> settings) in Code)
+                    code[key] = WriteSettings(settings.OrderBy(s => s.Key, StringComparer.Ordinal).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal));
+                document["code"] = code;
+            }
             foreach ((string key, JsonNode? value) in Extra)
                 document[key] = value?.DeepClone();
             return document;

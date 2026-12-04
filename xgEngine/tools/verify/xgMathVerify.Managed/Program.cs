@@ -1277,6 +1277,20 @@ internal static class Program
         List<string> problems = asset.Problems(types);
         Check(problems.Count == 5, $"problems: gap, code-only type, unknown type, duplicate key and id ({string.Join("; ", problems)})");
         Check(asset.Problems(null).Count == 2, "without types only the pipeline's own problems");
+
+        PipelineAsset code = new();
+        Check(code.CodeSetting("sample.Bloom", "Intensity") is null && !code.ResetCodeSetting("sample.Bloom", "Intensity"), "no stored code settings at first");
+        code.SetCodeSetting("sample.Bloom", "Intensity", new[] { 1.25f });
+        code.SetCodeSetting("sample.Bloom", "Tint", new[] { 1.0f, 0.5f, 0.25f, 1.0f });
+        code.SetCodeSetting("game.Outline/Selection", "Width", new[] { 2.0f });
+        string codeJSON = code.ToJSON();
+        PipelineAsset codeParsed = PipelineAsset.Parse(codeJSON);
+        Check(codeParsed.SameAs(code) && codeJSON.Contains("\"code\"") && codeParsed.Extra.Count == 0, "code settings round trip in their own table");
+        Check(codeParsed.CodeSetting("sample.Bloom", "Tint")![1] == 0.5f && codeParsed.CodeSetting("game.Outline/Selection", "Width")![0] == 2.0f, "values by instance key");
+        PipelineAsset codeCopy = codeParsed.Clone();
+        Check(codeCopy.ResetCodeSetting("game.Outline/Selection", "Width") && !codeCopy.Code.ContainsKey("game.Outline/Selection") && codeParsed.CodeSetting("game.Outline/Selection", "Width") is not null,
+            "resetting the last value drops the key, on the clone only");
+        Check(!PipelineAsset.Parse("{ \"features\": [] }").ToJSON().Contains("\"code\""), "no code table when nothing is stored");
     }
 
     private static void TestRenderTextureAsset()

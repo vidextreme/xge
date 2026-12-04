@@ -214,6 +214,19 @@ namespace xgEditor.CoreCLR
             }
         });
 
+        // Stores a setting of an instance added from code (by its instance key) in the pipeline.
+        public void SetCodeSetting(string key, string name, float[] values)
+        {
+            Draft.SetCodeSetting(key, name, values);
+            Changed();
+        }
+
+        public void ResetCodeSetting(string key, string name)
+        {
+            if (Draft.ResetCodeSetting(key, name))
+                Changed();
+        }
+
         public void SetTierEnabled(string id, RenderQualityTier tier, bool? enabled) => Edit(id, feature =>
         {
             if (!feature.Tiers.TryGetValue(tier, out PipelineTierAsset? overrides))

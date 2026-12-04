@@ -4,10 +4,12 @@
 #include "xgLog.h"
 #include "xgEnv.h"
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <memory>
 
 struct XG_RenderSetupContext
@@ -22,6 +24,9 @@ struct XG_RenderSetupContext
         XG_RenderExecuteFn Execute = nullptr;
         void* User = nullptr;
         uint64_t Data = 0;
+        // Without Execute: the built-in pass that runs, with its parameters (XGParams[0]).
+        enum class Builtin : uint8_t { Copy, Downsample, Blur, Upsample } Kind = Builtin::Copy;
+        float Params[4] = {};
     };
 
     xg::ExternalFeatures* Features = nullptr;
@@ -489,6 +494,135 @@ namespace xg {
             return { state.Written.Index, state.Written.Version };
         }
 
+        // A source a built-in filter may read: the latest version, a colour texture, already written.
+        const rg::TextureResource* FilterSource(XG_RenderSetupContext* context, XG_RenderTexture texture, const char* call)
+        {
+            if (!CheckLatest(context, texture, call))
+                return nullptr;
+            const rg::TextureResource& resource = context->Setup->Graph.TextureResources()[texture.Index];
+            if (IsDepth(resource.Info.Format))
+                return Misuse(context->Error, "%s: \"%s\" is a depth texture", call, resource.Name.c_str()), nullptr;
+            if (texture.Version == 0 && !resource.Imported)
+                return Misuse(context->Error, "%s: \"%s\" hasn't been written yet", call, resource.Name.c_str()), nullptr;
+            return &resource;
+        }
+
+        // A transient texture in the format class of like (HDR or sRGB colour).
+        rg::TextureRef CreateLike(XG_RenderSetupContext* context, const char* name, const rg::TextureResource& like, uint32_t width, uint32_t height)
+        {
+            rg::TextureInfo info;
+            info.Name = name;
+            info.Size = rg::SizeMode::Absolute;
+            info.Width = width;
+            info.Height = height;
+            const bool hdr = like.Info.Format == RenderResources::SceneColorFormat;
+            info.Format = hdr ? RenderResources::SceneColorFormat : RenderResources::ViewColorFormat;
+            info.TargetFormat = hdr ? rhi::Format::Unknown : RenderResources::ViewTargetFormat;
+            return context->Setup->Graph.CreateTexture(info);
+        }
+
+        bool FilterPipelinesReady(XG_RenderSetupContext* context, const rhi::PipelineHandle (&pipelines)[2], const char* call)
+        {
+            if (pipelines[0] && pipelines[1])
+                return true;
+            Misuse(context->Error, "%s: the filter pipeline is unavailable", call);
+            return false;
+        }
+
+        rg::TextureRef AddFilterPass(XG_RenderSetupContext* context, const char* name, XG_RenderSetupContext::PassState::Builtin kind,
+            std::initializer_list<XG_RenderTexture> reads, rg::TextureRef target, const float (&params)[4])
+        {
+            const uint32_t index = SetupAddPass(context, name);
+            if (index == UINT32_MAX)
+                return {};
+            XG_RenderSetupContext::PassState& state = context->Passes[index];
+            rg::PassBuilder pass = context->Setup->Graph.EditPass(state.Index);
+            for (const XG_RenderTexture& read : reads)
+            {
+                state.Reads.push_back({ read.Index, read.Version });
+                pass.Read(state.Reads.back());
+            }
+            state.Written = pass.WriteColor(target, rhi::LoadOp::DontCare);
+            state.HasColor = true;
+            state.HasExecute = true;
+            state.Execute = nullptr;
+            state.Kind = kind;
+            std::memcpy(state.Params, params, sizeof(params));
+            return state.Written;
+        }
+
+        const char* FilterName(const char* name, const char* fallback)
+        {
+            return name && name[0] ? name : fallback;
+        }
+
+        XG_RenderTexture SetupDownsample(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source)
+        {
+            constexpr XG_RenderTexture none = { UINT32_MAX, 0 };
+            if (!FilterPipelinesReady(context, context->Resources->DownsamplePipeline, "Downsample"))
+                return none;
+            const rg::TextureResource* from = FilterSource(context, source, "Downsample");
+            if (!from)
+                return none;
+            uint32_t width = 0, height = 0;
+            SizeOf(*from, width, height);
+            const float params[4] = { 1.0f / static_cast<float>((std::max)(width, 1u)), 1.0f / static_cast<float>((std::max)(height, 1u)), 0.0f, 0.0f };
+            const char* label = FilterName(name, "Downsample");
+            const rg::TextureRef target = CreateLike(context, label, *from, (std::max)(1u, (width + 1) / 2), (std::max)(1u, (height + 1) / 2));
+            const rg::TextureRef written = AddFilterPass(context, label, XG_RenderSetupContext::PassState::Builtin::Downsample, { source }, target, params);
+            return written ? XG_RenderTexture{ written.Index, written.Version } : none;
+        }
+
+        XG_RenderTexture SetupBlur(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, float radius)
+        {
+            constexpr XG_RenderTexture none = { UINT32_MAX, 0 };
+            if (!FilterPipelinesReady(context, context->Resources->BlurPipeline, "Blur"))
+                return none;
+            if (!(radius >= 0.0f && radius <= 64.0f))
+                return Misuse(context->Error, "Blur: radius %g is outside 0..64", static_cast<double>(radius)), none;
+            const rg::TextureResource* from = FilterSource(context, source, "Blur");
+            if (!from)
+                return none;
+            uint32_t width = 0, height = 0;
+            SizeOf(*from, width, height);
+            const char* label = FilterName(name, "Blur");
+            char horizontal[160];
+            std::snprintf(horizontal, sizeof(horizontal), "%s H", label);
+            char vertical[160];
+            std::snprintf(vertical, sizeof(vertical), "%s V", label);
+            const rg::TextureResource like = *from;
+            const float paramsX[4] = { 1.0f / static_cast<float>((std::max)(width, 1u)), 0.0f, radius, 0.0f };
+            const rg::TextureRef middle = AddFilterPass(context, horizontal, XG_RenderSetupContext::PassState::Builtin::Blur, { source },
+                CreateLike(context, horizontal, like, width, height), paramsX);
+            if (!middle)
+                return none;
+            const float paramsY[4] = { 0.0f, 1.0f / static_cast<float>((std::max)(height, 1u)), radius, 0.0f };
+            const rg::TextureRef written = AddFilterPass(context, vertical, XG_RenderSetupContext::PassState::Builtin::Blur, { { middle.Index, middle.Version } },
+                CreateLike(context, label, like, width, height), paramsY);
+            return written ? XG_RenderTexture{ written.Index, written.Version } : none;
+        }
+
+        XG_RenderTexture SetupUpsample(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, XG_RenderTexture base, float weight)
+        {
+            constexpr XG_RenderTexture none = { UINT32_MAX, 0 };
+            if (!FilterPipelinesReady(context, context->Resources->UpsamplePipeline, "Upsample"))
+                return none;
+            const rg::TextureResource* from = FilterSource(context, source, "Upsample");
+            const rg::TextureResource* onto = from ? FilterSource(context, base, "Upsample") : nullptr;
+            if (!from || !onto)
+                return none;
+            if (source.Index == base.Index)
+                return Misuse(context->Error, "Upsample: source and base are the same texture"), none;
+            uint32_t width = 0, height = 0, baseWidth = 0, baseHeight = 0;
+            SizeOf(*from, width, height);
+            SizeOf(*onto, baseWidth, baseHeight);
+            const float params[4] = { 1.0f / static_cast<float>((std::max)(width, 1u)), 1.0f / static_cast<float>((std::max)(height, 1u)), weight, 0.0f };
+            const char* label = FilterName(name, "Upsample");
+            const rg::TextureRef target = CreateLike(context, label, *onto, baseWidth, baseHeight);
+            const rg::TextureRef written = AddFilterPass(context, label, XG_RenderSetupContext::PassState::Builtin::Upsample, { source, base }, target, params);
+            return written ? XG_RenderTexture{ written.Index, written.Version } : none;
+        }
+
         const void* SetupGetSettings(XG_RenderSetupContext* context, uint32_t* size)
         {
             const std::vector<uint8_t>& settings = context->ViewSettings.empty() ? context->Feature->Settings : context->ViewSettings;
@@ -500,7 +634,7 @@ namespace xg {
         const XG_RenderSetupApi _setupApi = {
             sizeof(XG_RenderSetupApi), 0,
             &SetupGetView, &SetupGet, &SetupSet, &SetupCreateTexture, &SetupAddPass, &SetupRead, &SetupWriteColor, &SetupSetExecute, &SetupCopy,
-            &SetupGetSettings,
+            &SetupGetSettings, &SetupDownsample, &SetupBlur, &SetupUpsample,
         };
 
         int32_t CommandBindShader(XG_RenderCommandContext* context, uint64_t shaderId)
@@ -1300,6 +1434,32 @@ namespace xg {
                         const int32_t status = execute(passUser, data, &_commandApi, &command);
                         if (status != 0 || command.Error[0] != '\0')
                             features->Fail(id, "execute", command.Error[0] != '\0' ? command.Error : "the execute callback returned an error");
+                    });
+                }
+                else if (state.Kind != XG_RenderSetupContext::PassState::Builtin::Copy)
+                {
+                    const int variant = hdr ? 1 : 0;
+                    const rhi::PipelineHandle pipeline = state.Kind == XG_RenderSetupContext::PassState::Builtin::Downsample ? resources.DownsamplePipeline[variant]
+                        : state.Kind == XG_RenderSetupContext::PassState::Builtin::Blur ? resources.BlurPipeline[variant] : resources.UpsamplePipeline[variant];
+                    struct FilterConstants
+                    {
+                        uint32_t Inputs[4];
+                        float Params[4];
+                    };
+                    const std::vector<rg::TextureRef> reads = state.Reads;
+                    std::array<uint32_t, 4> bits = {};
+                    for (size_t i = 0; i < reads.size() && i < bits.size(); ++i)
+                        bits[i] = linear[i] ? RenderResources::LinearInputBit : 0u;
+                    std::array<float, 4> params = { state.Params[0], state.Params[1], state.Params[2], state.Params[3] };
+                    builder.SetExecute([pipeline, reads, bits, params](rg::PassContext& pass) {
+                        FilterConstants constants = {};
+                        for (size_t i = 0; i < reads.size() && i < 4; ++i)
+                            constants.Inputs[i] = pass.BindlessIndex(reads[i]) | bits[i];
+                        std::memcpy(constants.Params, params.data(), sizeof(constants.Params));
+                        rhi::CommandList& commands = pass.Commands();
+                        commands.BindPipeline(pipeline);
+                        commands.PushConstants(&constants, sizeof(constants));
+                        commands.Draw(3);
                     });
                 }
                 else

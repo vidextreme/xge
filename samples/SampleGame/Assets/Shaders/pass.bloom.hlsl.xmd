@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "056df583df524198810ff5e1522e81ee",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "pass.bloom",
+      "guid": "60d2efa8d4c54c1e896e83ba5fb4407c"
+    }
+  ]
+}

@@ -249,6 +249,30 @@ namespace xg::render {
         // A built-in pass that copies source into destination (same size); returns the written version.
         Texture Copy(const char* name, Texture source, Texture destination) { return { _api->Copy(_context, name, source.Value, destination.Value) }; }
 
+        // Half of source's size through the engine's 13-tap downsample filter; an invalid texture when the renderer lacks it.
+        Texture Downsample(const char* name, Texture source)
+        {
+            if (!HasFilters())
+                return {};
+            return { _api->Downsample(_context, name, source.Value) };
+        }
+
+        // A separable Gaussian blur of source at its size; radius in source texels (0..64).
+        Texture Blur(const char* name, Texture source, float radius)
+        {
+            if (!HasFilters())
+                return {};
+            return { _api->Blur(_context, name, source.Value, radius) };
+        }
+
+        // base plus weight times source scaled up to base's size (tent filter).
+        Texture Upsample(const char* name, Texture source, Texture base, float weight = 1.0f)
+        {
+            if (!HasFilters())
+                return {};
+            return { _api->Upsample(_context, name, source.Value, base.Value, weight) };
+        }
+
         // The instance's current settings block, null when it has none.
         const void* SettingsData(uint32_t& size) const
         {
@@ -272,6 +296,8 @@ namespace xg::render {
         }
 
     private:
+        bool HasFilters() const { return _api->Size >= offsetof(XG_RenderSetupApi, Upsample) + sizeof(_api->Upsample) && _api->Upsample; }
+
         const XG_RenderSetupApi* _api;
         XG_RenderSetupContext* _context;
         Feature* _feature;

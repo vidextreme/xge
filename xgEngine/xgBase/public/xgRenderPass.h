@@ -166,6 +166,16 @@ extern "C" {
         XG_RenderTexture (*Copy)(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, XG_RenderTexture destination);
         // The instance's settings block (null when the type has none; size gets its byte count). Valid during setup only.
         const void* (*GetSettings)(XG_RenderSetupContext* context, uint32_t* size);
+        // Built-in filters (appended; check Size). Each adds its own passes and returns a new transient texture in the
+        // source's format class (HDR or sRGB colour), or Index UINT32_MAX on failure.
+        // Half of source's size (rounded up, at least 1x1) through a 13-tap filter, so thin bright details don't flicker.
+        XG_RenderTexture (*Downsample)(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source);
+        // A Gaussian blur of source at its size, as a horizontal then a vertical pass; radius in source texels (0..64, about
+        // three sigma).
+        XG_RenderTexture (*Blur)(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, float radius);
+        // base plus weight times source scaled to base's size through a 3x3 tent filter, at base's size: one step back up
+        // a mip chain, or the composite of a glow onto the view colour.
+        XG_RenderTexture (*Upsample)(XG_RenderSetupContext* context, const char* name, XG_RenderTexture source, XG_RenderTexture base, float weight);
     };
 
     struct XG_RenderCommandApi
