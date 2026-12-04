@@ -72,12 +72,16 @@ extern "C" {
         XG_RenderSlotReadWrite = 3,
     };
 
-    // The kind of texture a slot takes, checked when the feature gets or publishes it.
+    // The kind of texture a slot takes, checked when the feature gets or publishes it. HDR is the float view colour of
+    // the gaps before the output transform (AfterOpaque, BeforePost), LDR the sRGB colour after it (AfterPost, Overlay):
+    // a feature with an HDR slot fails when it's placed after the output transform.
     enum XG_RenderFormatClass : uint32_t
     {
         XG_RenderFormatAny = 0,
         XG_RenderFormatColor = 1,
         XG_RenderFormatDepth = 2,
+        XG_RenderFormatHDR = 3,
+        XG_RenderFormatLDR = 4,
     };
 
     enum XG_RenderSlotFlags : uint32_t
@@ -120,7 +124,8 @@ extern "C" {
         float ViewProjection[16];
     };
 
-    // A transient texture. Width/Height 0: Scale times the view's size. Format 0 is the view colour format.
+    // A transient texture. Width/Height 0: Scale times the view's size. Format 0 is the view colour format where the
+    // feature runs: HDR (float) before the output transform, sRGB after it.
     struct XG_RenderTextureDesc
     {
         uint32_t Size;

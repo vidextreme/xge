@@ -36,14 +36,19 @@ namespace xg {
         bool HasBounds = false;
     };
 
-    // A surface shader's pipelines: the forward pass and the shadow caster (depth only; empty: the built-in one).
+    // A surface shader's pipelines: the forward pass (into the HDR scene colour) and the shadow caster (depth only;
+    // empty: the built-in one).
     struct RenderShader
     {
         rhi::PipelineHandle Forward;
         rhi::PipelineHandle Shadow;
         ShaderPassTags Tags = ShaderPassTags::Default;
-        // A fullscreen pass shader (//@pass fullscreen): Forward is its pipeline, which no material draw uses.
+        // A fullscreen pass shader (//@pass fullscreen): Forward draws into sRGB targets (after the output transform),
+        // ForwardHdr into the HDR scene colour; no material draw uses them.
         bool Fullscreen = false;
+        rhi::PipelineHandle ForwardHdr;
+
+        rhi::PipelineHandle PassPipeline(bool hdr) const { return hdr && ForwardHdr ? ForwardHdr : Forward; }
     };
 
     // What a view draws and how it is lit: world 0 is the scene, the others belong to previews.
@@ -127,6 +132,10 @@ namespace xg {
         static constexpr rhi::Format ViewColorFormat = rhi::Format::RGBA8Unorm;
         // Render views write linear colour through an sRGB target view of their UNORM colour texture.
         static constexpr rhi::Format ViewTargetFormat = rhi::Format::RGBA8Srgb;
+        // The view's colour up to the output transform: linear and unclamped.
+        static constexpr rhi::Format SceneColorFormat = rhi::Format::RGBA16Float;
+        // Set on a bindless index handed to pass shaders when the texture is a float one (XGLinearInput).
+        static constexpr uint32_t LinearInputBit = 0x80000000u;
         static constexpr rhi::Format DepthFormat = rhi::Format::D32Float;
 
         rhi::Device* Device = nullptr;
@@ -151,8 +160,14 @@ namespace xg {
         rhi::PipelineHandle LitPipeline;
         // The built-in shadow caster: the lit vertex stage, depth only, with depth bias.
         rhi::PipelineHandle ShadowPipeline;
-        // pass.copy.hlsl: copies a texture (bindless index in the first push constant) into the target.
+        // pass.copy.hlsl: copies a texture (bindless index in the first push constant) into an sRGB target, or into the
+        // HDR scene colour (CopyPipelineHdr).
         rhi::PipelineHandle CopyPipeline;
+        rhi::PipelineHandle CopyPipelineHdr;
+        // pass.output.hlsl: the output transform, writing the view's sRGB target (OutputBlendPipeline: over what the
+        // target holds, for views that don't clear).
+        rhi::PipelineHandle OutputPipeline;
+        rhi::PipelineHandle OutputBlendPipeline;
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
         rhi::BufferHandle CubeVertices;
@@ -241,10 +256,13 @@ namespace xg {
         char Group[64] = {};
     };
 
+    // The view's targets: Color is the HDR scene colour up to View.OutputTransform, then the view's own sRGB texture
+    // (Output until then).
     struct ViewResources
     {
         rg::TextureRef Color;
         rg::TextureRef Depth;
+        rg::TextureRef Output;
     };
 
     // The view's sun shadow (View.Shadow): the map, the world-to-shadow-clip matrix and which light casts it.
@@ -259,8 +277,8 @@ namespace xg {
     class ExternalFeatures;
 
     // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.TestCube, View.Lit, View.Materials, View.Scene,
-    // the gaps AfterOpaque, BeforePost and AfterPost (render features of modules), View.Grid, View.DebugLines, the gap
-    // Overlay and the frame-scoped UI.
+    // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
+    // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay and the frame-scoped UI.
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
 }

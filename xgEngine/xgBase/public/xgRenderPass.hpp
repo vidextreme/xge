@@ -81,6 +81,8 @@ namespace xg::render {
         Any = XG_RenderFormatAny,
         Color = XG_RenderFormatColor,
         Depth = XG_RenderFormatDepth,
+        HDR = XG_RenderFormatHDR,
+        LDR = XG_RenderFormatLDR,
     };
 
     enum class LoadOp : uint32_t

@@ -90,11 +90,23 @@ namespace xg
         SunShadows = 1u << 1,
     };
 
+    // The tonemap curve of the output transform (xg::EnvironmentData::Tonemap). Neutral keeps colours below about 0.8
+    // unchanged and rolls off the highlights; ACES is the fitted filmic curve; Reinhard is x / (1 + x); None clamps.
+    XG_ENUM()
+    enum class TonemapCurve : uint32_t
+    {
+        Neutral = 0,
+        ACES = 1,
+        Reinhard = 2,
+        None = 3,
+    };
+
     // The scene's environment in the "xg.Environment" pool (the first element counts). Sun is the actor of the
     // directional light that casts the shadow (0: the first one with LightFlags::CastShadows); it is a runtime id, so
     // code that builds the scene sets it. Ambient (linear, times AmbientIntensity) adds to the ambient lights;
-    // Exposure multiplies the lit colour; SkyColor clears cameras whose Clear is skybox. Zero ShadowDistance, biases,
-    // ShadowStrength and ShadowResolution use the engine defaults (50 units, 0.0005, 0.02, 1, 2048). 8-byte aligned.
+    // Exposure multiplies the view's HDR colour before the output transform's Tonemap curve; SkyColor clears cameras
+    // whose Clear is skybox. Zero ShadowDistance, biases, ShadowStrength and ShadowResolution use the engine defaults
+    // (50 units, 0.0005, 0.02, 1, 2048). 8-byte aligned.
     XG_SERIALIZABLE(managed, key = "xg.Environment")
     struct EnvironmentData
     {
@@ -120,8 +132,11 @@ namespace xg
         XG_FIELD(min = 0, max = 1)
         float ShadowStrength;
         uint32_t ShadowResolution;
+        TonemapCurve Tonemap;
+        XG_FIELD(hide)
+        uint32_t Reserved;
     };
-    static_assert(sizeof(EnvironmentData) == 96, "EnvironmentData is mirrored in managed code");
+    static_assert(sizeof(EnvironmentData) == 104, "EnvironmentData is mirrored in managed code");
 
     inline constexpr const char* EnvironmentDataKey = "xg.Environment";
 

@@ -63,6 +63,7 @@ namespace xg::rhi {
             case Format::R32G32Float: return DXGI_FORMAT_R32G32_FLOAT;
             case Format::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
             case Format::R32G32B32A32Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
+            case Format::RGBA16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
             default: return DXGI_FORMAT_UNKNOWN;
             }
         }

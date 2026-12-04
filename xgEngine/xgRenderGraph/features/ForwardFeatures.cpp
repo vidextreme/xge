@@ -200,7 +200,6 @@ namespace xg {
                     pass.FogParams[0] = environment.FogStart;
                     pass.FogParams[2] = 1.0f;
                 }
-                pass.FogParams[1] = environment.Exposure;
                 pass.ShadowParams[0] = environment.ShadowBias;
                 pass.ShadowParams[1] = environment.ShadowNormalBias;
                 pass.ShadowParams[3] = environment.ShadowStrength;
@@ -527,10 +526,17 @@ namespace xg {
                 char name[48];
                 std::snprintf(name, sizeof(name), "View %llu Color", static_cast<unsigned long long>(state.Id));
                 const RenderTextureSlot& slot = _resources.Textures[static_cast<size_t>(state.Id - 1)];
-                targets.Color = setup.Graph.ImportTexture(name, slot.Texture, state.Width, state.Height, RenderResources::ViewColorFormat,
+                targets.Output = setup.Graph.ImportTexture(name, slot.Texture, state.Width, state.Height, RenderResources::ViewColorFormat,
                     rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
                 rg::PassBuilder pass = setup.Graph.AddPass("View.Clear");
                 pass.SetGroup(view.Group);
+                rg::TextureInfo color;
+                color.Name = "View HDR Color";
+                color.Size = rg::SizeMode::Absolute;
+                color.Width = state.Width;
+                color.Height = state.Height;
+                color.Format = RenderResources::SceneColorFormat;
+                targets.Color = pass.CreateTexture(color);
                 rg::TextureInfo depth;
                 depth.Name = "View Depth";
                 depth.Size = rg::SizeMode::Absolute;
@@ -538,9 +544,76 @@ namespace xg {
                 depth.Height = state.Height;
                 depth.Format = RenderResources::DepthFormat;
                 targets.Depth = pass.CreateTexture(depth);
+                const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
                 const float clear[4] = { ToLinear(state.Camera.ClearColor.r), ToLinear(state.Camera.ClearColor.g), ToLinear(state.Camera.ClearColor.b), state.Camera.ClearColor.a };
-                targets.Color = pass.WriteColor(targets.Color, HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear ? rhi::LoadOp::Load : rhi::LoadOp::Clear, clear);
+                const float none[4] = {};
+                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Clear, keep ? none : clear);
                 targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Clear, 1.0f);
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        // ShaderParams of pass.output.hlsl after the inputs: exposure, curve, whether input 1 is the exposure entry.
+        struct OutputConstants
+        {
+            uint32_t Inputs[4];
+            float Exposure;
+            float Curve;
+            float HasExposureEntry;
+            float Padding;
+        };
+
+        // View.OutputTransform: the HDR colour times the exposure (the environment's, and the xg.View.Exposure entry a
+        // feature published), through the environment's tonemap curve, into the view's own sRGB texture, which is the
+        // view colour from here on. A view that doesn't clear keeps what its texture held where nothing was drawn.
+        class OutputTransformFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit OutputTransformFeature(RenderResources& resources) : RenderFeature("View.OutputTransform", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                ViewResources* targets = setup.View.Find<ViewResources>();
+                if (!targets || !targets->Output || !targets->Color)
+                    return;
+                const RenderViewState& state = *view.View;
+                const RenderWorld& world = _resources.WorldOf(state);
+                OutputConstants constants = {};
+                constants.Exposure = world.HasEnvironment && world.Environment.Exposure > 0.0f ? world.Environment.Exposure : 1.0f;
+                constants.Curve = static_cast<float>(static_cast<uint32_t>(world.HasEnvironment ? world.Environment.Tonemap : TonemapCurve::Neutral));
+                const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
+                rg::TextureRef exposure;
+                if (const ExternalSlots* slots = setup.View.Find<ExternalSlots>())
+                    for (const auto& entry : slots->Entries)
+                        if (entry.first == ExposureEntry && entry.second)
+                            exposure = entry.second;
+                rg::PassBuilder pass = setup.Graph.AddPass("View.OutputTransform");
+                pass.SetGroup(view.Group);
+                const rg::TextureRef source = targets->Color;
+                pass.Read(source);
+                if (exposure)
+                    pass.Read(exposure);
+                targets->Output = pass.WriteColor(targets->Output, keep ? rhi::LoadOp::Load : rhi::LoadOp::DontCare);
+                targets->Color = targets->Output;
+                const rhi::PipelineHandle pipeline = keep ? _resources.OutputBlendPipeline : _resources.OutputPipeline;
+                const auto& textures = setup.Graph.TextureResources();
+                const bool exposureLinear = exposure && textures[exposure.Index].Info.Format == RenderResources::SceneColorFormat;
+                pass.SetExecute([pipeline, constants, source, exposure, exposureLinear](rg::PassContext& context) {
+                    OutputConstants values = constants;
+                    values.Inputs[0] = context.BindlessIndex(source) | RenderResources::LinearInputBit;
+                    if (exposure)
+                    {
+                        values.Inputs[1] = context.BindlessIndex(exposure) | (exposureLinear ? RenderResources::LinearInputBit : 0u);
+                        values.HasExposureEntry = 1.0f;
+                    }
+                    rhi::CommandList& commands = context.Commands();
+                    commands.BindPipeline(pipeline);
+                    commands.PushConstants(&values, sizeof(values));
+                    commands.Draw(3);
+                });
             }
 
         private:
@@ -890,6 +963,7 @@ namespace xg {
         pipeline.Add(std::make_unique<SceneDrawsFeature>(resources));
         AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
         AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
+        pipeline.Add(std::make_unique<OutputTransformFeature>(resources));
         AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
         pipeline.Add(std::make_unique<GridFeature>(resources));
         pipeline.Add(std::make_unique<DebugLinesFeature>(resources));

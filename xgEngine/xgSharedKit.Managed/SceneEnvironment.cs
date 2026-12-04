@@ -23,6 +23,7 @@ namespace xg
             ShadowNormalBias = 0.02f,
             ShadowStrength = 1.0f,
             ShadowResolution = 2048,
+            Tonemap = TonemapCurve.Neutral,
         };
     }
 
@@ -56,10 +57,18 @@ namespace xg
             set => Data1.Flags = value ? Data1.Flags | EnvironmentFlags.SunShadows : Data1.Flags & ~EnvironmentFlags.SunShadows;
         }
 
+        // Multiplies the view's HDR colour before the tonemap curve.
         public float Exposure
         {
             get => Data1.Exposure;
             set => Data1.Exposure = MathF.Max(value, 0.0f);
+        }
+
+        // The output transform's curve from HDR to the display.
+        public TonemapCurve Tonemap
+        {
+            get => Data1.Tonemap;
+            set => Data1.Tonemap = value;
         }
 
         public Color Ambient

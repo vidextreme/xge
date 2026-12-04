@@ -41,6 +41,10 @@ struct XG_RenderCommandContext
     xg::rg::PassContext* Pass = nullptr;
     const xg::RenderResources* Resources = nullptr;
     const std::vector<xg::rg::TextureRef>* Reads = nullptr;
+    // Per read: a float texture (its bindless index gets RenderResources::LinearInputBit).
+    const std::vector<bool>* LinearReads = nullptr;
+    // The pass writes the HDR scene colour format.
+    bool Hdr = false;
     bool Bound = false;
     char Error[256] = {};
 };
@@ -170,7 +174,7 @@ namespace xg {
             if (std::strcmp(entry, ColorEntry) == 0 || std::strcmp(entry, DepthEntry) == 0)
             {
                 const bool depth = std::strcmp(entry, DepthEntry) == 0;
-                if ((depth && slot.Format == XG_RenderFormatColor) || (!depth && slot.Format == XG_RenderFormatDepth))
+                if ((depth && slot.Format != XG_RenderFormatAny && slot.Format != XG_RenderFormatDepth) || (!depth && slot.Format == XG_RenderFormatDepth))
                     return Misuse(error, "slot \"%s\" takes %s textures, %s isn't one", slot.Name.c_str(), depth ? "colour" : "depth", entry);
                 binding.Target = depth ? ExternalBinding::Kind::ViewDepth : ExternalBinding::Kind::ViewColor;
                 return true;
@@ -183,8 +187,8 @@ namespace xg {
                 binding.Creates = true;
                 entry += NewPrefixLength;
             }
-            if (!HasText(entry) || StartsWith(entry, "xg."))
-                return Misuse(error, "slot \"%s\": \"%s\" isn't an entry a feature can use (xg.View.Color, xg.View.Depth, new:<name> or <name>)",
+            if (!HasText(entry) || (StartsWith(entry, "xg.") && std::strcmp(entry, ExposureEntry) != 0))
+                return Misuse(error, "slot \"%s\": \"%s\" isn't an entry a feature can use (xg.View.Color, xg.View.Depth, xg.View.Exposure, new:<name> or <name>)",
                     slot.Name.c_str(), entry ? entry : "");
             binding.Entry = entry;
             return true;
@@ -259,10 +263,17 @@ namespace xg {
         {
             const rg::TextureResource& resource = context->Setup->Graph.TextureResources()[texture.Index];
             const bool depth = IsDepth(resource.Info.Format);
-            if (slot.Format == XG_RenderFormatColor && depth)
+            const bool hdr = resource.Info.Format == RenderResources::SceneColorFormat;
+            if ((slot.Format == XG_RenderFormatColor || slot.Format == XG_RenderFormatHDR || slot.Format == XG_RenderFormatLDR) && depth)
                 return Misuse(context->Error, "%s: slot \"%s\" takes colour textures, \"%s\" is depth", call, slot.Name.c_str(), resource.Name.c_str());
             if (slot.Format == XG_RenderFormatDepth && !depth)
                 return Misuse(context->Error, "%s: slot \"%s\" takes depth textures, \"%s\" is colour", call, slot.Name.c_str(), resource.Name.c_str());
+            if (slot.Format == XG_RenderFormatHDR && !hdr)
+                return Misuse(context->Error, "%s: slot \"%s\" takes HDR colour, \"%s\" isn't (place the feature before the output transform: AfterOpaque or BeforePost)",
+                    call, slot.Name.c_str(), resource.Name.c_str());
+            if (slot.Format == XG_RenderFormatLDR && hdr)
+                return Misuse(context->Error, "%s: slot \"%s\" takes sRGB colour, \"%s\" is HDR (place the feature after the output transform: AfterPost or Overlay)",
+                    call, slot.Name.c_str(), resource.Name.c_str());
             return true;
         }
 
@@ -360,8 +371,10 @@ namespace xg {
             info.Size = rg::SizeMode::Absolute;
             info.Width = width;
             info.Height = height;
-            info.Format = RenderResources::ViewColorFormat;
-            info.TargetFormat = RenderResources::ViewTargetFormat;
+            const bool hdr = context->Targets->Color
+                && context->Setup->Graph.TextureResources()[context->Targets->Color.Index].Info.Format == RenderResources::SceneColorFormat;
+            info.Format = hdr ? RenderResources::SceneColorFormat : RenderResources::ViewColorFormat;
+            info.TargetFormat = hdr ? rhi::Format::Unknown : RenderResources::ViewTargetFormat;
             const rg::TextureRef ref = context->Setup->Graph.CreateTexture(info);
             return { ref.Index, ref.Version };
         }
@@ -493,7 +506,7 @@ namespace xg {
             const RenderShader* shader = context->Resources->FindShader(shaderId);
             if (!shader || !shader->Fullscreen)
                 return Misuse(context->Error, "BindShader: %llu is not a fullscreen pass shader (//@pass fullscreen)", static_cast<unsigned long long>(shaderId));
-            context->Pass->Commands().BindPipeline(shader->Forward);
+            context->Pass->Commands().BindPipeline(shader->PassPipeline(context->Hdr));
             context->Bound = true;
             return 1;
         }
@@ -518,9 +531,10 @@ namespace xg {
 
         uint32_t CommandTextureIndex(XG_RenderCommandContext* context, XG_RenderTexture texture)
         {
-            for (const rg::TextureRef& read : *context->Reads)
-                if (read.Index == texture.Index && read.Version == texture.Version)
-                    return context->Pass->BindlessIndex(read);
+            const std::vector<rg::TextureRef>& reads = *context->Reads;
+            for (size_t i = 0; i < reads.size(); ++i)
+                if (reads[i].Index == texture.Index && reads[i].Version == texture.Version)
+                    return context->Pass->BindlessIndex(reads[i]) | ((*context->LinearReads)[i] ? RenderResources::LinearInputBit : 0u);
             return UINT32_MAX;
         }
 
@@ -625,7 +639,7 @@ namespace xg {
                     Misuse(error, "slot %u: Size must be at least %u", i, static_cast<uint32_t>(sizeof(XG_RenderSlotDesc)));
                     break;
                 }
-                if (!HasText(in.Name) || in.Access < XG_RenderSlotRead || in.Access > XG_RenderSlotReadWrite || in.Format > XG_RenderFormatDepth)
+                if (!HasText(in.Name) || in.Access < XG_RenderSlotRead || in.Access > XG_RenderSlotReadWrite || in.Format > XG_RenderFormatLDR)
                 {
                     Misuse(error, "slot %u (%s) has no name, or an invalid access or format", i, HasText(in.Name) ? in.Name : "no name");
                     break;
@@ -1172,9 +1186,14 @@ namespace xg {
                 continue;
             }
 
+            const auto& resourcesOfGraph = setup.Graph.TextureResources();
             for (const XG_RenderSetupContext::PassState& state : context->Passes)
             {
                 rg::PassBuilder builder = setup.Graph.EditPass(state.Index);
+                const bool hdr = state.Written && resourcesOfGraph[state.Written.Index].Info.Format == RenderResources::SceneColorFormat;
+                std::vector<bool> linear;
+                for (const rg::TextureRef& read : state.Reads)
+                    linear.push_back(resourcesOfGraph[read.Index].Info.Format == RenderResources::SceneColorFormat);
                 if (state.Execute)
                 {
                     ExternalFeatures* features = this;
@@ -1183,7 +1202,7 @@ namespace xg {
                     const uint64_t data = state.Data;
                     const std::vector<rg::TextureRef> reads = state.Reads;
                     const RenderResources* shared = &resources;
-                    builder.SetExecute([features, id, execute, passUser, data, reads, shared](rg::PassContext& pass) {
+                    builder.SetExecute([features, id, execute, passUser, data, reads, linear, hdr, shared](rg::PassContext& pass) {
                         ExternalFeature* owner = features->Find(id);
                         if (!owner || !owner->Enabled || owner->Failed)
                             return;
@@ -1191,6 +1210,8 @@ namespace xg {
                         command.Pass = &pass;
                         command.Resources = shared;
                         command.Reads = &reads;
+                        command.LinearReads = &linear;
+                        command.Hdr = hdr;
                         const int32_t status = execute(passUser, data, &_commandApi, &command);
                         if (status != 0 || command.Error[0] != '\0')
                             features->Fail(id, "execute", command.Error[0] != '\0' ? command.Error : "the execute callback returned an error");
@@ -1198,11 +1219,12 @@ namespace xg {
                 }
                 else
                 {
-                    const rhi::PipelineHandle pipeline = resources.CopyPipeline;
+                    const rhi::PipelineHandle pipeline = hdr ? resources.CopyPipelineHdr : resources.CopyPipeline;
                     const rg::TextureRef source = state.Reads.front();
-                    builder.SetExecute([pipeline, source](rg::PassContext& pass) {
+                    const uint32_t bit = linear.front() ? RenderResources::LinearInputBit : 0u;
+                    builder.SetExecute([pipeline, source, bit](rg::PassContext& pass) {
                         rhi::CommandList& commands = pass.Commands();
-                        const uint32_t index = pass.BindlessIndex(source);
+                        const uint32_t index = pass.BindlessIndex(source) | bit;
                         commands.BindPipeline(pipeline);
                         commands.PushConstants(&index, sizeof(index));
                         commands.Draw(3);

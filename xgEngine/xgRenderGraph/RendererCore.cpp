@@ -7,10 +7,12 @@
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
 #include "dxil.pass.copy.h"
+#include "dxil.pass.output.h"
 #include "dxil.scene.lit.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
 #include "spv.pass.copy.h"
+#include "spv.pass.output.h"
 #include "spv.scene.lit.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
@@ -146,12 +148,12 @@ namespace xg {
             { 4, rhi::Format::RGBA8Unorm,        static_cast<uint32_t>(offsetof(SceneLitVertex, Color)), "COLOR0" },
         };
 
-        rhi::GraphicsPipelineDesc FullscreenPipeline(rhi::ShaderBytecode vs, rhi::ShaderBytecode ps, const char* name)
+        rhi::GraphicsPipelineDesc FullscreenPipeline(rhi::ShaderBytecode vs, rhi::ShaderBytecode ps, const char* name, bool hdr = false)
         {
             rhi::GraphicsPipelineDesc desc;
             desc.VS = vs;
             desc.PS = ps;
-            desc.ColorFormat = RenderResources::ViewTargetFormat;
+            desc.ColorFormat = hdr ? RenderResources::SceneColorFormat : RenderResources::ViewTargetFormat;
             desc.Blend = rhi::BlendMode::Opaque;
             desc.DebugName = name;
             return desc;
@@ -287,6 +289,7 @@ namespace xg {
         textured.AttributeCount = 3;
         textured.Topology = rhi::Topology::TriangleList;
         textured.Blend = rhi::BlendMode::Opaque;
+        textured.ColorFormat = RenderResources::SceneColorFormat;
         textured.DebugName = "Scene Textured";
         _resources.TexturedPipeline = _device->CreateGraphicsPipeline(textured);
 
@@ -302,12 +305,21 @@ namespace xg {
         if (!_resources.LinePipeline || !_resources.OverlayLinePipeline || !_resources.TexturedPipeline || !_resources.LitPipeline || !_resources.ShadowPipeline)
             return false;
 
-        rhi::GraphicsPipelineDesc copy = FullscreenPipeline(
-            Bytecode(shaders::dxil::_passCopyVS, sizeof(shaders::dxil::_passCopyVS), shaders::spirv::_passCopyVS, sizeof(shaders::spirv::_passCopyVS)),
-            Bytecode(shaders::dxil::_passCopyPS, sizeof(shaders::dxil::_passCopyPS), shaders::spirv::_passCopyPS, sizeof(shaders::spirv::_passCopyPS)), "Feature Copy");
-        _resources.CopyPipeline = _device->CreateGraphicsPipeline(copy);
-        if (!_resources.CopyPipeline)
+        const rhi::ShaderBytecode copyVS = Bytecode(shaders::dxil::_passCopyVS, sizeof(shaders::dxil::_passCopyVS), shaders::spirv::_passCopyVS, sizeof(shaders::spirv::_passCopyVS));
+        const rhi::ShaderBytecode copyPS = Bytecode(shaders::dxil::_passCopyPS, sizeof(shaders::dxil::_passCopyPS), shaders::spirv::_passCopyPS, sizeof(shaders::spirv::_passCopyPS));
+        _resources.CopyPipeline = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, copyPS, "Feature Copy"));
+        _resources.CopyPipelineHdr = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, copyPS, "Feature Copy (HDR)", true));
+        if (!_resources.CopyPipeline || !_resources.CopyPipelineHdr)
             xg::Log(xg::MessageType::Warning, "%s: the copy pipeline failed to create; render features can't copy", _name);
+        rhi::GraphicsPipelineDesc output = FullscreenPipeline(
+            Bytecode(shaders::dxil::_passOutputVS, sizeof(shaders::dxil::_passOutputVS), shaders::spirv::_passOutputVS, sizeof(shaders::spirv::_passOutputVS)),
+            Bytecode(shaders::dxil::_passOutputPS, sizeof(shaders::dxil::_passOutputPS), shaders::spirv::_passOutputPS, sizeof(shaders::spirv::_passOutputPS)), "Output Transform");
+        _resources.OutputPipeline = _device->CreateGraphicsPipeline(output);
+        output.Blend = rhi::BlendMode::Alpha;
+        output.DebugName = "Output Transform (Blend)";
+        _resources.OutputBlendPipeline = _device->CreateGraphicsPipeline(output);
+        if (!_resources.OutputPipeline || !_resources.OutputBlendPipeline)
+            return false;
 
         std::vector<SceneVertex> lineVertices;
         BuildTestLines(lineVertices);
@@ -853,7 +865,8 @@ namespace xg {
             pass.Tags = ShaderPassTags::None;
             pass.Fullscreen = true;
             pass.Forward = _device->CreateGraphicsPipeline(FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader"));
-            if (!pass.Forward)
+            pass.ForwardHdr = _device->CreateGraphicsPipeline(FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader (HDR)", true));
+            if (!pass.Forward || !pass.ForwardHdr)
             {
                 xg::Log(xg::MessageType::Error, "%s: a pass shader failed to create its pipeline; check that it follows pass.common.hlsli", _name);
                 return 0;
@@ -867,7 +880,7 @@ namespace xg {
         pipeline.VertexStride = sizeof(SceneLitVertex);
         pipeline.Attributes = LitAttributes;
         pipeline.AttributeCount = 5;
-        pipeline.ColorFormat = RenderResources::ViewTargetFormat;
+        pipeline.ColorFormat = RenderResources::SceneColorFormat;
         pipeline.DepthFormat = RenderResources::DepthFormat;
         pipeline.DepthTest = true;
         pipeline.DepthWrite = true;
@@ -895,6 +908,8 @@ namespace xg {
         if (!shader)
             return;
         _device->DestroyPipeline(shader->Forward);
+        if (shader->ForwardHdr)
+            _device->DestroyPipeline(shader->ForwardHdr);
         if (shader->Shadow)
             _device->DestroyPipeline(shader->Shadow);
         _resources.Shaders[static_cast<size_t>(id - 1)] = {};

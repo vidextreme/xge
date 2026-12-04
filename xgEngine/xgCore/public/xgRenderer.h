@@ -276,7 +276,8 @@ namespace xg {
     };
 
     // The scene's environment (SetSceneEnvironment / SetRenderWorldEnvironment), resolved by the engine: Ambient is linear
-    // with its intensity applied and adds to the ambient lights; Exposure multiplies the forward pass's output.
+    // with its intensity applied and adds to the ambient lights; Exposure multiplies the view's HDR colour in the output
+    // transform, which then applies the Tonemap curve (a TonemapCurve).
     // ShadowLight indexes the world's lights (SetSceneLights) of the directional light that casts the sun shadow (-1:
     // none); the shadow map covers ShadowDistance from each view's camera. ShadowBias is in shadow-map depth,
     // ShadowNormalBias in world units along the normal. Size is sizeof(SceneEnvironment); fields are only appended.
@@ -295,7 +296,8 @@ namespace xg {
         float ShadowBias;
         float ShadowNormalBias;
         float ShadowStrength;
-        float Reserved[2];
+        TonemapCurve Tonemap;
+        float Reserved;
     };
     static_assert(sizeof(SceneEnvironment) == 96, "SceneEnvironment is a stable renderer ABI record");
 

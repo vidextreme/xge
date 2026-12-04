@@ -56,12 +56,15 @@ namespace xg
         ReadWrite = 3,
     }
 
-    // The kind of texture a slot takes (XG_RenderFormatClass).
+    // The kind of texture a slot takes (XG_RenderFormatClass). HDR is the float view colour before the output transform
+    // (AfterOpaque, BeforePost), LDR the sRGB colour after it (AfterPost, Overlay).
     public enum RenderFormatClass : uint
     {
         Any = 0,
         Color = 1,
         Depth = 2,
+        HDR = 3,
+        LDR = 4,
     }
 
     public enum RenderFeatureState

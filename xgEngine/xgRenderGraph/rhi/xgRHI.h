@@ -49,6 +49,7 @@ namespace xg::rhi {
         R32G32Float,
         R32G32B32Float,
         R32G32B32A32Float,
+        RGBA16Float,
     };
 
     enum class BufferUsage : uint32_t

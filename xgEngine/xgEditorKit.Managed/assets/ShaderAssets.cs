@@ -442,7 +442,7 @@ namespace xg.editor
             public Processor(IShaderCompiler compiler) => _compiler = compiler;
 
             public string Id => "shader.compile;" + _compiler.Key;
-            public int Version => 6;
+            public int Version => 7;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 

@@ -2,9 +2,12 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The contract of fullscreen pass shaders (//@pass fullscreen; xgRenderPass.h): one triangle from XGFullscreenVS,
-// a PSMain that returns linear colour (the target is sRGB), and 128 bytes of push constants. XGInputs holds the
-// bindless indices of the textures the pass reads (XG_RenderCommandApi::TextureIndex), XGParams whatever the feature
-// pushes after them. Colour textures hold sRGB-encoded values: XGSampleInput and XGLoadInput decode them.
+// a PSMain that returns linear colour, and 128 bytes of push constants. XGInputs holds the bindless indices of the
+// textures the pass reads (XG_RenderCommandApi::TextureIndex), XGParams whatever the feature pushes after them.
+// Before the output transform (gaps AfterOpaque and BeforePost) the view colour is HDR: a float target that stores
+// linear, unclamped values. After it (AfterPost, Overlay) the target is sRGB and colour textures hold sRGB-encoded
+// values. XGSampleInput and XGLoadInput return linear colour either way: an index with XGLinearInput set is a float
+// texture, read as it is; the others are decoded.
 #ifndef XG_PASS_COMMON_HLSLI
 #define XG_PASS_COMMON_HLSLI
 
@@ -46,23 +49,36 @@ float3 XGToSrgb(float3 c)
     return select(c <= 0.0031308f, c * 12.92f, 1.055f * pow(c, 1.0f / 2.4f) - 0.055f);
 }
 
-uint XGInputIndex(uint slot)
+static const uint XGLinearInput = 0x80000000u;
+
+uint XGInputRaw(uint slot)
 {
     return slot == 0 ? XGInputs.x : slot == 1 ? XGInputs.y : slot == 2 ? XGInputs.z : XGInputs.w;
+}
+
+uint XGInputIndex(uint slot)
+{
+    return XGInputRaw(slot) & ~XGLinearInput;
+}
+
+// Whether input slot (0..3) is a float texture holding linear values (HDR), not sRGB-encoded ones.
+bool XGInputIsLinear(uint slot)
+{
+    return (XGInputRaw(slot) & XGLinearInput) != 0;
 }
 
 // Input slot (0..3) at uv, bilinear and clamped, as linear colour.
 float4 XGSampleInput(uint slot, float2 uv)
 {
     float4 texel = XGTextures[NonUniformResourceIndex(XGInputIndex(slot))].SampleLevel(XGSamplers[0], uv, 0.0f);
-    return float4(XGToLinear(texel.rgb), texel.a);
+    return XGInputIsLinear(slot) ? texel : float4(XGToLinear(texel.rgb), texel.a);
 }
 
 // Input slot (0..3) at a pixel, as linear colour.
 float4 XGLoadInput(uint slot, int2 pixel)
 {
     float4 texel = XGTextures[NonUniformResourceIndex(XGInputIndex(slot))].Load(int3(pixel, 0));
-    return float4(XGToLinear(texel.rgb), texel.a);
+    return XGInputIsLinear(slot) ? texel : float4(XGToLinear(texel.rgb), texel.a);
 }
 
 #endif

@@ -10,7 +10,7 @@ namespace xg
     namespace
     {
         constexpr uint64_t CameraLayoutHash = 0x6361'0001'004cull;
-        constexpr uint64_t EnvironmentLayoutHash = 0x656e'0001'0060ull;
+        constexpr uint64_t EnvironmentLayoutHash = 0x656e'0002'0068ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
         constexpr float DefaultShadowNormalBias = 0.02f;
@@ -236,6 +236,7 @@ namespace xg
         environment.ShadowBias = data.ShadowBias > 0.0f ? data.ShadowBias : DefaultShadowBias;
         environment.ShadowNormalBias = data.ShadowNormalBias > 0.0f ? data.ShadowNormalBias : DefaultShadowNormalBias;
         environment.ShadowStrength = data.ShadowStrength > 0.0f ? std::fmin(data.ShadowStrength, 1.0f) : 1.0f;
+        environment.Tonemap = static_cast<uint32_t>(data.Tonemap) <= static_cast<uint32_t>(TonemapCurve::None) ? data.Tonemap : TonemapCurve::Neutral;
         return true;
     }
 

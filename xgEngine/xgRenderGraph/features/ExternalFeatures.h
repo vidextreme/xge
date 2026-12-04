@@ -88,6 +88,9 @@ namespace xg {
     };
 
     // Entries features publish for the ones after them, besides xg.View.Color and xg.View.Depth (view blackboard).
+    // The entry a feature publishes to scale the output transform's exposure (red channel of its first texel, linear).
+    inline constexpr const char* ExposureEntry = "xg.View.Exposure";
+
     struct ExternalSlots
     {
         std::vector<std::pair<std::string, rg::TextureRef>> Entries;
