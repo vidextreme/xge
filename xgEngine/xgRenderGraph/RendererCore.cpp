@@ -197,6 +197,8 @@ namespace xg {
         if (!_device)
             return;
         _device->Flush();
+        _resources.History = nullptr;
+        _history.reset();
         _executor.reset();
         for (auto& surface : _surfaces)
             _device->DestroySurface(surface->Surface);
@@ -220,6 +222,8 @@ namespace xg {
         }
         _executor = std::make_unique<rg::GraphExecutor>(*_device);
         _executor->SetAliasing(caps.PlacedTextures && !EnvironmentFlag("XG_RENDER_NO_ALIAS"));
+        _history = std::make_unique<rg::HistoryStore>(*_device);
+        _resources.History = _history.get();
 
         _resources.Textures.resize(MaxTextures);
         _freeTextureSlots.reserve(MaxTextures);
@@ -413,6 +417,7 @@ namespace xg {
         const double cpuMs = MillisecondsSince(start);
         LogTransientHeaps();
         _executor->EndFrame();
+        _history->EndFrame();
         _device->EndFrame();
         LogFrameStats(cpuMs);
         UpdateLastStats(cpuMs);

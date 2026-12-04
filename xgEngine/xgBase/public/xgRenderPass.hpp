@@ -332,6 +332,22 @@ namespace xg::render {
             return written;
         }
 
+        // This frame's history texture of name (write it) and last frame's (read it; invalid on the first frame, after
+        // a size change or a skipped frame). Both invalid against an older renderer.
+        bool History(const char* name, Texture& current, Texture& previous, float scale = 1.0f, uint32_t format = 0)
+        {
+            current = {};
+            previous = {};
+            if (_api->Size < offsetof(XG_RenderSetupApi, GetHistory) + sizeof(_api->GetHistory) || !_api->GetHistory)
+                return false;
+            XG_RenderTextureDesc desc = {};
+            desc.Size = sizeof(desc);
+            desc.Format = format;
+            desc.Scale = scale;
+            desc.Name = name;
+            return _api->GetHistory(_context, &desc, &current.Value, &previous.Value) != 0;
+        }
+
         // The instance's current settings block, null when it has none.
         const void* SettingsData(uint32_t& size) const
         {

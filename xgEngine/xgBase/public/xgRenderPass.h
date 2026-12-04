@@ -234,6 +234,12 @@ extern "C" {
         // pass tag, optionally with another material, on top of desc->Color and desc->Depth. Returns the written colour
         // and puts the written depth in depth (publish both with Set).
         XG_RenderTexture (*DrawObjects)(XG_RenderSetupContext* context, const char* name, const XG_RenderDrawObjectsDesc* desc, XG_RenderTexture* depth);
+        // History (appended; check Size). A pair of textures the renderer keeps for this instance, view and desc->Name
+        // (required) across frames, sized and formatted like CreateTexture. current is this frame's: write it (WriteColor
+        // or Copy; its passes are never culled), and next frame it comes back as previous, which is read-only. previous
+        // is Index UINT32_MAX on the first frame, after the size or format changed and after a frame the history wasn't
+        // asked for, so temporal effects restart instead of reading stale contents. Returns 1, or 0 on misuse.
+        int32_t (*GetHistory)(XG_RenderSetupContext* context, const XG_RenderTextureDesc* desc, XG_RenderTexture* current, XG_RenderTexture* previous);
     };
 
     struct XG_RenderCommandApi

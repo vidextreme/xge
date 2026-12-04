@@ -415,6 +415,34 @@ namespace xg
             return result;
         }
 
+        // This frame's history texture of name (write it) and last frame's (read it; RenderTexture.None on the first frame,
+        // after a size change or a skipped frame). The renderer keeps the pair per instance and view. False against an
+        // older renderer or on misuse.
+        public bool History(string name, out RenderTexture current, out RenderTexture previous, float scale = 1.0f, bool hdr = false)
+        {
+            current = RenderTexture.None;
+            previous = RenderTexture.None;
+            if (_api->Size < RenderFeatures.SetupApiHistoryEnd || _api->GetHistory == null)
+                return false;
+            Span<byte> bytes = stackalloc byte[RenderFeatures.Utf8Capacity(name)];
+            fixed (byte* text = RenderFeatures.Utf8(name, bytes))
+            {
+                RenderFeatures.TextureDescAbi desc = new()
+                {
+                    Size = (uint)sizeof(RenderFeatures.TextureDescAbi),
+                    Format = (uint)(hdr ? RenderFormatClass.HDR : RenderFormatClass.Any),
+                    Scale = scale,
+                    Name = text,
+                };
+                RenderTexture now = RenderTexture.None;
+                RenderTexture before = RenderTexture.None;
+                int result = _api->GetHistory(_context, &desc, &now, &before);
+                current = now;
+                previous = before;
+                return result != 0;
+            }
+        }
+
         private bool HasFilters => _api->Size >= RenderFeatures.SetupApiFiltersEnd && _api->Upsample != null;
     }
 
@@ -1048,7 +1076,7 @@ namespace xg
                     return 1;
                 RenderFeatureBuilder builder = new(api, context);
                 bool viewSettings = false;
-                if (feature.SettingsLayout is not null && api->Size >= (uint)(sizeof(SetupApi) - 3 * sizeof(nint)) && api->GetSettings is not null)
+                if (feature.SettingsLayout is not null && api->Size >= (uint)(8 + 10 * sizeof(nint)) && api->GetSettings is not null)
                 {
                     uint size = 0;
                     void* data = api->GetSettings(context, &size);
@@ -1243,6 +1271,7 @@ namespace xg
             public delegate* unmanaged[Cdecl]<nint, byte*, uint> AddComputePass;
             public delegate* unmanaged[Cdecl]<nint, uint, RenderTexture, uint, RenderTexture> WriteStorage;
             public delegate* unmanaged[Cdecl]<nint, byte*, DrawObjectsDescAbi*, RenderTexture*, RenderTexture> DrawObjects;
+            public delegate* unmanaged[Cdecl]<nint, TextureDescAbi*, RenderTexture*, RenderTexture*, int> GetHistory;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -1261,6 +1290,7 @@ namespace xg
         internal static readonly uint SetupApiFiltersEnd = (uint)(8 + 13 * sizeof(nint));
         internal static readonly uint SetupApiComputeEnd = (uint)(8 + 15 * sizeof(nint));
         internal static readonly uint SetupApiObjectsEnd = (uint)(8 + 16 * sizeof(nint));
+        internal static readonly uint SetupApiHistoryEnd = (uint)(8 + 17 * sizeof(nint));
         internal static readonly uint CommandApiComputeEnd = (uint)(8 + 7 * sizeof(nint));
 
         [StructLayout(LayoutKind.Sequential)]

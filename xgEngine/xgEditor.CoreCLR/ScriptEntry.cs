@@ -620,7 +620,9 @@ namespace xgEditor.CoreCLR
     // adds an instance that turns Scene and Game views gray with engine/assets/shaders/pass.grayscale.hlsl (throw: its
     // setup throws; misuse: it publishes through its read-only slot; either way it is disabled; half: its Amount setting
     // goes to 0.5 once added; compute: the same look from a compute pass with engine/assets/shaders/pass.grayscale.compute.hlsl;
-    // post: the instance goes in AfterPost, after the output transform). cross adds an instance of the native "kernel.Grayscale" type instead, once xgGameKernel
+    // post: the instance goes in AfterPost, after the output transform; history: "editor.TemporalBlend" instead, which
+    // moves a history texture halfway towards the view colour each frame with engine/assets/shaders/pass.temporal.hlsl
+    // and shows it, so a static view converges to its plain capture only when the history carries over). cross adds an instance of the native "kernel.Grayscale" type instead, once xgGameKernel
     // registered it. sample,managed adds instances of SampleGame's sample.ColorAdjust and sample.Vignette (registered by
     // that project's scripts) with the same settings and steps as the native sample test. types lists every registered
     // type. Logs [RenderFeature] lines.
@@ -628,6 +630,7 @@ namespace xgEditor.CoreCLR
     {
         private const string GrayscaleShaderGuid = "018d9343486d413999b851bfc7d3eff0";
         private const string ComputeGrayscaleShaderGuid = "0397c02dff62427e9b50c1ab4ea968b8";
+        private const string TemporalShaderGuid = "d4a99918ea634c4bbb5a1277335993f1";
 
         private readonly struct GrayscaleConstants(uint input0, float strength, uint input1 = 0)
         {
@@ -701,8 +704,53 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        [RenderFeature("editor.TemporalBlend", DisplayName = "Temporal Blend (managed)", Default = RenderGap.BeforePost, Views = RenderViewKinds.Scene | RenderViewKinds.Game, Icon = "Image")]
+        private sealed class TemporalBlend : RenderFeature
+        {
+            [Slot(RenderSlotAccess.ReadWrite, Format = RenderFormatClass.Color)]
+            public RenderSlot Target { get; private set; }
+
+            public ulong Shader;
+            public float Amount = 0.5f;
+            public int Restarts;
+            public int Blends;
+
+            protected override void Setup(RenderFeatureBuilder builder)
+            {
+                RenderTexture color = builder.Get(Target);
+                if (Shader == 0 || !builder.History("Accumulated", out RenderTexture current, out RenderTexture previous, 1.0f, hdr: true))
+                    return;
+                if (!previous.IsValid)
+                {
+                    ++Restarts;
+                    current = builder.Copy("Seed", color, current);
+                }
+                else
+                {
+                    ++Blends;
+                    RenderPassBuilder pass = builder.AddPass("Blend");
+                    pass.Read(color);
+                    pass.Read(previous);
+                    current = pass.WriteColor(current, RenderLoad.DontCare);
+                    ulong shader = Shader;
+                    float amount = Amount;
+                    RenderTexture last = previous;
+                    pass.SetExecute(commands =>
+                    {
+                        GrayscaleConstants constants = new(commands.TextureIndex(color), amount, commands.TextureIndex(last));
+                        commands.BindShader(shader);
+                        commands.PushConstants(constants);
+                        commands.DrawFullscreen();
+                    });
+                }
+                builder.Set(Target, builder.Copy("Resolve", current, color));
+            }
+        }
+
         static ResourceHandle _handle;
         static Grayscale? _feature;
+        static TemporalBlend? _temporal;
+        static bool _history;
         static ulong _crossFeature;
         static bool _cross;
         static bool _throw;
@@ -739,6 +787,7 @@ namespace xgEditor.CoreCLR
             _misuse = mode.Contains("misuse", StringComparison.Ordinal);
             _types = mode.Contains("types", StringComparison.Ordinal);
             _runtime = mode.Contains("runtime", StringComparison.Ordinal);
+            _history = mode.Contains("history", StringComparison.Ordinal);
             _frame = 0;
         }
 
@@ -786,7 +835,11 @@ namespace xgEditor.CoreCLR
                     _frame = -1;
                     return;
                 }
-                _handle = Resources.Acquire(type, ResourceID.Parse(_compute ? ComputeGrayscaleShaderGuid : GrayscaleShaderGuid));
+                _handle = Resources.Acquire(type, ResourceID.Parse(_history ? TemporalShaderGuid : _compute ? ComputeGrayscaleShaderGuid : GrayscaleShaderGuid));
+            }
+            else if (_history)
+            {
+                UpdateHistory(frame);
             }
             else if (frame > 10 && _feature is null)
             {
@@ -813,6 +866,34 @@ namespace xgEditor.CoreCLR
             else if (_feature is not null && frame == _stateFrame)
             {
                 Debug.Log($"[RenderFeature] managed grayscale is {_feature.State.ToString().ToLowerInvariant()}");
+                Finish();
+            }
+        }
+
+        private static void UpdateHistory(int frame)
+        {
+            if (frame <= 10)
+                return;
+            if (_temporal is null)
+            {
+                ResourceState state = _handle.State;
+                if (state == ResourceState.Pending)
+                    return;
+                ulong shader = state == ResourceState.Ready ? Resources.GetShader(_handle) : 0;
+                if (shader == 0)
+                {
+                    Debug.LogError("[RenderFeature] the temporal pass shader didn't load (engine data built?)");
+                    _frame = -1;
+                    return;
+                }
+                _temporal = new TemporalBlend { Shader = shader };
+                bool added = RenderFeatures.Add(_temporal);
+                Debug.Log($"[RenderFeature] managed temporal blend {(added ? "added" : "failed to add")} (shader {shader}, {_temporal.Target})");
+                _stateFrame = frame + 120;
+            }
+            else if (frame == _stateFrame)
+            {
+                Debug.Log($"[RenderFeature] managed temporal blend is {_temporal.State.ToString().ToLowerInvariant()}: {_temporal.Restarts} restart(s), {_temporal.Blends} blend(s)");
                 Finish();
             }
         }

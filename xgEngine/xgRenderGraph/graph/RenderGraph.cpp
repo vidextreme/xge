@@ -411,7 +411,7 @@ namespace xg::rg {
     }
 
     TextureRef RenderGraph::ImportTexture(const char* name, rhi::TextureHandle texture, uint32_t width, uint32_t height, rhi::Format format,
-        rhi::TextureState initial, rhi::TextureState final)
+        rhi::TextureState initial, rhi::TextureState final, rhi::Format targetFormat)
     {
         TextureResource resource;
         resource.Name = name ? name : "Imported";
@@ -425,6 +425,7 @@ namespace xg::rg {
         resource.Info.Width = width;
         resource.Info.Height = height;
         resource.Info.Format = format;
+        resource.Info.TargetFormat = targetFormat;
         _textures.push_back(resource);
         return { static_cast<uint32_t>(_textures.size() - 1), 0 };
     }

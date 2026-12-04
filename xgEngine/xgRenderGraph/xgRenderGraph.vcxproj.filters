@@ -28,6 +28,9 @@
     <ClInclude Include="graph\TransientAliasing.h">
       <Filter>graph</Filter>
     </ClInclude>
+    <ClInclude Include="graph\HistoryStore.h">
+      <Filter>graph</Filter>
+    </ClInclude>
     <ClInclude Include="graph\Blackboard.h">
       <Filter>graph</Filter>
     </ClInclude>
@@ -59,6 +62,9 @@
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="graph\TransientAliasing.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="graph\HistoryStore.cpp">
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="graph\RenderPipeline.cpp">

@@ -12,6 +12,7 @@
 #include "graph/Blackboard.h"
 #include "graph/DrawSource.h"
 #include "graph/GraphExecutor.h"
+#include "graph/HistoryStore.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include "graph/TransientAliasing.h"
@@ -812,6 +813,68 @@ namespace
         XG_CHECK(pooled.Count("alias t") == 0);
     }
 
+    // History pairs swap at frame end; last frame's texture is valid only after a frame that used the pair with the same
+    // description. Unused pairs are freed.
+    void TestHistoryStore()
+    {
+        RecordingDevice device;
+        HistoryStore store(device);
+        rhi::TextureDesc desc;
+        desc.Width = 64;
+        desc.Height = 32;
+        desc.Format = rhi::Format::RGBA16Float;
+        desc.Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget;
+        HistoryStore::Pair pair;
+        XG_CHECK(store.Acquire(7, desc, pair));
+        XG_CHECK(!pair.PreviousValid && pair.CurrentState == rhi::TextureState::Undefined);
+        XG_CHECK(pair.Current.Id == 100 && pair.Previous.Id == 101);
+        HistoryStore::Pair again;
+        XG_CHECK(store.Acquire(7, desc, again) && again.Current == pair.Current && !again.PreviousValid);
+        XG_CHECK(store.Count() == 1 && store.Bytes() == 2ull * 64 * 32 * 8);
+        store.EndFrame();
+
+        XG_CHECK(store.Acquire(7, desc, pair));
+        XG_CHECK(pair.PreviousValid && pair.Current.Id == 101 && pair.Previous.Id == 100);
+        XG_CHECK(pair.CurrentState == rhi::TextureState::Undefined);
+        store.EndFrame();
+        XG_CHECK(store.Acquire(7, desc, pair));
+        XG_CHECK(pair.PreviousValid && pair.Current.Id == 100 && pair.CurrentState == rhi::TextureState::ShaderRead);
+        store.EndFrame();
+
+        store.EndFrame();
+        XG_CHECK(store.Acquire(7, desc, pair));
+        XG_CHECK(!pair.PreviousValid);
+        store.EndFrame();
+
+        desc.Width = 128;
+        XG_CHECK(store.Acquire(7, desc, pair));
+        XG_CHECK(!pair.PreviousValid && device.Destroyed == 2 && device.Created == 4);
+        XG_CHECK(pair.CurrentState == rhi::TextureState::Undefined);
+        XG_CHECK(store.Acquire(8, desc, pair) && store.Count() == 2);
+        store.EndFrame();
+
+        for (int i = 0; i < 130; ++i)
+            store.EndFrame();
+        XG_CHECK(store.Count() == 0 && device.Destroyed == 6);
+
+        RenderGraph graph;
+        graph.Reset(64, 64);
+        const TextureRef imported = graph.ImportTexture("History", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::Undefined,
+            rhi::TextureState::ShaderRead, rhi::Format::RGBA8Srgb);
+        XG_CHECK(graph.TextureResources()[imported.Index].Info.TargetFormat == rhi::Format::RGBA8Srgb);
+        {
+            PassBuilder pass = graph.AddPass("Write History");
+            pass.WriteColor(imported, rhi::LoadOp::DontCare);
+        }
+        XG_CHECK(graph.Compile());
+        XG_CHECK(OrderNames(graph).size() == 1);
+        RecordingCommands commands;
+        GraphExecutor executor(device);
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(commands.Count("barrier t1 Undefined->ColorTarget") == 1);
+        XG_CHECK(commands.Count("barrier t1 ColorTarget->ShaderRead") == 1);
+    }
+
     // A frame shape seen a few compiles ago comes back from the cache instead of being rebuilt.
     void TestCompileCache()
     {
@@ -1132,6 +1195,7 @@ int main()
     TestAliasingPlan();
     TestAliasedExecutor();
     TestCompileCache();
+    TestHistoryStore();
     TestComputePasses();
     TestPipeline();
     TestBlackboard();

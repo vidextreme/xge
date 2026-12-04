@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "d4a99918ea634c4bbb5a1277335993f1",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "pass.temporal",
+      "guid": "f12faebb234d4269a7167c0ab5aa2b0d"
+    }
+  ]
+}

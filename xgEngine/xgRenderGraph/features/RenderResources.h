@@ -9,6 +9,7 @@
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
 #include "graph/DrawSource.h"
+#include "graph/HistoryStore.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include <vector>
@@ -157,6 +158,8 @@ namespace xg {
         static constexpr rhi::Format GBufferMaterialFormat = rhi::Format::RGBA8Unorm;
 
         rhi::Device* Device = nullptr;
+        // History textures of render features (GetHistory), owned by the renderer.
+        rg::HistoryStore* History = nullptr;
 
         std::vector<RenderTextureSlot> Textures;
         uint64_t WhiteTexture = 0;

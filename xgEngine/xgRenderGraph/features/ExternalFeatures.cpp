@@ -360,18 +360,12 @@ namespace xg {
             return 1;
         }
 
-        XG_RenderTexture SetupCreateTexture(XG_RenderSetupContext* context, const XG_RenderTextureDesc* desc)
+        bool ResolveTexture(XG_RenderSetupContext* context, const XG_RenderTextureDesc* desc, const char* call, rg::TextureInfo& info)
         {
             if (!desc || desc->Size < sizeof(XG_RenderTextureDesc))
-            {
-                Misuse(context->Error, "CreateTexture: desc->Size must be at least %u", static_cast<uint32_t>(sizeof(XG_RenderTextureDesc)));
-                return { UINT32_MAX, 0 };
-            }
+                return Misuse(context->Error, "%s: desc->Size must be at least %u", call, static_cast<uint32_t>(sizeof(XG_RenderTextureDesc))) != 0;
             if (desc->Format != 0 && desc->Format != XG_RenderFormatHDR)
-            {
-                Misuse(context->Error, "CreateTexture: only format 0 (the view colour format) and XG_RenderFormatHDR are supported");
-                return { UINT32_MAX, 0 };
-            }
+                return Misuse(context->Error, "%s: only format 0 (the view colour format) and XG_RenderFormatHDR are supported", call) != 0;
             const RenderViewState& view = *context->View->View;
             uint32_t width = desc->Width;
             uint32_t height = desc->Height;
@@ -382,11 +376,7 @@ namespace xg {
                 height = (std::max)(1u, static_cast<uint32_t>(static_cast<float>(view.Height) * scale + 0.5f));
             }
             if (width > 16384 || height > 16384)
-            {
-                Misuse(context->Error, "CreateTexture: %ux%u is too large", width, height);
-                return { UINT32_MAX, 0 };
-            }
-            rg::TextureInfo info;
+                return Misuse(context->Error, "%s: %ux%u is too large", call, width, height) != 0;
             info.Name = desc->Name && desc->Name[0] ? desc->Name : "Feature Texture";
             info.Size = rg::SizeMode::Absolute;
             info.Width = width;
@@ -395,8 +385,70 @@ namespace xg {
                 && context->Setup->Graph.TextureResources()[context->Targets->Color.Index].Info.Format == RenderResources::SceneColorFormat);
             info.Format = hdr ? RenderResources::SceneColorFormat : RenderResources::ViewColorFormat;
             info.TargetFormat = hdr ? rhi::Format::Unknown : RenderResources::ViewTargetFormat;
+            return true;
+        }
+
+        XG_RenderTexture SetupCreateTexture(XG_RenderSetupContext* context, const XG_RenderTextureDesc* desc)
+        {
+            rg::TextureInfo info;
+            if (!ResolveTexture(context, desc, "CreateTexture", info))
+                return { UINT32_MAX, 0 };
             const rg::TextureRef ref = context->Setup->Graph.CreateTexture(info);
             return { ref.Index, ref.Version };
+        }
+
+        uint64_t HistoryKey(uint64_t feature, uint64_t view, const char* name)
+        {
+            uint64_t hash = 1469598103934665603ull;
+            auto mix = [&hash](const void* data, size_t size) {
+                const uint8_t* bytes = static_cast<const uint8_t*>(data);
+                for (size_t i = 0; i < size; ++i)
+                    hash = (hash ^ bytes[i]) * 1099511628211ull;
+            };
+            mix(&feature, sizeof(feature));
+            mix(&view, sizeof(view));
+            mix(name, std::strlen(name));
+            return hash;
+        }
+
+        int32_t SetupGetHistory(XG_RenderSetupContext* context, const XG_RenderTextureDesc* desc, XG_RenderTexture* current, XG_RenderTexture* previous)
+        {
+            if (!current || !previous)
+                return Misuse(context->Error, "GetHistory: current and previous are required");
+            *current = { UINT32_MAX, 0 };
+            *previous = { UINT32_MAX, 0 };
+            if (!context->Resources->History)
+                return Misuse(context->Error, "GetHistory: history textures are unavailable");
+            if (desc && desc->Size >= sizeof(XG_RenderTextureDesc) && (!desc->Name || !desc->Name[0]))
+                return Misuse(context->Error, "GetHistory: desc->Name is required (it keys the history)");
+            rg::TextureInfo info;
+            if (!ResolveTexture(context, desc, "GetHistory", info))
+                return 0;
+            rhi::TextureDesc texture;
+            texture.Width = info.Width;
+            texture.Height = info.Height;
+            texture.Format = info.Format;
+            texture.TargetFormat = info.TargetFormat;
+            texture.Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget;
+            char name[192];
+            std::snprintf(name, sizeof(name), "%s.%s", context->Feature->Key.c_str(), desc->Name);
+            texture.DebugName = name;
+            rg::HistoryStore::Pair pair;
+            if (!context->Resources->History->Acquire(HistoryKey(context->Feature->Id, context->View->View->Id, desc->Name), texture, pair))
+                return Misuse(context->Error, "GetHistory: \"%s\" (%ux%u) couldn't be created", desc->Name, info.Width, info.Height);
+            rg::RenderGraph& graph = context->Setup->Graph;
+            const rg::TextureRef now = graph.ImportTexture(name, pair.Current, info.Width, info.Height, info.Format, pair.CurrentState,
+                rhi::TextureState::ShaderRead, info.TargetFormat);
+            *current = { now.Index, now.Version };
+            if (pair.PreviousValid)
+            {
+                char label[208];
+                std::snprintf(label, sizeof(label), "%s (Previous)", name);
+                const rg::TextureRef before = graph.ImportTexture(label, pair.Previous, info.Width, info.Height, info.Format, rhi::TextureState::ShaderRead,
+                    rhi::TextureState::ShaderRead, info.TargetFormat);
+                *previous = { before.Index, before.Version };
+            }
+            return 1;
         }
 
         uint32_t AddPassOfType(XG_RenderSetupContext* context, const char* name, rg::PassType type, const char* call)
@@ -751,7 +803,7 @@ namespace xg {
         const XG_RenderSetupApi _setupApi = {
             sizeof(XG_RenderSetupApi), 0,
             &SetupGetView, &SetupGet, &SetupSet, &SetupCreateTexture, &SetupAddPass, &SetupRead, &SetupWriteColor, &SetupSetExecute, &SetupCopy,
-            &SetupGetSettings, &SetupDownsample, &SetupBlur, &SetupUpsample, &SetupAddComputePass, &SetupWriteStorage, &SetupDrawObjects,
+            &SetupGetSettings, &SetupDownsample, &SetupBlur, &SetupUpsample, &SetupAddComputePass, &SetupWriteStorage, &SetupDrawObjects, &SetupGetHistory,
         };
 
         int32_t CommandBindShader(XG_RenderCommandContext* context, uint64_t shaderId)

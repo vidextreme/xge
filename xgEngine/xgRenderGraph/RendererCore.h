@@ -139,6 +139,7 @@ namespace xg {
         uint8_t _viewBases[4] = {};
         ExternalFeatures _external;
         std::unique_ptr<rg::GraphExecutor> _executor;
+        std::unique_ptr<rg::HistoryStore> _history;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;
         rg::RenderGraph _readbackGraph;

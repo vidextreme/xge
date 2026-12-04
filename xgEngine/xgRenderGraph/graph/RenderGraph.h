@@ -182,8 +182,9 @@ namespace xg::rg {
         // Starts a new frame of declarations. renderWidth/Height are already scaled by the resolution scale.
         void Reset(uint32_t renderWidth = 0, uint32_t renderHeight = 0);
 
+        // targetFormat: the texture's colour target view format when it differs from format (an sRGB view of UNORM).
         TextureRef ImportTexture(const char* name, rhi::TextureHandle texture, uint32_t width, uint32_t height, rhi::Format format,
-            rhi::TextureState initial, rhi::TextureState final);
+            rhi::TextureState initial, rhi::TextureState final, rhi::Format targetFormat = rhi::Format::Unknown);
         // A surface's acquired image: the backend transitions it, so the graph plans no barriers for it.
         TextureRef ImportSurface(const char* name, rhi::SurfaceHandle surface, uint32_t width, uint32_t height, rhi::Format format);
         BufferRef ImportBuffer(const char* name, rhi::BufferHandle buffer, uint64_t size, rhi::BufferState initial, rhi::BufferState final);

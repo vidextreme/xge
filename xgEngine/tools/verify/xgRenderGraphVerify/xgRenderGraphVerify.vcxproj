@@ -87,6 +87,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\GraphExecutor.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\TransientAliasing.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\HistoryStore.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderGraph.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderPipeline.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\DrawSource.cpp" />
