@@ -25,11 +25,18 @@
 //   - Placed textures (Capabilities::PlacedTextures) live at an offset in a heap the caller owns, so textures whose
 //     lifetimes don't overlap can share memory. A placed texture's first use after another one used its memory starts
 //     with AliasTexture; destroy its placed textures before the heap.
+//   - CreateGraphicsPipeline and CreateComputePipeline may run on any thread, alongside each other and the render
+//     thread's recording. Every other Device call stays on the render thread, DestroyPipeline included, except
+//     AllocateTransient.
+//   - Command lists from BeginCommands may record on other threads (parallel recording), one thread per list at a time.
+//     While they do, their recording, AllocateTransient and WriteTimestamp may run concurrently; the render thread
+//     creates and destroys nothing but pipelines until they're done. Lists submitted together run in order.
 #pragma once
 #include <cstdint>
 #include <map>
 #include <string>
 #include <type_traits>
+#include <vector>
 #include "xgRenderer.h"
 
 namespace xg::rhi {
@@ -271,6 +278,10 @@ namespace xg::rhi {
         bool PlacedTextures = false;
         // CommandList::WriteTimestamp and Device::ReadTimestamps work.
         bool Timestamps = false;
+        // LoadPipelineCache and SavePipelineCache work. PipelineCacheName names the blob for this backend and adapter
+        // ("dx12-10de-2684"), so caches of different GPUs never meet.
+        bool PipelineCache = false;
+        char PipelineCacheName[64] = {};
     };
 
     class CommandList
@@ -350,7 +361,9 @@ namespace xg::rhi {
 
         // A command list from the current frame. Submit it once; present presents the surface acquired for it.
         virtual CommandList* BeginCommands() = 0;
-        virtual bool Submit(CommandList* commands, SurfaceHandle present = {}) = 0;
+        // Command lists from the current frame, run in order; present is presented after the last.
+        virtual bool Submit(CommandList* const* lists, uint32_t count, SurfaceHandle present) = 0;
+        bool Submit(CommandList* commands, SurfaceHandle present = {}) { return Submit(&commands, 1, present); }
         // Commands for resource uploads, opened on demand and submitted before the next Submit or Flush.
         virtual CommandList* UploadCommands() = 0;
         // Submits pending uploads and waits for all submitted work (readback).
@@ -377,6 +390,13 @@ namespace xg::rhi {
         // The timestamps of the newest frame the GPU finished, never waiting: frame = its FrameIndex, ticks[slot] in
         // ticksPerMs units, valid until the next EndFrame. Returns the slot count (0 when nothing finished yet).
         virtual uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) = 0;
+
+        // The driver's pipeline cache (Capabilities::PipelineCache). Load a blob SavePipelineCache wrote before creating
+        // the pipelines it should speed up; data the driver rejects (another driver version) starts an empty cache.
+        virtual void LoadPipelineCache(const void* data, size_t size) = 0;
+        virtual bool SavePipelineCache(std::vector<uint8_t>& data) = 0;
+        // Pipelines created so far that the cache served, and the ones the driver had to compile.
+        virtual void PipelineCacheCounts(uint32_t& hits, uint32_t& misses) const = 0;
     };
 
 }

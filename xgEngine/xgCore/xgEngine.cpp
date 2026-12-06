@@ -290,7 +290,7 @@ namespace xg
         xg::RendererDLL = path;
         xg::RendererLib = nullptr;
 
-        Renderer = CreateRenderer(*MainWindow);
+        Renderer = CreateRenderer(*MainWindow, GetSubsystem<JobSystem>());
         if (!Renderer.valid())
             return false;
         if (_renderScene)

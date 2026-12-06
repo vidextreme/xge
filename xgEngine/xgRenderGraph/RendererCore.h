@@ -10,10 +10,19 @@
 #include "graph/GraphExecutor.h"
 #include "graph/RenderPipeline.h"
 #include "scene/GpuScene.h"
+#include "xgJobs.h"
+#include "xgLog.h"
 #include "xgPointers.h"
+#include <atomic>
+#include <string>
 #include <vector>
 
 namespace xg {
+
+    // Set through the renderer DLL's optional exports before XG_CreateRenderer: the folder the driver's pipeline cache
+    // is kept in (UTF-8; empty = not kept) and the engine's job system (material pipelines compile on its workers).
+    void SetRendererCacheFolder(const char* folder);
+    void SetRendererJobSystem(JobSystem* jobs);
 
     class RendererCore : public Renderer {
     public:
@@ -99,6 +108,7 @@ namespace xg {
         void SetRenderViewStage(uint64_t viewId, uint64_t feature, uint32_t mode) override;
         bool GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
             uint32_t resourceCapacity, FrameAccessInfo* accesses, uint32_t accessCapacity) override;
+        void SetPipelineBudget(uint32_t budget) override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -113,7 +123,8 @@ namespace xg {
         bool UploadTexture(rhi::TextureHandle texture, const TextureMip* mips, uint32_t mipCount, uint32_t width, uint32_t height, bool firstUpload);
 
         bool DrawSurface(UISurfaceState& surface, bool withRenderViews);
-        bool BuildAndExecute(UISurfaceState& surface, rhi::CommandList& commands, rhi::Format format, uint32_t width, uint32_t height, bool withRenderViews);
+        bool BuildAndExecute(UISurfaceState& surface, rhi::CommandList& commands, std::vector<rhi::CommandList*>& lists, rhi::Format format, uint32_t width,
+            uint32_t height, bool withRenderViews);
         void UpdateHistory(RenderViewState& view);
         // False for a render texture without its camera this frame.
         bool ResolveViewCamera(RenderViewState& view) const;
@@ -128,6 +139,37 @@ namespace xg {
         void UpdateLastStats(double cpuMs);
         void CaptureFrame(const rg::RenderGraph& graph);
         void ResolveTimestamps();
+
+        // A material shader's pipelines compiling on a worker (copies of its bytecode in, handles out).
+        struct PipelineJob
+        {
+            RendererCore* Core = nullptr;
+            uint32_t Slot = 0;
+            uint32_t Ticket = 0;
+            ShaderPassTags Tags = ShaderPassTags::Default;
+            std::vector<uint8_t> VS;
+            std::vector<uint8_t> PS;
+            std::vector<uint8_t> ShadowVS;
+            std::vector<uint8_t> GBufferPS;
+            rhi::PipelineHandle Forward;
+            rhi::PipelineHandle Shadow;
+            rhi::PipelineHandle GBuffer;
+            double Ms = 0.0;
+            JobHandle Handle = 0;
+            std::atomic<bool> Done = false;
+        };
+
+        rhi::PipelineHandle CreatePipeline(rg::PipelineSource source, const rhi::GraphicsPipelineDesc& desc);
+        static void RunPipelineJob(void* user);
+        void CompileSurface(PipelineJob& job);
+        void InstallPipelines(PipelineJob& job);
+        void CollectPipelines();
+        void WaitPipelines();
+        void WaitPreviewPipelines();
+        void ReleaseShaderPipelines(RenderShader& shader);
+        void LogPipelineVariants(xg::MessageType type);
+        void LoadPipelineCache();
+        void SavePipelineCache();
 
         // One main window frame: its graph, recorded at execute time, and the timestamp slots it wrote.
         struct FrameCapture
@@ -200,6 +242,23 @@ namespace xg {
         mutable uint64_t _snapshotAsked = 0;
         MainTimestamps _mainTimestamps[CaptureRing];
         float _lastGpuMs = 0.0f;
+        // The main window graph's last Execute (recording chunks and threads).
+        rg::ExecuteStats _mainExecute;
+        // Recording across the frames LogFrameStats averages.
+        double _statsRecordMs = 0.0;
+
+        static constexpr uint32_t DefaultPipelineBudget = 512;
+        // Frames without a pipeline compile before new pipelines are written to the cache file.
+        static constexpr uint32_t PipelineCacheSaveFrames = 300;
+        JobSystem* _jobs = nullptr;
+        bool _syncPipelines = false;
+        std::vector<xgUniquePtr<PipelineJob>> _pipelineJobs;
+        uint32_t _nextTicket = 1;
+        uint32_t _compiledPipelines = 0;
+        double _compileMs = 0.0;
+        std::string _pipelineCacheFile;
+        uint32_t _savedCacheMisses = 0;
+        uint32_t _quietFrames = 0;
     };
 
 }

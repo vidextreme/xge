@@ -4,12 +4,41 @@
 #include "xgRenderer.h"
 #include "xgModules.h"
 #include "xgLog.h"
+#include "xgEnv.h"
+#include <filesystem>
+#include <string>
 
 // Generate EnsureRendererLoaded() using the macro system
 XG_DEFINE_MODULE_LOADER(xg, Renderer);
 
 namespace xg
 {
+    namespace
+    {
+        // The per-user folder the drivers' pipeline caches are kept in: <home>/ExtremeFocusGames/XGE/Cache/Pipelines.
+        std::string PipelineCacheFolder()
+        {
+            std::filesystem::path home;
+#if XG_PLATFORM_WINDOWS
+            wchar_t* profile = nullptr;
+            size_t length = 0;
+            if (_wdupenv_s(&profile, &length, L"USERPROFILE") == 0 && profile)
+            {
+                home = profile;
+                free(profile);
+            }
+#else
+            char value[1024];
+            if (xg::GetEnv("HOME", value, sizeof(value)))
+                home = value;
+#endif
+            if (home.empty())
+                return {};
+            const std::u8string folder = (home / "ExtremeFocusGames" / "XGE" / "Cache" / "Pipelines").u8string();
+            return std::string(folder.begin(), folder.end());
+        }
+    }
+
     void DestroyRendererRaw(Renderer* renderer)
     {
         if (!renderer)
@@ -26,13 +55,19 @@ namespace xg
     {
         renderer.reset();
     }
-    RendererUnique CreateRenderer(Window& window)
+    RendererUnique CreateRenderer(Window& window, JobSystem* jobs)
     {
         EnsureRendererLoaded();
 
         XG_MODULE_PROCEDURE_NAMED(xg, Renderer, XG_RendererSetLogger, setLogger);
         if (XG_MODULE_CALL_NAMED(setLogger))
             XG_MODULE_CALL_NAMED(setLogger)(xg::GetLogger());
+        XG_MODULE_PROCEDURE_NAMED(xg, Renderer, XG_RendererSetJobSystem, setJobSystem);
+        if (XG_MODULE_CALL_NAMED(setJobSystem))
+            XG_MODULE_CALL_NAMED(setJobSystem)(jobs);
+        XG_MODULE_PROCEDURE_NAMED(xg, Renderer, XG_RendererSetCacheFolder, setCacheFolder);
+        if (XG_MODULE_CALL_NAMED(setCacheFolder))
+            XG_MODULE_CALL_NAMED(setCacheFolder)(PipelineCacheFolder().c_str());
 
         XG_MODULE_PROCEDURE(xg, Renderer, XG_CreateRenderer);
         if (!XG_MODULE_CALL(XG_CreateRenderer))

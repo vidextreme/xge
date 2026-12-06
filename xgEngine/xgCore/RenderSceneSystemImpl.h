@@ -58,6 +58,7 @@ namespace xg
         uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const override;
         const char* GetRenderBasePipelineOf(uint32_t viewKind) const override;
         void RestoreRenderPipelines() override { _pipelines.Restore(); }
+        void SetPipelineBudget(uint32_t budget) override;
 
         // The renderer features go to (null while none is loaded).
         void SetRenderer(Renderer* renderer);
@@ -110,6 +111,8 @@ namespace xg
         ComponentDataRegistry* _registry = nullptr;
         TransformSystem* _transforms = nullptr;
         Renderer* _renderer = nullptr;
+        uint32_t _pipelineBudget = 0;
+        bool _hasPipelineBudget = false;
         DataTypeID _cameraType = 0;
         DataTypeID _environmentType = 0;
         DataTypeID _volumeType = 0;

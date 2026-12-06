@@ -207,20 +207,33 @@ namespace xgEditor.CoreCLR
             const double MB = 1024.0 * 1024.0;
             ulong hits = stats.CacheHits;
             ulong total = stats.CacheHits + stats.CacheMisses;
-            (string Label, string Value, string Detail, string Tooltip)[] tiles =
+            uint variants = stats.PipelineVariants;
+            bool overBudget = stats.PipelineBudget != 0 && variants > stats.PipelineBudget;
+            string pipelineDetail = stats.PipelinesCompiling > 0 ? $"{stats.PipelinesCompiling} compiling"
+                : stats.PipelineBudget != 0 ? $"of {stats.PipelineBudget} budget" : "no budget";
+            uint cacheTotal = stats.PipelineCacheHits + stats.PipelineCacheMisses;
+            string pipelineTooltip = $"Live pipeline variants: {stats.SurfacePipelines} from material shaders, {stats.PassPipelines} from pass shaders, "
+                + $"{stats.BuiltinPipelines} built-in. The driver's cache served {stats.PipelineCacheHits} of {cacheTotal} pipelines since start; "
+                + $"workers spent {stats.PipelineCompileMs:F0} ms compiling material pipelines"
+                + (stats.PipelineBudget != 0 ? $". Budget: {stats.PipelineBudget} (Project Settings > Rendering)" : string.Empty);
+            (string Label, string Value, string Detail, string Tooltip, bool Warn)[] tiles =
             {
                 ("Frame rate", _framesPerSecond > 0.0f ? $"{_framesPerSecond:F0} fps" : "-", _framesPerSecond > 0.0f ? Ms(1000.0f / _framesPerSecond) : string.Empty,
-                    "Frames the renderer finished per second (averaged over half a second), and the time per frame; it keeps updating while paused"),
+                    "Frames the renderer finished per second (averaged over half a second), and the time per frame; it keeps updating while paused", false),
                 ("GPU frame", _snapshot.Timed ? Ms(_snapshot.GpuMs) : "n/a", _snapshot.Timed ? $"CPU {Ms(stats.CpuMs)}" : "no GPU timestamps",
-                    "The main window's GPU time, first timestamp to last (a few frames late)"),
-                ("Passes", _snapshot.Passes.Count.ToString(CultureInfo.InvariantCulture), $"{_snapshot.CulledPasses} culled",
-                    "Passes the main window ran; culled passes wrote nothing anyone read"),
+                    "The main window's GPU time, first timestamp to last (a few frames late)", false),
+                ("Passes", _snapshot.Passes.Count.ToString(CultureInfo.InvariantCulture), stats.RecordChunks > 1
+                    ? $"{_snapshot.CulledPasses} culled, {stats.RecordChunks} chunks" : $"{_snapshot.CulledPasses} culled",
+                    "Passes the main window ran; culled passes wrote nothing anyone read. "
+                    + $"Recorded in {stats.RecordChunks} command list(s) on {stats.RecordThreads} thread(s), {stats.EncodedPasses} main-thread pass(es) encoded, "
+                    + $"{stats.RecordMs:F2} ms", false),
+                ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",
-                    $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one"),
+                    $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one", false),
                 ("Graph cache", total == 0 ? "-" : $"{100.0 * hits / total:F0}%", $"{stats.CacheHits} hits, {stats.CachedGraphs} cached",
-                    $"Compiles reused from the main window's graph cache ({stats.CacheMisses} misses)"),
+                    $"Compiles reused from the main window's graph cache ({stats.CacheMisses} misses)", false),
                 ("Render textures", $"{stats.RenderTargetBytes / MB:F1} MB", $"{stats.RenderTargets} rendered, {stats.RenderTargetsSkipped} skipped",
-                    "Colour targets of every render texture"),
+                    "Colour targets of every render texture", false),
             };
             float tileWidth = (width - 8.0f) / tiles.Length;
             for (int i = 0; i < tiles.Length; ++i)
@@ -231,7 +244,7 @@ namespace xgEditor.CoreCLR
                 draw.RectFilled(rect, Style.Color(StyleColor.HeaderBg), 4.0f);
                 draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 3.0f), Style.Color(StyleColor.TextDim), Fit(tiles[i].Label, rect.Width - 16.0f));
                 using (Gui.Font(FontStyle.Bold))
-                    draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 19.0f), Style.Color(StyleColor.Text), tiles[i].Value);
+                    draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 19.0f), Style.Color(tiles[i].Warn ? StyleColor.IconWarning : StyleColor.Text), tiles[i].Value);
                 float valueWidth;
                 using (Gui.Font(FontStyle.Bold))
                     valueWidth = Gui.MeasureText(tiles[i].Value).x;
@@ -734,6 +747,10 @@ namespace xgEditor.CoreCLR
                     + $"{snapshot.Passes.Count(p => p.Timed)} timed, GPU {Ms(snapshot.GpuMs)}, {snapshot.Resources.Count} resources, "
                     + $"transient {snapshot.PlacedBytes / MB:F1} of {snapshot.TransientBytes / MB:F1} MB, view {panel.Filter}, "
                     + $"groups: {string.Join(", ", panel._sections.Select(s => $"{s.Title} ({s.Passes.Count})"))}");
+                if (RenderStats.TryGet(out RenderStats stats))
+                    Debug.Log($"[Debug] Frame panel pipelines: {stats.PipelineVariants} variants (surface {stats.SurfacePipelines}, pass {stats.PassPipelines}, "
+                        + $"built-in {stats.BuiltinPipelines}), budget {stats.PipelineBudget}, {stats.PipelinesCompiling} compiling, "
+                        + $"cache {stats.PipelineCacheHits} served {stats.PipelineCacheMisses} compiled, {stats.PipelineCompileMs:F0} ms on workers");
                 if (panel.SelectedPass is { } pass)
                     Debug.Log($"[Debug] Frame panel selected {pass.Name} ({pass.Feature}, feature {pass.FeatureId}): {Ms(pass.GpuMs)}, "
                         + $"{snapshot.AccessesOf(pass).Count(a => !a.Write)} reads, {snapshot.AccessesOf(pass).Count(a => a.Write)} writes, {pass.Barriers} barriers");

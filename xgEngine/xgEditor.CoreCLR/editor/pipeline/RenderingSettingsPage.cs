@@ -7,9 +7,9 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones) and the
-    // quality tier (ProjectSettings/Rendering.json). PipelineRuntime applies them.
-    [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines and the quality tier")]
+    // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones), the quality
+    // tier and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
+    [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the quality tier and the pipeline budget")]
     internal sealed class RenderingSettingsPage : ISettingsPage
     {
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
@@ -55,7 +55,13 @@ namespace xgEditor.CoreCLR
                     if (Gui.Combo("Quality Tier", ref index, _tiers))
                         file.Set(PipelineRuntime.TierKey, _tiers[index].ToLowerInvariant());
                     Gui.Tooltip("Features below their minimum tier don't run, and tier overrides apply");
-                }) { Tooltip = "The tier the renderer runs at", Keywords = "quality tier low medium high" });
+                }) { Tooltip = "The tier the renderer runs at", Keywords = "quality tier low medium high" })
+                .Add(Setting.Int(PipelineRuntime.BudgetKey, "Pipeline Budget",
+                    () => file.GetInt(PipelineRuntime.BudgetKey, PipelineRuntime.DefaultBudget),
+                    value => file.Set(PipelineRuntime.BudgetKey, value),
+                    value => value < 0 ? "Can't be negative" : null,
+                    "Pipeline variants the project may have before the renderer warns (0 = no budget); the Frame panel shows the count",
+                    "pipeline variants budget shaders permutations"));
             return [pipelines, quality];
         }
 

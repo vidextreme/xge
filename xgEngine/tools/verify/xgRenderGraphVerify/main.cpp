@@ -5,14 +5,18 @@
 // validation errors, lifetimes, barrier plans, structure hashing, compile reuse, render pass merging, the transient
 // pool, draw sort keys and GPU scene uploads. The executor runs against a recording device.
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "graph/Blackboard.h"
+#include "graph/CommandStream.h"
 #include "graph/DrawSource.h"
 #include "graph/GraphExecutor.h"
 #include "graph/HistoryStore.h"
+#include "graph/PipelineVariants.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include "graph/TransientAliasing.h"
@@ -155,8 +159,13 @@ namespace
             failed = false;
             return false;
         }
-        rhi::CommandList* BeginCommands() override { return nullptr; }
-        bool Submit(rhi::CommandList*, rhi::SurfaceHandle) override { return true; }
+        rhi::CommandList* BeginCommands() override
+        {
+            Lists.push_back(xgMakeUnique<RecordingCommands>());
+            return Lists.back().get();
+        }
+        bool Submit(rhi::CommandList* const*, uint32_t, rhi::SurfaceHandle) override { return true; }
+        std::vector<xgUniquePtr<RecordingCommands>> Lists;
         rhi::CommandList* UploadCommands() override { return UploadsEnabled ? &Uploads : nullptr; }
         bool Flush() override { return true; }
         bool AllocateTransient(uint64_t size, uint64_t, rhi::TransientSlice& slice) override
@@ -216,6 +225,13 @@ namespace
             return 0;
         }
         void SetTimestamps(bool enabled) { _caps.Timestamps = enabled; }
+        void LoadPipelineCache(const void*, size_t) override {}
+        bool SavePipelineCache(std::vector<uint8_t>&) override { return false; }
+        void PipelineCacheCounts(uint32_t& hits, uint32_t& misses) const override
+        {
+            hits = 0;
+            misses = 0;
+        }
 
     private:
         rhi::Capabilities _caps;
@@ -835,8 +851,6 @@ namespace
         XG_CHECK(pooled.Count("alias t") == 0);
     }
 
-    // History pairs swap at frame end; last frame's texture is valid only after a frame that used the pair with the same
-    // description. Unused pairs are freed.
     // GPU timestamps: one before each executed pass and one after the last, slots in recording order; the barriers
     // recorded before each pass; the feature that declared each pass.
     void TestFrameTiming()
@@ -884,6 +898,195 @@ namespace
         XG_CHECK(executor.LastBarriers().size() == 4);
     }
 
+    void TestCommandStream()
+    {
+        CommandStream stream;
+        XG_CHECK(stream.Empty());
+        const float constants[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
+        auto record = [&](rhi::CommandList& commands) {
+            commands.BeginEvent("Stream");
+            commands.TextureBarrier({ 5 }, rhi::TextureState::ColorTarget, rhi::TextureState::ShaderRead, true);
+            rhi::RenderPassDesc desc;
+            desc.Color.Texture = { 6 };
+            desc.Width = 64;
+            desc.Height = 32;
+            commands.BeginRenderPass(desc);
+            commands.PushConstants(constants, sizeof(constants), 0);
+            XG_CHECK(commands.SetPassConstants(nullptr, 0));
+            commands.Draw(3, 0);
+            commands.DrawIndexed(6, 0, 0);
+            commands.EndRenderPass();
+            commands.Dispatch(4, 2, 1);
+            commands.AliasTexture({ 7 }, rhi::TextureState::Undefined, rhi::TextureState::Storage);
+            commands.CopyBuffer({ 1 }, 0, { 2 }, 16, 64);
+            commands.EndEvent();
+        };
+        RecordingCommands direct;
+        record(direct);
+        record(stream);
+        XG_CHECK(stream.CommandCount() == 12);
+        XG_CHECK(stream.WriteTimestamp() == UINT32_MAX);
+        XG_CHECK(!stream.SetConstants(constants, rhi::MaxConstantsBytes + 4));
+        RecordingCommands replayed;
+        stream.Replay(replayed);
+        XG_CHECK(replayed.Log == direct.Log);
+        RecordingCommands twice;
+        stream.Replay(twice);
+        XG_CHECK(twice.Log == direct.Log);
+        stream.Clear();
+        XG_CHECK(stream.Empty() && stream.ByteCount() == 0);
+    }
+
+    // Raster passes in three groups with merged render passes, two main-thread passes and a compute pass.
+    void BuildChunkedFrame(RenderGraph& graph, uint32_t& mainThreadRuns)
+    {
+        graph.Reset(256, 256);
+        TextureInfo info;
+        info.Format = rhi::Format::RGBA8Unorm;
+        TextureRef target = graph.ImportTexture("Target", { 50 }, 256, 256, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        const float clear[4] = {};
+        auto draw = [](PassContext& context) { context.Commands().Draw(3, 0); };
+        TextureRef a = graph.CreateTexture(info);
+        for (int i = 0; i < 3; ++i)
+        {
+            PassBuilder pass = graph.AddPass(i == 0 ? "A.Clear" : "A.Draw");
+            pass.SetGroup("View A");
+            a = pass.WriteColor(a, i == 0 ? rhi::LoadOp::Clear : rhi::LoadOp::Load, clear);
+            pass.SetExecute(draw);
+        }
+        TextureRef b = graph.CreateTexture(info);
+        for (int i = 0; i < 2; ++i)
+        {
+            PassBuilder pass = graph.AddPass(i == 0 ? "B.Clear" : "B.External");
+            pass.SetGroup("View B");
+            pass.Read(a);
+            b = pass.WriteColor(b, i == 0 ? rhi::LoadOp::Clear : rhi::LoadOp::Load, clear);
+            if (i == 1)
+            {
+                pass.SetMainThread();
+                pass.SetExecute([&mainThreadRuns](PassContext& context) {
+                    ++mainThreadRuns;
+                    context.Commands().Dispatch(context.Width(), context.Height(), 1);
+                });
+            }
+            else
+                pass.SetExecute(draw);
+        }
+        PassBuilder compute = graph.AddPass("C.Compute", PassType::Compute);
+        compute.SetGroup("View C");
+        compute.Read(b);
+        TextureRef c = compute.WriteStorage(compute.CreateTexture(info), rhi::LoadOp::DontCare);
+        compute.SetExecute([](PassContext& context) { context.Commands().Dispatch(8, 8, 1); });
+        PassBuilder external = graph.AddPass("C.External");
+        external.SetGroup("View C");
+        external.Read(c);
+        TextureRef d = external.WriteColor(external.CreateTexture(info), rhi::LoadOp::Clear, clear);
+        external.SetMainThread();
+        external.SetExecute([&mainThreadRuns](PassContext& context) {
+            ++mainThreadRuns;
+            context.Commands().Draw(context.BindlessIndex(TextureRef{}) == 0 ? 6u : 9u, 0);
+        });
+        for (int i = 0; i < 2; ++i)
+        {
+            PassBuilder pass = graph.AddPass("Final");
+            pass.SetGroup("Final");
+            pass.Read(d);
+            target = pass.WriteColor(target, rhi::LoadOp::Load);
+            pass.SetExecute(draw);
+        }
+    }
+
+    std::vector<std::string> WithoutEvents(const std::vector<std::string>& log)
+    {
+        std::vector<std::string> kept;
+        std::vector<std::string> handles;
+        for (const std::string& line : log)
+        {
+            if (line.rfind("event ", 0) == 0 || line == "end-event" || line == "timestamp")
+                continue;
+            std::string normalized;
+            for (size_t i = 0; i < line.size();)
+            {
+                const bool start = line[i] == 't' && (i == 0 || line[i - 1] == ' ') && i + 1 < line.size() && std::isdigit(static_cast<unsigned char>(line[i + 1]));
+                if (!start)
+                {
+                    normalized += line[i++];
+                    continue;
+                }
+                size_t end = i + 1;
+                while (end < line.size() && std::isdigit(static_cast<unsigned char>(line[end])))
+                    ++end;
+                const std::string handle = line.substr(i, end - i);
+                const auto found = std::find(handles.begin(), handles.end(), handle);
+                normalized += "h" + std::to_string(found - handles.begin());
+                if (found == handles.end())
+                    handles.push_back(handle);
+                i = end;
+            }
+            kept.push_back(normalized);
+        }
+        return kept;
+    }
+
+    void TestParallelRecording()
+    {
+        RecordingDevice device;
+        device.SetTimestamps(true);
+        uint32_t runs = 0;
+        RenderGraph graph;
+        BuildChunkedFrame(graph, runs);
+        XG_CHECK(graph.Compile());
+
+        GraphExecutor serial(device);
+        RecordingCommands one;
+        one.Timestamps = true;
+        XG_CHECK(serial.Execute(graph, one));
+        XG_CHECK(runs == 2);
+        XG_CHECK(serial.LastStats().Chunks == 1 && serial.LastStats().EncodedPasses == 0);
+
+        std::vector<rhi::CommandList*> lists;
+        GraphExecutor lone(device);
+        RecordingCommands single;
+        XG_CHECK(lone.Execute(graph, single, lists));
+        XG_CHECK(lists.size() == 1 && lists[0] == &single);
+
+        for (uint32_t forced : { 2u, 3u, 4u, 20u })
+        {
+            device.Lists.clear();
+            GraphExecutor parallel(device);
+            ParallelSettings settings;
+            settings.Forced = forced;
+            parallel.SetParallel(settings);
+            RecordingCommands first;
+            first.Timestamps = true;
+            runs = 0;
+            XG_CHECK(parallel.Execute(graph, first, lists));
+            if (lists.empty())
+                continue;
+            XG_CHECK(runs == 2);
+            const ExecuteStats& stats = parallel.LastStats();
+            XG_CHECK(stats.Chunks == lists.size() && stats.Chunks >= 2 && stats.Chunks <= (std::min)(forced, 6u));
+            XG_CHECK(stats.EncodedPasses == 2 && stats.Threads == 1);
+            XG_CHECK(lists[0] == &first && device.Lists.size() == lists.size() - 1);
+            std::vector<std::string> joined;
+            for (size_t i = 0; i < lists.size(); ++i)
+            {
+                RecordingCommands& list = i == 0 ? first : *device.Lists[i - 1];
+                XG_CHECK(list.Count("begin-pass") == list.Exact("end-pass"));
+                XG_CHECK(list.Count("event ") == list.Exact("end-event"));
+                joined.insert(joined.end(), list.Log.begin(), list.Log.end());
+            }
+            XG_CHECK(WithoutEvents(joined) == WithoutEvents(one.Log));
+            XG_CHECK(parallel.LastTimestamps().size() == graph.Compiled().Order.size() + 1);
+            const auto& chunks = parallel.LastChunks();
+            XG_CHECK(chunks.front().first == 0 && chunks.back().second == graph.Compiled().Order.size());
+            for (size_t i = 1; i < chunks.size(); ++i)
+                XG_CHECK(chunks[i].first == chunks[i - 1].second);
+            XG_CHECK(parallel.LastStats().Passes == serial.LastStats().Passes && parallel.LastStats().Barriers == serial.LastStats().Barriers
+                && parallel.LastStats().RenderPasses == serial.LastStats().RenderPasses);
+        }
+    }
+
     void TestStageCut()
     {
         const std::vector<uint64_t> order = { 11, 12, 21, 31, 32, 41 };
@@ -900,6 +1103,55 @@ namespace
         XG_CHECK(StageCutEnd(0, idAt, 11, StageCutMode::After, missing) == 0 && missing);
     }
 
+    // Pipeline variants by source against a budget (one warning per crossing), and the pipeline cache file.
+    void TestPipelineVariants()
+    {
+        PipelineVariants variants;
+        XG_CHECK(variants.Total() == 0 && !variants.TakeCrossing());
+        variants.SetBudget(3);
+        variants.Add(PipelineSource::BuiltIn);
+        variants.Add(PipelineSource::Surface);
+        variants.Add(PipelineSource::SurfaceShadow);
+        XG_CHECK(variants.Total() == 3 && !variants.OverBudget() && !variants.TakeCrossing());
+        variants.Add(PipelineSource::Pass);
+        XG_CHECK(variants.OverBudget() && variants.TakeCrossing() && !variants.TakeCrossing());
+        variants.Add(PipelineSource::Compute);
+        XG_CHECK(!variants.TakeCrossing());
+        variants.Remove(PipelineSource::Compute);
+        variants.Remove(PipelineSource::Pass);
+        XG_CHECK(!variants.OverBudget());
+        variants.Add(PipelineSource::SurfaceGBuffer);
+        XG_CHECK(variants.TakeCrossing());
+        variants.SetBudget(0);
+        XG_CHECK(!variants.OverBudget() && !variants.TakeCrossing());
+        variants.SetBudget(2);
+        XG_CHECK(variants.TakeCrossing());
+        variants.Remove(PipelineSource::Pass);
+        XG_CHECK(variants.Count(PipelineSource::Pass) == 0 && variants.Total() == 4);
+        XG_CHECK(variants.Count(PipelineSource::Surface) == 1 && variants.Count(PipelineSource::SurfaceGBuffer) == 1);
+        XG_CHECK(std::strcmp(PipelineSourceName(PipelineSource::SurfaceShadow), "shadow") == 0);
+
+        const std::vector<uint8_t> blob = { 1, 2, 3, 4, 5, 6, 7 };
+        std::vector<uint8_t> file;
+        PackPipelineCache("vk-10de-2684", blob, file);
+        XG_CHECK(file.size() == sizeof(PipelineCacheHeader) + blob.size());
+        const uint8_t* unpacked = nullptr;
+        size_t size = 0;
+        XG_CHECK(UnpackPipelineCache("vk-10de-2684", file.data(), file.size(), unpacked, size) && size == blob.size()
+            && std::memcmp(unpacked, blob.data(), size) == 0);
+        XG_CHECK(!UnpackPipelineCache("dx12-10de-2684", file.data(), file.size(), unpacked, size) && unpacked == nullptr);
+        XG_CHECK(!UnpackPipelineCache("vk-10de-2684", file.data(), file.size() - 1, unpacked, size));
+        std::vector<uint8_t> damaged = file;
+        damaged.back() ^= 0xFF;
+        XG_CHECK(!UnpackPipelineCache("vk-10de-2684", damaged.data(), damaged.size(), unpacked, size));
+        std::vector<uint8_t> empty;
+        PackPipelineCache("vk-10de-2684", {}, empty);
+        XG_CHECK(!UnpackPipelineCache("vk-10de-2684", empty.data(), empty.size(), unpacked, size));
+        XG_CHECK(!UnpackPipelineCache("vk-10de-2684", nullptr, 0, unpacked, size));
+    }
+
+    // History pairs swap at frame end; last frame's texture is valid only after a frame that used the pair with the same
+    // description. Unused pairs are freed.
     void TestHistoryStore()
     {
         RecordingDevice device;
@@ -1431,6 +1683,9 @@ int main()
     TestCompileCache();
     TestHistoryStore();
     TestStageCut();
+    TestCommandStream();
+    TestParallelRecording();
+    TestPipelineVariants();
     TestFrameTiming();
     TestComputePasses();
     TestPipeline();

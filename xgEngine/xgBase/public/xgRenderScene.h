@@ -250,8 +250,27 @@ namespace xg
         uint64_t CacheMisses;
         uint32_t CachedGraphs;
         uint32_t TransientTextures;
+        // Live pipeline variants by source: material shaders (forward, G-buffer and shadow pipelines), pass shaders
+        // (fullscreen and compute) and the renderer's own; the project's budget (0 = none) for their total.
+        uint32_t SurfacePipelines;
+        uint32_t PassPipelines;
+        uint32_t BuiltinPipelines;
+        uint32_t PipelineBudget;
+        // Material shaders whose pipelines are compiling on workers, pipelines the driver's cache served and the ones it
+        // compiled since start, and the workers' compile time so far.
+        uint32_t PipelinesCompiling;
+        uint32_t PipelineCacheHits;
+        uint32_t PipelineCacheMisses;
+        float PipelineCompileMs;
+        // How the main window's passes were recorded: the command lists (chunks) and the threads that recorded them,
+        // main-thread passes encoded on the render thread for replay, and the CPU time of recording (preparing,
+        // encoding and every chunk, wall clock).
+        uint32_t RecordChunks;
+        uint32_t RecordThreads;
+        uint32_t EncodedPasses;
+        float RecordMs;
     };
-    static_assert(sizeof(RenderStats) == 136, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 184, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()
@@ -358,5 +377,8 @@ namespace xg
         // Puts every pipeline instance back to its pipeline's values and enables it again on the next update, undoing
         // what code changed at run time (RenderPipeline.Active); the editor calls it when play stops.
         virtual void RestoreRenderPipelines() = 0;
+        // The project's pipeline variant budget (0 = none), kept across renderer changes; the renderer warns when its
+        // live pipelines go over it.
+        virtual void SetPipelineBudget(uint32_t budget) = 0;
     };
 }

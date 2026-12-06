@@ -192,9 +192,14 @@ namespace xg::rhi {
     uint32_t VulkanCommandList::WriteTimestamp()
     {
         VulkanDevice::FrameContext& frame = _device._frames[_device._frame];
-        if (!_device._timestampPool || frame.Timestamps >= MaxTimestamps)
+        if (!_device._timestampPool)
             return UINT32_MAX;
-        const uint32_t slot = frame.Timestamps++;
+        uint32_t slot = frame.Timestamps.load(std::memory_order_relaxed);
+        do
+        {
+            if (slot >= MaxTimestamps)
+                return UINT32_MAX;
+        } while (!frame.Timestamps.compare_exchange_weak(slot, slot + 1, std::memory_order_relaxed));
         vkCmdWriteTimestamp2(_commands, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _device._timestampPool, _device._frame * MaxTimestamps + slot);
         return slot;
     }
@@ -335,9 +340,15 @@ namespace xg::rhi {
 
     void VulkanCommandList::BindPipeline(PipelineHandle pipeline)
     {
-        const VulkanDevice::Pipeline* target = _device._pipelines.Get(pipeline.Id);
-        if (!target)
-            return;
+        VulkanDevice::Pipeline bound;
+        {
+            std::lock_guard<std::mutex> lock(_device._pipelineMutex);
+            const VulkanDevice::Pipeline* found = _device._pipelines.Get(pipeline.Id);
+            if (!found)
+                return;
+            bound = *found;
+        }
+        const VulkanDevice::Pipeline* target = &bound;
         _compute = target->Compute;
         if (_compute)
         {
@@ -346,7 +357,7 @@ namespace xg::rhi {
             {
                 vkCmdBindDescriptorSets(_commands, VK_PIPELINE_BIND_POINT_COMPUTE, _device._pipelineLayout, 0, 1, &_device._bindlessSet, 0, nullptr);
                 _computeGlobalsBound = true;
-                const VkDescriptorSet current = _device._frames[_device._frame].ArenaSet;
+                const VkDescriptorSet current = _device.CurrentArenaSet();
                 if (current != VK_NULL_HANDLE && _constantsSet == current && _passSet == current)
                 {
                     const uint32_t offsets[2] = { static_cast<uint32_t>(_constantsOffset), static_cast<uint32_t>(_passOffset) };
@@ -392,14 +403,14 @@ namespace xg::rhi {
     {
         for (int attempt = 0; attempt < 2; ++attempt)
         {
-            const VkDescriptorSet current = _device._frames[_device._frame].ArenaSet;
+            const VkDescriptorSet current = _device.CurrentArenaSet();
             const bool writeConstants = constants || _constantsSet != current || current == VK_NULL_HANDLE;
             const bool writePass = pass || _passSet != current || current == VK_NULL_HANDLE;
             const uint64_t total = (writeConstants ? MaxConstantsBytes : 0) + (writePass ? MaxPassConstantsBytes : 0);
             TransientSlice slice;
-            if (!_device.AllocateTransient(total, _device._uniformAlignment, slice))
+            VkDescriptorSet set = VK_NULL_HANDLE;
+            if (!_device.AllocateTransient(total, _device._uniformAlignment, slice, set))
                 return false;
-            const VkDescriptorSet set = _device._frames[_device._frame].ArenaSet;
             if (set != current && !(writeConstants && writePass))
                 continue;
             uint8_t* cpu = static_cast<uint8_t*>(slice.Cpu);
@@ -505,21 +516,17 @@ namespace xg::rhi {
             _upload = nullptr;
             ReleaseRetired(true);
 
-            for (auto& entry : _surfaces.Entries)
-                if (entry.Alive)
-                    DestroySurfaceObjects(entry.Value);
-            for (auto& entry : _pipelines.Entries)
-                if (entry.Alive && entry.Value.Handle)
-                    vkDestroyPipeline(_device, entry.Value.Handle, nullptr);
-            for (auto& entry : _textures.Entries)
-                if (entry.Alive)
-                    FreeTexture(entry.Value);
-            for (auto& entry : _heaps.Entries)
-                if (entry.Alive && entry.Value.Allocation)
-                    vmaFreeMemory(_allocator, entry.Value.Allocation);
-            for (auto& entry : _buffers.Entries)
-                if (entry.Alive)
-                    FreeBuffer(entry.Value);
+            _surfaces.ForEachAlive([&](Surface& surface) { DestroySurfaceObjects(surface); });
+            _pipelines.ForEachAlive([&](Pipeline& pipeline) {
+                if (pipeline.Handle)
+                    vkDestroyPipeline(_device, pipeline.Handle, nullptr);
+            });
+            _textures.ForEachAlive([&](Texture& texture) { FreeTexture(texture); });
+            _heaps.ForEachAlive([&](Heap& heap) {
+                if (heap.Allocation)
+                    vmaFreeMemory(_allocator, heap.Allocation);
+            });
+            _buffers.ForEachAlive([&](Buffer& buffer) { FreeBuffer(buffer); });
 
             if (_constantsPool) vkDestroyDescriptorPool(_device, _constantsPool, nullptr);
             if (_bindlessPool) vkDestroyDescriptorPool(_device, _bindlessPool, nullptr);
@@ -529,8 +536,10 @@ namespace xg::rhi {
             for (VkSampler sampler : _samplers)
                 if (sampler) vkDestroySampler(_device, sampler, nullptr);
             for (FrameContext& frame : _frames)
-                if (frame.Pool) vkDestroyCommandPool(_device, frame.Pool, nullptr);
+                for (VkCommandPool pool : frame.Pools)
+                    vkDestroyCommandPool(_device, pool, nullptr);
             if (_timestampPool) vkDestroyQueryPool(_device, _timestampPool, nullptr);
+            if (_pipelineCache) vkDestroyPipelineCache(_device, _pipelineCache, nullptr);
             if (_timeline) vkDestroySemaphore(_device, _timeline, nullptr);
             if (_allocator) vmaDestroyAllocator(_allocator);
             vkDestroyDevice(_device, nullptr);
@@ -538,9 +547,10 @@ namespace xg::rhi {
         }
         if (_instance)
         {
-            for (auto& entry : _surfaces.Entries)
-                if (entry.Alive && entry.Value.Handle)
-                    vkDestroySurfaceKHR(_instance, entry.Value.Handle, nullptr);
+            _surfaces.ForEachAlive([&](Surface& surface) {
+                if (surface.Handle)
+                    vkDestroySurfaceKHR(_instance, surface.Handle, nullptr);
+            });
             if (_debugMessenger)
                 vkDestroyDebugUtilsMessengerEXT(_instance, _debugMessenger, nullptr);
             vkDestroyInstance(_instance, nullptr);
@@ -573,6 +583,8 @@ namespace xg::rhi {
         if (!CreateInstance() || !PickPhysicalDevice() || !CreateLogicalDevice() || !CreateAllocator() || !CreateFrames() || !CreateBindingModel())
             return false;
         CreateTimestamps();
+        VkPipelineCacheCreateInfo cacheInfo = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
+        _caps.PipelineCache = vkCreatePipelineCache(_device, &cacheInfo, nullptr, &_pipelineCache) == VK_SUCCESS;
         BeginFrame();
         return true;
     }
@@ -708,6 +720,10 @@ namespace xg::rhi {
         properties.pNext = &properties12;
         vkGetPhysicalDeviceProperties2(_physicalDevice, &properties);
         std::snprintf(_caps.AdapterName, sizeof(_caps.AdapterName), "%s", properties.properties.deviceName);
+        _vendorId = properties.properties.vendorID;
+        _deviceId = properties.properties.deviceID;
+        std::memcpy(_cacheUUID, properties.properties.pipelineCacheUUID, VK_UUID_SIZE);
+        std::snprintf(_caps.PipelineCacheName, sizeof(_caps.PipelineCacheName), "vk-%04x-%04x", _vendorId, _deviceId);
         _uniformAlignment = (std::max)(properties.properties.limits.minUniformBufferOffsetAlignment, static_cast<VkDeviceSize>(16));
         _bindlessCount = (std::min)({ MaxBindlessTextures, properties12.maxDescriptorSetUpdateAfterBindSampledImages,
             properties12.maxPerStageDescriptorUpdateAfterBindSampledImages });
@@ -785,15 +801,6 @@ namespace xg::rhi {
 
     bool VulkanDevice::CreateFrames()
     {
-        for (uint32_t i = 0; i < FramesInFlight; ++i)
-        {
-            VkCommandPoolCreateInfo poolInfo = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
-            poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-            poolInfo.queueFamilyIndex = _queueFamily;
-            if (!Check(vkCreateCommandPool(_device, &poolInfo, nullptr, &_frames[i].Pool), "vkCreateCommandPool"))
-                return false;
-            SetObjectName(VK_OBJECT_TYPE_COMMAND_POOL, reinterpret_cast<uint64_t>(_frames[i].Pool), i == 0 ? "Frame 0 Commands" : "Frame 1 Commands");
-        }
         VkSemaphoreTypeCreateInfo typeInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO };
         typeInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
         VkSemaphoreCreateInfo semaphoreInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
@@ -971,11 +978,12 @@ namespace xg::rhi {
         return set;
     }
 
-    uint64_t VulkanDevice::SubmitCommands(VkCommandBuffer commands, VkSemaphore wait, VkSemaphore signal)
+    uint64_t VulkanDevice::SubmitCommands(const VkCommandBuffer* commands, uint32_t count, VkSemaphore wait, VkSemaphore signal)
     {
         const uint64_t value = _nextValue;
-        VkCommandBufferSubmitInfo commandInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO };
-        commandInfo.commandBuffer = commands;
+        std::vector<VkCommandBufferSubmitInfo> commandInfos(count, VkCommandBufferSubmitInfo{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO });
+        for (uint32_t i = 0; i < count; ++i)
+            commandInfos[i].commandBuffer = commands[i];
         VkSemaphoreSubmitInfo waitInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO };
         waitInfo.semaphore = wait;
         waitInfo.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -990,8 +998,8 @@ namespace xg::rhi {
         VkSubmitInfo2 submit = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 };
         submit.waitSemaphoreInfoCount = wait ? 1u : 0u;
         submit.pWaitSemaphoreInfos = &waitInfo;
-        submit.commandBufferInfoCount = commands ? 1u : 0u;
-        submit.pCommandBufferInfos = &commandInfo;
+        submit.commandBufferInfoCount = count;
+        submit.pCommandBufferInfos = commandInfos.data();
         submit.signalSemaphoreInfoCount = signal ? 2u : 1u;
         submit.pSignalSemaphoreInfos = signalInfos;
         if (!Check(vkQueueSubmit2(_queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit2"))
@@ -1004,7 +1012,7 @@ namespace xg::rhi {
     {
         if (!FlushUploads())
             return 0;
-        return SubmitCommands(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE);
+        return SubmitCommands(nullptr, 0, VK_NULL_HANDLE, VK_NULL_HANDLE);
     }
 
     bool VulkanDevice::WaitForValue(uint64_t value)
@@ -1050,7 +1058,8 @@ namespace xg::rhi {
             vkResetQueryPool(_device, _timestampPool, first, frame.Timestamps);
             frame.Timestamps = 0;
         }
-        vkResetCommandPool(_device, frame.Pool, 0);
+        for (uint32_t i = 0; i < frame.Used; ++i)
+            vkResetCommandPool(_device, frame.Pools[i], 0);
         frame.Used = 0;
         frame.ArenaOffset = 0;
         ReleaseRetired(false);
@@ -1058,6 +1067,12 @@ namespace xg::rhi {
 
     void VulkanDevice::EndFrame()
     {
+        for (const auto& [arena, set] : _frames[_frame].OldArenas)
+        {
+            DestroyBuffer(arena);
+            RetireConstantsSet(set);
+        }
+        _frames[_frame].OldArenas.clear();
         _frames[_frame].TimestampFrame = _frameIndex;
         _frames[_frame].Value = Signal();
         ++_frameIndex;
@@ -1070,8 +1085,18 @@ namespace xg::rhi {
         FrameContext& frame = _frames[_frame];
         if (frame.Used == frame.Commands.size())
         {
+            VkCommandPoolCreateInfo poolInfo = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+            poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+            poolInfo.queueFamilyIndex = _queueFamily;
+            VkCommandPool pool = VK_NULL_HANDLE;
+            if (!Check(vkCreateCommandPool(_device, &poolInfo, nullptr, &pool), "vkCreateCommandPool"))
+                return nullptr;
+            char name[64];
+            std::snprintf(name, sizeof(name), "Frame %u Commands %zu", _frame, frame.Commands.size());
+            SetObjectName(VK_OBJECT_TYPE_COMMAND_POOL, reinterpret_cast<uint64_t>(pool), name);
+            frame.Pools.push_back(pool);
             VkCommandBufferAllocateInfo allocInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-            allocInfo.commandPool = frame.Pool;
+            allocInfo.commandPool = pool;
             allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
             allocInfo.commandBufferCount = 1;
             VkCommandBuffer commands = VK_NULL_HANDLE;
@@ -1116,22 +1141,31 @@ namespace xg::rhi {
             return true;
         const VkCommandBuffer commands = _upload->_commands;
         _upload = nullptr;
-        return Check(vkEndCommandBuffer(commands), "vkEndCommandBuffer (upload)") && SubmitCommands(commands, VK_NULL_HANDLE, VK_NULL_HANDLE) != 0;
+        return Check(vkEndCommandBuffer(commands), "vkEndCommandBuffer (upload)") && SubmitCommands(&commands, 1, VK_NULL_HANDLE, VK_NULL_HANDLE) != 0;
     }
 
-    bool VulkanDevice::Submit(CommandList* commands, SurfaceHandle present)
+    bool VulkanDevice::Submit(CommandList* const* lists, uint32_t count, SurfaceHandle present)
     {
-        VulkanCommandList* list = static_cast<VulkanCommandList*>(commands);
-        if (!list || !Check(vkEndCommandBuffer(list->_commands), "vkEndCommandBuffer") || !FlushUploads())
+        if (!lists || count == 0)
+            return false;
+        std::vector<VkCommandBuffer> buffers(count, VK_NULL_HANDLE);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            VulkanCommandList* list = static_cast<VulkanCommandList*>(lists[i]);
+            if (!list || !Check(vkEndCommandBuffer(list->_commands), "vkEndCommandBuffer"))
+                return false;
+            buffers[i] = list->_commands;
+        }
+        if (!FlushUploads())
             return false;
         Surface* surface = present ? _surfaces.Get(present.Id) : nullptr;
         if (!surface || surface->AcquiredSlot == UINT32_MAX)
-            return SubmitCommands(list->_commands, VK_NULL_HANDLE, VK_NULL_HANDLE) != 0;
+            return SubmitCommands(buffers.data(), count, VK_NULL_HANDLE, VK_NULL_HANDLE) != 0;
 
         AcquireSlot& slot = surface->Acquire[surface->AcquiredSlot];
         surface->AcquiredSlot = UINT32_MAX;
         VkSemaphore finished = surface->RenderFinished[surface->ImageIndex];
-        slot.Value = SubmitCommands(list->_commands, slot.Semaphore, finished);
+        slot.Value = SubmitCommands(buffers.data(), count, slot.Semaphore, finished);
         if (slot.Value == 0)
             return false;
 
@@ -1151,6 +1185,20 @@ namespace xg::rhi {
 
     bool VulkanDevice::AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice)
     {
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        return AllocateTransient(size, alignment, slice, set);
+    }
+
+    VkDescriptorSet VulkanDevice::CurrentArenaSet()
+    {
+        std::lock_guard<std::mutex> lock(_transientMutex);
+        return _frames[_frame].ArenaSet;
+    }
+
+    bool VulkanDevice::AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice, VkDescriptorSet& set)
+    {
+        std::lock_guard<std::mutex> lock(_transientMutex);
+        set = VK_NULL_HANDLE;
         if (size > StagingArenaLimit)
         {
             const BufferHandle buffer = CreateBuffer({ size, BufferUsage::CopySrc, MemoryKind::Upload, "Staging Buffer" });
@@ -1160,7 +1208,7 @@ namespace xg::rhi {
             slice.Cpu = static_cast<uint8_t*>(staging->Mapped);
             slice.Buffer = buffer;
             slice.Offset = 0;
-            DestroyBuffer(buffer);
+            _frames[_frame].OldArenas.emplace_back(buffer, VK_NULL_HANDLE);
             return true;
         }
 
@@ -1173,23 +1221,24 @@ namespace xg::rhi {
             const BufferHandle buffer = CreateBuffer({ grown, BufferUsage::Vertex | BufferUsage::Index | BufferUsage::Uniform | BufferUsage::CopySrc,
                 MemoryKind::Upload, "Frame Upload Arena" });
             Buffer* created = _buffers.Get(buffer.Id);
-            const VkDescriptorSet set = created ? CreateConstantsSet(created->Handle) : VK_NULL_HANDLE;
-            if (!set)
+            const VkDescriptorSet createdSet = created ? CreateConstantsSet(created->Handle) : VK_NULL_HANDLE;
+            if (!createdSet)
             {
-                DestroyBuffer(buffer);
+                frame.OldArenas.emplace_back(buffer, VK_NULL_HANDLE);
                 xg::Log(xg::MessageType::Error, "RendererVulkan: frame upload arena of %llu bytes failed", static_cast<unsigned long long>(grown));
                 return false;
             }
-            DestroyBuffer(frame.Arena);
-            RetireConstantsSet(frame.ArenaSet);
+            if (frame.Arena)
+                frame.OldArenas.emplace_back(frame.Arena, frame.ArenaSet);
             frame.Arena = buffer;
-            frame.ArenaSet = set;
+            frame.ArenaSet = createdSet;
             arena = _buffers.Get(buffer.Id);
             offset = 0;
         }
         slice.Cpu = static_cast<uint8_t*>(arena->Mapped) + offset;
         slice.Buffer = frame.Arena;
         slice.Offset = offset;
+        set = frame.ArenaSet;
         frame.ArenaOffset = offset + size;
         return true;
     }
@@ -1536,13 +1585,22 @@ namespace xg::rhi {
         info.stage.module = module;
         info.stage.pName = "CSMain";
         info.layout = _pipelineLayout;
+        VkPipelineCreationFeedback feedback = {};
+        VkPipelineCreationFeedback stageFeedback = {};
+        VkPipelineCreationFeedbackCreateInfo feedbackInfo = { VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO };
+        feedbackInfo.pPipelineCreationFeedback = &feedback;
+        feedbackInfo.pipelineStageCreationFeedbackCount = 1;
+        feedbackInfo.pPipelineStageCreationFeedbacks = &stageFeedback;
+        info.pNext = &feedbackInfo;
         Pipeline pipeline;
         pipeline.Compute = true;
-        const bool created = Check(vkCreateComputePipelines(_device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline.Handle), desc.DebugName ? desc.DebugName : "vkCreateComputePipelines");
+        const bool created = Check(vkCreateComputePipelines(_device, _pipelineCache, 1, &info, nullptr, &pipeline.Handle), desc.DebugName ? desc.DebugName : "vkCreateComputePipelines");
         vkDestroyShaderModule(_device, module, nullptr);
         if (!created)
             return {};
+        CountPipeline(feedback);
         SetObjectName(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline.Handle), desc.DebugName);
+        std::lock_guard<std::mutex> lock(_pipelineMutex);
         return { _pipelines.Add(pipeline) };
     }
 
@@ -1635,6 +1693,14 @@ namespace xg::rhi {
         rendering.pColorAttachmentFormats = colorFormats;
         rendering.depthAttachmentFormat = ToVk(desc.DepthFormat);
 
+        VkPipelineCreationFeedback feedback = {};
+        VkPipelineCreationFeedback stageFeedback[2] = {};
+        VkPipelineCreationFeedbackCreateInfo feedbackInfo = { VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO };
+        feedbackInfo.pPipelineCreationFeedback = &feedback;
+        feedbackInfo.pipelineStageCreationFeedbackCount = stageCount;
+        feedbackInfo.pPipelineStageCreationFeedbacks = stageFeedback;
+        rendering.pNext = &feedbackInfo;
+
         VkGraphicsPipelineCreateInfo info = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
         info.pNext = &rendering;
         info.stageCount = stageCount;
@@ -1649,22 +1715,78 @@ namespace xg::rhi {
         info.pDynamicState = &dynamic;
         info.layout = _pipelineLayout;
         Pipeline pipeline;
-        const bool ok = Check(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline.Handle),
+        const bool ok = Check(vkCreateGraphicsPipelines(_device, _pipelineCache, 1, &info, nullptr, &pipeline.Handle),
             desc.DebugName ? desc.DebugName : "vkCreateGraphicsPipelines");
         vkDestroyShaderModule(_device, modules[0], nullptr);
         if (modules[1])
             vkDestroyShaderModule(_device, modules[1], nullptr);
         if (!ok)
             return {};
+        CountPipeline(feedback);
         SetObjectName(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline.Handle), desc.DebugName);
+        std::lock_guard<std::mutex> lock(_pipelineMutex);
         return { _pipelines.Add(pipeline) };
+    }
+
+    void VulkanDevice::CountPipeline(const VkPipelineCreationFeedback& feedback)
+    {
+        if ((feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT) != 0 && (feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT) != 0)
+            ++_cacheHits;
+        else
+            ++_cacheMisses;
+    }
+
+    void VulkanDevice::LoadPipelineCache(const void* data, size_t size)
+    {
+        if (!_caps.PipelineCache || !data || size < 32)
+            return;
+        const uint8_t* bytes = static_cast<const uint8_t*>(data);
+        uint32_t header[4];
+        std::memcpy(header, bytes, sizeof(header));
+        if (header[0] < 32 || header[0] > size || header[1] != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || header[2] != _vendorId || header[3] != _deviceId
+            || std::memcmp(bytes + 16, _cacheUUID, VK_UUID_SIZE) != 0)
+        {
+            xg::Log(xg::MessageType::Info, "RendererVulkan: the saved pipeline cache is from another driver or GPU; starting an empty one");
+            return;
+        }
+        VkPipelineCacheCreateInfo info = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
+        info.initialDataSize = size;
+        info.pInitialData = data;
+        VkPipelineCache cache = VK_NULL_HANDLE;
+        if (!Check(vkCreatePipelineCache(_device, &info, nullptr, &cache), "vkCreatePipelineCache"))
+            return;
+        vkDestroyPipelineCache(_device, _pipelineCache, nullptr);
+        _pipelineCache = cache;
+    }
+
+    bool VulkanDevice::SavePipelineCache(std::vector<uint8_t>& data)
+    {
+        if (!_pipelineCache)
+            return false;
+        size_t size = 0;
+        if (!Check(vkGetPipelineCacheData(_device, _pipelineCache, &size, nullptr), "vkGetPipelineCacheData") || size == 0)
+            return false;
+        data.resize(size);
+        if (!Check(vkGetPipelineCacheData(_device, _pipelineCache, &size, data.data()), "vkGetPipelineCacheData"))
+            return false;
+        data.resize(size);
+        return true;
+    }
+
+    void VulkanDevice::PipelineCacheCounts(uint32_t& hits, uint32_t& misses) const
+    {
+        hits = _cacheHits;
+        misses = _cacheMisses;
     }
 
     void VulkanDevice::DestroyPipeline(PipelineHandle pipeline)
     {
         Pipeline removed;
-        if (!_pipelines.Remove(pipeline.Id, removed))
-            return;
+        {
+            std::lock_guard<std::mutex> lock(_pipelineMutex);
+            if (!_pipelines.Remove(pipeline.Id, removed))
+                return;
+        }
         Retired object;
         object.Value = _nextValue;
         object.RetiredPipeline = removed.Handle;

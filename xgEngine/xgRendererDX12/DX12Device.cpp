@@ -21,6 +21,28 @@ namespace xg::rhi {
             return (value + alignment - 1) / alignment * alignment;
         }
 
+        // Bump when the translation from the RHI pipeline descriptions to D3D12 ones changes, so old library entries miss.
+        constexpr uint64_t PipelineStateVersion = 1;
+
+        uint64_t Hash(uint64_t hash, const void* data, size_t size)
+        {
+            const uint8_t* bytes = static_cast<const uint8_t*>(data);
+            for (size_t i = 0; i < size; ++i)
+                hash = (hash ^ bytes[i]) * 0x100000001B3ull;
+            return hash;
+        }
+
+        template <typename T>
+        uint64_t HashValue(uint64_t hash, const T& value)
+        {
+            return Hash(hash, &value, sizeof(value));
+        }
+
+        uint64_t HashText(uint64_t hash, const char* text)
+        {
+            return text ? Hash(hash, text, std::strlen(text) + 1) : HashValue(hash, uint8_t(0));
+        }
+
         void Widen(const char* text, wchar_t* wide, size_t capacity)
         {
             if (!text || capacity == 0 || MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, static_cast<int>(capacity)) == 0)
@@ -39,7 +61,7 @@ namespace xg::rhi {
         void __stdcall OnDebugMessage(D3D12_MESSAGE_CATEGORY, D3D12_MESSAGE_SEVERITY severity, D3D12_MESSAGE_ID id, LPCSTR description, void*)
         {
             if (severity > D3D12_MESSAGE_SEVERITY_WARNING || id == D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE
-                || id == D3D12_MESSAGE_ID_CLEARDEPTHSTENCILVIEW_MISMATCHINGCLEARVALUE)
+                || id == D3D12_MESSAGE_ID_CLEARDEPTHSTENCILVIEW_MISMATCHINGCLEARVALUE || id == D3D12_MESSAGE_ID_LOADPIPELINE_NAMENOTFOUND)
                 return;
             xg::Log(severity == D3D12_MESSAGE_SEVERITY_WARNING ? xg::MessageType::Warning : xg::MessageType::Error,
                 "[D3D12] %s (id %d)", description ? description : "", static_cast<int>(id));
@@ -210,9 +232,14 @@ namespace xg::rhi {
     uint32_t DX12CommandList::WriteTimestamp()
     {
         DX12Device::FrameContext& frame = _device._frames[_device._frame];
-        if (!_device._timestampHeap || frame.Timestamps >= MaxTimestamps)
+        if (!_device._timestampHeap)
             return UINT32_MAX;
-        const uint32_t slot = frame.Timestamps++;
+        uint32_t slot = frame.Timestamps.load(std::memory_order_relaxed);
+        do
+        {
+            if (slot >= MaxTimestamps)
+                return UINT32_MAX;
+        } while (!frame.Timestamps.compare_exchange_weak(slot, slot + 1, std::memory_order_relaxed));
         _commands->EndQuery(_device._timestampHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, _device._frame * MaxTimestamps + slot);
         return slot;
     }
@@ -369,12 +396,23 @@ namespace xg::rhi {
 
     void DX12CommandList::BindPipeline(PipelineHandle pipeline)
     {
-        const DX12Device::Pipeline* target = _device._pipelines.Get(pipeline.Id);
-        if (!target)
-            return;
+        ID3D12PipelineState* state = nullptr;
+        D3D_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+        uint32_t stride = 0;
+        bool compute = false;
+        {
+            std::lock_guard<std::mutex> lock(_device._pipelineMutex);
+            const DX12Device::Pipeline* target = _device._pipelines.Get(pipeline.Id);
+            if (!target)
+                return;
+            state = target->State.Get();
+            topology = target->Topology;
+            stride = target->VertexStride;
+            compute = target->Compute;
+        }
         if (!_globalsBound)
             BindGlobals();
-        _compute = target->Compute;
+        _compute = compute;
         if (_compute)
         {
             if (!_computeGlobalsBound)
@@ -387,12 +425,12 @@ namespace xg::rhi {
                 _commands->SetComputeRootDescriptorTable(5, storage);
                 _computeGlobalsBound = true;
             }
-            _commands->SetPipelineState(target->State.Get());
+            _commands->SetPipelineState(state);
             return;
         }
-        _commands->SetPipelineState(target->State.Get());
-        _commands->IASetPrimitiveTopology(target->Topology);
-        _stride = target->VertexStride;
+        _commands->SetPipelineState(state);
+        _commands->IASetPrimitiveTopology(topology);
+        _stride = stride;
         _vertexDirty = _vertexBuffer != 0;
     }
 
@@ -411,16 +449,14 @@ namespace xg::rhi {
         if (!(_compute ? _computePassSet : _passSet) && !SetPassConstants(nullptr, 0))
             return false;
         TransientSlice slice;
-        if (!_device.AllocateTransient(MaxConstantsBytes, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, slice))
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        if (!_device.AllocateTransient(MaxConstantsBytes, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, slice, gpu))
             return false;
         std::memcpy(slice.Cpu, data, size);
-        const DX12Device::Buffer* arena = _device._buffers.Get(slice.Buffer.Id);
-        if (!arena)
-            return false;
         if (_compute)
-            _commands->SetComputeRootConstantBufferView(1, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+            _commands->SetComputeRootConstantBufferView(1, gpu);
         else
-            _commands->SetGraphicsRootConstantBufferView(1, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+            _commands->SetGraphicsRootConstantBufferView(1, gpu);
         return true;
     }
 
@@ -429,21 +465,19 @@ namespace xg::rhi {
         if (size > MaxPassConstantsBytes)
             return false;
         TransientSlice slice;
-        if (!_device.AllocateTransient(MaxPassConstantsBytes, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, slice))
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        if (!_device.AllocateTransient(MaxPassConstantsBytes, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT, slice, gpu))
             return false;
         std::memset(slice.Cpu, 0, MaxPassConstantsBytes);
         if (data && size)
             std::memcpy(slice.Cpu, data, size);
-        const DX12Device::Buffer* arena = _device._buffers.Get(slice.Buffer.Id);
-        if (!arena)
-            return false;
         if (_compute)
         {
-            _commands->SetComputeRootConstantBufferView(4, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+            _commands->SetComputeRootConstantBufferView(4, gpu);
             _computePassSet = true;
             return true;
         }
-        _commands->SetGraphicsRootConstantBufferView(4, arena->Resource->GetGPUVirtualAddress() + slice.Offset);
+        _commands->SetGraphicsRootConstantBufferView(4, gpu);
         _passSet = true;
         return true;
     }
@@ -627,9 +661,7 @@ namespace xg::rhi {
             _upload = nullptr;
             WaitForValue(Signal());
             ReleaseRetired(true);
-            for (auto& entry : _surfaces.Entries)
-                if (entry.Alive)
-                    ReleaseSurfaceBuffers(entry.Value);
+            _surfaces.ForEachAlive([&](Surface& surface) { ReleaseSurfaceBuffers(surface); });
         }
         if (_fenceEvent)
             CloseHandle(_fenceEvent);
@@ -649,6 +681,10 @@ namespace xg::rhi {
         if (!CreateDevice() || !CreateAllocator() || !CreateBindingModel())
             return false;
         CreateTimestamps();
+        D3D12_FEATURE_DATA_SHADER_CACHE shaderCache = {};
+        if (SUCCEEDED(_device.As(&_device1)) && SUCCEEDED(_device->CheckFeatureSupport(D3D12_FEATURE_SHADER_CACHE, &shaderCache, sizeof(shaderCache)))
+            && (shaderCache.SupportFlags & D3D12_SHADER_CACHE_SUPPORT_LIBRARY) != 0)
+            _caps.PipelineCache = SUCCEEDED(_device1->CreatePipelineLibrary(nullptr, 0, IID_PPV_ARGS(&_library)));
         BeginFrame();
         return true;
     }
@@ -741,6 +777,7 @@ namespace xg::rhi {
             if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0 && SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device))))
             {
                 WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, _caps.AdapterName, static_cast<int>(sizeof(_caps.AdapterName)), nullptr, nullptr);
+                std::snprintf(_caps.PipelineCacheName, sizeof(_caps.PipelineCacheName), "dx12-%04x-%04x", desc.VendorId, desc.DeviceId);
                 break;
             }
             adapter.Reset();
@@ -750,6 +787,7 @@ namespace xg::rhi {
             if (!Check(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device)), "D3D12CreateDevice"))
                 return false;
             std::snprintf(_caps.AdapterName, sizeof(_caps.AdapterName), "default adapter");
+            std::snprintf(_caps.PipelineCacheName, sizeof(_caps.PipelineCacheName), "dx12-default");
         }
 
         D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
@@ -877,6 +915,7 @@ namespace xg::rhi {
         }
         if (!Check(_device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&_rootSignature)), "CreateRootSignature"))
             return false;
+        _layoutHash = Hash(HashValue(0xCBF29CE484222325ull, PipelineStateVersion), blob->GetBufferPointer(), blob->GetBufferSize());
         _rootSignature->SetName(L"Global Root Signature");
 
         D3D12_DESCRIPTOR_HEAP_DESC srvDesc = {};
@@ -998,6 +1037,9 @@ namespace xg::rhi {
 
     void DX12Device::EndFrame()
     {
+        for (BufferHandle arena : _frames[_frame].OldArenas)
+            DestroyBuffer(arena);
+        _frames[_frame].OldArenas.clear();
         ResolveTimestamps();
         _frames[_frame].Value = Signal();
         ++_frameIndex;
@@ -1066,11 +1108,16 @@ namespace xg::rhi {
         return Execute(list);
     }
 
-    bool DX12Device::Submit(CommandList* commands, SurfaceHandle present)
+    bool DX12Device::Submit(CommandList* const* lists, uint32_t count, SurfaceHandle present)
     {
-        DX12CommandList* list = static_cast<DX12CommandList*>(commands);
-        if (!list || !FlushUploads() || !Execute(list))
+        if (!lists || count == 0 || !FlushUploads())
             return false;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            DX12CommandList* list = static_cast<DX12CommandList*>(lists[i]);
+            if (!list || !Execute(list))
+                return false;
+        }
         Surface* surface = present ? _surfaces.Get(present.Id) : nullptr;
         if (!surface || !surface->Acquired)
             return true;
@@ -1086,6 +1133,13 @@ namespace xg::rhi {
 
     bool DX12Device::AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice)
     {
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        return AllocateTransient(size, alignment, slice, gpu);
+    }
+
+    bool DX12Device::AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice, D3D12_GPU_VIRTUAL_ADDRESS& gpu)
+    {
+        std::lock_guard<std::mutex> lock(_transientMutex);
         if (size > StagingArenaLimit)
         {
             const BufferHandle buffer = CreateBuffer({ size, BufferUsage::CopySrc, MemoryKind::Upload, "Staging Buffer" });
@@ -1095,7 +1149,8 @@ namespace xg::rhi {
             slice.Cpu = static_cast<uint8_t*>(staging->Mapped);
             slice.Buffer = buffer;
             slice.Offset = 0;
-            DestroyBuffer(buffer);
+            gpu = staging->Resource->GetGPUVirtualAddress();
+            _frames[_frame].OldArenas.push_back(buffer);
             return true;
         }
 
@@ -1112,7 +1167,8 @@ namespace xg::rhi {
                 xg::Log(xg::MessageType::Error, "RendererDX12: frame upload arena of %llu bytes failed", static_cast<unsigned long long>(grown));
                 return false;
             }
-            DestroyBuffer(frame.Arena);
+            if (frame.Arena)
+                frame.OldArenas.push_back(frame.Arena);
             frame.Arena = buffer;
             arena = _buffers.Get(buffer.Id);
             offset = 0;
@@ -1120,6 +1176,7 @@ namespace xg::rhi {
         slice.Cpu = static_cast<uint8_t*>(arena->Mapped) + offset;
         slice.Buffer = frame.Arena;
         slice.Offset = offset;
+        gpu = arena->Resource->GetGPUVirtualAddress() + offset;
         frame.ArenaOffset = offset + size;
         return true;
     }
@@ -1453,11 +1510,13 @@ namespace xg::rhi {
         D3D12_COMPUTE_PIPELINE_STATE_DESC pso = {};
         pso.pRootSignature = _rootSignature.Get();
         pso.CS = { desc.CS.Code, static_cast<SIZE_T>(desc.CS.Size) };
+        const uint64_t key = Hash(HashValue(_layoutHash, uint8_t(1)), desc.CS.Code, static_cast<size_t>(desc.CS.Size));
         Pipeline pipeline;
-        if (!Check(_device->CreateComputePipelineState(&pso, IID_PPV_ARGS(&pipeline.State)), desc.DebugName ? desc.DebugName : "CreateComputePipelineState"))
+        if (!CreatePipelineState(nullptr, &pso, key, desc.DebugName ? desc.DebugName : "CreateComputePipelineState", pipeline.State))
             return {};
         SetName(pipeline.State.Get(), desc.DebugName);
         pipeline.Compute = true;
+        std::lock_guard<std::mutex> lock(_pipelineMutex);
         return { _pipelines.Add(std::move(pipeline)) };
     }
 
@@ -1518,19 +1577,101 @@ namespace xg::rhi {
             pso.BlendState.RenderTarget[i] = blend;
         pso.DSVFormat = ToDxgi(desc.DepthFormat);
 
+        uint64_t key = HashValue(_layoutHash, uint8_t(0));
+        key = Hash(key, desc.VS.Code, static_cast<size_t>(desc.VS.Size));
+        key = desc.PS.Code ? Hash(key, desc.PS.Code, static_cast<size_t>(desc.PS.Size)) : HashValue(key, uint64_t(0));
+        key = HashValue(key, desc.VertexStride);
+        for (uint32_t i = 0; i < desc.AttributeCount; ++i)
+        {
+            key = HashValue(HashValue(HashValue(key, desc.Attributes[i].Location), desc.Attributes[i].Format), desc.Attributes[i].Offset);
+            key = HashText(key, desc.Attributes[i].Semantic);
+        }
+        key = HashValue(HashValue(HashValue(key, desc.Topology), desc.ColorFormat), desc.DepthFormat);
+        key = HashValue(HashValue(HashValue(key, desc.DepthTest), desc.DepthWrite), desc.Blend);
+        key = HashValue(HashValue(key, desc.DepthBias), desc.DepthBiasSlope);
+        key = Hash(key, desc.ExtraColorFormats, sizeof(desc.ExtraColorFormats));
+
         Pipeline pipeline;
-        if (!Check(_device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline.State)), desc.DebugName ? desc.DebugName : "CreateGraphicsPipelineState"))
+        if (!CreatePipelineState(&pso, nullptr, key, desc.DebugName ? desc.DebugName : "CreateGraphicsPipelineState", pipeline.State))
             return {};
         SetName(pipeline.State.Get(), desc.DebugName);
         pipeline.Topology = desc.Topology == Topology::LineList ? D3D_PRIMITIVE_TOPOLOGY_LINELIST : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
         pipeline.VertexStride = desc.VertexStride;
+        std::lock_guard<std::mutex> lock(_pipelineMutex);
         return { _pipelines.Add(std::move(pipeline)) };
+    }
+
+    bool DX12Device::CreatePipelineState(const D3D12_GRAPHICS_PIPELINE_STATE_DESC* graphics, const D3D12_COMPUTE_PIPELINE_STATE_DESC* compute, uint64_t key,
+        const char* what, ComPtr<ID3D12PipelineState>& state)
+    {
+        wchar_t name[24];
+        std::swprintf(name, 24, L"xg-%016llx", static_cast<unsigned long long>(key));
+        if (_library)
+        {
+            std::lock_guard<std::mutex> lock(_libraryMutex);
+            const HRESULT loaded = graphics ? _library->LoadGraphicsPipeline(name, graphics, IID_PPV_ARGS(&state))
+                                            : _library->LoadComputePipeline(name, compute, IID_PPV_ARGS(&state));
+            if (SUCCEEDED(loaded))
+            {
+                ++_cacheHits;
+                return true;
+            }
+        }
+        const HRESULT created = graphics ? _device->CreateGraphicsPipelineState(graphics, IID_PPV_ARGS(&state))
+                                         : _device->CreateComputePipelineState(compute, IID_PPV_ARGS(&state));
+        if (!Check(created, what))
+            return false;
+        ++_cacheMisses;
+        if (_library)
+        {
+            std::lock_guard<std::mutex> lock(_libraryMutex);
+            _library->StorePipeline(name, state.Get());
+        }
+        return true;
+    }
+
+    void DX12Device::LoadPipelineCache(const void* data, size_t size)
+    {
+        if (!_caps.PipelineCache || !data || size == 0)
+            return;
+        std::vector<uint8_t> blob(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        ComPtr<ID3D12PipelineLibrary> library;
+        const HRESULT hr = _device1->CreatePipelineLibrary(blob.data(), blob.size(), IID_PPV_ARGS(&library));
+        if (FAILED(hr))
+        {
+            xg::Log(xg::MessageType::Info, "RendererDX12: the saved pipeline cache doesn't match this driver (hr=0x%08X); starting an empty one",
+                static_cast<unsigned>(hr));
+            return;
+        }
+        std::lock_guard<std::mutex> lock(_libraryMutex);
+        _libraryData.swap(blob);
+        _library = library;
+    }
+
+    bool DX12Device::SavePipelineCache(std::vector<uint8_t>& data)
+    {
+        if (!_library)
+            return false;
+        std::lock_guard<std::mutex> lock(_libraryMutex);
+        data.resize(_library->GetSerializedSize());
+        return !data.empty() && Check(_library->Serialize(data.data(), data.size()), "ID3D12PipelineLibrary::Serialize");
+    }
+
+    void DX12Device::PipelineCacheCounts(uint32_t& hits, uint32_t& misses) const
+    {
+        hits = _cacheHits;
+        misses = _cacheMisses;
     }
 
     void DX12Device::DestroyPipeline(PipelineHandle pipeline)
     {
         Pipeline removed;
-        if (_pipelines.Remove(pipeline.Id, removed))
+        bool found;
+        {
+            std::lock_guard<std::mutex> lock(_pipelineMutex);
+            found = _pipelines.Remove(pipeline.Id, removed);
+        }
+        if (found)
             Retire(removed.State);
     }
 

@@ -29,6 +29,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <thread>
 
 namespace xg {
 
@@ -47,6 +50,20 @@ namespace xg {
         {
             char value[16];
             return xg::GetEnv(name, value, sizeof(value)) && value[0] && value[0] != '0';
+        }
+
+        uint32_t EnvironmentNumber(const char* name, uint32_t fallback)
+        {
+            char value[16];
+            return xg::GetEnv(name, value, sizeof(value)) && value[0] ? static_cast<uint32_t>(std::strtoul(value, nullptr, 10)) : fallback;
+        }
+
+        std::string _cacheFolder;
+        JobSystem* _jobSystem = nullptr;
+
+        std::filesystem::path Utf8Path(const std::string& text)
+        {
+            return std::filesystem::path(std::u8string(text.begin(), text.end()));
         }
 
         double MillisecondsSince(std::chrono::steady_clock::time_point start)
@@ -199,6 +216,16 @@ namespace xg {
         }
     }
 
+    void SetRendererCacheFolder(const char* folder)
+    {
+        _cacheFolder = folder ? folder : "";
+    }
+
+    void SetRendererJobSystem(JobSystem* jobs)
+    {
+        _jobSystem = jobs;
+    }
+
     RendererCore::RendererCore(xgUniquePtr<rhi::Device> device, const char* name)
         : _device(std::move(device)), _name(name)
     {
@@ -210,6 +237,8 @@ namespace xg {
     {
         if (!_device)
             return;
+        WaitPipelines();
+        SavePipelineCache();
         _device->Flush();
         _resources.History = nullptr;
         _history.reset();
@@ -234,8 +263,18 @@ namespace xg {
             xg::Log(xg::MessageType::Error, "%s: the device has no bindless textures", _name);
             return false;
         }
+        _jobs = _jobSystem && _jobSystem->WorkerCount() > 0 ? _jobSystem : nullptr;
+        _syncPipelines = !_jobs || EnvironmentFlag("XG_RENDER_SYNC_PIPELINES");
+        char budget[16];
+        _resources.Variants.SetBudget(xg::GetEnv("XG_RENDER_PIPELINE_BUDGET", budget, sizeof(budget)) && budget[0]
+            ? static_cast<uint32_t>(std::strtoul(budget, nullptr, 10)) : DefaultPipelineBudget);
+        LoadPipelineCache();
         _executor = xgMakeUnique<rg::GraphExecutor>(*_device);
         _executor->SetAliasing(caps.PlacedTextures && !EnvironmentFlag("XG_RENDER_NO_ALIAS"));
+        rg::ParallelSettings parallel;
+        parallel.Jobs = EnvironmentNumber("XG_RENDER_PARALLEL", 1) != 0 ? _jobs : nullptr;
+        parallel.Forced = EnvironmentNumber("XG_RENDER_PARALLEL_CHUNKS", 0);
+        _executor->SetParallel(parallel);
         _history = xgMakeUnique<rg::HistoryStore>(*_device);
         _resources.History = _history.get();
 
@@ -252,8 +291,15 @@ namespace xg {
         AddForwardFeatures(_pipeline, _resources, _external);
         AddDeferredFeatures(_deferred, _resources, _external);
 
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight, transient aliasing %s)", _name, caps.AdapterName,
-            rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)");
+        char recording[64];
+        if (parallel.Forced > 0)
+            std::snprintf(recording, sizeof(recording), "%u chunks (XG_RENDER_PARALLEL_CHUNKS)", parallel.Forced);
+        else if (parallel.Jobs)
+            std::snprintf(recording, sizeof(recording), "on, %u workers", parallel.Jobs->WorkerCount());
+        else
+            std::snprintf(recording, sizeof(recording), "%s", _jobs ? "off (XG_RENDER_PARALLEL)" : "off (no workers)");
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s)", _name, caps.AdapterName,
+            rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording);
         return true;
     }
 
@@ -301,12 +347,12 @@ namespace xg {
         lines.DepthWrite = true;
         lines.Blend = rhi::BlendMode::AlphaReplaceAlpha;
         lines.DebugName = "Scene Lines";
-        _resources.LinePipeline = _device->CreateGraphicsPipeline(lines);
+        _resources.LinePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, lines);
         rhi::GraphicsPipelineDesc overlay = lines;
         overlay.DepthTest = false;
         overlay.DepthWrite = false;
         overlay.DebugName = "Overlay Lines";
-        _resources.OverlayLinePipeline = _device->CreateGraphicsPipeline(overlay);
+        _resources.OverlayLinePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, overlay);
 
         const rhi::VertexAttribute texturedAttributes[3] = {
             { 0, rhi::Format::R32G32B32Float, static_cast<uint32_t>(offsetof(SceneTexturedVertex, X)), "POSITION" },
@@ -323,7 +369,7 @@ namespace xg {
         textured.Blend = rhi::BlendMode::Opaque;
         textured.ColorFormat = RenderResources::SceneColorFormat;
         textured.DebugName = "Scene Textured";
-        _resources.TexturedPipeline = _device->CreateGraphicsPipeline(textured);
+        _resources.TexturedPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, textured);
 
         rhi::GraphicsPipelineDesc lit = textured;
         lit.VS = Bytecode(shaders::dxil::_sceneLitVS, sizeof(shaders::dxil::_sceneLitVS), shaders::spirv::_sceneLitVS, sizeof(shaders::spirv::_sceneLitVS));
@@ -332,15 +378,17 @@ namespace xg {
         lit.Attributes = LitAttributes;
         lit.AttributeCount = 5;
         lit.DebugName = "Scene Lit";
-        _resources.LitPipeline = _device->CreateGraphicsPipeline(lit);
+        _resources.LitPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, lit);
         _resources.ShadowPipeline = CreateShadowPipeline(lit.VS, "Shadow Caster");
+        if (_resources.ShadowPipeline)
+            _resources.Variants.Add(rg::PipelineSource::BuiltIn);
         if (!_resources.LinePipeline || !_resources.OverlayLinePipeline || !_resources.TexturedPipeline || !_resources.LitPipeline || !_resources.ShadowPipeline)
             return false;
 
         const rhi::ShaderBytecode copyVS = Bytecode(shaders::dxil::_passCopyVS, sizeof(shaders::dxil::_passCopyVS), shaders::spirv::_passCopyVS, sizeof(shaders::spirv::_passCopyVS));
         const rhi::ShaderBytecode copyPS = Bytecode(shaders::dxil::_passCopyPS, sizeof(shaders::dxil::_passCopyPS), shaders::spirv::_passCopyPS, sizeof(shaders::spirv::_passCopyPS));
-        _resources.CopyPipeline = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, copyPS, "Feature Copy"));
-        _resources.CopyPipelineHdr = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, copyPS, "Feature Copy (HDR)", true));
+        _resources.CopyPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, copyPS, "Feature Copy"));
+        _resources.CopyPipelineHdr = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, copyPS, "Feature Copy (HDR)", true));
         if (!_resources.CopyPipeline || !_resources.CopyPipelineHdr)
             xg::Log(xg::MessageType::Warning, "%s: the copy pipeline failed to create; render features can't copy", _name);
         const rhi::ShaderBytecode downsamplePS = Bytecode(shaders::dxil::_passDownsamplePS, sizeof(shaders::dxil::_passDownsamplePS), shaders::spirv::_passDownsamplePS, sizeof(shaders::spirv::_passDownsamplePS));
@@ -348,22 +396,22 @@ namespace xg {
         const rhi::ShaderBytecode upsamplePS = Bytecode(shaders::dxil::_passUpsamplePS, sizeof(shaders::dxil::_passUpsamplePS), shaders::spirv::_passUpsamplePS, sizeof(shaders::spirv::_passUpsamplePS));
         for (int hdr = 0; hdr < 2; ++hdr)
         {
-            _resources.DownsamplePipeline[hdr] = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, downsamplePS, hdr ? "Feature Downsample (HDR)" : "Feature Downsample", hdr != 0));
-            _resources.BlurPipeline[hdr] = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, blurPS, hdr ? "Feature Blur (HDR)" : "Feature Blur", hdr != 0));
-            _resources.UpsamplePipeline[hdr] = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS, upsamplePS, hdr ? "Feature Upsample (HDR)" : "Feature Upsample", hdr != 0));
+            _resources.DownsamplePipeline[hdr] = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, downsamplePS, hdr ? "Feature Downsample (HDR)" : "Feature Downsample", hdr != 0));
+            _resources.BlurPipeline[hdr] = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, blurPS, hdr ? "Feature Blur (HDR)" : "Feature Blur", hdr != 0));
+            _resources.UpsamplePipeline[hdr] = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, upsamplePS, hdr ? "Feature Upsample (HDR)" : "Feature Upsample", hdr != 0));
             if (!_resources.DownsamplePipeline[hdr] || !_resources.BlurPipeline[hdr] || !_resources.UpsamplePipeline[hdr])
                 xg::Log(xg::MessageType::Warning, "%s: a filter pipeline failed to create; render features can't downsample, blur or upsample", _name);
         }
         rhi::GraphicsPipelineDesc output = FullscreenPipeline(
             Bytecode(shaders::dxil::_passOutputVS, sizeof(shaders::dxil::_passOutputVS), shaders::spirv::_passOutputVS, sizeof(shaders::spirv::_passOutputVS)),
             Bytecode(shaders::dxil::_passOutputPS, sizeof(shaders::dxil::_passOutputPS), shaders::spirv::_passOutputPS, sizeof(shaders::spirv::_passOutputPS)), "Output Transform");
-        _resources.OutputPipeline = _device->CreateGraphicsPipeline(output);
+        _resources.OutputPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, output);
         output.Blend = rhi::BlendMode::Alpha;
         output.DebugName = "Output Transform (Blend)";
-        _resources.OutputBlendPipeline = _device->CreateGraphicsPipeline(output);
+        _resources.OutputBlendPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, output);
         if (!_resources.OutputPipeline || !_resources.OutputBlendPipeline)
             return false;
-        _resources.DeferredLightingPipeline = _device->CreateGraphicsPipeline(FullscreenPipeline(copyVS,
+        _resources.DeferredLightingPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS,
             Bytecode(shaders::dxil::_passDeferredPS, sizeof(shaders::dxil::_passDeferredPS), shaders::spirv::_passDeferredPS, sizeof(shaders::spirv::_passDeferredPS)),
             "Deferred Lighting", true));
         if (!_resources.DeferredLightingPipeline)
@@ -420,6 +468,8 @@ namespace xg {
     {
         if (_failed)
             return;
+        CollectPipelines();
+        WaitPreviewPipelines();
         const auto start = std::chrono::steady_clock::now();
         _external.BeginFrame(_renderedFrames + 1);
         if (!DrawSurface(_main, true))
@@ -436,6 +486,10 @@ namespace xg {
         ResolveTimestamps();
         LogFrameStats(cpuMs);
         UpdateLastStats(cpuMs);
+        if (_resources.Variants.TakeCrossing())
+            LogPipelineVariants(xg::MessageType::Warning);
+        if (_lastStats.PipelineCacheMisses != _savedCacheMisses && _pipelineJobs.empty() && ++_quietFrames >= PipelineCacheSaveFrames)
+            SavePipelineCache();
     }
 
     void RendererCore::UpdateLastStats(double cpuMs)
@@ -479,6 +533,19 @@ namespace xg {
         stats.CacheHits = _main.Graph.CacheHits();
         stats.CacheMisses = _main.Graph.CacheMisses();
         stats.CachedGraphs = static_cast<uint32_t>(_main.Graph.CachedCount());
+        const rg::PipelineVariants& variants = _resources.Variants;
+        stats.SurfacePipelines = variants.Count(rg::PipelineSource::Surface) + variants.Count(rg::PipelineSource::SurfaceGBuffer)
+            + variants.Count(rg::PipelineSource::SurfaceShadow);
+        stats.PassPipelines = variants.Count(rg::PipelineSource::Pass) + variants.Count(rg::PipelineSource::Compute);
+        stats.BuiltinPipelines = variants.Count(rg::PipelineSource::BuiltIn);
+        stats.PipelineBudget = variants.Budget();
+        stats.PipelinesCompiling = static_cast<uint32_t>(_pipelineJobs.size());
+        _device->PipelineCacheCounts(stats.PipelineCacheHits, stats.PipelineCacheMisses);
+        stats.PipelineCompileMs = static_cast<float>(_compileMs);
+        stats.RecordChunks = _mainExecute.Chunks;
+        stats.RecordThreads = _mainExecute.Threads;
+        stats.EncodedPasses = _mainExecute.EncodedPasses;
+        stats.RecordMs = static_cast<float>(_mainExecute.RecordMs);
         stats.Frame = ++_renderedFrames;
         _lastStats = stats;
     }
@@ -666,6 +733,7 @@ namespace xg {
         ++_statsFrames;
         _statsCpuMs += cpuMs;
         _statsWaitMs += _device->LastFrameWaitMs();
+        _statsRecordMs += _mainExecute.RecordMs;
         if (_statsFrames % 120 != 0)
             return;
         const rg::ExecuteStats& stats = _executor->LastStats();
@@ -686,8 +754,11 @@ namespace xg {
             static_cast<unsigned long long>(_main.Graph.CacheHits()), static_cast<unsigned long long>(_main.Graph.CacheMisses()), _main.Graph.CachedCount(),
             static_cast<unsigned long long>(_executor->LayoutHits()), static_cast<unsigned long long>(_executor->LayoutMisses()), _executor->LayoutCount(),
             _executor->PlacedCount(), _executor->HeapBytes() / MB, stats.TransientBytes / MB, stats.PlacedBytes / MB);
+        xg::Log(xg::MessageType::Info, "[RenderGraph] main window recorded in %u chunk(s) on %u thread(s), %u main-thread pass(es) encoded, %.2f ms (average of 120)",
+            _mainExecute.Chunks, _mainExecute.Threads, _mainExecute.EncodedPasses, _statsRecordMs / 120.0);
         _statsCpuMs = 0.0;
         _statsWaitMs = 0.0;
+        _statsRecordMs = 0.0;
     }
 
     void RendererCore::LogTransientHeaps()
@@ -874,7 +945,8 @@ namespace xg {
         history.LastOrthographicSize = view.OrthographicSize;
     }
 
-    bool RendererCore::BuildAndExecute(UISurfaceState& surface, rhi::CommandList& commands, rhi::Format format, uint32_t width, uint32_t height, bool withRenderViews)
+    bool RendererCore::BuildAndExecute(UISurfaceState& surface, rhi::CommandList& commands, std::vector<rhi::CommandList*>& lists, rhi::Format format, uint32_t width,
+        uint32_t height, bool withRenderViews)
     {
         rg::RenderGraph& graph = surface.Graph;
         graph.Reset(width, height);
@@ -915,10 +987,11 @@ namespace xg {
         if (_dumpGraphs && graph.Recompiled())
             xg::Log(xg::MessageType::Info, "[RenderGraph] %s %llu recompiled (%s): %s", surface.Id == 0 ? "main window" : "viewport window",
                 static_cast<unsigned long long>(surface.Id), graph.RecompileReason(), graph.Dump().c_str());
-        if (!_executor->Execute(graph, commands))
+        if (!_executor->Execute(graph, commands, lists))
             return false;
         if (surface.Id == 0)
         {
+            _mainExecute = _executor->LastStats();
             const std::vector<uint32_t>& slots = _executor->LastTimestamps();
             MainTimestamps& main = _mainTimestamps[_executor->LastTimestampFrame() % CaptureRing];
             main.DeviceFrame = _executor->LastTimestampFrame();
@@ -942,9 +1015,10 @@ namespace xg {
         rhi::CommandList* commands = _device->BeginCommands();
         if (!commands)
             return false;
-        if (!BuildAndExecute(surface, *commands, format, width, height, withRenderViews))
+        std::vector<rhi::CommandList*> lists;
+        if (!BuildAndExecute(surface, *commands, lists, format, width, height, withRenderViews))
             return false;
-        return _device->Submit(commands, surface.Surface);
+        return _device->Submit(lists.data(), static_cast<uint32_t>(lists.size()), surface.Surface);
     }
 
     void RendererCore::StoreDrawList(UISurfaceState& surface, const UIDrawList* list)
@@ -1229,6 +1303,7 @@ namespace xg {
             if (!desc->CS || desc->CSSize == 0 || (GetShaderFormat() == ShaderFormat::SPIRV && desc->CSSize % 4 != 0))
                 return 0;
             RenderShader pass;
+            pass.Alive = true;
             pass.Tags = ShaderPassTags::None;
             rhi::ComputePipelineDesc compute;
             compute.CS = { desc->CS, desc->CSSize };
@@ -1239,6 +1314,7 @@ namespace xg {
                 xg::Log(xg::MessageType::Error, "%s: a compute pass shader failed to create its pipeline; check that it follows compute.common.hlsli", _name);
                 return 0;
             }
+            _resources.Variants.Add(rg::PipelineSource::Compute);
             return static_cast<uint64_t>(Store(_resources.Shaders, _freeShaders, pass)) + 1;
         }
         if (!desc->VS || !desc->PS || desc->VSSize == 0 || desc->PSSize == 0)
@@ -1249,21 +1325,114 @@ namespace xg {
         if (desc->Size >= offsetof(SurfaceShaderDesc, Kind) + sizeof(uint32_t) && desc->Kind == static_cast<uint32_t>(SurfaceShaderKind::Fullscreen))
         {
             RenderShader pass;
+            pass.Alive = true;
             pass.Tags = ShaderPassTags::None;
             pass.Fullscreen = true;
-            pass.Forward = _device->CreateGraphicsPipeline(FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader"));
-            pass.ForwardHdr = _device->CreateGraphicsPipeline(FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader (HDR)", true));
+            pass.Forward = CreatePipeline(rg::PipelineSource::Pass, FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader"));
+            pass.ForwardHdr = CreatePipeline(rg::PipelineSource::Pass, FullscreenPipeline({ desc->VS, desc->VSSize }, { desc->PS, desc->PSSize }, "Pass Shader (HDR)", true));
             if (!pass.Forward || !pass.ForwardHdr)
             {
                 xg::Log(xg::MessageType::Error, "%s: a pass shader failed to create its pipeline; check that it follows pass.common.hlsli", _name);
+                ReleaseShaderPipelines(pass);
                 return 0;
             }
             return static_cast<uint64_t>(Store(_resources.Shaders, _freeShaders, pass)) + 1;
         }
         const bool hasShadowStage = desc->Size >= offsetof(SurfaceShaderDesc, Kind) && desc->ShadowVS && desc->ShadowVSSize > 0 && (!spirv || desc->ShadowVSSize % 4 == 0);
+        const bool hasGBufferStage = desc->Size >= offsetof(SurfaceShaderDesc, GBufferPSSize) + sizeof(uint64_t) && desc->GBufferPS && desc->GBufferPSSize > 0
+            && (!spirv || desc->GBufferPSSize % 4 == 0);
+        RenderShader shader;
+        shader.Alive = true;
+        shader.Pending = true;
+        shader.Ticket = _nextTicket++;
+        shader.Tags = desc->Size >= sizeof(uint32_t) * 2 ? desc->Tags : ShaderPassTags::Default;
+        const uint32_t slot = Store(_resources.Shaders, _freeShaders, shader);
+        const uint64_t id = static_cast<uint64_t>(slot) + 1;
+
+        auto copy = [](const void* code, uint64_t size) {
+            const uint8_t* bytes = static_cast<const uint8_t*>(code);
+            return std::vector<uint8_t>(bytes, bytes + size);
+        };
+        xgUniquePtr<PipelineJob> job = xgMakeUnique<PipelineJob>();
+        job->Core = this;
+        job->Slot = slot;
+        job->Ticket = shader.Ticket;
+        job->Tags = shader.Tags;
+        job->VS = copy(desc->VS, desc->VSSize);
+        job->PS = copy(desc->PS, desc->PSSize);
+        if (hasShadowStage && HasFlag(shader.Tags, ShaderPassTags::ShadowCaster))
+            job->ShadowVS = copy(desc->ShadowVS, desc->ShadowVSSize);
+        if (hasGBufferStage)
+            job->GBufferPS = copy(desc->GBufferPS, desc->GBufferPSSize);
+        if (!_syncPipelines)
+        {
+            const JobDesc jobDesc = { &RendererCore::RunPipelineJob, job.get(), nullptr, 0, JobQueue::Worker, 0 };
+            job->Handle = _jobs->Schedule(&jobDesc);
+            if (job->Handle != 0)
+            {
+                _pipelineJobs.push_back(std::move(job));
+                return id;
+            }
+        }
+        CompileSurface(*job);
+        InstallPipelines(*job);
+        if (!_resources.Shaders[slot].Forward)
+        {
+            DestroyShader(id);
+            return 0;
+        }
+        return id;
+    }
+
+    void RendererCore::DestroyShader(uint64_t id)
+    {
+        if (id == 0 || id > _resources.Shaders.size())
+            return;
+        RenderShader& shader = _resources.Shaders[static_cast<size_t>(id - 1)];
+        if (!shader.Alive)
+            return;
+        ReleaseShaderPipelines(shader);
+        shader = {};
+        _freeShaders.push_back(static_cast<uint32_t>(id - 1));
+    }
+
+    rhi::PipelineHandle RendererCore::CreatePipeline(rg::PipelineSource source, const rhi::GraphicsPipelineDesc& desc)
+    {
+        const rhi::PipelineHandle pipeline = _device->CreateGraphicsPipeline(desc);
+        if (pipeline)
+            _resources.Variants.Add(source);
+        return pipeline;
+    }
+
+    void RendererCore::ReleaseShaderPipelines(RenderShader& shader)
+    {
+        auto release = [this](rhi::PipelineHandle& pipeline, rg::PipelineSource source) {
+            if (!pipeline)
+                return;
+            _device->DestroyPipeline(pipeline);
+            _resources.Variants.Remove(source);
+            pipeline = {};
+        };
+        release(shader.Forward, shader.Fullscreen ? rg::PipelineSource::Pass : rg::PipelineSource::Surface);
+        release(shader.ForwardHdr, rg::PipelineSource::Pass);
+        release(shader.Compute, rg::PipelineSource::Compute);
+        release(shader.Shadow, rg::PipelineSource::SurfaceShadow);
+        release(shader.GBuffer, rg::PipelineSource::SurfaceGBuffer);
+    }
+
+    void RendererCore::RunPipelineJob(void* user)
+    {
+        PipelineJob& job = *static_cast<PipelineJob*>(user);
+        job.Core->CompileSurface(job);
+        job.Done.store(true, std::memory_order_release);
+    }
+
+    void RendererCore::CompileSurface(PipelineJob& job)
+    {
+        const auto start = std::chrono::steady_clock::now();
         rhi::GraphicsPipelineDesc pipeline;
-        pipeline.VS = { desc->VS, desc->VSSize };
-        pipeline.PS = { desc->PS, desc->PSSize };
+        pipeline.VS = { job.VS.data(), job.VS.size() };
+        pipeline.PS = { job.PS.data(), job.PS.size() };
         pipeline.VertexStride = sizeof(SceneLitVertex);
         pipeline.Attributes = LitAttributes;
         pipeline.AttributeCount = 5;
@@ -1272,54 +1441,200 @@ namespace xg {
         pipeline.DepthTest = true;
         pipeline.DepthWrite = true;
         pipeline.DebugName = "Surface Shader";
-        RenderShader shader;
-        shader.Tags = desc->Size >= sizeof(uint32_t) * 2 ? desc->Tags : ShaderPassTags::Default;
-        shader.Forward = _device->CreateGraphicsPipeline(pipeline);
-        if (!shader.Forward)
-        {
-            xg::Log(xg::MessageType::Error, "%s: a surface shader failed to create its pipeline; check that it follows surface.common.hlsli", _name);
-            return 0;
-        }
-        if (hasShadowStage && HasFlag(shader.Tags, ShaderPassTags::ShadowCaster))
-        {
-            shader.Shadow = CreateShadowPipeline({ desc->ShadowVS, desc->ShadowVSSize }, "Surface Shadow Caster");
-            if (!shader.Shadow)
-                xg::Log(xg::MessageType::Warning, "%s: a surface shader's shadow caster failed to create; it casts with the built-in one", _name);
-        }
-        const bool hasGBufferStage = desc->Size >= offsetof(SurfaceShaderDesc, GBufferPSSize) + sizeof(uint64_t) && desc->GBufferPS && desc->GBufferPSSize > 0
-            && (!spirv || desc->GBufferPSSize % 4 == 0);
-        if (hasGBufferStage)
+        job.Forward = _device->CreateGraphicsPipeline(pipeline);
+        if (job.Forward && !job.ShadowVS.empty())
+            job.Shadow = CreateShadowPipeline({ job.ShadowVS.data(), job.ShadowVS.size() }, "Surface Shadow Caster");
+        if (job.Forward && !job.GBufferPS.empty())
         {
             rhi::GraphicsPipelineDesc gbuffer = pipeline;
-            gbuffer.PS = { desc->GBufferPS, desc->GBufferPSSize };
+            gbuffer.PS = { job.GBufferPS.data(), job.GBufferPS.size() };
             gbuffer.ExtraColorFormats[0] = RenderResources::GBufferAlbedoTarget;
             gbuffer.ExtraColorFormats[1] = RenderResources::GBufferNormalFormat;
             gbuffer.ExtraColorFormats[2] = RenderResources::GBufferMaterialFormat;
             gbuffer.DebugName = "Surface G-Buffer";
-            shader.GBuffer = _device->CreateGraphicsPipeline(gbuffer);
-            if (!shader.GBuffer)
-                xg::Log(xg::MessageType::Warning, "%s: a surface shader's G-buffer pipeline failed to create; it draws forward in deferred views", _name);
+            job.GBuffer = _device->CreateGraphicsPipeline(gbuffer);
         }
-        return static_cast<uint64_t>(Store(_resources.Shaders, _freeShaders, shader)) + 1;
+        job.Ms = MillisecondsSince(start);
     }
 
-    void RendererCore::DestroyShader(uint64_t id)
+    void RendererCore::InstallPipelines(PipelineJob& job)
     {
-        const RenderShader* shader = _resources.FindPassShader(id);
-        if (!shader)
+        _compileMs += job.Ms;
+        ++_compiledPipelines;
+        _quietFrames = 0;
+        RenderShader* shader = job.Slot < _resources.Shaders.size() ? &_resources.Shaders[job.Slot] : nullptr;
+        if (!shader || !shader->Alive || !shader->Pending || shader->Ticket != job.Ticket)
+        {
+            for (rhi::PipelineHandle pipeline : { job.Forward, job.Shadow, job.GBuffer })
+                if (pipeline)
+                    _device->DestroyPipeline(pipeline);
             return;
-        if (shader->Forward)
-            _device->DestroyPipeline(shader->Forward);
-        if (shader->Compute)
-            _device->DestroyPipeline(shader->Compute);
-        if (shader->ForwardHdr)
-            _device->DestroyPipeline(shader->ForwardHdr);
-        if (shader->Shadow)
-            _device->DestroyPipeline(shader->Shadow);
-        if (shader->GBuffer)
-            _device->DestroyPipeline(shader->GBuffer);
-        _resources.Shaders[static_cast<size_t>(id - 1)] = {};
-        _freeShaders.push_back(static_cast<uint32_t>(id - 1));
+        }
+        shader->Pending = false;
+        shader->Forward = job.Forward;
+        shader->Shadow = job.Shadow;
+        shader->GBuffer = job.GBuffer;
+        if (!job.Forward)
+        {
+            xg::Log(xg::MessageType::Error, "%s: a surface shader failed to create its pipeline; check that it follows surface.common.hlsli", _name);
+            return;
+        }
+        _resources.Variants.Add(rg::PipelineSource::Surface);
+        if (job.Shadow)
+            _resources.Variants.Add(rg::PipelineSource::SurfaceShadow);
+        else if (!job.ShadowVS.empty())
+            xg::Log(xg::MessageType::Warning, "%s: a surface shader's shadow caster failed to create; it casts with the built-in one", _name);
+        if (job.GBuffer)
+            _resources.Variants.Add(rg::PipelineSource::SurfaceGBuffer);
+        else if (!job.GBufferPS.empty())
+            xg::Log(xg::MessageType::Warning, "%s: a surface shader's G-buffer pipeline failed to create; it draws forward in deferred views", _name);
+    }
+
+    void RendererCore::CollectPipelines()
+    {
+        if (_pipelineJobs.empty())
+            return;
+        size_t kept = 0;
+        uint32_t installed = 0;
+        for (size_t i = 0; i < _pipelineJobs.size(); ++i)
+        {
+            PipelineJob& job = *_pipelineJobs[i];
+            if (job.Done.load(std::memory_order_acquire))
+            {
+                InstallPipelines(job);
+                ++installed;
+                continue;
+            }
+            if (kept != i)
+                _pipelineJobs[kept] = std::move(_pipelineJobs[i]);
+            ++kept;
+        }
+        _pipelineJobs.resize(kept);
+        if (installed > 0 && _pipelineJobs.empty() && _statsEnabled)
+            xg::Log(xg::MessageType::Info, "[Render] %s: material pipelines compiled on workers: %u so far, %.1f ms of compile time", _name,
+                _compiledPipelines, _compileMs);
+    }
+
+    void RendererCore::WaitPipelines()
+    {
+        for (const xgUniquePtr<PipelineJob>& job : _pipelineJobs)
+            while (!job->Done.load(std::memory_order_acquire))
+                std::this_thread::yield();
+        CollectPipelines();
+    }
+
+    void RendererCore::WaitPreviewPipelines()
+    {
+        if (_pipelineJobs.empty())
+            return;
+        auto pending = [this](const std::vector<SceneDraw>& draws) {
+            for (const SceneDraw& draw : draws)
+            {
+                const RenderMaterial* material = _resources.FindMaterial(draw.Material);
+                if (material && _resources.ShaderPending(material->Shader))
+                    return true;
+            }
+            return false;
+        };
+        for (const RenderViewState& view : _resources.Views)
+        {
+            if (KindOf(view) != rg::ViewKind::Preview)
+                continue;
+            const RenderWorld* world = view.World != 0 ? _resources.FindWorld(view.World) : nullptr;
+            if (pending(view.MaterialDraws) || (world && pending(world->Draws)))
+            {
+                WaitPipelines();
+                return;
+            }
+        }
+    }
+
+    void RendererCore::SetPipelineBudget(uint32_t budget)
+    {
+        if (budget == _resources.Variants.Budget())
+            return;
+        _resources.Variants.SetBudget(budget);
+        if (_resources.Variants.TakeCrossing())
+            LogPipelineVariants(xg::MessageType::Warning);
+    }
+
+    void RendererCore::LogPipelineVariants(xg::MessageType type)
+    {
+        const rg::PipelineVariants& variants = _resources.Variants;
+        xg::Log(type, "[Render] %s: %u pipeline variants, over the budget of %u (surface %u, G-buffer %u, shadow %u, pass %u, compute %u, built-in %u)",
+            _name, variants.Total(), variants.Budget(), variants.Count(rg::PipelineSource::Surface), variants.Count(rg::PipelineSource::SurfaceGBuffer),
+            variants.Count(rg::PipelineSource::SurfaceShadow), variants.Count(rg::PipelineSource::Pass), variants.Count(rg::PipelineSource::Compute),
+            variants.Count(rg::PipelineSource::BuiltIn));
+    }
+
+    void RendererCore::LoadPipelineCache()
+    {
+        const rhi::Capabilities& caps = _device->GetCapabilities();
+        if (_cacheFolder.empty() || !caps.PipelineCache || !caps.PipelineCacheName[0])
+            return;
+        char value[16];
+        if (xg::GetEnv("XG_RENDER_PIPELINE_CACHE", value, sizeof(value)) && value[0] == '0')
+        {
+            xg::Log(xg::MessageType::Info, "%s: pipeline cache off (XG_RENDER_PIPELINE_CACHE=0)", _name);
+            return;
+        }
+        const std::u8string file8 = (Utf8Path(_cacheFolder) / (std::string(caps.PipelineCacheName) + ".xpc")).u8string();
+        _pipelineCacheFile.assign(file8.begin(), file8.end());
+        std::ifstream file(Utf8Path(_pipelineCacheFile), std::ios::binary);
+        if (!file)
+        {
+            xg::Log(xg::MessageType::Info, "%s: no pipeline cache yet (%s)", _name, _pipelineCacheFile.c_str());
+            return;
+        }
+        const std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const uint8_t* blob = nullptr;
+        size_t blobSize = 0;
+        if (!rg::UnpackPipelineCache(caps.PipelineCacheName, data.data(), data.size(), blob, blobSize))
+        {
+            xg::Log(xg::MessageType::Warning, "%s: the pipeline cache %s is damaged or from another version; starting an empty one", _name,
+                _pipelineCacheFile.c_str());
+            return;
+        }
+        _device->LoadPipelineCache(blob, blobSize);
+        xg::Log(xg::MessageType::Info, "%s: pipeline cache loaded (%zu KB, %s)", _name, blobSize / 1024, _pipelineCacheFile.c_str());
+    }
+
+    void RendererCore::SavePipelineCache()
+    {
+        uint32_t hits = 0;
+        uint32_t misses = 0;
+        _device->PipelineCacheCounts(hits, misses);
+        _quietFrames = 0;
+        if (_pipelineCacheFile.empty() || misses == _savedCacheMisses)
+            return;
+        _savedCacheMisses = misses;
+        std::vector<uint8_t> blob;
+        if (!_device->SavePipelineCache(blob) || blob.empty())
+            return;
+        std::vector<uint8_t> data;
+        rg::PackPipelineCache(_device->GetCapabilities().PipelineCacheName, blob, data);
+        const std::filesystem::path path = Utf8Path(_pipelineCacheFile);
+        std::filesystem::path temporary = path;
+        temporary += ".tmp";
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        {
+            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+            if (!file || !file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size())))
+            {
+                xg::Log(xg::MessageType::Warning, "%s: couldn't write the pipeline cache %s", _name, _pipelineCacheFile.c_str());
+                return;
+            }
+        }
+        std::filesystem::rename(temporary, path, error);
+        if (error)
+        {
+            xg::Log(xg::MessageType::Warning, "%s: couldn't replace the pipeline cache %s (%s)", _name, _pipelineCacheFile.c_str(), error.message().c_str());
+            std::filesystem::remove(temporary, error);
+            return;
+        }
+        if (_statsEnabled)
+            xg::Log(xg::MessageType::Info, "[Render] %s: pipeline cache saved (%zu KB, %u served from it, %u compiled)", _name, blob.size() / 1024, hits, misses);
     }
 
     uint64_t RendererCore::CreateMaterial(const MaterialDesc* desc)

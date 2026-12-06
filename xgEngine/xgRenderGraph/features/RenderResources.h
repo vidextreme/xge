@@ -11,6 +11,7 @@
 #include "features/StageCut.h"
 #include "graph/DrawSource.h"
 #include "graph/HistoryStore.h"
+#include "graph/PipelineVariants.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include <vector>
@@ -52,6 +53,11 @@ namespace xg {
         rhi::PipelineHandle ForwardHdr;
         // A compute pass shader (//@pass compute): only this pipeline.
         rhi::PipelineHandle Compute;
+        // The slot holds a shader (its pipelines may have failed). A material shader is Pending while its pipelines
+        // compile on a worker (Ticket matches the job); it has no Forward pipeline until then, so draws use the lit fallback.
+        bool Alive = false;
+        bool Pending = false;
+        uint32_t Ticket = 0;
 
         rhi::PipelineHandle PassPipeline(bool hdr) const { return hdr && ForwardHdr ? ForwardHdr : Forward; }
     };
@@ -164,6 +170,8 @@ namespace xg {
         static constexpr rhi::Format GBufferMaterialFormat = rhi::Format::RGBA8Unorm;
 
         rhi::Device* Device = nullptr;
+        // Every live pipeline by source (main thread).
+        rg::PipelineVariants Variants;
         // History textures of render features (GetHistory), owned by the renderer.
         rg::HistoryStore* History = nullptr;
 
@@ -177,9 +185,6 @@ namespace xg {
         std::vector<SceneCamera> Cameras;
         std::vector<DebugLine> DebugLines;
         float ClearColor[4] = { 0.1f, 0.2f, 0.4f, 1.0f };
-        // Scratch of the draw sort (one view's pass at a time).
-        std::vector<rg::DrawItem> DrawItems;
-        std::vector<rg::DrawItem> DrawScratch;
 
         rhi::PipelineHandle LinePipeline;
         rhi::PipelineHandle OverlayLinePipeline;
@@ -237,6 +242,12 @@ namespace xg {
                 return nullptr;
             const RenderShader& shader = Shaders[static_cast<size_t>(id - 1)];
             return shader.Forward ? &shader : nullptr;
+        }
+
+        // A material shader whose pipelines are still compiling (its draws use the lit fallback meanwhile).
+        bool ShaderPending(uint64_t id) const
+        {
+            return id != 0 && id <= Shaders.size() && Shaders[static_cast<size_t>(id - 1)].Pending;
         }
 
         // FindShader, plus compute pass shaders (no Forward pipeline; never used by material draws).

@@ -2,6 +2,10 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "graph/GraphExecutor.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <thread>
 
 namespace xg::rg {
 
@@ -355,7 +359,108 @@ namespace xg::rg {
         return static_cast<uint32_t>(_pool.size() - 1);
     }
 
+    struct GraphExecutor::RecordWork
+    {
+        GraphExecutor* Executor = nullptr;
+        const RenderGraph* Graph = nullptr;
+        rhi::CommandList* const* Lists = nullptr;
+        uint32_t Count = 0;
+        std::atomic<uint32_t> Next{ 0 };
+        std::atomic<uint32_t> Done{ 0 };
+        std::atomic<uint32_t> Refs{ 1 };
+
+        void Drain()
+        {
+            for (;;)
+            {
+                const uint32_t chunk = Next.fetch_add(1, std::memory_order_acq_rel);
+                if (chunk >= Count)
+                    return;
+                Executor->RecordChunk(*Graph, chunk, *Lists[chunk]);
+                Done.fetch_add(1, std::memory_order_acq_rel);
+            }
+        }
+
+        void Release()
+        {
+            if (Refs.fetch_sub(1, std::memory_order_acq_rel) == 1)
+                delete this;
+        }
+    };
+
+    void GraphExecutor::RunRecordJob(void* user)
+    {
+        RecordWork* work = static_cast<RecordWork*>(user);
+        work->Drain();
+        work->Release();
+    }
+
     bool GraphExecutor::Execute(const RenderGraph& graph, rhi::CommandList& commands)
+    {
+        return Run(graph, commands, nullptr);
+    }
+
+    bool GraphExecutor::Execute(const RenderGraph& graph, rhi::CommandList& commands, std::vector<rhi::CommandList*>& lists)
+    {
+        return Run(graph, commands, &lists);
+    }
+
+    bool GraphExecutor::Run(const RenderGraph& graph, rhi::CommandList& commands, std::vector<rhi::CommandList*>* lists)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        if (lists)
+            lists->clear();
+        if (!Prepare(graph))
+            return false;
+        PlanChunks(lists != nullptr);
+        const uint32_t count = static_cast<uint32_t>(_chunks.size());
+        std::vector<rhi::CommandList*> chunkLists(count, nullptr);
+        chunkLists[0] = &commands;
+        for (uint32_t c = 1; c < count; ++c)
+        {
+            chunkLists[c] = _device.BeginCommands();
+            if (!chunkLists[c])
+                return false;
+        }
+        if (count > 1)
+            Encode(graph);
+
+        _chunkThreads.assign(count, 0);
+        if (count == 1)
+            RecordChunk(graph, 0, commands);
+        else
+        {
+            RecordWork* work = new RecordWork();
+            work->Executor = this;
+            work->Graph = &graph;
+            work->Lists = chunkLists.data();
+            work->Count = count;
+            JobSystem* jobs = _parallel.Jobs;
+            const uint32_t helpers = jobs ? (std::min)(count - 1, jobs->WorkerCount()) : 0u;
+            for (uint32_t h = 0; h < helpers; ++h)
+            {
+                work->Refs.fetch_add(1, std::memory_order_acq_rel);
+                const JobDesc desc = { &GraphExecutor::RunRecordJob, work, nullptr, 0, JobQueue::Worker, 0 };
+                if (jobs->Schedule(&desc) == 0)
+                    work->Release();
+            }
+            work->Drain();
+            while (work->Done.load(std::memory_order_acquire) < count)
+                std::this_thread::yield();
+            work->Release();
+        }
+
+        std::vector<uint32_t> threads = _chunkThreads;
+        std::sort(threads.begin(), threads.end());
+        _stats.Chunks = count;
+        _stats.Threads = static_cast<uint32_t>(std::unique(threads.begin(), threads.end()) - threads.begin());
+        if (lists)
+            *lists = chunkLists;
+        _stats.RecordMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        return true;
+    }
+
+    bool GraphExecutor::Prepare(const RenderGraph& graph)
     {
         const CompiledGraph& compiled = graph.Compiled();
         if (!compiled.Valid)
@@ -365,54 +470,295 @@ namespace xg::rg {
         const auto& textures = graph.TextureResources();
         const auto& buffers = graph.BufferResources();
 
-        std::vector<rhi::TextureHandle> physical(textures.size());
+        _physical.assign(textures.size(), rhi::TextureHandle{});
         std::vector<uint32_t> poolIndex(textures.size(), UINT32_MAX);
         std::vector<uint32_t> placedIndex(textures.size(), UINT32_MAX);
         for (size_t i = 0; i < textures.size(); ++i)
             if (textures[i].Imported)
-                physical[i] = textures[i].Texture;
+                _physical[i] = textures[i].Texture;
 
         const size_t count = compiled.Order.size();
-        std::vector<bool> merge(count, false);
-        for (size_t o = 1; o < count; ++o)
+        _plan.assign(count, PlannedPass{});
+        _plannedBarriers.clear();
+        for (size_t o = 0; o < count; ++o)
         {
+            _plan[o].Pass = compiled.Order[o];
+            if (o == 0)
+                continue;
             const Pass& previous = passes[compiled.Order[o - 1]];
             const Pass& pass = passes[compiled.Order[o]];
-            merge[o] = previous.Type == PassType::Raster && pass.Type == PassType::Raster && previous.Group == pass.Group
+            _plan[o].Merge = previous.Type == PassType::Raster && pass.Type == PassType::Raster && previous.Group == pass.Group
                 && SameAttachments(previous, pass) && LoadsEverything(pass) && OnlyWriteAfterWrite(compiled.Before[o]);
         }
         if (_aliasing)
         {
             std::vector<size_t> blockEnd(count);
             for (size_t o = count; o > 0; --o)
-                blockEnd[o - 1] = o < count && merge[o] ? blockEnd[o] : o - 1;
+                blockEnd[o - 1] = o < count && _plan[o].Merge ? blockEnd[o] : o - 1;
             PlaceTransients(graph, blockEnd, placedIndex);
             for (size_t i = 0; i < textures.size(); ++i)
                 if (placedIndex[i] != UINT32_MAX)
-                    physical[i] = _placed[placedIndex[i]].Texture.Texture;
+                    _physical[i] = _placed[placedIndex[i]].Texture.Texture;
         }
 
-        const bool timed = _device.GetCapabilities().Timestamps;
-        _timestamps.clear();
+        _timed = _device.GetCapabilities().Timestamps;
+        _timestamps.assign(_timed ? count + 1 : 0, UINT32_MAX);
         _timestampFrame = _device.FrameIndex();
         _barriers.assign(count, 0);
         _placedTextures.assign(textures.size(), false);
         for (size_t i = 0; i < textures.size(); ++i)
             _placedTextures[i] = placedIndex[i] != UINT32_MAX;
 
-        Context context(_device, commands, graph, physical);
+        auto plan = [&](PlannedBarrier::Kind kind, uint32_t handle, uint32_t before, uint32_t after, bool discard) {
+            PlannedBarrier barrier;
+            barrier.Type = kind;
+            barrier.Handle = handle;
+            barrier.Before = before;
+            barrier.After = after;
+            barrier.Discard = discard;
+            _plannedBarriers.push_back(barrier);
+            ++_stats.Barriers;
+        };
+
+        for (size_t o = 0; o < count; ++o)
+        {
+            PlannedPass& planned = _plan[o];
+            const Pass& pass = passes[planned.Pass];
+
+            for (const TextureUse& use : pass.Textures)
+            {
+                const TextureResource& texture = textures[use.Resource];
+                if (!texture.Imported && poolIndex[use.Resource] == UINT32_MAX && placedIndex[use.Resource] == UINT32_MAX)
+                {
+                    const uint32_t entry = Acquire(texture);
+                    if (entry == UINT32_MAX)
+                    {
+                        for (uint32_t held : poolIndex)
+                            if (held != UINT32_MAX)
+                                _pool[held].InUse = false;
+                        return false;
+                    }
+                    poolIndex[use.Resource] = entry;
+                    _physical[use.Resource] = _pool[entry].Texture;
+                }
+            }
+
+            planned.FirstBarrier = static_cast<uint32_t>(_plannedBarriers.size());
+            if (!planned.Merge)
+            {
+                _barriers[o] = static_cast<uint32_t>(compiled.Before[o].size());
+                for (const Barrier& barrier : compiled.Before[o])
+                {
+                    if (barrier.IsBuffer)
+                    {
+                        plan(PlannedBarrier::Kind::Buffer, buffers[barrier.Resource].Buffer.Id, barrier.Before, barrier.After, false);
+                        continue;
+                    }
+                    rhi::TextureState before = static_cast<rhi::TextureState>(barrier.Before);
+                    const rhi::TextureState after = static_cast<rhi::TextureState>(barrier.After);
+                    const uint32_t handle = _physical[barrier.Resource].Id;
+                    if (const uint32_t placed = placedIndex[barrier.Resource]; placed != UINT32_MAX)
+                    {
+                        PoolEntry& entry = _placed[placed].Texture;
+                        if (before == rhi::TextureState::Undefined)
+                            plan(PlannedBarrier::Kind::Alias, handle, static_cast<uint32_t>(entry.State), barrier.After, false);
+                        else
+                            plan(PlannedBarrier::Kind::Texture, handle, barrier.Before, barrier.After, barrier.Discard);
+                        entry.State = after;
+                        continue;
+                    }
+                    bool discard = barrier.Discard;
+                    const uint32_t entry = poolIndex[barrier.Resource];
+                    if (entry != UINT32_MAX && before == rhi::TextureState::Undefined)
+                    {
+                        before = _pool[entry].State;
+                        discard = true;
+                    }
+                    plan(PlannedBarrier::Kind::Texture, handle, static_cast<uint32_t>(before), barrier.After, discard);
+                    if (entry != UINT32_MAX)
+                        _pool[entry].State = after;
+                }
+            }
+            planned.BarrierCount = static_cast<uint32_t>(_plannedBarriers.size()) - planned.FirstBarrier;
+
+            if (pass.Type == PassType::Raster)
+            {
+                rhi::RenderPassDesc& desc = planned.RenderPass;
+                for (const TextureUse& use : pass.Textures)
+                {
+                    const TextureResource& texture = textures[use.Resource];
+                    if (use.Access == TextureAccess::ColorWrite && use.Slot == 0)
+                    {
+                        desc.Color.Texture = _physical[use.Resource];
+                        desc.Color.Surface = texture.Surface;
+                        desc.Color.Load = use.Load;
+                        for (int i = 0; i < 4; ++i)
+                            desc.Color.Clear[i] = use.Clear[i];
+                        desc.Width = texture.Width;
+                        desc.Height = texture.Height;
+                    }
+                    else if (use.Access == TextureAccess::ColorWrite && use.Slot < rhi::MaxColorTargets)
+                    {
+                        rhi::ColorAttachment& extra = desc.Extra[use.Slot - 1];
+                        extra.Texture = _physical[use.Resource];
+                        extra.Load = use.Load;
+                        for (int i = 0; i < 4; ++i)
+                            extra.Clear[i] = use.Clear[i];
+                        desc.ExtraCount = (std::max)(desc.ExtraCount, static_cast<uint32_t>(use.Slot));
+                    }
+                    else if (use.Access == TextureAccess::DepthWrite || use.Access == TextureAccess::DepthRead)
+                    {
+                        desc.Depth.Texture = _physical[use.Resource];
+                        desc.Depth.Load = use.Access == TextureAccess::DepthRead ? rhi::LoadOp::Load : use.Load;
+                        desc.Depth.Clear = use.Clear[0];
+                        if (desc.Width == 0)
+                        {
+                            desc.Width = texture.Width;
+                            desc.Height = texture.Height;
+                        }
+                    }
+                }
+                size_t last = o;
+                while (last + 1 < count && _plan[last + 1].Merge)
+                    ++last;
+                for (const TextureUse& use : passes[compiled.Order[last]].Textures)
+                {
+                    if (use.Access == TextureAccess::ColorWrite && use.Slot == 0)
+                        desc.Color.Store = use.Store;
+                    else if (use.Access == TextureAccess::ColorWrite && use.Slot < rhi::MaxColorTargets)
+                        desc.Extra[use.Slot - 1].Store = use.Store;
+                    else if (use.Access == TextureAccess::DepthWrite)
+                        desc.Depth.Store = use.Store;
+                }
+                planned.Width = desc.Width;
+                planned.Height = desc.Height;
+                if (!planned.Merge)
+                    ++_stats.RenderPasses;
+            }
+            else if (pass.Type == PassType::Compute)
+            {
+                for (const TextureUse& use : pass.Textures)
+                {
+                    if (use.Access == TextureAccess::StorageWrite)
+                    {
+                        planned.Width = textures[use.Resource].Width;
+                        planned.Height = textures[use.Resource].Height;
+                        break;
+                    }
+                }
+            }
+            ++_stats.Passes;
+
+            for (size_t i = 0; i < textures.size(); ++i)
+            {
+                if (poolIndex[i] != UINT32_MAX && textures[i].LastPass == o)
+                {
+                    _pool[poolIndex[i]].InUse = false;
+                    poolIndex[i] = UINT32_MAX;
+                }
+            }
+        }
+
+        _afterFirst = static_cast<uint32_t>(_plannedBarriers.size());
+        for (const Barrier& barrier : compiled.After)
+        {
+            if (barrier.IsBuffer)
+                plan(PlannedBarrier::Kind::Buffer, buffers[barrier.Resource].Buffer.Id, barrier.Before, barrier.After, false);
+            else
+                plan(PlannedBarrier::Kind::Texture, _physical[barrier.Resource].Id, barrier.Before, barrier.After, barrier.Discard);
+        }
+        _afterCount = static_cast<uint32_t>(_plannedBarriers.size()) - _afterFirst;
+        for (uint32_t entry : poolIndex)
+            if (entry != UINT32_MAX)
+                _pool[entry].InUse = false;
+        return true;
+    }
+
+    void GraphExecutor::PlanChunks(bool parallel)
+    {
+        _chunks.clear();
+        const uint32_t count = static_cast<uint32_t>(_plan.size());
+        uint32_t wanted = 1;
+        if (parallel && _parallel.Forced > 0)
+            wanted = _parallel.Forced;
+        else if (parallel && _parallel.Jobs && _parallel.Jobs->WorkerCount() > 0 && _parallel.MinPasses > 0)
+            wanted = (std::min)((std::min)(_parallel.MaxChunks, count / _parallel.MinPasses), _parallel.Jobs->WorkerCount() + 1);
+        wanted = (std::max)(wanted, 1u);
+        uint32_t begin = 0;
+        for (uint32_t k = 1; k < wanted && begin < count; ++k)
+        {
+            uint32_t at = (std::max)(static_cast<uint32_t>(static_cast<uint64_t>(count) * k / wanted), begin + 1);
+            while (at < count && _plan[at].Merge)
+                ++at;
+            if (at >= count)
+                break;
+            _chunks.emplace_back(begin, at);
+            begin = at;
+        }
+        _chunks.emplace_back(begin, count);
+    }
+
+    void GraphExecutor::Encode(const RenderGraph& graph)
+    {
+        const auto& passes = graph.Passes();
+        uint32_t used = 0;
+        for (PlannedPass& planned : _plan)
+        {
+            const Pass& pass = passes[planned.Pass];
+            if (!pass.MainThread || !pass.Execute)
+                continue;
+            if (_streams.size() <= used)
+                _streams.emplace_back();
+            CommandStream& stream = _streams[used];
+            stream.Clear();
+            Context context(_device, stream, graph, _physical);
+            context._width = planned.Width;
+            context._height = planned.Height;
+            pass.Execute(context);
+            planned.Stream = used++;
+        }
+        _stats.EncodedPasses = used;
+    }
+
+    void GraphExecutor::RecordBarriers(rhi::CommandList& commands, uint32_t first, uint32_t count) const
+    {
+        for (uint32_t b = first; b < first + count; ++b)
+        {
+            const PlannedBarrier& barrier = _plannedBarriers[b];
+            switch (barrier.Type)
+            {
+            case PlannedBarrier::Kind::Buffer:
+                commands.BufferBarrier({ barrier.Handle }, static_cast<rhi::BufferState>(barrier.Before), static_cast<rhi::BufferState>(barrier.After));
+                break;
+            case PlannedBarrier::Kind::Alias:
+                commands.AliasTexture({ barrier.Handle }, static_cast<rhi::TextureState>(barrier.Before), static_cast<rhi::TextureState>(barrier.After));
+                break;
+            default:
+                commands.TextureBarrier({ barrier.Handle }, static_cast<rhi::TextureState>(barrier.Before), static_cast<rhi::TextureState>(barrier.After), barrier.Discard);
+                break;
+            }
+        }
+    }
+
+    void GraphExecutor::RecordChunk(const RenderGraph& graph, uint32_t chunk, rhi::CommandList& commands)
+    {
+        _chunkThreads[chunk] = static_cast<uint32_t>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+        const auto& passes = graph.Passes();
+        const uint32_t first = _chunks[chunk].first;
+        const uint32_t end = _chunks[chunk].second;
+        Context context(_device, commands, graph, _physical);
         bool groupOpen = false;
         bool renderPassOpen = false;
         const std::string* group = nullptr;
 
-        for (size_t o = 0; o < count; ++o)
+        for (uint32_t o = first; o < end; ++o)
         {
-            const uint32_t passIndex = compiled.Order[o];
-            const Pass& pass = passes[passIndex];
-            if (timed)
-                _timestamps.push_back(commands.WriteTimestamp());
+            const PlannedPass& planned = _plan[o];
+            const Pass& pass = passes[planned.Pass];
+            if (_timed)
+                _timestamps[o] = commands.WriteTimestamp();
 
-            if (!merge[o] && renderPassOpen)
+            if (!planned.Merge && renderPassOpen)
             {
                 commands.EndRenderPass();
                 renderPassOpen = false;
@@ -432,145 +778,30 @@ namespace xg::rg {
                 group = &pass.Group;
             }
 
-            for (const TextureUse& use : pass.Textures)
-            {
-                const TextureResource& texture = textures[use.Resource];
-                if (!texture.Imported && poolIndex[use.Resource] == UINT32_MAX && placedIndex[use.Resource] == UINT32_MAX)
-                {
-                    const uint32_t entry = Acquire(texture);
-                    if (entry == UINT32_MAX)
-                        return false;
-                    poolIndex[use.Resource] = entry;
-                    physical[use.Resource] = _pool[entry].Texture;
-                }
-            }
+            if (!planned.Merge)
+                RecordBarriers(commands, planned.FirstBarrier, planned.BarrierCount);
 
-            if (!merge[o])
-            {
-                _barriers[o] = static_cast<uint32_t>(compiled.Before[o].size());
-                for (const Barrier& barrier : compiled.Before[o])
-                {
-                    ++_stats.Barriers;
-                    if (barrier.IsBuffer)
-                    {
-                        commands.BufferBarrier(buffers[barrier.Resource].Buffer, static_cast<rhi::BufferState>(barrier.Before), static_cast<rhi::BufferState>(barrier.After));
-                        continue;
-                    }
-                    rhi::TextureState before = static_cast<rhi::TextureState>(barrier.Before);
-                    const rhi::TextureState after = static_cast<rhi::TextureState>(barrier.After);
-                    if (const uint32_t placed = placedIndex[barrier.Resource]; placed != UINT32_MAX)
-                    {
-                        PoolEntry& entry = _placed[placed].Texture;
-                        if (before == rhi::TextureState::Undefined)
-                            commands.AliasTexture(physical[barrier.Resource], entry.State, after);
-                        else
-                            commands.TextureBarrier(physical[barrier.Resource], before, after, barrier.Discard);
-                        entry.State = after;
-                        continue;
-                    }
-                    bool discard = barrier.Discard;
-                    const uint32_t entry = poolIndex[barrier.Resource];
-                    if (entry != UINT32_MAX && before == rhi::TextureState::Undefined)
-                    {
-                        before = _pool[entry].State;
-                        discard = true;
-                    }
-                    commands.TextureBarrier(physical[barrier.Resource], before, static_cast<rhi::TextureState>(barrier.After), discard);
-                    if (entry != UINT32_MAX)
-                        _pool[entry].State = static_cast<rhi::TextureState>(barrier.After);
-                }
-            }
-
-            context._width = 0;
-            context._height = 0;
+            context._width = planned.Width;
+            context._height = planned.Height;
             if (pass.Type == PassType::Raster)
             {
-                rhi::RenderPassDesc desc;
-                for (const TextureUse& use : pass.Textures)
-                {
-                    const TextureResource& texture = textures[use.Resource];
-                    if (use.Access == TextureAccess::ColorWrite && use.Slot == 0)
-                    {
-                        desc.Color.Texture = physical[use.Resource];
-                        desc.Color.Surface = texture.Surface;
-                        desc.Color.Load = use.Load;
-                        for (int i = 0; i < 4; ++i)
-                            desc.Color.Clear[i] = use.Clear[i];
-                        desc.Width = texture.Width;
-                        desc.Height = texture.Height;
-                    }
-                    else if (use.Access == TextureAccess::ColorWrite && use.Slot < rhi::MaxColorTargets)
-                    {
-                        rhi::ColorAttachment& extra = desc.Extra[use.Slot - 1];
-                        extra.Texture = physical[use.Resource];
-                        extra.Load = use.Load;
-                        for (int i = 0; i < 4; ++i)
-                            extra.Clear[i] = use.Clear[i];
-                        desc.ExtraCount = (std::max)(desc.ExtraCount, static_cast<uint32_t>(use.Slot));
-                    }
-                    else if (use.Access == TextureAccess::DepthWrite || use.Access == TextureAccess::DepthRead)
-                    {
-                        desc.Depth.Texture = physical[use.Resource];
-                        desc.Depth.Load = use.Access == TextureAccess::DepthRead ? rhi::LoadOp::Load : use.Load;
-                        desc.Depth.Clear = use.Clear[0];
-                        if (desc.Width == 0)
-                        {
-                            desc.Width = texture.Width;
-                            desc.Height = texture.Height;
-                        }
-                    }
-                }
-                size_t last = o;
-                while (last + 1 < count && merge[last + 1])
-                    ++last;
-                for (const TextureUse& use : passes[compiled.Order[last]].Textures)
-                {
-                    if (use.Access == TextureAccess::ColorWrite && use.Slot == 0)
-                        desc.Color.Store = use.Store;
-                    else if (use.Access == TextureAccess::ColorWrite && use.Slot < rhi::MaxColorTargets)
-                        desc.Extra[use.Slot - 1].Store = use.Store;
-                    else if (use.Access == TextureAccess::DepthWrite)
-                        desc.Depth.Store = use.Store;
-                }
                 if (!renderPassOpen)
                 {
-                    commands.BeginRenderPass(desc);
+                    commands.BeginRenderPass(planned.RenderPass);
                     renderPassOpen = true;
-                    ++_stats.RenderPasses;
                 }
-                context._width = desc.Width;
-                context._height = desc.Height;
-                commands.SetViewport(0.0f, 0.0f, static_cast<float>(desc.Width), static_cast<float>(desc.Height));
-                commands.SetScissor(0, 0, desc.Width, desc.Height);
-            }
-            else if (pass.Type == PassType::Compute)
-            {
-                for (const TextureUse& use : pass.Textures)
-                {
-                    if (use.Access == TextureAccess::StorageWrite)
-                    {
-                        context._width = textures[use.Resource].Width;
-                        context._height = textures[use.Resource].Height;
-                        break;
-                    }
-                }
+                commands.SetViewport(0.0f, 0.0f, static_cast<float>(planned.Width), static_cast<float>(planned.Height));
+                commands.SetScissor(0, 0, planned.Width, planned.Height);
             }
 
             if (pass.Execute)
             {
                 commands.BeginEvent(pass.Name.c_str());
-                pass.Execute(context);
+                if (planned.Stream != UINT32_MAX)
+                    _streams[planned.Stream].Replay(commands);
+                else
+                    pass.Execute(context);
                 commands.EndEvent();
-            }
-            ++_stats.Passes;
-
-            for (size_t i = 0; i < textures.size(); ++i)
-            {
-                if (poolIndex[i] != UINT32_MAX && textures[i].LastPass == o)
-                {
-                    _pool[poolIndex[i]].InUse = false;
-                    poolIndex[i] = UINT32_MAX;
-                }
             }
         }
 
@@ -578,21 +809,12 @@ namespace xg::rg {
             commands.EndRenderPass();
         if (groupOpen)
             commands.EndEvent();
-        if (timed)
-            _timestamps.push_back(commands.WriteTimestamp());
-
-        for (const Barrier& barrier : compiled.After)
+        if (end == _plan.size())
         {
-            ++_stats.Barriers;
-            if (barrier.IsBuffer)
-                commands.BufferBarrier(buffers[barrier.Resource].Buffer, static_cast<rhi::BufferState>(barrier.Before), static_cast<rhi::BufferState>(barrier.After));
-            else
-                commands.TextureBarrier(physical[barrier.Resource], static_cast<rhi::TextureState>(barrier.Before), static_cast<rhi::TextureState>(barrier.After), barrier.Discard);
+            if (_timed)
+                _timestamps[_plan.size()] = commands.WriteTimestamp();
+            RecordBarriers(commands, _afterFirst, _afterCount);
         }
-        for (uint32_t entry : poolIndex)
-            if (entry != UINT32_MAX)
-                _pool[entry].InUse = false;
-        return true;
     }
 
     void GraphExecutor::EndFrame()

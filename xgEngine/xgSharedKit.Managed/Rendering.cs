@@ -122,7 +122,10 @@ namespace xg
         }
 
         public override readonly string ToString() =>
-            $"frame {Frame}: {Views} view(s), {Passes} passes, {RenderPasses} render passes, {Barriers} barriers, {Draws} draws, {Culled} culled, {Lights} light(s), {DebugLines} debug line(s), {RenderTargets} render texture(s) ({RenderTargetsSkipped} skipped), CPU {CpuMs:F2} ms, GPU {GpuMs:F2} ms, {CulledPasses} culled pass(es), {TransientTextures} transient(s) {PlacedBytes / 1048576.0:F1} of {TransientBytes / 1048576.0:F1} MB, graph cache {CacheHits} hit(s) {CacheMisses} miss(es)";
+            $"frame {Frame}: {Views} view(s), {Passes} passes, {RenderPasses} render passes, {Barriers} barriers, {Draws} draws, {Culled} culled, {Lights} light(s), {DebugLines} debug line(s), {RenderTargets} render texture(s) ({RenderTargetsSkipped} skipped), CPU {CpuMs:F2} ms, GPU {GpuMs:F2} ms, {CulledPasses} culled pass(es), {TransientTextures} transient(s) {PlacedBytes / 1048576.0:F1} of {TransientBytes / 1048576.0:F1} MB, graph cache {CacheHits} hit(s) {CacheMisses} miss(es), {PipelineVariants} pipeline variant(s) (surface {SurfacePipelines}, pass {PassPipelines}, built-in {BuiltinPipelines}, budget {PipelineBudget}), {PipelinesCompiling} compiling, pipeline cache {PipelineCacheHits} hit(s) {PipelineCacheMisses} miss(es), recorded in {RecordChunks} chunk(s) on {RecordThreads} thread(s) ({EncodedPasses} encoded, {RecordMs:F2} ms)";
+
+        // Every live pipeline variant.
+        public readonly uint PipelineVariants => SurfacePipelines + PassPipelines + BuiltinPipelines;
 
         private static unsafe partial class Native
         {
@@ -135,7 +138,7 @@ namespace xg
     public static partial class RenderLayout
     {
         // The XG_Render* exports this assembly was written against.
-        public const int ApiVersion = 15;
+        public const int ApiVersion = 16;
 
         public static (RenderTypeId Id, string Name, int ManagedSize)[] ManagedSizes() =>
         [

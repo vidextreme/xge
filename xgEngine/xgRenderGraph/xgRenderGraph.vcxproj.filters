@@ -18,6 +18,12 @@
     <ClInclude Include="rhi\xgRHI.h">
       <Filter>rhi</Filter>
     </ClInclude>
+    <ClInclude Include="rhi\HandlePool.h">
+      <Filter>rhi</Filter>
+    </ClInclude>
+    <ClInclude Include="graph\CommandStream.h">
+      <Filter>graph</Filter>
+    </ClInclude>
     <ClInclude Include="RendererCore.h" />
     <ClInclude Include="graph\RenderGraph.h">
       <Filter>graph</Filter>
@@ -26,6 +32,9 @@
       <Filter>graph</Filter>
     </ClInclude>
     <ClInclude Include="graph\TransientAliasing.h">
+      <Filter>graph</Filter>
+    </ClInclude>
+    <ClInclude Include="graph\PipelineVariants.h">
       <Filter>graph</Filter>
     </ClInclude>
     <ClInclude Include="graph\HistoryStore.h">
@@ -62,6 +71,9 @@
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="graph\GraphExecutor.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="graph\CommandStream.cpp">
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="graph\TransientAliasing.cpp">

@@ -103,6 +103,9 @@ namespace xg::rg {
         // and the render feature instance id (0 for the base pipeline's own features).
         std::string Feature;
         uint64_t FeatureId = 0;
+        // Execute calls code that must run on the thread that calls GraphExecutor::Execute (render features of other
+        // modules, managed code): with parallel recording it's encoded there first and replayed in its chunk.
+        bool MainThread = false;
         std::vector<TextureUse> Textures;
         std::vector<BufferUse> Buffers;
         PassExecute Execute;
@@ -159,6 +162,7 @@ namespace xg::rg {
         void SetOwner(uint32_t owner);
         void SetFeature(const char* feature, uint64_t featureId);
         void SetExecute(PassExecute execute);
+        void SetMainThread();
         uint32_t Index() const { return _pass; }
 
     private:

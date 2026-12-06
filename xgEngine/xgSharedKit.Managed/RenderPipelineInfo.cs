@@ -126,6 +126,14 @@ namespace xg
             }
         }
 
+        // Sets the project's pipeline variant budget (0 = none): the renderer warns each time its live pipelines go over
+        // it. RenderStats has the counts.
+        public static void SetPipelineBudget(uint budget)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderSetPipelineBudget(ScriptRuntime._enginePtr, budget);
+        }
+
         // A type's default value of a setting as floats (Int and Bool as one value), or null for none.
         public static float[]? GetTypeDefault(ulong type, RenderFeatureSettingInfo setting)
         {
@@ -193,6 +201,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetQualityTier")]
         private static partial void XG_RenderSetQualityTier(nint engine, uint tier);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipelineBudget")]
+        private static partial void XG_RenderSetPipelineBudget(nint engine, uint budget);
     }
 
     // Which views an assigned pipeline runs for (xg::RenderPipelineSlot): Default covers every view kind without its own

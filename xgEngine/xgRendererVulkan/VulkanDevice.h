@@ -5,10 +5,13 @@
 // memory, a bindless texture array (descriptor indexing, update-after-bind; binding 2 holds the storage images) and one
 // pipeline layout for every pipeline, graphics and compute (set 1 is bound on both bind points).
 #pragma once
+#include "rhi/HandlePool.h"
 #include "rhi/xgRHI.h"
 #include "VulkanMemory.h"
 #include <array>
 #include "xgPointers.h"
+#include <atomic>
+#include <mutex>
 #include <vector>
 
 namespace xg::rhi {
@@ -89,7 +92,7 @@ namespace xg::rhi {
         void DestroySurface(SurfaceHandle surface) override;
         bool AcquireSurface(SurfaceHandle surface, uint32_t& width, uint32_t& height, Format& format, bool& failed) override;
         CommandList* BeginCommands() override;
-        bool Submit(CommandList* commands, SurfaceHandle present) override;
+        bool Submit(CommandList* const* lists, uint32_t count, SurfaceHandle present) override;
         CommandList* UploadCommands() override;
         bool Flush() override;
         bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice) override;
@@ -101,6 +104,9 @@ namespace xg::rhi {
         TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) override;
         uint64_t FrameIndex() const override { return _frameIndex; }
         uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) override;
+        void LoadPipelineCache(const void* data, size_t size) override;
+        bool SavePipelineCache(std::vector<uint8_t>& data) override;
+        void PipelineCacheCounts(uint32_t& hits, uint32_t& misses) const override;
 
     private:
         friend class VulkanCommandList;
@@ -170,53 +176,15 @@ namespace xg::rhi {
             bool Stale = false;
         };
 
-        // A generation-checked slot table: Id = generation << 20 | (index + 1).
         template <typename T>
-        struct Pool
-        {
-            struct Entry { T Value; uint32_t Generation = 1; bool Alive = false; };
-            std::vector<Entry> Entries;
-            std::vector<uint32_t> Free;
-
-            uint32_t Add(const T& value)
-            {
-                uint32_t index;
-                if (!Free.empty()) { index = Free.back(); Free.pop_back(); }
-                else { index = static_cast<uint32_t>(Entries.size()); Entries.emplace_back(); }
-                Entries[index].Value = value;
-                Entries[index].Alive = true;
-                return (Entries[index].Generation << 20) | (index + 1);
-            }
-            T* Get(uint32_t id)
-            {
-                const uint32_t index = (id & 0xFFFFFu) - 1;
-                if (id == 0 || index >= Entries.size() || !Entries[index].Alive || Entries[index].Generation != (id >> 20))
-                    return nullptr;
-                return &Entries[index].Value;
-            }
-            const T* Get(uint32_t id) const { return const_cast<Pool*>(this)->Get(id); }
-            bool Remove(uint32_t id, T& value)
-            {
-                T* entry = Get(id);
-                if (!entry)
-                    return false;
-                const uint32_t index = (id & 0xFFFFFu) - 1;
-                value = *entry;
-                Entries[index].Value = T();
-                Entries[index].Alive = false;
-                Entries[index].Generation = (Entries[index].Generation + 1) & 0xFFFu;
-                if (Entries[index].Generation == 0)
-                    Entries[index].Generation = 1;
-                Free.push_back(index);
-                return true;
-            }
-        };
+        using Pool = HandlePool<T>;
 
         // Everything submitted between two frame ends uses one context: its command pool and arena are reset only after
         // its timeline value has passed. ArenaSet is the per-draw constants set over the current arena buffer.
         struct FrameContext
         {
-            VkCommandPool Pool = VK_NULL_HANDLE;
+            // One pool per list, so lists record on different threads.
+            std::vector<VkCommandPool> Pools;
             std::vector<VkCommandBuffer> Commands;
             std::vector<xgUniquePtr<VulkanCommandList>> Lists;
             uint32_t Used = 0;
@@ -224,8 +192,11 @@ namespace xg::rhi {
             BufferHandle Arena;
             VkDescriptorSet ArenaSet = VK_NULL_HANDLE;
             uint64_t ArenaOffset = 0;
+            // Arenas (and their sets) replaced while the frame recorded: lists on other threads may still use them, so
+            // they're retired at EndFrame.
+            std::vector<std::pair<BufferHandle, VkDescriptorSet>> OldArenas;
             // Timestamp slots written this frame (queries FrameIndex * MaxTimestamps + slot) and the frame they belong to.
-            uint32_t Timestamps = 0;
+            std::atomic<uint32_t> Timestamps{ 0 };
             uint64_t TimestampFrame = 0;
         };
 
@@ -245,11 +216,17 @@ namespace xg::rhi {
         bool CreateAllocator();
         bool CreateFrames();
         bool CreateTimestamps();
+        // Counts a created pipeline as a cache hit or miss from its creation feedback.
+        void CountPipeline(const VkPipelineCreationFeedback& feedback);
         bool CreateBindingModel();
         bool Check(VkResult result, const char* what) const;
         void SetObjectName(VkObjectType type, uint64_t handle, const char* name);
 
-        uint64_t SubmitCommands(VkCommandBuffer commands, VkSemaphore wait, VkSemaphore signal);
+        uint64_t SubmitCommands(const VkCommandBuffer* commands, uint32_t count, VkSemaphore wait, VkSemaphore signal);
+        // AllocateTransient with the constants set over the slice's arena, and the current arena's set; any recording
+        // thread.
+        bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice, VkDescriptorSet& set);
+        VkDescriptorSet CurrentArenaSet();
         uint64_t Signal();
         bool WaitForValue(uint64_t value);
         void BeginFrame();
@@ -311,11 +288,23 @@ namespace xg::rhi {
         std::vector<uint32_t> _freeStorage;
         uint32_t _bindlessCount = 0;
 
+        // Guards the frame arena, staging buffers and what creating them touches (AllocateTransient).
+        std::mutex _transientMutex;
         Pool<Buffer> _buffers;
         Pool<Texture> _textures;
         Pool<Heap> _heaps;
         Pool<Pipeline> _pipelines;
         Pool<Surface> _surfaces;
+
+        // _pipelines is shared with the threads that create pipelines. The pipeline cache is internally synchronized;
+        // LoadPipelineCache replaces it before any pipeline thread starts.
+        mutable std::mutex _pipelineMutex;
+        VkPipelineCache _pipelineCache = VK_NULL_HANDLE;
+        uint32_t _vendorId = 0;
+        uint32_t _deviceId = 0;
+        uint8_t _cacheUUID[VK_UUID_SIZE] = {};
+        std::atomic<uint32_t> _cacheHits = 0;
+        std::atomic<uint32_t> _cacheMisses = 0;
     };
 
 }

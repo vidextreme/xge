@@ -352,6 +352,11 @@ namespace xg::rg {
         _graph._passes[_pass].Execute = std::move(execute);
     }
 
+    void PassBuilder::SetMainThread()
+    {
+        _graph._passes[_pass].MainThread = true;
+    }
+
     // ---- Graph ----
 
     TextureRef RenderGraph::CreateTexture(const TextureInfo& info)

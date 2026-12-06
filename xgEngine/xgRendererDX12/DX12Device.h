@@ -12,10 +12,13 @@
 //   5: descriptor table, MaxStorageTextures UAVs at u0 space2 (the storage images), after the SRVs in the same heap
 // Compute pipelines use the same root signature, bound on the compute side when the list first binds one.
 #pragma once
+#include "rhi/HandlePool.h"
 #include "rhi/xgRHI.h"
 #include "D3D12MemAlloc.h"
 #include <array>
 #include "xgPointers.h"
+#include <atomic>
+#include <mutex>
 #include <vector>
 
 namespace xg::rhi {
@@ -106,7 +109,7 @@ namespace xg::rhi {
         void DestroySurface(SurfaceHandle surface) override;
         bool AcquireSurface(SurfaceHandle surface, uint32_t& width, uint32_t& height, Format& format, bool& failed) override;
         CommandList* BeginCommands() override;
-        bool Submit(CommandList* commands, SurfaceHandle present) override;
+        bool Submit(CommandList* const* lists, uint32_t count, SurfaceHandle present) override;
         CommandList* UploadCommands() override;
         bool Flush() override;
         bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice) override;
@@ -118,6 +121,9 @@ namespace xg::rhi {
         TextureHandle CreatePlacedTexture(const TextureDesc& desc, HeapHandle heap, uint64_t offset) override;
         uint64_t FrameIndex() const override { return _frameIndex; }
         uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) override;
+        void LoadPipelineCache(const void* data, size_t size) override;
+        bool SavePipelineCache(std::vector<uint8_t>& data) override;
+        void PipelineCacheCounts(uint32_t& hits, uint32_t& misses) const override;
 
     private:
         friend class DX12CommandList;
@@ -188,47 +194,8 @@ namespace xg::rhi {
             bool Acquired = false;
         };
 
-        // A generation-checked slot table: Id = generation << 20 | (index + 1).
         template <typename T>
-        struct Pool
-        {
-            struct Entry { T Value; uint32_t Generation = 1; bool Alive = false; };
-            std::vector<Entry> Entries;
-            std::vector<uint32_t> Free;
-
-            uint32_t Add(T value)
-            {
-                uint32_t index;
-                if (!Free.empty()) { index = Free.back(); Free.pop_back(); }
-                else { index = static_cast<uint32_t>(Entries.size()); Entries.emplace_back(); }
-                Entries[index].Value = std::move(value);
-                Entries[index].Alive = true;
-                return (Entries[index].Generation << 20) | (index + 1);
-            }
-            T* Get(uint32_t id)
-            {
-                const uint32_t index = (id & 0xFFFFFu) - 1;
-                if (id == 0 || index >= Entries.size() || !Entries[index].Alive || Entries[index].Generation != (id >> 20))
-                    return nullptr;
-                return &Entries[index].Value;
-            }
-            const T* Get(uint32_t id) const { return const_cast<Pool*>(this)->Get(id); }
-            bool Remove(uint32_t id, T& value)
-            {
-                T* entry = Get(id);
-                if (!entry)
-                    return false;
-                const uint32_t index = (id & 0xFFFFFu) - 1;
-                value = std::move(*entry);
-                Entries[index].Value = T();
-                Entries[index].Alive = false;
-                Entries[index].Generation = (Entries[index].Generation + 1) & 0xFFFu;
-                if (Entries[index].Generation == 0)
-                    Entries[index].Generation = 1;
-                Free.push_back(index);
-                return true;
-            }
-        };
+        using Pool = HandlePool<T>;
 
         // A CPU descriptor heap (RTV or DSV) with a free list.
         struct DescriptorHeap
@@ -255,8 +222,11 @@ namespace xg::rhi {
             uint64_t Value = 0;
             BufferHandle Arena;
             uint64_t ArenaOffset = 0;
+            // Arenas replaced while the frame recorded: lists on other threads may still hold slices of them, so they're
+            // destroyed at EndFrame.
+            std::vector<BufferHandle> OldArenas;
             // Timestamp slots written this frame (queries FrameIndex * MaxTimestamps + slot) and the frame they belong to.
-            uint32_t Timestamps = 0;
+            std::atomic<uint32_t> Timestamps{ 0 };
             uint64_t TimestampFrame = 0;
         };
 
@@ -271,11 +241,16 @@ namespace xg::rhi {
             uint32_t Storage = InvalidBindless;
         };
 
+        // AllocateTransient with the slice's GPU address; any recording thread.
+        bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice, D3D12_GPU_VIRTUAL_ADDRESS& gpu);
         bool CreateDevice();
         bool CreateAllocator();
         bool CreateBindingModel();
         bool CreateTimestamps();
         void ResolveTimestamps();
+        // Loads the pipeline state named by key from the library, or compiles it and stores it there. Any thread.
+        bool CreatePipelineState(const D3D12_GRAPHICS_PIPELINE_STATE_DESC* graphics, const D3D12_COMPUTE_PIPELINE_STATE_DESC* compute, uint64_t key,
+            const char* what, ComPtr<ID3D12PipelineState>& state);
         bool CreateHeap(DescriptorHeap& heap, D3D12_DESCRIPTOR_HEAP_TYPE type, uint32_t capacity, const wchar_t* name);
         uint32_t AllocateDescriptor(DescriptorHeap& heap);
         bool Check(HRESULT hr, const char* what) const;
@@ -311,6 +286,8 @@ namespace xg::rhi {
         uint64_t _nextValue = 1;
 
         FrameContext _frames[FramesInFlight];
+        // Guards the frame arena, staging buffers and what creating them touches (AllocateTransient).
+        std::mutex _transientMutex;
         uint32_t _frame = 0;
         DX12CommandList* _upload = nullptr;
         std::vector<Retired> _retired;
@@ -337,6 +314,17 @@ namespace xg::rhi {
         Pool<Heap> _heaps;
         Pool<Pipeline> _pipelines;
         Pool<Surface> _surfaces;
+
+        // _pipelines is shared with the threads that create pipelines; the library (ID3D12PipelineLibrary) serves and
+        // stores pipeline states by a hash of their description. _libraryData backs the library, so it is declared first.
+        mutable std::mutex _pipelineMutex;
+        std::mutex _libraryMutex;
+        ComPtr<ID3D12Device1> _device1;
+        std::vector<uint8_t> _libraryData;
+        ComPtr<ID3D12PipelineLibrary> _library;
+        uint64_t _layoutHash = 0;
+        std::atomic<uint32_t> _cacheHits = 0;
+        std::atomic<uint32_t> _cacheMisses = 0;
     };
 
 }

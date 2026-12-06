@@ -10,9 +10,17 @@
 // share memory in heaps the executor owns (one per memory type, grown when a layout needs more, shrunk when they stay
 // far larger than needed), and the placed textures are kept across frames. Without it, a pool keyed by description
 // reuses a texture within the frame once its last pass is done, and across frames.
+//
+// Execute prepares on the calling thread (transient textures, barriers in physical terms, render pass descriptions),
+// then records. With parallel recording (SetParallel), consecutive passes are split into chunks at render pass
+// boundaries, each recorded into its own command list; job workers and the calling thread take chunks until none are
+// left. Main-thread passes (Pass::MainThread) are encoded into CommandStreams on the calling thread first, and their
+// chunks replay them. Pass executes that run on workers may only read shared state and record commands.
 #pragma once
+#include "graph/CommandStream.h"
 #include "graph/RenderGraph.h"
 #include "graph/TransientAliasing.h"
+#include "xgJobs.h"
 #include <vector>
 
 namespace xg::rg {
@@ -29,6 +37,22 @@ namespace xg::rg {
         uint64_t PlacedBytes = 0;
         // The graph's layout came from the cache (false: built this time).
         bool LayoutCached = false;
+        // Recording: the command lists the passes went into, the threads that recorded them, main-thread passes
+        // encoded for replay, and the time Execute took on the calling thread.
+        uint32_t Chunks = 0;
+        uint32_t Threads = 0;
+        uint32_t EncodedPasses = 0;
+        double RecordMs = 0.0;
+    };
+
+    // How the executor splits a graph into chunks: up to MaxChunks lists of at least MinPasses passes each. Forced
+    // (testing) splits into that many chunks whenever the boundaries allow, even without workers.
+    struct ParallelSettings
+    {
+        JobSystem* Jobs = nullptr;
+        uint32_t MaxChunks = 8;
+        uint32_t MinPasses = 6;
+        uint32_t Forced = 0;
     };
 
     class GraphExecutor
@@ -41,6 +65,9 @@ namespace xg::rg {
 
         // The graph must have compiled. Records every live pass into commands.
         bool Execute(const RenderGraph& graph, rhi::CommandList& commands);
+        // The same with parallel recording: lists gets every list to submit, in order. commands records the first
+        // chunk; the others come from Device::BeginCommands.
+        bool Execute(const RenderGraph& graph, rhi::CommandList& commands, std::vector<rhi::CommandList*>& lists);
         // Ages the pool: transients unused for a while are destroyed.
         void EndFrame();
         void Clear();
@@ -48,6 +75,12 @@ namespace xg::rg {
         // Off by default. Changing it releases every transient.
         void SetAliasing(bool enabled);
         bool Aliasing() const { return _aliasing; }
+
+        // Off by default (no Jobs and nothing Forced).
+        void SetParallel(const ParallelSettings& settings) { _parallel = settings; }
+        const ParallelSettings& Parallel() const { return _parallel; }
+        // The pass ranges (compiled order indices, end exclusive) of the last Execute's chunks.
+        const std::vector<std::pair<uint32_t, uint32_t>>& LastChunks() const { return _chunks; }
 
         const ExecuteStats& LastStats() const { return _stats; }
         uint32_t PoolSize() const { return static_cast<uint32_t>(_pool.size()); }
@@ -116,6 +149,40 @@ namespace xg::rg {
             AliasPlan Plan;
         };
 
+        // A barrier in physical terms, recorded as planned.
+        struct PlannedBarrier
+        {
+            enum class Kind : uint8_t { Texture = 0, Buffer, Alias };
+            Kind Type = Kind::Texture;
+            bool Discard = false;
+            uint32_t Handle = 0;
+            uint32_t Before = 0;
+            uint32_t After = 0;
+        };
+
+        // A pass in compiled order: where its barriers are, whether it continues the previous pass's render pass,
+        // its render pass and render area, and its encoded stream (UINT32_MAX for none).
+        struct PlannedPass
+        {
+            uint32_t Pass = 0;
+            uint32_t FirstBarrier = 0;
+            uint32_t BarrierCount = 0;
+            bool Merge = false;
+            rhi::RenderPassDesc RenderPass;
+            uint32_t Width = 0;
+            uint32_t Height = 0;
+            uint32_t Stream = UINT32_MAX;
+        };
+
+        struct RecordWork;
+
+        bool Run(const RenderGraph& graph, rhi::CommandList& commands, std::vector<rhi::CommandList*>* lists);
+        bool Prepare(const RenderGraph& graph);
+        void PlanChunks(bool parallel);
+        void Encode(const RenderGraph& graph);
+        void RecordChunk(const RenderGraph& graph, uint32_t chunk, rhi::CommandList& commands);
+        void RecordBarriers(rhi::CommandList& commands, uint32_t first, uint32_t count) const;
+        static void RunRecordJob(void* user);
         uint32_t Acquire(const TextureResource& texture);
         const Requirement& RequirementOf(const TextureResource& texture);
         Layout* LayoutOf(const RenderGraph& graph, const std::vector<size_t>& blockEnd);
@@ -143,6 +210,16 @@ namespace xg::rg {
         uint64_t _timestampFrame = 0;
         std::vector<uint32_t> _barriers;
         std::vector<bool> _placedTextures;
+        ParallelSettings _parallel;
+        std::vector<rhi::TextureHandle> _physical;
+        std::vector<PlannedPass> _plan;
+        std::vector<PlannedBarrier> _plannedBarriers;
+        uint32_t _afterFirst = 0;
+        uint32_t _afterCount = 0;
+        std::vector<CommandStream> _streams;
+        std::vector<std::pair<uint32_t, uint32_t>> _chunks;
+        std::vector<uint32_t> _chunkThreads;
+        bool _timed = false;
     };
 
 }

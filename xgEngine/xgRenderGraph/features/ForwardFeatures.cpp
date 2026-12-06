@@ -8,6 +8,7 @@
 #include "dxil.ui.textured.h"
 #include "spv.ui.textured.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -255,11 +256,33 @@ namespace xg {
             return (mode == DrawMode::GBuffer) == gbuffer;
         }
 
-        // The draws to record, culled against the view and sorted by pipeline, material and depth.
-        void CollectDraws(RenderResources& resources, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
-            DrawMode mode, uint32_t& drawn, uint32_t& culled)
+        // Scratch of the draw sort, one per thread, since passes record on several threads.
+        struct DrawScratch
         {
-            std::vector<rg::DrawItem>& items = resources.DrawItems;
+            std::vector<rg::DrawItem> Items;
+            std::vector<rg::DrawItem> Sort;
+        };
+
+        DrawScratch& ThreadDrawScratch()
+        {
+            thread_local DrawScratch _scratch;
+            return _scratch;
+        }
+
+        // A view's drawn and culled counts, which passes recording on several threads add to.
+        void CountDraws(RenderViewState& view, uint32_t drawn, uint32_t culled)
+        {
+            std::atomic_ref<uint32_t>(view.Drawn).fetch_add(drawn, std::memory_order_relaxed);
+            std::atomic_ref<uint32_t>(view.Culled).fetch_add(culled, std::memory_order_relaxed);
+        }
+
+        // The draws to record (this thread's DrawScratch::Items), culled against the view and sorted by pipeline,
+        // material and depth.
+        const std::vector<rg::DrawItem>& CollectDraws(RenderResources& resources, const std::vector<SceneDraw>& draws, const float* viewProjection,
+            bool skipEditorHidden, DrawMode mode, uint32_t& drawn, uint32_t& culled)
+        {
+            DrawScratch& scratch = ThreadDrawScratch();
+            std::vector<rg::DrawItem>& items = scratch.Items;
             items.clear();
             for (uint32_t i = 0; i < draws.size(); ++i)
             {
@@ -279,7 +302,8 @@ namespace xg {
                 const uint32_t shader = material && resources.FindShader(material->Shader) ? static_cast<uint32_t>(material->Shader) : 0;
                 items.push_back({ rg::MakeDrawKey(0, shader, static_cast<uint32_t>(draw.Material), ViewDepth(draw.World, viewProjection)), i });
             }
-            rg::SortDrawItems(items, resources.DrawScratch);
+            rg::SortDrawItems(items, scratch.Sort);
+            return items;
         }
 
         void RecordSceneDraws(RenderResources& resources, rhi::CommandList& commands, const std::vector<SceneDraw>& draws, const float* viewProjection, bool skipEditorHidden,
@@ -287,11 +311,14 @@ namespace xg {
         {
             if (draws.empty() || !resources.LitPipeline)
                 return;
-            CollectDraws(resources, draws, viewProjection, skipEditorHidden, mode, counts.Drawn, counts.Culled);
-            Event event(commands, mode == DrawMode::GBuffer ? "G-Buffer Draws (%u)" : "Scene Draws (%u)", static_cast<uint32_t>(resources.DrawItems.size()));
+            uint32_t drawn = 0;
+            uint32_t culled = 0;
+            const std::vector<rg::DrawItem>& items = CollectDraws(resources, draws, viewProjection, skipEditorHidden, mode, drawn, culled);
+            CountDraws(counts, drawn, culled);
+            Event event(commands, mode == DrawMode::GBuffer ? "G-Buffer Draws (%u)" : "Scene Draws (%u)", static_cast<uint32_t>(items.size()));
             rhi::PipelineHandle bound;
             bool passSet = false;
-            for (const rg::DrawItem& item : resources.DrawItems)
+            for (const rg::DrawItem& item : items)
             {
                 const SceneDraw& draw = draws[item.Index];
                 const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
@@ -1057,11 +1084,11 @@ namespace xg {
                         pass.Read(entry.second);
                 }
                 frame.Backbuffer = pass.WriteColor(frame.Backbuffer, rhi::LoadOp::Clear, _resources.ClearColor);
-                const rhi::Format format = frame.SurfaceFormat;
+                const rhi::PipelineHandle pipeline = Pipeline(frame.SurfaceFormat);
                 UIFeature* self = this;
                 UISurfaceState* target = &surface;
-                pass.SetExecute([self, target, format](rg::PassContext& context) {
-                    self->Record(context.Commands(), *target, format, context.Width(), context.Height());
+                pass.SetExecute([self, target, pipeline](rg::PassContext& context) {
+                    self->Record(context.Commands(), *target, pipeline, context.Width(), context.Height());
                 });
             }
 
@@ -1091,17 +1118,19 @@ namespace xg {
                 desc.DebugName = "UI";
                 const rhi::PipelineHandle pipeline = _resources.Device->CreateGraphicsPipeline(desc);
                 if (pipeline)
+                {
                     _pipelines.emplace_back(format, pipeline);
+                    _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+                }
                 return pipeline;
             }
 
-            void Record(rhi::CommandList& commands, UISurfaceState& surface, rhi::Format format, uint32_t width, uint32_t height)
+            void Record(rhi::CommandList& commands, UISurfaceState& surface, rhi::PipelineHandle pipeline, uint32_t width, uint32_t height)
             {
                 if (surface.Commands.empty() || surface.Vertices.empty() || surface.Indices.empty())
                     return;
                 if (surface.Display[2] <= 0.0f || surface.Display[3] <= 0.0f)
                     return;
-                const rhi::PipelineHandle pipeline = Pipeline(format);
                 if (!pipeline)
                     return;
                 rhi::Device& device = *_resources.Device;
@@ -1196,9 +1225,9 @@ namespace xg {
         {
             uint32_t drawn = 0;
             uint32_t culled = 0;
-            CollectDraws(resources, draws, viewProjection, skipEditorHidden, DrawMode::Forward, drawn, culled);
+            const std::vector<rg::DrawItem>& items = CollectDraws(resources, draws, viewProjection, skipEditorHidden, DrawMode::Forward, drawn, culled);
             const RenderMaterial* replacement = material != 0 ? resources.FindMaterial(material) : nullptr;
-            for (const rg::DrawItem& item : resources.DrawItems)
+            for (const rg::DrawItem& item : items)
             {
                 const SceneDraw& draw = draws[item.Index];
                 if ((static_cast<uint32_t>(TagsOf(resources, draw)) & static_cast<uint32_t>(tags)) == 0)

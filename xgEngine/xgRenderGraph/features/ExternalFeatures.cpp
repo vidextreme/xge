@@ -777,7 +777,7 @@ namespace xg {
                 if (!material)
                     return Misuse(context->Error, "DrawObjects: unknown material %llu", static_cast<unsigned long long>(desc->Material)), none;
                 const RenderShader* shader = material->Shader != 0 ? context->Resources->FindShader(material->Shader) : nullptr;
-                if (material->Shader != 0 && (!shader || !shader->Forward))
+                if (material->Shader != 0 && (!shader || !shader->Forward) && !context->Resources->ShaderPending(material->Shader))
                     return Misuse(context->Error, "DrawObjects: material %llu has no forward shader", static_cast<unsigned long long>(desc->Material)), none;
             }
             const uint32_t index = AddPassOfType(context, FilterName(name, "Draw Objects"), rg::PassType::Raster, "DrawObjects");
@@ -1661,6 +1661,7 @@ namespace xg {
                     const std::vector<rg::TextureRef> storage = state.Storage;
                     const bool compute = state.Compute;
                     const RenderResources* shared = &resources;
+                    builder.SetMainThread();
                     builder.SetExecute([features, id, execute, passUser, data, reads, linear, storage, linearStorage, compute, hdr, shared](rg::PassContext& pass) {
                         ExternalFeature* owner = features->Find(id);
                         if (!owner || !owner->Enabled || owner->Failed)

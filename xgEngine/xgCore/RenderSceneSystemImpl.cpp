@@ -212,6 +212,16 @@ namespace xg
         _renderer = renderer;
         if (changed && renderer)
             _noCode.Register(*this);
+        if (changed && renderer && _hasPipelineBudget)
+            renderer->SetPipelineBudget(_pipelineBudget);
+    }
+
+    void RenderSceneSystemImpl::SetPipelineBudget(uint32_t budget)
+    {
+        _pipelineBudget = budget;
+        _hasPipelineBudget = true;
+        if (_renderer)
+            _renderer->SetPipelineBudget(budget);
     }
 
     void RenderSceneSystemImpl::SetPassResources(ResourceSystem* resources, ResourceTypeID shaderType, ResourceTypeID materialType)

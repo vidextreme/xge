@@ -18,6 +18,8 @@ namespace xgEditor.CoreCLR
         public const string SceneKey = "scenePipeline";
         public const string GameKey = "gamePipeline";
         public const string TierKey = "tier";
+        public const string BudgetKey = "pipelineBudget";
+        public const int DefaultBudget = 512;
 
         private sealed class DraftState
         {
@@ -35,6 +37,8 @@ namespace xgEditor.CoreCLR
         private static string _scene = string.Empty;
         private static string _game = string.Empty;
         private static RenderQualityTier _tier = RenderQualityTier.High;
+        private static uint _budget = DefaultBudget;
+        private static uint? _sentBudget;
 
         // The tier the Pipeline Editor previews (not saved); null runs the project's tier.
         public static RenderQualityTier? EditorTier { get; set; }
@@ -112,6 +116,7 @@ namespace xgEditor.CoreCLR
             RenderQualityTier tier = Tier;
             if (SceneViews.HasRenderer() != 0 && RenderFeatures.QualityTier != tier)
                 RenderFeatures.QualityTier = tier;
+            SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, _default);
             Assign(RenderPipelineSlot.Scene, _scene);
             Assign(RenderPipelineSlot.Game, _game);
@@ -148,11 +153,21 @@ namespace xgEditor.CoreCLR
                     RenderPipelines.SetDraft(id.File, ReadOnlySpan<byte>.Empty);
             _dropped.Clear();
             _default = _scene = _game = string.Empty;
+            _budget = DefaultBudget;
+            SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, string.Empty);
             Assign(RenderPipelineSlot.Scene, string.Empty);
             Assign(RenderPipelineSlot.Game, string.Empty);
             _settingsPath = string.Empty;
             _settingsStamp = default;
+        }
+
+        private static void SendBudget(uint budget)
+        {
+            if (_sentBudget == budget)
+                return;
+            RenderFeatures.SetPipelineBudget(budget);
+            _sentBudget = budget;
         }
 
         private static void DropDraft(string guid)
@@ -202,6 +217,7 @@ namespace xgEditor.CoreCLR
             _scene = file.GetString(SceneKey);
             _game = file.GetString(GameKey);
             _tier = ParseTier(file.GetString(TierKey, "high"));
+            _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
         }
     }
 }

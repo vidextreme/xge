@@ -658,16 +658,26 @@ namespace xg {
         // calls return false. info->Size must be set.
         virtual bool GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
             uint32_t resourceCapacity, FrameAccessInfo* accesses, uint32_t accessCapacity) = 0;
+
+        // The project's pipeline variant budget (0 = none): the renderer logs a warning each time its live pipelines go
+        // over it. RenderStats has the counts.
+        virtual void SetPipelineBudget(uint32_t budget) = 0;
     };
+
+    class JobSystem;
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateRenderer, Renderer*, Window&);
     XG_DECLARE_MODULE_FUNCTION(XG_DestroyRenderer, void, Renderer*);
     // Optional: renderer DLLs link their own xgBase, so the engine hands them its logger before XG_CreateRenderer.
     XG_DECLARE_MODULE_FUNCTION(XG_RendererSetLogger, void, Logger*);
+    // Optional, before XG_CreateRenderer: the engine's job system (pipelines compile on its workers) and the folder the
+    // driver's pipeline cache is kept in (UTF-8).
+    XG_DECLARE_MODULE_FUNCTION(XG_RendererSetJobSystem, void, JobSystem*);
+    XG_DECLARE_MODULE_FUNCTION(XG_RendererSetCacheFolder, void, const char*);
 
 	XG_DECLARE_UNIQUE(Renderer)
 
-    XG_API RendererUnique CreateRenderer(Window& window);
+    XG_API RendererUnique CreateRenderer(Window& window, JobSystem* jobs = nullptr);
     XG_API void      DestroyRenderer(RendererUnique& renderer);
 
 }
