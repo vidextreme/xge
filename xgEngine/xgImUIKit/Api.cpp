@@ -44,6 +44,10 @@ namespace xg::imui
         bool TabRevealed = false;
         ImGuiID RevealTabId = 0;
         float ResizeGrab = 0.0f;
+        // The floating window this panel draws the expand button for (itself, or its dock node's host), from the
+        // last frame: the expanded state is kept up to date through it before the next Begin.
+        ImGuiID ExpandKey = 0;
+        ImGuiID ExpandTarget = 0;
     };
 
     struct MenuItemEntry
@@ -705,6 +709,224 @@ namespace
         ImGui::PopStyleVar();
     }
 
+    // A floating window (or floating dock node) expanded to fill the dock area, or its monitor's work area when it has
+    // its own OS window. Keyed by the window id, or by the root dock node id for a group. Runtime only.
+    struct ExpandState
+    {
+        ImVec2 RestorePos;
+        ImVec2 RestoreSize;
+        ImVec2 AppliedPos;
+        ImVec2 AppliedSize;
+        int Frame = 0;
+    };
+
+    std::vector<std::pair<ImGuiID, ExpandState>> _expanded;
+
+    ExpandState* FindExpand(ImGuiID key)
+    {
+        for (auto& [id, state] : _expanded)
+            if (id == key)
+                return &state;
+        return nullptr;
+    }
+
+    void DropExpand(ImGuiID key)
+    {
+        _expanded.erase(std::remove_if(_expanded.begin(), _expanded.end(), [key](const auto& item) { return item.first == key; }),
+            _expanded.end());
+    }
+
+    void ExpandArea(ImGuiWindow* target, ImVec2& pos, ImVec2& size)
+    {
+        if (target->ViewportOwned && target->Viewport)
+            if (const ImGuiPlatformMonitor* monitor = ImGui::GetViewportPlatformMonitor(target->Viewport))
+            {
+                pos = monitor->WorkPos;
+                size = monitor->WorkSize;
+                return;
+            }
+        if (imui::detail::_mainDockspace != 0)
+            if (const ImGuiDockNode* dock = ImGui::DockBuilderGetNode(imui::detail::_mainDockspace))
+            {
+                pos = dock->Pos;
+                size = dock->Size;
+                return;
+            }
+        const ImGuiViewport* main = ImGui::GetMainViewport();
+        pos = main->WorkPos;
+        size = main->WorkSize;
+    }
+
+    void ApplyExpand(ImGuiWindow* target, ExpandState& state)
+    {
+        ImVec2 pos, size;
+        ExpandArea(target, pos, size);
+        ImGui::SetWindowPos(target, pos, ImGuiCond_Always);
+        ImGui::SetWindowSize(target, size, ImGuiCond_Always);
+        state.AppliedPos = pos;
+        state.AppliedSize = size;
+    }
+
+    void ToggleExpand(ImGuiID key, ImGuiWindow* target)
+    {
+        if (ExpandState* state = FindExpand(key))
+        {
+            ImGui::SetWindowPos(target, state->RestorePos, ImGuiCond_Always);
+            ImGui::SetWindowSize(target, state->RestoreSize, ImGuiCond_Always);
+            DropExpand(key);
+            return;
+        }
+        ExpandState state;
+        state.RestorePos = target->Pos;
+        state.RestoreSize = target->SizeFull;
+        state.Frame = ImGui::GetFrameCount();
+        ApplyExpand(target, state);
+        _expanded.emplace_back(key, state);
+    }
+
+    bool SameRect(const ImVec2& a, const ImVec2& b)
+    {
+        return ImFabs(a.x - b.x) < 0.5f && ImFabs(a.y - b.y) < 0.5f;
+    }
+
+    // Keeps an expanded window on its area. Dragging it restores the old size under the mouse, resizing it by an edge
+    // ends the expanded state with the new rect.
+    void UpdateExpand(ImGuiID key, ImGuiWindow* target)
+    {
+        ExpandState* state = FindExpand(key);
+        if (!state)
+            return;
+        ImGuiContext& g = *GImGui;
+        state->Frame = ImGui::GetFrameCount();
+        const bool moving = g.MovingWindow && g.MovingWindow->RootWindowDockTree == target->RootWindowDockTree;
+        if (moving)
+        {
+            const ImVec2 mouse = g.IO.MousePos;
+            const float fx = state->AppliedSize.x > 0.0f ? (mouse.x - state->AppliedPos.x) / state->AppliedSize.x : 0.5f;
+            const ImVec2 pos(mouse.x - ImClamp(fx, 0.0f, 1.0f) * state->RestoreSize.x, mouse.y - (g.ActiveIdClickOffset.y));
+            ImGui::SetWindowSize(target, state->RestoreSize, ImGuiCond_Always);
+            ImGui::SetWindowPos(target, pos, ImGuiCond_Always);
+            g.ActiveIdClickOffset = ImVec2(mouse.x - pos.x, mouse.y - pos.y);
+            DropExpand(key);
+            return;
+        }
+        if (!SameRect(target->Pos, state->AppliedPos) || !SameRect(target->SizeFull, state->AppliedSize))
+        {
+            ImVec2 pos, size;
+            ExpandArea(target, pos, size);
+            const bool areaChanged = !SameRect(pos, state->AppliedPos) || !SameRect(size, state->AppliedSize);
+            if (!areaChanged || g.MovingWindow || g.ActiveId != 0)
+            {
+                DropExpand(key);
+                return;
+            }
+        }
+        ApplyExpand(target, *state);
+    }
+
+    void PruneExpand()
+    {
+        const int frame = ImGui::GetFrameCount();
+        _expanded.erase(std::remove_if(_expanded.begin(), _expanded.end(), [frame](const auto& item) { return item.second.Frame < frame - 1; }),
+            _expanded.end());
+    }
+
+    void DrawExpandIcon(ImDrawList* dl, const ImRect& bb, bool expanded, ImU32 color)
+    {
+        imui::detail::DrawIcon(dl, expanded ? imui::detail::Icon::WinRestore : imui::detail::Icon::WinMaximize,
+            ImVec2(ImFloor(bb.GetCenter().x), ImFloor(bb.GetCenter().y)), 10.0f, color);
+    }
+
+    // The expand button of an undocked window, left of its close button on the title bar. Double-clicking the title
+    // bar does the same.
+    void TitleBarExpandButton(ImGuiWindow* window)
+    {
+        ImGuiContext& g = *GImGui;
+        const ImGuiStyle& style = g.Style;
+        const ImRect title = window->TitleBarRect();
+        const float size = g.FontSize;
+        float x = title.Max.x - style.FramePadding.x - size;
+        if (window->HasCloseButton)
+            x -= size + style.ItemInnerSpacing.x;
+        const ImRect bb(ImVec2(x, title.Min.y + style.FramePadding.y), ImVec2(x + size, title.Min.y + style.FramePadding.y + size));
+        const bool expanded = FindExpand(window->ID) != nullptr;
+
+        const ImGuiLastItemData lastItem = g.LastItemData;
+        ImGui::PushClipRect(title.Min, title.Max, false);
+        const ImGuiID id = window->GetID("#EXPAND");
+        bool hovered = false, held = false, pressed = false;
+        if (ImGui::ItemAdd(bb, id, nullptr, ImGuiItemFlags_NoNav))
+            pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+        const bool titleFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        ImDrawList* dl = window->DrawList;
+        dl->AddRectFilled(ImVec2(bb.Min.x - style.ItemInnerSpacing.x, title.Min.y), ImVec2(bb.Max.x, title.Max.y - 1.0f),
+            ImGui::GetColorU32(titleFocused ? ImGuiCol_TitleBgActive : ImGuiCol_TitleBg));
+        if (hovered || held)
+            dl->AddRectFilled(bb.Min, bb.Max, ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), 2.0f);
+        DrawExpandIcon(dl, bb, expanded, hovered ? ImGui::GetColorU32(ImGuiCol_Text) : imui::detail::IconColor);
+        ImGui::PopClipRect();
+        if (hovered)
+            ImGui::SetTooltip(expanded ? "Restore" : "Expand");
+
+        const ImVec2 mouse = g.IO.MousePos;
+        const bool titleDoubleClick = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && g.HoveredWindow == window
+            && title.Contains(mouse) && mouse.x < bb.Min.x && g.HoveredId == 0 && g.ActiveId == 0;
+        g.LastItemData = lastItem;
+        if (pressed || titleDoubleClick)
+            ToggleExpand(window->ID, window);
+    }
+
+    // The leaf touching the top-right corner of a dock tree.
+    ImGuiDockNode* TopRightLeaf(ImGuiDockNode* node)
+    {
+        while (node && !node->IsLeafNode())
+        {
+            ImGuiDockNode* preferred = node->SplitAxis == ImGuiAxis_X ? node->ChildNodes[1] : node->ChildNodes[0];
+            ImGuiDockNode* other = node->SplitAxis == ImGuiAxis_X ? node->ChildNodes[0] : node->ChildNodes[1];
+            node = preferred && preferred->IsVisible ? preferred : other;
+        }
+        return node;
+    }
+
+    // The expand button of a floating dock node: a trailing tab button on the tab bar of its top-right leaf, acting
+    // on the whole floating window. Submitted by the leaf's visible window, after its End.
+    void TabBarExpandButton(ImGuiWindow* window)
+    {
+        ImGuiDockNode* leaf = window->DockNode;
+        ImGuiDockNode* root = ImGui::DockNodeGetRootNode(leaf);
+        ImGuiWindow* host = root->HostWindow;
+        if (!host || leaf != TopRightLeaf(root) || leaf->VisibleWindow != window || leaf->IsNoTabBar())
+            return;
+        const bool expanded = FindExpand(root->ID) != nullptr;
+        bool pressed = false;
+        if (ImGui::DockNodeBeginAmendTabBar(leaf))
+        {
+            ImGuiContext& g = *GImGui;
+            const float size = g.FontSize;
+            const float slot = size + g.Style.FramePadding.x;
+            ImGui::TabItemSpacing("##expandslot", ImGuiTabItemFlags_Trailing, slot);
+            const ImRect bar = leaf->TabBar->BarRect;
+            const float x = bar.Max.x - g.Style.FramePadding.x * 0.5f - size;
+            const float y = ImFloor(bar.GetCenter().y - size * 0.5f);
+            const ImRect bb(ImVec2(x, y), ImVec2(x + size, y + size));
+            const ImGuiID id = ImGui::GetID("##expand");
+            bool hovered = false, held = false;
+            if (ImGui::ItemAdd(bb, id, nullptr, ImGuiItemFlags_NoNav))
+                pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            if (hovered || held)
+                dl->AddRectFilled(bb.Min, bb.Max, ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), 2.0f);
+            DrawExpandIcon(dl, bb, expanded, hovered ? ImGui::GetColorU32(ImGuiCol_Text) : imui::detail::IconColor);
+            if (hovered)
+                ImGui::SetTooltip(expanded ? "Restore" : "Expand");
+            ImGui::DockNodeEndAmendTabBar();
+        }
+        if (pressed)
+            ToggleExpand(root->ID, host);
+    }
+
+    void ExpandTest(PanelEntry* entry, ImGuiWindow* window);
+
     void DrawPanel(PanelEntry* entry)
     {
         if (HasFlag(entry->Flags, PanelFlags::FillViewport))
@@ -756,6 +978,11 @@ namespace
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(edge, edge));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, palette || lone ? 0.0f : ImGui::GetStyle().WindowBorderSize);
 
+        const bool expandable = shellStyle && !palette;
+        if (expandable && entry->ExpandKey != 0)
+            if (ImGuiWindow* target = ImGui::FindWindowByID(entry->ExpandTarget))
+                UpdateExpand(entry->ExpandKey, target);
+
         bool open = true;
         ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse;
         if (palette)
@@ -804,10 +1031,79 @@ namespace
             if (noTabBar)
                 DrawRevealTab(entry, window, frame, open);
         }
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        if (expandable && !window->DockIsActive && !window->Collapsed)
+            TitleBarExpandButton(window);
         ImGui::End();
+
+        entry->ExpandKey = 0;
+        entry->ExpandTarget = 0;
+        if (expandable && !window->DockIsActive && !window->Collapsed)
+        {
+            entry->ExpandKey = window->ID;
+            entry->ExpandTarget = window->ID;
+        }
+        else if (expandable && window->DockNode)
+        {
+            ImGuiDockNode* root = ImGui::DockNodeGetRootNode(window->DockNode);
+            if (root && !root->IsDockSpace() && root->HostWindow && TopRightLeaf(root) == window->DockNode
+                && window->DockNode->VisibleWindow == window)
+            {
+                entry->ExpandKey = root->ID;
+                entry->ExpandTarget = root->HostWindow->ID;
+                TabBarExpandButton(window);
+            }
+        }
+        if (expandable)
+            ExpandTest(entry, window);
 
         if (!open)
             SetOpen(entry, false);
+    }
+
+    // XG_UI_TEST_FLOAT_EXPAND=<title>[:undocknode][:group=<title>[:right]][:restore]: at frame 30 undocks the panel's
+    // dock node as the lone-panel grip does, at 60 docks the group panel into the panel's floating window (as a tab, or
+    // split to the right), at 90 presses its expand button, at 150 restores.
+    void ExpandTest(PanelEntry* entry, ImGuiWindow* window)
+    {
+        static std::string _spec = [] {
+            char value[256] = {};
+            return xg::GetEnv("XG_UI_TEST_FLOAT_EXPAND", value, sizeof(value)) ? std::string(value) : std::string();
+        }();
+        if (_spec.empty())
+            return;
+        const size_t colon = _spec.find(':');
+        if (entry->Title != _spec.substr(0, colon))
+            return;
+        const std::string options = colon == std::string::npos ? std::string() : _spec.substr(colon);
+        const int frame = ImGui::GetFrameCount();
+        ImGuiDockNode* root = window->DockIsActive && window->DockNode ? ImGui::DockNodeGetRootNode(window->DockNode) : nullptr;
+        const ImGuiID key = root ? root->ID : window->ID;
+        ImGuiWindow* target = root ? root->HostWindow : window;
+        if (frame == 30 && options.find(":undocknode") != std::string::npos && window->DockNode)
+            ImGui::DockContextQueueUndockNode(GImGui, window->DockNode);
+        if (frame == 60)
+        {
+            const size_t group = options.find(":group=");
+            if (group != std::string::npos)
+            {
+                const std::string rest = options.substr(group + 7);
+                const std::string title = rest.substr(0, rest.find(':'));
+                for (PanelEntry* other : _panels)
+                    if (other->Title == title)
+                        if (ImGuiWindow* payload = ImGui::FindWindowByName(other->WindowName.c_str()))
+                            ImGui::DockContextQueueDock(GImGui, window, nullptr, payload,
+                                options.find(":right") != std::string::npos ? ImGuiDir_Right : ImGuiDir_None, 0.5f, false);
+            }
+        }
+        const bool press = frame == 90 || (frame == 150 && options.find(":restore") != std::string::npos);
+        if (press && target)
+        {
+            ToggleExpand(key, target);
+            std::printf("[Debug] Panel expand %s: %s (%.0f,%.0f %.0fx%.0f)\n", entry->Title.c_str(), FindExpand(key) ? "on" : "off",
+                target->Pos.x, target->Pos.y, target->SizeFull.x, target->SizeFull.y);
+            std::fflush(stdout);
+        }
     }
 
     void SplitMenuPath(const char* path, std::string& top, std::string& rest)
@@ -854,6 +1150,7 @@ namespace xg::imui::detail
             if (!entry->Removed && entry->Open)
                 DrawPanel(entry);
         }
+        PruneExpand();
         _drawing = false;
         FlushRemoved();
     }
