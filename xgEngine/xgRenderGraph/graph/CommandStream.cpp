@@ -132,6 +132,12 @@ namespace xg::rg {
         Put(Op::CopyBufferToTexture, source, sourceOffset, destination, mip, x, y, width, height);
     }
 
+    void CommandStream::CopyTextureRegionToBuffer(rhi::TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
+        rhi::BufferHandle destination, uint64_t offset, uint32_t rowPitch)
+    {
+        Put(Op::CopyTextureRegionToBuffer, source, x, y, width, height, destination, offset, rowPitch);
+    }
+
     void CommandStream::CopyTextureToBuffer(rhi::TextureHandle source, rhi::BufferHandle destination, uint64_t destinationOffset, uint32_t width, uint32_t height)
     {
         Put(Op::CopyTextureToBuffer, source, destination, destinationOffset, width, height);
@@ -293,6 +299,18 @@ namespace xg::rg {
                 const auto texture = in.Get<rhi::TextureHandle>();
                 const auto before = in.Get<rhi::TextureState>();
                 commands.AliasTexture(texture, before, in.Get<rhi::TextureState>());
+                break;
+            }
+            case Op::CopyTextureRegionToBuffer:
+            {
+                const auto source = in.Get<rhi::TextureHandle>();
+                const int32_t x = in.Get<int32_t>();
+                const int32_t y = in.Get<int32_t>();
+                const uint32_t width = in.Get<uint32_t>();
+                const uint32_t height = in.Get<uint32_t>();
+                const auto destination = in.Get<rhi::BufferHandle>();
+                const uint64_t offset = in.Get<uint64_t>();
+                commands.CopyTextureRegionToBuffer(source, x, y, width, height, destination, offset, in.Get<uint32_t>());
                 break;
             }
             default:

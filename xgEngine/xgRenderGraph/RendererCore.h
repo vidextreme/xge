@@ -8,6 +8,7 @@
 #include "features/ExternalFeatures.h"
 #include "features/RenderResources.h"
 #include "graph/GraphExecutor.h"
+#include "graph/ReadbackStore.h"
 #include "graph/RenderPipeline.h"
 #include "scene/GpuScene.h"
 #include "xgJobs.h"
@@ -109,6 +110,10 @@ namespace xg {
         bool GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
             uint32_t resourceCapacity, FrameAccessInfo* accesses, uint32_t accessCapacity) override;
         void SetPipelineBudget(uint32_t budget) override;
+        void SetFrameInspect(const FrameInspectDesc* desc) override;
+        bool GetFrameInspect(FrameInspectInfo* info) override;
+        void SetRenderViewDebug(uint64_t viewId, const RenderViewDebug* debug) override;
+        bool GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram) override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -139,6 +144,10 @@ namespace xg {
         void UpdateLastStats(double cpuMs);
         void CaptureFrame(const rg::RenderGraph& graph);
         void ResolveTimestamps();
+        // The resource viewer's passes, added to the compiled main window graph (which is compiled again); false when
+        // nothing was added.
+        bool AddInspectPasses(rg::RenderGraph& graph);
+        void ReleaseInspect();
 
         // A material shader's pipelines compiling on a worker (copies of its bytecode in, handles out).
         struct PipelineJob
@@ -190,7 +199,27 @@ namespace xg {
             uint32_t Last = UINT32_MAX;
         };
 
+        // The Frame panel's resource viewer.
+        struct InspectState
+        {
+            FrameInspectDesc Desc = {};
+            // The RenderStats frame SetFrameInspect was last called in (0: never).
+            uint64_t Asked = 0;
+            bool StatsWanted = false;
+            FrameInspectState State = FrameInspectState::None;
+            uint64_t TextureId = 0;
+            rhi::TextureHandle Texture;
+            uint32_t Width = 0;
+            uint32_t Height = 0;
+            rhi::Format SourceFormat = rhi::Format::Unknown;
+            uint64_t StatsFrame = 0;
+            float Min[4] = {};
+            float Max[4] = {};
+        };
+
         static constexpr uint32_t CaptureRing = rhi::FramesInFlight + 2;
+        static constexpr uint64_t InspectProbeKey = 0x7853504543540001ull;
+        static constexpr uint64_t InspectStatsKey = 0x7853504543540002ull;
         static constexpr uint64_t SnapshotKeepFrames = 120;
 
         static constexpr uint32_t MaxTextures = 512;
@@ -209,6 +238,7 @@ namespace xg {
         ExternalFeatures _external;
         xgUniquePtr<rg::GraphExecutor> _executor;
         xgUniquePtr<rg::HistoryStore> _history;
+        xgUniquePtr<rg::ReadbackStore> _readbacks;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;
         rg::RenderGraph _readbackGraph;
@@ -246,6 +276,7 @@ namespace xg {
         rg::ExecuteStats _mainExecute;
         // Recording across the frames LogFrameStats averages.
         double _statsRecordMs = 0.0;
+        InspectState _inspect;
 
         static constexpr uint32_t DefaultPipelineBudget = 512;
         // Frames without a pipeline compile before new pipelines are written to the cache file.

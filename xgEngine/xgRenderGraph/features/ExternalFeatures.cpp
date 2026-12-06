@@ -1538,8 +1538,10 @@ namespace xg {
         const uint32_t kind = rg::ViewKindBit(setup.Kind);
 
         RenderViewState& state = *view->View;
+        if (DebugSkipsFeatures(state.DebugMode))
+            return;
         bool missing = false;
-        const size_t end = rg::StageCutEnd(_features.size(), [this](size_t i) { return _features[i].Id; }, state.StageFeature, state.StageMode, missing);
+        const size_t cut = rg::StageCutIndex(_features.size(), [this](size_t i) { return _features[i].Id; }, state.StageFeature, state.StageMode, missing);
         if (missing && !state.StageMissing)
         {
             state.StageMissing = true;
@@ -1548,10 +1550,10 @@ namespace xg {
         }
 
         std::vector<uint64_t> ids;
-        for (size_t i = 0; i < end; ++i)
+        for (size_t i = 0; i < _features.size(); ++i)
         {
             const ExternalFeature& feature = _features[i];
-            if (feature.Gap == gap && feature.Enabled && !feature.Failed && (feature.ViewKinds & kind) != 0)
+            if (rg::StageCutRuns(i, cut, _features.size(), state.StageMode) && feature.Gap == gap && feature.Enabled && !feature.Failed && (feature.ViewKinds & kind) != 0)
                 ids.push_back(feature.Id);
         }
 

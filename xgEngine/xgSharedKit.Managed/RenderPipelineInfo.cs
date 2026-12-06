@@ -50,14 +50,14 @@ namespace xg
             List<RenderPipelineEntry> result = new();
             if (ScriptRuntime._enginePtr == 0)
                 return result;
-            uint count = XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, basePipeline, null, 0);
+            uint count = ReadLayout(basePipeline, null, 0);
             if (count == 0)
                 return result;
             PipelineEntryAbi[] entries = new PipelineEntryAbi[count];
             for (int i = 0; i < entries.Length; i++)
                 entries[i].Size = (uint)sizeof(PipelineEntryAbi);
             fixed (PipelineEntryAbi* data = entries)
-                count = Math.Min(count, XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, basePipeline, data, count));
+                count = Math.Min(count, ReadLayout(basePipeline, data, count));
             for (int i = 0; i < count; i++)
             {
                 PipelineEntryAbi entry = entries[i];
@@ -67,6 +67,10 @@ namespace xg
             }
             return result;
         }
+
+        private static uint ReadLayout(string? basePipeline, PipelineEntryAbi* entries, uint capacity) => basePipeline == null
+            ? XG_RenderGetPipelineLayout(ScriptRuntime._enginePtr, entries, capacity)
+            : XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, basePipeline, entries, capacity);
 
         // The base pipelines the renderer has, in order (empty without a renderer).
         public static List<string> GetBasePipelines()
@@ -180,6 +184,9 @@ namespace xg
             public byte* Name;
             public byte* Key;
         }
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineLayout")]
+        private static partial uint XG_RenderGetPipelineLayout(nint engine, PipelineEntryAbi* entries, uint capacity);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipelineLayout", StringMarshalling = StringMarshalling.Utf8)]
         private static partial uint XG_RenderGetBasePipelineLayout(nint engine, string? basePipeline, PipelineEntryAbi* entries, uint capacity);

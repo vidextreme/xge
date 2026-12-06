@@ -145,6 +145,7 @@ namespace xg::imui::detail
         Cursor,
         Message,
         Dismount, Mount,
+        Split,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

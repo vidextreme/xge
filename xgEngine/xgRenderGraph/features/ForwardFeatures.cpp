@@ -155,6 +155,7 @@ namespace xg {
         void BuildPassConstants(RenderResources& resources, const RenderViewState& view, const ShadowBinding& shadow, shaders::PassConstants& pass)
         {
             pass = {};
+            pass.Debug[0] = SurfaceDebugMode(view.DebugMode);
             pass.CameraPosition[0] = view.Camera.Eye.x;
             pass.CameraPosition[1] = view.Camera.Eye.y;
             pass.CameraPosition[2] = view.Camera.Eye.z;
@@ -316,6 +317,19 @@ namespace xg {
             const std::vector<rg::DrawItem>& items = CollectDraws(resources, draws, viewProjection, skipEditorHidden, mode, drawn, culled);
             CountDraws(counts, drawn, culled);
             Event event(commands, mode == DrawMode::GBuffer ? "G-Buffer Draws (%u)" : "Scene Draws (%u)", static_cast<uint32_t>(items.size()));
+            if (counts.DebugMode == RenderViewDebugMode::Overdraw && mode != DrawMode::GBuffer && resources.OverdrawPipeline)
+            {
+                commands.BindPipeline(resources.OverdrawPipeline);
+                for (const rg::DrawItem& item : items)
+                {
+                    const SceneDraw& draw = draws[item.Index];
+                    const RenderShader* shader = ShaderOf(resources, draw);
+                    if (shader && !HasFlag(shader->Tags, ShaderPassTags::Forward))
+                        continue;
+                    RecordLitMesh(commands, *resources.FindMesh(draw.Mesh), draw.World, viewProjection, 0);
+                }
+                return;
+            }
             rhi::PipelineHandle bound;
             bool passSet = false;
             for (const rg::DrawItem& item : items)
@@ -606,7 +620,9 @@ namespace xg {
                 const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
                 const float clear[4] = { ToLinear(state.Camera.ClearColor.r), ToLinear(state.Camera.ClearColor.g), ToLinear(state.Camera.ClearColor.b), state.Camera.ClearColor.a };
                 const float none[4] = {};
-                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Clear, keep ? none : clear);
+                const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+                const float* clearColor = DebugSkipsFeatures(state.DebugMode) ? black : keep ? none : clear;
+                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Clear, clearColor);
                 targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Clear, 1.0f);
             }
 
@@ -614,15 +630,84 @@ namespace xg {
             RenderResources& _resources;
         };
 
-        // ShaderParams of pass.output.hlsl after the inputs: exposure, curve, whether input 1 is the exposure entry.
+        // ShaderParams of pass.output.hlsl after the inputs: exposure, curve, whether input 1 is the exposure entry and
+        // the debug output (0 none, 1 as is, 2 as stored, 3 overdraw, 4 false colour).
         struct OutputConstants
         {
             uint32_t Inputs[4];
             float Exposure;
             float Curve;
             float HasExposureEntry;
-            float Padding;
+            float Mode;
         };
+
+        // ShaderParams of pass.luminance.hlsl: the output transform's exposure parameters, then the source size.
+        struct LuminanceConstants
+        {
+            uint32_t Inputs[4];
+            float Exposure;
+            float Curve;
+            float HasExposureEntry;
+            float Padding;
+            float Width;
+            float Height;
+            float Padding2[2];
+        };
+
+        float OutputMode(RenderViewDebugMode mode)
+        {
+            switch (mode)
+            {
+            case RenderViewDebugMode::Albedo: return 1.0f;
+            case RenderViewDebugMode::Normals:
+            case RenderViewDebugMode::Roughness: return 2.0f;
+            case RenderViewDebugMode::Overdraw: return 3.0f;
+            case RenderViewDebugMode::FalseColor: return 4.0f;
+            default: return 0.0f;
+            }
+        }
+
+        // The histogram's luminance samples of a view (RenderViewDebugFlags::Histogram): a quarter-size texture of the
+        // HDR colour's luminance, read back for Renderer::GetRenderViewHistogram.
+        void AddHistogramPasses(rg::ViewSetup& setup, RenderResources& resources, const ViewData& view, rg::TextureRef source, rg::TextureRef exposure,
+            bool exposureLinear, const OutputConstants& output)
+        {
+            const RenderViewState& state = *view.View;
+            if (!resources.LuminancePipeline || !resources.Readbacks || state.Width == 0 || state.Height == 0)
+                return;
+            rg::PassBuilder pass = setup.Graph.AddPass("View.Histogram");
+            pass.SetGroup(view.Group);
+            pass.Read(source);
+            if (exposure)
+                pass.Read(exposure);
+            rg::TextureInfo info;
+            info.Name = "Histogram Samples";
+            info.Size = rg::SizeMode::Absolute;
+            info.Width = (state.Width + 3) / 4;
+            info.Height = (state.Height + 3) / 4;
+            info.Format = RenderResources::SceneColorFormat;
+            const rg::TextureRef samples = pass.WriteColor(pass.CreateTexture(info), rhi::LoadOp::DontCare);
+            LuminanceConstants constants = {};
+            constants.Exposure = output.Exposure;
+            constants.Width = static_cast<float>(state.Width);
+            constants.Height = static_cast<float>(state.Height);
+            const rhi::PipelineHandle pipeline = resources.LuminancePipeline;
+            pass.SetExecute([pipeline, constants, source, exposure, exposureLinear](rg::PassContext& context) {
+                LuminanceConstants values = constants;
+                values.Inputs[0] = context.BindlessIndex(source) | RenderResources::LinearInputBit;
+                if (exposure)
+                {
+                    values.Inputs[1] = context.BindlessIndex(exposure) | (exposureLinear ? RenderResources::LinearInputBit : 0u);
+                    values.HasExposureEntry = 1.0f;
+                }
+                rhi::CommandList& commands = context.Commands();
+                commands.BindPipeline(pipeline);
+                commands.PushConstants(&values, sizeof(values));
+                commands.Draw(3);
+            });
+            resources.Readbacks->Request(setup.Graph, HistogramReadbackKey(state.Id), samples, RenderResources::SceneColorFormat, info.Width, info.Height,
+                0, 0, info.Width, info.Height, "View.Histogram Readback");
+        }
 
         // View.OutputTransform: the HDR colour times the exposure (the environment's, and the xg.View.Exposure entry a
         // feature published), through the environment's tonemap curve, into the view's own sRGB texture, which is the
@@ -643,6 +728,7 @@ namespace xg {
                 OutputConstants constants = {};
                 constants.Exposure = world.HasEnvironment && world.Environment.Exposure > 0.0f ? world.Environment.Exposure : 1.0f;
                 constants.Curve = static_cast<float>(static_cast<uint32_t>(world.HasEnvironment ? world.Environment.Tonemap : TonemapCurve::Neutral));
+                constants.Mode = OutputMode(state.DebugMode);
                 const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
                 rg::TextureRef exposure;
                 if (const ExternalSlots* slots = setup.View.Find<ExternalSlots>())
@@ -660,6 +746,8 @@ namespace xg {
                 const rhi::PipelineHandle pipeline = keep ? _resources.OutputBlendPipeline : _resources.OutputPipeline;
                 const auto& textures = setup.Graph.TextureResources();
                 const bool exposureLinear = exposure && textures[exposure.Index].Info.Format == RenderResources::SceneColorFormat;
+                if ((static_cast<uint32_t>(state.DebugFlags) & static_cast<uint32_t>(RenderViewDebugFlags::Histogram)) != 0)
+                    AddHistogramPasses(setup, _resources, view, source, exposure, exposureLinear, constants);
                 pass.SetExecute([pipeline, constants, source, exposure, exposureLinear](rg::PassContext& context) {
                     OutputConstants values = constants;
                     values.Inputs[0] = context.BindlessIndex(source) | RenderResources::LinearInputBit;
@@ -752,6 +840,12 @@ namespace xg {
             return false;
         }
 
+        // The overdraw debug view draws everything forward, so a deferred view's forward passes take the G-buffer draws.
+        DrawMode ModeFor(const RenderViewState& state, DrawMode mode)
+        {
+            return mode == DrawMode::ForwardOnly && state.DebugMode == RenderViewDebugMode::Overdraw ? DrawMode::Forward : mode;
+        }
+
         class MaterialDrawsFeature final : public rg::RenderFeature
         {
         public:
@@ -761,12 +855,12 @@ namespace xg {
             void SetupView(rg::ViewSetup& setup) override
             {
                 ViewData& view = *setup.View.Find<ViewData>();
-                if (!AnyInMode(_resources, view.View->MaterialDraws, _mode))
+                const DrawMode mode = ModeFor(*view.View, _mode);
+                if (!AnyInMode(_resources, view.View->MaterialDraws, mode))
                     return;
                 RenderResources* resources = &_resources;
                 RenderViewState* state = view.View;
                 const ViewData* data = &view;
-                const DrawMode mode = _mode;
                 const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 AddViewPass(setup, "View.Materials", [resources, state, data, shadow, mode](rg::PassContext& context) {
                     RecordSceneDraws(*resources, context.Commands(), state->MaterialDraws, data->ViewProjection, false, *state, BindShadow(context, shadow), mode);
@@ -788,11 +882,11 @@ namespace xg {
             {
                 ViewData& view = *setup.View.Find<ViewData>();
                 RenderViewState* state = view.View;
-                if (!ShowsSceneDraws(_resources, *state) || !AnyInMode(_resources, _resources.WorldOf(*state).Draws, _mode))
+                const DrawMode mode = ModeFor(*state, _mode);
+                if (!ShowsSceneDraws(_resources, *state) || !AnyInMode(_resources, _resources.WorldOf(*state).Draws, mode))
                     return;
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
-                const DrawMode mode = _mode;
                 const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 AddViewPass(setup, "View.Scene", [resources, state, data, shadow, mode](rg::PassContext& context) {
                     RecordSceneDraws(*resources, context.Commands(), resources->WorldOf(*state).Draws, data->ViewProjection,
@@ -867,7 +961,7 @@ namespace xg {
                 ViewResources* targets = setup.View.Find<ViewResources>();
                 const bool scene = ShowsSceneDraws(_resources, *state) && AnyInMode(_resources, _resources.WorldOf(*state).Draws, DrawMode::GBuffer);
                 const bool materials = AnyInMode(_resources, state->MaterialDraws, DrawMode::GBuffer);
-                if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials))
+                if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials) || state->DebugMode == RenderViewDebugMode::Overdraw)
                     return;
                 rg::PassBuilder pass = setup.Graph.AddPass("View.GBuffer");
                 pass.SetGroup(view.Group);
@@ -927,7 +1021,8 @@ namespace xg {
                 RenderViewState* state = view.View;
                 rg::PassBuilder pass = setup.Graph.AddPass("View.DeferredLighting");
                 pass.SetGroup(view.Group);
-                const rg::TextureRef inputs[4] = { targets->Color, gbuffer->Albedo, gbuffer->Normal, targets->Depth };
+                const bool roughness = state->DebugMode == RenderViewDebugMode::Roughness;
+                const rg::TextureRef inputs[4] = { roughness ? gbuffer->Material : targets->Color, gbuffer->Albedo, gbuffer->Normal, targets->Depth };
                 for (const rg::TextureRef& input : inputs)
                     pass.Read(input);
                 const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);

@@ -1321,6 +1321,8 @@ namespace xg
             (RenderTypeId.RenderSettingDesc, "XG_RenderSettingDesc", sizeof(SettingDescAbi)),
             (RenderTypeId.RenderPipelineEntry, "XG_RenderPipelineEntry", sizeof(PipelineEntryAbi)),
             (RenderTypeId.RenderFeatureInfo, "XG_RenderFeatureInfo", sizeof(FeatureInfoAbi)),
+            (RenderTypeId.RenderDrawObjectsDesc, "XG_RenderDrawObjectsDesc", sizeof(DrawObjectsDescAbi)),
+            (RenderTypeId.RenderTexture, "XG_RenderTexture", sizeof(RenderTexture)),
         ];
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderRegisterFeatureType")]

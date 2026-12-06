@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 35;
+        public const uint ApiVersion = 37;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -193,6 +193,9 @@ namespace xg.imui
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginPopup")]
         public static partial byte BeginPopup(nint ctx, byte* id, Vector2* position, Vector2* size);
 
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginPopupPadded")]
+        public static partial byte BeginPopupPadded(nint ctx, byte* id, Vector2* position, Vector2* size, float padding);
+
         [LibraryImport(DLL, EntryPoint = "XG_ImUIEndPopup")]
         public static partial void EndPopup(nint ctx);
 
@@ -318,6 +321,12 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIEndScrollArea")]
         public static partial void EndScrollArea(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetScroll")]
+        public static partial byte GetScroll(nint ctx, Vector2* scroll, Vector2* maxScroll);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetScroll")]
+        public static partial void SetScroll(nint ctx, Vector2* scroll);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginRegion")]
         public static partial byte BeginRegion(nint ctx, byte* id, Rect* rect, Vector2* contentSize);

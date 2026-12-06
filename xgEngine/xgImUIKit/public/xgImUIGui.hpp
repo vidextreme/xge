@@ -194,6 +194,10 @@ namespace xg::imui
         void SetClipboard(const char* text) const { XG_ImUISetClipboardText(_ctx, text); }
         xg::Rect ItemRect() const { xg::Rect rect; XG_ImUIGetItemRect(_ctx, &rect); return rect; }
         xg::Vec2 MousePosition() const { xg::Vec2 position; XG_ImUIGetMousePosition(_ctx, &position); return position; }
+        // Inside a scroll area: its scroll offset, the largest offset, and a new offset applied next frame.
+        xg::Vec2 Scroll() const { xg::Vec2 scroll; XG_ImUIGetScroll(_ctx, &scroll, nullptr); return scroll; }
+        xg::Vec2 ScrollMax() const { xg::Vec2 scrollMax; XG_ImUIGetScroll(_ctx, nullptr, &scrollMax); return scrollMax; }
+        void SetScroll(const xg::Vec2& scroll) const { XG_ImUISetScroll(_ctx, &scroll); }
 
         bool IconButton(const char* id, imui::Icon icon, float size, Color32 color) const
         {
@@ -231,8 +235,8 @@ namespace xg::imui
         class PopupScope
         {
         public:
-            PopupScope(Context* ctx, const char* id, const Vec2& position, const Vec2& size)
-                : _ctx(ctx), _open(XG_ImUIBeginPopup(ctx, id, &position, &size)) {}
+            PopupScope(Context* ctx, const char* id, const Vec2& position, const Vec2& size, float padding = 0.0f)
+                : _ctx(ctx), _open(padding > 0.0f ? XG_ImUIBeginPopupPadded(ctx, id, &position, &size, padding) : XG_ImUIBeginPopup(ctx, id, &position, &size)) {}
             ~PopupScope() { if (_ctx && _open) XG_ImUIEndPopup(_ctx); }
             PopupScope(const PopupScope&) = delete;
             PopupScope& operator=(const PopupScope&) = delete;
@@ -243,7 +247,7 @@ namespace xg::imui
             bool _open;
         };
 
-        [[nodiscard]] PopupScope Popup(const char* id, const Vec2& position, const Vec2& size = Vec2(0.0f, 0.0f)) const { return PopupScope(_ctx, id, position, size); }
+        [[nodiscard]] PopupScope Popup(const char* id, const Vec2& position, const Vec2& size = Vec2(0.0f, 0.0f), float padding = 0.0f) const { return PopupScope(_ctx, id, position, size, padding); }
 
         // Floating box that never takes focus (autocomplete lists): if (auto overlay = gui.Overlay(id, position, size)) { ... }.
         class OverlayScope

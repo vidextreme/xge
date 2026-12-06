@@ -384,6 +384,17 @@ namespace xg::imui::detail
                 Arrow(dl, outer, inner, col, h * 0.45f, 1.3f);
             break;
         }
+        case Icon::Split:
+        {
+            const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.65f) + 0.5f);
+            const ImVec2 hi(ImFloor(c.x + h * 0.85f) + 0.5f, ImFloor(c.y + h * 0.65f) + 0.5f);
+            const float mid = ImFloor(c.x) + 0.5f;
+            const ImU32 shade = (col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(((col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) * 0.55f) << IM_COL32_A_SHIFT);
+            dl->AddRectFilled(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(mid, hi.y - 1.0f), shade);
+            dl->AddRect(lo, hi, col, 1.5f, ImDrawFlags_None, 1.3f);
+            dl->AddLine(ImVec2(mid, c.y - h), ImVec2(mid, c.y + h), col, 1.4f);
+            break;
+        }
         case Icon::Component:
             dl->AddLine(ImVec2(c.x - h * 0.7f, c.y + h * 0.7f), ImVec2(c.x + h * 0.3f, c.y - h * 0.3f), col, 3.0f);
             dl->AddCircle(ImVec2(c.x + h * 0.4f, c.y - h * 0.4f), h * 0.4f, col, 10, 2.0f);

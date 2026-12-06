@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
     // after) with a GPU time bar per pass, and next to it, behind a vertical splitter, the selected pass's details; below a
     // horizontal splitter the resources (transients, imported and history) with their lifetimes over the frame's passes.
     [PanelTool("Frame", Icon = "Stats", Unique = true, Priority = 40, Tooltip = "GPU pass times, transient memory and resource lifetimes of the last frame")]
-    public sealed class FramePanel : Panel, IPanelTool, IPersistentPanel
+    public sealed unsafe class FramePanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 22.0f;
         private const float HeaderHeight = 30.0f;
@@ -86,6 +86,25 @@ namespace xgEditor.CoreCLR
         private float _resourcesHeight = 170.0f;
         private float _maxPassMs;
         private string? _selected;
+        private int _inspected = -1;
+        private string _inspectedName = string.Empty;
+        private uint _channels;
+        private float _rangeMin;
+        private float _rangeMax = 1.0f;
+        private bool _autoRange;
+        private ulong _autoRangeFrame;
+        private int _probeX = -1;
+        private int _probeY = -1;
+        private FrameInspect.Info _inspect;
+        private bool _inspectValid;
+        private FrameGraph? _graph;
+        private GraphGeometry? _graphGeometry;
+        private string? _testHover;
+        private (ulong Frame, ViewFilter Filter, bool Features, int Folds) _graphBuilt;
+        private Vector2 _graphMouse;
+        private bool _graphDragging;
+        private int _graphFocus = -1;
+        private bool _graphClicked;
         private ulong _rateFrame;
         private long _rateTicks;
         private float _framesPerSecond;
@@ -106,12 +125,17 @@ namespace xgEditor.CoreCLR
         // Off: the snapshot stays as it was (Paused).
         public bool Live { get; set; } = true;
         public ViewFilter Filter { get; set; }
+        // Graph: the passes as a graph (by pass, or by pipeline feature with GraphFeatures) instead of the list.
+        public bool GraphMode { get; set; }
+        public bool GraphFeatures { get; set; }
         public FrameSnapshot Snapshot => _snapshot;
         public FramePass? SelectedPass => _selected is { } key ? _snapshot.Passes.FirstOrDefault(p => KeyOf(p) == key) : null;
 
         public System.Text.Json.Nodes.JsonObject? SaveState() => new()
         {
             ["filter"] = Filter.ToString(),
+            ["graph"] = GraphMode,
+            ["graphFeatures"] = GraphFeatures,
             ["detailWidth"] = MathF.Round(_detailWidth),
             ["resourcesHeight"] = MathF.Round(_resourcesHeight),
             ["folded"] = LayoutState.Array(_folded),
@@ -120,6 +144,8 @@ namespace xgEditor.CoreCLR
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
         {
             Filter = Enum.TryParse(LayoutState.Text(state, "filter"), out ViewFilter filter) ? filter : ViewFilter.All;
+            GraphMode = state["graph"]?.GetValue<bool>() ?? false;
+            GraphFeatures = state["graphFeatures"]?.GetValue<bool>() ?? false;
             _detailWidth = LayoutState.Number(state, "detailWidth", _detailWidth);
             _resourcesHeight = LayoutState.Number(state, "resourcesHeight", _resourcesHeight);
             _folded.Clear();
@@ -130,12 +156,100 @@ namespace xgEditor.CoreCLR
 
         public void Select(FramePass? pass) => _selected = pass is null ? null : KeyOf(pass);
 
+        // The resource the viewer shows (an index in Snapshot.Resources), -1 for none.
+        public int InspectedResource => _inspected;
+
+        public void Inspect(int resource)
+        {
+            if (resource < 0 || resource >= _snapshot.Resources.Count || _snapshot.Resources[resource].IsBuffer)
+            {
+                StopInspect();
+                return;
+            }
+            if (_inspected != resource)
+            {
+                _rangeMin = 0.0f;
+                _rangeMax = 1.0f;
+                _probeX = _probeY = -1;
+                _inspectValid = false;
+            }
+            _inspected = resource;
+            _inspectedName = _snapshot.Resources[resource].Name;
+        }
+
+        public void StopInspect()
+        {
+            if (_inspected >= 0)
+                FrameInspect.Stop();
+            _inspected = -1;
+            _inspectedName = string.Empty;
+            _inspectValid = false;
+            _autoRange = false;
+        }
+
+        public void SetInspectChannels(uint channels) => _channels = channels & 15u;
+
+        public void AutoRange()
+        {
+            _autoRange = true;
+            _autoRangeFrame = _inspectValid ? _inspect.StatsFrame : 0;
+        }
+
+        private void UpdateInspect()
+        {
+            if (_inspected < 0)
+                return;
+            if (_inspected >= _snapshot.Resources.Count || _snapshot.Resources[_inspected].Name != _inspectedName)
+            {
+                int found = _snapshot.Resources.FindIndex(r => r.Name == _inspectedName && !r.IsBuffer);
+                if (found < 0)
+                {
+                    StopInspect();
+                    return;
+                }
+                _inspected = found;
+            }
+            FrameInspect.Set(_inspected, _inspectedName, _channels, (_probeX >= 0 ? FrameInspect.FlagProbe : 0u) | (_autoRange ? FrameInspect.FlagStats : 0u),
+                _rangeMin, _rangeMax, _probeX, _probeY);
+            _inspectValid = FrameInspect.TryGet(out _inspect);
+            if (_autoRange && _inspectValid && _inspect.StatsFrame != 0 && _inspect.StatsFrame != _autoRangeFrame)
+            {
+                _autoRange = false;
+                float low = float.MaxValue;
+                float high = float.MinValue;
+                int count = ChannelCount(_inspect.Format);
+                for (int c = 0; c < count; ++c)
+                {
+                    if (_channels != 0 && (_channels & (1u << c)) == 0)
+                        continue;
+                    if (_channels == 0 && c == 3)
+                        continue;
+                    low = MathF.Min(low, _inspect.Min[c]);
+                    high = MathF.Max(high, _inspect.Max[c]);
+                }
+                if (low <= high)
+                {
+                    _rangeMin = low;
+                    _rangeMax = high > low ? high : low + 1.0f;
+                }
+            }
+        }
+
+        private static int ChannelCount(uint format) => format switch
+        {
+            11 => 1,
+            12 => 2,
+            13 => 3,
+            _ => 4,
+        };
+
         protected override void OnGUI()
         {
             if (Live && _snapshot.Refresh())
                 RecordHistory();
             if (_snapshot.Frame != _builtFrame || Filter != _builtFilter || _foldVersion != _builtFolds)
                 Rebuild();
+            UpdateInspect();
 
             DrawHeader();
             DrawStats();
@@ -156,11 +270,17 @@ namespace xgEditor.CoreCLR
                 {
                     float maxList = MathF.Max(MinListWidth, avail.x - SplitterSize - MinDetailWidth);
                     float listWidth = Math.Clamp(avail.x - SplitterSize - _detailWidth, MinListWidth, maxList);
-                    DrawPassList(new Vector2(listWidth, topHeight));
+                    if (GraphMode)
+                        DrawGraph(new Vector2(listWidth, topHeight));
+                    else
+                        DrawPassList(new Vector2(listWidth, topHeight));
                     if (Gui.SplitterVertical("##frame_split_v", ref listWidth, MinListWidth, maxList))
                         _detailWidth = MathF.Max(avail.x - SplitterSize - listWidth, MinDetailWidth);
                     Gui.Tooltip("Drag to resize the pass list");
-                    DrawDetail(new Vector2(0.0f, topHeight));
+                    if (_inspected >= 0)
+                        DrawInspector(new Vector2(0.0f, topHeight));
+                    else
+                        DrawDetail(new Vector2(0.0f, topHeight));
                 }
             }
             Gui.Splitter("##frame_split_h", ref _resourcesHeight, MinResourcesHeight, maxResources);
@@ -190,6 +310,32 @@ namespace xgEditor.CoreCLR
                     labels ? tooltip : label + ": " + tooltip, on, true, ToggleDot.Radio).Clicked() && !on)
                     Filter = filter;
             }
+            float x = 6.0f + cell * _filters.Length + 10.0f;
+            float modeCell = labels ? 64.0f : 30.0f;
+            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 2.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
+            if (ToggleButton.Draw(draw, "##frame_list", Rect.FromXYWH(x, y, modeCell, RowHeight), Icon.Sort, null, labels ? "List" : null, null,
+                "The passes as a list, in execution order", !GraphMode, true, ToggleDot.None).Clicked())
+                GraphMode = false;
+            if (ToggleButton.Draw(draw, "##frame_graph", Rect.FromXYWH(x + modeCell, y, modeCell, RowHeight), Icon.Branch, null, labels ? "Graph" : null, null,
+                "The passes as a graph: an edge from the pass that wrote a resource to each pass that reads it", GraphMode, true, ToggleDot.None).Clicked())
+                GraphMode = true;
+            x += modeCell * 2.0f + 10.0f;
+            if (GraphMode)
+            {
+                float byWidth = labels ? 74.0f : 30.0f;
+                draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, byWidth * 2.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
+                if (ToggleButton.Draw(draw, "##graph_passes", Rect.FromXYWH(x, y, byWidth, RowHeight), Icon.Cards, null, labels ? "Passes" : null, null,
+                    "One node per pass", !GraphFeatures, true, ToggleDot.None).Clicked())
+                    GraphFeatures = false;
+                if (ToggleButton.Draw(draw, "##graph_features", Rect.FromXYWH(x + byWidth, y, byWidth, RowHeight), Icon.Effects, null, labels ? "Features" : null, null,
+                    "One node per pipeline feature: the pipeline graph of each view", GraphFeatures, true, ToggleDot.None).Clicked())
+                    GraphFeatures = true;
+                x += byWidth * 2.0f + 10.0f;
+            }
+            if (x + RowHeight + 4.0f < width - liveWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
+                null, null, "Export the graph shown (or the passes listed) as a Graphviz .dot file in the project's Library/Debug folder", false, _snapshot.Frame != 0,
+                ToggleDot.None).Clicked())
+                ExportGraphviz();
             if (ToggleButton.Draw(draw, "##frame_live", Rect.FromXYWH(width - liveWidth - 6.0f, y, liveWidth, RowHeight), Live ? Icon.Play : Icon.Pause, null,
                 Live ? "Live" : "Paused", null, Live ? "Updating every frame; click to keep this frame" : "Paused on this frame; click to follow the renderer again",
                 Live, true, ToggleDot.Check).Clicked())
@@ -452,6 +598,705 @@ namespace xgEditor.CoreCLR
         }
 
         // ------------------------------------------------------------
+        // Graph
+        // ------------------------------------------------------------
+        private const float GraphNodeWidth = 150.0f;
+        private const float GraphNodeHeight = 36.0f;
+        private const float GraphGapX = 56.0f;
+        private const float GraphGapY = 16.0f;
+        private const float GraphCorner = 5.0f;
+        private const float GraphPadding = 10.0f;
+        private const float GraphLabelWidth = 130.0f;
+        private const float GraphScrollbar = 10.0f;
+        private const float GraphTrack = 10.0f;
+        private const float GraphPortSpacing = 20.0f;
+        private static readonly Color32 GraphOutColor = new(92, 200, 168, 255);
+        private static readonly Color32[] GraphTints = { new(170, 176, 190, 255), new(201, 173, 134, 255), new(143, 191, 174, 255), new(185, 162, 207, 255) };
+
+        public FrameGraph CurrentGraph()
+        {
+            var built = (_snapshot.Frame, Filter, GraphFeatures, _foldVersion);
+            if (_graph is null || _graphBuilt != built)
+            {
+                _graph = FrameGraph.Build(_snapshot, _sections.SelectMany(s => s.Passes).ToList(), GraphFeatures);
+                _graphGeometry = BuildGeometry(_graph);
+                _graphBuilt = built;
+            }
+            return _graph;
+        }
+
+        private void DrawGraph(Vector2 size)
+        {
+            FrameGraph graph = CurrentGraph();
+            GraphGeometry geometry = _graphGeometry!;
+            Vector2 areaSize = new(MathF.Max(size.x, 60.0f), MathF.Max(size.y, 40.0f));
+            float contentWidth = GraphLabelWidth + GraphPadding * 2.0f + graph.Layers * (GraphNodeWidth + GraphGapX) - GraphGapX + GraphPadding;
+            float contentHeight = geometry.Height;
+            bool barY = contentHeight > areaSize.y;
+            bool barX = contentWidth > areaSize.x - (barY ? GraphScrollbar : 0.0f);
+            barY = contentHeight > areaSize.y - (barX ? GraphScrollbar : 0.0f);
+            Vector2 view = new(areaSize.x - (barY ? GraphScrollbar : 0.0f), areaSize.y - (barX ? GraphScrollbar : 0.0f));
+
+            using var area = Gui.ScrollArea("##frame_graph_scroll", areaSize, ScrollAreaFlags.Horizontal);
+            if (!area.IsOpen)
+                return;
+            Vector2 scroll = Gui.Scroll;
+            using var canvas = Gui.Canvas("##frame_graph_canvas", new Vector2(MathF.Max(contentWidth, view.x), MathF.Max(contentHeight, view.y)));
+            Painter draw = canvas.Draw;
+            float left = scroll.x + GraphLabelWidth;
+            bool Visible(Rect rect) => rect.max.x >= left && rect.min.x <= scroll.x + view.x && rect.max.y >= scroll.y && rect.min.y <= scroll.y + view.y;
+
+            Vector2 mouse = Gui.MousePosition;
+            bool mouseIn = mouse.x >= left && mouse.x <= scroll.x + view.x && mouse.y >= scroll.y && mouse.y <= scroll.y + view.y;
+            int hoverNode = -1;
+            int hoverEdge = -1;
+            if (mouseIn && !_graphDragging)
+            {
+                hoverNode = graph.Nodes.FindIndex(n => geometry.NodeRect(n).Contains(mouse));
+                if (hoverNode < 0 && (canvas.Interaction & Result.Hovered) != 0)
+                    hoverEdge = geometry.EdgeAt(mouse, 5.0f);
+            }
+            if (hoverNode < 0 && hoverEdge < 0 && _testHover is { } test)
+            {
+                string[] ends = test.Split('>');
+                int Find(string part) => graph.Nodes.FindIndex(n => n.Label.Contains(part, StringComparison.OrdinalIgnoreCase));
+                if (ends.Length == 1)
+                    hoverNode = Find(ends[0]);
+                else
+                    hoverEdge = graph.Edges.FindIndex(e => graph.Nodes[e.From].Label.Contains(ends[0], StringComparison.OrdinalIgnoreCase)
+                        && graph.Nodes[e.To].Label.Contains(ends[1], StringComparison.OrdinalIgnoreCase));
+            }
+            if (hoverEdge >= 0)
+            {
+                FrameGraph.Edge edge = graph.Edges[hoverEdge];
+                FrameGraph.Node from = graph.Nodes[edge.From];
+                FrameGraph.Node to = graph.Nodes[edge.To];
+                string Where(FrameGraph.Node node) => node.Group.Length > 0 ? $"{node.Label} ({GroupTitle(node.Group)})" : node.Label;
+                Gui.Tooltip($"{Where(from)} -> {Where(to)}" + (edge.Resources.Length > 0 ? $": {edge.Resources}" : string.Empty));
+            }
+            else if (barX || barY)
+            {
+                Gui.Tooltip("Drag to pan the graph; the wheel scrolls it (Shift+wheel sideways)");
+            }
+
+            Vector2 steady = new(mouse.x - scroll.x, mouse.y - scroll.y);
+            if ((canvas.Interaction & Result.Active) != 0)
+            {
+                if (_graphDragging)
+                    Gui.Scroll = new Vector2(scroll.x - (steady.x - _graphMouse.x), scroll.y - (steady.y - _graphMouse.y));
+                _graphDragging = true;
+            }
+            else
+            {
+                _graphDragging = false;
+            }
+            _graphMouse = steady;
+
+            FramePass? selectedPass = SelectedPass;
+            int selectedIndex = selectedPass is null ? -1 : _snapshot.Passes.IndexOf(selectedPass);
+            int selected = graph.Nodes.FindIndex(n => n.Passes.Contains(selectedIndex));
+            if (selectedIndex != _graphFocus)
+            {
+                _graphFocus = selectedIndex;
+                if (selected >= 0 && !_graphClicked)
+                {
+                    Rect target = geometry.NodeRect(graph.Nodes[selected]);
+                    Vector2 next = scroll;
+                    if (target.min.x < scroll.x + GraphLabelWidth + GraphPadding || target.max.x > scroll.x + view.x - GraphPadding)
+                        next.x = (target.min.x + target.max.x - GraphLabelWidth - view.x) * 0.5f;
+                    if (target.min.y < scroll.y || target.max.y > scroll.y + view.y)
+                        next.y = (target.min.y + target.max.y - view.y) * 0.5f;
+                    Gui.Scroll = next;
+                }
+                _graphClicked = false;
+            }
+
+            for (int i = 0; i < graph.Nodes.Count; ++i)
+            {
+                FrameGraph.Node node = graph.Nodes[i];
+                Rect rect = geometry.NodeRect(node);
+                if (!Visible(rect))
+                    continue;
+                if (Gui.HitArea("##graph_node_" + node.Key, new Rect(new Vector2(MathF.Max(rect.min.x, left), rect.min.y), rect.max)).Clicked())
+                {
+                    _graphClicked = true;
+                    Select(_snapshot.Passes[node.Passes[0]]);
+                }
+                Gui.Tooltip(node.Passes.Count > 1
+                    ? $"{node.Label}: {node.Passes.Count} passes ({string.Join(", ", node.Passes.Select(p => _snapshot.Passes[p].ShortName))})"
+                    : _snapshot.Passes[node.Passes[0]].Name);
+            }
+
+            draw.RectFilled(Rect.FromXYWH(scroll.x, scroll.y, view.x, view.y), new Color32(22, 23, 27, 255));
+            var bands = graph.Nodes.GroupBy(n => n.Group).Select(g => (Group: g.Key, Nodes: g.ToList(),
+                Top: geometry.RowTop[g.Min(n => n.Row)] - geometry.GapHeight[g.Min(n => n.Row)] * 0.5f,
+                Bottom: geometry.RowTop[g.Max(n => n.Row)] + GraphNodeHeight + geometry.GapHeight[g.Max(n => n.Row) + 1] * 0.5f)).ToList();
+            for (int b = 0; b < bands.Count; ++b)
+            {
+                if ((b & 1) == 1)
+                    draw.RectFilled(Rect.FromXYWH(scroll.x, bands[b].Top, view.x, bands[b].Bottom - bands[b].Top), new Color32(255, 255, 255, 8));
+                draw.Line(new Vector2(scroll.x, bands[b].Top), new Vector2(scroll.x + view.x, bands[b].Top), new Color32(255, 255, 255, 18), 1.0f);
+            }
+
+            var upstream = new HashSet<int>();
+            var ancestors = new HashSet<int>();
+            if (selected >= 0)
+            {
+                var pending = new Stack<int>();
+                pending.Push(selected);
+                while (pending.Count > 0)
+                {
+                    int node = pending.Pop();
+                    for (int e = 0; e < graph.Edges.Count; ++e)
+                    {
+                        if (graph.Edges[e].To != node || !upstream.Add(e))
+                            continue;
+                        if (ancestors.Add(graph.Edges[e].From))
+                            pending.Push(graph.Edges[e].From);
+                    }
+                }
+            }
+            var hotEdges = new HashSet<int>();
+            var hotNodes = new HashSet<int>();
+            for (int e = 0; e < graph.Edges.Count; ++e)
+            {
+                FrameGraph.Edge edge = graph.Edges[e];
+                if (e == hoverEdge || edge.From == hoverNode || edge.To == hoverNode)
+                {
+                    hotEdges.Add(e);
+                    hotNodes.Add(edge.From);
+                    hotNodes.Add(edge.To);
+                }
+            }
+            if (hoverNode >= 0)
+                hotNodes.Add(hoverNode);
+            int Emphasis(int e) => hotEdges.Contains(e) ? 4 : selected < 0 ? 1 : upstream.Contains(e) ? 2 : graph.Edges[e].From == selected ? 3 : 0;
+
+            draw.PushClip(Rect.FromXYWH(left, scroll.y, view.x - GraphLabelWidth, view.y));
+            Color32 accent = Style.Color(StyleColor.Accent);
+            for (int level = 0; level <= 4; ++level)
+            {
+                for (int e = 0; e < graph.Edges.Count; ++e)
+                {
+                    if (Emphasis(e) != level)
+                        continue;
+                    bool merge = geometry.Merge[e];
+                    Color32 tint = GraphTints[geometry.Tint[e] % GraphTints.Length];
+                    Color32 color = level switch
+                    {
+                        4 when hoverNode < 0 => new Color32(255, 255, 255, 255),
+                        4 => graph.Edges[e].From == hoverNode ? GraphOutColor : accent,
+                        3 => GraphOutColor,
+                        2 => accent,
+                        1 => WithAlpha(tint, merge ? (byte)170 : (byte)200),
+                        _ => WithAlpha(tint, 45),
+                    };
+                    float thickness = level == 4 ? 2.5f : level >= 2 ? 2.0f : merge ? 1.3f : 1.5f;
+                    List<Vector2> points = geometry.Paths[e];
+                    if (merge)
+                        DashedPolyline(draw, points, color, thickness);
+                    else
+                        draw.Polyline(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(points), color, false, thickness);
+                    Vector2 end = points[^1];
+                    Vector2 before = points[^2];
+                    float length = MathF.Max(MathF.Abs(end.x - before.x) + MathF.Abs(end.y - before.y), 0.001f);
+                    Vector2 d = new((end.x - before.x) / length, (end.y - before.y) / length);
+                    Vector2 tip = new(end.x + d.x, end.y + d.y);
+                    draw.TriangleFilled(tip, new Vector2(tip.x - d.x * 7.0f - d.y * 4.0f, tip.y - d.y * 7.0f + d.x * 4.0f),
+                        new Vector2(tip.x - d.x * 7.0f + d.y * 4.0f, tip.y - d.y * 7.0f - d.x * 4.0f), color);
+                }
+            }
+
+            float lineHeight = Gui.MeasureText("A").y;
+            for (int i = 0; i < graph.Nodes.Count; ++i)
+            {
+                FrameGraph.Node node = graph.Nodes[i];
+                Rect rect = geometry.NodeRect(node);
+                if (!Visible(rect))
+                    continue;
+                bool related = selected < 0 || i == selected || ancestors.Contains(i) || hotNodes.Contains(i) || graph.Edges.Any(e => e.From == selected && e.To == i);
+                Color32 color = node.IsFeature ? FeatureColor : EngineColor;
+                draw.RectFilled(rect, new Color32(28, 30, 35, 255), 4.0f);
+                draw.RectFilled(rect, WithAlpha(color, i == hoverNode ? (byte)90 : related ? (byte)60 : (byte)30), 4.0f);
+                draw.PushClip(Rect.FromXYWH(rect.min.x, rect.min.y, 3.0f, rect.Height));
+                draw.RectFilled(rect, related ? color : WithAlpha(color, 110), 4.0f);
+                draw.PopClip();
+                if (i == hoverNode)
+                    draw.Rect(rect, new Color32(255, 255, 255, 255), 4.0f, 2.0f);
+                else if (hotNodes.Contains(i))
+                    draw.Rect(rect, new Color32(214, 218, 226, 230), 4.0f, 1.5f);
+                else if (i == selected)
+                {
+                    draw.Rect(rect, accent, 4.0f, 2.0f);
+                }
+                else if (ancestors.Contains(i))
+                {
+                    draw.Rect(rect, WithAlpha(accent, 170), 4.0f, 1.5f);
+                }
+                draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 3.0f), Style.Color(related ? StyleColor.Text : StyleColor.TextDim), Fit(node.Label, GraphNodeWidth - 12.0f));
+                string kind = node.IsFeature ? "Feature" : "Base";
+                if (GraphFeatures && node.Passes.Count > 1)
+                    kind += $" · {node.Passes.Count} passes";
+                string detail = kind + (node.Timed ? " · " + Ms(node.GpuMs) : string.Empty);
+                draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 5.0f + lineHeight), Style.Color(StyleColor.TextDim), Fit(detail, GraphNodeWidth - 12.0f));
+            }
+            draw.PopClip();
+
+            draw.RectFilled(Rect.FromXYWH(scroll.x, scroll.y, GraphLabelWidth - 4.0f, view.y), new Color32(22, 23, 27, 255));
+            for (int b = 0; b < bands.Count; ++b)
+            {
+                if ((b & 1) == 1)
+                    draw.RectFilled(Rect.FromXYWH(scroll.x, bands[b].Top, GraphLabelWidth - 4.0f, bands[b].Bottom - bands[b].Top), new Color32(255, 255, 255, 8));
+                string title = bands[b].Group.Length > 0 ? GroupTitle(bands[b].Group) : "Frame";
+                draw.Text(new Vector2(scroll.x + 8.0f, bands[b].Top + 8.0f), Style.Color(StyleColor.Text), Fit(title, GraphLabelWidth - 14.0f));
+                float bandMs = bands[b].Nodes.Where(n => n.Timed).Sum(n => n.GpuMs);
+                draw.Text(new Vector2(scroll.x + 8.0f, bands[b].Top + 10.0f + lineHeight), Style.Color(StyleColor.TextDim),
+                    Fit($"{bands[b].Nodes.Count} {(GraphFeatures ? "features" : "passes")} · {Ms(bandMs)}", GraphLabelWidth - 14.0f));
+            }
+            draw.Line(new Vector2(scroll.x + GraphLabelWidth - 4.0f, scroll.y), new Vector2(scroll.x + GraphLabelWidth - 4.0f, scroll.y + view.y), new Color32(255, 255, 255, 24), 1.0f);
+        }
+
+        // The drawn shape of a FrameGraph: row positions (the gap above each row grows to fit the merge runs that use it),
+        // edge routes and a tint per edge so that crossing edges differ.
+        private sealed class GraphGeometry
+        {
+            public float[] RowTop = Array.Empty<float>();
+            public float[] GapHeight = Array.Empty<float>();
+            public float Height;
+            public readonly List<List<Vector2>> Paths = new();
+            public bool[] Merge = Array.Empty<bool>();
+            public int[] Tint = Array.Empty<int>();
+
+            public Rect NodeRect(FrameGraph.Node node) => Rect.FromXYWH(ColumnX(node.Layer), RowTop[node.Row], GraphNodeWidth, GraphNodeHeight);
+
+            public float GapCenter(int gap) => (gap < RowTop.Length ? RowTop[gap] : Height) - GapHeight[gap] * 0.5f;
+
+            public int EdgeAt(Vector2 point, float reach)
+            {
+                int best = -1;
+                float bestDistance = reach;
+                for (int e = 0; e < Paths.Count; ++e)
+                {
+                    List<Vector2> path = Paths[e];
+                    for (int i = 1; i < path.Count; ++i)
+                    {
+                        float distance = SegmentDistance(point, path[i - 1], path[i]);
+                        if (distance < bestDistance)
+                        {
+                            bestDistance = distance;
+                            best = e;
+                        }
+                    }
+                }
+                return best;
+            }
+        }
+
+        private static float ColumnX(int layer) => GraphLabelWidth + GraphPadding + layer * (GraphNodeWidth + GraphGapX);
+
+        private static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            float dx = b.x - a.x;
+            float dy = b.y - a.y;
+            float lengthSq = dx * dx + dy * dy;
+            float t = lengthSq <= 0.0001f ? 0.0f : Math.Clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq, 0.0f, 1.0f);
+            float x = a.x + dx * t - p.x;
+            float y = a.y + dy * t - p.y;
+            return MathF.Sqrt(x * x + y * y);
+        }
+
+        // Chain edges are straight lines through the node centres. Every other edge is a merge: it leaves its source from
+        // the top or bottom, runs along the gap between rows (and down the channel left of the target's column when the
+        // gaps differ) and enters the target from the top or bottom, so the chain keeps the sides; a merge along one row
+        // goes over the nodes between. Runs sharing a gap or a channel get their own tracks, GraphTrack apart.
+        private static GraphGeometry BuildGeometry(FrameGraph graph)
+        {
+            var geometry = new GraphGeometry();
+            int count = graph.Edges.Count;
+            FrameGraph.Node From(int e) => graph.Nodes[graph.Edges[e].From];
+            FrameGraph.Node To(int e) => graph.Nodes[graph.Edges[e].To];
+            geometry.Merge = Enumerable.Range(0, count).Select(e => !graph.IsChain(graph.Edges[e])).ToArray();
+            List<int> merges = Enumerable.Range(0, count).Where(e => geometry.Merge[e]).ToList();
+
+            var exitX = new float[count];
+            var entryX = new float[count];
+            for (int n = 0; n < graph.Nodes.Count; ++n)
+            {
+                float center = ColumnX(graph.Nodes[n].Layer) + GraphNodeWidth * 0.5f;
+                foreach (bool bottom in new[] { false, true })
+                {
+                    var ports = merges.Where(e => graph.Edges[e].From == n && (To(e).Row > From(e).Row) == bottom)
+                        .Select(e => (Edge: e, Exit: true, Other: To(e)))
+                        .Concat(merges.Where(e => graph.Edges[e].To == n && (To(e).Row >= From(e).Row) != bottom)
+                            .Select(e => (Edge: e, Exit: false, Other: From(e))))
+                        .OrderBy(p => p.Other.Layer).ThenBy(p => p.Exit).ThenBy(p => p.Other.Row).ToList();
+                    for (int k = 0; k < ports.Count; ++k)
+                    {
+                        float x = center + (k - (ports.Count - 1) * 0.5f) * GraphPortSpacing;
+                        if (ports[k].Exit)
+                            exitX[ports[k].Edge] = x;
+                        else
+                            entryX[ports[k].Edge] = x;
+                    }
+                }
+            }
+
+            var sourceGap = new int[count];
+            var targetGap = new int[count];
+            var laneBase = new float[count];
+            var spans = new List<(int Gap, float Low, float High, int Edge, int Part)>();
+            var verticals = new List<(int Channel, int Low, int High, int Edge)>();
+            foreach (int e in merges)
+            {
+                bool down = To(e).Row > From(e).Row;
+                bool over = To(e).Row == From(e).Row;
+                sourceGap[e] = down ? From(e).Row + 1 : From(e).Row;
+                targetGap[e] = down || over ? To(e).Row : To(e).Row + 1;
+                if (sourceGap[e] == targetGap[e])
+                {
+                    spans.Add((sourceGap[e], MathF.Min(exitX[e], entryX[e]), MathF.Max(exitX[e], entryX[e]), e, 0));
+                    continue;
+                }
+                laneBase[e] = ColumnX(To(e).Layer) - GraphGapX * 0.5f;
+                spans.Add((sourceGap[e], MathF.Min(exitX[e], laneBase[e]), MathF.Max(exitX[e], laneBase[e]), e, 0));
+                spans.Add((targetGap[e], MathF.Min(laneBase[e], entryX[e]), MathF.Max(laneBase[e], entryX[e]), e, 1));
+                verticals.Add((To(e).Layer, Math.Min(sourceGap[e], targetGap[e]), Math.Max(sourceGap[e], targetGap[e]), e));
+            }
+
+            var spanTrack = new Dictionary<(int Edge, int Part), int>();
+            var gapTracks = new int[graph.Rows + 1];
+            foreach (var gap in spans.GroupBy(s => s.Gap))
+            {
+                var ends = new List<float>();
+                foreach (var span in gap.OrderBy(s => s.Low).ThenBy(s => s.High))
+                {
+                    int track = ends.FindIndex(end => end < span.Low - GraphPortSpacing * 2.0f);
+                    if (track < 0)
+                    {
+                        track = ends.Count;
+                        ends.Add(0.0f);
+                    }
+                    ends[track] = span.High;
+                    spanTrack[(span.Edge, span.Part)] = track;
+                }
+                gapTracks[gap.Key] = ends.Count;
+            }
+            var laneTrack = new int[count];
+            var channelTracks = new Dictionary<int, int>();
+            foreach (var channel in verticals.GroupBy(v => v.Channel))
+            {
+                var ends = new List<int>();
+                foreach (var vertical in channel.OrderBy(v => v.Low).ThenBy(v => v.High))
+                {
+                    int track = ends.FindIndex(end => end < vertical.Low);
+                    if (track < 0)
+                    {
+                        track = ends.Count;
+                        ends.Add(0);
+                    }
+                    ends[track] = vertical.High;
+                    laneTrack[vertical.Edge] = track;
+                }
+                channelTracks[channel.Key] = ends.Count;
+            }
+
+            geometry.GapHeight = new float[graph.Rows + 1];
+            geometry.RowTop = new float[graph.Rows];
+            float cursor = 0.0f;
+            for (int gap = 0; gap <= graph.Rows; ++gap)
+            {
+                float minimum = gap == 0 || gap == graph.Rows ? GraphPadding : GraphGapY;
+                geometry.GapHeight[gap] = MathF.Max(minimum, gapTracks[gap] > 0 ? gapTracks[gap] * GraphTrack + 12.0f : 0.0f);
+                cursor += geometry.GapHeight[gap];
+                if (gap < graph.Rows)
+                {
+                    geometry.RowTop[gap] = cursor;
+                    cursor += GraphNodeHeight;
+                }
+            }
+            geometry.Height = cursor;
+            float TrackY(int gap, int track) => geometry.GapCenter(gap) + (track - (gapTracks[gap] - 1) * 0.5f) * GraphTrack;
+
+            var corners = new List<List<Vector2>>(count);
+            for (int e = 0; e < count; ++e)
+            {
+                Rect source = geometry.NodeRect(From(e));
+                Rect target = geometry.NodeRect(To(e));
+                if (!geometry.Merge[e])
+                {
+                    float y = (source.min.y + source.max.y) * 0.5f;
+                    corners.Add(new List<Vector2> { new(source.max.x, y), new(target.min.x - 2.0f, y) });
+                    continue;
+                }
+                bool down = To(e).Row > From(e).Row;
+                bool over = To(e).Row == From(e).Row;
+                float startY = down ? source.max.y : source.min.y;
+                float endY = down || over ? target.min.y - 2.0f : target.max.y + 2.0f;
+                float first = TrackY(sourceGap[e], spanTrack[(e, 0)]);
+                var points = new List<Vector2> { new(exitX[e], startY), new(exitX[e], first) };
+                if (sourceGap[e] != targetGap[e])
+                {
+                    float lane = laneBase[e] + (laneTrack[e] - (channelTracks[To(e).Layer] - 1) * 0.5f) * GraphTrack;
+                    float second = TrackY(targetGap[e], spanTrack[(e, 1)]);
+                    points.Add(new Vector2(lane, first));
+                    points.Add(new Vector2(lane, second));
+                    points.Add(new Vector2(entryX[e], second));
+                }
+                else
+                {
+                    points.Add(new Vector2(entryX[e], first));
+                }
+                points.Add(new Vector2(entryX[e], endY));
+                corners.Add(points);
+            }
+
+            geometry.Tint = new int[count];
+            var used = new HashSet<int>();
+            for (int e = 0; e < count; ++e)
+            {
+                used.Clear();
+                for (int other = 0; other < e; ++other)
+                    if (Crosses(corners[e], corners[other]))
+                        used.Add(geometry.Tint[other]);
+                int tint = 0;
+                while (used.Contains(tint) && tint < GraphTints.Length - 1)
+                    ++tint;
+                geometry.Tint[e] = tint;
+                geometry.Paths.Add(geometry.Merge[e] ? RoundCorners(corners[e]) : corners[e]);
+            }
+            return geometry;
+        }
+
+        private static bool Crosses(List<Vector2> a, List<Vector2> b)
+        {
+            for (int i = 1; i < a.Count; ++i)
+            {
+                for (int j = 1; j < b.Count; ++j)
+                {
+                    Vector2 p0 = a[i - 1], p1 = a[i], q0 = b[j - 1], q1 = b[j];
+                    bool aFlat = MathF.Abs(p0.y - p1.y) < 0.5f && MathF.Abs(p0.x - p1.x) >= 0.5f;
+                    bool aUpright = MathF.Abs(p0.x - p1.x) < 0.5f && MathF.Abs(p0.y - p1.y) >= 0.5f;
+                    bool bFlat = MathF.Abs(q0.y - q1.y) < 0.5f && MathF.Abs(q0.x - q1.x) >= 0.5f;
+                    bool bUpright = MathF.Abs(q0.x - q1.x) < 0.5f && MathF.Abs(q0.y - q1.y) >= 0.5f;
+                    if (!((aFlat && bUpright) || (aUpright && bFlat)))
+                        continue;
+                    (Vector2 h0, Vector2 h1, Vector2 v0, Vector2 v1) = aFlat ? (p0, p1, q0, q1) : (q0, q1, p0, p1);
+                    float x = v0.x;
+                    float y = h0.y;
+                    if (x > MathF.Min(h0.x, h1.x) + 1.0f && x < MathF.Max(h0.x, h1.x) - 1.0f && y > MathF.Min(v0.y, v1.y) + 1.0f && y < MathF.Max(v0.y, v1.y) - 1.0f)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static void DashedPolyline(Painter draw, List<Vector2> points, Color32 color, float thickness)
+        {
+            const float Dash = 5.0f;
+            const float Gap = 3.0f;
+            bool on = true;
+            float remaining = Dash;
+            for (int i = 1; i < points.Count; ++i)
+            {
+                Vector2 a = points[i - 1];
+                Vector2 b = points[i];
+                float length = MathF.Sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+                float position = 0.0f;
+                while (position < length)
+                {
+                    float step = MathF.Min(remaining, length - position);
+                    if (on)
+                    {
+                        float t0 = position / length;
+                        float t1 = (position + step) / length;
+                        draw.Line(new Vector2(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0), new Vector2(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1), color, thickness);
+                    }
+                    position += step;
+                    remaining -= step;
+                    if (remaining <= 0.0f)
+                    {
+                        on = !on;
+                        remaining = on ? Dash : Gap;
+                    }
+                }
+            }
+        }
+
+        private static List<Vector2> RoundCorners(List<Vector2> corners)
+        {
+            var points = new List<Vector2> { corners[0] };
+            for (int i = 1; i < corners.Count - 1; ++i)
+            {
+                Vector2 previous = corners[i - 1];
+                Vector2 corner = corners[i];
+                Vector2 next = corners[i + 1];
+                float inLength = MathF.Abs(corner.x - previous.x) + MathF.Abs(corner.y - previous.y);
+                float outLength = MathF.Abs(next.x - corner.x) + MathF.Abs(next.y - corner.y);
+                if (inLength < 0.5f || outLength < 0.5f)
+                    continue;
+                float radius = MathF.Min(GraphCorner, MathF.Min(inLength, outLength) * 0.5f);
+                Vector2 inDirection = new((corner.x - previous.x) / inLength, (corner.y - previous.y) / inLength);
+                Vector2 outDirection = new((next.x - corner.x) / outLength, (next.y - corner.y) / outLength);
+                Vector2 a = new(corner.x - inDirection.x * radius, corner.y - inDirection.y * radius);
+                Vector2 b = new(corner.x + outDirection.x * radius, corner.y + outDirection.y * radius);
+                for (int s = 0; s <= 4; ++s)
+                {
+                    float t = s / 4.0f;
+                    float u = 1.0f - t;
+                    points.Add(new Vector2(u * u * a.x + 2.0f * u * t * corner.x + t * t * b.x, u * u * a.y + 2.0f * u * t * corner.y + t * t * b.y));
+                }
+            }
+            points.Add(corners[^1]);
+            return points;
+        }
+
+        // Writes the graph of the passes shown as Graphviz DOT into <project>/Library/Debug (the temp folder without a
+        // project) and returns the path.
+        public string? ExportGraphviz()
+        {
+            if (_snapshot.Frame == 0)
+                return null;
+            FrameGraph graph = CurrentGraph();
+            string folder = Path.Combine(ProjectService.Current?.Root ?? Path.GetTempPath(), "Library", "Debug");
+            string path = Path.Combine(folder, $"FrameGraph-{Filter}-{(GraphFeatures ? "features" : "passes")}-{_snapshot.Frame}.dot");
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(path, graph.ToDot($"Frame {_snapshot.Frame} ({Filter})"));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"[Frame] couldn't write {path}: {exception.Message}");
+                return null;
+            }
+            Debug.Log($"[Frame] wrote the frame graph ({graph.Nodes.Count} nodes, {graph.Edges.Count} edges) to {path}");
+            return path;
+        }
+
+        // ------------------------------------------------------------
+        // Resource viewer
+        // ------------------------------------------------------------
+        private static readonly string[] ChannelNames = { "R", "G", "B", "A" };
+
+        private void DrawInspector(Vector2 size)
+        {
+            using var area = Gui.ScrollArea("##frame_inspect", size, ScrollAreaFlags.Padded);
+            if (!area.IsOpen)
+                return;
+            Vector2 avail = Gui.AvailableSize;
+            Gui.Draw.RectFilled(new Rect(new Vector2(-DetailPadding, -DetailPadding), new Vector2(avail.x + DetailPadding, MathF.Max(avail.y, size.y) + DetailPadding)),
+                Style.Color(StyleColor.ToolbarBg));
+            FrameResource resource = _snapshot.Resources[_inspected];
+            float width = MathF.Max(avail.x, 80.0f);
+            FrameInspectState state = _inspectValid ? _inspect.State : FrameInspectState.None;
+            string status = state switch
+            {
+                FrameInspectState.Showing => $"{FrameInspect.FormatName(_inspect.Format)} · as the frame left it",
+                FrameInspectState.NotFound => "Not in the current frame graph",
+                FrameInspectState.Unsupported => "This resource can't be shown (a buffer or the window itself)",
+                _ => "Waiting for the renderer...",
+            };
+            using (var canvas = Gui.Canvas("##frame_inspect_header", new Vector2(width, 28.0f + DetailLine * 2.0f)))
+            {
+                Painter draw = canvas.Draw;
+                draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, 24.0f), Style.Color(StyleColor.PanelHeaderBg), 4.0f);
+                draw.Icon(Icon.Image, new Vector2(12.0f, 12.0f), 14.0f, resource.Imported ? EngineColor : FeatureColor);
+                using (Gui.Font(FontStyle.Bold))
+                    draw.Text(new Vector2(24.0f, (24.0f - Gui.MeasureText("A").y) * 0.5f), Style.Color(StyleColor.Text), Fit(resource.Name, width - 30.0f));
+                draw.Text(new Vector2(4.0f, 28.0f), Style.Color(StyleColor.TextDim),
+                    Fit($"{resource.Width}x{resource.Height} · {(resource.Imported ? "imported" : resource.Placed ? "transient, aliased" : "transient")}", width - 8.0f));
+                draw.Text(new Vector2(4.0f, 28.0f + DetailLine), Style.Color(state == FrameInspectState.Showing ? StyleColor.Text : StyleColor.TextDim), Fit(status, width - 8.0f));
+            }
+
+            float imageWidth = MathF.Max(Gui.AvailableSize.x, 32.0f);
+            float aspect = resource.Width > 0 ? (float)resource.Height / resource.Width : 0.6f;
+            float imageHeight = Math.Clamp(imageWidth * aspect, 64.0f, MathF.Max(size.y - 120.0f, 96.0f));
+            using (var canvas = Gui.Canvas("##frame_inspect_image", new Vector2(imageWidth, imageHeight)))
+            {
+                Painter draw = canvas.Draw;
+                draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, imageWidth, imageHeight), new Color32(14, 15, 17, 255));
+                if (state == FrameInspectState.Showing && _inspect.Texture != 0 && _inspect.Width != 0 && _inspect.Height != 0)
+                    DrawInspectImage(canvas.Draw, canvas.Interaction, imageWidth, imageHeight);
+            }
+            string probe = _probeX < 0 ? "Hover the image to read a texel"
+                : _inspectValid && _inspect.ProbeValid != 0 && _inspect.ProbeX == _probeX && _inspect.ProbeY == _probeY
+                    ? $"({_probeX}, {_probeY}): {ProbeText(_inspect)}" : $"({_probeX}, {_probeY}): reading...";
+            Gui.Label(probe);
+
+            using (Gui.Horizontal())
+            {
+                for (int c = 0; c < 4; ++c)
+                {
+                    uint bit = 1u << c;
+                    bool on = (_channels & bit) != 0;
+                    if (Gui.Toggle(ChannelNames[c] + "##inspect_channel" + c, ref on))
+                        _channels = on ? _channels | bit : _channels & ~bit;
+                    Gui.Tooltip(c == 3 ? "Show alpha (alone: as grey)" : $"Show the {ChannelNames[c]} channel (alone: as grey)");
+                }
+                if (Gui.Button("RGB##inspect_rgb"))
+                    _channels = 0;
+                Gui.Tooltip("Show the colour channels");
+            }
+            Gui.Field("Black", ref _rangeMin, 0.01f);
+            Gui.Tooltip("The source value shown as black");
+            Gui.Field("White", ref _rangeMax, 0.01f);
+            Gui.Tooltip("The source value shown as white");
+            using (Gui.Horizontal())
+            {
+                using (Gui.Disabled(_autoRange))
+                    if (Gui.Button(_autoRange ? "Reading..." : "Auto Range"))
+                        AutoRange();
+                Gui.Tooltip("Read the resource back once and map its min and max to black and white");
+                if (Gui.Button("Reset"))
+                {
+                    _rangeMin = 0.0f;
+                    _rangeMax = 1.0f;
+                    _channels = 0;
+                }
+                Gui.Tooltip("Back to RGB over 0..1");
+                if (Gui.Button("Close"))
+                {
+                    StopInspect();
+                    return;
+                }
+                Gui.Tooltip("Back to the pass details");
+            }
+        }
+
+        private void DrawInspectImage(Painter draw, Result interaction, float imageWidth, float imageHeight)
+        {
+            float scale = MathF.Min(imageWidth / _inspect.Width, imageHeight / _inspect.Height);
+            float w = _inspect.Width * scale;
+            float h = _inspect.Height * scale;
+            Rect rect = Rect.FromXYWH((imageWidth - w) * 0.5f, (imageHeight - h) * 0.5f, w, h);
+            draw.ExternalImage(_inspect.Texture, rect);
+            draw.Rect(rect, Style.Color(StyleColor.Border), 0.0f, 1.0f);
+            if ((interaction & Result.Hovered) != 0)
+            {
+                Vector2 mouse = Gui.MousePosition;
+                if (mouse.x >= rect.min.x && mouse.y >= rect.min.y && mouse.x < rect.max.x && mouse.y < rect.max.y)
+                {
+                    _probeX = Math.Clamp((int)((mouse.x - rect.min.x) / scale), 0, (int)_inspect.Width - 1);
+                    _probeY = Math.Clamp((int)((mouse.y - rect.min.y) / scale), 0, (int)_inspect.Height - 1);
+                }
+            }
+            if (_probeX >= 0)
+            {
+                Vector2 at = new(rect.min.x + (_probeX + 0.5f) * scale, rect.min.y + (_probeY + 0.5f) * scale);
+                draw.Circle(at, 5.0f, Style.Color(StyleColor.Accent), 1.5f);
+            }
+        }
+
+        private static string ProbeText(in FrameInspect.Info info)
+        {
+            int count = ChannelCount(info.Format);
+            var parts = new string[count];
+            for (int c = 0; c < count; ++c)
+                parts[c] = $"{ChannelNames[c]} {info.Probe[c].ToString("0.####", CultureInfo.InvariantCulture)}";
+            return string.Join("  ", parts);
+        }
+
+        // ------------------------------------------------------------
         // Resources
         // ------------------------------------------------------------
         private void DrawResources(Vector2 size)
@@ -489,7 +1334,16 @@ namespace xgEditor.CoreCLR
                 }
 
                 FrameResource resource = _snapshot.Resources[row.Pass];
-                bool highlight = used.Contains(row.Pass);
+                if (scope.Clicked)
+                {
+                    if (_inspected == row.Pass)
+                        StopInspect();
+                    else
+                        Inspect(row.Pass);
+                }
+                bool highlight = used.Contains(row.Pass) || _inspected == row.Pass;
+                if (_inspected == row.Pass)
+                    EditorStyle.SelectionBar(draw, 0.0f, RowHeight);
                 if (highlight)
                     draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), WithAlpha(Style.Color(StyleColor.Selection), 90));
                 else if (i % 2 == 1)
@@ -711,9 +1565,24 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Test hook
         // ------------------------------------------------------------
-        // XG_UI_TEST_FRAME=open[:center][:view=all|scene|game|preview][:select=<pass name part>][:fold=<group title part>]
-        // [:pause][:show|:stage]: opens the panel at frame 30, selects at 150, logs at 200, pauses at 210 and opens the
-        // Pipeline Editor for the selected pass at 220.
+        // XG_UI_TEST_FRAME=open[:center][:big][:view=all|scene|game|preview][:select=<pass name part>][:fold=<group title part>]
+        // [:pause][:show|:stage][:graph[=features]][:hover=<node>|<from>><to>][:export]
+        // [:inspect=<resource name part>[:channels=<rgba letters>][:autorange]]: opens the panel at frame 30 (big: resources
+        // and details at their smallest), selects, inspects (probe at the centre) and shows the graph at 150 (hover: that
+        // node or edge, by label parts, shows as hovered), logs (and exports) at 200, pauses at 210, opens the Pipeline
+        // Editor for the selected pass at 220 and logs the resource viewer at 280.
+        // Opens the panel on the pipeline graph (one node per feature) of the views filter keeps.
+        public static FramePanel ShowPipelineGraph(ViewFilter filter)
+        {
+            FramePanel panel = Open<FramePanel>();
+            panel.Focus();
+            panel.Filter = filter;
+            panel.GraphMode = true;
+            panel.GraphFeatures = true;
+            panel.Live = true;
+            return panel;
+        }
+
         public static void Test(string spec, int frame)
         {
             if (frame == _testLast)
@@ -728,6 +1597,11 @@ namespace xgEditor.CoreCLR
                 panel.Focus();
                 if (Option("view") is { } view && Enum.TryParse(view, true, out ViewFilter filter))
                     panel.Filter = filter;
+                if (options.Contains("big"))
+                {
+                    panel._resourcesHeight = MinResourcesHeight;
+                    panel._detailWidth = MinDetailWidth;
+                }
                 _testFrame = frame;
                 return;
             }
@@ -736,6 +1610,49 @@ namespace xgEditor.CoreCLR
             if (frame == 150 && Option("select") is { } select)
                 panel.Select(panel._sections.SelectMany(s => s.Passes).Select(i => panel._snapshot.Passes[i])
                     .FirstOrDefault(p => p.Name.Contains(select, StringComparison.OrdinalIgnoreCase)));
+            if (frame == 150 && Option("inspect") is { } inspect)
+            {
+                int index = panel._snapshot.Resources.FindIndex(r => !r.IsBuffer && r.Name.Contains(inspect, StringComparison.OrdinalIgnoreCase));
+                panel.Inspect(index);
+                if (index >= 0)
+                {
+                    FrameResource resource = panel._snapshot.Resources[index];
+                    panel._probeX = (int)resource.Width / 2;
+                    panel._probeY = (int)resource.Height / 2;
+                }
+                uint channels = 0;
+                foreach (char c in Option("channels") ?? string.Empty)
+                    channels |= char.ToLowerInvariant(c) switch { 'r' => FrameInspect.ChannelR, 'g' => FrameInspect.ChannelG, 'b' => FrameInspect.ChannelB, 'a' => FrameInspect.ChannelA, _ => 0u };
+                panel.SetInspectChannels(channels);
+                if (options.Contains("autorange"))
+                    panel.AutoRange();
+                Debug.Log($"[Debug] Frame inspect requested '{inspect}': {(index >= 0 ? panel._inspectedName : "no such texture")}");
+            }
+            if (frame == 280 && options.Any(o => o.StartsWith("inspect=", StringComparison.Ordinal)))
+            {
+                FrameInspect.Info info = panel._inspect;
+                string probe = panel._inspectValid && info.ProbeValid != 0 ? $"({info.ProbeX}, {info.ProbeY}) {ProbeText(info)}" : "none";
+                string stats = panel._inspectValid && info.StatsFrame != 0
+                    ? $"min {info.Min[0]:0.###},{info.Min[1]:0.###},{info.Min[2]:0.###},{info.Min[3]:0.###} max {info.Max[0]:0.###},{info.Max[1]:0.###},{info.Max[2]:0.###},{info.Max[3]:0.###} (frame {info.StatsFrame})"
+                    : "none";
+                Debug.Log($"[Debug] Frame inspect {panel._inspectedName}: {(panel._inspectValid ? info.State : FrameInspectState.None)}, "
+                    + $"{info.Width}x{info.Height} {FrameInspect.FormatName(info.Format)}, texture {info.Texture}, channels {panel._channels}, "
+                    + $"range {panel._rangeMin:0.###}..{panel._rangeMax:0.###}, probe {probe}, stats {stats}");
+            }
+            if (frame == 150 && options.FirstOrDefault(o => o == "graph" || o.StartsWith("graph=", StringComparison.Ordinal)) is { } graphOption)
+            {
+                panel.GraphMode = true;
+                panel.GraphFeatures = graphOption == "graph=features";
+                panel._testHover = Option("hover");
+            }
+            if (frame == 200 && panel.GraphMode)
+            {
+                FrameGraph graph = panel.CurrentGraph();
+                Debug.Log($"[Debug] Frame graph ({(panel.GraphFeatures ? "features" : "passes")}, {panel.Filter}): {graph.Nodes.Count} nodes, "
+                    + $"{graph.Edges.Count} edges, {graph.Layers} layers, {graph.Rows} rows; first nodes: {string.Join(", ", graph.Nodes.Take(6).Select(n => n.Label))}");
+            }
+            if (frame == 200 && options.Contains("export"))
+                panel.ExportGraphviz();
             if (frame == 150 && Option("fold") is { } fold)
                 foreach (Section section in panel._sections.Where(s => s.Title.Contains(fold, StringComparison.OrdinalIgnoreCase)))
                     panel.Toggle(section.Key);

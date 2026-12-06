@@ -23,7 +23,22 @@
     float4 XGShadowParams;
     float4 XGFog;
     float4 XGFogParams;
+    // x the debug view mode surfaces show (RenderViewDebugMode 1 lighting, 2 albedo, 3 normals, 4 roughness; 0 none).
+    uint4 XGDebug;
 };
+
+// The colour of a surface debug view mode (XGDebug.x): the light it takes, its albedo, its normal as 0..1 or its
+// roughness as grey.
+float3 XGDebugColor(uint mode, float3 albedo, float3 normal, float roughness, float3 lighting)
+{
+    if (mode == 1)
+        return lighting;
+    if (mode == 2)
+        return saturate(albedo);
+    if (mode == 3)
+        return normalize(normal) * 0.5f + 0.5f;
+    return saturate(roughness).xxx;
+}
 
 // The editor's light: a fixed directional light plus ambient, as in the built-in lit shader.
 float XGEditorLighting(float3 normal)

@@ -650,6 +650,27 @@ namespace xg::rhi {
         _commands->CopyTextureRegion(&target, 0, 0, 0, &sourceLocation, &box);
     }
 
+    void DX12CommandList::CopyTextureRegionToBuffer(TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
+        BufferHandle destination, uint64_t offset, uint32_t rowPitch)
+    {
+        const DX12Device::Texture* from = _device._textures.Get(source.Id);
+        const DX12Device::Buffer* to = _device._buffers.Get(destination.Id);
+        if (!from || !to || width == 0 || height == 0 || x < 0 || y < 0 || rowPitch % D3D12_TEXTURE_DATA_PITCH_ALIGNMENT != 0
+            || offset % D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT != 0)
+            return;
+        D3D12_TEXTURE_COPY_LOCATION target = {};
+        target.pResource = to->Resource.Get();
+        target.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        target.PlacedFootprint.Offset = offset;
+        target.PlacedFootprint.Footprint = { from->Format, width, height, 1, rowPitch };
+        D3D12_TEXTURE_COPY_LOCATION sourceLocation = {};
+        sourceLocation.pResource = from->Resource.Get();
+        sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        sourceLocation.SubresourceIndex = 0;
+        const D3D12_BOX box = { static_cast<UINT>(x), static_cast<UINT>(y), 0, static_cast<UINT>(x) + width, static_cast<UINT>(y) + height, 1 };
+        _commands->CopyTextureRegion(&target, 0, 0, 0, &sourceLocation, &box);
+    }
+
     // ---- Device ----
 
     DX12Device::~DX12Device()
@@ -1567,6 +1588,12 @@ namespace xg::rhi {
             blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
             blend.SrcBlendAlpha = D3D12_BLEND_ONE;
             blend.DestBlendAlpha = desc.Blend == BlendMode::Alpha ? D3D12_BLEND_INV_SRC_ALPHA : D3D12_BLEND_ZERO;
+            if (desc.Blend == BlendMode::Additive)
+            {
+                blend.SrcBlend = D3D12_BLEND_ONE;
+                blend.DestBlend = D3D12_BLEND_ONE;
+                blend.DestBlendAlpha = D3D12_BLEND_ONE;
+            }
         }
         const DXGI_FORMAT color = ToDxgi(desc.ColorFormat);
         pso.NumRenderTargets = color == DXGI_FORMAT_UNKNOWN ? 0u : 1u;

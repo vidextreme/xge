@@ -49,6 +49,8 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::RenderPipelineEntry: return sizeof(XG_RenderPipelineEntry);
     case xg::RenderTypeId::RenderFeatureInfo: return sizeof(XG_RenderFeatureInfo);
     case xg::RenderTypeId::VolumeData:       return sizeof(xg::VolumeData);
+    case xg::RenderTypeId::RenderDrawObjectsDesc: return sizeof(XG_RenderDrawObjectsDesc);
+    case xg::RenderTypeId::RenderTexture:    return sizeof(XG_RenderTexture);
     default:                                 return 0;
     }
 }

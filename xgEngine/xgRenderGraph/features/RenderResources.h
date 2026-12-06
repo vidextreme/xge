@@ -12,6 +12,7 @@
 #include "graph/DrawSource.h"
 #include "graph/HistoryStore.h"
 #include "graph/PipelineVariants.h"
+#include "graph/ReadbackStore.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include <vector>
@@ -137,7 +138,29 @@ namespace xg {
         uint64_t StageFeature = 0;
         rg::StageCutMode StageMode = rg::StageCutMode::None;
         bool StageMissing = false;
+        // Renderer::SetRenderViewDebug.
+        RenderViewDebugMode DebugMode = RenderViewDebugMode::None;
+        RenderViewDebugFlags DebugFlags = RenderViewDebugFlags::None;
     };
+
+    // Debug view modes that show surface data or overdraw: render features don't run and the colour isn't tonemapped.
+    inline bool DebugSkipsFeatures(RenderViewDebugMode mode)
+    {
+        return mode == RenderViewDebugMode::Albedo || mode == RenderViewDebugMode::Normals || mode == RenderViewDebugMode::Roughness
+            || mode == RenderViewDebugMode::Overdraw;
+    }
+
+    // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness.
+    inline uint32_t SurfaceDebugMode(RenderViewDebugMode mode)
+    {
+        return mode >= RenderViewDebugMode::Lighting && mode <= RenderViewDebugMode::Roughness ? static_cast<uint32_t>(mode) : 0u;
+    }
+
+    // The ReadbackStore key of a view's histogram samples.
+    inline uint64_t HistogramReadbackKey(uint64_t viewId)
+    {
+        return 0x4869737400000000ull ^ viewId;
+    }
 
     struct UISurfaceState
     {
@@ -174,6 +197,8 @@ namespace xg {
         rg::PipelineVariants Variants;
         // History textures of render features (GetHistory), owned by the renderer.
         rg::HistoryStore* History = nullptr;
+        // GPU -> CPU copies (histograms), owned by the renderer.
+        rg::ReadbackStore* Readbacks = nullptr;
 
         std::vector<RenderTextureSlot> Textures;
         uint64_t WhiteTexture = 0;
@@ -196,6 +221,12 @@ namespace xg {
         // HDR scene colour (CopyPipelineHdr).
         rhi::PipelineHandle CopyPipeline;
         rhi::PipelineHandle CopyPipelineHdr;
+        // The Frame panel's resource viewer (pass.inspect.hlsl, into the view target format).
+        rhi::PipelineHandle InspectPipeline;
+        // The overdraw debug view (scene.overdraw.hlsl: lit vertex layout, no depth test, additive) and the
+        // histogram's luminance samples (pass.luminance.hlsl, into the HDR format).
+        rhi::PipelineHandle OverdrawPipeline;
+        rhi::PipelineHandle LuminancePipeline;
         // The built-in filters of render features (pass.downsample/blur/upsample.hlsl), each for an sRGB target and
         // for the HDR scene colour: index 0 LDR, 1 HDR.
         rhi::PipelineHandle DownsamplePipeline[2];

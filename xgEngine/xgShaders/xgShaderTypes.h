@@ -86,7 +86,9 @@ namespace xg::shaders {
         float Fog[4];
         // x fog start distance, y exposure (0: none), z 1 when fog is on.
         float FogParams[4];
+        // x the debug view mode surfaces show (RenderViewDebugMode 1..4, 0 none).
+        uint32_t Debug[4];
     };
-    static_assert(sizeof(PassConstants) == 672, "PassConstants must match surface.common.hlsli");
+    static_assert(sizeof(PassConstants) == 688, "PassConstants must match lighting.common.hlsli");
 
 }

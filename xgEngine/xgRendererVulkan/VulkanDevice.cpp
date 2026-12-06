@@ -504,6 +504,23 @@ namespace xg::rhi {
         vkCmdCopyImageToBuffer(_commands, from->Handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->Handle, 1, &region);
     }
 
+    void VulkanCommandList::CopyTextureRegionToBuffer(TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
+        BufferHandle destination, uint64_t offset, uint32_t rowPitch)
+    {
+        const VulkanDevice::Texture* from = _device._textures.Get(source.Id);
+        const VulkanDevice::Buffer* to = _device._buffers.Get(destination.Id);
+        const uint32_t texel = from ? TexelBytes(from->ImageFormat) : 0;
+        if (!from || !to || texel == 0 || width == 0 || height == 0 || x < 0 || y < 0 || rowPitch % texel != 0)
+            return;
+        VkBufferImageCopy region = {};
+        region.bufferOffset = offset;
+        region.bufferRowLength = rowPitch / texel;
+        region.imageSubresource = { from->Aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VkImageAspectFlags(VK_IMAGE_ASPECT_DEPTH_BIT) : from->Aspect, 0, 0, 1 };
+        region.imageOffset = { x, y, 0 };
+        region.imageExtent = { width, height, 1 };
+        vkCmdCopyImageToBuffer(_commands, from->Handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->Handle, 1, &region);
+    }
+
     // ---- Device ----
 
     VulkanDevice::~VulkanDevice()
@@ -1469,6 +1486,7 @@ namespace xg::rhi {
         texture.Width = desc.Width;
         texture.Height = desc.Height;
         texture.MipCount = (std::max)(desc.MipCount, 1u);
+        texture.ImageFormat = desc.Format;
 
         VkImageViewCreateInfo viewInfo = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
         viewInfo.image = texture.Handle;
@@ -1674,6 +1692,12 @@ namespace xg::rhi {
             blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
             blend.dstAlphaBlendFactor = desc.Blend == BlendMode::Alpha ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
             blend.alphaBlendOp = VK_BLEND_OP_ADD;
+            if (desc.Blend == BlendMode::Additive)
+            {
+                blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            }
         }
         VkFormat colorFormats[MaxColorTargets] = { ToVk(desc.ColorFormat) };
         uint32_t colorCount = colorFormats[0] != VK_FORMAT_UNDEFINED ? 1u : 0u;

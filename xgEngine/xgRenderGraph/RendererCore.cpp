@@ -8,20 +8,26 @@
 #include "xgShaderTypes.h"
 #include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
+#include "dxil.pass.inspect.h"
+#include "dxil.pass.luminance.h"
 #include "dxil.pass.deferred.h"
 #include "dxil.pass.downsample.h"
 #include "dxil.pass.output.h"
 #include "dxil.pass.upsample.h"
 #include "dxil.scene.lit.h"
+#include "dxil.scene.overdraw.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
 #include "spv.pass.blur.h"
 #include "spv.pass.copy.h"
+#include "spv.pass.inspect.h"
+#include "spv.pass.luminance.h"
 #include "spv.pass.deferred.h"
 #include "spv.pass.downsample.h"
 #include "spv.pass.output.h"
 #include "spv.pass.upsample.h"
 #include "spv.scene.lit.h"
+#include "spv.scene.overdraw.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
 #include <algorithm>
@@ -31,6 +37,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <thread>
 
 namespace xg {
@@ -242,6 +249,8 @@ namespace xg {
         _device->Flush();
         _resources.History = nullptr;
         _history.reset();
+        _resources.Readbacks = nullptr;
+        _readbacks.reset();
         _executor.reset();
         for (auto& surface : _surfaces)
             _device->DestroySurface(surface->Surface);
@@ -277,6 +286,8 @@ namespace xg {
         _executor->SetParallel(parallel);
         _history = xgMakeUnique<rg::HistoryStore>(*_device);
         _resources.History = _history.get();
+        _readbacks = xgMakeUnique<rg::ReadbackStore>(*_device);
+        _resources.Readbacks = _readbacks.get();
 
         _resources.Textures.resize(MaxTextures);
         _freeTextureSlots.reserve(MaxTextures);
@@ -384,6 +395,14 @@ namespace xg {
             _resources.Variants.Add(rg::PipelineSource::BuiltIn);
         if (!_resources.LinePipeline || !_resources.OverlayLinePipeline || !_resources.TexturedPipeline || !_resources.LitPipeline || !_resources.ShadowPipeline)
             return false;
+        rhi::GraphicsPipelineDesc overdraw = lit;
+        overdraw.VS = Bytecode(shaders::dxil::_sceneOverdrawVS, sizeof(shaders::dxil::_sceneOverdrawVS), shaders::spirv::_sceneOverdrawVS, sizeof(shaders::spirv::_sceneOverdrawVS));
+        overdraw.PS = Bytecode(shaders::dxil::_sceneOverdrawPS, sizeof(shaders::dxil::_sceneOverdrawPS), shaders::spirv::_sceneOverdrawPS, sizeof(shaders::spirv::_sceneOverdrawPS));
+        overdraw.DepthTest = false;
+        overdraw.DepthWrite = false;
+        overdraw.Blend = rhi::BlendMode::Additive;
+        overdraw.DebugName = "Scene Overdraw";
+        _resources.OverdrawPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, overdraw);
 
         const rhi::ShaderBytecode copyVS = Bytecode(shaders::dxil::_passCopyVS, sizeof(shaders::dxil::_passCopyVS), shaders::spirv::_passCopyVS, sizeof(shaders::spirv::_passCopyVS));
         const rhi::ShaderBytecode copyPS = Bytecode(shaders::dxil::_passCopyPS, sizeof(shaders::dxil::_passCopyPS), shaders::spirv::_passCopyPS, sizeof(shaders::spirv::_passCopyPS));
@@ -391,6 +410,14 @@ namespace xg {
         _resources.CopyPipelineHdr = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, copyPS, "Feature Copy (HDR)", true));
         if (!_resources.CopyPipeline || !_resources.CopyPipelineHdr)
             xg::Log(xg::MessageType::Warning, "%s: the copy pipeline failed to create; render features can't copy", _name);
+        _resources.InspectPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS,
+            Bytecode(shaders::dxil::_passInspectPS, sizeof(shaders::dxil::_passInspectPS), shaders::spirv::_passInspectPS, sizeof(shaders::spirv::_passInspectPS)),
+            "Frame Inspect"));
+        _resources.LuminancePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS,
+            Bytecode(shaders::dxil::_passLuminancePS, sizeof(shaders::dxil::_passLuminancePS), shaders::spirv::_passLuminancePS, sizeof(shaders::spirv::_passLuminancePS)),
+            "Histogram Samples", true));
+        if (!_resources.OverdrawPipeline || !_resources.LuminancePipeline)
+            xg::Log(xg::MessageType::Warning, "%s: a debug view pipeline failed to create; overdraw and histograms are off", _name);
         const rhi::ShaderBytecode downsamplePS = Bytecode(shaders::dxil::_passDownsamplePS, sizeof(shaders::dxil::_passDownsamplePS), shaders::spirv::_passDownsamplePS, sizeof(shaders::spirv::_passDownsamplePS));
         const rhi::ShaderBytecode blurPS = Bytecode(shaders::dxil::_passBlurPS, sizeof(shaders::dxil::_passBlurPS), shaders::spirv::_passBlurPS, sizeof(shaders::spirv::_passBlurPS));
         const rhi::ShaderBytecode upsamplePS = Bytecode(shaders::dxil::_passUpsamplePS, sizeof(shaders::dxil::_passUpsamplePS), shaders::spirv::_passUpsamplePS, sizeof(shaders::spirv::_passUpsamplePS));
@@ -483,6 +510,9 @@ namespace xg {
         _executor->EndFrame();
         _history->EndFrame();
         _device->EndFrame();
+        _readbacks->Harvest();
+        if (_inspect.Texture && _renderedFrames >= _inspect.Asked + SnapshotKeepFrames)
+            ReleaseInspect();
         ResolveTimestamps();
         LogFrameStats(cpuMs);
         UpdateLastStats(cpuMs);
@@ -690,6 +720,291 @@ namespace xg {
         std::swap(_snapshot, capture);
         capture.DeviceFrame = UINT64_MAX;
         _snapshotReady = true;
+    }
+
+    namespace
+    {
+        float HalfToFloat(uint16_t half)
+        {
+            const uint32_t sign = static_cast<uint32_t>(half & 0x8000u) << 16;
+            const uint32_t exponent = (half >> 10) & 0x1Fu;
+            const uint32_t mantissa = half & 0x3FFu;
+            uint32_t bits = 0;
+            if (exponent == 0)
+            {
+                if (mantissa != 0)
+                {
+                    float value = static_cast<float>(mantissa) / 16777216.0f;
+                    return sign ? -value : value;
+                }
+                bits = sign;
+            }
+            else if (exponent == 31)
+                bits = sign | 0x7F800000u | (mantissa << 13);
+            else
+                bits = sign | ((exponent + 112) << 23) | (mantissa << 13);
+            float value = 0.0f;
+            std::memcpy(&value, &bits, sizeof(value));
+            return value;
+        }
+
+        // A texel as stored: UNORM channels 0..1, floats as they are, depth in x.
+        bool DecodeTexel(rhi::Format format, const uint8_t* texel, float out[4])
+        {
+            out[0] = out[1] = out[2] = 0.0f;
+            out[3] = 1.0f;
+            switch (format)
+            {
+            case rhi::Format::RGBA8Unorm: case rhi::Format::RGBA8Srgb:
+                for (int i = 0; i < 4; ++i)
+                    out[i] = texel[i] / 255.0f;
+                return true;
+            case rhi::Format::BGRA8Unorm: case rhi::Format::BGRA8Srgb:
+                out[0] = texel[2] / 255.0f;
+                out[1] = texel[1] / 255.0f;
+                out[2] = texel[0] / 255.0f;
+                out[3] = texel[3] / 255.0f;
+                return true;
+            case rhi::Format::RGBA16Float:
+                for (int i = 0; i < 4; ++i)
+                {
+                    uint16_t half = 0;
+                    std::memcpy(&half, texel + i * 2, sizeof(half));
+                    out[i] = HalfToFloat(half);
+                }
+                return true;
+            case rhi::Format::D32Float:
+                std::memcpy(out, texel, sizeof(float));
+                return true;
+            case rhi::Format::R32G32Float:
+                std::memcpy(out, texel, 2 * sizeof(float));
+                return true;
+            case rhi::Format::R32G32B32Float:
+                std::memcpy(out, texel, 3 * sizeof(float));
+                return true;
+            case rhi::Format::R32G32B32A32Float:
+                std::memcpy(out, texel, 4 * sizeof(float));
+                return true;
+            default:
+                return false;
+            }
+        }
+
+        struct InspectConstants
+        {
+            uint32_t Inputs[4];
+            float Range[4];
+            float Mask[4];
+        };
+    }
+
+    void RendererCore::SetFrameInspect(const FrameInspectDesc* desc)
+    {
+        if (!desc || desc->Size < sizeof(FrameInspectDesc))
+            return;
+        if (desc->Resource == UINT32_MAX)
+        {
+            ReleaseInspect();
+            return;
+        }
+        if (desc->Resource != _inspect.Desc.Resource || std::strncmp(desc->Name, _inspect.Desc.Name, sizeof(desc->Name)) != 0)
+            _inspect.StatsFrame = 0;
+        _inspect.Desc = *desc;
+        _inspect.Desc.Name[sizeof(_inspect.Desc.Name) - 1] = '\0';
+        _inspect.Asked = (std::max)(_renderedFrames, static_cast<uint64_t>(1));
+        if ((desc->Flags & static_cast<uint32_t>(FrameInspectFlags::Stats)) != 0)
+            _inspect.StatsWanted = true;
+    }
+
+    bool RendererCore::GetFrameInspect(FrameInspectInfo* info)
+    {
+        if (!info || info->Size < sizeof(FrameInspectInfo))
+            return false;
+        *info = {};
+        info->Size = sizeof(FrameInspectInfo);
+        info->State = static_cast<uint32_t>(_inspect.State);
+        info->Texture = _inspect.State == FrameInspectState::Showing ? _inspect.TextureId : 0;
+        info->Width = _inspect.Width;
+        info->Height = _inspect.Height;
+        info->Format = static_cast<uint32_t>(_inspect.SourceFormat);
+        if (const rg::ReadbackStore::Result* probe = _readbacks->Latest(InspectProbeKey))
+        {
+            if (!probe->Data.empty() && DecodeTexel(probe->Format, probe->Data.data(), info->Probe))
+            {
+                info->ProbeValid = 1;
+                info->ProbeX = probe->X;
+                info->ProbeY = probe->Y;
+            }
+        }
+        if (const rg::ReadbackStore::Result* stats = _readbacks->Latest(InspectStatsKey); stats && stats->Frame != _inspect.StatsFrame)
+        {
+            const uint32_t texel = rhi::TexelBytes(stats->Format);
+            const size_t count = texel ? stats->Data.size() / texel : 0;
+            for (int c = 0; c < 4; ++c)
+            {
+                _inspect.Min[c] = count ? (std::numeric_limits<float>::max)() : 0.0f;
+                _inspect.Max[c] = count ? -(std::numeric_limits<float>::max)() : 0.0f;
+            }
+            float value[4];
+            for (size_t i = 0; i < count; ++i)
+                if (DecodeTexel(stats->Format, stats->Data.data() + i * texel, value))
+                    for (int c = 0; c < 4; ++c)
+                        if (std::isfinite(value[c]))
+                        {
+                            _inspect.Min[c] = (std::min)(_inspect.Min[c], value[c]);
+                            _inspect.Max[c] = (std::max)(_inspect.Max[c], value[c]);
+                        }
+            _inspect.StatsFrame = stats->Frame;
+        }
+        if (_inspect.StatsFrame != 0)
+        {
+            std::memcpy(info->Min, _inspect.Min, sizeof(info->Min));
+            std::memcpy(info->Max, _inspect.Max, sizeof(info->Max));
+            info->StatsFrame = _inspect.StatsFrame;
+        }
+        return _inspect.State != FrameInspectState::None;
+    }
+
+    void RendererCore::ReleaseInspect()
+    {
+        if (_inspect.Texture)
+            _device->DestroyTexture(_inspect.Texture);
+        if (_inspect.TextureId != 0)
+        {
+            _resources.Textures[static_cast<size_t>(_inspect.TextureId - 1)] = {};
+            _freeTextureSlots.push_back(static_cast<uint32_t>(_inspect.TextureId - 1));
+        }
+        _inspect = {};
+        _inspect.Desc.Resource = UINT32_MAX;
+    }
+
+    bool RendererCore::AddInspectPasses(rg::RenderGraph& graph)
+    {
+        if (_inspect.Asked == 0 || _inspect.Desc.Resource == UINT32_MAX || _renderedFrames >= _inspect.Asked + SnapshotKeepFrames
+            || !_resources.InspectPipeline)
+            return false;
+        const rg::CompiledGraph& compiled = graph.Compiled();
+        const auto& passes = graph.Passes();
+        const auto& textures = graph.TextureResources();
+        const auto& buffers = graph.BufferResources();
+        std::vector<bool> seenTexture(textures.size(), false);
+        std::vector<bool> seenBuffer(buffers.size(), false);
+        uint32_t entry = 0;
+        uint32_t found = UINT32_MAX;
+        bool isBuffer = false;
+        for (size_t o = 0; o < compiled.Order.size() && found == UINT32_MAX; ++o)
+        {
+            const rg::Pass& pass = passes[compiled.Order[o]];
+            for (const rg::TextureUse& use : pass.Textures)
+                if (!seenTexture[use.Resource])
+                {
+                    seenTexture[use.Resource] = true;
+                    if (entry++ == _inspect.Desc.Resource)
+                        found = use.Resource;
+                }
+            for (const rg::BufferUse& use : pass.Buffers)
+                if (found == UINT32_MAX && !seenBuffer[use.Resource])
+                {
+                    seenBuffer[use.Resource] = true;
+                    if (entry++ == _inspect.Desc.Resource)
+                    {
+                        found = use.Resource;
+                        isBuffer = true;
+                    }
+                }
+        }
+        if (found == UINT32_MAX || (isBuffer ? buffers[found].Name : textures[found].Name) != _inspect.Desc.Name)
+        {
+            _inspect.State = FrameInspectState::NotFound;
+            return false;
+        }
+        const rg::TextureResource* source = isBuffer ? nullptr : &textures[found];
+        if (!source || source->Surface || source->Width == 0 || source->Height == 0)
+        {
+            _inspect.State = FrameInspectState::Unsupported;
+            return false;
+        }
+
+        const uint32_t width = (std::min)(source->Width, 8192u);
+        const uint32_t height = (std::min)(source->Height, 8192u);
+        if (!_inspect.Texture || _inspect.Width != width || _inspect.Height != height)
+        {
+            if (_inspect.Texture)
+                _device->DestroyTexture(_inspect.Texture);
+            rhi::TextureDesc desc;
+            desc.Width = width;
+            desc.Height = height;
+            desc.Format = RenderResources::ViewColorFormat;
+            desc.TargetFormat = RenderResources::ViewTargetFormat;
+            desc.Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget;
+            desc.DebugName = "Frame Inspect";
+            _inspect.Texture = _device->CreateTexture(desc);
+            _inspect.Width = _inspect.Texture ? width : 0;
+            _inspect.Height = _inspect.Texture ? height : 0;
+            if (_inspect.TextureId == 0 && _inspect.Texture && !_freeTextureSlots.empty())
+            {
+                _inspect.TextureId = static_cast<uint64_t>(_freeTextureSlots.back()) + 1;
+                _freeTextureSlots.pop_back();
+            }
+            if (!_inspect.Texture || _inspect.TextureId == 0)
+            {
+                _inspect.State = FrameInspectState::Unsupported;
+                return false;
+            }
+            RenderTextureSlot& slot = _resources.Textures[static_cast<size_t>(_inspect.TextureId - 1)];
+            slot.Texture = _inspect.Texture;
+            slot.Width = static_cast<int32_t>(width);
+            slot.Height = static_cast<int32_t>(height);
+            slot.Sampled = true;
+            _inspect.State = FrameInspectState::None;
+        }
+        _inspect.SourceFormat = source->Info.Format;
+
+        const rg::RenderGraph::Checkpoint checkpoint = graph.Save();
+        const rg::TextureRef sourceRef{ found, source->LatestVersion };
+        const rg::TextureRef target = graph.ImportTexture("Frame Inspect", _inspect.Texture, width, height, RenderResources::ViewColorFormat,
+            _inspect.State == FrameInspectState::None ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        rg::PassBuilder pass = graph.AddPass("Frame Inspect");
+        pass.SetGroup("Frame Inspect");
+        pass.Read(sourceRef);
+        pass.WriteColor(target, rhi::LoadOp::DontCare);
+        InspectConstants constants = {};
+        constants.Range[0] = _inspect.Desc.RangeMin;
+        constants.Range[1] = _inspect.Desc.RangeMax;
+        const uint32_t channels = _inspect.Desc.Channels & 0xFu;
+        for (int c = 0; c < 4; ++c)
+            constants.Mask[c] = channels == 0 ? (c < 3 ? 1.0f : 0.0f) : ((channels >> c) & 1u ? 1.0f : 0.0f);
+        const rhi::PipelineHandle pipeline = _resources.InspectPipeline;
+        pass.SetExecute([pipeline, sourceRef, constants](rg::PassContext& context) mutable {
+            constants.Inputs[0] = context.BindlessIndex(sourceRef) | RenderResources::LinearInputBit;
+            rhi::CommandList& commands = context.Commands();
+            commands.BindPipeline(pipeline);
+            commands.PushConstants(&constants, sizeof(constants));
+            commands.Draw(3);
+        });
+        if (rhi::TexelBytes(source->Info.Format) != 0)
+        {
+            if ((_inspect.Desc.Flags & static_cast<uint32_t>(FrameInspectFlags::Probe)) != 0)
+                _readbacks->Request(graph, InspectProbeKey, sourceRef, source->Info.Format, source->Width, source->Height, _inspect.Desc.ProbeX,
+                    _inspect.Desc.ProbeY, 1, 1, "Frame Inspect Probe");
+            if (_inspect.StatsWanted && !_readbacks->Pending(InspectStatsKey))
+            {
+                _inspect.StatsWanted = false;
+                _readbacks->Request(graph, InspectStatsKey, sourceRef, source->Info.Format, source->Width, source->Height, 0, 0, source->Width,
+                    source->Height, "Frame Inspect Stats");
+            }
+        }
+        if (graph.Compile())
+            return true;
+        if (!_reportedGraphError)
+        {
+            _reportedGraphError = true;
+            xg::Log(xg::MessageType::Error, "[RenderGraph] the resource viewer's passes failed to compile:\n%s", graph.Dump().c_str());
+        }
+        graph.Restore(checkpoint);
+        graph.Compile();
+        _inspect.State = FrameInspectState::Unsupported;
+        return false;
     }
 
     bool RendererCore::GetFrameSnapshot(FrameSnapshotInfo* info, FramePassInfo* passes, uint32_t passCapacity, FrameResourceInfo* resources,
@@ -987,8 +1302,11 @@ namespace xg {
         if (_dumpGraphs && graph.Recompiled())
             xg::Log(xg::MessageType::Info, "[RenderGraph] %s %llu recompiled (%s): %s", surface.Id == 0 ? "main window" : "viewport window",
                 static_cast<unsigned long long>(surface.Id), graph.RecompileReason(), graph.Dump().c_str());
+        const bool inspected = surface.Id == 0 && AddInspectPasses(graph);
         if (!_executor->Execute(graph, commands, lists))
             return false;
+        if (inspected)
+            _inspect.State = FrameInspectState::Showing;
         if (surface.Id == 0)
         {
             _mainExecute = _executor->LastStats();
@@ -1774,13 +2092,59 @@ namespace xg {
         RenderViewState* view = _resources.FindView(viewId);
         if (!view)
             return;
-        const rg::StageCutMode cut = feature != 0 && (mode == 1 || mode == 2) ? static_cast<rg::StageCutMode>(mode) : rg::StageCutMode::None;
+        const rg::StageCutMode cut = feature != 0 && mode >= 1 && mode <= 4 ? static_cast<rg::StageCutMode>(mode) : rg::StageCutMode::None;
         const uint64_t id = cut == rg::StageCutMode::None ? 0 : feature;
         if (view->StageFeature == id && view->StageMode == cut)
             return;
         view->StageFeature = id;
         view->StageMode = cut;
         view->StageMissing = false;
+    }
+
+    void RendererCore::SetRenderViewDebug(uint64_t viewId, const RenderViewDebug* debug)
+    {
+        RenderViewState* view = _resources.FindView(viewId);
+        if (!view || !debug || debug->Size < sizeof(RenderViewDebug))
+            return;
+        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::FalseColor) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
+        view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags & static_cast<uint32_t>(RenderViewDebugFlags::Histogram));
+    }
+
+    bool RendererCore::GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram)
+    {
+        const RenderViewState* view = _resources.FindView(viewId);
+        if (!histogram || histogram->Size < sizeof(RenderViewHistogram))
+            return false;
+        const uint32_t size = histogram->Size;
+        *histogram = {};
+        histogram->Size = size;
+        histogram->BinCount = RenderViewHistogramBins;
+        histogram->MinEV = -8.0f;
+        histogram->MaxEV = 8.0f;
+        if (!view || !_readbacks || (static_cast<uint32_t>(view->DebugFlags) & static_cast<uint32_t>(RenderViewDebugFlags::Histogram)) == 0)
+            return false;
+        const rg::ReadbackStore::Result* result = _readbacks->Latest(HistogramReadbackKey(viewId));
+        if (!result || result->Data.empty() || result->Format != RenderResources::SceneColorFormat)
+            return false;
+        const uint32_t texel = rhi::TexelBytes(result->Format);
+        const size_t count = result->Data.size() / texel;
+        const float range = histogram->MaxEV - histogram->MinEV;
+        double total = 0.0;
+        for (size_t i = 0; i < count; ++i)
+        {
+            float value[4];
+            if (!DecodeTexel(result->Format, result->Data.data() + i * texel, value))
+                continue;
+            const float ev = (std::min)((std::max)(std::log2((std::max)(value[1], 1e-6f) / 0.18f), histogram->MinEV), histogram->MaxEV);
+            const uint32_t bin = (std::min)(static_cast<uint32_t>((ev - histogram->MinEV) / range * RenderViewHistogramBins), RenderViewHistogramBins - 1);
+            ++histogram->Bins[bin];
+            total += ev;
+            ++histogram->Samples;
+        }
+        histogram->AverageEV = histogram->Samples > 0 ? static_cast<float>(total / histogram->Samples) : 0.0f;
+        histogram->Frame = result->Frame;
+        histogram->Valid = histogram->Samples > 0 ? 1u : 0u;
+        return histogram->Valid != 0;
     }
 
     void RendererCore::SetSceneCameras(const SceneCamera* cameras, uint32_t count)

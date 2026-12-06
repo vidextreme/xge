@@ -45,6 +45,8 @@ namespace xg::rg {
         void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
         void AliasTexture(rhi::TextureHandle texture, rhi::TextureState before, rhi::TextureState after) override;
         uint32_t WriteTimestamp() override { return UINT32_MAX; }
+        void CopyTextureRegionToBuffer(rhi::TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
+            rhi::BufferHandle destination, uint64_t offset, uint32_t rowPitch) override;
 
     private:
         enum class Op : uint8_t
@@ -70,6 +72,7 @@ namespace xg::rg {
             CopyTextureToBuffer,
             Dispatch,
             AliasTexture,
+            CopyTextureRegionToBuffer,
         };
 
         template <typename... Args>

@@ -31,6 +31,9 @@
     <ClInclude Include="graph\GraphExecutor.h">
       <Filter>graph</Filter>
     </ClInclude>
+    <ClInclude Include="graph\ReadbackStore.h">
+      <Filter>graph</Filter>
+    </ClInclude>
     <ClInclude Include="graph\TransientAliasing.h">
       <Filter>graph</Filter>
     </ClInclude>
@@ -71,6 +74,9 @@
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="graph\GraphExecutor.cpp">
+      <Filter>graph</Filter>
+    </ClCompile>
+    <ClCompile Include="graph\ReadbackStore.cpp">
       <Filter>graph</Filter>
     </ClCompile>
     <ClCompile Include="graph\CommandStream.cpp">

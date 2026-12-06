@@ -113,6 +113,28 @@ XG_MODULE_EXPORT int32_t XG_EditorGetFrameSnapshot(void* info, void* passes, uin
         static_cast<xg::FrameResourceInfo*>(resources), resourceCapacity, static_cast<xg::FrameAccessInfo*>(accesses), accessCapacity) ? 1 : 0;
 }
 
+XG_MODULE_EXPORT void XG_EditorSetFrameInspect(const void* desc)
+{
+    if (_sceneRenderer && desc)
+        _sceneRenderer->SetFrameInspect(static_cast<const xg::FrameInspectDesc*>(desc));
+}
+
+XG_MODULE_EXPORT int32_t XG_EditorGetFrameInspect(void* info)
+{
+    return _sceneRenderer && info && _sceneRenderer->GetFrameInspect(static_cast<xg::FrameInspectInfo*>(info)) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT void XG_EditorSetSceneViewDebug(uint64_t id, const void* debug)
+{
+    if (_sceneRenderer && debug)
+        _sceneRenderer->SetRenderViewDebug(id, static_cast<const xg::RenderViewDebug*>(debug));
+}
+
+XG_MODULE_EXPORT int32_t XG_EditorGetSceneViewHistogram(uint64_t id, void* histogram)
+{
+    return _sceneRenderer && histogram && _sceneRenderer->GetRenderViewHistogram(id, static_cast<xg::RenderViewHistogram*>(histogram)) ? 1 : 0;
+}
+
 XG_MODULE_EXPORT uint64_t XG_EditorCreateMesh(const void* desc)
 {
     return _sceneRenderer && desc ? _sceneRenderer->CreateMesh(static_cast<const xg::MeshDesc*>(desc)) : 0;

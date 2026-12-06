@@ -16,6 +16,7 @@
 #include "graph/DrawSource.h"
 #include "graph/GraphExecutor.h"
 #include "graph/HistoryStore.h"
+#include "graph/ReadbackStore.h"
 #include "graph/PipelineVariants.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
@@ -83,6 +84,12 @@ namespace
         }
         void CopyBufferToTexture(rhi::BufferHandle, uint64_t, rhi::TextureHandle, uint32_t, int32_t, int32_t, uint32_t, uint32_t) override {}
         void CopyTextureToBuffer(rhi::TextureHandle, rhi::BufferHandle, uint64_t, uint32_t, uint32_t) override { Log.push_back("copy-to-buffer"); }
+        void CopyTextureRegionToBuffer(rhi::TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height, rhi::BufferHandle destination,
+            uint64_t offset, uint32_t rowPitch) override
+        {
+            Log.push_back("readback t" + std::to_string(source.Id) + " " + std::to_string(x) + "," + std::to_string(y) + " " + std::to_string(width) + "x"
+                + std::to_string(height) + " b" + std::to_string(destination.Id) + "@" + std::to_string(offset) + " pitch " + std::to_string(rowPitch));
+        }
         void Dispatch(uint32_t x, uint32_t y, uint32_t z) override
         {
             char line[64];
@@ -134,9 +141,32 @@ namespace
         bool Initialize() override { return true; }
         const rhi::Capabilities& GetCapabilities() const override { return _caps; }
         void* GetNativeHandle() const override { return nullptr; }
-        rhi::BufferHandle CreateBuffer(const rhi::BufferDesc&) override { return { NextId++ }; }
-        void DestroyBuffer(rhi::BufferHandle) override {}
-        void* MappedPointer(rhi::BufferHandle) override { return nullptr; }
+        rhi::BufferHandle CreateBuffer(const rhi::BufferDesc& desc) override
+        {
+            const rhi::BufferHandle buffer = { NextId++ };
+            if (desc.Memory == rhi::MemoryKind::Readback)
+                Mapped.push_back({ buffer.Id, std::vector<uint8_t>(static_cast<size_t>(desc.Size)) });
+            return buffer;
+        }
+        void DestroyBuffer(rhi::BufferHandle buffer) override
+        {
+            for (size_t i = 0; i < Mapped.size(); ++i)
+                if (Mapped[i].first == buffer.Id)
+                {
+                    Mapped.erase(Mapped.begin() + static_cast<std::ptrdiff_t>(i));
+                    ++BuffersDestroyed;
+                    return;
+                }
+        }
+        void* MappedPointer(rhi::BufferHandle buffer) override
+        {
+            for (auto& [id, data] : Mapped)
+                if (id == buffer.Id)
+                    return data.data();
+            return nullptr;
+        }
+        std::vector<std::pair<uint32_t, std::vector<uint8_t>>> Mapped;
+        uint32_t BuffersDestroyed = 0;
         rhi::TextureHandle CreateTexture(const rhi::TextureDesc&) override
         {
             ++Created;
@@ -216,7 +246,8 @@ namespace
         std::vector<std::vector<uint8_t>> Arena;
         void EndFrame() override {}
         double LastFrameWaitMs() const override { return 0.0; }
-        uint64_t FrameIndex() const override { return 7; }
+        uint64_t FrameIndex() const override { return Frame; }
+        uint64_t Frame = 7;
         uint32_t ReadTimestamps(uint64_t& frame, const uint64_t*& ticks, double& ticksPerMs) override
         {
             frame = 0;
@@ -1101,6 +1132,24 @@ namespace
         XG_CHECK(StageCutEnd(order.size(), idAt, 41, StageCutMode::After, missing) == order.size() && !missing);
         XG_CHECK(StageCutEnd(order.size(), idAt, 99, StageCutMode::Before, missing) == order.size() && missing);
         XG_CHECK(StageCutEnd(0, idAt, 11, StageCutMode::After, missing) == 0 && missing);
+
+        auto runs = [&](uint64_t feature, StageCutMode mode) {
+            const size_t cut = StageCutIndex(order.size(), idAt, feature, mode, missing);
+            std::vector<uint64_t> ran;
+            for (size_t i = 0; i < order.size(); ++i)
+                if (StageCutRuns(i, cut, order.size(), mode))
+                    ran.push_back(order[i]);
+            return ran;
+        };
+        XG_CHECK(runs(21, StageCutMode::Solo) == std::vector<uint64_t>{ 21 } && !missing);
+        XG_CHECK((runs(21, StageCutMode::Without) == std::vector<uint64_t>{ 11, 12, 31, 32, 41 }));
+        XG_CHECK((runs(31, StageCutMode::Before) == std::vector<uint64_t>{ 11, 12, 21 }));
+        XG_CHECK((runs(31, StageCutMode::After) == std::vector<uint64_t>{ 11, 12, 21, 31 }));
+        XG_CHECK(runs(41, StageCutMode::Without).size() == 5 && runs(11, StageCutMode::Solo).front() == 11);
+        XG_CHECK(runs(99, StageCutMode::Solo).size() == order.size() && missing);
+        XG_CHECK(runs(99, StageCutMode::Without).size() == order.size() && missing);
+        XG_CHECK(runs(21, StageCutMode::None).size() == order.size() && !missing);
+        XG_CHECK(StageCutIndex(order.size(), idAt, 32, StageCutMode::Solo, missing) == 4 && !missing);
     }
 
     // Pipeline variants by source against a budget (one warning per crossing), and the pipeline cache file.
@@ -1152,6 +1201,59 @@ namespace
 
     // History pairs swap at frame end; last frame's texture is valid only after a frame that used the pair with the same
     // description. Unused pairs are freed.
+    void TestReadbackStore()
+    {
+        RecordingDevice device;
+        ReadbackStore store(device);
+        RenderGraph graph;
+        graph.Reset(64, 32);
+        const TextureRef source = graph.ImportTexture("Source", { 50 }, 64, 32, rhi::Format::RGBA16Float, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        XG_CHECK(!store.Request(graph, 1, source, rhi::Format::BC1Unorm, 64, 32, 0, 0, 4, 4, "Bad"));
+        XG_CHECK(!store.Request(graph, 1, source, rhi::Format::RGBA16Float, 64, 32, 70, 0, 4, 4, "Outside"));
+        XG_CHECK(store.Request(graph, 1, source, rhi::Format::RGBA16Float, 64, 32, 60, -2, 8, 4, "Probe"));
+        XG_CHECK(graph.Compile());
+        GraphExecutor executor(device);
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(commands.Count("readback t50 60,0 4x2 b") == 1 && commands.Count("readback") == 1);
+        XG_CHECK(std::any_of(commands.Log.begin(), commands.Log.end(), [](const std::string& line) { return line.rfind("readback", 0) == 0 && line.find("@0 pitch 256") != std::string::npos; }));
+        XG_CHECK(commands.Count("buffer-barrier") >= 1 || commands.Count("barrier") >= 1);
+        XG_CHECK(device.Mapped.size() == 1 && device.Mapped[0].second.size() == 512);
+        XG_CHECK(store.Pending(1) && !store.Latest(1));
+
+        std::vector<uint8_t>& mapped = device.Mapped[0].second;
+        for (size_t i = 0; i < mapped.size(); ++i)
+            mapped[i] = static_cast<uint8_t>(i % 251);
+        store.Harvest();
+        XG_CHECK(store.Pending(1) && !store.Latest(1));
+        device.Frame = 9;
+        store.Harvest();
+        const ReadbackStore::Result* result = store.Latest(1);
+        XG_CHECK(result && !store.Pending(1));
+        if (result)
+        {
+            XG_CHECK(result->Frame == 7 && result->Width == 4 && result->Height == 2 && result->X == 60 && result->Y == 0);
+            XG_CHECK(result->Format == rhi::Format::RGBA16Float && result->Data.size() == 64);
+            XG_CHECK(result->Data[0] == 0 && result->Data[31] == 31 && result->Data[32] == 256 % 251 && result->Data[63] == (256 + 31) % 251);
+        }
+
+        graph.Reset(64, 32);
+        const TextureRef again = graph.ImportTexture("Source", { 50 }, 64, 32, rhi::Format::RGBA16Float, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        XG_CHECK(store.Request(graph, 1, again, rhi::Format::RGBA16Float, 64, 32, 0, 0, 2, 2, "Probe"));
+        XG_CHECK(device.Mapped.size() == 1);
+        device.Frame = 10;
+        XG_CHECK(store.Request(graph, 1, again, rhi::Format::RGBA16Float, 64, 32, 0, 0, 64, 32, "Probe"));
+        XG_CHECK(device.Mapped.size() == 2 && store.Bytes() == 512 + 512 * 32);
+        device.Frame = 12;
+        store.Harvest();
+        result = store.Latest(1);
+        XG_CHECK(result && result->Frame == 10 && result->Width == 64 && result->Height == 32 && result->Data.size() == 64 * 32 * 8);
+        XG_CHECK(store.Count() == 1);
+        device.Frame = 12 + ReadbackStore::KeepFrames + 1;
+        store.Harvest();
+        XG_CHECK(store.Count() == 0 && !store.Latest(1) && device.BuffersDestroyed == 2);
+    }
+
     void TestHistoryStore()
     {
         RecordingDevice device;
@@ -1682,6 +1784,7 @@ int main()
     TestAliasedExecutor();
     TestCompileCache();
     TestHistoryStore();
+    TestReadbackStore();
     TestStageCut();
     TestCommandStream();
     TestParallelRecording();

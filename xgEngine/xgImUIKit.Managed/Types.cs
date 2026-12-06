@@ -89,6 +89,7 @@ namespace xg.imui
         Cursor,
         Message,
         Dismount, Mount,
+        Split,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.

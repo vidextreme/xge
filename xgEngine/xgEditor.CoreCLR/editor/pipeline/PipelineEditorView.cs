@@ -401,7 +401,7 @@ namespace xgEditor.CoreCLR
                 float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
                 float half = width * 0.5f;
                 float step = RowHeight + 2.0f;
-                int rows = openEditor is null ? 5 : 6;
+                int rows = openEditor is null ? 6 : 7;
                 using var canvas = Gui.Canvas("##pipeline_tool_buttons", new Vector2(width, step * rows + 3.0f));
                 Painter draw = canvas.Draw;
                 float y = 0.0f;
@@ -429,6 +429,9 @@ namespace xgEditor.CoreCLR
                     "Run the selected feature earlier (into the previous gap from the top)", false, feature is not null, ToggleDot.None).Clicked();
                 bool down = ToggleButton.Draw(draw, "##move_down", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.None, null, "Move Down", null,
                     "Run the selected feature later (into the next gap from the bottom)", false, feature is not null, ToggleDot.None).Clicked();
+                y += step;
+                bool graph = ToggleButton.Draw(draw, "##frame_graph", Rect.FromXYWH(1.0f, y, width - 2.0f, RowHeight), Icon.Branch, null, "Frame Graph", null,
+                    "Show this frame's pipeline graph (one node per feature) in the Frame panel", false, true, ToggleDot.None).Clicked();
                 bool open = false;
                 if (openEditor is not null)
                 {
@@ -438,7 +441,9 @@ namespace xgEditor.CoreCLR
                 }
                 if (driver is null)
                     return;
-                if (open)
+                if (graph)
+                    FramePanel.ShowPipelineGraph(PreviewKind == RenderViewKinds.Game ? FramePanel.ViewFilter.Game : FramePanel.ViewFilter.Scene);
+                else if (open)
                     openEditor!();
                 else if (autoApply)
                     driver.AutoApply = !driver.AutoApply;

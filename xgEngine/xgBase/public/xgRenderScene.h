@@ -295,6 +295,8 @@ namespace xg
         RenderPipelineEntry = 16,
         RenderFeatureInfo = 17,
         VolumeData = 18,
+        RenderDrawObjectsDesc = 19,
+        RenderTexture = 20,
     };
 
     // Which views a pipeline assigned with RenderSceneSystem::SetRenderPipeline runs for: Default covers every view kind

@@ -4,7 +4,8 @@
 // The deferred lighting pass (View.DeferredLighting): lights the G-buffer the surface shaders wrote (XGGBufferPS in
 // surface.entry.hlsli) with the view's lights, shadow and fog, the same way the forward pass does, into the HDR colour.
 // Inputs: 0 the G-buffer colour (emissive, or the unlit colour; alpha = opacity), 1 albedo (alpha = diffuse), 2 the
-// normal (alpha: 0 nothing drawn, 0.5 unlit, 1 lit), 3 depth. XGParams[0..3]: the inverse view-projection.
+// normal (alpha: 0 nothing drawn, 0.5 unlit, 1 lit), 3 depth. XGParams[0..3]: the inverse view-projection. In the
+// roughness debug view mode (XGDebug.x 4) input 0 is the G-buffer material instead.
 #include "../include/pass.common.hlsli"
 #include "../include/lighting.common.hlsli"
 
@@ -25,6 +26,12 @@ float4 PSMain(XGFullscreenOutput input) : SV_Target
     float4x4 inverseViewProjection = float4x4(XGParams[0], XGParams[1], XGParams[2], XGParams[3]);
     float4 world = mul(float4(ndc, depth, 1.0f), inverseViewProjection);
     float3 worldPosition = world.xyz / world.w;
+    if (XGDebug.x != 0)
+    {
+        float4 surface = XGLoadInput(1, pixel);
+        float3 lighting = normal.a > 0.75f ? XGLightingAt(normal.xyz, worldPosition) * surface.a : float3(1.0f, 1.0f, 1.0f);
+        return float4(XGDebugColor(XGDebug.x, surface.rgb, normal.xyz, color.r, lighting), 1.0f);
+    }
     float3 result = color.rgb;
     if (normal.a > 0.75f)
     {

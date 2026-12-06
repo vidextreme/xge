@@ -2593,6 +2593,11 @@ namespace xg
 
     XG_MODULE_EXPORT bool XG_ImUIBeginPopup(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size)
     {
+        return XG_ImUIBeginPopupPadded(ctx, id, position, size, 0.0f);
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIBeginPopupPadded(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size, float padding)
+    {
         if (!ctx || !id)
             return false;
         const std::string name = std::string("###") + id;
@@ -2600,7 +2605,8 @@ namespace xg
             return false;
         const Vec2 requested = LoadVec2(size);
         PlacePopup(ctx->ToScreen(LoadVec2(position)), requested);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        const float pad = (std::max)(padding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
         ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_PopupBg, imui::detail::HeaderBg);
@@ -3038,6 +3044,26 @@ namespace xg
             ImGui::SetScrollHereY(1.0f);
         ImGui::EndChild();
         ctx->ContentOrigin = ctx->ScrollOrigins[--ctx->ScrollDepth];
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIGetScroll(imui::Context* ctx, Vec2* scroll, Vec2* maxScroll)
+    {
+        if (!ctx || ctx->ScrollDepth <= 0)
+            return false;
+        if (scroll)
+            interop::Store(scroll, Vec2(ImGui::GetScrollX(), ImGui::GetScrollY()));
+        if (maxScroll)
+            interop::Store(maxScroll, Vec2(ImGui::GetScrollMaxX(), ImGui::GetScrollMaxY()));
+        return true;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetScroll(imui::Context* ctx, const Vec2* scroll)
+    {
+        if (!ctx || !scroll || ctx->ScrollDepth <= 0)
+            return;
+        const Vec2 value = interop::Load(scroll);
+        ImGui::SetScrollX((std::max)(value.x, 0.0f));
+        ImGui::SetScrollY((std::max)(value.y, 0.0f));
     }
 
     XG_MODULE_EXPORT bool XG_ImUIBeginRegion(imui::Context* ctx, const char* id, const Rect* rect, Vec2* contentSize)

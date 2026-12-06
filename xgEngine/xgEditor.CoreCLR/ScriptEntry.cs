@@ -2115,6 +2115,8 @@ namespace xgEditor.CoreCLR
                 PipelineEditTest(pipelineEdit);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_FRAME") is { Length: > 0 } frameTest)
                 FramePanel.Test(frameTest, frame);
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_VIEW_DEBUG") is { Length: > 0 } viewDebugTest)
+                RenderViewPanel.Test(viewDebugTest, frame);
             if (frame == 60 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineMenu && pipelineMenu.Split(':').Contains("menu")
                 && xg.imui.ImUI.RegisteredPanels.OfType<PipelineEditorPanel>().FirstOrDefault() is { Driver: { } menuDriver } menuPanel)
             {

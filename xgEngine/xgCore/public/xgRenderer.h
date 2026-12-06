@@ -515,6 +515,124 @@ namespace xg {
     };
     static_assert(sizeof(FrameSnapshotInfo) == 64, "FrameSnapshotInfo is mirrored in managed code");
 
+    enum class FrameInspectFlags : uint32_t
+    {
+        None = 0,
+        // Read the source texel at ProbeX, ProbeY back (FrameInspectInfo::Probe, a few frames late).
+        Probe = 1,
+        // Read the whole source back once for FrameInspectInfo::Min/Max (StatsFrame changes when they arrive).
+        Stats = 2,
+    };
+
+    // The resource viewer of the Frame panel: a texture of the main window's frame graph, as the frame left it, drawn
+    // into an image the UI can show. Resource is its index in the Frame snapshot's resources and Name its name there:
+    // while they don't match the current graph nothing is shown. Resource UINT32_MAX stops.
+    struct FrameInspectDesc
+    {
+        uint32_t Size;
+        uint32_t Resource;
+        char Name[96];
+        // Bits 0..3 show R, G, B, A (one bit: that channel as grey); 0 = RGB.
+        uint32_t Channels;
+        uint32_t Flags;
+        // Source values mapped to black and white.
+        float RangeMin;
+        float RangeMax;
+        int32_t ProbeX;
+        int32_t ProbeY;
+    };
+    static_assert(sizeof(FrameInspectDesc) == 128, "FrameInspectDesc is mirrored in managed code");
+
+    enum class FrameInspectState : uint32_t
+    {
+        None = 0,
+        Showing = 1,
+        // The resource isn't in the current graph (the frame changed) or can't be shown (a buffer, the window itself).
+        NotFound = 2,
+        Unsupported = 3,
+    };
+
+    struct FrameInspectInfo
+    {
+        // Set by the caller (sizeof(FrameInspectInfo)).
+        uint32_t Size;
+        // FrameInspectState.
+        uint32_t State;
+        // A UI texture id of the image (the source's size), 0 when none.
+        uint64_t Texture;
+        uint32_t Width;
+        uint32_t Height;
+        // The source's RHI format.
+        uint32_t Format;
+        uint32_t ProbeValid;
+        int32_t ProbeX;
+        int32_t ProbeY;
+        // The texel at ProbeX, ProbeY: colour channels as stored (UNORM 0..1, float as is, depth in R).
+        float Probe[4];
+        float Min[4];
+        float Max[4];
+        // The frame the stats were read in (0: none yet).
+        uint64_t StatsFrame;
+    };
+    static_assert(sizeof(FrameInspectInfo) == 96, "FrameInspectInfo is mirrored in managed code");
+
+    // Debug view modes of a render view (Renderer::SetRenderViewDebug).
+    enum class RenderViewDebugMode : uint32_t
+    {
+        None = 0,
+        // Only the light surfaces take (diffuse times the lights; unlit surfaces white), exposed and tonemapped.
+        Lighting = 1,
+        // Surface albedo, world-space normals (as 0..1) and roughness, shown as stored; render features don't run.
+        Albedo = 2,
+        Normals = 3,
+        Roughness = 4,
+        // How many surfaces each pixel was drawn for (1 blue to 6 or more red); render features don't run.
+        Overdraw = 5,
+        // The exposed luminance in stops around middle grey (0.18) as colour bands, in place of the tonemap.
+        FalseColor = 6,
+    };
+
+    enum class RenderViewDebugFlags : uint32_t
+    {
+        None = 0,
+        // Read the view's exposed luminance back each frame for GetRenderViewHistogram.
+        Histogram = 1,
+    };
+
+    struct RenderViewDebug
+    {
+        // Set by the caller (sizeof(RenderViewDebug)).
+        uint32_t Size;
+        // RenderViewDebugMode.
+        uint32_t Mode;
+        // RenderViewDebugFlags.
+        uint32_t Flags;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(RenderViewDebug) == 16, "RenderViewDebug is mirrored in managed code");
+
+    constexpr uint32_t RenderViewHistogramBins = 64;
+
+    struct RenderViewHistogram
+    {
+        // Set by the caller (sizeof(RenderViewHistogram)).
+        uint32_t Size;
+        uint32_t Valid;
+        uint32_t BinCount;
+        // Pixels counted (a quarter of the view's in each direction).
+        uint32_t Samples;
+        // The stops of exposed luminance around middle grey (0.18) the bins cover; values outside go to the end bins.
+        float MinEV;
+        float MaxEV;
+        // The log average of the exposed luminance, in the same stops.
+        float AverageEV;
+        uint32_t Reserved;
+        // The frame the luminance was read in.
+        uint64_t Frame;
+        uint32_t Bins[RenderViewHistogramBins];
+    };
+    static_assert(sizeof(RenderViewHistogram) == 296, "RenderViewHistogram is mirrored in managed code");
+
     class Renderer : public UIRenderTarget {
     public:
         virtual void Render() = 0;
@@ -649,8 +767,9 @@ namespace xg {
         virtual const char* GetRenderBasePipelineOf(uint32_t viewKind) const = 0;
 
         // Stage preview: the view runs its render features (in run order: gap, then order within the gap) only up to
-        // feature, without it (mode 1, before) or with it (mode 2, after); mode 0 or feature 0 clears the cut. The base
-        // pipeline's own features always run. A feature that isn't running leaves the full frame.
+        // feature, without it (mode 1, before) or with it (mode 2, after), only that feature (mode 3, solo) or every
+        // feature but it (mode 4, without); mode 0 or feature 0 clears the cut. The base pipeline's own features always
+        // run. A feature that isn't running leaves the full frame.
         virtual void SetRenderViewStage(uint64_t viewId, uint64_t feature, uint32_t mode) = 0;
 
         // The main window's frame graph a few frames back (timestamps arrive late), with GPU pass times when the device
@@ -662,6 +781,17 @@ namespace xg {
         // The project's pipeline variant budget (0 = none): the renderer logs a warning each time its live pipelines go
         // over it. RenderStats has the counts.
         virtual void SetPipelineBudget(uint32_t budget) = 0;
+
+        // The Frame panel's resource viewer: keep calling SetFrameInspect while it's shown (it stops 120 frames after
+        // the last call, or with Resource UINT32_MAX); GetFrameInspect reports the image and the readbacks. Inspecting
+        // adds a pass that reads the resource at the end of the frame, which extends a transient's lifetime.
+        virtual void SetFrameInspect(const FrameInspectDesc* desc) = 0;
+        virtual bool GetFrameInspect(FrameInspectInfo* info) = 0;
+
+        // A view's debug view mode and flags (debug->Size must be set). The histogram (RenderViewDebugFlags::Histogram)
+        // arrives a few frames late; GetRenderViewHistogram is false until then and after the flag is cleared.
+        virtual void SetRenderViewDebug(uint64_t viewId, const RenderViewDebug* debug) = 0;
+        virtual bool GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram) = 0;
     };
 
     class JobSystem;

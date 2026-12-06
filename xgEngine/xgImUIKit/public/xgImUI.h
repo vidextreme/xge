@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 35;
+    inline constexpr uint32_t ApiVersion = 37;
 
     struct Context;
     struct PanelEntry;
@@ -123,6 +123,8 @@ namespace xg::imui
         Message,
         // ApiVersion 33.
         Dismount, Mount,
+        // ApiVersion 37.
+        Split,
         Count
     };
 
@@ -493,6 +495,9 @@ namespace xg
     // Non-modal popup (a flyout) opened with OpenPopup(id): placed at position in the current draw space, size.x wide
     // (size.y <= 0 fits the content). A click outside or Escape closes it. Call EndPopup only when BeginPopup returned true.
     XG_MODULE_EXPORT bool XG_ImUIBeginPopup(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size);
+    // BeginPopup with padding pixels around the content on every side (ApiVersion 36), so property rows end before the
+    // right edge. Closed with EndPopup.
+    XG_MODULE_EXPORT bool XG_ImUIBeginPopupPadded(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size, float padding);
     XG_MODULE_EXPORT void XG_ImUIEndPopup(imui::Context* ctx);
     // Overlay (ApiVersion 12): a borderless floating box drawn above everything at position in the current draw space,
     // size.x wide (size.y <= 0 fits the content), that never takes keyboard focus when it appears, so a text field
@@ -566,6 +571,10 @@ namespace xg
     // (a row with ScrollAreaFlags::Horizontal). size <= 0 fills like Canvas. Call EndScrollArea only when Begin returned true.
     XG_MODULE_EXPORT bool XG_ImUIBeginScrollArea(imui::Context* ctx, const char* id, const Vec2* size, imui::ScrollAreaFlags flags);
     XG_MODULE_EXPORT void XG_ImUIEndScrollArea(imui::Context* ctx);
+    // Scroll position of the innermost scroll area (ApiVersion 36), called between Begin and EndScrollArea. GetScroll
+    // reports the offset and the largest offset (0 on an axis that doesn't overflow); SetScroll applies on the next frame.
+    XG_MODULE_EXPORT bool XG_ImUIGetScroll(imui::Context* ctx, Vec2* scroll, Vec2* maxScroll);
+    XG_MODULE_EXPORT void XG_ImUISetScroll(imui::Context* ctx, const Vec2* scroll);
 
     // Region (ApiVersion 13): a transparent child placed at rect in the current draw space (row, canvas or panel space),
     // without scrollbars, whose content is an implicit column with its own draw space. It leaves the layout cursor where

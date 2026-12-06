@@ -439,12 +439,13 @@ namespace xg.imui
 
         // Flyout: Gui.OpenPopup(id) once, then every frame using (var p = Gui.Popup(id, position, size)) { if (p.IsOpen) { ... } }.
         // position is in the current draw space; size.y <= 0 fits the content. A click outside or Escape closes it.
-        public static PopupScope Popup(string id, Vector2 position, Vector2 size = default)
+        // padding insets the content on every side (property rows then end before the right edge).
+        public static PopupScope Popup(string id, Vector2 position, Vector2 size = default, float padding = 0.0f)
         {
             nint ctx = Context;
             byte open;
             fixed (byte* p = Utf8.Encode(id.AsSpan()))
-                open = Native.BeginPopup(ctx, p, &position, &size);
+                open = Native.BeginPopupPadded(ctx, p, &position, &size, padding);
             return new PopupScope(ctx, open != 0);
         }
 
@@ -608,6 +609,29 @@ namespace xg.imui
             fixed (byte* p = Utf8.Encode(id.AsSpan()))
                 open = Native.BeginScrollArea(ctx, p, &size, flags);
             return new ScrollAreaScope(ctx, open != 0);
+        }
+
+        // Inside a scroll area: its scroll offset, the largest offset (0 on an axis that doesn't overflow), and a new
+        // offset, applied on the next frame.
+        public static Vector2 Scroll
+        {
+            get
+            {
+                Vector2 scroll;
+                Native.GetScroll(Context, &scroll, null);
+                return scroll;
+            }
+            set => Native.SetScroll(Context, &value);
+        }
+
+        public static Vector2 ScrollMax
+        {
+            get
+            {
+                Vector2 max;
+                Native.GetScroll(Context, null, &max);
+                return max;
+            }
         }
 
         // using (Gui.Region("##options", rect, out Vector2 content)) { ... }: immediate GUI placed at rect in the current draw

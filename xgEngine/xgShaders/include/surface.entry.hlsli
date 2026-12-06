@@ -3,7 +3,8 @@
 //
 // The entry points the engine generates around a surface shader's EvaluateSurface (see surface.common.hlsli). The
 // shader build compiles a small wrapper that includes the asset, then this file, with these entry points:
-//   XGForwardVS / XGForwardPS   the forward pass: EvaluateSurface lit by the scene, then fog and exposure
+//   XGForwardVS / XGForwardPS   the forward pass: EvaluateSurface lit by the scene, then fog and exposure (or the
+//                               debug view mode's colour, XGDebug.x)
 //   XGGBufferPS                 the deferred G-buffer: EvaluateSurface written for View.DeferredLighting
 //   XGShadowVS                  the shadow caster (position only), defined in surface.common.hlsli
 // SPIR-V renames them to VSMain/PSMain, so every pipeline uses the same entry names.
@@ -19,6 +20,9 @@ PSInput XGForwardVS(VSInput input)
 float4 XGForwardPS(PSInput input) : SV_Target
 {
     XGSurface surface = EvaluateSurface(XGMakeSurfaceInput(input));
+    if (XGDebug.x != 0)
+        return float4(XGDebugColor(XGDebug.x, surface.Albedo, surface.Normal, surface.Roughness,
+            surface.Unlit ? float3(1.0f, 1.0f, 1.0f) : XGLightingAt(surface.Normal, input.worldPos) * surface.Diffuse), surface.Opacity);
     float3 color = surface.Unlit ? surface.Albedo : surface.Albedo * (XGLightingAt(surface.Normal, input.worldPos) * surface.Diffuse);
     color += surface.Emissive;
     return float4(XGApplyEnvironment(color, input.worldPos), surface.Opacity);

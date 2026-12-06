@@ -46,6 +46,8 @@ namespace xg::rhi {
         void Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) override;
         void AliasTexture(TextureHandle texture, TextureState before, TextureState after) override;
         uint32_t WriteTimestamp() override;
+        void CopyTextureRegionToBuffer(TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
+            BufferHandle destination, uint64_t offset, uint32_t rowPitch) override;
 
     private:
         friend class VulkanDevice;
@@ -132,6 +134,7 @@ namespace xg::rhi {
             uint32_t MipCount = 1;
             uint32_t Bindless = InvalidBindless;
             uint32_t Storage = InvalidBindless;
+            rhi::Format ImageFormat = rhi::Format::Unknown;
         };
 
         // Device memory placed textures are bound into (one VMA dedicated allocation).

@@ -74,6 +74,29 @@ namespace xg::rhi {
         RGBA16Float,
     };
 
+    // Bytes per texel of an uncompressed format (BC formats and Unknown: 0).
+    inline uint32_t TexelBytes(Format format)
+    {
+        switch (format)
+        {
+        case Format::RGBA8Unorm: case Format::RGBA8Srgb: case Format::BGRA8Unorm: case Format::BGRA8Srgb: case Format::D32Float: return 4;
+        case Format::R32G32Float: case Format::RGBA16Float: return 8;
+        case Format::R32G32B32Float: return 12;
+        case Format::R32G32B32A32Float: return 16;
+        default: return 0;
+        }
+    }
+
+    // Row pitch alignment of CopyTextureRegionToBuffer (and its offsets' alignment).
+    constexpr uint32_t ReadbackPitchAlignment = 256;
+    constexpr uint32_t ReadbackPlacementAlignment = 512;
+
+    inline uint32_t ReadbackPitch(Format format, uint32_t width)
+    {
+        const uint32_t bytes = TexelBytes(format) * width;
+        return (bytes + ReadbackPitchAlignment - 1) / ReadbackPitchAlignment * ReadbackPitchAlignment;
+    }
+
     enum class BufferUsage : uint32_t
     {
         None = 0,
@@ -141,7 +164,8 @@ namespace xg::rhi {
 
     // Opaque: source alpha blending of colour, then Alpha keeps one-minus-source-alpha in the target's alpha (UI), and
     // AlphaReplaceAlpha writes the source alpha (scene lines).
-    enum class BlendMode : uint32_t { Opaque = 0, Alpha, AlphaReplaceAlpha };
+    // Additive: source plus destination, colour and alpha.
+    enum class BlendMode : uint32_t { Opaque = 0, Alpha, AlphaReplaceAlpha, Additive };
 
     struct BufferHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const BufferHandle&) const = default; };
     struct TextureHandle { uint32_t Id = 0; explicit operator bool() const { return Id != 0; } bool operator==(const TextureHandle&) const = default; };
@@ -329,6 +353,12 @@ namespace xg::rhi {
         // from 0 across the frame's lists in recording order); UINT32_MAX without Capabilities::Timestamps or past
         // MaxTimestamps.
         virtual uint32_t WriteTimestamp() = 0;
+
+        // Copies width x height texels of mip 0 at (x, y) into destination at offset (a multiple of
+        // ReadbackPlacementAlignment), rowPitch bytes apart (a multiple of ReadbackPitchAlignment, see ReadbackPitch),
+        // without staging; the source is in CopySrc. Uncompressed formats only; depth textures copy their depth.
+        virtual void CopyTextureRegionToBuffer(TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
+            BufferHandle destination, uint64_t offset, uint32_t rowPitch) = 0;
     };
 
     class Device

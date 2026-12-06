@@ -103,11 +103,52 @@ namespace xgEditor.CoreCLR
         public const uint StageNone = 0;
         public const uint StageBefore = 1;
         public const uint StageAfter = 2;
+        public const uint StageSolo = 3;
+        public const uint StageWithout = 4;
 
         // Stage preview: the view runs its render features only up to feature (an instance handle), without it
-        // (StageBefore) or with it (StageAfter); StageNone or feature 0 shows the full frame.
+        // (StageBefore) or with it (StageAfter), only that one (StageSolo) or all but it (StageWithout); StageNone or
+        // feature 0 shows the full frame.
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewStage")]
         public static partial void SetStage(ulong id, ulong feature, uint mode);
+
+        public const uint DebugHistogram = 1;
+
+        // Mirrors xg::RenderViewDebug.
+        [StructLayout(LayoutKind.Sequential)]
+        public struct DebugDesc
+        {
+            public uint Size;
+            public uint Mode;
+            public uint Flags;
+            public uint Reserved;
+        }
+
+        public const int HistogramBins = 64;
+
+        // Mirrors xg::RenderViewHistogram.
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Histogram
+        {
+            public uint Size;
+            public uint Valid;
+            public uint BinCount;
+            public uint Samples;
+            public float MinEV;
+            public float MaxEV;
+            public float AverageEV;
+            public uint Reserved;
+            public ulong Frame;
+            public fixed uint Bins[HistogramBins];
+        }
+
+        // The view's debug view mode (ViewDebugMode) and DebugHistogram.
+        [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewDebug")]
+        public static partial void SetDebug(ulong id, DebugDesc* debug);
+
+        // The luminance histogram of a view with DebugHistogram (a few frames late); 0 until it arrives.
+        [LibraryImport(DLL, EntryPoint = "XG_EditorGetSceneViewHistogram")]
+        public static partial int GetHistogram(ulong id, Histogram* histogram);
 
         [LibraryImport(DLL, EntryPoint = "XG_EditorCreateMesh")]
         public static partial ulong CreateMesh(MeshDesc* desc);
