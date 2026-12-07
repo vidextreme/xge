@@ -37,9 +37,9 @@ namespace xgEditor.CoreCLR
         }
 
         [MenuSeparator]
-        [ToolButton("Create Shader", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Code), Priority = 10,
+        [ToolButton("Create Shader", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.ShaderFile), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
-        [ContextMenuButton("Create Shader", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Code), Priority = 10,
+        [ContextMenuButton("Create Shader", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.ShaderFile), Priority = 10,
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
         public static void CreateShader() => AssetCreate.Shader(NavigatorFolder);
 

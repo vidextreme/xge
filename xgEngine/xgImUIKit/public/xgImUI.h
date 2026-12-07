@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 37;
+    inline constexpr uint32_t ApiVersion = 38;
 
     struct Context;
     struct PanelEntry;
@@ -125,6 +125,8 @@ namespace xg::imui
         Dismount, Mount,
         // ApiVersion 37.
         Split,
+        // ApiVersion 38.
+        CSharpFile, ShaderFile,
         Count
     };
 

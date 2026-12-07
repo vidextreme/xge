@@ -13,7 +13,7 @@ namespace xg.editor
 
     // Ribbon placement shared by tools, buttons and toggles. Category and Group are plain names: entries with the same
     // names share a tab and a card. Priority orders entries in a card (lower first; ties keep declaration order).
-    // Icon is a built-in Icon name or a PNG/BMP path (absolute, project-relative, then relative to gameroot/editor).
+    // Icon is a built-in Icon name or a PNG/BMP/TGA path (absolute, project-relative, then relative to gameroot/editor).
     public abstract class ToolLayoutAttribute : Attribute
     {
         public string? Category { get; set; }

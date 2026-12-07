@@ -52,7 +52,7 @@ namespace xg
             delegate* unmanaged[Cdecl]<nint, byte*, void> callback, nint user);
     }
 
-    // Image files decoded by the platform layer (BMP and PNG) into tightly packed RGBA8 pixels.
+    // Image files decoded by the platform layer (BMP, PNG and TGA) into tightly packed RGBA8 pixels.
     public static unsafe partial class ImageFile
     {
         private const string NativeLib = "xgScriptNative";

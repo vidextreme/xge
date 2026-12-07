@@ -50,6 +50,8 @@ namespace xgEditor.CoreCLR
         public override PanelFlags Flags => PanelFlags.NoPadding | PanelFlags.NoScrollbar;
 
         protected ref readonly SceneViewState View => ref _state;
+        // The view's rect in draw space (this frame, once the view is drawn).
+        protected Rect ViewRect { get; private set; }
         protected Vector3 CameraEye { get; set; }
         protected Vector3 CameraTarget { get; set; }
         protected Vector3 CameraUp { get; set; } = new(0.0f, 1.0f, 0.0f);
@@ -109,6 +111,7 @@ namespace xgEditor.CoreCLR
             {
                 Gui.SceneView("##render_view", ref _state, "No 3D renderer (RendererModule is empty)");
                 Rect viewRect = Gui.ItemRect;
+                ViewRect = viewRect;
                 DrawSplit(viewRect);
                 DrawOverlay(viewRect);
                 DrawDebugOverlay(viewRect);
@@ -377,6 +380,7 @@ namespace xgEditor.CoreCLR
                 return;
             Gui.SceneView("##render_view", ref _state, "No 3D renderer (RendererModule is empty)", rect.Size);
             Rect viewRect = Gui.ItemRect;
+            ViewRect = viewRect;
             DrawSplit(viewRect);
             DrawOverlay(viewRect);
             DrawDebugOverlay(viewRect);

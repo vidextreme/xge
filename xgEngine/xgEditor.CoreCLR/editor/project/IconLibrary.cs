@@ -6,7 +6,7 @@ using xg.imui;
 namespace xgEditor.CoreCLR
 {
     // The icons the icon picker offers: the built-in Icon glyphs (without window and play controls) and the project's
-    // images (PNG/BMP) found under any folder named Icons (any case, any depth) in Assets/. The project list is rebuilt
+    // images (PNG/BMP/TGA) found under any folder named Icons (any case, any depth) in Assets/. The project list is rebuilt
     // when the asset index changes.
     public static class IconLibrary
     {
@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
             Icon.None, Icon.WinMinimize, Icon.WinMaximize, Icon.WinRestore, Icon.WinClose, Icon.Kebab,
             Icon.Play, Icon.Pause, Icon.Step, Icon.PlayWindow,
         };
-        private static readonly HashSet<string> _extensions = new(StringComparer.OrdinalIgnoreCase) { "png", "bmp" };
+        private static readonly HashSet<string> _extensions = new(StringComparer.OrdinalIgnoreCase) { "png", "bmp", "tga" };
 
         private static IReadOnlyList<Icon>? _builtIn;
         private static readonly List<AssetEntry> _project = new();

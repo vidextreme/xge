@@ -24,6 +24,213 @@ namespace xg::imui::detail
         dl->AddText(ImVec2(ImFloor(c.x - ts.x * 0.5f), ImFloor(c.y - ts.y * 0.5f)), IM_COL32(24, 24, 24, 255), text);
     }
 
+    namespace
+    {
+        struct TagGlyph { char Ch; int Width; uint8_t Rows[5]; };
+
+        constexpr TagGlyph _tagGlyphs[] = {
+            { 'C', 3, { 3, 4, 4, 4, 3 } },
+            { '#', 5, { 10, 31, 10, 31, 10 } },
+            { 'H', 3, { 5, 5, 7, 5, 5 } },
+            { 'L', 2, { 2, 2, 2, 2, 3 } },
+            { 'S', 3, { 3, 4, 2, 1, 6 } },
+        };
+
+        struct PixelPage { int Size, Left, Right, Top, Bottom, Fold, TagTop, Pad, Line; };
+
+        constexpr PixelPage _pixelPages[] = {
+            { 16, 2, 12, 0, 15, 4, 6, 1, 3 },
+            { 20, 2, 15, 1, 19, 5, 7, 2, 4 },
+            { 24, 3, 18, 1, 22, 5, 9, 2, 5 },
+        };
+
+        constexpr ImU32 _tagInk = IM_COL32(20, 20, 20, 255);
+
+        const TagGlyph* FindTagGlyph(char ch)
+        {
+            for (const TagGlyph& glyph : _tagGlyphs)
+                if (glyph.Ch == ch)
+                    return &glyph;
+            return nullptr;
+        }
+
+        int TagTextWidth(const char* text)
+        {
+            int width = 0;
+            for (const char* p = text; *p; ++p)
+                if (const TagGlyph* glyph = FindTagGlyph(*p))
+                    width += glyph->Width + (width > 0 ? 1 : 0);
+            return width;
+        }
+
+        struct PixelCanvas
+        {
+            ImDrawList* List;
+            float X, Y;
+            int ClipX0, ClipY0, ClipX1, ClipY1;
+
+            void Fill(int x, int y, int w, int h, ImU32 col) const
+            {
+                List->AddRectFilled(ImVec2(X + x, Y + y), ImVec2(X + x + w, Y + y + h), col);
+            }
+
+            void Run(int x, int y, int w, int h, ImU32 col) const
+            {
+                if (w <= 0 || h <= 0)
+                    return;
+                const bool crossesY = y < ClipY1 && y + h > ClipY0;
+                const bool crossesX = x < ClipX1 && x + w > ClipX0;
+                if (!crossesX || !crossesY)
+                {
+                    Fill(x, y, w, h, col);
+                    return;
+                }
+                if (h == 1)
+                {
+                    Fill(x, y, ClipX0 - x, 1, col);
+                    Fill(ClipX1, y, x + w - ClipX1, 1, col);
+                }
+                else
+                {
+                    Fill(x, y, 1, ClipY0 - y, col);
+                    Fill(x, ClipY1, 1, y + h - ClipY1, col);
+                }
+            }
+        };
+
+        ImU32 ScaleAlpha(ImU32 c, ImU32 by)
+        {
+            const float a = static_cast<float>((c >> IM_COL32_A_SHIFT) & 0xFF) * static_cast<float>((by >> IM_COL32_A_SHIFT) & 0xFF) / (255.0f * 255.0f);
+            return WithAlpha(c, a);
+        }
+
+        void PixelTaggedFile(ImDrawList* dl, ImVec2 c, float s, ImU32 tagCol, const char* tag)
+        {
+            const PixelPage& p = s < 18.0f ? _pixelPages[0] : s < 22.0f ? _pixelPages[1] : _pixelPages[2];
+            const ImU32 page = ScaleAlpha(TextColor, tagCol);
+            const ImU32 ink = ScaleAlpha(_tagInk, tagCol);
+            const int textWidth = TagTextWidth(tag);
+            const int tagW = textWidth + p.Pad * 2;
+            const int tagH = 5 + p.Pad * 2;
+            const int tagX = p.Size - tagW - (p.Size == 16 ? 1 : 0);
+            const int tagY = p.TagTop;
+            const PixelCanvas canvas{ dl, ImFloor(c.x) - p.Size / 2, ImFloor(c.y) - p.Size / 2, tagX - 1, tagY - 1, tagX + tagW + 1, tagY + tagH + 1 };
+
+            canvas.Run(p.Left, p.Top, p.Right - p.Fold - p.Left + 1, 1, page);
+            canvas.Run(p.Left, p.Top, 1, p.Bottom - p.Top + 1, page);
+            canvas.Run(p.Left, p.Bottom, p.Right - p.Left + 1, 1, page);
+            canvas.Run(p.Right, p.Top + p.Fold, 1, p.Bottom - p.Top - p.Fold + 1, page);
+            for (int i = 0; i <= p.Fold; ++i)
+                canvas.Fill(p.Right - p.Fold, p.Top + i, i + 1, 1, page);
+            canvas.Run(p.Left + 2, p.Top + p.Line, (std::max)(2, p.Right - p.Fold - p.Left - 3), 1, page);
+
+            canvas.Fill(tagX, tagY, tagW, tagH, tagCol);
+            int x = tagX + p.Pad;
+            for (const char* t = tag; *t; ++t)
+            {
+                const TagGlyph* glyph = FindTagGlyph(*t);
+                if (!glyph)
+                    continue;
+                for (int row = 0; row < 5; ++row)
+                {
+                    int start = -1;
+                    for (int bit = 0; bit <= glyph->Width; ++bit)
+                    {
+                        const bool on = bit < glyph->Width && ((glyph->Rows[row] >> (glyph->Width - 1 - bit)) & 1) != 0;
+                        if (on && start < 0)
+                            start = bit;
+                        else if (!on && start >= 0)
+                        {
+                            canvas.Fill(x + start, tagY + p.Pad + row, bit - start, 1, ink);
+                            start = -1;
+                        }
+                    }
+                }
+                x += glyph->Width + 1;
+            }
+        }
+
+        void TaggedFile(ImDrawList* dl, ImVec2 c, float s, ImU32 tagCol, const char* tag)
+        {
+            if (s < 32.0f)
+            {
+                PixelTaggedFile(dl, c, s, tagCol, tag);
+                return;
+            }
+            const float u = s / 24.0f;
+            const ImVec2 o(ImFloor(c.x - 12.0f * u), ImFloor(c.y - 12.0f * u));
+            const ImU32 page = ScaleAlpha(TextColor, tagCol);
+            const float t = s < 48.0f ? 1.0f : ImFloor(s / 40.0f + 0.5f);
+            const float gap = (std::max)(2.0f, ImFloor(u + 0.5f));
+            auto px = [&](float units) { return ImFloor(units * u + 0.5f); };
+            const float left = o.x + px(2.5f), right = o.x + px(19.0f), top = o.y + px(1.5f), bottom = o.y + px(22.5f), fold = px(3.5f);
+
+            ImFont* font = ImGui::GetIO().Fonts->Fonts.Size > 2 ? ImGui::GetIO().Fonts->Fonts[2] : ImGui::GetFont();
+            const float fontSize = ImClamp(ImFloor(s * 0.27f + 0.5f), 11.0f, 22.0f);
+            const ImVec2 text = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, tag);
+            const float capHeight = ImFloor(fontSize * 0.72f + 0.5f);
+            const float padX = ImFloor(fontSize * 0.3f + 0.5f);
+            const float tagH = capHeight + 2.0f * (std::max)(2.0f, ImFloor(fontSize * 0.18f + 0.5f));
+            const float tagW = ImCeil(text.x) + 2.0f * padX;
+            const float lineX = left + px(3.0f);
+            const float step = (std::max)(px(2.0f), t * 2.0f + 1.0f);
+            const float firstLine = top + fold + (std::max)(2.0f, px(1.2f));
+            const float tagRight = (std::min)(o.x + s, o.x + px(23.5f));
+            const float tagTop = (std::min)(firstLine + step * 2.0f + t + gap, bottom - t - gap - tagH);
+            const ImVec2 tagMin(tagRight - tagW, tagTop);
+            const ImVec2 tagMax(tagRight, tagTop + tagH);
+            const ImVec2 clipMin(tagMin.x - gap, tagMin.y - gap), clipMax(tagMax.x + gap, tagMax.y + gap);
+
+            auto run = [&](float x0, float y0, float x1, float y1)
+            {
+                if (x1 <= x0 || y1 <= y0)
+                    return;
+                if (x1 <= clipMin.x || x0 >= clipMax.x || y1 <= clipMin.y || y0 >= clipMax.y)
+                {
+                    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), page);
+                    return;
+                }
+                if (x1 - x0 > y1 - y0)
+                {
+                    if (clipMin.x > x0)
+                        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(clipMin.x, y1), page);
+                    if (clipMax.x < x1)
+                        dl->AddRectFilled(ImVec2(clipMax.x, y0), ImVec2(x1, y1), page);
+                }
+                else
+                {
+                    if (clipMin.y > y0)
+                        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, clipMin.y), page);
+                    if (clipMax.y < y1)
+                        dl->AddRectFilled(ImVec2(x0, clipMax.y), ImVec2(x1, y1), page);
+                }
+            };
+
+            run(left, top, right - fold, top + t);
+            run(left, top, left + t, bottom);
+            run(left, bottom - t, right, bottom);
+            run(right - t, top + fold, right, bottom);
+            dl->PushClipRect(ImVec2(right - fold, top), ImVec2(right, top + fold), true);
+            dl->AddTriangleFilled(ImVec2(right - fold, top), ImVec2(right - fold, top + fold), ImVec2(right, top + fold), page);
+            dl->PopClipRect();
+
+            const float lineEnds[] = { px(10.5f), px(15.5f), px(15.5f) };
+            float lineY = firstLine;
+            for (float end : lineEnds)
+            {
+                if (lineY + t <= clipMin.y)
+                    run(lineX, lineY, o.x + end, lineY + t);
+                lineY += step;
+            }
+
+            dl->AddRectFilled(tagMin, tagMax, tagCol, ImFloor(fontSize * 0.15f + 0.5f));
+            const float baseline = tagMin.y + ImFloor((tagH + capHeight) * 0.5f + 0.5f);
+            const float ascent = font->GetFontBaked(fontSize)->Ascent;
+            const ImVec2 pos(ImFloor(tagMin.x + (tagW - text.x) * 0.5f + 0.5f), ImFloor(baseline - ascent + 0.5f));
+            dl->AddText(font, fontSize, pos, ScaleAlpha(_tagInk, tagCol), tag);
+        }
+    }
+
     void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col)
     {
         const float h = s * 0.5f;
@@ -384,6 +591,12 @@ namespace xg::imui::detail
                 Arrow(dl, outer, inner, col, h * 0.45f, 1.3f);
             break;
         }
+        case Icon::CSharpFile:
+            TaggedFile(dl, c, s, col, "C#");
+            break;
+        case Icon::ShaderFile:
+            TaggedFile(dl, c, s, col, "HLSL");
+            break;
         case Icon::Split:
         {
             const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.65f) + 0.5f);

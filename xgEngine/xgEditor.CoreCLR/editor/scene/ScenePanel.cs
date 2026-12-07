@@ -131,7 +131,7 @@ namespace xgEditor.CoreCLR
 
         private void FillContext(in SceneViewState view)
         {
-            _context.ViewRect = Gui.ItemRect;
+            _context.ViewRect = ViewRect;
             _context.PixelSize = view.PixelSize;
             _context.CameraPosition = CameraEye;
             _context.CameraTarget = CameraTarget;

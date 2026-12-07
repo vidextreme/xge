@@ -2,12 +2,37 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "xgImage.h"
+#include "ImageTGA.h"
 
 #include <SDL3/SDL.h>
 #include <cstdlib>
 #include <cstring>
 
 namespace xg {
+
+    namespace {
+
+        bool HasExtension(const char* path, const char* extension)
+        {
+            const size_t pathLength = std::strlen(path);
+            const size_t extensionLength = std::strlen(extension);
+            if (pathLength < extensionLength)
+                return false;
+            return SDL_strcasecmp(path + pathLength - extensionLength, extension) == 0;
+        }
+
+        bool LoadTGA(const char* path, ImageRGBA* image)
+        {
+            size_t size = 0;
+            void* data = SDL_LoadFile(path, &size);
+            if (!data)
+                return false;
+            const bool decoded = detail::DecodeTGA(static_cast<const uint8_t*>(data), size, image);
+            SDL_free(data);
+            return decoded;
+        }
+
+    } // namespace
 
     XG_API bool SaveImagePNG(const char* path, const uint8_t* rgba, int width, int height)
     {
@@ -28,6 +53,8 @@ namespace xg {
         *image = {};
         if (!path)
             return false;
+        if (HasExtension(path, ".tga"))
+            return LoadTGA(path, image);
 
         SDL_Surface* loaded = SDL_LoadSurface(path);
         if (!loaded)

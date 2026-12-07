@@ -107,7 +107,7 @@ namespace xg.editor
             "hlsl" or "hlsli" => "shader",
             "xcm" => "material",
             "xcp" or "fbx" => "mesh",
-            "png" or "bmp" => "image",
+            "png" or "bmp" or "tga" => "image",
             "xco" => "archetype",
             "xrp" => "pipeline",
             _ => "other",

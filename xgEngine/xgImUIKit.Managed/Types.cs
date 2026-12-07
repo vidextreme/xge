@@ -90,6 +90,7 @@ namespace xg.imui
         Message,
         Dismount, Mount,
         Split,
+        CSharpFile, ShaderFile,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.

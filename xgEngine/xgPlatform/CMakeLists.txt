@@ -14,7 +14,7 @@ xge_quiet_sources(${_freetypeSources})
 
 xge_target(xgPlatform SHARED
     SOURCES pch.cpp PlatformFactory.cpp WindowFactory.cpp WindowSDL.cpp FileWin.cpp FilePosix.cpp UIRenderTargetSDLGPU.cpp
-            ImageSDL.cpp DialogSDL.cpp PlatformServicesSDL.cpp SplashSDL.cpp
+            ImageSDL.cpp ImageTGA.cpp DialogSDL.cpp PlatformServicesSDL.cpp SplashSDL.cpp
             ${_freetypeSources}
     INCLUDES ftconfig ${XGE_ROOT}/xgCore/public ${XGE_ROOT}/xgUtility ${_freetype}/include
     DEFINES XGPLATFORM_EXPORTS

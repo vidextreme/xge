@@ -93,12 +93,12 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // PNG and BMP files preview their own pixels.
+        // PNG, BMP and TGA files preview their own pixels.
         private sealed class ImageThumbnails : IThumbnailGenerator
         {
             private const int MaxSide = 2048;
 
-            public bool Supports(AssetEntry entry) => entry.Kind == AssetKind.Image && entry.Extension is "png" or "bmp";
+            public bool Supports(AssetEntry entry) => entry.Kind == AssetKind.Image && entry.Extension is "png" or "bmp" or "tga";
 
             public byte[]? Generate(AssetEntry entry, out int width, out int height)
             {

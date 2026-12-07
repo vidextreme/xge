@@ -58,7 +58,8 @@ namespace xg.editor
             public string DataExtension => ProcessedExtension;
 
             public bool Accepts(string extension) =>
-                extension.Equals(".png", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bmp", StringComparison.OrdinalIgnoreCase);
+                extension.Equals(".png", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bmp", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".tga", StringComparison.OrdinalIgnoreCase);
 
             public void WriteDefaultSettings(JsonObject import, JsonObject process) => new TextureSettings().WriteTo(process);
 

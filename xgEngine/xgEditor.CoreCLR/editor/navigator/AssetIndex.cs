@@ -72,6 +72,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 RenderTextureColor = new(111, 179, 232, 255);
         // The icon colour of settings profiles (.xpp), the Volume component's colour.
         public static readonly Color32 ProfileColor = new(127, 209, 168, 255);
+        // The tag colour of shader files (.hlsl).
+        public static readonly Color32 ShaderColor = new(224, 123, 90, 255);
 
         private static readonly Dictionary<string, AssetKind> _kinds = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -147,10 +149,10 @@ namespace xgEditor.CoreCLR
         public static Icon IconOf(AssetKind kind) => kind switch
         {
             AssetKind.Folder => Icon.Folder,
-            AssetKind.Script => Icon.Script,
+            AssetKind.Script => Icon.CSharpFile,
             AssetKind.Image => Icon.Image,
             AssetKind.Material => Icon.Material,
-            AssetKind.Shader => Icon.Code,
+            AssetKind.Shader => Icon.ShaderFile,
             AssetKind.Mesh => Icon.Mesh,
             AssetKind.Archetype => Icon.Blocks,
             AssetKind.Pipeline => Icon.Effects,
@@ -167,7 +169,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Script => Style.Color(StyleColor.IconData),
             AssetKind.Image => Style.Color(StyleColor.IconMaterial),
             AssetKind.Material => Style.Color(StyleColor.IconMaterial),
-            AssetKind.Shader => Style.Color(StyleColor.IconData),
+            AssetKind.Shader => ShaderColor,
             AssetKind.Mesh => Style.Color(StyleColor.IconComponent),
             AssetKind.Archetype => Style.Color(StyleColor.IconWarning),
             AssetKind.Pipeline => PipelineColor,
