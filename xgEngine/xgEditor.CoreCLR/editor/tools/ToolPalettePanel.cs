@@ -47,6 +47,12 @@ namespace xgEditor.CoreCLR
             long left = _pingUntil - Environment.TickCount64;
             bool highlight = left > 0 && (left / BlinkMilliseconds) % 2 == 0;
             _owner.Ribbon.DrawPalette(_owner.FindGroup(Key) ?? _missing, _state, highlight);
+            SetSizeLimits(_state.MinSize, _state.MaxSize);
+            SetFrameAlpha(_state.FrameAlpha);
+            if (_state.TakeSizeRequest(out Vector2 size))
+                SetSize(size);
+            if (_state.TakeCompactToggled())
+                _owner.OnCompactChanged(this, size);
         }
     }
 }

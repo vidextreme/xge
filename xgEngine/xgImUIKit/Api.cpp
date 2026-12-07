@@ -48,6 +48,12 @@ namespace xg::imui
         // last frame: the expanded state is kept up to date through it before the next Begin.
         ImGuiID ExpandKey = 0;
         ImGuiID ExpandTarget = 0;
+        Vec2 MinSize;
+        Vec2 MaxSize;
+        bool HasSizeLimits = false;
+        Vec2 SizeRequest;
+        // Palettes only: alpha of the frame (fill, border, background, resize grips); the content keeps its own.
+        float FrameAlpha = 1.0f;
     };
 
     struct MenuItemEntry
@@ -471,6 +477,12 @@ namespace
     }
 
     bool _lonePanelGrip = true;
+
+    ImU32 ScaleAlpha(ImU32 c, float f)
+    {
+        const float a = static_cast<float>((c >> IM_COL32_A_SHIFT) & 0xFF) * f;
+        return (c & ~IM_COL32_A_MASK) | (static_cast<ImU32>(a + 0.5f) << IM_COL32_A_SHIFT);
+    }
 
     bool IsLoneDocked(const ImGuiWindow* window)
     {
@@ -961,8 +973,20 @@ namespace
                 | (lone ? static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoTabBar) : ImGuiDockNodeFlags_None);
             ImGui::SetNextWindowClass(&windowClass);
         }
-        if (shellStyle)
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, imui::detail::GapBg);
+        const float frameAlpha = palette ? (std::clamp)(entry->FrameAlpha, 0.0f, 1.0f) : 1.0f;
+        int framePushes = 0;
+        if (shellStyle || frameAlpha < 1.0f)
+        {
+            const ImU32 bg = shellStyle ? imui::detail::GapBg : ImGui::GetColorU32(ImGuiCol_WindowBg);
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ScaleAlpha(bg, frameAlpha));
+            ++framePushes;
+        }
+        if (frameAlpha < 1.0f)
+        {
+            for (ImGuiCol col : { ImGuiCol_ResizeGrip, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive })
+                ImGui::PushStyleColor(col, ScaleAlpha(ImGui::GetColorU32(col), frameAlpha));
+            framePushes += 3;
+        }
         const Rect& initial = entry->InitialRect;
         if (initial.Width() > 0.0f && initial.Height() > 0.0f)
         {
@@ -974,6 +998,14 @@ namespace
         {
             ImGui::SetNextWindowSize(ImVec2(420.0f, 320.0f), ImGuiCond_FirstUseEver);
         }
+        if (entry->SizeRequest.x > 0.0f && entry->SizeRequest.y > 0.0f)
+        {
+            ImGui::SetNextWindowSize(ImVec2(entry->SizeRequest.x, entry->SizeRequest.y), ImGuiCond_Always);
+            entry->SizeRequest = Vec2();
+        }
+        if (entry->HasSizeLimits)
+            ImGui::SetNextWindowSizeConstraints(ImVec2(entry->MinSize.x, entry->MinSize.y),
+                ImVec2(entry->MaxSize.x > 0.0f ? entry->MaxSize.x : FLT_MAX, entry->MaxSize.y > 0.0f ? entry->MaxSize.y : FLT_MAX));
         const float edge = palette || lone ? LoneEdge : 0.0f;
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(edge, edge));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, palette || lone ? 0.0f : ImGui::GetStyle().WindowBorderSize);
@@ -989,8 +1021,7 @@ namespace
             windowFlags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoDocking;
         const bool visible = ImGui::Begin(entry->WindowName.c_str(), palette ? nullptr : &open, windowFlags);
         ImGui::PopStyleVar(2);
-        if (shellStyle)
-            ImGui::PopStyleColor();
+        ImGui::PopStyleColor(framePushes);
         if (!palette && entry->PanelIcon > imui::Icon::None && entry->PanelIcon < imui::Icon::Count)
             imui::detail::DrawPanelTabIcon(static_cast<imui::detail::Icon>(entry->PanelIcon));
         if (entry->SelectTabFrames > 0)
@@ -1011,9 +1042,12 @@ namespace
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const ImVec2 lo = window->Pos;
                 const ImVec2 hi(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
-                dl->AddRectFilled(lo, hi, imui::detail::PanelHeaderBg);
-                dl->AddRect(lo, hi, imui::detail::Outline);
-                dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), imui::detail::ButtonHover);
+                if (frameAlpha > 0.0f)
+                {
+                    dl->AddRectFilled(lo, hi, ScaleAlpha(imui::detail::PanelHeaderBg, frameAlpha));
+                    dl->AddRect(lo, hi, ScaleAlpha(imui::detail::Outline, frameAlpha));
+                    dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), ScaleAlpha(imui::detail::ButtonHover, frameAlpha));
+                }
             }
             ImGuiWindow* window = ImGui::GetCurrentWindow();
             const bool noTabBar = shellStyle && !palette && window->DockNode && window->DockNode->IsNoTabBar();
@@ -1363,6 +1397,27 @@ namespace xg
 
     XG_MODULE_EXPORT void XG_ImUIRequestRepaint(imui::PanelHandle)
     {
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetPanelSizeLimits(imui::PanelHandle panel, const Vec2* minSize, const Vec2* maxSize)
+    {
+        if (!IsRegistered(panel))
+            return;
+        panel->MinSize = minSize ? interop::Load(minSize) : Vec2();
+        panel->MaxSize = maxSize ? interop::Load(maxSize) : Vec2();
+        panel->HasSizeLimits = panel->MinSize.x > 0.0f || panel->MinSize.y > 0.0f || panel->MaxSize.x > 0.0f || panel->MaxSize.y > 0.0f;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetPanelFrameAlpha(imui::PanelHandle panel, float alpha)
+    {
+        if (panel)
+            panel->FrameAlpha = alpha;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetPanelSize(imui::PanelHandle panel, const Vec2* size)
+    {
+        if (IsRegistered(panel) && size)
+            panel->SizeRequest = interop::Load(size);
     }
 
     XG_MODULE_EXPORT imui::MenuItemHandle XG_ImUIRegisterMenuItem(const char* path, const char* shortcut, imui::MenuFn callback, void* user)
@@ -2691,6 +2746,11 @@ namespace xg
         return ctx && ImGui::IsItemActive();
     }
 
+    XG_MODULE_EXPORT bool XG_ImUIIsAnyItemActive(imui::Context* ctx)
+    {
+        return ctx && ImGui::IsAnyItemActive();
+    }
+
     XG_MODULE_EXPORT void XG_ImUISetKeyboardFocusHere(imui::Context* ctx)
     {
         if (ctx)
@@ -3310,7 +3370,9 @@ namespace xg
         LayoutItem(ctx);
         const ImVec2 areaSize(requested.x > 0.0f ? requested.x : LayoutFill(ctx, true), requested.y > 0.0f ? requested.y : LayoutFill(ctx, false));
         const bool horizontal = HasFlag(flags, imui::ScrollAreaFlags::Horizontal);
-        const ImGuiWindowFlags windowFlags = horizontal ? ImGuiWindowFlags_HorizontalScrollbar : ImGuiWindowFlags_None;
+        ImGuiWindowFlags windowFlags = horizontal ? ImGuiWindowFlags_HorizontalScrollbar : ImGuiWindowFlags_None;
+        if (HasFlag(flags, imui::ScrollAreaFlags::NoScrollbars))
+            windowFlags |= ImGuiWindowFlags_NoScrollbar;
         const bool padded = HasFlag(flags, imui::ScrollAreaFlags::Padded);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padded ? ImVec2(6.0f, 6.0f) : ImVec2(0.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));

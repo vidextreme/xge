@@ -591,6 +591,24 @@ namespace xg::imui::detail
                 Arrow(dl, outer, inner, col, h * 0.45f, 1.3f);
             break;
         }
+        case Icon::Compact:
+        case Icon::Expand:
+        {
+            const float mid = ImFloor(c.y) + 0.5f;
+            dl->AddLine(ImVec2(c.x - h * 0.9f, mid), ImVec2(c.x + h * 0.9f, mid), col, 1.3f);
+            const float head = h * 0.4f;
+            if (icon == Icon::Compact)
+            {
+                Arrow(dl, ImVec2(c.x, c.y - h * 0.95f), ImVec2(c.x, c.y - h * 0.25f), col, head, 1.3f);
+                Arrow(dl, ImVec2(c.x, c.y + h * 0.95f), ImVec2(c.x, c.y + h * 0.25f), col, head, 1.3f);
+            }
+            else
+            {
+                Arrow(dl, ImVec2(c.x, c.y - h * 0.25f), ImVec2(c.x, c.y - h * 0.95f), col, head, 1.3f);
+                Arrow(dl, ImVec2(c.x, c.y + h * 0.25f), ImVec2(c.x, c.y + h * 0.95f), col, head, 1.3f);
+            }
+            break;
+        }
         case Icon::CSharpFile:
             TaggedFile(dl, c, s, col, "C#");
             break;

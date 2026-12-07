@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 38;
+    inline constexpr uint32_t ApiVersion = 39;
 
     struct Context;
     struct PanelEntry;
@@ -127,6 +127,8 @@ namespace xg::imui
         Split,
         // ApiVersion 38.
         CSharpFile, ShaderFile,
+        // ApiVersion 39.
+        Compact, Expand,
         Count
     };
 
@@ -347,6 +349,8 @@ namespace xg::imui
         Padded     = 1 << 1,
         // Stays scrolled to the bottom while it was at the bottom, so new content stays in view (ApiVersion 32).
         FollowBottom = 1 << 2,
+        // Scrolls with the wheel (and SetScroll) but never shows scrollbars (ApiVersion 39).
+        NoScrollbars = 1 << 3,
     };
     XG_ENABLE_FLAGS(ScrollAreaFlags)
 
@@ -393,6 +397,12 @@ namespace xg
     // Opens the panel docked into its slot on the next frame, even when the layout file remembers it floating (ApiVersion 19).
     XG_MODULE_EXPORT void XG_ImUIDockPanel(imui::PanelHandle panel);
     XG_MODULE_EXPORT void XG_ImUIRequestRepaint(imui::PanelHandle panel);
+    // Floating panels (ApiVersion 39): size limits applied every frame (a max component <= 0 = no limit; all zero clears
+    // them), and a size applied once on the next frame.
+    XG_MODULE_EXPORT void XG_ImUISetPanelSizeLimits(imui::PanelHandle panel, const Vec2* minSize, const Vec2* maxSize);
+    XG_MODULE_EXPORT void XG_ImUISetPanelSize(imui::PanelHandle panel, const Vec2* size);
+    // Palettes: alpha of the frame (0..1); buttons and other content stay opaque.
+    XG_MODULE_EXPORT void XG_ImUISetPanelFrameAlpha(imui::PanelHandle panel, float alpha);
 
     XG_MODULE_EXPORT imui::MenuItemHandle XG_ImUIRegisterMenuItem(const char* path, const char* shortcut, imui::MenuFn callback, void* user);
     XG_MODULE_EXPORT void XG_ImUIUnregisterMenuItem(imui::MenuItemHandle item);
@@ -478,6 +488,8 @@ namespace xg
     XG_MODULE_EXPORT imui::KeyModifiers XG_ImUIGetKeyModifiers(imui::Context* ctx);
     // Whether the previous item is active (a text field being edited, a button being held).
     XG_MODULE_EXPORT bool XG_ImUIIsItemActive(imui::Context* ctx);
+    // Any item is active (a field being dragged or edited, a button held). ApiVersion 39.
+    XG_MODULE_EXPORT bool XG_ImUIIsAnyItemActive(imui::Context* ctx);
     // Gives keyboard focus to the next item (a text field starts editing).
     XG_MODULE_EXPORT void XG_ImUISetKeyboardFocusHere(imui::Context* ctx);
     // Puts UTF-8 text on the system clipboard (ApiVersion 16).

@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 38;
+        public const uint ApiVersion = 39;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -59,6 +59,15 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIRequestRepaint")]
         public static partial void RequestRepaint(nint panel);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelSizeLimits")]
+        public static partial void SetPanelSizeLimits(nint panel, Vector2* minSize, Vector2* maxSize);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelSize")]
+        public static partial void SetPanelSize(nint panel, Vector2* size);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelFrameAlpha")]
+        public static partial void SetPanelFrameAlpha(nint panel, float alpha);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIRegisterMenuItem")]
         public static partial nint RegisterMenuItem(byte* path, byte* shortcut, delegate* unmanaged<nint, void> callback, nint user);
@@ -219,6 +228,9 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIIsItemActive")]
         public static partial byte IsItemActive(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsAnyItemActive")]
+        public static partial byte IsAnyItemActive(nint ctx);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetKeyboardFocusHere")]
         public static partial void SetKeyboardFocusHere(nint ctx);

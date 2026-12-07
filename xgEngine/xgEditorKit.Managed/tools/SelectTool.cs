@@ -14,7 +14,7 @@ namespace xg.editor
     // Like every tool it keeps no selection of its own: Items is the editor selection.
     [EditorTool("Select", Category = "Scene", Group = "Edit", Icon = "Cursor", Style = ToolItemStyle.Icon, ActiveByDefault = true,
         AllowLocked = true, Tooltip = "Select actors and assets")]
-    [ToolGUI(Group = "Edit")]
+    [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class SelectTool : EditorTool, IEditorGUIDraw
     {
         private const int ListedItems = 5;

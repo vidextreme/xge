@@ -190,6 +190,7 @@ namespace xg::imui
         bool KeyPressed(imui::Key key, bool repeat = true) const { return XG_ImUIIsKeyPressed(_ctx, key, repeat); }
         imui::KeyModifiers KeyModifiers() const { return XG_ImUIGetKeyModifiers(_ctx); }
         bool ItemActive() const { return XG_ImUIIsItemActive(_ctx); }
+        bool AnyItemActive() const { return XG_ImUIIsAnyItemActive(_ctx); }
         void FocusNext() const { XG_ImUISetKeyboardFocusHere(_ctx); }
         void SetClipboard(const char* text) const { XG_ImUISetClipboardText(_ctx, text); }
         xg::Rect ItemRect() const { xg::Rect rect; XG_ImUIGetItemRect(_ctx, &rect); return rect; }
@@ -519,6 +520,9 @@ namespace xg::imui
         void Focus() const { XG_ImUIFocusPanel(_handle); }
         void Dock() const { XG_ImUIDockPanel(_handle); }
         void Repaint() const { XG_ImUIRequestRepaint(_handle); }
+        void SetSizeLimits(const xg::Vec2& minSize, const xg::Vec2& maxSize) const { XG_ImUISetPanelSizeLimits(_handle, &minSize, &maxSize); }
+        void SetSize(const xg::Vec2& size) const { XG_ImUISetPanelSize(_handle, &size); }
+        void SetFrameAlpha(float alpha) const { XG_ImUISetPanelFrameAlpha(_handle, alpha); }
         bool IsOpen() const { return XG_ImUIIsPanelOpen(_handle); }
         bool IsRegistered() const { return _handle != nullptr; }
 

@@ -120,6 +120,23 @@ namespace xg.imui
         public void Dock() { if (_handle != 0) Native.DockPanel(_handle); }
         public void Repaint() { if (_handle != 0) Native.RequestRepaint(_handle); }
 
+        // Limits the floating window's size every frame (a max component <= 0 = no limit; all zero clears them).
+        public void SetSizeLimits(Vector2 minSize, Vector2 maxSize)
+        {
+            if (_handle != 0)
+                Native.SetPanelSizeLimits(_handle, &minSize, &maxSize);
+        }
+
+        // Resizes the floating window on the next frame.
+        public void SetSize(Vector2 size)
+        {
+            if (_handle != 0)
+                Native.SetPanelSize(_handle, &size);
+        }
+
+        // Palettes: alpha of the window frame (0..1), applied on the next draw; the content stays opaque.
+        public void SetFrameAlpha(float alpha) { if (_handle != 0) Native.SetPanelFrameAlpha(_handle, alpha); }
+
         private static Panel? FromUser(nint user) =>
             user == 0 ? null : GCHandle.FromIntPtr(user).Target as Panel;
 

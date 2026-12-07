@@ -535,7 +535,7 @@ namespace xgEditor.CoreCLR
 
     [EditorTool("Move", Category = "Scene", Group = "Edit", Priority = 1, Icon = "Move", Style = ToolItemStyle.Icon, AllowLocked = true,
         Tooltip = "Move the selected actors")]
-    [ToolGUI(Group = "Edit")]
+    [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class MoveTool : TransformTool
     {
         public MoveTool() => Step = 0.5f;
@@ -585,7 +585,7 @@ namespace xgEditor.CoreCLR
 
     [EditorTool("Rotate", Category = "Scene", Group = "Edit", Priority = 2, Icon = "Rotate", Style = ToolItemStyle.Icon, AllowLocked = true,
         Tooltip = "Rotate the selected actors")]
-    [ToolGUI(Group = "Edit")]
+    [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class RotateTool : TransformTool
     {
         private const float DegreesToRadians = MathF.PI / 180.0f;
@@ -654,7 +654,7 @@ namespace xgEditor.CoreCLR
 
     [EditorTool("Scale", Category = "Scene", Group = "Edit", Priority = 3, Icon = "Scale", Style = ToolItemStyle.Icon, AllowLocked = true,
         Tooltip = "Scale the selected actors")]
-    [ToolGUI(Group = "Edit")]
+    [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class ScaleTool : TransformTool
     {
         private const float MinFactor = 0.01f;

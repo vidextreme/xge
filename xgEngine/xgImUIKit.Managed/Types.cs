@@ -91,6 +91,8 @@ namespace xg.imui
         Dismount, Mount,
         Split,
         CSharpFile, ShaderFile,
+        // ApiVersion 39.
+        Compact, Expand,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.
@@ -194,6 +196,8 @@ namespace xg.imui
         Padded = 1 << 1,
         // Stays scrolled to the bottom while it was at the bottom.
         FollowBottom = 1 << 2,
+        // Scrolls with the wheel (and Gui.SetScroll) but never shows scrollbars (ApiVersion 39).
+        NoScrollbars = 1 << 3,
     }
 
     // Mirrors xg::imui::PanelPlacementFlags.

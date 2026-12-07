@@ -82,12 +82,27 @@ namespace xg.editor
     }
 
     // Placement of a tool's IEditorGUIDraw GUI in the ribbon. Defaults: the tool's category and group, priority + 1000.
+    // Icon is the GUI's cell in a compact palette (default: the tool's icon).
     [AttributeUsage(AttributeTargets.Class, Inherited = false)]
     public sealed class ToolGUIAttribute : Attribute
     {
         public string? Category { get; set; }
         public string? Group { get; set; }
         public int Priority { get; set; } = int.MinValue;
+        public string? Icon { get; set; }
+        public string? IconColor { get; set; }
+    }
+
+    // In a compact tool palette the control (a [ToolButton]/[ToolToggle] method or an [EditorTool] class) stays an icon
+    // cell that shows the full control in a flyout on hover instead of running it. A tool's [ToolGUI] always does.
+    // icon is the cell's icon (a built-in Icon name or an image path, like ToolLayoutAttribute.Icon); null = the
+    // control's own icon.
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, Inherited = false)]
+    public sealed class NonCompactAttribute : Attribute
+    {
+        public NonCompactAttribute(string? icon = null) => Icon = icon;
+        public string? Icon { get; }
+        public string? IconColor { get; set; }
     }
 
     // Optional look of a ribbon tab. Tabs sort by Priority; on a tie declared ones come first, then by first use.

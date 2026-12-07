@@ -17,8 +17,21 @@ namespace xgEditor.CoreCLR
     {
         private const float PaletteMaxHeight = 480.0f;
 
+        private readonly struct CompactLayout
+        {
+            public CompactLayout(bool vertical, Vector2 normalSize)
+            {
+                Vertical = vertical;
+                NormalSize = normalSize;
+            }
+
+            public bool Vertical { get; }
+            public Vector2 NormalSize { get; }
+        }
+
         private readonly Ribbon _ribbon = new() { AllowDetach = true };
         private readonly Dictionary<string, ToolPalettePanel> _palettes = new();
+        private readonly Dictionary<string, CompactLayout> _compact = new();
         private int _builtVersion = -1;
         private bool _palettesVisible = true;
         private int _paletteCount;
@@ -117,8 +130,14 @@ namespace xgEditor.CoreCLR
                 initial = Rect.FromXYWH(initial.min.x, initial.min.y, size.x, size.y);
             if (Test.InitialPosition is Vector2 at)
                 initial = Rect.FromXYWH(at.x, at.y, initial.Width, initial.Height);
+            if (_compact.TryGetValue(key, out CompactLayout compact) && group is not null && Gui.InContext)
+            {
+                Vector2 compactSize = _ribbon.PaletteCompactSize(group, compact.Vertical);
+                initial = Rect.FromXYWH(initial.min.x, initial.min.y, compactSize.x, compactSize.y);
+            }
             ToolPalettePanel palette = new(this, key, group?.Name ?? key[(key.IndexOf('/') + 1)..], initial);
             _palettes[key] = palette;
+            ApplyCompact(palette);
             palette.Register();
             if (!_palettesVisible)
                 palette.Close();
@@ -152,6 +171,28 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Tools] palette {key} located");
         }
 
+        // A palette's compact state (kept per group, also while it is mounted, so it comes back the same way).
+        private void ApplyCompact(ToolPalettePanel palette)
+        {
+            if (!_compact.TryGetValue(palette.Key, out CompactLayout compact))
+                return;
+            palette.State.Compact = true;
+            palette.State.Vertical = compact.Vertical;
+            palette.State.NormalSize = compact.NormalSize;
+        }
+
+        internal void OnCompactChanged(ToolPalettePanel palette, Vector2 size)
+        {
+            RibbonPaletteState state = palette.State;
+            if (state.Compact)
+                _compact[palette.Key] = new CompactLayout(state.Vertical, state.NormalSize);
+            else
+                _compact.Remove(palette.Key);
+            string shape = state.Compact ? (state.Vertical ? " vertical" : " horizontal") : string.Empty;
+            Debug.Log(string.Create(CultureInfo.InvariantCulture,
+                $"[Tools] palette {palette.Key} compact {(state.Compact ? "on" : "off")}{shape} size {size.x:0}x{size.y:0}"));
+        }
+
         // Shows or hides every palette; hidden palettes stay dismounted.
         public void SetPalettesVisible(bool visible)
         {
@@ -165,15 +206,35 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        public JsonObject? SaveState() => new()
+        public JsonObject? SaveState()
         {
-            ["palettes"] = LayoutState.Array(_palettes.Keys),
-            ["palettesVisible"] = _palettesVisible,
-        };
+            JsonObject compact = new();
+            foreach ((string key, CompactLayout layout) in _compact.OrderBy(p => p.Key, StringComparer.Ordinal))
+                compact[key] = new JsonObject
+                {
+                    ["vertical"] = layout.Vertical,
+                    ["width"] = MathF.Round(layout.NormalSize.x),
+                    ["height"] = MathF.Round(layout.NormalSize.y),
+                };
+            return new JsonObject
+            {
+                ["palettes"] = LayoutState.Array(_palettes.Keys),
+                ["palettesVisible"] = _palettesVisible,
+                ["compactPalettes"] = compact,
+            };
+        }
 
         public void LoadState(JsonObject state)
         {
             _palettesVisible = LayoutState.Flag(state, "palettesVisible", true);
+            _compact.Clear();
+            if (state["compactPalettes"] is JsonObject compact)
+                foreach ((string key, JsonNode? node) in compact)
+                    if (node is JsonObject layout)
+                        _compact[key] = new CompactLayout(LayoutState.Flag(layout, "vertical", false),
+                            new Vector2(LayoutState.Number(layout, "width", 0.0f), LayoutState.Number(layout, "height", 0.0f)));
+            foreach (ToolPalettePanel palette in _palettes.Values)
+                ApplyCompact(palette);
             HashSet<string> keys = LayoutState.Texts(state, "palettes").ToHashSet();
             foreach (string key in _palettes.Keys.Where(k => !keys.Contains(k)).ToArray())
                 Mount(key);
@@ -183,9 +244,11 @@ namespace xgEditor.CoreCLR
             SetPalettesVisible(_palettesVisible);
         }
 
-        // XG_UI_TEST_RIBBON_FLOAT=<category>/<group>[,<category>/<group>...][:locate][:size=<w>,<h>][:at=<x>,<y>][:header][:hide]:
-        // dismounts the groups at frame 30 (size and at set the palettes' first rect, relative to the main window), locates
-        // the first at frame 60 and hides every palette at frame 90; header keeps the palettes' headers shown.
+        // XG_UI_TEST_RIBBON_FLOAT=<category>/<group>[,<category>/<group>...][:locate][:size=<w>,<h>][:at=<x>,<y>][:header][:hide]
+        // [:compact][:peek=<label>][:normal]: dismounts the groups at frame 30 (size and at set the palettes' first rect,
+        // relative to the main window), turns them compact at 45, locates the first at 60, pins the flyout of the compact
+        // cell with that label at 75, hides every palette at 90 and turns compact off at 105; header keeps the palettes'
+        // headers shown.
         private static class Test
         {
             private static readonly string[] _parts =
@@ -222,6 +285,14 @@ namespace xgEditor.CoreCLR
                             palette.State.AlwaysShowHeader = true;
                     }
                 }
+                if ((frame == 45 && _parts.Contains("compact")) || (frame == 105 && _parts.Contains("normal")))
+                    foreach (string key in keys)
+                        if (panel._palettes.TryGetValue(key, out ToolPalettePanel? palette))
+                            palette.State.RequestCompact(frame == 45);
+                if (frame == 75 && _parts.FirstOrDefault(p => p.StartsWith("peek=", StringComparison.Ordinal)) is string peek)
+                    foreach (string key in keys)
+                        if (panel._palettes.TryGetValue(key, out ToolPalettePanel? palette))
+                            palette.State.PinnedFlyout = peek["peek=".Length..];
                 if (frame == 60 && _parts.Contains("locate") && keys.Length > 0)
                     panel.Locate(keys[0]);
                 if (frame == 90 && _parts.Contains("hide"))

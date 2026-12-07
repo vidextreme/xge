@@ -47,7 +47,10 @@ namespace xg.editor
             public ToolGUIAttribute? GuiAttribute;
             public ToolUsability Usability = ToolUsability.Usable;
             public bool Active;
+            public NonCompactAttribute? NonCompact;
+            public ComponentIcon? CompactIcon;
             public ComponentIcon Icon;
+            public ComponentIcon GuiIcon;
         }
 
         private sealed class ControlEntry
@@ -65,6 +68,8 @@ namespace xg.editor
             public MethodInfo? StateGetter;
             public ToolUsability Usability = ToolUsability.Usable;
             public bool State;
+            public NonCompactAttribute? NonCompact;
+            public ComponentIcon? CompactIcon;
             public ComponentIcon Icon;
         }
 
@@ -438,8 +443,13 @@ namespace xg.editor
                 Attribute = attribute,
                 Order = _order++,
                 GuiAttribute = type.GetCustomAttribute<ToolGUIAttribute>(),
+                NonCompact = type.GetCustomAttribute<NonCompactAttribute>(),
                 Icon = ComponentIcons.Resolve(attribute.Icon, attribute.IconColor, imui.Icon.Gizmo),
             };
+            entry.GuiIcon = entry.GuiAttribute?.Icon is string guiIcon
+                ? ComponentIcons.Resolve(guiIcon, entry.GuiAttribute.IconColor, imui.Icon.Settings)
+                : entry.Icon;
+            entry.CompactIcon = CompactIconOf(entry.NonCompact);
             entry.Usability = SafeUsability(attribute.Name, () => tool.OnSelectItems(_selection));
             if (attribute.ActiveByDefault && tool is not IActivatableTool)
                 Debug.LogWarning($"[Tools] {type.FullName}: ActiveByDefault is ignored on a passive tool (it doesn't implement IActivatableTool)");
@@ -695,8 +705,10 @@ namespace xg.editor
                     Group = group ?? DefaultGroup,
                     Order = _order++,
                     Validator = validator,
+                    NonCompact = method.GetCustomAttribute<NonCompactAttribute>(),
                     Icon = ComponentIcons.Resolve(layout.Icon, layout.IconColor, imui.Icon.None),
                 };
+                entry.CompactIcon = CompactIconOf(entry.NonCompact);
                 if (isToggle && toggle!.State is string stateName)
                 {
                     MethodInfo? getter = type.GetMethod(stateName, flags);
@@ -1128,8 +1140,10 @@ namespace xg.editor
                 IsVisible = () => tool.Usability != ToolUsability.NotApplicable,
                 IsToggled = () => tool.Active,
                 Clicked = () => Activate(tool.Tool),
+                NonCompact = tool.NonCompact is not null,
             };
             ApplyIcon(item, tool.Icon, a.IconColor);
+            ApplyCompactIcon(item, tool.CompactIcon, tool.NonCompact?.IconColor);
             return item;
         }
 
@@ -1146,17 +1160,25 @@ namespace xg.editor
                 IsToggled = control.IsToggle ? () => control.State : null,
                 Dot = control.IsToggle ? ToggleDot.Check : ToggleDot.None,
                 Clicked = () => Invoke(control),
+                NonCompact = control.NonCompact is not null,
             };
             ApplyIcon(item, control.Icon, a.IconColor);
+            ApplyCompactIcon(item, control.CompactIcon, control.NonCompact?.IconColor);
             return item;
         }
 
-        private RibbonItem GuiItem(ToolEntry tool, IEditorGUIDraw gui) => new()
+        private RibbonItem GuiItem(ToolEntry tool, IEditorGUIDraw gui)
         {
-            Label = tool.Attribute.Name,
-            IsVisible = () => tool.Active,
-            OnGUI = () => Safe(tool.Attribute.Name, gui.OnGUI),
-        };
+            RibbonItem item = new()
+            {
+                Label = tool.Attribute.Name,
+                IsVisible = () => tool.Active,
+                OnGUI = () => Safe(tool.Attribute.Name, gui.OnGUI),
+                NonCompact = true,
+            };
+            ApplyIcon(item, tool.GuiIcon, tool.GuiAttribute?.Icon is null ? tool.Attribute.IconColor : tool.GuiAttribute.IconColor);
+            return item;
+        }
 
         private static void ApplyIcon(RibbonItem item, ComponentIcon icon, string? colorHex)
         {
@@ -1168,6 +1190,23 @@ namespace xg.editor
             }
             item.Icon = icon.Icon;
             item.IconColor = colorHex is null ? null : icon.Color;
+        }
+
+        private static ComponentIcon? CompactIconOf(NonCompactAttribute? attribute) =>
+            attribute?.Icon is string name ? ComponentIcons.Resolve(name, attribute.IconColor, imui.Icon.Settings) : null;
+
+        private static void ApplyCompactIcon(RibbonItem item, ComponentIcon? icon, string? colorHex)
+        {
+            if (icon is not ComponentIcon resolved)
+                return;
+            if (resolved.Texture != null && resolved.Texture.IsValid)
+            {
+                Texture texture = resolved.Texture;
+                item.DrawCompactIcon = (draw, rect, _) => draw.Image(texture, rect);
+                return;
+            }
+            item.CompactIcon = resolved.Icon;
+            item.CompactIconColor = colorHex is null ? null : resolved.Color;
         }
 
         // ------------------------------------------------------------

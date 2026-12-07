@@ -349,6 +349,9 @@ namespace xg.imui
         // Whether the previous item is active (a text field being edited, a button being held).
         public static bool ItemActive => Native.IsItemActive(Context) != 0;
 
+        // Whether any item is active (a field being dragged or edited, a button being held).
+        public static bool AnyItemActive => Native.IsAnyItemActive(Context) != 0;
+
         // Gives keyboard focus to the next item (a text field starts editing).
         public static void FocusNext() => Native.SetKeyboardFocusHere(Context);
 

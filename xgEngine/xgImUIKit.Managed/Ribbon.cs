@@ -45,9 +45,17 @@ namespace xg.imui
         // HasOptions.
         public ToggleDot Dot { get; set; }
         public Action? Clicked { get; set; }
+        // In a compact palette the item is an icon cell that shows the full control in a flyout on hover instead of
+        // running it. GUI entries always behave this way.
+        public bool NonCompact { get; set; }
+        // The NonCompact cell's icon in a compact palette; none = Icon/DrawIcon.
+        public Icon CompactIcon { get; set; }
+        public Color32? CompactIconColor { get; set; }
+        public Action<Painter, Rect, Color32>? DrawCompactIcon { get; set; }
 
         internal float GuiHeight { get; set; } = 22.0f;
         internal bool IsCell => OnGUI == null && Style == RibbonItemStyle.Icon;
+        internal bool IsNonCompact => NonCompact || OnGUI != null;
     }
 
     public sealed class RibbonGroup
@@ -82,9 +90,60 @@ namespace xg.imui
     public sealed class RibbonPaletteState
     {
         internal bool Revealed;
+        internal RibbonItem? Flyout;
+        internal Rect FlyoutAnchor;
+        internal bool FlyoutOpen;
+        internal bool FlyoutHovered;
+        internal long FlyoutCloseAt;
+        internal float ScrollStep;
+        internal bool CompactToggled;
+        // Window size minus the item area (edges, grip, spacing), measured every frame.
+        internal Vector2 Chrome;
+        internal bool FitPending;
+        internal bool FrameShown = true;
+        internal long IdleSince;
+        internal long LastTick;
+        private Vector2? _sizeRequest;
 
         // Keeps the header shown without hovering (checks and screenshots).
         public bool AlwaysShowHeader { get; set; }
+        // One row (or column) of icon cells; the header's Compact button flips it.
+        public bool Compact { get; set; }
+        // The compact strip runs top to bottom; picked from the window's shape when compact mode turns on.
+        public bool Vertical { get; set; }
+        // The window size before compact mode, restored when it turns off.
+        public Vector2 NormalSize { get; set; }
+        // Size limits for the palette window while compact (only the strip's length can change); zero when not compact.
+        public Vector2 MinSize { get; internal set; }
+        public Vector2 MaxSize { get; internal set; }
+        // Keeps the flyout of the compact cell with this label open (checks and screenshots).
+        public string? PinnedFlyout { get; set; }
+        // Alpha of the window frame for the host to apply (Panel.SetFrameAlpha): a compact palette fades its frame out
+        // after a few idle seconds, leaving the cells and grip lines; hovering the grip brings it back. 1 when not compact.
+        public float FrameAlpha { get; internal set; } = 1.0f;
+
+        // A window size the host should apply (after compact mode changed), once.
+        public bool TakeSizeRequest(out Vector2 size)
+        {
+            size = _sizeRequest ?? default;
+            _sizeRequest = null;
+            return size.x > 0.0f && size.y > 0.0f;
+        }
+
+        // Whether compact mode was switched from the header since the last call.
+        public bool TakeCompactToggled()
+        {
+            bool toggled = CompactToggled;
+            CompactToggled = false;
+            return toggled;
+        }
+
+        // Turns compact mode on or off on the next draw (as the header button does).
+        public void RequestCompact(bool compact) => CompactRequest = compact;
+
+        internal bool? CompactRequest;
+
+        internal void RequestSize(Vector2 size) => _sizeRequest = size;
     }
 
     public sealed class RibbonCategory
@@ -122,9 +181,25 @@ namespace xg.imui
         private const float MinCellWidth = 26.0f;
         private const float GripHeight = 8.0f;
         private const float RevealStrip = 12.0f;
+        private const float PaletteEdge = 2.0f;
+        private const float CompactCell = 26.0f;
+        private const float CompactGap = 2.0f;
+        private const float CompactPad = 4.0f;
+        private const float CompactSeparator = 7.0f;
+        private const float CompactThickness = CompactCell + CompactPad * 2.0f;
+        private const float CompactScrollButton = 14.0f;
+        private const float NarrowHeaderButton = 16.0f;
+        private const float SideButtonColumn = 22.0f;
+        private const float CompactPlatePad = 2.0f;
+        private const float CompactPlateRounding = 4.0f;
+        private const long FrameFadeDelay = 1000;
+        private const float FrameFadeTime = 0.4f;
+        private const float FlyoutWidth = 200.0f;
+        private const long FlyoutCloseDelay = 150;
         private const string OverflowPopupId = "ribbon_more";
+        private const string FlyoutPopupId = "palette_flyout";
 
-        private enum PlacedKind { Card, Header, Segment, Wide, Cell, More, Gui, Placeholder }
+        private enum PlacedKind { Card, Header, Segment, Wide, Cell, More, Gui, Placeholder, Compact, Separator }
 
         private struct Placed
         {
@@ -793,29 +868,40 @@ namespace xg.imui
 
         // Draws a detached group as a palette filling the current panel (PanelFlags.Palette | NoPadding | NoScrollbar): a
         // grip strip that moves the window and below it every item of the group in a scroll area. Items that don't apply
-        // to the selection stay in place, disabled. The header (group name, Mount, also a drag handle) slides over the top
-        // edge when the mouse enters the top strip and stays while the mouse is over it. highlight draws an
-        // Accent outline around the window (locating it).
+        // to the selection stay in place, disabled. The header (group name, Compact, Mount, also a drag handle) slides over
+        // the top edge when the mouse enters the top strip and stays while the mouse is over it. highlight draws an
+        // Accent outline around the window (locating it). In compact mode the items are one row or column of icon cells
+        // (state.Vertical); the host applies state.MinSize/MaxSize and TakeSizeRequest to the window.
         public void DrawPalette(RibbonGroup group, RibbonPaletteState state, bool highlight)
         {
             _lineHeight = Gui.MeasureText("Ag").y;
+            if (state.CompactRequest is bool requested)
+            {
+                state.CompactRequest = null;
+                SetCompact(group, state, requested);
+            }
+            bool compact = state.Compact;
+            bool sideGrip = compact && !state.Vertical;
             Vector2 window = Gui.AvailableSize;
             Vector2 mouse = Gui.MousePosition;
             bool inside = mouse.x >= 0.0f && mouse.y >= 0.0f && mouse.x < window.x && mouse.y < window.y;
-            state.Revealed = inside && (mouse.y < RevealStrip || (state.Revealed && mouse.y < HeaderHeight + 1.0f));
+            if (!compact)
+                state.Revealed = inside && (mouse.y < RevealStrip || (state.Revealed && mouse.y < HeaderHeight + 1.0f));
+            else if (sideGrip)
+                state.Revealed = inside && state.FrameShown && (mouse.x < RevealStrip || (state.Revealed && mouse.x < GripHeight + 1.0f + SideButtonColumn + 1.0f));
+            else
+                state.Revealed = inside && state.FrameShown && (mouse.y < RevealStrip || (state.Revealed && mouse.y < GripHeight + 1.0f + HeaderHeight + 1.0f));
             state.Revealed |= state.AlwaysShowHeader;
 
-            using (var grip = Gui.Canvas("##palette_grip", new Vector2(0.0f, GripHeight + 1.0f)))
+            bool gripHovered;
+            using (var grip = Gui.Canvas("##palette_grip", sideGrip ? new Vector2(GripHeight + 1.0f, CompactThickness) : new Vector2(0.0f, GripHeight + 1.0f)))
             {
                 Painter draw = grip.Draw;
-                Rect strip = Rect.FromXYWH(0.0f, 0.0f, grip.Size.x, GripHeight);
-                Gui.WindowDragArea("##palette_drag", strip);
-                draw.RectFilled(strip, Style.Color(StyleColor.PanelHeaderHover));
-                draw.Line(new Vector2(0.0f, strip.max.y + 0.5f), new Vector2(strip.max.x, strip.max.y + 0.5f), Style.Color(StyleColor.SegmentBg));
-                float cx = MathF.Round(strip.Center.x);
-                Color32 lines = Style.Color(StyleColor.TextDim);
-                draw.Line(new Vector2(cx - 11.0f, 2.5f), new Vector2(cx + 11.0f, 2.5f), lines);
-                draw.Line(new Vector2(cx - 11.0f, 5.5f), new Vector2(cx + 11.0f, 5.5f), lines);
+                Rect strip = sideGrip ? Rect.FromXYWH(0.0f, 0.0f, GripHeight, grip.Size.y) : Rect.FromXYWH(0.0f, 0.0f, grip.Size.x, GripHeight);
+                gripHovered = Gui.WindowDragArea("##palette_drag", strip).Hovered();
+                if (compact)
+                    Gui.Tooltip(string.IsNullOrEmpty(group.Tooltip) ? group.Name : $"{group.Name}\n{group.Tooltip}");
+                DrawGrip(draw, strip, sideGrip, compact ? state.FrameAlpha : 1.0f);
                 if (highlight)
                 {
                     draw.Layer(DrawLayer.Foreground);
@@ -823,15 +909,483 @@ namespace xg.imui
                     draw.Layer(DrawLayer.Panel);
                 }
             }
+            if (sideGrip)
+                Gui.SameLine(0.0f);
 
-            using (var area = Gui.ScrollArea("##palette_body", default, ScrollAreaFlags.Horizontal))
+            if (compact)
             {
-                if (area.IsOpen)
-                    DrawPaletteItems(group);
+                DrawCompactStrip(group, state);
+                UpdateCompactLimits(group, state);
+                if (state.FitPending)
+                {
+                    state.FitPending = false;
+                    state.RequestSize(PaletteCompactSize(group, state.Vertical, state.Chrome));
+                }
+            }
+            else
+            {
+                using (var area = Gui.ScrollArea("##palette_body", default, ScrollAreaFlags.Horizontal))
+                {
+                    if (area.IsOpen)
+                        DrawPaletteItems(group);
+                }
+                MeasureChrome(state);
+                state.Flyout = null;
             }
 
+            UpdateFrameFade(state, compact, inside, gripHovered);
             if (state.Revealed)
-                DrawPaletteHeader(group, window.x);
+            {
+                if (!compact)
+                    DrawPaletteHeader(group, state, window.x);
+                else if (sideGrip)
+                    DrawCompactButtons(group, state, Rect.FromXYWH(GripHeight + 1.0f, 0.0f, SideButtonColumn, window.y), true);
+                else
+                    DrawCompactButtons(group, state, Rect.FromXYWH(0.0f, GripHeight + 1.0f, window.x, HeaderHeight), false);
+            }
+            if (state.Compact)
+                DrawFlyout(group, state);
+        }
+
+        // The grip strip: two lines along it. faded (frame alpha below 1) fades the strip and lifts the lines with a shadow
+        // so they stay visible over the scene.
+        private static void DrawGrip(Painter draw, Rect strip, bool vertical, float frameAlpha)
+        {
+            draw.RectFilled(strip, Faded(Style.Color(StyleColor.PanelHeaderHover), frameAlpha));
+            Color32 edge = Faded(Style.Color(StyleColor.SegmentBg), frameAlpha);
+            if (vertical)
+                draw.Line(new Vector2(strip.max.x + 0.5f, 0.0f), new Vector2(strip.max.x + 0.5f, strip.max.y), edge);
+            else
+                draw.Line(new Vector2(0.0f, strip.max.y + 0.5f), new Vector2(strip.max.x, strip.max.y + 0.5f), edge);
+            float fade = 1.0f - frameAlpha;
+            Color32 dim = Style.Color(StyleColor.TextDim);
+            Color32 bright = Style.Color(StyleColor.Text);
+            Color32 lines = new(Lerp(dim.r, bright.r, fade), Lerp(dim.g, bright.g, fade), Lerp(dim.b, bright.b, fade), 255);
+            Color32 shadow = new(0, 0, 0, (byte)MathF.Round(170.0f * fade));
+            float c = MathF.Round(vertical ? strip.Center.y : strip.Center.x);
+            for (int i = 0; i < 2; i++)
+            {
+                float offset = i == 0 ? 2.5f : 5.5f;
+                Vector2 from = vertical ? new Vector2(offset, c - 11.0f) : new Vector2(c - 11.0f, offset);
+                Vector2 to = vertical ? new Vector2(offset, c + 11.0f) : new Vector2(c + 11.0f, offset);
+                if (shadow.a > 0)
+                    draw.Line(new Vector2(from.x + 1.0f, from.y + 1.0f), new Vector2(to.x + 1.0f, to.y + 1.0f), shadow);
+                draw.Line(from, to, lines);
+            }
+        }
+
+        private static Color32 Faded(Color32 color, float alpha) => new(color.r, color.g, color.b, (byte)MathF.Round(color.a * alpha));
+
+        private static byte Lerp(byte a, byte b, float t) => (byte)MathF.Round(a + (b - a) * t);
+
+        // Compact palettes only: the frame stays while the mouse is over the window, a field is being edited or a flyout
+        // is open, fades out FrameFadeDelay after that, and comes back when the grip is hovered.
+        private static void UpdateFrameFade(RibbonPaletteState state, bool compact, bool inside, bool gripHovered)
+        {
+            long now = Environment.TickCount64;
+            float dt = state.LastTick == 0 ? 0.0f : Math.Clamp(now - state.LastTick, 0, 100) / 1000.0f;
+            state.LastTick = now;
+            if (!compact)
+            {
+                state.FrameShown = true;
+                state.IdleSince = now;
+                state.FrameAlpha = 1.0f;
+                return;
+            }
+            if (gripHovered)
+                state.FrameShown = true;
+            if (state.FrameShown && (inside || state.Revealed || state.Flyout != null || Gui.AnyItemActive))
+                state.IdleSince = now;
+            else if (state.FrameShown && now - state.IdleSince > FrameFadeDelay)
+                state.FrameShown = false;
+            float target = state.FrameShown ? 1.0f : 0.0f;
+            float step = dt / FrameFadeTime;
+            state.FrameAlpha = state.FrameAlpha < target ? MathF.Min(target, state.FrameAlpha + step) : MathF.Max(target, state.FrameAlpha - step);
+        }
+
+        // Turns compact mode on or off for the palette drawn now: on keeps the current window size to restore and picks
+        // the strip's direction from its shape, off restores that size.
+        private void SetCompact(RibbonGroup group, RibbonPaletteState state, bool compact)
+        {
+            if (state.Compact == compact)
+                return;
+            Vector2 window = Gui.PanelPlacement.Window.Size;
+            state.Compact = compact;
+            state.CompactToggled = true;
+            state.Flyout = null;
+            state.FlyoutOpen = false;
+            if (compact)
+            {
+                state.NormalSize = window;
+                state.Vertical = window.y > window.x;
+                state.FitPending = true;
+                state.FrameShown = true;
+                state.IdleSince = Environment.TickCount64;
+                Vector2 chrome = state.Chrome;
+                if (!state.Vertical && chrome.x > 0.0f)
+                    chrome = new Vector2(chrome.x + GripHeight + 1.0f, chrome.x);
+                state.RequestSize(PaletteCompactSize(group, state.Vertical, chrome));
+                return;
+            }
+            state.MinSize = default;
+            state.MaxSize = default;
+            Vector2 normal = state.NormalSize;
+            if (normal.x <= 0.0f || normal.y <= 0.0f)
+            {
+                float width = MathF.Max(PaletteMinWidth(group), 170.0f);
+                normal = new Vector2(width + PaletteEdge * 2.0f, MathF.Min(PaletteHeight(group, width) + 10.0f, 480.0f));
+            }
+            state.RequestSize(normal);
+        }
+
+        // The compact palette window's size showing every cell.
+        public float PaletteCompactLength(RibbonGroup group)
+        {
+            PaletteItems(group, _paletteItems);
+            _palettePlaced.Clear();
+            return LayoutCompact(_palettePlaced, _paletteItems, false);
+        }
+
+        // chrome: the window size around the strip (edges, grip); default = measured on a palette window.
+        public Vector2 PaletteCompactSize(RibbonGroup group, bool vertical, Vector2 chrome = default)
+        {
+            if (chrome.x <= 0.0f || chrome.y <= 0.0f)
+                chrome = DefaultChrome(vertical);
+            float length = PaletteCompactLength(group);
+            return vertical
+                ? new Vector2(chrome.x + CompactThickness, chrome.y + length)
+                : new Vector2(chrome.x + length, chrome.y + CompactThickness);
+        }
+
+        private static Vector2 DefaultChrome(bool vertical) => vertical
+            ? new Vector2(PaletteEdge * 2.0f, GripHeight + 1.0f + PaletteEdge * 2.0f + 4.0f)
+            : new Vector2(PaletteEdge * 2.0f + GripHeight + 1.0f, PaletteEdge * 2.0f);
+
+        // The window size around the item area this frame (the scroll area just drawn).
+        private static void MeasureChrome(RibbonPaletteState state)
+        {
+            Rect area = Gui.ItemRect;
+            Vector2 window = Gui.PanelPlacement.Window.Size;
+            if (area.Width > 0.0f && area.Height > 0.0f && window.x > 0.0f && window.y > 0.0f)
+                state.Chrome = new Vector2(MathF.Round(window.x - area.Width), MathF.Round(window.y - area.Height));
+        }
+
+        private void UpdateCompactLimits(RibbonGroup group, RibbonPaletteState state)
+        {
+            Vector2 chrome = state.Chrome.x > 0.0f ? state.Chrome : DefaultChrome(state.Vertical);
+            Vector2 full = PaletteCompactSize(group, state.Vertical, chrome);
+            float shortest = CompactThickness;
+            if (state.Vertical)
+            {
+                state.MinSize = new Vector2(full.x, chrome.y + shortest);
+                state.MaxSize = full;
+            }
+            else
+            {
+                state.MinSize = new Vector2(chrome.x + shortest, full.y);
+                state.MaxSize = full;
+            }
+        }
+
+        // One cell per item along the strip, with a separator where icon cells and wide or GUI items meet. Returns the
+        // strip's length.
+        private static float LayoutCompact(List<Placed> target, List<RibbonItem> items, bool vertical)
+        {
+            float position = CompactPad;
+            bool first = true;
+            bool lastCell = false;
+            foreach (RibbonItem item in items)
+            {
+                bool cell = item.IsCell;
+                if (!first)
+                {
+                    if (cell != lastCell)
+                    {
+                        Rect span = vertical
+                            ? Rect.FromXYWH(CompactPad, position, CompactCell, CompactSeparator)
+                            : Rect.FromXYWH(position, CompactPad, CompactSeparator, CompactCell);
+                        target.Add(new Placed { Kind = PlacedKind.Separator, Rect = span });
+                        position += CompactSeparator;
+                    }
+                    else
+                    {
+                        position += CompactGap;
+                    }
+                }
+                Rect rect = vertical
+                    ? Rect.FromXYWH(CompactPad, position, CompactCell, CompactCell)
+                    : Rect.FromXYWH(position, CompactPad, CompactCell, CompactCell);
+                target.Add(new Placed { Kind = PlacedKind.Compact, Rect = rect, Item = item });
+                position += CompactCell;
+                first = false;
+                lastCell = cell;
+            }
+            return position + CompactPad;
+        }
+
+        private void DrawCompactStrip(RibbonGroup group, RibbonPaletteState state)
+        {
+            bool vertical = state.Vertical;
+            PaletteItems(group, _paletteItems);
+            _palettePlaced.Clear();
+            float length = LayoutCompact(_palettePlaced, _paletteItems, vertical);
+            ScrollAreaFlags flags = ScrollAreaFlags.NoScrollbars | (vertical ? ScrollAreaFlags.None : ScrollAreaFlags.Horizontal);
+            Vector2 scroll = default;
+            Vector2 scrollMax = default;
+            RibbonItem? hovered = null;
+            Rect hoveredRect = default;
+            using (var area = Gui.ScrollArea("##palette_strip", vertical ? default : new Vector2(0.0f, CompactThickness), flags))
+            {
+                if (area.IsOpen)
+                {
+                    if (state.ScrollStep != 0.0f)
+                    {
+                        Vector2 current = Gui.Scroll;
+                        Gui.Scroll = vertical ? new Vector2(0.0f, current.y + state.ScrollStep) : new Vector2(current.x + state.ScrollStep, 0.0f);
+                        state.ScrollStep = 0.0f;
+                    }
+                    scroll = Gui.Scroll;
+                    scrollMax = Gui.ScrollMax;
+                    Vector2 view = Gui.AvailableSize;
+                    Vector2 size = vertical ? new Vector2(CompactThickness, length) : new Vector2(length, CompactThickness);
+                    using var canvas = Gui.Canvas("##palette_cells", size);
+                    Painter draw = canvas.Draw;
+                    Vector2 mouse = Gui.MousePosition;
+                    bool mouseInView = Rect.FromXYWH(scroll.x, scroll.y, view.x, view.y).Contains(mouse);
+                    Vector2? flyoutMouse = state.Flyout != null && mouseInView ? mouse : null;
+                    if (state.FrameAlpha < 1.0f)
+                        DrawCompactPlates(draw, 1.0f - state.FrameAlpha);
+                    for (int i = 0; i < _palettePlaced.Count; i++)
+                    {
+                        Placed placed = _palettePlaced[i];
+                        if (placed.Kind == PlacedKind.Separator)
+                        {
+                            DrawCompactSeparator(draw, placed.Rect, vertical, state.FrameAlpha);
+                            continue;
+                        }
+                        using (Gui.Id(i))
+                        {
+                            if (DrawCompactCell(draw, placed, state, flyoutMouse))
+                            {
+                                hovered = placed.Item;
+                                hoveredRect = placed.Rect;
+                            }
+                        }
+                    }
+                }
+            }
+            Rect strip = Gui.ItemRect;
+            MeasureChrome(state);
+            if (!vertical)
+                state.Chrome = new Vector2(state.Chrome.x, PaletteEdge * 2.0f);
+            if (hovered != null)
+            {
+                Vector2 offset = new(strip.min.x - scroll.x, strip.min.y - scroll.y);
+                OpenFlyout(state, hovered, new Rect(new Vector2(hoveredRect.min.x + offset.x, hoveredRect.min.y + offset.y),
+                    new Vector2(hoveredRect.max.x + offset.x, hoveredRect.max.y + offset.y)));
+            }
+            DrawCompactScrollButtons(state, strip, scroll, scrollMax);
+            if (state.PinnedFlyout != null && state.Flyout == null)
+                PinFlyout(state, strip, scroll);
+        }
+
+        private void PinFlyout(RibbonPaletteState state, Rect strip, Vector2 scroll)
+        {
+            foreach (Placed placed in _palettePlaced)
+            {
+                if (placed.Kind != PlacedKind.Compact || placed.Item!.Label != state.PinnedFlyout || !placed.Item.IsNonCompact)
+                    continue;
+                Vector2 offset = new(strip.min.x - scroll.x, strip.min.y - scroll.y);
+                OpenFlyout(state, placed.Item, new Rect(new Vector2(placed.Rect.min.x + offset.x, placed.Rect.min.y + offset.y),
+                    new Vector2(placed.Rect.max.x + offset.x, placed.Rect.max.y + offset.y)));
+                return;
+            }
+        }
+
+        // While the frame is faded each run of cells between separators sits on a tight plate (2 px around the cells),
+        // fading in as the frame fades out; the gap between plates replaces the separator line.
+        private void DrawCompactPlates(Painter draw, float alpha)
+        {
+            Color32 fill = Faded(Style.Color(StyleColor.PanelHeaderBg), 0.88f * alpha);
+            Color32 edge = new(0, 0, 0, (byte)MathF.Round(140.0f * alpha));
+            bool open = false;
+            Rect run = default;
+            for (int i = 0; i <= _palettePlaced.Count; i++)
+            {
+                bool cell = i < _palettePlaced.Count && _palettePlaced[i].Kind == PlacedKind.Compact;
+                if (cell)
+                {
+                    Rect rect = _palettePlaced[i].Rect;
+                    run = open ? new Rect(run.min.Min(rect.min), run.max.Max(rect.max)) : rect;
+                    open = true;
+                    continue;
+                }
+                if (!open)
+                    continue;
+                Rect plate = new(new Vector2(run.min.x - CompactPlatePad, run.min.y - CompactPlatePad), new Vector2(run.max.x + CompactPlatePad, run.max.y + CompactPlatePad));
+                draw.RectFilled(plate, fill, CompactPlateRounding);
+                draw.Rect(plate, edge, CompactPlateRounding);
+                open = false;
+            }
+        }
+
+        private static void DrawCompactSeparator(Painter draw, Rect span, bool vertical, float frameAlpha)
+        {
+            if (frameAlpha <= 0.0f)
+                return;
+            Color32 color = Faded(Style.Color(StyleColor.ButtonHover), frameAlpha);
+            if (vertical)
+            {
+                float y = MathF.Floor(span.Center.y) + 0.5f;
+                draw.Line(new Vector2(span.min.x + 4.0f, y), new Vector2(span.max.x - 4.0f, y), color);
+            }
+            else
+            {
+                float x = MathF.Floor(span.Center.x) + 0.5f;
+                draw.Line(new Vector2(x, span.min.y + 4.0f), new Vector2(x, span.max.y - 4.0f), color);
+            }
+        }
+
+        // An icon cell: runs the item, or for a NonCompact item shows the flyout. Returns true while a NonCompact cell is
+        // hovered.
+        // flyoutMouse: the mouse in cell space while a flyout is open. The open popup keeps ImGui from reporting hover on
+        // this window, so the cell under the mouse is found by position then.
+        private bool DrawCompactCell(Painter draw, in Placed placed, RibbonPaletteState state, Vector2? flyoutMouse)
+        {
+            RibbonItem item = placed.Item!;
+            if (!item.IsNonCompact)
+            {
+                DrawItem(draw, placed, !(item.IsVisible?.Invoke() ?? true));
+                return false;
+            }
+            Rect rect = placed.Rect;
+            bool enabled = (item.IsVisible?.Invoke() ?? true) && (item.IsEnabled?.Invoke() ?? true);
+            bool toggled = item.IsToggled?.Invoke() ?? false;
+            Result hit = Gui.HitArea("##item", rect);
+            bool hovered = hit.Hovered() || (flyoutMouse is Vector2 mouse && rect.Contains(mouse));
+            bool open = state.Flyout == item;
+            ToggleButton.Background(draw, rect, toggled, enabled, enabled && (hovered || open), false);
+            bool custom = item.DrawCompactIcon != null || item.CompactIcon != Icon.None;
+            ToggleButton.Colors(toggled, enabled, custom ? item.CompactIconColor : item.IconColor, out Color32 iconColor, out _);
+            Rect iconRect = Rect.FromCenterSize(rect.Center, new Vector2(16.0f, 16.0f));
+            if (item.DrawCompactIcon != null)
+                item.DrawCompactIcon(draw, iconRect, iconColor);
+            else if (item.CompactIcon != Icon.None)
+                draw.Icon(item.CompactIcon, iconRect.Center, iconRect.Width, iconColor);
+            else
+                DrawItemIcon(draw, item, iconRect, iconColor);
+            Color32 mark = Style.Color(StyleColor.IconWarning);
+            draw.TriangleFilled(new Vector2(rect.max.x - 2.0f, rect.max.y - 8.0f), new Vector2(rect.max.x - 2.0f, rect.max.y - 2.0f),
+                new Vector2(rect.max.x - 8.0f, rect.max.y - 2.0f), mark);
+            return hovered;
+        }
+
+        private static void OpenFlyout(RibbonPaletteState state, RibbonItem item, Rect anchor)
+        {
+            if (state.Flyout != item)
+                state.FlyoutOpen = true;
+            state.Flyout = item;
+            state.FlyoutAnchor = anchor;
+            state.FlyoutCloseAt = Environment.TickCount64 + FlyoutCloseDelay;
+        }
+
+        // Chevrons at the ends of a strip that doesn't fit: scroll it a few cells.
+        private static void DrawCompactScrollButtons(RibbonPaletteState state, Rect strip, Vector2 scroll, Vector2 scrollMax)
+        {
+            bool vertical = state.Vertical;
+            float position = vertical ? scroll.y : scroll.x;
+            float max = vertical ? scrollMax.y : scrollMax.x;
+            if (max <= 0.5f)
+                return;
+            for (int end = 0; end < 2; end++)
+            {
+                bool atStart = end == 0;
+                if (atStart ? position <= 0.5f : position >= max - 0.5f)
+                    continue;
+                Rect rect = vertical
+                    ? (atStart ? Rect.FromXYWH(strip.min.x, strip.min.y, strip.Width, CompactScrollButton)
+                               : Rect.FromXYWH(strip.min.x, strip.max.y - CompactScrollButton, strip.Width, CompactScrollButton))
+                    : (atStart ? Rect.FromXYWH(strip.min.x, strip.min.y, CompactScrollButton, strip.Height)
+                               : Rect.FromXYWH(strip.max.x - CompactScrollButton, strip.min.y, CompactScrollButton, strip.Height));
+                using var region = Gui.Region(atStart ? "##palette_scroll_start" : "##palette_scroll_end", rect, out _);
+                if (!region.IsOpen)
+                    continue;
+                using var canvas = Gui.Canvas("##palette_scroll_button", rect.Size);
+                Painter draw = canvas.Draw;
+                Rect local = Rect.FromXYWH(0.0f, 0.0f, rect.Width, rect.Height);
+                Result hit = Gui.HitArea("##scroll", local);
+                draw.RectFilled(local, Style.Color(hit.Hovered() ? StyleColor.ButtonHover : StyleColor.PanelHeaderHover));
+                Color32 color = Style.Color(hit.Hovered() ? StyleColor.TextSelected : StyleColor.Text);
+                Vector2 c = local.Center;
+                float sign = atStart ? -1.0f : 1.0f;
+                if (vertical)
+                    draw.TriangleFilled(new Vector2(c.x - 4.0f, c.y - 2.0f * sign), new Vector2(c.x + 4.0f, c.y - 2.0f * sign), new Vector2(c.x, c.y + 2.0f * sign), color);
+                else
+                    draw.TriangleFilled(new Vector2(c.x - 2.0f * sign, c.y - 4.0f), new Vector2(c.x - 2.0f * sign, c.y + 4.0f), new Vector2(c.x + 2.0f * sign, c.y), color);
+                if (hit.Clicked())
+                    state.ScrollStep = sign * (CompactCell + CompactGap) * 3.0f;
+            }
+        }
+
+        // The full control of a hovered NonCompact cell, beside the cell (below a row, right of a column). It stays while
+        // the mouse is over the cell or the flyout, or while one of its fields is active.
+        private void DrawFlyout(RibbonGroup group, RibbonPaletteState state)
+        {
+            RibbonItem? item = state.Flyout;
+            if (item == null)
+                return;
+            bool pinned = state.PinnedFlyout != null && state.PinnedFlyout == item.Label;
+            if (!pinned && !state.FlyoutHovered && !Gui.AnyItemActive && Environment.TickCount64 > state.FlyoutCloseAt)
+            {
+                state.Flyout = null;
+                return;
+            }
+            if (state.FlyoutOpen)
+            {
+                Gui.OpenPopup(FlyoutPopupId);
+                state.FlyoutOpen = false;
+            }
+
+            float width = MathF.Max(FlyoutWidth, item.OnGUI == null ? 8.0f + 14.0f + 8.0f + Gui.MeasureText(item.Label).x + 12.0f + Inset * 2.0f : 0.0f);
+            _popupPlaced.Clear();
+            _paletteItems.Clear();
+            _paletteItems.Add(item);
+            LayoutItems(_popupPlaced, group, _paletteItems, 0, Inset, 0.0f, width - Inset * 2.0f, float.MaxValue, out float bottom);
+            float height = bottom + Inset;
+            Rect anchor = state.FlyoutAnchor;
+            Vector2 position = state.Vertical
+                ? new Vector2(anchor.max.x + 6.0f, anchor.min.y - Inset)
+                : new Vector2(anchor.min.x - Inset, anchor.max.y + 6.0f);
+
+            using var popup = Gui.Popup(FlyoutPopupId, position, new Vector2(width, 0.0f));
+            if (!popup.IsOpen)
+            {
+                state.Flyout = null;
+                state.FlyoutHovered = false;
+                return;
+            }
+            using var canvas = Gui.Canvas("##palette_flyout_items", new Vector2(width, height));
+            Painter draw = canvas.Draw;
+            Vector2 mouse = Gui.MousePosition;
+            state.FlyoutHovered = mouse.x >= -Inset && mouse.y >= -Inset && mouse.x < width + Inset && mouse.y < height + Inset;
+            if (state.FlyoutHovered)
+                state.FlyoutCloseAt = Environment.TickCount64 + FlyoutCloseDelay;
+            for (int i = 0; i < _popupPlaced.Count; i++)
+            {
+                Placed placed = _popupPlaced[i];
+                using (Gui.Id(i))
+                {
+                    if (placed.Kind == PlacedKind.Gui)
+                        DrawGuiItem(placed);
+                    else if (placed.Kind != PlacedKind.Segment)
+                        DrawItem(draw, placed, !(placed.Item!.IsVisible?.Invoke() ?? true));
+                }
+            }
+            if (!pinned && !state.FlyoutHovered && !Gui.AnyItemActive && Environment.TickCount64 > state.FlyoutCloseAt)
+            {
+                Gui.ClosePopup();
+                state.Flyout = null;
+            }
         }
 
         private void DrawPaletteItems(RibbonGroup group)
@@ -857,7 +1411,8 @@ namespace xg.imui
             }
         }
 
-        private void DrawPaletteHeader(RibbonGroup group, float width)
+        // The normal palette header: name, then Compact and Mount.
+        private void DrawPaletteHeader(RibbonGroup group, RibbonPaletteState state, float width)
         {
             using var region = Gui.Region("##palette_header", Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight + 1.0f), out _);
             if (!region.IsOpen)
@@ -865,20 +1420,84 @@ namespace xg.imui
             using var canvas = Gui.Canvas("##palette_header_bar", new Vector2(width, HeaderHeight + 1.0f));
             Painter draw = canvas.Draw;
             Rect header = Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight);
-            Rect button = HeaderButtonRect(header);
-            Gui.WindowDragArea("##palette_header_drag", new Rect(header.min, new Vector2(button.min.x - 2.0f, header.max.y)));
+            Rect mount = HeaderButtonRect(header);
+            Rect compact = Rect.FromXYWH(mount.min.x - HeaderButtonSize - 1.0f, mount.min.y, HeaderButtonSize, HeaderButtonSize);
+            Gui.WindowDragArea("##palette_header_drag", header);
             if (!string.IsNullOrEmpty(group.Tooltip))
                 Gui.Tooltip(group.Tooltip);
-            Result hit = Gui.HitArea("##attach", button);
+            Result compactHit = Gui.HitArea("##compact", compact);
+            Gui.Tooltip("Show the palette as one row of icons");
+            Result mountHit = Gui.HitArea("##attach", mount);
             Gui.Tooltip("Mount the group back into the ribbon");
             draw.RectFilled(header, Style.Color(StyleColor.PanelHeaderHover));
             draw.Line(new Vector2(0.0f, header.max.y + 0.5f), new Vector2(header.max.x, header.max.y + 0.5f), Style.Color(StyleColor.SegmentBg));
             float cy = header.min.y + header.Height * 0.5f;
+            draw.PushClip(new Rect(header.min, new Vector2(compact.min.x - 2.0f, header.max.y)));
             using (Gui.Font(FontStyle.Bold))
                 draw.Text(new Vector2(8.0f, MathF.Round(cy - _lineHeight * 0.5f)), Style.Color(StyleColor.Text), group.Name);
-            DrawHeaderButtonIcon(draw, header, group, hit.Hovered());
-            if (hit.Clicked())
+            draw.PopClip();
+            DrawHeaderIconButton(draw, compact, Icon.Compact, compactHit.Hovered(), false);
+            DrawHeaderIconButton(draw, mount, Icon.Mount, mountHit.Hovered(), false);
+            if (compactHit.Clicked())
+                SetCompact(group, state, true);
+            else if (mountHit.Clicked())
                 AttachRequested?.Invoke(group);
+        }
+
+        // A compact palette's Compact and Mount buttons, shown next to the grip (below it, or right of a side grip with the
+        // buttons stacked) so the grip stays free to drag.
+        private void DrawCompactButtons(RibbonGroup group, RibbonPaletteState state, Rect area, bool stacked)
+        {
+            using var region = Gui.Region("##palette_buttons", area, out _);
+            if (!region.IsOpen)
+                return;
+            using var canvas = Gui.Canvas("##palette_buttons_bar", area.Size);
+            Painter draw = canvas.Draw;
+            Rect bar = Rect.FromXYWH(0.0f, 0.0f, area.Width, area.Height);
+            float span = NarrowHeaderButton * 2.0f + 1.0f;
+            Rect compact;
+            Rect mount;
+            if (stacked)
+            {
+                float left = MathF.Round((bar.Width - NarrowHeaderButton) * 0.5f);
+                float top = MathF.Round((bar.Height - span) * 0.5f);
+                compact = Rect.FromXYWH(left, top, NarrowHeaderButton, NarrowHeaderButton);
+                mount = Rect.FromXYWH(left, top + NarrowHeaderButton + 1.0f, NarrowHeaderButton, NarrowHeaderButton);
+            }
+            else
+            {
+                float left = MathF.Round((bar.Width - span) * 0.5f);
+                float top = MathF.Round((bar.Height - NarrowHeaderButton) * 0.5f);
+                compact = Rect.FromXYWH(left, top, NarrowHeaderButton, NarrowHeaderButton);
+                mount = Rect.FromXYWH(left + NarrowHeaderButton + 1.0f, top, NarrowHeaderButton, NarrowHeaderButton);
+            }
+            Gui.HitArea("##palette_buttons_bg", bar);
+            Result compactHit = Gui.HitArea("##compact", compact);
+            Gui.Tooltip("Show the full palette");
+            Result mountHit = Gui.HitArea("##attach", mount);
+            Gui.Tooltip("Mount the group back into the ribbon");
+            draw.RectFilled(bar, Style.Color(StyleColor.PanelHeaderHover));
+            Color32 edge = Style.Color(StyleColor.SegmentBg);
+            if (stacked)
+                draw.Line(new Vector2(bar.max.x - 0.5f, 0.0f), new Vector2(bar.max.x - 0.5f, bar.max.y), edge);
+            else
+                draw.Line(new Vector2(0.0f, bar.max.y - 0.5f), new Vector2(bar.max.x, bar.max.y - 0.5f), edge);
+            DrawHeaderIconButton(draw, compact, Icon.Expand, compactHit.Hovered(), true);
+            DrawHeaderIconButton(draw, mount, Icon.Mount, mountHit.Hovered(), false);
+            if (compactHit.Clicked())
+                SetCompact(group, state, false);
+            else if (mountHit.Clicked())
+                AttachRequested?.Invoke(group);
+        }
+
+        private static void DrawHeaderIconButton(Painter draw, Rect button, Icon icon, bool hovered, bool on)
+        {
+            if (on)
+                draw.RectFilled(button, Style.Color(hovered ? StyleColor.AccentHover : StyleColor.Accent), ButtonRounding);
+            else if (hovered)
+                draw.RectFilled(button, Style.Color(StyleColor.ButtonHover), ButtonRounding);
+            StyleColor color = on ? StyleColor.TextOnAccent : hovered ? StyleColor.TextSelected : StyleColor.TextDim;
+            draw.Icon(icon, button.Center, 12.0f, Style.Color(color));
         }
 
         // Returns true when the item was clicked (and run).
@@ -889,21 +1508,24 @@ namespace xg.imui
             bool enabled = !forceDisabled && (item.IsEnabled?.Invoke() ?? true);
             bool toggled = item.IsToggled?.Invoke() ?? false;
             Result hit = Gui.HitArea("##item", rect);
-            string? tip = item.Tooltip ?? (placed.Kind == PlacedKind.Cell ? item.Label : null);
+            bool iconOnly = placed.Kind is PlacedKind.Cell or PlacedKind.Compact;
+            string? tip = placed.Kind == PlacedKind.Compact && !item.IsCell
+                ? (string.IsNullOrEmpty(item.Tooltip) ? item.Label : $"{item.Label}\n{item.Tooltip}")
+                : item.Tooltip ?? (iconOnly ? item.Label : null);
             if (!string.IsNullOrEmpty(tip))
                 Gui.Tooltip(tip);
 
             ToggleButton.Background(draw, rect, toggled, enabled, enabled && hit.Hovered(), enabled && (hit & Result.Active) != 0);
             ToggleButton.Colors(toggled, enabled, item.IconColor, out Color32 iconColor, out Color32 textColor);
 
-            if (placed.Kind == PlacedKind.Cell)
+            if (iconOnly)
             {
                 DrawItemIcon(draw, item, Rect.FromCenterSize(rect.Center, new Vector2(16.0f, 16.0f)), iconColor);
             }
             else
             {
                 float cy = rect.min.y + rect.Height * 0.5f;
-                DrawItemIcon(draw, item, Rect.FromCenterSize(new Vector2(rect.min.x + 8.0f + 7.0f, cy), new Vector2(14.0f, 14.0f)), iconColor);
+                DrawItemIcon(draw, item, Rect.FromCenterSize(new Vector2(rect.min.x + 8.0f + 7.0f, cy), new Vector2(14.0f, 14.0f)), iconColor, false);
                 draw.Text(new Vector2(rect.min.x + 8.0f + 14.0f + 8.0f, MathF.Round(cy - _lineHeight * 0.5f)), textColor, item.Label);
             }
 
@@ -931,12 +1553,22 @@ namespace xg.imui
                 item.GuiHeight = MathF.Ceiling(content.y);
         }
 
-        private static void DrawItemIcon(Painter draw, RibbonItem item, Rect rect, Color32 color)
+        // letterFallback: an item without an icon shows its label's first letter (icon-only cells).
+        private static void DrawItemIcon(Painter draw, RibbonItem item, Rect rect, Color32 color, bool letterFallback = true)
         {
             if (item.DrawIcon != null)
                 item.DrawIcon(draw, rect, color);
             else if (item.Icon != Icon.None)
                 draw.Icon(item.Icon, rect.Center, rect.Width, color);
+            else if (letterFallback && item.Label.Length > 0)
+            {
+                string letter = item.Label[..1].ToUpperInvariant();
+                using (Gui.Font(FontStyle.Bold))
+                {
+                    Vector2 size = Gui.MeasureText(letter);
+                    draw.Text(new Vector2(MathF.Round(rect.Center.x - size.x * 0.5f), MathF.Round(rect.Center.y - size.y * 0.5f)), color, letter);
+                }
+            }
         }
     }
 }
