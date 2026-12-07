@@ -19,14 +19,16 @@ namespace xgEditor.CoreCLR
 
         private readonly struct CompactLayout
         {
-            public CompactLayout(bool vertical, Vector2 normalSize)
+            public CompactLayout(bool vertical, Vector2 normalSize, PaletteAttach? attach = null)
             {
                 Vertical = vertical;
                 NormalSize = normalSize;
+                Attach = attach;
             }
 
             public bool Vertical { get; }
             public Vector2 NormalSize { get; }
+            public PaletteAttach? Attach { get; }
         }
 
         private readonly Ribbon _ribbon = new() { AllowDetach = true };
@@ -179,18 +181,29 @@ namespace xgEditor.CoreCLR
             palette.State.Compact = true;
             palette.State.Vertical = compact.Vertical;
             palette.State.NormalSize = compact.NormalSize;
+            palette.RestoreAttach(compact.Attach);
         }
 
         internal void OnCompactChanged(ToolPalettePanel palette, Vector2 size)
         {
             RibbonPaletteState state = palette.State;
             if (state.Compact)
-                _compact[palette.Key] = new CompactLayout(state.Vertical, state.NormalSize);
+                _compact[palette.Key] = new CompactLayout(state.Vertical, state.NormalSize, _compact.GetValueOrDefault(palette.Key).Attach);
             else
                 _compact.Remove(palette.Key);
             string shape = state.Compact ? (state.Vertical ? " vertical" : " horizontal") : string.Empty;
             Debug.Log(string.Create(CultureInfo.InvariantCulture,
                 $"[Tools] palette {palette.Key} compact {(state.Compact ? "on" : "off")}{shape} size {size.x:0}x{size.y:0}"));
+        }
+
+        internal void OnAttachChanged(ToolPalettePanel palette, PaletteAttach? attach)
+        {
+            if (_compact.TryGetValue(palette.Key, out CompactLayout compact))
+                _compact[palette.Key] = new CompactLayout(compact.Vertical, compact.NormalSize, attach);
+            Debug.Log(attach is null
+                ? $"[Tools] palette {palette.Key} detached"
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"[Tools] palette {palette.Key} attached to {attach.Panel} {attach.Corner} offset {attach.Offset.x:0},{attach.Offset.y:0}"));
         }
 
         // Shows or hides every palette; hidden palettes stay dismounted.
@@ -210,12 +223,23 @@ namespace xgEditor.CoreCLR
         {
             JsonObject compact = new();
             foreach ((string key, CompactLayout layout) in _compact.OrderBy(p => p.Key, StringComparer.Ordinal))
-                compact[key] = new JsonObject
+            {
+                JsonObject entry = new()
                 {
                     ["vertical"] = layout.Vertical,
                     ["width"] = MathF.Round(layout.NormalSize.x),
                     ["height"] = MathF.Round(layout.NormalSize.y),
                 };
+                if (layout.Attach is PaletteAttach attach)
+                    entry["attach"] = new JsonObject
+                    {
+                        ["panel"] = attach.Panel,
+                        ["corner"] = attach.Corner.ToString(),
+                        ["x"] = MathF.Round(attach.Offset.x),
+                        ["y"] = MathF.Round(attach.Offset.y),
+                    };
+                compact[key] = entry;
+            }
             return new JsonObject
             {
                 ["palettes"] = LayoutState.Array(_palettes.Keys),
@@ -232,7 +256,7 @@ namespace xgEditor.CoreCLR
                 foreach ((string key, JsonNode? node) in compact)
                     if (node is JsonObject layout)
                         _compact[key] = new CompactLayout(LayoutState.Flag(layout, "vertical", false),
-                            new Vector2(LayoutState.Number(layout, "width", 0.0f), LayoutState.Number(layout, "height", 0.0f)));
+                            new Vector2(LayoutState.Number(layout, "width", 0.0f), LayoutState.Number(layout, "height", 0.0f)), ReadAttach(layout));
             foreach (ToolPalettePanel palette in _palettes.Values)
                 ApplyCompact(palette);
             HashSet<string> keys = LayoutState.Texts(state, "palettes").ToHashSet();
@@ -244,11 +268,20 @@ namespace xgEditor.CoreCLR
             SetPalettesVisible(_palettesVisible);
         }
 
+        private static PaletteAttach? ReadAttach(JsonObject layout)
+        {
+            if (layout["attach"] is not JsonObject attach || LayoutState.Text(attach, "panel") is not string panel || panel.Length == 0)
+                return null;
+            PanelCorner corner = Enum.TryParse(LayoutState.Text(attach, "corner"), out PanelCorner parsed) ? parsed : PanelCorner.TopLeft;
+            return new PaletteAttach(panel, corner, new Vector2(LayoutState.Number(attach, "x", 0.0f), LayoutState.Number(attach, "y", 0.0f)));
+        }
+
         // XG_UI_TEST_RIBBON_FLOAT=<category>/<group>[,<category>/<group>...][:locate][:size=<w>,<h>][:at=<x>,<y>][:header][:hide]
-        // [:compact][:peek=<label>][:normal]: dismounts the groups at frame 30 (size and at set the palettes' first rect,
-        // relative to the main window), turns them compact at 45, locates the first at 60, pins the flyout of the compact
-        // cell with that label at 75, hides every palette at 90 and turns compact off at 105; header keeps the palettes'
-        // headers shown.
+        // [:compact][:attach][:peek=<label>][:show=<panel title>][:normal]: dismounts the groups at frame 30 (size and at set
+        // the palettes' first rect, relative to the main window), turns them compact at 45, attaches them to the panel under
+        // them at 50, locates the first at 60, pins the flyout of the compact cell with that label at 75, hides every
+        // palette at 90, turns compact off at 105 and focuses the panel with that title at 120 (an attached palette hides
+        // when another tab covers its panel); header keeps the palettes' headers shown.
         private static class Test
         {
             private static readonly string[] _parts =
@@ -289,6 +322,17 @@ namespace xgEditor.CoreCLR
                     foreach (string key in keys)
                         if (panel._palettes.TryGetValue(key, out ToolPalettePanel? palette))
                             palette.State.RequestCompact(frame == 45);
+                if (frame == 50 && _parts.Contains("attach"))
+                    foreach (string key in keys)
+                        if (panel._palettes.TryGetValue(key, out ToolPalettePanel? palette))
+                            palette.State.RequestAttach(true);
+                if (frame == 120 && _parts.FirstOrDefault(p => p.StartsWith("show=", StringComparison.Ordinal)) is string show
+                    && ImUI.RegisteredPanels.FirstOrDefault(p => p.Title == show["show=".Length..]) is Panel shown)
+                {
+                    shown.Open();
+                    shown.Focus();
+                    Debug.Log($"[Tools] focused {shown.Title}");
+                }
                 if (frame == 75 && _parts.FirstOrDefault(p => p.StartsWith("peek=", StringComparison.Ordinal)) is string peek)
                     foreach (string key in keys)
                         if (panel._palettes.TryGetValue(key, out ToolPalettePanel? palette))

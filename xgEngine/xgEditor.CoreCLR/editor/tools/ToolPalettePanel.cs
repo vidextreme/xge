@@ -9,6 +9,14 @@ namespace xgEditor.CoreCLR
     // A Tools ribbon group dismounted into its own floating window (a palette). It shows every item of the group, items
     // that don't apply to the selection disabled in place, so the palette keeps its shape. The window id is stable per
     // group, so ImGui's settings (kept in the editor layout) remember where it was.
+    // Where a compact palette is attached: the target panel's title, the corner it keeps its offset from and that offset.
+    internal sealed record PaletteAttach(string Panel, PanelCorner Corner, Vector2 Offset)
+    {
+        public static bool Same(PaletteAttach? a, PaletteAttach? b) =>
+            a is null || b is null ? a is null && b is null
+                : a.Panel == b.Panel && a.Corner == b.Corner && MathF.Abs(a.Offset.x - b.Offset.x) < 0.5f && MathF.Abs(a.Offset.y - b.Offset.y) < 0.5f;
+    }
+
     public sealed class ToolPalettePanel : Panel
     {
         private const long PingMilliseconds = 1200;
@@ -20,6 +28,9 @@ namespace xgEditor.CoreCLR
         private readonly RibbonGroup _missing;
         private readonly RibbonPaletteState _state = new();
         private long _pingUntil;
+        private PaletteAttach? _pendingAttach;
+        private int _pickFrames;
+        private PaletteAttach? _reported;
 
         public ToolPalettePanel(ToolsPanel owner, string key, string name, Rect initial)
         {
@@ -40,6 +51,14 @@ namespace xgEditor.CoreCLR
 
         public void Ping() => _pingUntil = Environment.TickCount64 + PingMilliseconds;
 
+        // Attaches to the panel with this title once it is registered (a restored layout).
+        internal void RestoreAttach(PaletteAttach? attach)
+        {
+            _pendingAttach = attach;
+            _reported = attach;
+            _state.Attached = attach != null;
+        }
+
         protected override void OnGUI()
         {
             if (!_owner.EnsureRibbon(!_owner.IsOpen))
@@ -53,6 +72,42 @@ namespace xgEditor.CoreCLR
                 SetSize(size);
             if (_state.TakeCompactToggled())
                 _owner.OnCompactChanged(this, size);
+            SyncAttach();
+        }
+
+        private void SyncAttach()
+        {
+            if (_state.TakeAttachToggled())
+            {
+                _pendingAttach = null;
+                if (_state.Attached)
+                {
+                    Attach();
+                    _pickFrames = 2;
+                }
+                else
+                {
+                    Detach();
+                }
+            }
+            if (_pendingAttach is PaletteAttach pending && ImUI.RegisteredPanels.FirstOrDefault(p => p.Title == pending.Panel) is Panel target)
+            {
+                Attach(target, pending.Corner, pending.Offset);
+                _pendingAttach = null;
+            }
+            bool attached = TryGetAttach(out Panel? panel, out PanelCorner corner, out Vector2 offset);
+            if (attached || _pickFrames == 0 || --_pickFrames == 0)
+            {
+                _pickFrames = 0;
+                if (_pendingAttach == null)
+                    _state.Attached = attached;
+            }
+            PaletteAttach? now = attached ? new PaletteAttach(panel!.Title, corner, offset) : null;
+            if (_pendingAttach == null && !PaletteAttach.Same(now, _reported) && _pickFrames == 0)
+            {
+                _reported = now;
+                _owner.OnAttachChanged(this, now);
+            }
         }
     }
 }

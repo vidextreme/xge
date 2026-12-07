@@ -231,6 +231,12 @@ namespace xg::imui::detail
         }
     }
 
+    // A point of a 24 x 24 outline-icon grid (stroke icons drawn from their path data), centred on c, h = half size.
+    ImVec2 OnGrid(ImVec2 c, float h, float x, float y)
+    {
+        return ImVec2(c.x + (x - 12.0f) / 12.0f * h, c.y + (y - 12.0f) / 12.0f * h);
+    }
+
     void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col)
     {
         const float h = s * 0.5f;
@@ -592,21 +598,26 @@ namespace xg::imui::detail
             break;
         }
         case Icon::Compact:
+        {
+            static const float minimize[][4] = { {18, 10, 14, 10}, {14, 10, 14, 6}, {20, 4, 14, 10}, {6, 14, 10, 14}, {10, 14, 10, 18}, {10, 14, 4, 20} };
+            for (const auto& l : minimize)
+                dl->AddLine(OnGrid(c, h, l[0], l[1]), OnGrid(c, h, l[2], l[3]), col, 1.3f);
+            break;
+        }
         case Icon::Expand:
         {
-            const float mid = ImFloor(c.y) + 0.5f;
-            dl->AddLine(ImVec2(c.x - h * 0.9f, mid), ImVec2(c.x + h * 0.9f, mid), col, 1.3f);
-            const float head = h * 0.4f;
-            if (icon == Icon::Compact)
-            {
-                Arrow(dl, ImVec2(c.x, c.y - h * 0.95f), ImVec2(c.x, c.y - h * 0.25f), col, head, 1.3f);
-                Arrow(dl, ImVec2(c.x, c.y + h * 0.95f), ImVec2(c.x, c.y + h * 0.25f), col, head, 1.3f);
-            }
-            else
-            {
-                Arrow(dl, ImVec2(c.x, c.y - h * 0.25f), ImVec2(c.x, c.y - h * 0.95f), col, head, 1.3f);
-                Arrow(dl, ImVec2(c.x, c.y + h * 0.25f), ImVec2(c.x, c.y + h * 0.95f), col, head, 1.3f);
-            }
+            static const float maximize[][4] = { {16, 4, 20, 4}, {20, 4, 20, 8}, {14, 10, 20, 4}, {8, 20, 4, 20}, {4, 20, 4, 16}, {4, 20, 10, 14} };
+            for (const auto& l : maximize)
+                dl->AddLine(OnGrid(c, h, l[0], l[1]), OnGrid(c, h, l[2], l[3]), col, 1.3f);
+            break;
+        }
+        case Icon::Pin:
+        {
+            const ImVec2 body[] = { OnGrid(c, h, 15, 4.5f), OnGrid(c, h, 11, 8.5f), OnGrid(c, h, 7, 10), OnGrid(c, h, 5.5f, 11.5f),
+                OnGrid(c, h, 12.5f, 18.5f), OnGrid(c, h, 14, 17), OnGrid(c, h, 15.5f, 13), OnGrid(c, h, 19.5f, 9) };
+            dl->AddPolyline(body, IM_ARRAYSIZE(body), col, ImDrawFlags_None, 1.3f);
+            dl->AddLine(OnGrid(c, h, 14.5f, 4), OnGrid(c, h, 20, 9.5f), col, 1.3f);
+            dl->AddLine(OnGrid(c, h, 9, 15), OnGrid(c, h, 4.5f, 19.5f), col, 1.3f);
             break;
         }
         case Icon::CSharpFile:

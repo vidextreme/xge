@@ -523,6 +523,8 @@ namespace xg::imui
         void SetSizeLimits(const xg::Vec2& minSize, const xg::Vec2& maxSize) const { XG_ImUISetPanelSizeLimits(_handle, &minSize, &maxSize); }
         void SetSize(const xg::Vec2& size) const { XG_ImUISetPanelSize(_handle, &size); }
         void SetFrameAlpha(float alpha) const { XG_ImUISetPanelFrameAlpha(_handle, alpha); }
+        void SetAttach(const imui::PanelAttach* attach) const { XG_ImUISetPanelAttach(_handle, attach); }
+        bool GetAttach(imui::PanelAttach* attach) const { return XG_ImUIGetPanelAttach(_handle, attach); }
         bool IsOpen() const { return XG_ImUIIsPanelOpen(_handle); }
         bool IsRegistered() const { return _handle != nullptr; }
 

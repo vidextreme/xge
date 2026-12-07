@@ -137,6 +137,37 @@ namespace xg.imui
         // Palettes: alpha of the window frame (0..1), applied on the next draw; the content stays opaque.
         public void SetFrameAlpha(float alpha) { if (_handle != 0) Native.SetPanelFrameAlpha(_handle, alpha); }
 
+        // Palettes: attaches the window to target (null = the panel under the window's centre, picked on the next draw):
+        // it keeps offset from target's corner, stays inside it and hides while target isn't shown.
+        public void Attach(Panel? target = null, PanelCorner corner = PanelCorner.TopLeft, Vector2 offset = default)
+        {
+            if (_handle == 0 || (target != null && target._handle == 0))
+                return;
+            PanelAttachAbi attach = new() { Size = (uint)sizeof(PanelAttachAbi), Corner = corner, Target = target?._handle ?? 0, Offset = offset };
+            Native.SetPanelAttach(_handle, &attach);
+        }
+
+        public void Detach() { if (_handle != 0) Native.SetPanelAttach(_handle, null); }
+
+        // The panel this palette is attached to now, with its corner and offset.
+        public bool TryGetAttach(out Panel? target, out PanelCorner corner, out Vector2 offset)
+        {
+            target = null;
+            corner = PanelCorner.TopLeft;
+            offset = default;
+            if (_handle == 0)
+                return false;
+            PanelAttachAbi attach = new() { Size = (uint)sizeof(PanelAttachAbi) };
+            if (Native.GetPanelAttach(_handle, &attach) == 0)
+                return false;
+            foreach (Panel panel in ImUI.Panels)
+                if (panel._handle == attach.Target)
+                    target = panel;
+            corner = attach.Corner;
+            offset = attach.Offset;
+            return target != null;
+        }
+
         private static Panel? FromUser(nint user) =>
             user == 0 ? null : GCHandle.FromIntPtr(user).Target as Panel;
 

@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 39;
+    inline constexpr uint32_t ApiVersion = 40;
 
     struct Context;
     struct PanelEntry;
@@ -129,6 +129,8 @@ namespace xg::imui
         CSharpFile, ShaderFile,
         // ApiVersion 39.
         Compact, Expand,
+        // ApiVersion 40.
+        Pin,
         Count
     };
 
@@ -362,6 +364,25 @@ namespace xg::imui
     };
     XG_ENABLE_FLAGS(PanelPlacementFlags)
 
+    enum class PanelCorner : uint32_t
+    {
+        TopLeft = 0,
+        TopRight,
+        BottomLeft,
+        BottomRight,
+    };
+
+    // A palette attached to another panel (ApiVersion 40): its window keeps Offset from Target's Corner (the same corner
+    // of both windows), stays inside Target and is hidden while Target isn't shown. Target null in SetPanelAttach = the
+    // panel under the palette's centre, picked on the next draw (nothing there = not attached).
+    struct PanelAttach
+    {
+        uint32_t Size = sizeof(PanelAttach);
+        PanelCorner Corner = PanelCorner::TopLeft;
+        PanelHandle Target = nullptr;
+        Vec2 Offset;
+    };
+
     // Where the current panel is, in screen coordinates. DockNode is the panel's own dock node and DockSpace the root
     // node of its dock tree (both equal to Window when floating), so comparing them tells which side it is docked on.
     struct PanelPlacement
@@ -403,6 +424,11 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUISetPanelSize(imui::PanelHandle panel, const Vec2* size);
     // Palettes: alpha of the frame (0..1); buttons and other content stay opaque.
     XG_MODULE_EXPORT void XG_ImUISetPanelFrameAlpha(imui::PanelHandle panel, float alpha);
+    // Palettes (ApiVersion 40): attach to a panel (see PanelAttach), or detach with attach = null. Dragging an attached palette and
+    // dropping it over another panel attaches it there.
+    XG_MODULE_EXPORT void XG_ImUISetPanelAttach(imui::PanelHandle panel, const imui::PanelAttach* attach);
+    // Whether the palette is attached to a panel now; fills attach (Size must be set) when it is.
+    XG_MODULE_EXPORT bool XG_ImUIGetPanelAttach(imui::PanelHandle panel, imui::PanelAttach* attach);
 
     XG_MODULE_EXPORT imui::MenuItemHandle XG_ImUIRegisterMenuItem(const char* path, const char* shortcut, imui::MenuFn callback, void* user);
     XG_MODULE_EXPORT void XG_ImUIUnregisterMenuItem(imui::MenuItemHandle item);

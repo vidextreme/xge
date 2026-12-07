@@ -141,6 +141,23 @@ namespace xg.imui
         // Turns compact mode on or off on the next draw (as the header button does).
         public void RequestCompact(bool compact) => CompactRequest = compact;
 
+        // Attached to the panel under it (compact only; the host applies it with Panel.Attach/Detach and keeps it in sync
+        // with what the window really is attached to). The tab's Attach button flips it.
+        public bool Attached { get; set; }
+        internal bool AttachToggled;
+        internal bool? AttachRequest;
+
+        // Whether Attached was switched from the tab (or by RequestAttach, or by leaving compact mode) since the last call.
+        public bool TakeAttachToggled()
+        {
+            bool toggled = AttachToggled;
+            AttachToggled = false;
+            return toggled;
+        }
+
+        // Attaches or detaches on the next draw (as the tab button does); ignored when not compact.
+        public void RequestAttach(bool attach) => AttachRequest = attach;
+
         internal bool? CompactRequest;
 
         internal void RequestSize(Vector2 size) => _sizeRequest = size;
@@ -190,6 +207,7 @@ namespace xg.imui
         private const float CompactScrollButton = 14.0f;
         private const float NarrowHeaderButton = 16.0f;
         private const float SideButtonColumn = 22.0f;
+        private const float CompactTabPad = 3.0f;
         private const float CompactPlatePad = 2.0f;
         private const float CompactPlateRounding = 4.0f;
         private const long FrameFadeDelay = 1000;
@@ -880,6 +898,11 @@ namespace xg.imui
                 state.CompactRequest = null;
                 SetCompact(group, state, requested);
             }
+            if (state.AttachRequest is bool attach)
+            {
+                state.AttachRequest = null;
+                SetAttached(state, attach && state.Compact);
+            }
             bool compact = state.Compact;
             bool sideGrip = compact && !state.Vertical;
             Vector2 window = Gui.AvailableSize;
@@ -887,10 +910,14 @@ namespace xg.imui
             bool inside = mouse.x >= 0.0f && mouse.y >= 0.0f && mouse.x < window.x && mouse.y < window.y;
             if (!compact)
                 state.Revealed = inside && (mouse.y < RevealStrip || (state.Revealed && mouse.y < HeaderHeight + 1.0f));
-            else if (sideGrip)
-                state.Revealed = inside && state.FrameShown && (mouse.x < RevealStrip || (state.Revealed && mouse.x < GripHeight + 1.0f + SideButtonColumn + 1.0f));
             else
-                state.Revealed = inside && state.FrameShown && (mouse.y < RevealStrip || (state.Revealed && mouse.y < GripHeight + 1.0f + HeaderHeight + 1.0f));
+            {
+                Rect tab = CompactTabRect(window, sideGrip);
+                bool overTab = tab.Contains(mouse);
+                bool trigger = inside && (sideGrip ? mouse.x < RevealStrip : mouse.y < RevealStrip);
+                bool keep = state.Revealed && (overTab || (inside && (sideGrip ? mouse.x < tab.max.x + 1.0f : mouse.y < tab.max.y + 1.0f)));
+                state.Revealed = state.FrameShown && (trigger || keep);
+            }
             state.Revealed |= state.AlwaysShowHeader;
 
             bool gripHovered;
@@ -933,15 +960,13 @@ namespace xg.imui
                 state.Flyout = null;
             }
 
-            UpdateFrameFade(state, compact, inside, gripHovered);
+            UpdateFrameFade(state, compact, inside || (state.Revealed && compact), gripHovered);
             if (state.Revealed)
             {
                 if (!compact)
                     DrawPaletteHeader(group, state, window.x);
-                else if (sideGrip)
-                    DrawCompactButtons(group, state, Rect.FromXYWH(GripHeight + 1.0f, 0.0f, SideButtonColumn, window.y), true);
                 else
-                    DrawCompactButtons(group, state, Rect.FromXYWH(0.0f, GripHeight + 1.0f, window.x, HeaderHeight), false);
+                    DrawCompactButtons(group, state, CompactTabRect(window, sideGrip), sideGrip);
             }
             if (state.Compact)
                 DrawFlyout(group, state);
@@ -1012,6 +1037,8 @@ namespace xg.imui
             Vector2 window = Gui.PanelPlacement.Window.Size;
             state.Compact = compact;
             state.CompactToggled = true;
+            if (!compact)
+                SetAttached(state, false);
             state.Flyout = null;
             state.FlyoutOpen = false;
             if (compact)
@@ -1444,48 +1471,55 @@ namespace xg.imui
                 AttachRequested?.Invoke(group);
         }
 
-        // A compact palette's Compact and Mount buttons, shown next to the grip (below it, or right of a side grip with the
-        // buttons stacked) so the grip stays free to drag.
-        private void DrawCompactButtons(RibbonGroup group, RibbonPaletteState state, Rect area, bool stacked)
+        // Compact palette buttons (Expand, Attach, Mount) in a tab next to the grip: a row below a top grip, a column right of
+        // a side grip. It is longer than the strip is thick, so it overhangs both sides as its own overlay window.
+        private static Rect CompactTabRect(Vector2 window, bool sideGrip)
         {
-            using var region = Gui.Region("##palette_buttons", area, out _);
-            if (!region.IsOpen)
+            float length = CompactTabPad * 2.0f + NarrowHeaderButton * 3.0f + 2.0f;
+            return sideGrip
+                ? Rect.FromXYWH(GripHeight + 1.0f, MathF.Round((window.y - length) * 0.5f), SideButtonColumn, length)
+                : Rect.FromXYWH(MathF.Round((window.x - length) * 0.5f), GripHeight + 1.0f, length, HeaderHeight);
+        }
+
+        private static void SetAttached(RibbonPaletteState state, bool attached)
+        {
+            if (state.Attached == attached)
                 return;
-            using var canvas = Gui.Canvas("##palette_buttons_bar", area.Size);
+            state.Attached = attached;
+            state.AttachToggled = true;
+        }
+
+        private void DrawCompactButtons(RibbonGroup group, RibbonPaletteState state, Rect tab, bool stacked)
+        {
+            using var overlay = Gui.Overlay("palette_tab_" + group.Key, tab.min, tab.Size);
+            if (!overlay.IsOpen)
+                return;
+            using var canvas = Gui.Canvas("##palette_tab", tab.Size);
             Painter draw = canvas.Draw;
-            Rect bar = Rect.FromXYWH(0.0f, 0.0f, area.Width, area.Height);
-            float span = NarrowHeaderButton * 2.0f + 1.0f;
-            Rect compact;
-            Rect mount;
-            if (stacked)
+            Rect bar = Rect.FromXYWH(0.0f, 0.0f, tab.Width, tab.Height);
+            Span<Rect> buttons = stackalloc Rect[3];
+            for (int i = 0; i < 3; i++)
             {
-                float left = MathF.Round((bar.Width - NarrowHeaderButton) * 0.5f);
-                float top = MathF.Round((bar.Height - span) * 0.5f);
-                compact = Rect.FromXYWH(left, top, NarrowHeaderButton, NarrowHeaderButton);
-                mount = Rect.FromXYWH(left, top + NarrowHeaderButton + 1.0f, NarrowHeaderButton, NarrowHeaderButton);
+                float along = CompactTabPad + i * (NarrowHeaderButton + 1.0f);
+                buttons[i] = stacked
+                    ? Rect.FromXYWH(MathF.Round((bar.Width - NarrowHeaderButton) * 0.5f), along, NarrowHeaderButton, NarrowHeaderButton)
+                    : Rect.FromXYWH(along, MathF.Round((bar.Height - NarrowHeaderButton) * 0.5f), NarrowHeaderButton, NarrowHeaderButton);
             }
-            else
-            {
-                float left = MathF.Round((bar.Width - span) * 0.5f);
-                float top = MathF.Round((bar.Height - NarrowHeaderButton) * 0.5f);
-                compact = Rect.FromXYWH(left, top, NarrowHeaderButton, NarrowHeaderButton);
-                mount = Rect.FromXYWH(left + NarrowHeaderButton + 1.0f, top, NarrowHeaderButton, NarrowHeaderButton);
-            }
-            Gui.HitArea("##palette_buttons_bg", bar);
-            Result compactHit = Gui.HitArea("##compact", compact);
+            Gui.HitArea("##palette_tab_bg", bar);
+            Result compactHit = Gui.HitArea("##compact", buttons[0]);
             Gui.Tooltip("Show the full palette");
-            Result mountHit = Gui.HitArea("##attach", mount);
+            Result attachHit = Gui.HitArea("##attach_panel", buttons[1]);
+            Gui.Tooltip(state.Attached ? "Detach from the panel" : "Attach to the panel under the palette: it moves and hides with it");
+            Result mountHit = Gui.HitArea("##attach", buttons[2]);
             Gui.Tooltip("Mount the group back into the ribbon");
             draw.RectFilled(bar, Style.Color(StyleColor.PanelHeaderHover));
-            Color32 edge = Style.Color(StyleColor.SegmentBg);
-            if (stacked)
-                draw.Line(new Vector2(bar.max.x - 0.5f, 0.0f), new Vector2(bar.max.x - 0.5f, bar.max.y), edge);
-            else
-                draw.Line(new Vector2(0.0f, bar.max.y - 0.5f), new Vector2(bar.max.x, bar.max.y - 0.5f), edge);
-            DrawHeaderIconButton(draw, compact, Icon.Expand, compactHit.Hovered(), true);
-            DrawHeaderIconButton(draw, mount, Icon.Mount, mountHit.Hovered(), false);
+            DrawHeaderIconButton(draw, buttons[0], Icon.Expand, compactHit.Hovered(), true);
+            DrawHeaderIconButton(draw, buttons[1], Icon.Pin, attachHit.Hovered(), state.Attached);
+            DrawHeaderIconButton(draw, buttons[2], Icon.Mount, mountHit.Hovered(), false);
             if (compactHit.Clicked())
                 SetCompact(group, state, false);
+            else if (attachHit.Clicked())
+                SetAttached(state, !state.Attached);
             else if (mountHit.Clicked())
                 AttachRequested?.Invoke(group);
         }

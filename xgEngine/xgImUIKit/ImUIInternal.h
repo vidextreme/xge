@@ -148,6 +148,8 @@ namespace xg::imui::detail
         Split,
         CSharpFile, ShaderFile,
         Compact, Expand,
+        // ApiVersion 40.
+        Pin,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

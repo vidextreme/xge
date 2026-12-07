@@ -93,6 +93,8 @@ namespace xg.imui
         CSharpFile, ShaderFile,
         // ApiVersion 39.
         Compact, Expand,
+        // ApiVersion 40.
+        Pin,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.
@@ -221,6 +223,25 @@ namespace xg.imui
         public PanelPlacementFlags Flags;
 
         public readonly bool Docked => (Flags & PanelPlacementFlags.Docked) != 0;
+    }
+
+    // Mirrors xg::imui::PanelCorner.
+    public enum PanelCorner : uint
+    {
+        TopLeft = 0,
+        TopRight,
+        BottomLeft,
+        BottomRight,
+    }
+
+    // Mirrors xg::imui::PanelAttach (Target is a native panel handle).
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PanelAttachAbi
+    {
+        public uint Size;
+        public PanelCorner Corner;
+        public nint Target;
+        public Vector2 Offset;
     }
 
     // Mirrors xg::imui::SceneViewFlags.

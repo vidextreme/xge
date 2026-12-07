@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstddef>
 #include <cstdio>
+#include <optional>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -54,6 +55,13 @@ namespace xg::imui
         Vec2 SizeRequest;
         // Palettes only: alpha of the frame (fill, border, background, resize grips); the content keeps its own.
         float FrameAlpha = 1.0f;
+        // Palettes attached to another panel (XG_ImUISetPanelAttach).
+        bool Attached = false;
+        bool AttachPick = false;
+        bool WasMoving = false;
+        PanelEntry* AttachTarget = nullptr;
+        PanelCorner AttachCorner = PanelCorner::TopLeft;
+        Vec2 AttachOffset;
     };
 
     struct MenuItemEntry
@@ -477,6 +485,105 @@ namespace
     }
 
     bool _lonePanelGrip = true;
+
+    bool PanelWindowShown(const ImGuiWindow* window)
+    {
+        if (!window || window->LastFrameActive < ImGui::GetFrameCount() - 1 || window->Collapsed)
+            return false;
+        return !(window->DockIsActive && window->DockNode && window->DockNode->VisibleWindow != window);
+    }
+
+    bool PanelLive(const PanelEntry* panel)
+    {
+        return panel && std::find(_panels.begin(), _panels.end(), panel) != _panels.end() && !panel->Removed;
+    }
+
+    PanelEntry* FindPanelAt(const PanelEntry* self, const ImVec2& point)
+    {
+        PanelEntry* best = nullptr;
+        int bestOrder = -1;
+        for (PanelEntry* other : _panels)
+        {
+            if (other == self || other->Removed || !other->Open || HasFlag(other->Flags, PanelFlags::Palette) || HasFlag(other->Flags, PanelFlags::FillViewport))
+                continue;
+            ImGuiWindow* window = ImGui::FindWindowByName(other->WindowName.c_str());
+            if (!PanelWindowShown(window))
+                continue;
+            if (point.x < window->Pos.x || point.y < window->Pos.y || point.x >= window->Pos.x + window->Size.x || point.y >= window->Pos.y + window->Size.y)
+                continue;
+            const int order = ImGui::FindWindowDisplayIndex(window->RootWindowDockTree ? window->RootWindowDockTree : window);
+            if (order >= bestOrder)
+            {
+                best = other;
+                bestOrder = order;
+            }
+        }
+        return best;
+    }
+
+    bool CornerRight(PanelCorner corner) { return corner == PanelCorner::TopRight || corner == PanelCorner::BottomRight; }
+    bool CornerBottom(PanelCorner corner) { return corner == PanelCorner::BottomLeft || corner == PanelCorner::BottomRight; }
+
+    ImVec2 CornerPoint(const ImGuiWindow* window, PanelCorner corner)
+    {
+        return ImVec2(window->Pos.x + (CornerRight(corner) ? window->Size.x : 0.0f), window->Pos.y + (CornerBottom(corner) ? window->Size.y : 0.0f));
+    }
+
+    void MeasureAttach(PanelEntry* entry, const ImGuiWindow* self, const ImGuiWindow* target)
+    {
+        const bool right = self->Pos.x + self->Size.x * 0.5f > target->Pos.x + target->Size.x * 0.5f;
+        const bool bottom = self->Pos.y + self->Size.y * 0.5f > target->Pos.y + target->Size.y * 0.5f;
+        entry->AttachCorner = bottom ? (right ? PanelCorner::BottomRight : PanelCorner::BottomLeft) : (right ? PanelCorner::TopRight : PanelCorner::TopLeft);
+        const ImVec2 own = CornerPoint(self, entry->AttachCorner);
+        const ImVec2 anchor = CornerPoint(target, entry->AttachCorner);
+        entry->AttachOffset = Vec2(own.x - anchor.x, own.y - anchor.y);
+    }
+
+    float ClampInside(float value, float lo, float hi) { return hi < lo ? lo : (std::clamp)(value, lo, hi); }
+
+    // Resolves an attached palette for this frame: picks or re-picks its target, returns false while the target isn't
+    // shown (the palette is hidden then) and sets position to where it goes (unless it is being dragged).
+    bool UpdateAttach(PanelEntry* entry, ImGuiWindow*& target, std::optional<ImVec2>& position)
+    {
+        ImGuiWindow* self = ImGui::FindWindowByName(entry->WindowName.c_str());
+        const ImGuiWindow* moving = GImGui->MovingWindow;
+        const bool dragging = self && moving && moving->RootWindow == self;
+        const bool dropped = entry->WasMoving && !dragging;
+        entry->WasMoving = dragging;
+        if (self && (entry->AttachPick || dropped))
+        {
+            const ImVec2 centre(self->Pos.x + self->Size.x * 0.5f, self->Pos.y + self->Size.y * 0.5f);
+            if (PanelEntry* picked = FindPanelAt(entry, centre))
+                entry->AttachTarget = picked;
+            else if (entry->AttachPick)
+                entry->Attached = false;
+            entry->AttachPick = false;
+            if (entry->Attached && PanelLive(entry->AttachTarget))
+                if (const ImGuiWindow* window = ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str()))
+                    MeasureAttach(entry, self, window);
+        }
+        if (!entry->Attached || entry->AttachPick)
+            return true;
+        if (!PanelLive(entry->AttachTarget))
+        {
+            entry->Attached = false;
+            entry->AttachTarget = nullptr;
+            return true;
+        }
+        target = ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str());
+        if (!entry->AttachTarget->Open || !PanelWindowShown(target))
+            return false;
+        if (self && !dragging)
+        {
+            const ImVec2 anchor = CornerPoint(target, entry->AttachCorner);
+            ImVec2 pos(anchor.x + entry->AttachOffset.x - (CornerRight(entry->AttachCorner) ? self->Size.x : 0.0f),
+                anchor.y + entry->AttachOffset.y - (CornerBottom(entry->AttachCorner) ? self->Size.y : 0.0f));
+            pos.x = ClampInside(pos.x, target->Pos.x, target->Pos.x + target->Size.x - self->Size.x);
+            pos.y = ClampInside(pos.y, target->Pos.y, target->Pos.y + target->Size.y - self->Size.y);
+            position = pos;
+        }
+        return true;
+    }
 
     ImU32 ScaleAlpha(ImU32 c, float f)
     {
@@ -949,6 +1056,10 @@ namespace
         }
 
         const bool palette = HasFlag(entry->Flags, PanelFlags::Palette);
+        ImGuiWindow* attachTarget = nullptr;
+        std::optional<ImVec2> attachPosition;
+        if (palette && entry->Attached && !UpdateAttach(entry, attachTarget, attachPosition))
+            return;
         if (!palette && entry->Slot != DockSlot::Floating && (entry->DockRequest || !ImGui::FindWindowByName(entry->WindowName.c_str())))
             if (const ImGuiID dock = SlotDockId(entry->Slot); dock != 0)
                 ImGui::SetNextWindowDockID(dock, entry->DockRequest ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
@@ -1003,6 +1114,8 @@ namespace
             ImGui::SetNextWindowSize(ImVec2(entry->SizeRequest.x, entry->SizeRequest.y), ImGuiCond_Always);
             entry->SizeRequest = Vec2();
         }
+        if (attachPosition)
+            ImGui::SetNextWindowPos(*attachPosition, ImGuiCond_Always);
         if (entry->HasSizeLimits)
             ImGui::SetNextWindowSizeConstraints(ImVec2(entry->MinSize.x, entry->MinSize.y),
                 ImVec2(entry->MaxSize.x > 0.0f ? entry->MaxSize.x : FLT_MAX, entry->MaxSize.y > 0.0f ? entry->MaxSize.y : FLT_MAX));
@@ -1036,6 +1149,13 @@ namespace
 
         if (visible)
         {
+            if (attachTarget)
+            {
+                ImGuiWindow* self = ImGui::GetCurrentWindow();
+                ImGuiWindow* under = attachTarget->RootWindowDockTree ? attachTarget->RootWindowDockTree : attachTarget;
+                if (ImGui::FindWindowDisplayIndex(self) < ImGui::FindWindowDisplayIndex(under))
+                    ImGui::BringWindowToDisplayFront(self);
+            }
             if (palette)
             {
                 const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -1412,6 +1532,46 @@ namespace xg
     {
         if (panel)
             panel->FrameAlpha = alpha;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetPanelAttach(imui::PanelHandle panel, const imui::PanelAttach* attach)
+    {
+        if (!panel)
+            return;
+        panel->WasMoving = false;
+        if (!attach)
+        {
+            panel->Attached = false;
+            panel->AttachPick = false;
+            panel->AttachTarget = nullptr;
+            return;
+        }
+        const imui::PanelAttach value = interop::Load(attach);
+        if (value.Size < sizeof(imui::PanelAttach))
+            return;
+        panel->Attached = true;
+        panel->AttachPick = value.Target == nullptr;
+        panel->AttachTarget = value.Target;
+        panel->AttachCorner = value.Corner;
+        panel->AttachOffset = value.Offset;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIGetPanelAttach(imui::PanelHandle panel, imui::PanelAttach* attach)
+    {
+        if (!panel || !panel->Attached || panel->AttachPick || !PanelLive(panel->AttachTarget))
+            return false;
+        if (attach)
+        {
+            const imui::PanelAttach current = interop::Load(attach);
+            if (current.Size < sizeof(imui::PanelAttach))
+                return false;
+            imui::PanelAttach value;
+            value.Corner = panel->AttachCorner;
+            value.Target = panel->AttachTarget;
+            value.Offset = panel->AttachOffset;
+            interop::Store(attach, value);
+        }
+        return true;
     }
 
     XG_MODULE_EXPORT void XG_ImUISetPanelSize(imui::PanelHandle panel, const Vec2* size)
