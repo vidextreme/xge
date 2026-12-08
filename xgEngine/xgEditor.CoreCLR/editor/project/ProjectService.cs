@@ -27,6 +27,9 @@ namespace xgEditor.CoreCLR
         // Script module id of the open project's scripts.
         public const string ProjectModuleId = "game.project";
 
+        // Document under Assets/ that a project created from the template opens with (selected, so the Inspector shows it).
+        public const string WelcomeDocument = "Welcome.md";
+
         private static int _building;
         private static readonly TimeSpan WatchQuiet = TimeSpan.FromSeconds(1.0);
         private static readonly ConcurrentQueue<Action> _mainThread = new();
@@ -81,6 +84,8 @@ namespace xgEditor.CoreCLR
             LoadScriptModule(Current);
             LoadEditorAssembly(Current);
             _watcher = new ScriptWatcher(Current);
+            if (ScriptRuntime.NewProjectPath.Length > 0 && File.Exists(Path.Combine(Current.AssetsPath, WelcomeDocument)))
+                Selection.Set(new AssetRef("Assets/" + WelcomeDocument));
             if (int.TryParse(Environment.GetEnvironmentVariable("XG_SCRIPT_TEST_RELOAD"), out int reloads))
                 _testReloads = reloads;
         }

@@ -1,0 +1,726 @@
+# XGE Render Graph: Internals
+
+This is a reference for how the render graph works inside, for working on it rather than with it. It follows the code: the RHI contract, how the graph is built, compiled and executed, how features and pipelines sit on it, and the stores, caches and tooling around it. The user-level overview is [xge-rendergraph.md](xge-rendergraph.md).
+
+Paths are relative to `xgEngine/`. Unless noted, types live in `xg::rg` (graph) or `xg::rhi` (device layer).
+
+---
+
+## 1. Map
+
+```
+xgCore (engine)                      xgRenderGraph (static lib, xgBase only)            backend DLL
+-------------------------------      ---------------------------------------------      ----------------------
+Engine::Run                          RendererCore : xg::Renderer                        xgRendererDX12
+  RenderSceneSystemImpl::Submit  -->   RenderPipeline xg.Forward / xg.Deferred            DX12Device : rhi::Device
+    RenderPipelines (.xrp)             ExternalFeatures (C ABI registry, gaps)          xgRendererVulkan
+    NoCodeFeatures                     RenderGraph (declare, validate, cull, plan)        VulkanDevice : rhi::Device
+  Renderer::Render()            -->    GraphExecutor (memory, barriers, recording)
+                                       HistoryStore, ReadbackStore, GpuScene
+```
+
+| Area | Files |
+|---|---|
+| Device layer | `xgRenderGraph/rhi/xgRHI.h`, `rhi/HandlePool.h` |
+| Graph | `graph/RenderGraph.*`, `graph/GraphExecutor.*`, `graph/TransientAliasing.*`, `graph/CommandStream.*` |
+| Pipeline model | `graph/RenderPipeline.*`, `graph/Blackboard.h` |
+| Stores | `graph/HistoryStore.*`, `graph/ReadbackStore.*`, `graph/PipelineVariants.h` |
+| Scene data | `graph/DrawSource.*`, `scene/GpuScene.*` |
+| Renderer | `RendererCore.*`, `features/RenderResources.h` |
+| Built-in features | `features/ForwardFeatures.cpp` |
+| Module features | `features/ExternalFeatures.*`, `features/SettingVolumes.*`, `features/StageCut.h`, `xgBase/public/xgRenderPass.h` (+ `.hpp`) |
+| Engine side | `xgCore/RenderSceneSystemImpl.*`, `xgCore/RenderPipelines.*`, `xgCore/NoCodeFeatures.*` |
+| Checks | `tools/verify/xgRenderGraphVerify` (compiles the graph sources directly, no GPU) |
+
+`xgRenderGraph` links xgBase only and has no precompiled header. The backends contain nothing but a `rhi::Device` and a factory; everything above the device is shared.
+
+---
+
+## 2. Where a frame starts
+
+`Engine::Run` (`xgCore/xgEngine.cpp`), after the modules and actors update:
+
+1. `TransformSystem::Update`.
+2. The archetype drive system and the mesh render system fill the engine's scene draw list and hand it to the renderer (`SetSceneDraws` and friends).
+3. `LightSystemImpl::Update` (`SetSceneLights`).
+4. `RenderSceneSystemImpl::Submit`:
+   - `NoCodeFeatures::Collect` releases shader/material resources nobody asked for lately.
+   - `RenderPipelines::Update` keeps the renderer's feature registry in step with the assigned `.xrp` pipelines (section 17).
+   - Environment, cameras (`SetSceneCameras`), render texture camera bindings (`SetRenderTargetCamera`), volumes (`SetSceneVolumes`) and debug lines (`SubmitDebugDraw`) are pushed, each only when it changed or was non-empty last time.
+5. `Renderer::Render()`: everything in this document.
+6. `RenderSceneSystemImpl::ReadStats` copies `RenderStats` for scripts.
+
+The UI host submits the main window's draw list during the module update (`SubmitUI` only stores it). Secondary OS windows are different: `SubmitUISurface` stores the list **and draws that surface right away** with its own graph (`DrawSurface(surface, false)`: no render views, only the UI pass). Render views are only ever built inside the main window's graph.
+
+---
+
+## 3. The RHI contract (`rhi/xgRHI.h`)
+
+The graph never touches D3D12 or Vulkan. What it relies on:
+
+**Constants.** `FramesInFlight = 2`, `MaxColorTargets = 4`, `PushConstantBytes = 128`, per-draw constants up to 256 bytes, pass constants up to 1024 bytes, `MaxStorageTextures = 256`, `MaxTimestamps = 1024`. Readback rows are aligned to 256 bytes (`ReadbackPitch`), placed resources to 512.
+
+**Handles.** Every handle is a `uint32_t` from a `HandlePool<T>`: `Id = generation << 20 | (index + 1)`. Entries live in fixed blocks that never move, so `Get` is safe on recording threads while the render thread adds or removes other entries. A stale handle fails the generation check instead of aliasing a new object. `Destroy*` is deferred: the object is retired with the current frame's signal value and freed once the GPU has passed it.
+
+**Binding model.** One pipeline layout for everything:
+
+| What | Vulkan | DX12 |
+|---|---|---|
+| Push constants (128 B) | push constant range | b0, 32 root constants |
+| Per-draw constants (`SetConstants`, 256 B) | set 1 binding 0, dynamic UBO | b1 root CBV |
+| Pass constants (`SetPassConstants`, 1024 B) | set 1 binding 1, dynamic UBO | b2 root CBV |
+| Sampled textures | set 0 binding 0, bindless array | t0 space1, unbounded table |
+| Samplers | 2 immutable (0 clamp, 1 wrap) | s0 space1 |
+| Storage textures | set 0 binding 2 | u0 space2 |
+
+Constants are carved out of the frame's linear upload arena, so a draw's constants never change under a frame in flight. Every texture created with `TextureUsage::Sampled` gets a bindless index (`Device::BindlessIndex`); storage-capable textures get a storage index.
+
+**States and barriers.** Barriers are explicit: `TextureState` is one of `Undefined, ShaderRead, ColorTarget, DepthTarget, CopySrc, CopyDst, Storage`; buffers have their own `BufferState`. `TextureBarrier(texture, before, after, discard)`; `discard` lets the backend drop the contents. `AliasTexture(texture, before, after)` is the barrier for a placed texture taking over memory another placed texture used (DX12: aliasing barrier plus `DiscardResource` for render/depth targets; Vulkan: a transition from `UNDEFINED` after `ALL_COMMANDS`).
+
+**Placed memory.** `GetTextureMemory(desc, requirements)` (size, alignment, memory type bits), `CreateHeap(size, typeBits)`, `CreatePlacedTexture(desc, heap, offset)`. `Capabilities::PlacedTextures` says whether the device can do it (DX12 needs heap tier 2).
+
+**Timestamps.** `CommandList::WriteTimestamp()` returns a slot in the current frame's query range; `Device::ReadTimestamps(frame, ticks, ticksPerMs)` returns the ticks of the frame the device most recently finished (DX12 resolves at `EndFrame` and reads after the fence wait; Vulkan uses a host-reset pool read after the timeline wait).
+
+**Frames.** `BeginCommands()` hands out a command list for the current frame context (any number of them; Vulkan has a command pool per list). `Submit(lists, count, surface)` submits in order and presents. `EndFrame()` signals and moves to the next context, waiting for the one it reuses. `UploadCommands()` is a lazily opened list flushed before the frame's submit; it's the only place outside the executor that records barriers.
+
+**Threading.** Pipeline creation is thread-safe in both devices. Command lists may record in parallel, one thread per list. `AllocateTransient` locks.
+
+**Pipeline cache.** `LoadPipelineCache(blob)`, `SavePipelineCache(blob)`, `PipelineCacheCounts(hits, misses)`, `Capabilities::PipelineCacheName` (backend plus adapter; part of the cache file's identity).
+
+---
+
+## 4. The graph's data model (`graph/RenderGraph.h`)
+
+A `RenderGraph` is rebuilt every frame. `Reset(renderWidth, renderHeight)` clears the passes and resources but keeps allocations and the compile cache.
+
+### Resources
+
+Every resource is an entry in `TextureResources()` or `BufferResources()`. A reference to one is versioned:
+
+```cpp
+struct TextureRef { uint32_t Index; uint32_t Version; };   // Index UINT32_MAX = none
+```
+
+Each write produces a new version: `LatestVersion` goes up by one and the writer gets `{Index, LatestVersion}` back. A pass that writes takes the version it read and returns the next one, so the version chain is the dependency chain. Writing a version that isn't the latest is an error, which is what keeps two features from silently writing the same texture in parallel branches.
+
+Kinds of texture:
+
+| Kind | Made by | Memory | States |
+|---|---|---|---|
+| Imported | `ImportTexture(name, handle, w, h, format, initial, final)` | the caller's | starts in `initial`, ends in `final` |
+| Surface | `ImportSurface(name, surface, w, h, format)` | the swapchain | handled by the backend; colour attachment only |
+| Transient | `CreateTexture(TextureInfo)` or `PassBuilder::CreateTexture` | the executor's | starts `Undefined`, nothing kept |
+
+`TextureInfo` holds the name, format, optional `TargetFormat` (an sRGB render-target view of a UNORM texture), mip count and the size: `SizeMode::Absolute` (`Width`/`Height`) or `SizeMode::RenderRelative` (`Scale` times the render size given to `Reset`, rounded with `lround`). The texture's `Usage` isn't declared: validation accumulates it from how passes use the texture.
+
+Buffers are always imported (`ImportBuffer(name, handle, size, initial, final)`); they carry versions the same way.
+
+### Passes
+
+`AddPass(name, type)` returns a `PassBuilder`. A pass has:
+
+| Field | Meaning |
+|---|---|
+| `Name` | GPU event name, Frame panel row |
+| `Group` | outer GPU event; also a merge boundary |
+| `Type` | `Raster`, `Compute` or `Copy` |
+| `SideEffect` | never culled (`PassBuilder::SideEffect()`) |
+| `Owner` | the module that added it (external features) |
+| `Feature` / `FeatureId` | the base feature (`RenderGraph::SetFeature`, set by `RenderPipeline`) or the feature instance (`PassBuilder::SetFeature`) |
+| `MainThread` | must record on the render thread (`SetMainThread`) |
+| `Textures` / `Buffers` | the uses |
+| `Execute` | `std::function<void(PassContext&)>` |
+
+`PassBuilder` declares the uses:
+
+| Call | Access | State | Notes |
+|---|---|---|---|
+| `Read(tex)` | `ShaderRead` | `ShaderRead` | bindless sampling |
+| `Read(tex, CopySrc)` | `CopySrc` | `CopySrc` | |
+| `WriteColor(tex, load, clear, store)` | `ColorWrite` slot 0.. | `ColorTarget` | returns the new version |
+| `WriteDepth(tex, load, clear, store)` | `DepthWrite` | `DepthTarget` | |
+| `ReadDepth(tex)` | `DepthRead` | `DepthTarget` | attachment, no write, no new version |
+| `CopyTo(tex)` | `CopyDst` | `CopyDst` | |
+| `WriteStorage(tex, load)` | `StorageWrite` | `Storage` | compute passes, transients only |
+| `Read(buf, access)` / `Write(buf, access)` | buffer accesses | `BufferState` | |
+
+`StateOf(access)` maps accesses to RHI states. A use stores the resource index, the version it touches, the access, load/store ops, the colour slot and the clear value.
+
+### PassContext
+
+What an execute lambda sees at record time: `Commands()`, `Texture(ref)` and `Buffer(ref)` (physical handles), `BindlessIndex(ref)`, `StorageIndex(ref)`, and `Width()`/`Height()` (the render area of the pass's attachments; for compute passes, the size of the first storage write). Refs are resolved through the executor's physical table, so the same lambda works whether the texture was pooled, placed or imported.
+
+### Checkpoints
+
+`Save()` returns a `Checkpoint` (pass count, resource counts, error count and every resource's `LatestVersion`); `Restore(cp)` truncates back to it. It's how a failed external feature, or the resource viewer's extra passes, are removed without leaving dangling versions.
+
+---
+
+## 5. Compile
+
+`Compile()` turns the declared graph into a `CompiledGraph`:
+
+```cpp
+struct CompiledGraph {
+    bool Valid;
+    uint64_t Hash;
+    std::vector<uint32_t> Order;                 // live passes, declaration order
+    std::vector<bool> Culled;                    // per declared pass
+    std::vector<std::vector<Barrier>> Before;    // per Order entry
+    std::vector<Barrier> After;                  // final transitions of imports
+};
+```
+
+The steps, in order:
+
+### 5.1 ResolveSizes
+
+Render-relative transients get their pixel size from the render size. Absolute ones keep theirs.
+
+### 5.2 Validate
+
+Errors are collected (`Error(...)`) rather than stopping at the first, and `Dump()` prints them with the pass list. Rules:
+
+- A pass may not use the same resource twice.
+- Writes must be sequential: the version written must be exactly `LatestVersion` at that point of the declaration.
+- Reads must be of a version that exists at that point: no stale reads of a version a later write in an earlier pass replaced, no forward reads of a version not written yet.
+- `Load` on a colour/depth write, or `CopyDst` (a partial overwrite), of a transient that was never written before is an error: there is nothing to load.
+- Surfaces may only be colour attachments.
+- Attachments (`ColorWrite`, `DepthWrite`, `DepthRead`) only in raster passes; a raster pass must have at least one; all attachments of a pass must be the same size; at most 8 colour slots and one depth. (The executor only wires slots below `rhi::MaxColorTargets`, 4.)
+- `StorageWrite` only in compute passes, only on transients, and not on sRGB, D32 or BC formats.
+- Buffer uses get the same version checks.
+- Each texture's `Usage` is the union of what its uses need (Sampled, ColorTarget, DepthTarget, Storage, CopySrc, CopyDst).
+
+A graph with errors compiles to `Valid = false`; `RendererCore` logs the dump once (`_reportedGraphError`) and fails the frame.
+
+### 5.3 StructureHash
+
+FNV-1a over everything that decides the compiled result: the render size; per texture its info, size, imported/surface flags and initial/final states; per buffer its size and states; per pass its name, type and side-effect flag, and every use (resource, version, access, load, store, slot). Execute lambdas, clear colours and constant data are **not** hashed: they change every frame without changing the plan.
+
+### 5.4 Compile cache
+
+If the hash equals the previous compile's, the previous `CompiledGraph` is reused. Otherwise an LRU of the last `CacheCapacity = 8` compiled results is searched; the editor alternates between a few structures (a panel opening, a profile kicking in), so this turns most changes into hits. Counters: `CacheHits()`, `CacheMisses()`, `FromCache()` (this frame reused one), `Recompiled()` and `RecompileReason()`: `"first build"`, `"structure changed"`, `"previous build failed"`, `"invalid graph"`.
+
+### 5.5 Cull
+
+A backward walk over the declared passes. A pass is **live** when any of these hold:
+
+- it has `SideEffect`;
+- it writes an imported texture (the result leaves the graph);
+- it writes a version some live pass needs;
+- it writes any buffer (buffers are always imported).
+
+A live pass marks every version it reads as needed, and when it writes with `Load` or `CopyDst`, also the version before its write (it reads the old contents). `Order` is the live passes in declaration order. There's no reordering: declaration order is the execution order, which keeps feature authoring predictable and makes merging and chunking simple.
+
+A consequence worth remembering: a feature that writes a transient nobody reads disappears entirely, including its execute callback. Render textures nobody samples (section 11.3) and shadow maps of views that draw nothing are dropped this way.
+
+### 5.6 PlanBarriers
+
+A forward walk over `Order`, tracking each resource's current state. Start states: `Initial` for imports, `Undefined` for transients. For each use:
+
+- **State change** → a barrier `Before → After`. `Discard` is set when the previous contents don't matter: the use overwrites (a write whose load op isn't `Load`) or the previous state is `Undefined`.
+- **Same writable state again** (two passes writing `ColorTarget` in a row) → a write-after-write barrier with `Before == After`. On DX12 it is a UAV/WAW-style sync point; it also tells the executor where render passes may merge.
+- **Surfaces** get no barriers; the backend transitions the swapchain at acquire and present.
+- **Buffers** get a barrier on a state change, and always before `CopyDst`.
+
+`After` holds the final transitions: every imported, non-surface texture whose `Final` isn't `Undefined` is moved there from wherever it ended.
+
+### 5.7 Lifetimes
+
+`FirstPass`/`LastPass` per resource, as indices into `Order`, used by the executor's pool release and the aliasing planner.
+
+---
+
+## 6. Execute (`graph/GraphExecutor.*`)
+
+`GraphExecutor` is the only code that turns the plan into commands (plus the upload list). `Execute(graph, commands)` records everything into one list; `Execute(graph, commands, lists)` may split it and returns every list to submit, in order.
+
+### 6.1 Prepare (render thread)
+
+`Prepare` builds a physical plan:
+
+**Physical table.** `_physical[i]` is the RHI handle of texture *i*: imports copy theirs; transients get one from the aliasing layout or the pool.
+
+**Merging.** For each pass in order, `Merge` is true when the pass continues the previous one's render pass:
+
+- both are `Raster`, same `Group`;
+- same attachments (same resource per colour slot, same depth);
+- the pass loads every attachment it writes (`LoadsEverything`: no clear, no don't-care);
+- every barrier planned before it is a write-after-write texture barrier without discard (`OnlyWriteAfterWrite`).
+
+Merged passes record no barriers of their own and don't begin a new render pass. In practice `View.Scene`, `View.Materials`, `View.TestCube`, `View.Lit` and the like collapse into one render pass on the view's colour and depth.
+
+**Transients without aliasing (pool).** `Acquire(texture)` looks for a free pool entry with the same width, height, format, target format, mips and usage; otherwise creates one. Entries are released when the pass that's a texture's `LastPass` has been prepared, so a later transient of the same description in the same frame reuses it. The pool survives frames; `EndFrame` destroys entries unused for `PoolKeepFrames = 120` frames. A pooled texture's real state is remembered per entry: when the plan says `Undefined → X`, the executor substitutes the entry's last state as `Before` and sets `Discard`.
+
+**Transients with aliasing.** See 6.4.
+
+**Barriers.** Planned barriers become `PlannedBarrier { Kind (Texture, Buffer, Alias), Discard, Handle, Before, After }`. For a placed texture whose plan starts from `Undefined`, the first barrier becomes an `Alias` barrier from the placed slot's last known state: it takes the memory over from whatever lived there before. Barrier counts per pass go to `LastBarriers()`.
+
+**Render pass descriptions.** For a raster pass: slot 0 goes to `RenderPassDesc::Color` (with the surface, if any, and the size), slots 1..3 to `Extra[slot - 1]` (`ExtraCount` = highest slot), depth to `Depth` (a `DepthRead` forces `Load`). Load ops and clears come from the first pass of a merged run; **store ops come from the last** pass of the run, found by scanning forward over `Merge`. The render area is the colour size, else the depth size.
+
+**After barriers.** The final transitions are planned last and recorded at the end of the last chunk.
+
+### 6.2 Chunks
+
+`PlanChunks(parallel)`:
+
+- Not parallel, or no job workers, or `MinPasses == 0` → one chunk.
+- `ParallelSettings::Forced > 0` → that many (tests and `XG_RENDER_PARALLEL_CHUNKS`).
+- Otherwise `wanted = min(MaxChunks (8), passes / MinPasses (6), workers + 1)`.
+
+Boundaries are placed at `count * k / wanted`, then pushed forward past any merged pass: **a chunk boundary never falls inside a merged render pass**, because a render pass can't span command lists. `LastChunks()` exposes the ranges.
+
+### 6.3 Encode and record
+
+With more than one chunk, `Encode` first runs every `MainThread` pass's execute on the render thread into a `CommandStream` (section 9). External feature passes are marked `MainThread`, because module callbacks (managed code especially) can't be trusted to run on job workers.
+
+Recording: chunk 0 goes into the caller's list, the others into lists from `BeginCommands`. A heap-allocated `RecordWork` holds an atomic `Next`/`Done` counter and a reference count; up to `min(chunks - 1, workers)` jobs are scheduled on `JobQueue::Worker`, and the render thread drains chunks too, then spins (`yield`) until all are done. The reference count lets a late job finish safely after the render thread moved on.
+
+`RecordChunk` per pass:
+
+1. `WriteTimestamp()` before the pass (slot stored per `Order` index), if timestamps are supported.
+2. End the open render pass unless this pass merges.
+3. On a group change, close the render pass and the group event, open the new group's `BeginEvent`.
+4. Record the pass's barriers (unless merged).
+5. Raster: begin the render pass if none is open; set viewport and scissor to the render area.
+6. `BeginEvent(pass.Name)`, then replay the pass's stream or call its execute, `EndEvent`.
+
+The last chunk writes the closing timestamp and the `After` barriers.
+
+`ExecuteStats`: passes, render passes, barriers, transients created/placed, transient vs placed bytes, `LayoutCached`, chunks, distinct recording threads (by hashed thread id), encoded passes, `RecordMs`.
+
+### 6.4 Transient aliasing
+
+On when the device has placed textures and `XG_RENDER_NO_ALIAS` isn't set (`SetAliasing`; toggling it releases everything).
+
+**Layouts.** A layout is computed once per structure hash and cached (`MaxLayouts = 16`, oldest evicted, dropped after 120 unused frames; `LayoutHits`/`LayoutMisses`). For each transient that is live, with valid memory requirements (`RequirementOf` caches `GetTextureMemory` per description), it makes an `AliasRequest { Size, Alignment, TypeBits, First, Last }`. `Last` is widened to the end of the merged render pass the texture's last use is in (`blockEnd`): memory can't be handed over in the middle of a render pass.
+
+**Planner (`PlanAliasing`).** Greedy first fit:
+
+1. Sort requests by size, largest first (ties by first use; stable).
+2. Each request goes into the heap of its memory type (one virtual heap per distinct `TypeBits`).
+3. Collect the byte ranges of already placed requests in that heap whose lifetimes overlap (`a.First <= b.Last && b.First <= a.Last`), sorted by offset.
+4. Walk the gaps from offset 0: take the first aligned gap that fits, else go past the end.
+5. The heap's size is the largest `offset + size`.
+
+`RequestedBytes` (sum of sizes) vs `PlacedBytes` (sum of heap sizes) is the saving shown in logs and the Frame panel.
+
+**Real heaps.** `EnsureHeap(typeBits, size)`: an existing heap of that type that's big enough is used (and its `Peak` updated); a smaller one is destroyed (with its placed textures) and replaced by one of `max(size, 1.5 × old)`, rounded up to 1 MB. Every 120 frames, a heap whose peak need stayed under half its size (minus 1 MB of slack) is destroyed; otherwise its peak resets.
+
+**Placed textures.** `FindPlaced(desc, heap, offset)` reuses a placed texture with the same description at the same place, else creates one. They survive frames, so a steady frame creates nothing; unused ones go after 120 frames. Transients the layout couldn't place (invalid requirements, heap creation failure) fall back to the pool in the same frame.
+
+### 6.5 EndFrame
+
+Ages the pool, placed textures and layouts (120 frames), and every 120th frame checks heap shrinking. Called once per `Render()`, after all surfaces.
+
+---
+
+## 7. Command streams (`graph/CommandStream.*`)
+
+A `CommandStream` is an `rhi::CommandList` that stores commands as bytes: an `Op` byte followed by the trivially copyable arguments (variable data like push constants is appended raw). `Replay(commands)` decodes them into a real list on any thread.
+
+Caveats built into the type:
+- `WriteTimestamp` returns `UINT32_MAX` and isn't stored (the executor writes timestamps itself, outside the stream).
+- `SetConstants`/`SetPassConstants` always succeed while encoding; the replay ignores what the real list returns. Arena exhaustion inside a replayed pass is therefore silent.
+- Handles are stored as ids, so a resource destroyed between encode and replay would fail the generation check; both happen within one `Execute`, so this doesn't occur.
+
+Streams are kept in `_streams` and reused (`Clear` keeps capacity).
+
+---
+
+## 8. Pipelines, features and blackboards
+
+### 8.1 RenderPipeline (`graph/RenderPipeline.*`)
+
+A `RenderPipeline` is an ordered list of `RenderFeature`s. A feature has a name, a scope, a mask of view kinds, a minimum quality tier and an enabled flag:
+
+| Scope | Called | Gets |
+|---|---|---|
+| `BeforeViews` | once per graph, before views | `FrameSetup { Graph, Frame board }` |
+| `View` | once per view | `ViewSetup { Graph, Frame board, View board, Kind, DisabledFeatures }` |
+| `AfterViews` | once per graph, after views | `FrameSetup` |
+
+`SetupView` skips a feature that is disabled, above the pipeline's tier, doesn't accept the view's kind, or whose index (< 64) is set in `DisabledFeatures`. Around each call the pipeline sets `RenderGraph::SetFeature(name)`, so every pass the feature adds is tagged with it (Frame panel, stage cuts, frame graph).
+
+`ViewKind` is `Scene, Game, Preview, Thumbnail` (bits 0..3). `QualityTier` is `Low, Medium, High`.
+
+`AddFullscreenPass(graph, name, group, target, inputs, count, pipeline, constants, size)` is the shared helper: reads the inputs, writes the target with `Load`, binds the pipeline, pushes the constants and draws 3 vertices.
+
+### 8.2 Blackboard (`graph/Blackboard.h`)
+
+A typed bag, one entry per C++ type, keyed by the address of a function-local static (no RTTI). `Add<T>()` creates or resets, `Find<T>()` may return null, `Get<T>()` finds or adds. `RendererCore` owns one frame board and one board per view slot, cleared before use.
+
+Entries in use:
+
+| Type | Board | Content |
+|---|---|---|
+| `FrameData` | frame | surface, surface format, backbuffer ref, `ViewColors` (view id → colour ref drawn or imported in this graph) |
+| `ViewData` | view | `RenderViewState*`, kind, view-projection, GPU event group name |
+| `ViewResources` | view | `Color` (latest colour version), `Depth`, `Output` (the view's persistent sRGB texture) |
+| `ViewShadow` | view | shadow map ref, world-to-shadow matrix, size, light index |
+| `ViewGBuffer` | view | albedo, normal, material refs (deferred) |
+| `ExternalSlots` | view | entries published by module features (`name → ref`) |
+
+The convention that makes features composable: **`ViewResources::Color`/`Depth` always hold the latest version**. A feature that writes them stores the returned ref back; the next feature reads it from the board.
+
+### 8.3 The base pipelines
+
+`AddForwardFeatures` (`xg.Forward`) and `AddDeferredFeatures` (`xg.Deferred`) in `ForwardFeatures.cpp`:
+
+```
+xg.Forward                         xg.Deferred
+-----------                        -----------
+View.Shadow                        View.Shadow
+View.Clear                         View.Clear
+View.TestCube                      View.TestCube
+View.Lit                           View.Lit
+View.Materials   (Forward)         View.GBuffer
+View.Scene       (Forward)         View.DeferredLighting
+                                   View.Materials   (ForwardOnly)
+                                   View.Scene       (ForwardOnly)
+--- AddPostFeatures (both) ---
+Gap.AfterOpaque                    HDR colour
+Gap.BeforePost                     HDR colour
+View.OutputTransform               HDR -> view's sRGB texture
+Gap.AfterPost                      sRGB colour
+View.Grid
+View.DebugLines
+Gap.Overlay
+UI                                 (AfterViews: the surface)
+```
+
+`RendererCore` keeps both pipelines; `_pipeline` (forward) also runs the frame-scoped features (`UI`). `_viewBases[kind]` picks per view kind (set by `SetRenderBasePipeline`, from the `.xrp` `base`).
+
+---
+
+## 9. RendererCore: the frame
+
+### 9.1 Initialize
+
+Reads `XG_RENDER_STATS`, `XG_RENDER_GRAPH_DUMP`; initializes the device (requires bindless); takes the job system when it has workers; `_syncPipelines` when there are none or `XG_RENDER_SYNC_PIPELINES`; sets the pipeline budget (`XG_RENDER_PIPELINE_BUDGET` or 512); loads the pipeline cache; creates the executor (aliasing, parallel settings), the history and readback stores; reserves 512 texture slots; creates the main surface, the built-in pipelines and both base pipelines; logs one line with the adapter, frames in flight, aliasing and recording mode.
+
+### 9.2 Render()
+
+```
+Render()
+  CollectPipelines()            install finished async material pipelines
+  WaitPreviewPipelines()        block if a Preview view draws a material still compiling
+  _external.BeginFrame(n)
+  DrawSurface(_main, true)      acquire, BuildAndExecute, Submit
+  _gpuScene.Update(...)         diffed instance upload (upload list)
+  LogTransientHeaps()
+  _executor->EndFrame()         pool / placed / layout aging, heap shrink
+  _history->EndFrame()          swap history pairs
+  _device->EndFrame()           signal, advance, wait for the reused context
+  _readbacks->Harvest()         unpack copies the GPU finished
+  release the resource viewer after 120 unasked frames
+  ResolveTimestamps()           per-pass GPU times into the snapshot
+  LogFrameStats(), UpdateLastStats()
+  budget crossing warning, pipeline cache save after 300 quiet frames
+```
+
+A failed main surface draw sets `_failed`, after which the renderer does nothing (and `SupportsSurfaces()` reports false).
+
+### 9.3 BuildAndExecute
+
+```
+graph.Reset(width, height)
+frame board: FrameData { surface, format, Backbuffer = ImportSurface(...) }
+_pipeline.SetupFrame(BeforeViews)
+if render views:
+    PlanRenderTargets()
+    SetupView(i) for every render texture view      (first, so readers find their colour)
+    SetupView(i) for every other view
+_pipeline.SetupFrame(AfterViews)                    UI pass
+graph.Compile()                                      fail -> log dump once, frame fails
+dump logs (XG_RENDER_GRAPH_DUMP): cache reuse, recompile reason + dump
+main window: AddInspectPasses(graph)                 resource viewer (recompiles)
+_executor->Execute(graph, commands, lists)
+main window: keep ExecuteStats, timestamp slots; CaptureFrame if the Frame panel asked within 120 frames
+```
+
+### 9.4 SetupView
+
+For view *i*: reset drawn/culled counts; skip if not `Active` or `ResolveViewCamera` fails; `UpdateHistory`; build `ViewData` (kind from `KindOf`, view-projection from `ViewProjectionLH`, group "Render View N (WxH)" or "Render Texture N (WxH)"); run the kind's base pipeline; if it produced `ViewResources`, record `{view id, Color}` in `FrameData::ViewColors`.
+
+`KindOf(view)`, since the ABI doesn't carry kinds yet:
+- a render texture → `Game`;
+- `World != 0` or `HideTestScene` → `Preview`;
+- `UseMainCamera` → `Game`;
+- else `Scene`.
+
+`ResolveViewCamera`: views use their own camera unless they're render textures (camera of `CameraActor`) or `UseMainCamera` (the scene camera flagged Main). The FOV is converted when the camera's axis is horizontal; `NoClear` comes from the camera. A render texture whose camera is missing returns false and isn't drawn.
+
+### 9.5 View history invalidation
+
+`UpdateHistory` keeps a per-view `ViewHistory` (separate from `HistoryStore`): it is invalidated on creation, resize, orthographic size change, or a camera cut (eye or target moving more than 5 units in one frame, or an FOV change). Temporal features check it before trusting their history.
+
+### 9.6 Render textures (`PlanRenderTargets`)
+
+Render textures are internal render views with `Target` set (max 32). Before any view is set up:
+
+1. Every non-target view is `Active`.
+2. For every view, `ReadTargets` = the render textures its materials sample (scene draws when it shows them, honouring `HideEditorHidden`, plus its material draws), excluding itself.
+3. A target with a bound camera is `Active` when the UI of any surface shows it, its update mode is `EveryFrame`, or it's `Once` and never rendered.
+4. Fixed point: any target read by an active view becomes active (with its camera), repeated until nothing changes.
+
+Targets are set up first. When a reader's surface pass is added (`AddViewPass` with `readsShadow`), it declares a `Read` of each target colour found in `ViewColors`, so the graph orders and culls them correctly. A view that samples itself gets the white texture (`SampledTexture`). `RenderStats::RenderTargets`/`RenderTargetsSkipped` count both outcomes.
+
+---
+
+## 10. The built-in features
+
+All in `features/ForwardFeatures.cpp`.
+
+**View.Shadow.** Only for views lit by their world (`ViewLit`), whose world has an environment and draws, and whose `ShadowLight` is a directional light. Size = `ShadowResolution` clamped to 256..4096 (or the default). The matrix is an orthographic box around a sphere holding the view frustum up to `min(camera far, ShadowDistance)`, its centre snapped to whole shadow texels so the map doesn't shimmer. Adds a transient D32 "Sun Shadow", writes it with clear, records the casters (frustum culled against the shadow matrix, `ShadowCaster` tag, the shader's own shadow pipeline or the built-in one). Publishes `ViewShadow`. If nothing reads the map, cull removes the pass.
+
+**View.Clear.** Imports the view's persistent colour texture as `Output` (`ShaderRead → ShaderRead`), creates the transient `View HDR Color` (RGBA16F) and `View Depth` (D32), and clears both (colour with the camera's clear colour converted to linear; transparent for views that keep their contents; black for debug modes that skip features). Publishes `ViewResources`.
+
+**View.TestCube, View.Lit.** The editor test scene and per-view draws (`SetRenderViewDraws`); both use `AddViewPass`.
+
+**View.Materials, View.Scene.** Material draws (previews) and the world's scene draws through `AddViewPass(..., readsShadow = true)`: read the shadow map and sampled render textures, write colour and depth with `Load`. At record time `RecordSceneDraws`:
+
+1. `CollectDraws`: skip editor-hidden draws when asked and draws outside the pass's `DrawMode`; frustum-cull by mesh bounds against the view-projection (`OutsideView`, one plane test per corner set); build a `DrawItem` key `MakeDrawKey(0, shader, material, depth)`; radix sort. Scratch is `thread_local`, since passes record on several threads, and the drawn/culled counters are added with `atomic_ref`.
+2. The overdraw debug mode binds `OverdrawPipeline` and draws everything with it.
+3. Otherwise, per item: shader draws set the pass constants once (lights, ambient, camera, shadow binding), bind the shader's forward (or G-buffer) pipeline when it changes, write `MaterialConstants` (16 params + 4 bindless indices) with `SetConstants` and draw; draws without a shader use the lit fallback pipeline with their first texture. Shaders not tagged `Forward` are skipped.
+
+`DrawMode`: `Forward` (all), `ForwardOnly` (in deferred views: draws without a shader or without a G-buffer stage), `GBuffer`. `AnyInMode` skips adding a pass that would draw nothing.
+
+**View.GBuffer / View.DeferredLighting.** G-buffer: the view colour (emissive) plus albedo (RGBA8 through an sRGB target view), normal (RGBA16F) and material (RGBA8) in one MRT pass, testing and writing depth. Lighting: a fullscreen `pass.deferred.hlsl` into a new HDR colour with the inverse view-projection; that colour becomes `ViewResources::Color`.
+
+**View.OutputTransform.** Reads `Color` (HDR) and optionally the `xg.View.Exposure` entry published by a feature; writes `Output` with `DontCare` (or `Load` plus the blend pipeline for views that keep their contents). Constants: exposure and tonemap curve from the world's environment, debug output mode. From here `Color = Output`, so later gaps see the sRGB texture. With the histogram debug flag it also adds `View.Histogram` (quarter-size luminance, read back through `ReadbackStore`).
+
+**View.Grid, View.DebugLines.** Overlays on the sRGB colour. Debug lines come from the frame's upload memory; `SceneOnly` lines only in Scene views.
+
+**UI (AfterViews).** Imports the colour of any view the surface's draw list shows that this graph didn't draw (secondary surfaces, views drawn earlier in the frame), reads every shown view colour, and writes the backbuffer with a clear. Pipelines are created lazily per surface format. The UI pass reading view colours is what keeps views alive through culling: **a view nobody shows and nobody samples is culled away**.
+
+---
+
+## 11. Module features (`features/ExternalFeatures.*`, `xgRenderPass.h`)
+
+### 11.1 Registry
+
+**Types** (`RegisterType(owner, XG_RenderFeatureTypeDesc*)`): a stable id, display name, icon, default gap, allowed gaps, view kinds, flags, up to 16 slots, up to 32 settings in a block of at most 256 bytes with defaults, and Setup/Create/Destroy callbacks. Type handles have bit 63 set (`TypeHandleBit`) so they can't be confused with instance ids. Descs are size-versioned: the registry checks `Size` against offsets (`TypeDescWithoutSettings`, `TypeDescWithoutIcon`, ...) so older callers keep working.
+
+**Instances** (`Add(owner, type, XG_RenderFeatureDesc*)`): gap (or the type's default), view kinds narrowed to the type's, order, optional name, slot bindings, user pointer (or one from `Create`), initial settings. The key is `"<type id>"` or `"<type id>/<name>"`. `_features` is kept **sorted by (gap, order, sequence)** with `upper_bound`, so run order is stable and equal orders keep insertion order. `GetFeatures` lists in that order; it's also the order stage cuts index.
+
+**Bindings** (`ParseBinding`): `xg.View.Color`, `xg.View.Depth`, an entry name, or `new:<entry>` (a write slot creating the entry).
+
+**Ownership.** The renderer never calls into a module that's gone: `UnregisterOwner(owner)` drops the module's types (with all their instances) and its instances without calling it; instances it added of other modules' types are freed through those types' `Destroy`. The destructor only frees instances of built-in types.
+
+### 11.2 Gap features
+
+`AddGapFeature` adds a `GapFeature` per gap into the base pipeline; its `SetupView` calls `ExternalFeatures::Run(gap, setup, resources)`.
+
+### 11.3 Run (per view, per gap)
+
+```
+skip if no instances, no view targets, or the debug mode skips features
+cut = StageCutIndex(all instances, view.StageFeature, view.StageMode)   (log once if missing)
+ids = instances with gap == this gap, enabled, not failed, kind accepted, StageCutRuns(i, cut)
+for each id:
+    re-find (a callback may have removed things)
+    skip module types when XG_RENDER_FEATURES=0
+    every required read slot must resolve to an entry, else Fail("setup")
+    checkpoint = graph.Save(); saved ViewResources; saved ExternalSlots
+    context: feature, type, setup, resources, view, targets, slots
+    world-0 views: ViewSettings = settings blended by volumes at the camera eye
+    result = type.Setup(user, &_setupApi, context)
+    instance gone -> Restore, continue
+    post-checks: every pass writes something and has an execute;
+                 the view colour/depth weren't advanced without Set
+    failure -> Restore(checkpoint), restore targets and slots, Fail(...)
+    success -> wrap each pass's execute (below)
+```
+
+Every setup-table call validates its arguments against the instance's slots and the graph (`CheckLatest`: the ref is the latest version; `FormatMatches`: the slot's format class; `SlotAt`; at most 64 passes per setup; size and format resolution in `ResolveTexture`). A misuse writes `context->Error` and makes the call return 0; the setup is then treated as failed regardless of what it returns.
+
+`Fail` sets `Failed` and logs once: `[Render] render feature "<key>" of module N failed in setup|execute: <reason>; it is disabled`.
+
+### 11.4 Execute wrapping
+
+For passes with a module execute callback, `SetMainThread()` is set and the lambda:
+- re-finds the instance and returns if it was removed, disabled or failed in the meantime;
+- builds an `XG_RenderCommandContext` (pass context, reads with their linear flags, storage writes, HDR flag, compute flag);
+- calls the module; a non-zero status or a context error disables the instance (`Fail("execute")`). The pass's commands so far stay recorded; it's disabled from the next frame.
+
+The command table checks too: `BindShader` must name a pass shader of the right kind (fullscreen in raster passes, compute in compute passes) with a pipeline for the target class; `Draw` and `Dispatch` require a bound shader and stay within limits (3 × 65536 vertices, 65535 groups); `TextureIndex`/`StorageIndex` only answer for textures the pass declared.
+
+`LinearInputBit` (bit 31) is OR'd into the bindless index of float textures so `XGSampleInput` skips the sRGB decode.
+
+### 11.5 Built-in passes
+
+A pass without a module execute is one of the built-ins, executed by the renderer:
+
+| Built-in | Setup call | Pipeline |
+|---|---|---|
+| Copy | `Copy(name, src, dst)` | `CopyPipeline` / `CopyPipelineHdr` |
+| Downsample | `Downsample(name, src)` | 13-tap, half size (`CreateLike`) |
+| Blur | `Blur(name, src, radius)` | horizontal + vertical passes |
+| Upsample | `Upsample(name, src, base, weight)` | 3×3 tent, base size |
+| Objects | `DrawObjects(name, desc, &depth)` | records scene draws filtered by tags, optional override material, `Selected`/`Clear` flags |
+
+Filter pipelines come in pairs (`[0]` LDR target, `[1]` HDR target), chosen by the written texture's format. `DrawObjects` passes record the view's draws like `View.Scene` (and read the shadow map and sampled render textures).
+
+### 11.6 History
+
+`GetHistory(desc, &current, &previous)`: the key is FNV of instance id, view id and `desc->Name`. The pair comes from `HistoryStore` (section 12.1) and is imported into the graph: `current` with its real start state and a final state of `ShaderRead`, `previous` read-only. Writing `current` makes the pass non-cullable, since it's an import write.
+
+### 11.7 Settings and volumes
+
+Each instance owns its settings block; `SetSettings(id, offset, data, size)` clamps every setting it touches to the type's range (asset GUID settings aren't clamped). `GetSettings` inside setup returns `ViewSettings` when volumes changed anything for this view, else the instance's block.
+
+`SettingVolumes` (pure math, tested headless): `VolumeInfluence` is 1 inside the shape (box or sphere), falling linearly to 0 over `BlendDistance`. `SortVolumes` orders by priority, stable. `BlendVolumeSettings` applies, in that order, each volume's profile overrides for this type: floats, vectors and colours lerp by `Weight × influence`, ints lerp and round, bools take the override when it applies at all, asset settings are never blended. Global volumes have influence 1 everywhere. Only world-0 views (the scene) blend; previews use the instance's own values.
+
+### 11.8 Stage cuts (`features/StageCut.h`)
+
+`SetRenderViewStage(view, feature, mode)` stores a cut on the view. `StageCutIndex` finds the feature's index in run order; `StageCutRuns(i, cut, count, mode)`: `Before` → `i < cut`, `After` → `i <= cut`, `Solo` → `i == cut`, `Without` → `i != cut`. A missing feature shows the full frame (logged once). Base features always run, so the view still ends in a displayable image.
+
+---
+
+## 12. Stores
+
+### 12.1 HistoryStore (`graph/HistoryStore.*`)
+
+One entry per key: two textures, `Current` index, `HasPrevious`, `LastUsed`, description, and `Created[2]`.
+
+- `Acquire(key, desc, pair)`: a description change destroys and recreates both (no previous). An entry not used last frame loses its previous (`LastUsed + 1 < frame`). Returns `Current`, `Previous`, `PreviousValid`, and `CurrentState` (`Undefined` if just created, else `ShaderRead`).
+- `EndFrame`: entries used this frame flip `Current` and get `HasPrevious = true`; entries unused for `KeepFrames` are destroyed.
+- Both textures stay in `ShaderRead` between frames (the graph's final state).
+
+### 12.2 ReadbackStore (`graph/ReadbackStore.*`)
+
+GPU → CPU copies that never wait.
+
+- `Request(graph, key, texture, format, texW, texH, x, y, w, h, name)`: clips the region; picks the slot `FrameIndex % FramesInFlight` of the key's entry (unpacking it first if it still held a pending result); grows its readback buffer if needed; imports the buffer (`Undefined → HostRead`) and adds a `Copy` pass (`CopySrc` read, `CopyDst` write, `CopyTextureRegionToBuffer` with a 256-aligned pitch). Writing an imported buffer makes the pass live.
+- `Harvest()` after `Device::EndFrame`: slots whose frame is at least `FramesInFlight` old are unpacked oldest first into `Latest` (tightly packed rows; an older result never overwrites a newer one). Keys unused for 240 frames are freed.
+- Results arrive `FramesInFlight` frames after the request. Users: the histogram, the resource viewer's probe and min/max stats.
+
+`ReadRenderView` (thumbnails, captures) is the one blocking path: it builds a tiny graph in `_readbackGraph` (import the view colour, import a readback buffer, one copy pass), executes it into the upload list and `Flush`es, then copies the mapped data.
+
+---
+
+## 13. Pipelines: variants, async compile, cache
+
+**Counting.** Every pipeline the renderer creates goes through `CreatePipeline(source, desc)` (or the job install path) and `PipelineVariants::Add(source)`; releases call `Remove`. Sources: `BuiltIn`, `Surface`, `SurfaceGBuffer`, `SurfaceShadow`, `Pass`, `Compute`. With a budget, `TakeCrossing()` reports once each time the total goes over it; `Render()` logs the breakdown as a warning. The budget comes from `Rendering.json` `pipelineBudget` via `SetPipelineBudget`.
+
+**Async material pipelines.** `CreateSurfaceShader` (when not synchronous) copies the bytecode into a `PipelineJob` and schedules `RunPipelineJob` on a worker; the shader slot is `Pending` with a `Ticket`. Meanwhile its draws use the lit fallback. `CompileSurface` creates the forward pipeline, then the shadow caster and the G-buffer variant if the shader has those stages. `CollectPipelines` (start of every frame) installs finished jobs: a job whose shader slot died or got a new ticket is discarded and its pipelines destroyed; failures log and fall back. `WaitPreviewPipelines` blocks when a Preview view (material editor, thumbnails) draws a pending material, so previews never show the fallback. `WaitPipelines` (shutdown) waits for all.
+
+**Cache file.** `~/ExtremeFocusGames/XGE/Cache/Pipelines/<PipelineCacheName>.xpc` (folder from `XG_RendererSetCacheFolder`). Layout: an 88-byte `PipelineCacheHeader` (`"XGPC"`, version 1, 64-byte name, blob size, FNV-1a hash of the blob) followed by the device blob. `UnpackPipelineCache` rejects another name or version, a truncated file or a hash mismatch. Saving happens when the miss count changed and no compile happened for 300 frames, and at shutdown; it writes `<file>.tmp` and renames it over the old file. `XG_RENDER_PIPELINE_CACHE=0` turns it off.
+
+---
+
+## 14. Scene data
+
+**DrawSource** (`graph/DrawSource.*`). `MakeDrawKey(layer, pipeline, material, depth)` packs layer (4 bits) | pipeline slot (20) | material slot (20) | depth (20, clamped 0..1) from the most significant bit down. `SortDrawItems` is a stable LSD radix sort, 8 bits per pass, **skipping byte positions that are equal in every key** (computed as `AND` vs `OR` of all keys), which usually leaves 3–5 passes.
+
+**GpuScene** (`scene/GpuScene.*`). Each frame the main world's draws are turned into 144-byte `GpuInstance`s (world rows with translation in `.w`, previous world rows taken from the same slot last frame, world-space AABB from the mesh bounds, mesh, material, flags) and compared with a CPU mirror. Only changed contiguous runs are copied (through transient upload memory into a device buffer that doubles from 256 instances); growth re-uploads everything. A static frame uploads nothing. Nothing reads the buffer on the GPU yet; it's the input for later GPU culling and indirect draws. `RenderStats::Instances`/`InstanceUploads`.
+
+---
+
+## 15. Engine side
+
+**RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the environment and volumes, and hands them over each frame (section 2).
+
+**RenderPipelines** (`xgCore/RenderPipelines.*`) applies `.xrp` pipeline data (`.xdl`, an Async `pipeline` resource) to the renderer's registry:
+- Scene and Game views run their assigned pipeline, else the default; Preview and Thumbnail run the default; an unassigned default is `engine/assets/pipelines/forward.xrp`.
+- Each enabled feature that runs at the current tier becomes an engine-owned instance. A **structural** change (types, gaps, order, views, names, bindings, which settings are set, a type appearing or disappearing) rebuilds the instances; a **value** change only rewrites settings.
+- `ApplyCode`: instances that other modules add from code get the settings stored for their key in the pipeline (Game over Scene over default), over the values their code gave them; removing a stored value restores the code's. A stored Enabled state holds the instance on or off while stored; the code's own latest state comes back when it's removed.
+- The editor's unsaved draft runs in place of the data; a dropped draft keeps running until the data is current, so saving doesn't flash the old state.
+
+**NoCodeFeatures** registers `xg.FullscreenPass` and `xg.DrawObjects` as `XG_RenderBuiltinOwner` types on the same C ABI. Their asset settings (shader, material GUIDs) resolve through the resource system, acquired on first use and released after 300 frames without a request.
+
+---
+
+## 16. Introspection
+
+### 16.1 Frame snapshot
+
+`GetFrameSnapshot` marks the frame it was asked in (`_snapshotAsked`). While asked within 120 frames, `BuildAndExecute` calls `CaptureFrame(graph)` after the main window's execute. The capture goes into a ring of `FramesInFlight + 2` slots keyed by the device frame index, recording per pass (in `Order`) the name, feature, group, owner, flags, barrier count and accesses, and per resource the name, size, format, imported/placed/buffer flags, bytes (`TextureBytes`) and first/last pass. `ResolveTimestamps` runs after `Device::EndFrame`: when the device reports ticks for frame *F*, the capture for *F* gets per-pass GPU times from consecutive timestamp slots and becomes the snapshot. Without timestamps, the previous frame's capture is published untimed.
+
+`RenderStats::GpuMs` is the span between the main window's first and last slot, from a separate ring (`_mainTimestamps`).
+
+### 16.2 Resource viewer
+
+`SetFrameInspect(desc)` names a resource by its index in snapshot order plus its name (to catch a changed graph). `AddInspectPasses`, on the compiled main graph:
+- finds the resource by walking `Order` the same way the snapshot does; a name mismatch → `NotFound`; buffers, surfaces and empty sizes → `Unsupported`;
+- creates or resizes a persistent viewer texture (max 8192², registered as a UI texture slot);
+- `Save()`, imports it, adds a "Frame Inspect" pass (`pass.inspect.hlsl`, range and channel mask in push constants), optionally readback requests for a probe texel and full-texture min/max stats;
+- `Compile()` again; on failure `Restore` and recompile without it.
+
+The viewer is released 120 frames after the last ask.
+
+### 16.3 Stats and logs
+
+`UpdateLastStats` fills `RenderStats` (184 bytes): views, render targets rendered/skipped and their bytes, passes, render passes, barriers, pooled textures, draws, culled, lights, instances, uploads, debug lines, CPU/wait/GPU ms, culled passes, transient textures and bytes, placed and heap bytes, compile cache counters, pipeline counts by source and budget, compiling jobs, pipeline cache hits/misses, compile ms, recording chunks/threads/encoded passes/record ms.
+
+Logs: the init line; `[RenderGraph] transient heaps ...` when heap bytes change; with `XG_RENDER_STATS=1`, `[Render] <name> frame N: ...` every 120 frames and the compile cache line; with `XG_RENDER_GRAPH_DUMP=1`, every recompile with its reason and dump, cache reuses, and view history resets.
+
+---
+
+## 17. Threading summary
+
+| Work | Thread |
+|---|---|
+| Graph declaration (all feature setups, module setup callbacks) | render thread |
+| Compile | render thread |
+| `Prepare`, `PlanChunks`, `Encode` (main-thread passes) | render thread |
+| Recording chunks | render thread + job workers |
+| Built-in pass executes | any recording thread: read shared state, record only |
+| Module pass executes | render thread (encoded), replayed on any thread |
+| Material pipeline creation | job workers |
+| Installing pipelines, `EndFrame`s, harvest | render thread |
+
+Rules that keep it safe: executes only read state that doesn't change during `Execute`; scratch is `thread_local`; counters use atomics; handle tables never move entries; `AllocateTransient` locks; transient upload arenas retire at `EndFrame`.
+
+---
+
+## 18. Invariants and gotchas
+
+- **Declaration order is execution order.** Cull removes passes; nothing reorders them.
+- **Every write returns a new ref; store it.** Writing an old version is a validation error. Features share the latest versions through `ViewResources` and `ExternalSlots`.
+- **Culling is by consumption.** A pass whose output nobody reads disappears with its execute. Use `SideEffect()` for passes that must run (or write an import).
+- **The hash ignores lambdas.** A change in what an execute does never invalidates the plan; a change in uses (even a load op) does.
+- **`Load` on a fresh transient is an error.** Clear it or use `DontCare` on the first write.
+- **Merging needs `Load` on every attachment and the same group.** A pass that clears or changes group starts a new render pass.
+- **Chunks never split a merged render pass.** A long merged run lowers parallelism.
+- **Store ops come from the last merged pass, load ops from the first.**
+- **Aliasing lifetimes extend to the end of the merged render pass.**
+- **Placed texture state is tracked per placement**, so the first use in a frame aliases from whatever the memory held last.
+- **Module executes are main-thread.** Their commands are encoded, so an arena failure inside `SetConstants` isn't seen at replay.
+- **The graph accepts colour slots up to 7, the executor binds up to `MaxColorTargets` (4).**
+- **Readback results lag by `FramesInFlight` frames.**
+- **Secondary surfaces render inside `SubmitUISurface`**, before the main window's `Render()`, sharing the frame context.
+
+---
+
+## 19. Environment variables
+
+| Variable | Effect |
+|---|---|
+| `XG_RENDER_STATS=1` | periodic frame stats, compile cache and pipeline logs |
+| `XG_RENDER_GRAPH_DUMP=1` | recompiles with reason and pass list, cache reuse, history resets |
+| `XG_RENDER_NO_ALIAS=1` | pool instead of placed transients |
+| `XG_RENDER_PARALLEL=0` | single-list recording |
+| `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |
+| `XG_RENDER_PIPELINE_CACHE=0` | don't load or save the `.xpc` file |
+| `XG_RENDER_SYNC_PIPELINES=1` | compile material pipelines on the render thread |
+| `XG_RENDER_PIPELINE_BUDGET=<n>` | starting budget (a project's setting replaces it) |
+| `XG_RENDER_FEATURES=0` | module features off (built-in types still run) |
+
+---
+
+## 20. Verify suite
+
+`tools/verify/xgRenderGraphVerify` runs the graph headless against a recording fake device (`bin/Debug/xgRenderGraphVerify.exe`). Tests, by area:
+
+| Area | Tests |
+|---|---|
+| Graph | `TestErrors`, `TestCulling`, `TestBuffersAndCopies`, `TestComputePasses`, `TestHashAndReuse`, `TestCompileCache`, `TestCheckpoint`, `TestEditorSchedule` (an editor-like frame built and compiled) |
+| Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
+| Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
+| Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
+| Scene | `TestDrawSort`, `TestGpuScene`, `TestSettingVolumes` |
+| Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
+
+`TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.

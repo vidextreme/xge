@@ -1133,11 +1133,20 @@ namespace xg::rhi {
     {
         if (!lists || count == 0 || !FlushUploads())
             return false;
+        constexpr uint32_t Batch = 64;
+        ID3D12CommandList* batch[Batch];
+        uint32_t batched = 0;
         for (uint32_t i = 0; i < count; ++i)
         {
             DX12CommandList* list = static_cast<DX12CommandList*>(lists[i]);
-            if (!list || !Execute(list))
+            if (!list || !Check(list->_commands->Close(), "CommandList Close"))
                 return false;
+            batch[batched++] = list->_commands;
+            if (batched == Batch || i + 1 == count)
+            {
+                _queue->ExecuteCommandLists(batched, batch);
+                batched = 0;
+            }
         }
         Surface* surface = present ? _surfaces.Get(present.Id) : nullptr;
         if (!surface || !surface->Acquired)

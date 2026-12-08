@@ -1,0 +1,72 @@
+# SampleGame
+
+A tour of the engine's features. Open [Scenes/Showcase](Scenes/Showcase.xcs), press **Play**, and select the actors named below. Links in this document select the asset they name.
+
+## Scene groups (Hierarchy)
+
+- **Parenting**: Sun > Planet > Moon. Child actors move with their parent. Props is a group nested in a group.
+- **Archetypes**: Tower Ring is five actors driven by [Archetypes/Tower](Archetypes/Tower.xco), spun by their parent (`RingSpinner`). Blocky is a character archetype ([Characters/Blocky](Characters/Blocky/Blocky.xco)) that also has a `Bobber`.
+- **Mesh Renderers**: built-in meshes with the default material, [Red](Materials/Red.xcm), [Blue](Materials/Blue.xcm) and [Tinted](Materials/Tinted.xcm). Tinted uses the project's own shader, [surface.tinted.hlsl](Shaders/surface.tinted.hlsl).
+- **Scripts**: Spinning Cube (`OnUpdate`) and Bobbers (`OnDataUpdate`).
+- **Render Textures**: Mirror Camera draws into [Mirror.xrt](RenderTextures/Mirror.xrt) (its Target is Render texture), and Mirror shows it through [Mirror.xcm](Materials/Mirror.xcm), whose shader ([surface.mirror.hlsl](Shaders/surface.mirror.hlsl)) flips it like a mirror.
+  - The camera renders only while something reads the texture: clear the Mirror's Model and nothing does, so the camera is skipped.
+  - Select Mirror.xrt to change its size or update mode and to see a live preview.
+- **Volumes**: Global Look applies [Warm.xpp](Profiles/Warm.xpp) everywhere; Noir Zone is a box around the Mirror Camera with [Noir.xpp](Profiles/Noir.xpp) at a higher priority, so the mirror shows the room in black and white with a stronger, softer bloom.
+  - A profile overrides render feature settings by name; select one to edit it.
+  - Volumes blend per camera.
+- **Main Camera**: the Game panel and Standalone play render through it.
+
+## Render features
+
+These show in the Scene and Game panels; there is no actor to select.
+
+1. A bloom before the output transform.
+2. A light colour adjustment.
+3. A soft vignette.
+
+All three are added by [PostEffects.cs](Scripts/PostEffects.cs) when the scripts load.
+
+[Pipelines/Showcase](Pipelines/Showcase.xrp) is the project's pipeline (**Project Settings > Rendering**): double-click it for the Pipeline Editor.
+- The three effects from PostEffects.cs show there as "Added by Code". Select one to change its settings, which the pipeline stores and applies each time the scripts add the instance (right-click a setting to go back to the code's value).
+- The pipeline also arranges two features of its own, turned off so they don't stack on PostEffects.cs: "Game Grade" runs in Game views only and turns off at the Low tier; "Soft Vignette" needs the Medium tier and is stronger at High.
+- The engine runs the pipeline, so Play Standalone runs it too.
+
+## Scripts
+
+Runtime scripts are everything under Assets except Editor folders.
+
+- [Hello.cs](Scripts/Hello.cs): `[GameInit]`, `[GameUpdate]` and `[GameShutdown]` static hooks.
+- [Spinner.cs](Scripts/Spinner.cs): `IComponentUpdate<T>`, a per-object `OnUpdate`. See Spinning Cube and Sun.
+- [RingSpinner.cs](Scripts/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
+- [Orbiter.cs](Scripts/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
+- [Bobber.cs](Scripts/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.
+- [AngleAttribute.cs](Scripts/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
+- [Wave.cs](Scripts/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
+- [SceneLighting.cs](Scripts/SceneLighting.cs): creates the sun, two point lights and the environment at runtime.
+- Render features:
+  - [ColorAdjust.cs](Scripts/ColorAdjust.cs): a render feature with settings (`RenderFeature<TSettings>`, `[Setting]` ranges, defaults from the struct's constructor). Its pass shader is [pass.coloradjust.hlsl](Shaders/pass.coloradjust.hlsl).
+  - [Vignette.cs](Scripts/Vignette.cs): another one, with `Vector2` and `Color` settings.
+  - [FullscreenPass.cs](Scripts/FullscreenPass.cs): the fullscreen pass both use: read the view colour, draw into a new texture, copy it back.
+  - [PassShader.cs](Scripts/PassShader.cs): loads a pass shader asset by its GUID for a feature.
+  - [Bloom.cs](Scripts/Bloom.cs): a glow on the HDR colour: its own threshold pass ([pass.bloom.hlsl](Shaders/pass.bloom.hlsl)), then `builder.Downsample`, `Blur` and `Upsample` over a mip chain.
+  - [PostEffects.cs](Scripts/PostEffects.cs): adds an instance of each with settings at `[GameInit]`, and again at `[GameReload]`.
+
+A component that updates every frame is a class with a static `OnUpdate`:
+
+```
+[RequireComponent(typeof(Transform))]
+public sealed class Spinner : Component, IComponentUpdate<Spinner>
+{
+    public float Speed = 45.0f;
+
+    public static void OnUpdate(Spinner component, float deltaTime)
+    {
+        if (component.Transform is Transform transform)
+            transform.LocalRotation = SampleMath.TurnY(transform.LocalRotation, component.Speed * deltaTime);
+    }
+}
+```
+
+## Editor scripts
+
+Editor folders hold editor-only code that never ships in a game build: see [Editor/README.txt](Editor/README.txt).
