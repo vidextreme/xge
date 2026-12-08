@@ -5,12 +5,12 @@
 
 namespace xg::rg {
 
-    uint64_t MakeDrawKey(uint32_t layer, uint32_t pipeline, uint32_t material, float depth)
+    uint64_t MakeDrawKey(uint32_t layer, uint32_t pipeline, uint32_t material, uint32_t mesh, float depth)
     {
         const float clamped = depth > 0.0f ? (depth < 1.0f ? depth : 1.0f) : 0.0f;
-        const uint64_t depthBits = static_cast<uint64_t>(clamped * static_cast<float>((1u << 20) - 1));
-        return (static_cast<uint64_t>(layer & 0xFu) << 60) | (static_cast<uint64_t>(pipeline & 0xFFFFFu) << 40)
-            | (static_cast<uint64_t>(material & 0xFFFFFu) << 20) | (depthBits & 0xFFFFFu);
+        const uint64_t depthBits = static_cast<uint64_t>(clamped * static_cast<float>((1u << 12) - 1));
+        return (static_cast<uint64_t>(layer & 0xFu) << 60) | (static_cast<uint64_t>(pipeline & 0xFFFFu) << 44)
+            | (static_cast<uint64_t>(material & 0xFFFFu) << 28) | (static_cast<uint64_t>(mesh & 0xFFFFu) << 12) | (depthBits & 0xFFFu);
     }
 
     void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)

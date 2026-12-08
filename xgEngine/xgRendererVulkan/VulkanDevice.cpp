@@ -147,6 +147,9 @@ namespace xg::rhi {
             case BufferState::CopyDst: return { VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED };
             case BufferState::HostRead: return { VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT, VK_IMAGE_LAYOUT_UNDEFINED };
             case BufferState::Indirect: return { VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT, VK_IMAGE_LAYOUT_UNDEFINED };
+            case BufferState::ShaderRead:
+                return { VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_READ_BIT, VK_IMAGE_LAYOUT_UNDEFINED };
             default: return { VK_PIPELINE_STAGE_2_NONE, 0, VK_IMAGE_LAYOUT_UNDEFINED };
             }
         }
@@ -461,9 +464,9 @@ namespace xg::rhi {
         vkCmdDraw(_commands, vertexCount, 1, firstVertex, 0);
     }
 
-    void VulkanCommandList::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset)
+    void VulkanCommandList::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount)
     {
-        vkCmdDrawIndexed(_commands, indexCount, 1, firstIndex, vertexOffset, 0);
+        vkCmdDrawIndexed(_commands, indexCount, instanceCount, firstIndex, vertexOffset, 0);
     }
 
     void VulkanCommandList::CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size)
@@ -690,6 +693,7 @@ namespace xg::rhi {
                 : !features12.descriptorBindingPartiallyBound ? "partially bound descriptors"
                 : !features12.descriptorBindingSampledImageUpdateAfterBind ? "update-after-bind sampled images"
                 : !features12.descriptorBindingStorageImageUpdateAfterBind ? "update-after-bind storage images"
+                : !features12.descriptorBindingStorageBufferUpdateAfterBind ? "update-after-bind storage buffers"
                 : !features12.descriptorBindingUpdateUnusedWhilePending ? "update-unused-while-pending descriptors" : nullptr;
             if (lacks)
             {
@@ -772,7 +776,9 @@ namespace xg::rhi {
         features12.descriptorBindingPartiallyBound = VK_TRUE;
         features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
         features12.descriptorBindingStorageImageUpdateAfterBind = VK_TRUE;
+        features12.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
         features12.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
+        features12.shaderStorageBufferArrayNonUniformIndexing = supported12.shaderStorageBufferArrayNonUniformIndexing;
         features12.shaderStorageImageArrayNonUniformIndexing = supported12.shaderStorageImageArrayNonUniformIndexing;
         features12.shaderSampledImageArrayNonUniformIndexing = supported12.shaderSampledImageArrayNonUniformIndexing;
         features12.drawIndirectCount = supported12.drawIndirectCount;
@@ -878,7 +884,7 @@ namespace xg::rhi {
                 return false;
         }
 
-        VkDescriptorSetLayoutBinding bindless[3] = {};
+        VkDescriptorSetLayoutBinding bindless[4] = {};
         bindless[0].binding = 0;
         bindless[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         bindless[0].descriptorCount = _bindlessCount;
@@ -892,18 +898,23 @@ namespace xg::rhi {
         bindless[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         bindless[2].descriptorCount = MaxStorageTextures;
         bindless[2].stageFlags = AllStages;
-        const VkDescriptorBindingFlags bindingFlags[3] = {
+        bindless[3].binding = 3;
+        bindless[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        bindless[3].descriptorCount = MaxBindlessBuffers;
+        bindless[3].stageFlags = AllStages;
+        const VkDescriptorBindingFlags bindingFlags[4] = {
             VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT,
             0,
             VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT,
+            VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT,
         };
         VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO };
-        flagsInfo.bindingCount = 3;
+        flagsInfo.bindingCount = 4;
         flagsInfo.pBindingFlags = bindingFlags;
         VkDescriptorSetLayoutCreateInfo bindlessInfo = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
         bindlessInfo.pNext = &flagsInfo;
         bindlessInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-        bindlessInfo.bindingCount = 3;
+        bindlessInfo.bindingCount = 4;
         bindlessInfo.pBindings = bindless;
         if (!Check(vkCreateDescriptorSetLayout(_device, &bindlessInfo, nullptr, &_bindlessLayout), "vkCreateDescriptorSetLayout (bindless)"))
             return false;
@@ -932,12 +943,12 @@ namespace xg::rhi {
         if (!Check(vkCreatePipelineLayout(_device, &layoutInfo, nullptr, &_pipelineLayout), "vkCreatePipelineLayout"))
             return false;
 
-        const VkDescriptorPoolSize bindlessSizes[3] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, _bindlessCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, 2 },
-            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, MaxStorageTextures } };
+        const VkDescriptorPoolSize bindlessSizes[4] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, _bindlessCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, 2 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, MaxStorageTextures }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MaxBindlessBuffers } };
         VkDescriptorPoolCreateInfo bindlessPool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         bindlessPool.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
         bindlessPool.maxSets = 1;
-        bindlessPool.poolSizeCount = 3;
+        bindlessPool.poolSizeCount = 4;
         bindlessPool.pPoolSizes = bindlessSizes;
         if (!Check(vkCreateDescriptorPool(_device, &bindlessPool, nullptr, &_bindlessPool), "vkCreateDescriptorPool (bindless)"))
             return false;
@@ -964,6 +975,9 @@ namespace xg::rhi {
         _freeStorage.reserve(MaxStorageTextures);
         for (uint32_t i = MaxStorageTextures; i > 0; --i)
             _freeStorage.push_back(i - 1);
+        _freeBuffers.reserve(MaxBindlessBuffers);
+        for (uint32_t i = MaxBindlessBuffers; i > 0; --i)
+            _freeBuffers.push_back(i - 1);
         return true;
     }
 
@@ -1235,7 +1249,7 @@ namespace xg::rhi {
         if (!arena || offset + size > arena->Size)
         {
             const uint64_t grown = (std::max)((std::max)(arena ? arena->Size * 2 : 0, AlignUp(size, 65536)), static_cast<uint64_t>(1) << 20);
-            const BufferHandle buffer = CreateBuffer({ grown, BufferUsage::Vertex | BufferUsage::Index | BufferUsage::Uniform | BufferUsage::CopySrc,
+            const BufferHandle buffer = CreateBuffer({ grown, BufferUsage::Vertex | BufferUsage::Index | BufferUsage::Uniform | BufferUsage::Storage | BufferUsage::CopySrc,
                 MemoryKind::Upload, "Frame Upload Arena" });
             Buffer* created = _buffers.Get(buffer.Id);
             const VkDescriptorSet createdSet = created ? CreateConstantsSet(created->Handle) : VK_NULL_HANDLE;
@@ -1293,6 +1307,11 @@ namespace xg::rhi {
     {
         if (buffer.Handle)
             vmaDestroyBuffer(_allocator, buffer.Handle, buffer.Allocation);
+        if (buffer.Bindless != InvalidBindless)
+        {
+            std::lock_guard<std::mutex> lock(_bufferSlotMutex);
+            _freeBuffers.push_back(buffer.Bindless);
+        }
         buffer = {};
     }
 
@@ -1352,7 +1371,38 @@ namespace xg::rhi {
         buffer.Mapped = allocInfo.pMappedData;
         buffer.Size = desc.Size;
         SetObjectName(VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(buffer.Handle), desc.DebugName);
+        if (Any(desc.Usage, BufferUsage::Storage) && desc.Memory != MemoryKind::Readback)
+        {
+            {
+                std::lock_guard<std::mutex> lock(_bufferSlotMutex);
+                if (!_freeBuffers.empty())
+                {
+                    buffer.Bindless = _freeBuffers.back();
+                    _freeBuffers.pop_back();
+                }
+            }
+            if (buffer.Bindless == InvalidBindless)
+                xg::Log(xg::MessageType::Error, "RendererVulkan: out of bindless buffer slots (%u)", MaxBindlessBuffers);
+            else
+            {
+                VkDescriptorBufferInfo range = { buffer.Handle, 0, VK_WHOLE_SIZE };
+                VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+                write.dstSet = _bindlessSet;
+                write.dstBinding = 3;
+                write.dstArrayElement = buffer.Bindless;
+                write.descriptorCount = 1;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                write.pBufferInfo = &range;
+                vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
+            }
+        }
         return { _buffers.Add(buffer) };
+    }
+
+    uint32_t VulkanDevice::BufferIndex(BufferHandle buffer) const
+    {
+        const Buffer* target = _buffers.Get(buffer.Id);
+        return target ? target->Bindless : InvalidBindless;
     }
 
     void VulkanDevice::DestroyBuffer(BufferHandle buffer)

@@ -269,8 +269,12 @@ namespace xg
         uint32_t RecordThreads;
         uint32_t EncodedPasses;
         float RecordMs;
+        // Mesh draw calls of every view (scene, material, G-buffer, shadow and object draws) and the mesh instances they
+        // drew: instancing merges draws that share pipeline, material and mesh, so DrawCalls <= DrawInstances.
+        uint32_t DrawCalls;
+        uint32_t DrawInstances;
     };
-    static_assert(sizeof(RenderStats) == 184, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 192, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

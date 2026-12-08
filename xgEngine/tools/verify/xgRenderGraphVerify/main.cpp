@@ -22,6 +22,7 @@
 #include "graph/RenderPipeline.h"
 #include "graph/TransientAliasing.h"
 #include "scene/GpuScene.h"
+#include "features/RenderResources.h"
 #include "features/SettingVolumes.h"
 #include "features/StageCut.h"
 #include "xgRenderPass.h"
@@ -75,7 +76,7 @@ namespace
         void BindVertexBuffer(rhi::BufferHandle, uint64_t) override {}
         void BindIndexBuffer(rhi::BufferHandle, uint64_t, IndexFormat) override {}
         void Draw(uint32_t, uint32_t) override { Log.push_back("draw"); }
-        void DrawIndexed(uint32_t, uint32_t, int32_t) override { Log.push_back("draw"); }
+        void DrawIndexed(uint32_t, uint32_t, int32_t, uint32_t instanceCount) override { Log.push_back(instanceCount > 1 ? "draw x" + std::to_string(instanceCount) : "draw"); }
         void CopyBuffer(rhi::BufferHandle, uint64_t, rhi::BufferHandle destination, uint64_t offset, uint64_t size) override
         {
             char line[128];
@@ -179,6 +180,7 @@ namespace
         }
         uint32_t BindlessIndex(rhi::TextureHandle texture) const override { return texture.Id; }
         uint32_t StorageIndex(rhi::TextureHandle texture) const override { return texture.Id + 1000; }
+        uint32_t BufferIndex(rhi::BufferHandle buffer) const override { return buffer.Id + 2000; }
         rhi::PipelineHandle CreateComputePipeline(const rhi::ComputePipelineDesc&) override { return { NextId++ }; }
         rhi::PipelineHandle CreateGraphicsPipeline(const rhi::GraphicsPipelineDesc&) override { return { NextId++ }; }
         void DestroyPipeline(rhi::PipelineHandle) override {}
@@ -1398,12 +1400,14 @@ namespace
 
     void TestDrawSort()
     {
-        XG_CHECK(MakeDrawKey(1, 0, 0, 0.0f) > MakeDrawKey(0, 0xFFFFF, 0xFFFFF, 1.0f));
-        XG_CHECK(MakeDrawKey(0, 2, 0, 0.0f) > MakeDrawKey(0, 1, 0xFFFFF, 1.0f));
-        XG_CHECK(MakeDrawKey(0, 1, 2, 0.0f) > MakeDrawKey(0, 1, 1, 1.0f));
-        XG_CHECK(MakeDrawKey(0, 1, 1, 0.75f) > MakeDrawKey(0, 1, 1, 0.25f));
-        XG_CHECK(MakeDrawKey(0, 1, 1, -3.0f) == MakeDrawKey(0, 1, 1, 0.0f));
-        XG_CHECK(MakeDrawKey(0, 1, 1, 7.0f) == MakeDrawKey(0, 1, 1, 1.0f));
+        XG_CHECK(MakeDrawKey(1, 0, 0, 0, 0.0f) > MakeDrawKey(0, 0xFFFF, 0xFFFF, 0xFFFF, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 2, 0, 0, 0.0f) > MakeDrawKey(0, 1, 0xFFFF, 0xFFFF, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 2, 0, 0.0f) > MakeDrawKey(0, 1, 1, 0xFFFF, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, 2, 0.0f) > MakeDrawKey(0, 1, 1, 1, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, 1, 0.75f) > MakeDrawKey(0, 1, 1, 1, 0.25f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, 1, -3.0f) == MakeDrawKey(0, 1, 1, 1, 0.0f));
+        XG_CHECK(MakeDrawKey(0, 1, 1, 1, 7.0f) == MakeDrawKey(0, 1, 1, 1, 1.0f));
+        XG_CHECK(MakeDrawKey(0, 0x10001, 1, 1, 0.5f) == MakeDrawKey(0, 1, 1, 1, 0.5f));
 
         std::vector<DrawItem> items;
         std::vector<DrawItem> scratch;
@@ -1411,7 +1415,7 @@ namespace
         for (uint32_t i = 0; i < 1000; ++i)
         {
             seed = seed * 1664525u + 1013904223u;
-            items.push_back({ MakeDrawKey(0, (seed >> 8) % 5, (seed >> 16) % 7, static_cast<float>((seed >> 4) % 3) / 2.0f), i });
+            items.push_back({ MakeDrawKey(0, (seed >> 8) % 5, (seed >> 16) % 7, (seed >> 20) % 3, static_cast<float>((seed >> 4) % 3) / 2.0f), i });
         }
         SortDrawItems(items, scratch);
         bool sorted = true;
@@ -1428,6 +1432,56 @@ namespace
         std::vector<DrawItem> same = { { 5, 2 }, { 5, 0 }, { 5, 1 } };
         SortDrawItems(same, scratch);
         XG_CHECK(same[0].Index == 2 && same[1].Index == 0 && same[2].Index == 1);
+    }
+
+    // Sorted draws become batches of neighbours that really share pipeline, material and mesh (keys can collide).
+    void TestInstanceBatches()
+    {
+        struct Draw { uint32_t Pipeline; uint32_t Material; uint32_t Mesh; float Depth; };
+        const std::vector<Draw> draws = {
+            { 1, 1, 1, 0.5f }, { 1, 1, 1, 0.1f }, { 1, 2, 1, 0.2f }, { 1, 1, 2, 0.3f }, { 1, 1, 1, 0.9f },
+            { 2, 1, 1, 0.4f }, { 1, 0x10001, 1, 0.3f }, { 1, 2, 1, 0.6f },
+        };
+        std::vector<DrawItem> items;
+        std::vector<DrawItem> scratch;
+        for (uint32_t i = 0; i < draws.size(); ++i)
+            items.push_back({ MakeDrawKey(0, draws[i].Pipeline, draws[i].Material, draws[i].Mesh, draws[i].Depth), i });
+        SortDrawItems(items, scratch);
+        auto same = [&](const DrawItem& a, const DrawItem& b) {
+            const Draw& x = draws[a.Index];
+            const Draw& y = draws[b.Index];
+            return x.Pipeline == y.Pipeline && x.Material == y.Material && x.Mesh == y.Mesh;
+        };
+        std::vector<DrawBatch> batches;
+        BuildBatches(items, 0xFFFFFFFFu, same, batches);
+        uint32_t covered = 0;
+        bool homogeneous = true;
+        for (size_t b = 0; b < batches.size(); ++b)
+        {
+            XG_CHECK(batches[b].First == covered);
+            covered += batches[b].Count;
+            for (uint32_t i = batches[b].First + 1; i < batches[b].First + batches[b].Count; ++i)
+                homogeneous = homogeneous && same(items[batches[b].First], items[i]);
+        }
+        XG_CHECK(covered == draws.size());
+        XG_CHECK(homogeneous);
+        XG_CHECK(batches.size() == 6);
+        size_t largest = 0;
+        for (const DrawBatch& batch : batches)
+            largest = (std::max)(largest, static_cast<size_t>(batch.Count));
+        XG_CHECK(largest == 2);
+        XG_CHECK(draws[items[0].Index].Material == 1 && draws[items[0].Index].Depth == 0.1f);
+
+        BuildBatches(items, 1, same, batches);
+        XG_CHECK(batches.size() == draws.size());
+        BuildBatches(items, 2, same, batches);
+        bool capped = true;
+        for (const DrawBatch& batch : batches)
+            capped = capped && batch.Count <= 2;
+        XG_CHECK(capped);
+        std::vector<DrawItem> none;
+        BuildBatches(none, 0xFFFFFFFFu, same, batches);
+        XG_CHECK(batches.empty());
     }
 
     void TestGpuScene()
@@ -1459,6 +1513,9 @@ namespace
         XG_CHECK(scene.Instances() == 3);
         XG_CHECK(scene.LastUploads() == 3);
         XG_CHECK(device.Uploads.Count("copy-buffer") == 1);
+        XG_CHECK(scene.BufferIndex() == scene.Buffer().Id + 2000);
+        XG_CHECK(device.Uploads.Exact("barrier b100 Undefined->CopyDst") == 1);
+        XG_CHECK(device.Uploads.Exact("barrier b100 CopyDst->ShaderRead") == 1);
 
         GpuInstance instance;
         GpuScene::BuildInstance(draws[2], &mesh, nullptr, instance);
@@ -1470,10 +1527,12 @@ namespace
         scene.Update(resources, draws);
         XG_CHECK(scene.LastUploads() == 0);
         XG_CHECK(device.Uploads.Count("copy-buffer") == 1);
+        XG_CHECK(device.Uploads.Count("barrier") == 2);
 
         draws[1].World[13] = 5.0f;
         scene.Update(resources, draws);
         XG_CHECK(scene.LastUploads() == 1);
+        XG_CHECK(device.Uploads.Exact("barrier b100 ShaderRead->CopyDst") == 1);
         XG_CHECK(device.Uploads.Exact("copy-buffer b100 +144 144") == 1);
         scene.Update(resources, draws);
         XG_CHECK(scene.LastUploads() == 1);
@@ -1492,11 +1551,14 @@ namespace
         XG_CHECK(scene.Instances() == 300);
         XG_CHECK(scene.LastUploads() == 300);
         XG_CHECK(scene.Buffer().Id != 100);
+        XG_CHECK(scene.BufferIndex() == scene.Buffer().Id + 2000);
         draws.resize(10);
         scene.Update(resources, draws);
         XG_CHECK(scene.Instances() == 10);
         scene.Update(resources, draws);
         XG_CHECK(scene.LastUploads() == 0);
+        scene.Release(resources);
+        XG_CHECK(!scene.Buffer() && scene.BufferIndex() == rhi::InvalidBindless && scene.Instances() == 0);
     }
 
     // Render features of modules: a failed setup is rolled back with Save/Restore, and passes keep their owner module.
@@ -1795,6 +1857,7 @@ int main()
     TestBlackboard();
     TestCheckpoint();
     TestDrawSort();
+    TestInstanceBatches();
     TestGpuScene();
     TestSettingVolumes();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);

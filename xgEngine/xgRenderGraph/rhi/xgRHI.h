@@ -17,6 +17,9 @@
 //     image array compute shaders write (RWTexture2D<float4> XGStorage[], set 0 binding 2 on Vulkan, u0 space2 on DX12).
 //     Storage views use the texture's Format, so an sRGB texture can't be one; a UNORM texture with an sRGB target view
 //     is written raw (the shader encodes).
+//   - Buffers created with BufferUsage::Storage have a buffer index (BufferIndex) into the global raw buffer array
+//     shaders read (ByteAddressBuffer XGBuffers[], set 0 binding 3 on Vulkan, t0 space3 on DX12). The frame's upload
+//     memory is one, so a TransientSlice can be read at BufferIndex(slice.Buffer) + slice.Offset.
 //   - Compute pipelines share the layout: push constants and both constants blocks work the same after BindPipeline
 //     binds one; Dispatch runs it.
 //   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan). Storage -> Storage
@@ -53,6 +56,7 @@ namespace xg::rhi {
     inline constexpr uint32_t SamplerLinearWrap = 1;
     inline constexpr uint32_t InvalidBindless = UINT32_MAX;
     inline constexpr uint32_t MaxStorageTextures = 256;
+    inline constexpr uint32_t MaxBindlessBuffers = 1024;
 
     enum class Format : uint32_t
     {
@@ -156,6 +160,7 @@ namespace xg::rhi {
         CopyDst,
         HostRead,
         Indirect,
+        ShaderRead,
     };
 
     enum class LoadOp : uint32_t { Load = 0, Clear, DontCare };
@@ -334,7 +339,8 @@ namespace xg::rhi {
         virtual void BindVertexBuffer(BufferHandle buffer, uint64_t offset) = 0;
         virtual void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) = 0;
         virtual void Draw(uint32_t vertexCount, uint32_t firstVertex = 0) = 0;
-        virtual void DrawIndexed(uint32_t indexCount, uint32_t firstIndex = 0, int32_t vertexOffset = 0) = 0;
+        // instanceCount > 1: SV_InstanceID counts from 0 (no base instance).
+        virtual void DrawIndexed(uint32_t indexCount, uint32_t firstIndex = 0, int32_t vertexOffset = 0, uint32_t instanceCount = 1) = 0;
 
         virtual void CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size) = 0;
         // Tightly packed rows (blocks for BC formats).
@@ -407,6 +413,8 @@ namespace xg::rhi {
         virtual PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) = 0;
         // The texture's index into the storage image array; InvalidBindless without TextureUsage::Storage.
         virtual uint32_t StorageIndex(TextureHandle texture) const = 0;
+        // The buffer's index into the raw buffer array; InvalidBindless without BufferUsage::Storage. Any thread.
+        virtual uint32_t BufferIndex(BufferHandle buffer) const = 0;
 
         // Placed textures (Capabilities::PlacedTextures; false and empty handles otherwise). DestroyHeap is deferred
         // like the other Destroy calls.

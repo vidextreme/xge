@@ -141,6 +141,8 @@ namespace xg {
         bool CreateRenderViewTargets(RenderViewState& view, uint32_t width, uint32_t height);
         void LogFrameStats(double cpuMs);
         void LogTransientHeaps();
+        // Every world's and view's GpuScene, before the frame records its draws.
+        void UpdateInstances();
         void UpdateLastStats(double cpuMs);
         void CaptureFrame(const rg::RenderGraph& graph);
         void ResolveTimestamps();
@@ -251,7 +253,6 @@ namespace xg {
         std::vector<uint32_t> _freeShaders;
         std::vector<uint32_t> _freeMaterials;
         std::vector<uint32_t> _freeWorlds;
-        rg::GpuScene _gpuScene;
 
         bool _statsEnabled = false;
         bool _dumpGraphs = false;

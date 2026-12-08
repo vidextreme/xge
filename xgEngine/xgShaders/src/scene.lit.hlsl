@@ -3,17 +3,9 @@
 //
 // Imported meshes in render views (xg::shaders::SceneLitVertex, the .xdv vertex layout): texture times vertex color,
 // lit by a fixed directional light plus ambient. Colors are linear (render views write through an sRGB target).
-// Padding.x is the bindless texture index.
+// The draw constants' Texture is the bindless texture index.
 
-struct LitConstants
-{
-    row_major float4x4 WorldViewProjection;
-    float4 WorldRows[3];
-    uint Mode;
-    uint3 Padding;
-};
-
-[[vk::push_constant]] ConstantBuffer<LitConstants> _constants : register(b0);
+#include "../include/draw.common.hlsli"
 
 struct VSInput
 {
@@ -22,6 +14,7 @@ struct VSInput
     [[vk::location(2)]] float4 tangent : TANGENT;
     [[vk::location(3)]] float2 uv      : TEXCOORD0;
     [[vk::location(4)]] float4 col     : COLOR0;
+    uint instance : SV_InstanceID;
 };
 
 struct PSInput
@@ -40,8 +33,9 @@ float3 ToLinear(float3 c)
 PSInput VSMain(VSInput input)
 {
     PSInput output;
-    output.pos = mul(float4(input.pos, 1.0f), _constants.WorldViewProjection);
-    output.normal = input.normal.x * _constants.WorldRows[0].xyz + input.normal.y * _constants.WorldRows[1].xyz + input.normal.z * _constants.WorldRows[2].xyz;
+    XGDrawTransform transform = XGLoadTransform(input.instance);
+    output.pos = XGClipPosition(XGTransformPoint(transform, input.pos));
+    output.normal = XGTransformVector(transform, input.normal);
     output.uv = input.uv;
     output.col = float4(ToLinear(input.col.rgb), input.col.a);
     return output;
@@ -49,7 +43,7 @@ PSInput VSMain(VSInput input)
 
 [[vk::binding(0, 0)]] Texture2D XGTextures[] : register(t0, space1);
 [[vk::binding(1, 0)]] SamplerState XGSamplers[2] : register(s0, space1);
-#define Texture0 XGTextures[_constants.Padding.x]
+#define Texture0 XGTextures[XGDraw.Texture]
 #define Sampler0 XGSamplers[1]
 
 float4 PSMain(PSInput input) : SV_Target

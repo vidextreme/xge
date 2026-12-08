@@ -487,7 +487,7 @@ namespace xg {
     {
         uint32_t Resource;
         // The graph's TextureAccess (ShaderRead, ColorWrite, DepthWrite, DepthRead, CopySrc, CopyDst, StorageWrite) or,
-        // for buffers, BufferAccess (Vertex, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead).
+        // for buffers, BufferAccess (Vertex, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead, ShaderRead).
         uint32_t Access;
         uint32_t Write;
         uint32_t Reserved;

@@ -72,8 +72,9 @@ The graph never touches D3D12 or Vulkan. What it relies on:
 | Sampled textures | set 0 binding 0, bindless array | t0 space1, unbounded table |
 | Samplers | 2 immutable (0 clamp, 1 wrap) | s0 space1 |
 | Storage textures | set 0 binding 2 | u0 space2 |
+| Raw buffers (`ByteAddressBuffer XGBuffers[]`) | set 0 binding 3, `STORAGE_BUFFER` array | t0 space3, unbounded table |
 
-Constants are carved out of the frame's linear upload arena, so a draw's constants never change under a frame in flight. Every texture created with `TextureUsage::Sampled` gets a bindless index (`Device::BindlessIndex`); storage-capable textures get a storage index.
+Constants are carved out of the frame's linear upload arena, so a draw's constants never change under a frame in flight. Every texture created with `TextureUsage::Sampled` gets a bindless index (`Device::BindlessIndex`); storage-capable textures get a storage index. Every `BufferUsage::Storage` buffer (the GPU scene, the frame's upload arena) gets a raw buffer index (`Device::BufferIndex`, up to `MaxBindlessBuffers` = 1024), so shaders read it as `XGBuffers[index].Load(byteOffset)`; `BufferState::ShaderRead` is the state shaders read it in.
 
 **States and barriers.** Barriers are explicit: `TextureState` is one of `Undefined, ShaderRead, ColorTarget, DepthTarget, CopySrc, CopyDst, Storage`; buffers have their own `BufferState`. `TextureBarrier(texture, before, after, discard)`; `discard` lets the backend drop the contents. `AliasTexture(texture, before, after)` is the barrier for a placed texture taking over memory another placed texture used (DX12: aliasing barrier plus `DiscardResource` for render/depth targets; Vulkan: a transition from `UNDEFINED` after `ALL_COMMANDS`).
 
@@ -480,9 +481,11 @@ All in `features/ForwardFeatures.cpp`.
 
 **View.Materials, View.Scene.** Material draws (previews) and the world's scene draws through `AddViewPass(..., readsShadow = true)`: read the shadow map and sampled render textures, write colour and depth with `Load`. At record time `RecordSceneDraws`:
 
-1. `CollectDraws`: skip editor-hidden draws when asked and draws outside the pass's `DrawMode`; frustum-cull by mesh bounds against the view-projection (`OutsideView`, one plane test per corner set); build a `DrawItem` key `MakeDrawKey(0, shader, material, depth)`; radix sort. Scratch is `thread_local`, since passes record on several threads, and the drawn/culled counters are added with `atomic_ref`.
-2. The overdraw debug mode binds `OverdrawPipeline` and draws everything with it.
-3. Otherwise, per item: shader draws set the pass constants once (lights, ambient, camera, shadow binding), bind the shader's forward (or G-buffer) pipeline when it changes, write `MaterialConstants` (16 params + 4 bindless indices) with `SetConstants` and draw; draws without a shader use the lit fallback pipeline with their first texture. Shaders not tagged `Forward` are skipped.
+1. `CollectDraws`: skip editor-hidden draws when asked and draws the pass's classifier refuses (outside its `DrawMode`, shaders not tagged `Forward`); frustum-cull by mesh bounds against the view-projection (`OutsideView`, one plane test per corner set); build a `DrawItem` key `MakeDrawKey(0, shader, material, mesh, depth)`; radix sort. Scratch is `thread_local`, since passes record on several threads, and the drawn/culled counters are added with `atomic_ref`.
+2. `RecordBatches`: `BuildBatches` splits the sorted items into runs with the same mesh and material (keys may collide, so the draws themselves are compared). Each batch binds its pipeline and constants once (`BeginMaterial`: pass constants once per pass, the shader's forward or G-buffer pipeline, `MaterialConstants` with 16 params + 4 bindless indices through `SetConstants`; draws without a shader use the lit fallback pipeline with their first texture) and is one instanced draw (`RecordBatch`): the draw indices go into the frame's upload memory, and `DrawConstants` (128 bytes of push constants: view-projection, then `InstanceBuffer` = the list's GPU scene, `ListBuffer`/`ListOffset` = the index list) let the vertex shader find each instance's world rows (`XGLoadTransform(SV_InstanceID)`, `draw.common.hlsli`). When the GPU scene doesn't hold the list it falls back to one direct draw per item (`InstanceBuffer = DirectDraw`, world rows in the constants), which `View.Lit` always uses.
+3. The overdraw debug mode binds `OverdrawPipeline` and batches by mesh alone.
+
+Shadow casters and `DrawObjects` use the same collect and batch path (shadow batches share the shadow pipeline and mesh; with an override material every draw of a mesh is one batch). `XG_RENDER_INSTANCING=0` makes every batch one draw (`RenderResources::MaxBatch`). Each view counts its mesh draw calls and the meshes they drew (`RenderStats::DrawCalls`/`DrawInstances`, the Frame panel's Draw calls tile).
 
 `DrawMode`: `Forward` (all), `ForwardOnly` (in deferred views: draws without a shader or without a G-buffer stage), `GBuffer`. `AnyInMode` skips adding a pass that would draw nothing.
 
@@ -612,9 +615,9 @@ GPU → CPU copies that never wait.
 
 ## 14. Scene data
 
-**DrawSource** (`graph/DrawSource.*`). `MakeDrawKey(layer, pipeline, material, depth)` packs layer (4 bits) | pipeline slot (20) | material slot (20) | depth (20, clamped 0..1) from the most significant bit down. `SortDrawItems` is a stable LSD radix sort, 8 bits per pass, **skipping byte positions that are equal in every key** (computed as `AND` vs `OR` of all keys), which usually leaves 3–5 passes.
+**DrawSource** (`graph/DrawSource.*`). `MakeDrawKey(layer, pipeline, material, mesh, depth)` packs layer (4 bits) | pipeline slot (16) | material slot (16) | mesh slot (16) | depth (12, clamped 0..1) from the most significant bit down. `BuildBatches(items, maxCount, same, batches)` splits sorted items into runs for which `same(first, item)` holds. `SortDrawItems` is a stable LSD radix sort, 8 bits per pass, **skipping byte positions that are equal in every key** (computed as `AND` vs `OR` of all keys), which usually leaves 3–5 passes.
 
-**GpuScene** (`scene/GpuScene.*`). Each frame the main world's draws are turned into 144-byte `GpuInstance`s (world rows with translation in `.w`, previous world rows taken from the same slot last frame, world-space AABB from the mesh bounds, mesh, material, flags) and compared with a CPU mirror. Only changed contiguous runs are copied (through transient upload memory into a device buffer that doubles from 256 instances); growth re-uploads everything. A static frame uploads nothing. Nothing reads the buffer on the GPU yet; it's the input for later GPU culling and indirect draws. `RenderStats::Instances`/`InstanceUploads`.
+**GpuScene** (`scene/GpuScene.*`). Every render world (`RenderWorld::Instances`) and every view's material draws (`RenderViewState::Instances`) own one, updated by `RendererCore::UpdateInstances` before the frame records anything. Each frame the draws are turned into 144-byte `GpuInstance`s (world rows with translation in `.w`, previous world rows taken from the same slot last frame, world-space AABB from the mesh bounds, mesh, material, flags) and compared with a CPU mirror. Only changed contiguous runs are copied (through transient upload memory into a device buffer that doubles from 256 instances); growth re-uploads everything. A static frame uploads nothing. The copies are fenced by `ShaderRead -> CopyDst -> ShaderRead` barriers in the upload list; between frames the buffer stays `ShaderRead`. Instanced draws read it through its raw buffer index (`BufferIndex()`); it's also the input for later GPU culling and indirect draws. `RenderStats::Instances`/`InstanceUploads` (the scene's world).
 
 ---
 
@@ -702,6 +705,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | `XG_RENDER_GRAPH_DUMP=1` | recompiles with reason and pass list, cache reuse, history resets |
 | `XG_RENDER_NO_ALIAS=1` | pool instead of placed transients |
 | `XG_RENDER_PARALLEL=0` | single-list recording |
+| `XG_RENDER_INSTANCING=0` | one draw per mesh (no batches) |
 | `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |
 | `XG_RENDER_PIPELINE_CACHE=0` | don't load or save the `.xpc` file |
 | `XG_RENDER_SYNC_PIPELINES=1` | compile material pipelines on the render thread |
@@ -720,7 +724,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
 | Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
 | Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
-| Scene | `TestDrawSort`, `TestGpuScene`, `TestSettingVolumes` |
+| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestSettingVolumes` |
 | Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
 
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.

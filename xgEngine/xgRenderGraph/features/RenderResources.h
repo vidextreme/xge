@@ -15,6 +15,7 @@
 #include "graph/ReadbackStore.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
+#include "scene/GpuScene.h"
 #include <vector>
 
 namespace xg {
@@ -71,6 +72,8 @@ namespace xg {
         std::vector<SceneLight> Lights;
         SceneEnvironment Environment = {};
         bool HasEnvironment = false;
+        // One instance per draw, read by instanced draws (DrawConstants.InstanceBuffer).
+        rg::GpuScene Instances;
     };
 
     // Materials have no GPU object of their own: their constants (params + bindless texture indices) are written into
@@ -115,6 +118,8 @@ namespace xg {
         RenderViewTextureMode Mode = RenderViewTextureMode::Color;
         std::vector<RenderViewDraw> Draws;
         std::vector<SceneDraw> MaterialDraws;
+        // The instances of MaterialDraws.
+        rg::GpuScene Instances;
         RenderViewFlags Flags = RenderViewFlags::None;
         float OrthographicSize = 0.0f;
         float OwnOrthographicSize = 0.0f;
@@ -124,6 +129,9 @@ namespace xg {
         // Scene and material draws of the last frame, after culling against the view.
         uint32_t Drawn = 0;
         uint32_t Culled = 0;
+        // Mesh draw calls of the last frame and the instances they drew (counted by recording passes).
+        mutable uint32_t DrawCalls = 0;
+        mutable uint32_t DrawInstances = 0;
         // A render texture (CreateRenderTarget): renders through the scene camera of CameraActor, only in frames where
         // Active (its Update mode, or a view drawn this frame or the UI samples it).
         bool Target = false;
@@ -203,6 +211,8 @@ namespace xg {
         std::vector<RenderTextureSlot> Textures;
         uint64_t WhiteTexture = 0;
         std::vector<RenderMesh> Meshes;
+        // The most draws one instanced draw takes (XG_RENDER_INSTANCING=0: 1, every draw alone).
+        uint32_t MaxBatch = 0xFFFFFFFFu;
         std::vector<RenderShader> Shaders;
         std::vector<RenderMaterial> Materials;
         std::vector<RenderViewState> Views;

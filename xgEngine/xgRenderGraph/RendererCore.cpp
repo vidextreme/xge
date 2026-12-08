@@ -247,6 +247,10 @@ namespace xg {
         WaitPipelines();
         SavePipelineCache();
         _device->Flush();
+        for (RenderWorld& world : _resources.Worlds)
+            world.Instances.Release(_resources);
+        for (RenderViewState& view : _resources.Views)
+            view.Instances.Release(_resources);
         _resources.History = nullptr;
         _history.reset();
         _resources.Readbacks = nullptr;
@@ -283,6 +287,7 @@ namespace xg {
         rg::ParallelSettings parallel;
         parallel.Jobs = EnvironmentNumber("XG_RENDER_PARALLEL", 1) != 0 ? _jobs : nullptr;
         parallel.Forced = EnvironmentNumber("XG_RENDER_PARALLEL_CHUNKS", 0);
+        _resources.MaxBatch = EnvironmentNumber("XG_RENDER_INSTANCING", 1) != 0 ? 0xFFFFFFFFu : 1u;
         _executor->SetParallel(parallel);
         _history = xgMakeUnique<rg::HistoryStore>(*_device);
         _resources.History = _history.get();
@@ -309,8 +314,9 @@ namespace xg {
             std::snprintf(recording, sizeof(recording), "on, %u workers", parallel.Jobs->WorkerCount());
         else
             std::snprintf(recording, sizeof(recording), "%s", _jobs ? "off (XG_RENDER_PARALLEL)" : "off (no workers)");
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s)", _name, caps.AdapterName,
-            rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording);
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s)", _name,
+            caps.AdapterName, rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording,
+            _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)");
         return true;
     }
 
@@ -499,12 +505,12 @@ namespace xg {
         WaitPreviewPipelines();
         const auto start = std::chrono::steady_clock::now();
         _external.BeginFrame(_renderedFrames + 1);
+        UpdateInstances();
         if (!DrawSurface(_main, true))
         {
             _failed = true;
             return;
         }
-        _gpuScene.Update(_resources, _resources.MainWorld().Draws);
         const double cpuMs = MillisecondsSince(start);
         LogTransientHeaps();
         _executor->EndFrame();
@@ -520,6 +526,15 @@ namespace xg {
             LogPipelineVariants(xg::MessageType::Warning);
         if (_lastStats.PipelineCacheMisses != _savedCacheMisses && _pipelineJobs.empty() && ++_quietFrames >= PipelineCacheSaveFrames)
             SavePipelineCache();
+    }
+
+    void RendererCore::UpdateInstances()
+    {
+        for (RenderWorld& world : _resources.Worlds)
+            if (world.Alive)
+                world.Instances.Update(_resources, world.Draws);
+        for (RenderViewState& view : _resources.Views)
+            view.Instances.Update(_resources, view.MaterialDraws);
     }
 
     void RendererCore::UpdateLastStats(double cpuMs)
@@ -544,10 +559,12 @@ namespace xg {
         {
             stats.Draws += view.Drawn;
             stats.Culled += view.Culled;
+            stats.DrawCalls += view.DrawCalls;
+            stats.DrawInstances += view.DrawInstances;
         }
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
-        stats.Instances = _gpuScene.Instances();
-        stats.InstanceUploads = _gpuScene.LastUploads();
+        stats.Instances = _resources.MainWorld().Instances.Instances();
+        stats.InstanceUploads = _resources.MainWorld().Instances.LastUploads();
         stats.DebugLines = static_cast<uint32_t>(_resources.DebugLines.size());
         stats.CpuMs = static_cast<float>(cpuMs);
         stats.FrameWaitMs = static_cast<float>(_device->LastFrameWaitMs());
@@ -1058,8 +1075,9 @@ namespace xg {
         {
             drawn += view.Drawn;
             culled += view.Culled;
-            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled", static_cast<unsigned long long>(view.Id),
-                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : rg::NameOf(KindOf(view)), view.Width, view.Height, view.Drawn, view.Culled);
+            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled, %u draw calls for %u meshes", static_cast<unsigned long long>(view.Id),
+                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : rg::NameOf(KindOf(view)), view.Width, view.Height, view.Drawn, view.Culled,
+                view.DrawCalls, view.DrawInstances);
         }
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
             _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
@@ -1216,6 +1234,8 @@ namespace xg {
         RenderViewState& view = _resources.Views[index];
         view.Drawn = 0;
         view.Culled = 0;
+        view.DrawCalls = 0;
+        view.DrawInstances = 0;
         if (!view.Active || !ResolveViewCamera(view))
             return;
         UpdateHistory(view);
@@ -2032,6 +2052,7 @@ namespace xg {
     {
         if (world == 0 || !_resources.FindWorld(world))
             return;
+        _resources.Worlds[static_cast<size_t>(world)].Instances.Release(_resources);
         _resources.Worlds[static_cast<size_t>(world)] = RenderWorld();
         _freeWorlds.push_back(static_cast<uint32_t>(world));
         for (RenderViewState& view : _resources.Views)
@@ -2273,6 +2294,7 @@ namespace xg {
             _device->DestroyTexture(texture.Texture);
             texture = {};
             _freeTextureSlots.push_back(static_cast<uint32_t>(id - 1));
+            it->Instances.Release(_resources);
             _resources.Views.erase(it);
             return;
         }

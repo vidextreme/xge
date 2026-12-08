@@ -38,7 +38,7 @@ namespace xg::rhi {
         void BindVertexBuffer(BufferHandle buffer, uint64_t offset) override;
         void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) override;
         void Draw(uint32_t vertexCount, uint32_t firstVertex) override;
-        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) override;
+        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) override;
         void CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size) override;
         void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
             int32_t x, int32_t y, uint32_t width, uint32_t height) override;
@@ -87,6 +87,7 @@ namespace xg::rhi {
         void DestroyTexture(TextureHandle texture) override;
         uint32_t BindlessIndex(TextureHandle texture) const override;
         uint32_t StorageIndex(TextureHandle texture) const override;
+        uint32_t BufferIndex(BufferHandle buffer) const override;
         PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
         PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) override;
         void DestroyPipeline(PipelineHandle pipeline) override;
@@ -119,6 +120,7 @@ namespace xg::rhi {
             VmaAllocation Allocation = VK_NULL_HANDLE;
             void* Mapped = nullptr;
             uint64_t Size = 0;
+            uint32_t Bindless = InvalidBindless;
         };
 
         struct Texture
@@ -289,6 +291,8 @@ namespace xg::rhi {
         VkDescriptorSet _bindlessSet = VK_NULL_HANDLE;
         std::vector<uint32_t> _freeBindless;
         std::vector<uint32_t> _freeStorage;
+        std::vector<uint32_t> _freeBuffers;
+        std::mutex _bufferSlotMutex;
         uint32_t _bindlessCount = 0;
 
         // Guards the frame arena, staging buffers and what creating them touches (AllocateTransient).

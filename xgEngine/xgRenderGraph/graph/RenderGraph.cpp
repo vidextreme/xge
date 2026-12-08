@@ -149,6 +149,7 @@ namespace xg::rg {
         case BufferAccess::CopySrc: return rhi::BufferState::CopySrc;
         case BufferAccess::CopyDst: return rhi::BufferState::CopyDst;
         case BufferAccess::HostRead: return rhi::BufferState::HostRead;
+        case BufferAccess::ShaderRead: return rhi::BufferState::ShaderRead;
         }
         return rhi::BufferState::Undefined;
     }
@@ -180,6 +181,7 @@ namespace xg::rg {
         case rhi::BufferState::CopyDst: return "CopyDst";
         case rhi::BufferState::HostRead: return "HostRead";
         case rhi::BufferState::Indirect: return "Indirect";
+        case rhi::BufferState::ShaderRead: return "ShaderRead";
         }
         return "?";
     }

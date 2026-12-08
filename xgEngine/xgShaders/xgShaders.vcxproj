@@ -45,6 +45,7 @@
     <None Include="src\pass.upsample.hlsl" />
     <None Include="src\pass.deferred.hlsl" />
     <None Include="include\surface.common.hlsli" />
+    <None Include="include\draw.common.hlsli" />
     <None Include="include\surface.entry.hlsli" />
     <None Include="include\pass.common.hlsli" />
     <None Include="include\lighting.common.hlsli" />

@@ -47,7 +47,7 @@ namespace xg::rhi {
         void BindVertexBuffer(BufferHandle buffer, uint64_t offset) override;
         void BindIndexBuffer(BufferHandle buffer, uint64_t offset, IndexFormat format) override;
         void Draw(uint32_t vertexCount, uint32_t firstVertex) override;
-        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) override;
+        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) override;
         void CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size) override;
         void CopyBufferToTexture(BufferHandle source, uint64_t sourceOffset, TextureHandle destination, uint32_t mip,
             int32_t x, int32_t y, uint32_t width, uint32_t height) override;
@@ -104,6 +104,7 @@ namespace xg::rhi {
         void DestroyTexture(TextureHandle texture) override;
         uint32_t BindlessIndex(TextureHandle texture) const override;
         uint32_t StorageIndex(TextureHandle texture) const override;
+        uint32_t BufferIndex(BufferHandle buffer) const override;
         PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
         PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) override;
         void DestroyPipeline(PipelineHandle pipeline) override;
@@ -149,6 +150,7 @@ namespace xg::rhi {
             void* Mapped = nullptr;
             uint64_t Size = 0;
             MemoryKind Memory = MemoryKind::Device;
+            uint32_t Bindless = InvalidBindless;
             std::vector<PendingReadback> Pending;
         };
 
@@ -241,6 +243,7 @@ namespace xg::rhi {
             uint32_t Rtv = UINT32_MAX;
             uint32_t Dsv = UINT32_MAX;
             uint32_t Storage = InvalidBindless;
+            uint32_t BufferSlot = InvalidBindless;
         };
 
         // AllocateTransient with the slice's GPU address; any recording thread.
@@ -265,7 +268,7 @@ namespace xg::rhi {
         DX12CommandList* AcquireList();
         void ReleaseRetired(bool all);
         void Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless = InvalidBindless, uint32_t rtv = UINT32_MAX, uint32_t dsv = UINT32_MAX,
-            ComPtr<D3D12MA::Allocation> allocation = nullptr, uint32_t storage = InvalidBindless);
+            ComPtr<D3D12MA::Allocation> allocation = nullptr, uint32_t storage = InvalidBindless, uint32_t bufferSlot = InvalidBindless);
         void RetireTexture(Texture& texture);
         bool DescribeTexture(const TextureDesc& desc, D3D12_RESOURCE_DESC& resource) const;
         TextureHandle FinishTexture(Texture& texture, const TextureDesc& desc);
@@ -276,6 +279,7 @@ namespace xg::rhi {
 
         static constexpr uint64_t StagingArenaLimit = 4ull << 20;
         static constexpr uint32_t MaxBindlessTextures = 16384;
+        static constexpr uint32_t BufferSlotBase = MaxBindlessTextures + MaxStorageTextures;
         static constexpr uint32_t MaxTargets = 1024;
 
         Capabilities _caps;
@@ -308,6 +312,8 @@ namespace xg::rhi {
         uint32_t _srvIncrement = 0;
         std::vector<uint32_t> _freeBindless;
         std::vector<uint32_t> _freeStorage;
+        std::vector<uint32_t> _freeBuffers;
+        std::mutex _bufferSlotMutex;
         DescriptorHeap _rtvs;
         DescriptorHeap _dsvs;
 

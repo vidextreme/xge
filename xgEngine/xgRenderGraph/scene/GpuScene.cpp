@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "scene/GpuScene.h"
+#include "features/RenderResources.h"
 #include <algorithm>
 #include <cstring>
 
@@ -38,17 +39,27 @@ namespace xg::rg {
         instance.Flags = static_cast<uint32_t>(draw.Flags);
     }
 
-    bool GpuScene::Upload(RenderResources& resources, uint32_t first, uint32_t count)
+    bool GpuScene::Upload(RenderResources& resources, rhi::CommandList& commands, uint32_t first, uint32_t count)
     {
-        rhi::Device& device = *resources.Device;
-        rhi::CommandList* commands = device.UploadCommands();
         const uint64_t size = static_cast<uint64_t>(count) * sizeof(GpuInstance);
         rhi::TransientSlice staging;
-        if (!commands || !device.AllocateTransient(size, 16, staging))
+        if (!resources.Device->AllocateTransient(size, 16, staging))
             return false;
         std::memcpy(staging.Cpu, &_next[first], static_cast<size_t>(size));
-        commands->CopyBuffer(staging.Buffer, staging.Offset, _buffer, static_cast<uint64_t>(first) * sizeof(GpuInstance), size);
+        commands.CopyBuffer(staging.Buffer, staging.Offset, _buffer, static_cast<uint64_t>(first) * sizeof(GpuInstance), size);
         return true;
+    }
+
+    void GpuScene::Release(RenderResources& resources)
+    {
+        if (_buffer && resources.Device)
+            resources.Device->DestroyBuffer(_buffer);
+        _buffer = {};
+        _bufferIndex = rhi::InvalidBindless;
+        _capacity = 0;
+        _mirror.clear();
+        _next.clear();
+        _lastUploads = 0;
     }
 
     void GpuScene::Update(RenderResources& resources, const std::vector<SceneDraw>& draws)
@@ -72,10 +83,12 @@ namespace xg::rg {
             if (_buffer)
                 resources.Device->DestroyBuffer(_buffer);
             _buffer = buffer;
+            _bufferIndex = resources.Device->BufferIndex(buffer);
             _capacity = capacity;
             full = true;
         }
 
+        rhi::CommandList* commands = nullptr;
         uint32_t i = 0;
         while (i < count)
         {
@@ -88,14 +101,27 @@ namespace xg::rg {
             uint32_t end = i + 1;
             while (end < count && (full || end >= _mirror.size() || std::memcmp(&_next[end], &_mirror[end], sizeof(GpuInstance)) != 0))
                 ++end;
-            if (!Upload(resources, i, end - i))
+            if (!commands)
             {
+                commands = resources.Device->UploadCommands();
+                if (!commands)
+                {
+                    _mirror.clear();
+                    return;
+                }
+                commands->BufferBarrier(_buffer, full ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::CopyDst);
+            }
+            if (!Upload(resources, *commands, i, end - i))
+            {
+                commands->BufferBarrier(_buffer, rhi::BufferState::CopyDst, rhi::BufferState::ShaderRead);
                 _mirror.clear();
                 return;
             }
             _lastUploads += end - i;
             i = end;
         }
+        if (commands)
+            commands->BufferBarrier(_buffer, rhi::BufferState::CopyDst, rhi::BufferState::ShaderRead);
         _mirror.swap(_next);
     }
 

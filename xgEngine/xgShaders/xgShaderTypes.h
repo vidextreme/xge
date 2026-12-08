@@ -49,16 +49,22 @@ namespace xg::shaders {
     };
     static_assert(sizeof(SceneLitVertex) == 52, "SceneLitVertex must match scene.lit.hlsl and the .xdv stride");
 
-    // src/scene.lit.hlsl LitConstants (128 bytes, Vulkan's guaranteed push constant size): world-view-projection, the
-    // world matrix's first three rows (for normals) with the translation in w, then the mode.
-    struct SceneLitConstants
+    // include/draw.common.hlsli XGDrawConstants (128 bytes, Vulkan's guaranteed push constant size), the push constants
+    // of scene mesh draws (surface shaders, scene.lit, scene.overdraw): the view-projection, then either the world
+    // matrix's first three rows with the translation in w (InstanceBuffer = DirectDraw) or the instance list: one uint
+    // instance index per instance at ListOffset bytes in the raw buffer ListBuffer, selecting GpuInstances in
+    // InstanceBuffer. Texture is scene.lit's bindless texture index.
+    inline constexpr uint32_t DirectDraw = 0xFFFFFFFFu;
+    struct DrawConstants
     {
-        float WorldViewProjection[16];
+        float ViewProjection[16];
         float WorldRows[12];
-        uint32_t Mode;
-        uint32_t Padding[3];
+        uint32_t InstanceBuffer;
+        uint32_t ListBuffer;
+        uint32_t ListOffset;
+        uint32_t Texture;
     };
-    static_assert(sizeof(SceneLitConstants) == 128, "SceneLitConstants must match scene.lit.hlsl");
+    static_assert(sizeof(DrawConstants) == 128, "DrawConstants must match draw.common.hlsli");
 
     // include/surface.common.hlsli XGPass (b2, set 1 binding 1): the lights and camera of the view being drawn. Ambient.w
     // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when

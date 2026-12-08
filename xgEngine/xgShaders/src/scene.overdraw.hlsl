@@ -2,21 +2,14 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The overdraw debug view mode (RenderViewDebugMode::Overdraw): every scene and material draw with the lit vertex
-// layout and push constants (scene.lit.hlsl), no depth test, adding 1 to the red channel of the HDR colour per surface.
+// layout and draw constants (scene.lit.hlsl), no depth test, adding 1 to the red channel of the HDR colour per surface.
 
-struct OverdrawConstants
-{
-    row_major float4x4 WorldViewProjection;
-    float4 WorldRows[3];
-    uint Mode;
-    uint3 Padding;
-};
-
-[[vk::push_constant]] ConstantBuffer<OverdrawConstants> _constants : register(b0);
+#include "../include/draw.common.hlsli"
 
 struct VSInput
 {
     [[vk::location(0)]] float3 pos : POSITION;
+    uint instance : SV_InstanceID;
 };
 
 struct PSInput
@@ -27,7 +20,7 @@ struct PSInput
 PSInput VSMain(VSInput input)
 {
     PSInput output;
-    output.pos = mul(float4(input.pos, 1.0f), _constants.WorldViewProjection);
+    output.pos = XGClipPosition(XGTransformPoint(XGLoadTransform(input.instance), input.pos));
     return output;
 }
 

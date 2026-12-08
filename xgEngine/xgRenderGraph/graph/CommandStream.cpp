@@ -119,7 +119,7 @@ namespace xg::rg {
     void CommandStream::BindVertexBuffer(rhi::BufferHandle buffer, uint64_t offset) { Put(Op::BindVertexBuffer, buffer, offset); }
     void CommandStream::BindIndexBuffer(rhi::BufferHandle buffer, uint64_t offset, IndexFormat format) { Put(Op::BindIndexBuffer, buffer, offset, format); }
     void CommandStream::Draw(uint32_t vertexCount, uint32_t firstVertex) { Put(Op::Draw, vertexCount, firstVertex); }
-    void CommandStream::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) { Put(Op::DrawIndexed, indexCount, firstIndex, vertexOffset); }
+    void CommandStream::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) { Put(Op::DrawIndexed, indexCount, firstIndex, vertexOffset, instanceCount); }
 
     void CommandStream::CopyBuffer(rhi::BufferHandle source, uint64_t sourceOffset, rhi::BufferHandle destination, uint64_t destinationOffset, uint64_t size)
     {
@@ -254,7 +254,8 @@ namespace xg::rg {
             {
                 const uint32_t count = in.Get<uint32_t>();
                 const uint32_t first = in.Get<uint32_t>();
-                commands.DrawIndexed(count, first, in.Get<int32_t>());
+                const int32_t offset = in.Get<int32_t>();
+                commands.DrawIndexed(count, first, offset, in.Get<uint32_t>());
                 break;
             }
             case Op::CopyBuffer:

@@ -16,6 +16,7 @@ Every frame xge draws goes through one render graph. Renderer features declare p
 | Setting profiles (`.xpp`) and volumes | Working |
 | Render textures (`.xrt`), drawn only when read | Working, 2D RGBA8 sRGB |
 | Frame panel (passes, GPU timings, resources, frame graph), view debug modes | Working |
+| Instancing (draws sharing pipeline, material and mesh become one draw over the GPU scene) | Working |
 | Async compute, GPU-driven geometry, ray tracing | Planned |
 
 ---
@@ -288,13 +289,112 @@ A render texture asset (`.xrt`) is a camera target: set a `Camera`'s Target to i
 
 ---
 
+## Instancing
+
+Draws that share a pipeline, a material and a mesh are drawn as one instanced draw call. Nothing has to opt in. Mesh Renderers, Archetype Drivers, `Graphics.DrawMesh` and material previews all go through it, in every pass that draws scene meshes: forward, G-buffer, shadow casters, the overdraw view and `xg.DrawObjects`. This section shows how to get the most out of it, what happens in a frame, and what a shader needs.
+
+### Getting draws batched
+
+A batch is a run of draws with **the same mesh and the same material** (the pipeline follows from the material's shader). So:
+
+- **Share materials.** A hundred props that each have their own `.xcm`, even with identical settings, are a hundred batches. Point them at one material and they become one draw call.
+- **Share meshes.** Each model part is its own mesh. A model with 5 parts placed 200 times makes 5 batches of 200, not 1,000 draws.
+- **Vary per object through the transform only.** Position, rotation and scale come from the instance, so they cost nothing. Anything that lives in the material (colour, textures, parameters) splits the batch.
+- **Shadows batch on their own terms.** The shadow pass only needs the shadow pipeline and the mesh, so draws with different materials on the same shader still share a shadow batch.
+
+From a C# script, drawing many copies of one mesh with one material is enough. Here `_trunk` and `_bark` were made once in a `[GameInit]` method with `Mesh.Create` and `RuntimeMaterial.Create` (see `RuntimeGeometry.cs`):
+
+```csharp
+using xg;
+using xg.math;
+
+public static class Forest
+{
+    static Mesh _trunk;
+    static RuntimeMaterial? _bark;
+
+    [GameUpdate]
+    public static void Update(float deltaTime)
+    {
+        if (!_trunk.IsValid)
+            return;
+        Matrix4x4 world = default;
+        world.m00 = world.m11 = world.m22 = world.m33 = 1.0f;
+        for (int i = 0; i < 1000; ++i)
+        {
+            world.m30 = (i % 32) * 2.0f;
+            world.m32 = (i / 32) * 2.0f;
+            Graphics.DrawMesh(_trunk, world, _bark);
+        }
+    }
+}
+```
+
+While the game plays, that's 1,000 meshes in one draw call per view, plus one in the shadow map when the view has a sun shadow. The same holds for 1,000 actors with a `MeshRenderer` on the same model and material.
+
+### What happens in a frame
+
+1. **The GPU scene.** Before anything records, the renderer turns each render world's draw list (and each view's material draws) into one 144-byte instance per draw: the world matrix, last frame's matrix, the world-space bounds, mesh, material and flags (`scene/GpuScene.*`). It compares them with last frame's copy and uploads only what changed, so a static scene uploads nothing. The buffer lives on the GPU and stays readable by shaders.
+2. **Collect and sort.** Each pass culls its draws against the view and sorts them by a 64-bit key: layer, pipeline, material, mesh, then depth (`graph/DrawSource.*`). Draws that can share a draw call end up next to each other, front to back inside the run.
+3. **Batch.** `BuildBatches` cuts the sorted list into runs that really share the mesh and material. It compares the draws themselves, because two different materials can share a key.
+4. **Record.** For each batch the pass binds the pipeline and material once, writes the batch's draw indices (one `uint` each) into the frame's upload memory, and records one `DrawIndexed(indexCount, ..., instanceCount)`. The 128 bytes of push constants (`DrawConstants`, `xgShaders/xgShaderTypes.h`) carry the view-projection and where to find things: the GPU scene buffer, and the index list's buffer and offset.
+5. **Shade.** The vertex shader takes `SV_InstanceID`, reads the draw index from the list, then that instance's world matrix from the GPU scene, both through the bindless buffer array `XGBuffers[]`.
+
+```
+DrawConstants ──▶ ListBuffer @ ListOffset:  [ 7, 12, 13, 40, ... ]   one uint per SV_InstanceID
+                                              │
+                  InstanceBuffer (GPU scene): ▼  instance 12 = { world rows, prev world, bounds, mesh, material, flags }
+```
+
+Per-view draws set with `SetRenderViewDraws` (`View.Lit`) aren't in any GPU scene. They are drawn one at a time with the world matrix in the push constants ("direct" draws). The same shaders handle both: `InstanceBuffer = 0xFFFFFFFF` means direct.
+
+### Shaders
+
+Surface shaders that write `EvaluateSurface` need nothing: the engine's generated entry points already load the instance transform. Older shaders that write `VSMain` themselves keep working as long as they go through `XGSurfaceVS(input)`, since `VSInput` carries `SV_InstanceID`.
+
+A shader that writes its own vertex stage loads the transform with the helpers in `draw.common.hlsli` (included by `surface.common.hlsli`):
+
+```hlsl
+#include "surface.common.hlsli"
+
+PSInput VSMain(VSInput input)
+{
+    XGDrawTransform transform = XGLoadTransform(input.instance);   // direct or instanced
+    PSInput output;
+    output.worldPos = XGTransformPoint(transform, input.pos);
+    output.pos = XGClipPosition(output.worldPos);
+    output.normal = XGTransformVector(transform, input.normal);
+    output.uv = input.uv;
+    output.col = float4(XGToLinear(input.col.rgb), input.col.a);
+    return output;
+}
+```
+
+`XGClipPosition` is `precise`, so the forward, G-buffer and shadow passes compute exactly the same depth for the same vertex. Use it instead of your own `mul` to avoid depth fighting between passes.
+
+### Checking it
+
+- **Frame panel:** the **Draw calls** tile shows the draw calls of every view against the meshes they drew. Instancing works when the second number is much larger than the first.
+- **`XG_RENDER_STATS=1`:** every 120 frames each view logs `N draws, M culled, C draw calls for I meshes`.
+- **`XG_RENDER_INSTANCE_TEST=<n>[,move]`:** the editor draws n cubes in three materials and logs the counts and frame times at frames 180 and 240. `move` bobs them so every instance uploads every frame.
+- **`XG_RENDER_INSTANCING=0`:** one draw call per mesh, for comparing. Captures with and without it are pixel-identical.
+
+With SampleGame and 2,000 extra cubes, 11,298 meshes across the Scene, Game and mirror views take 71 draw calls instead of 11,298, and the CPU frame of a Debug build drops from 30 ms to 6.6 ms on DX12.
+
+### Limits
+
+- Culling is still per draw on the CPU, and the draw lists are still rebuilt every frame. GPU culling and indirect draws from the GPU scene are planned (see [Future design](#future-design)).
+- Per-instance data is the transform only. A per-instance colour or parameter needs its own material for now.
+
+---
+
 ## Frame panel and debug views
 
 ![Frame panel, graph view](images/frame-panel-graph.png)
 
 View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens a read-only view of the last compiled frame:
 
-- **Tiles**: frame rate, GPU and CPU frame time, passes (culled, recording chunks), pipeline variants against the budget, transient VRAM (aliased against unaliased), graph cache hits and render textures.
+- **Tiles**: frame rate, GPU and CPU frame time, passes (culled, recording chunks), draw calls against the meshes they drew, pipeline variants against the budget, transient VRAM (aliased against unaliased), graph cache hits and render textures.
 - **List**: every pass grouped by view, with its owning feature and its GPU time. Select a pass for its accesses and barriers.
 - **Graph**: the same frame as a graph of passes or of features, with chains laid out in rows and merges drawn as dashed edges. Selecting a node lights its upstream path; hovering an edge names both ends and the resources between them. **Export** writes a Graphviz `.dot` file to `Library/Debug/`.
 - **Resources**: transient textures with their size and lifetime bars, and a viewer for any resource (channels, auto range).
@@ -340,7 +440,7 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 
 Not implemented yet:
 
-- **Async compute and finer synchronisation:** a compute queue with overlap, DX12 Enhanced Barriers, instancing.
+- **Async compute and finer synchronisation:** a compute queue with overlap, DX12 Enhanced Barriers.
 - **GPU-driven geometry:** GPU culling and indirect draws from the GPU scene (the instance buffer already exists), meshlets (built at import already), optional mesh shaders, a visibility buffer and picking from ids.
 - **Ray tracing:** acceleration structures, ray-query shadows, AO and reflections with denoisers, a temporal upscaler, and later a reference path tracer as a base pipeline.
 - **Render textures:** 3D textures (a grading LUT), formats other than RGBA8 sRGB.

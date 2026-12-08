@@ -22,7 +22,7 @@ namespace xg::rhi {
         }
 
         // Bump when the translation from the RHI pipeline descriptions to D3D12 ones changes, so old library entries miss.
-        constexpr uint64_t PipelineStateVersion = 1;
+        constexpr uint64_t PipelineStateVersion = 2;
 
         uint64_t Hash(uint64_t hash, const void* data, size_t size)
         {
@@ -153,6 +153,7 @@ namespace xg::rhi {
             case BufferState::CopySrc: return D3D12_RESOURCE_STATE_COPY_SOURCE;
             case BufferState::CopyDst: return D3D12_RESOURCE_STATE_COPY_DEST;
             case BufferState::Indirect: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+            case BufferState::ShaderRead: return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             default: return D3D12_RESOURCE_STATE_COMMON;
             }
         }
@@ -214,6 +215,9 @@ namespace xg::rhi {
         D3D12_GPU_DESCRIPTOR_HANDLE storage = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
         storage.ptr += static_cast<UINT64>(DX12Device::MaxBindlessTextures) * _device._srvIncrement;
         _commands->SetGraphicsRootDescriptorTable(5, storage);
+        D3D12_GPU_DESCRIPTOR_HANDLE buffers = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
+        buffers.ptr += static_cast<UINT64>(DX12Device::BufferSlotBase) * _device._srvIncrement;
+        _commands->SetGraphicsRootDescriptorTable(6, buffers);
         _globalsBound = true;
     }
 
@@ -423,6 +427,9 @@ namespace xg::rhi {
                 D3D12_GPU_DESCRIPTOR_HANDLE storage = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
                 storage.ptr += static_cast<UINT64>(DX12Device::MaxBindlessTextures) * _device._srvIncrement;
                 _commands->SetComputeRootDescriptorTable(5, storage);
+                D3D12_GPU_DESCRIPTOR_HANDLE buffers = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
+                buffers.ptr += static_cast<UINT64>(DX12Device::BufferSlotBase) * _device._srvIncrement;
+                _commands->SetComputeRootDescriptorTable(6, buffers);
                 _computeGlobalsBound = true;
             }
             _commands->SetPipelineState(state);
@@ -522,10 +529,10 @@ namespace xg::rhi {
         _commands->DrawInstanced(vertexCount, 1, firstVertex, 0);
     }
 
-    void DX12CommandList::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset)
+    void DX12CommandList::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount)
     {
         ApplyVertexBuffer();
-        _commands->DrawIndexedInstanced(indexCount, 1, firstIndex, vertexOffset, 0);
+        _commands->DrawIndexedInstanced(indexCount, instanceCount, firstIndex, vertexOffset, 0);
     }
 
     void DX12CommandList::Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
@@ -895,8 +902,14 @@ namespace xg::rhi {
         storage.BaseShaderRegister = 0;
         storage.RegisterSpace = 2;
         storage.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE | D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE;
+        D3D12_DESCRIPTOR_RANGE1 buffers = {};
+        buffers.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        buffers.NumDescriptors = MaxBindlessBuffers;
+        buffers.BaseShaderRegister = 0;
+        buffers.RegisterSpace = 3;
+        buffers.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE | D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE;
 
-        D3D12_ROOT_PARAMETER1 params[6] = {};
+        D3D12_ROOT_PARAMETER1 params[7] = {};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.ShaderRegister = 0;
         params[0].Constants.Num32BitValues = PushConstantBytes / 4;
@@ -921,10 +934,14 @@ namespace xg::rhi {
         params[5].DescriptorTable.NumDescriptorRanges = 1;
         params[5].DescriptorTable.pDescriptorRanges = &storage;
         params[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        params[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[6].DescriptorTable.NumDescriptorRanges = 1;
+        params[6].DescriptorTable.pDescriptorRanges = &buffers;
+        params[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
         D3D12_VERSIONED_ROOT_SIGNATURE_DESC desc = {};
         desc.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
-        desc.Desc_1_1.NumParameters = 6;
+        desc.Desc_1_1.NumParameters = 7;
         desc.Desc_1_1.pParameters = params;
         desc.Desc_1_1.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
         ComPtr<ID3DBlob> blob;
@@ -941,7 +958,7 @@ namespace xg::rhi {
 
         D3D12_DESCRIPTOR_HEAP_DESC srvDesc = {};
         srvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        srvDesc.NumDescriptors = MaxBindlessTextures + MaxStorageTextures;
+        srvDesc.NumDescriptors = BufferSlotBase + MaxBindlessBuffers;
         srvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!Check(_device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&_srvHeap)), "CreateDescriptorHeap (bindless)"))
             return false;
@@ -972,6 +989,19 @@ namespace xg::rhi {
         _freeStorage.reserve(MaxStorageTextures);
         for (uint32_t i = MaxStorageTextures; i > 0; --i)
             _freeStorage.push_back(i - 1);
+        D3D12_SHADER_RESOURCE_VIEW_DESC nullBuffer = {};
+        nullBuffer.Format = DXGI_FORMAT_R32_TYPELESS;
+        nullBuffer.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+        nullBuffer.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        nullBuffer.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+        for (uint32_t i = 0; i < MaxBindlessBuffers; ++i)
+        {
+            _device->CreateShaderResourceView(nullptr, &nullBuffer, cpu);
+            cpu.ptr += _srvIncrement;
+        }
+        _freeBuffers.reserve(MaxBindlessBuffers);
+        for (uint32_t i = MaxBindlessBuffers; i > 0; --i)
+            _freeBuffers.push_back(i - 1);
 
         D3D12_DESCRIPTOR_HEAP_DESC samplerDesc = {};
         samplerDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
@@ -1190,7 +1220,7 @@ namespace xg::rhi {
         if (!arena || offset + size > arena->Size)
         {
             const uint64_t grown = (std::max)((std::max)(arena ? arena->Size * 2 : 0, AlignUp(size, 65536)), static_cast<uint64_t>(1) << 20);
-            const BufferHandle buffer = CreateBuffer({ grown, BufferUsage::Vertex | BufferUsage::Index | BufferUsage::Uniform | BufferUsage::CopySrc,
+            const BufferHandle buffer = CreateBuffer({ grown, BufferUsage::Vertex | BufferUsage::Index | BufferUsage::Uniform | BufferUsage::Storage | BufferUsage::CopySrc,
                 MemoryKind::Upload, "Frame Upload Arena" });
             if (!_buffers.Get(buffer.Id))
             {
@@ -1211,7 +1241,8 @@ namespace xg::rhi {
         return true;
     }
 
-    void DX12Device::Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless, uint32_t rtv, uint32_t dsv, ComPtr<D3D12MA::Allocation> allocation, uint32_t storage)
+    void DX12Device::Retire(ComPtr<ID3D12Pageable> object, uint32_t bindless, uint32_t rtv, uint32_t dsv, ComPtr<D3D12MA::Allocation> allocation, uint32_t storage,
+        uint32_t bufferSlot)
     {
         Retired retired;
         retired.Value = _nextValue;
@@ -1221,6 +1252,7 @@ namespace xg::rhi {
         retired.Rtv = rtv;
         retired.Dsv = dsv;
         retired.Storage = storage;
+        retired.BufferSlot = bufferSlot;
         _retired.push_back(std::move(retired));
     }
 
@@ -1246,6 +1278,11 @@ namespace xg::rhi {
                 _dsvs.Free.push_back(object.Dsv);
             if (object.Storage != InvalidBindless)
                 _freeStorage.push_back(object.Storage);
+            if (object.BufferSlot != InvalidBindless)
+            {
+                std::lock_guard<std::mutex> lock(_bufferSlotMutex);
+                _freeBuffers.push_back(object.BufferSlot);
+            }
             object = {};
         }
         _retired.resize(kept);
@@ -1284,6 +1321,31 @@ namespace xg::rhi {
         }
         buffer.Size = desc.Size;
         buffer.Memory = desc.Memory;
+        if (Any(desc.Usage, BufferUsage::Storage) && desc.Memory != MemoryKind::Readback)
+        {
+            {
+                std::lock_guard<std::mutex> lock(_bufferSlotMutex);
+                if (!_freeBuffers.empty())
+                {
+                    buffer.Bindless = _freeBuffers.back();
+                    _freeBuffers.pop_back();
+                }
+            }
+            if (buffer.Bindless == InvalidBindless)
+                xg::Log(xg::MessageType::Error, "RendererDX12: out of bindless buffer slots (%u)", MaxBindlessBuffers);
+            else
+            {
+                D3D12_SHADER_RESOURCE_VIEW_DESC srv = {};
+                srv.Format = DXGI_FORMAT_R32_TYPELESS;
+                srv.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+                srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                srv.Buffer.NumElements = static_cast<UINT>(desc.Size / 4);
+                srv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+                D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
+                cpu.ptr += static_cast<SIZE_T>(BufferSlotBase + buffer.Bindless) * _srvIncrement;
+                _device->CreateShaderResourceView(buffer.Resource.Get(), &srv, cpu);
+            }
+        }
         return { _buffers.Add(std::move(buffer)) };
     }
 
@@ -1294,7 +1356,13 @@ namespace xg::rhi {
             return;
         for (const PendingReadback& pending : removed.Pending)
             DestroyBuffer({ pending.Staging });
-        Retire(removed.Resource, InvalidBindless, UINT32_MAX, UINT32_MAX, removed.Allocation);
+        Retire(removed.Resource, InvalidBindless, UINT32_MAX, UINT32_MAX, removed.Allocation, InvalidBindless, removed.Bindless);
+    }
+
+    uint32_t DX12Device::BufferIndex(BufferHandle buffer) const
+    {
+        const Buffer* target = _buffers.Get(buffer.Id);
+        return target ? target->Bindless : InvalidBindless;
     }
 
     void* DX12Device::MappedPointer(BufferHandle buffer)

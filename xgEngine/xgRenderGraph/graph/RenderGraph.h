@@ -55,7 +55,7 @@ namespace xg::rg {
     // compute pass writing through the storage view: Load keeps the contents (read-modify-write), anything else
     // overwrites them.
     enum class TextureAccess : uint8_t { ShaderRead = 0, ColorWrite, DepthWrite, DepthRead, CopySrc, CopyDst, StorageWrite };
-    enum class BufferAccess : uint8_t { Vertex = 0, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead };
+    enum class BufferAccess : uint8_t { Vertex = 0, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead, ShaderRead };
 
     struct TextureUse
     {

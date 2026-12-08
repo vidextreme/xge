@@ -373,6 +373,9 @@ namespace xgEditor.CoreCLR
                     "Passes the main window ran; culled passes wrote nothing anyone read. "
                     + $"Recorded in {stats.RecordChunks} command list(s) on {stats.RecordThreads} thread(s), {stats.EncodedPasses} main-thread pass(es) encoded, "
                     + $"{stats.RecordMs:F2} ms", false),
+                ("Draw calls", stats.Size == 0 ? "-" : stats.DrawCalls.ToString(CultureInfo.InvariantCulture), $"{stats.DrawInstances} meshes",
+                    "Mesh draw calls of every view (scene, shadow, material and object draws) and the meshes they drew: draws that share "
+                    + "pipeline, material and mesh become one instanced draw", false),
                 ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",
                     $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one", false),

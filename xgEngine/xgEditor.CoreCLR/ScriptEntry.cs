@@ -1272,6 +1272,78 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        static Mesh _instanceCube;
+        static RuntimeMaterial?[] _instanceMaterials = Array.Empty<RuntimeMaterial?>();
+        static ResourceHandle _instanceShader;
+
+        // XG_RENDER_INSTANCE_TEST=<n>[,move]: from frame 30, draws n runtime cubes (a grid 0.25 units apart, in front of
+        // the origin) with three runtime materials on the built-in lit shader every frame; move bobs them, so every
+        // instance uploads each frame. Logs the draws, draw calls, instances, uploads and frame times at 180 and 240.
+        private static void InstanceTest(int frame, string spec)
+        {
+            string[] parts = spec.Split(',');
+            if (!int.TryParse(parts[0], out int count) || count <= 0)
+                return;
+            bool move = parts.Contains("move");
+            if (frame == 30)
+            {
+                MeshVertex[] vertices = new MeshVertex[24];
+                uint[] indices = new uint[36];
+                Vector3[] normals = { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
+                for (int face = 0; face < 6; ++face)
+                {
+                    Vector3 n = normals[face];
+                    Vector3 u = MathF.Abs(n.y) > 0.5f ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+                    Vector3 v = new(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x);
+                    for (int corner = 0; corner < 4; ++corner)
+                    {
+                        float su = (corner & 1) != 0 ? 0.5f : -0.5f;
+                        float sv = (corner & 2) != 0 ? 0.5f : -0.5f;
+                        Vector3 p = new(n.x * 0.5f + u.x * su + v.x * sv, n.y * 0.5f + u.y * su + v.y * sv, n.z * 0.5f + u.z * su + v.z * sv);
+                        vertices[face * 4 + corner] = new MeshVertex(p, n, new Vector2(su + 0.5f, sv + 0.5f));
+                    }
+                    uint b0 = (uint)(face * 4);
+                    uint[] quad = { b0, b0 + 1, b0 + 3, b0, b0 + 3, b0 + 2 };
+                    Array.Copy(quad, 0, indices, face * 6, 6);
+                }
+                _instanceCube = Mesh.Create(vertices, indices);
+                uint shaderType = Resources.FindType(Resources.ShaderType);
+                _instanceShader = shaderType != 0 ? Resources.Acquire(shaderType, ResourceID.Parse("b247ee7c85a641b5a903f4ec306e3e14")) : default;
+                Resources.Wait(_instanceShader);
+                Vector4[] colors = { new(0.9f, 0.3f, 0.2f, 1.0f), new(0.2f, 0.7f, 0.3f, 1.0f), new(0.25f, 0.4f, 0.9f, 1.0f) };
+                _instanceMaterials = new RuntimeMaterial?[colors.Length];
+                for (int i = 0; i < colors.Length; ++i)
+                {
+                    _instanceMaterials[i] = RuntimeMaterial.Create(Resources.GetShader(_instanceShader));
+                    _instanceMaterials[i]?.SetParam(0, colors[i]);
+                    _instanceMaterials[i]?.SetParam(1, new Vector4(0.5f, 0.0f, 0.0f, 0.0f));
+                }
+                Debug.Log($"[Instancing] {count} cube(s), mesh {_instanceCube.Id}, {_instanceMaterials.Count(m => m is not null)} material(s)");
+            }
+            if (frame >= 30 && _instanceCube.IsValid)
+            {
+                int side = (int)MathF.Ceiling(MathF.Sqrt(count));
+                float time = frame / 60.0f;
+                Matrix4x4 world = default;
+                world.m00 = 0.18f;
+                world.m11 = 0.18f;
+                world.m22 = 0.18f;
+                world.m33 = 1.0f;
+                for (int i = 0; i < count; ++i)
+                {
+                    int x = i % side;
+                    int z = i / side;
+                    world.m30 = (x - side * 0.5f) * 0.25f;
+                    world.m31 = 0.1f + (move ? 0.1f * MathF.Sin(time * 2.0f + x * 0.3f + z * 0.2f) : 0.0f);
+                    world.m32 = 1.0f + z * 0.25f;
+                    Graphics.DrawMesh(_instanceCube, world, _instanceMaterials[(x / 4 + z / 4) % _instanceMaterials.Length]);
+                }
+            }
+            if ((frame == 180 || frame == 240) && RenderStats.TryGet(out RenderStats stats))
+                Debug.Log($"[Instancing] frame {stats.Frame}: {stats.Draws} drawn, {stats.Culled} culled, {stats.DrawCalls} draw call(s) for {stats.DrawInstances} mesh(es), "
+                    + $"{stats.Instances} instances, {stats.InstanceUploads} uploaded, CPU {stats.CpuMs:F2} ms, GPU {stats.GpuMs:F2} ms, record {stats.RecordMs:F2} ms");
+        }
+
         private static void EngineAssetsTest(int frame)
         {
             if (frame == 60)
@@ -1320,7 +1392,7 @@ namespace xgEditor.CoreCLR
                 DebugDraw.Cross(new Vector3(0.0f, 0.0f, 0.0f), 1.0f, new Color(1.0f, 1.0f, 1.0f), overlay: true);
             }
             if ((frame == 180 || frame == 240) && RenderStats.TryGet(out RenderStats stats))
-                Debug.Log($"[Render] frame {stats.Frame}: {stats.Draws} drawn, {stats.Culled} culled, {stats.Instances} instances, {stats.InstanceUploads} uploaded, {stats.Lights} lights");
+                Debug.Log($"[Render] frame {stats.Frame}: {stats.Draws} drawn, {stats.Culled} culled, {stats.Instances} instances, {stats.InstanceUploads} uploaded, {stats.Lights} lights, {stats.DrawCalls} draw call(s) for {stats.DrawInstances} mesh(es)");
             else if (frame == 180)
                 Debug.Log("[Render] stats unavailable");
             if (frame == 60)
@@ -2205,6 +2277,8 @@ namespace xgEditor.CoreCLR
                 PostTest(frame, postTest);
             if (Environment.GetEnvironmentVariable("XG_RENDER_TEST") == "1")
                 RenderTest(frame);
+            if (Environment.GetEnvironmentVariable("XG_RENDER_INSTANCE_TEST") is { Length: > 0 } instanceTest)
+                InstanceTest(frame, instanceTest);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_MESH_RENDERER") is { Length: > 0 } meshTest)
                 MeshRendererTest(frame, meshTest);
             if (frame == 30 && Environment.GetEnvironmentVariable("XG_UI_TEST_TASKS_CANCEL") is { Length: > 0 } cancelName)

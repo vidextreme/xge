@@ -19,14 +19,15 @@
 // Outline, Picking).
 //
 // Bindings:
-//   b0 (push constants)  engine constants: world-view-projection, world rows (w = translation), mode
-//                        (xg::shaders::SceneLitConstants)
+//   b0 (push constants)  draw constants: view-projection, then the world transform, directly or through the instance
+//                        list (draw.common.hlsli, xg::shaders::DrawConstants)
 //   b1 (set 1)           XGMaterial: float4 Params[4], filled from the material by the //@param annotations, and the
 //                        bindless indices of the material textures
 //   b2 (set 1 binding 1) XGPass: the view's lights and camera (xg::shaders::PassConstants)
 //   t0.. space1 (set 0)  the global texture array; Texture0..3 are the material textures, by the //@texture
 //                        annotations (white when a material leaves one empty)
 //   s0..s1 space1        linear clamp and linear wrap; Sampler0 is linear wrap
+//   t0.. space3 (set 0 binding 3) the global raw buffer array (instances and instance lists)
 // Shaders use the names Texture0..3 and Sampler0 only, so one source compiles for DXIL and SPIR-V.
 //
 // Lighting: XGLightingAt(normal, worldPosition) is the diffuse light of the scene's lights (directional, point, spot,
@@ -47,15 +48,7 @@
 #ifndef XGE_SURFACE_COMMON_HLSLI
 #define XGE_SURFACE_COMMON_HLSLI
 
-struct XGSurfaceConstants
-{
-    row_major float4x4 WorldViewProjection;
-    float4 WorldRows[3];
-    uint Mode;
-    uint3 Padding;
-};
-
-[[vk::push_constant]] ConstantBuffer<XGSurfaceConstants> XGEngine : register(b0);
+#include "draw.common.hlsli"
 
 [[vk::binding(0, 1)]] cbuffer XGMaterial : register(b1)
 {
@@ -81,6 +74,7 @@ struct VSInput
     [[vk::location(2)]] float4 tangent : TANGENT;
     [[vk::location(3)]] float2 uv      : TEXCOORD0;
     [[vk::location(4)]] float4 col     : COLOR0;
+    uint instance : SV_InstanceID;
 };
 
 struct PSInput
@@ -138,12 +132,12 @@ float3 XGToLinear(float3 c)
 PSInput XGSurfaceVS(VSInput input)
 {
     PSInput output;
-    output.pos = mul(float4(input.pos, 1.0f), XGEngine.WorldViewProjection);
-    output.normal = input.normal.x * XGEngine.WorldRows[0].xyz + input.normal.y * XGEngine.WorldRows[1].xyz + input.normal.z * XGEngine.WorldRows[2].xyz;
+    XGDrawTransform transform = XGLoadTransform(input.instance);
+    output.worldPos = XGTransformPoint(transform, input.pos);
+    output.pos = XGClipPosition(output.worldPos);
+    output.normal = XGTransformVector(transform, input.normal);
     output.uv = input.uv;
     output.col = float4(XGToLinear(input.col.rgb), input.col.a);
-    output.worldPos = input.pos.x * XGEngine.WorldRows[0].xyz + input.pos.y * XGEngine.WorldRows[1].xyz + input.pos.z * XGEngine.WorldRows[2].xyz
-        + float3(XGEngine.WorldRows[0].w, XGEngine.WorldRows[1].w, XGEngine.WorldRows[2].w);
     return output;
 }
 
@@ -161,7 +155,7 @@ XGSurfaceInput XGMakeSurfaceInput(PSInput input)
 // The shadow caster's vertex stage: only the position.
 float4 XGShadowVS(VSInput input) : SV_POSITION
 {
-    return mul(float4(input.pos, 1.0f), XGEngine.WorldViewProjection);
+    return XGClipPosition(XGTransformPoint(XGLoadTransform(input.instance), input.pos));
 }
 
 #endif
