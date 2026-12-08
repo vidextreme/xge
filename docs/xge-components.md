@@ -1,6 +1,6 @@
 # XGE Actors and Components (C#)
 
-> Status: current implementation (2026-11). Future design is listed at the end. See the [README](../README.md) for the overall status table.
+> Status: current implementation (2026-12). Future design is listed at the end. See the [README](../README.md) for the overall status table.
 
 Gameplay code is written in C# against `xgSharedKit.Managed`, and runs the same way in CoreCLR modules (editor) and NativeAOT modules (runtime). Native identity, the scene graph and transforms are covered in [SceneGraph and Actors](xge-scenegraph.md); the native data pools behind data components are in [Native component data](xge-components2.md).
 
@@ -77,42 +77,224 @@ public class Follower : Component
 
 The editor's Add Component list shows public, non-abstract types with a parameterless constructor that have `[ComponentIcon]` or implement `IComponent` / `IComponentUpdate`, plus `Transform`. Other types can still be attached from code.
 
-### Inspector extensions
+---
 
-Runtime code only sees `xgSharedKit.Managed`, so it describes how a component is shown through attributes, which are metadata only. Drawing code lives in a project's `Editor` folders (`Assets/**/Editor/`), which build into `<Name>.Editor.dll`, load only in the editor and never ship.
+## Inspector: attributes and drawers
 
-| Where | What |
-|---|---|
-| Runtime | `[Tooltip]`, `[Header]`, `[Range]`, `[NotchTags]`, `[ColorField]`, `[HideInInspector]`, `[SerializeField]` on fields; `[ComponentIcon]`, `[ComponentDescription]` on the class. |
-| Runtime | `[InspectorButton("Label", Tooltip = ...)]` on a parameterless instance method (any access): the Inspector draws a button under the component's fields that calls it on the live component, in edit and play mode. Label defaults to the nicified method name. The attribute is `[Conditional("XGE_EDITOR")]`, so player builds drop it. |
-| Runtime | Your own `PropertyAttribute` subclass, as a marker for a drawer. |
-| Editor | `[CustomPropertyDrawer(typeof(MyAttribute))]` or `[CustomPropertyDrawer(typeof(MyStruct))]` on a `PropertyDrawer`: draws every field with that attribute, or of that type. |
-| Editor | A class implementing `IComponentPreview` (an extra card under a component, by its full type name) or `IComponentDataEditor` (replaces a data struct's field list): registered automatically when the editor scripts load, and dropped on reload. |
+The Inspector draws a component's visible fields (public, or `[SerializeField]`; not static, const, readonly or `[HideInInspector]`) through property drawers, and saves their values with the scene. How a field is shown is decided by **attributes** in runtime code and **drawers** in editor code:
+
+- Runtime code only sees `xgSharedKit.Managed`, so attributes are metadata only. They cost nothing at run time, and a player build carries them unused (or not at all, for `[InspectorButton]`).
+- Drawing code lives in a project's `Editor` folders (`Assets/**/Editor/`), which build into `<Name>.Editor.dll`. Only the editor loads it, and it never ships.
+
+### Attribute reference
+
+| Attribute | On | Effect |
+|---|---|---|
+| `[Tooltip("...")]` | field | Hover text on the field's label. |
+| `[Header("...")]` | field | A bold label above the field (several allowed). |
+| `[Range(min, max)]` | number field | Clamps the value and draws a range line under each element (float, int, `Vector2/3/4`). |
+| `[NotchTags("...")]` | number field | A shaded tag in front of each element: a unit or an element name (below). |
+| `[ColorField]` | `Vector3` / `Vector4` | Draws the vector as a colour: a swatch with a picker, then its r/g/b(/a). `Color` fields get this without the attribute. |
+| `[AssetType("material")]` | `AssetReference` | Which asset kind the picker lists: `mesh`, `material`, `image`, `shader`, ... (the Navigator's kinds, lower case). |
+| `[HideInInspector]` / `[SerializeField]` | field | Hide a public field / show a non-public one. |
+| `[FormerlyNamed("Old")]` | field, component class, struct, enum | Values saved under the old name (or a class's old full name) still load after a rename. |
+| `[InspectorButton("Label", Tooltip = ...)]` | parameterless method | A button under the component's fields that calls it on the live component, in edit and play mode. `[Conditional("XGE_EDITOR")]`, so player builds drop it. |
+| `[ComponentIcon("Physics", Color = "#RRGGBB")]` | component class | Icon of its tabs and cards and in Add Component; also lists the class in Add Component. A built-in icon name or a PNG/BMP/TGA path. |
+| `[ComponentDescription("...")]` | component class | What the component is for, in a sentence or two. Metadata for tools that list components; the Inspector doesn't show it yet. |
+| `[RequireComponent(typeof(T))]` | component class | `AddComponent` adds `T` first when the actor lacks it. |
+| `[ComponentDataKey("xg.Name")]` | data struct | A fixed pool name, shared by every module (see Data components). |
+| `[Description("...")]` (`System.ComponentModel`) | enum member | The label combos and option buttons show for that member. |
+| Your own `PropertyAttribute` subclass | field | A marker that picks a custom drawer. |
+
+Native structs mirrored to C# get the same attributes from their `XG_FIELD` markers (`min`/`max` become `[Range]`, `hide` becomes `[HideInInspector]`, `former` becomes `[FormerlyNamed]`), so engine components such as `Light` and `Camera` are drawn by the same code as a project's.
+
+### Notch tags
+
+![Notch tags on a Wave field: m, Hz and deg](images/inspector-notch-tags-wave.png)
+
+Number fields are drawn as a row of elements. `[NotchTags]` puts a short tag in a shaded notch at the left of each element, so a value carries its unit or meaning right where it's edited:
 
 ```csharp
-// Scripts/Orbiter.cs (runtime)
-public sealed class Orbiter : Component, IComponentUpdate<Orbiter>
+public struct Wave
 {
-    public float Speed = 30.0f;
-    [Angle] public float Phase;
-    [InspectorButton(Tooltip = "Flip the sign of Speed")]
-    private void Reverse() => Speed = -Speed;
+    [NotchTags("m")]     public float Amplitude;
+    [NotchTags("Hz")]    public float Frequency;
+    [NotchTags("deg")]   public float Phase;
 }
 
+public sealed class Spotlight : Component
+{
+    [NotchTags("near,far")]                   public Vector2 Clip;
+    [NotchTags("near=#c8a040, far=#a060c8")]  public Vector2 Fade;      // own colours
+    [NotchTags("x,y,z")]                      public Vector3 Offset;    // the axis colours
+    [NotchTags("deg/s"), Range(-360, 360)]    public float Speed;       // tag and range line
+}
+```
+
+- One tag per element, comma separated, in element order; elements past the last tag have none. When the elements are too narrow for their tags, the row drops them.
+- `x/y/z/w` and `r/g/b/a` use the axis and channel colours. Other tags get a stable colour derived from their text, so `m` always looks the same; `name=#RRGGBB` picks one.
+- Tags are labels only: the value is never converted. A field without the attribute shows no tags, except colours (`r,g,b,a`) and the built-in cards that set their own (the Transform and the Archetype Editor's Jointer use `x,y,z`).
+- Material parameters use the same notches: a shader's `//@param` line takes `notchtags=<tags>` and `range=<min>,<max>`.
+
+### Custom drawers
+
+A drawer is a `PropertyDrawer` with `[CustomPropertyDrawer(typeof(...))]`, given either an attribute (every field marked with it) or a type (every field of that type). It reads and writes the value through a `SerializedProperty`, which writes straight into the live component. `NumberFieldDrawing.Draw` draws the standard number row, notch tags and range included, so a drawer can add to the default look instead of replacing it:
+
+```csharp
+// Scripts/AngleAttribute.cs (runtime)
+public sealed class AngleAttribute : PropertyAttribute { }
+
+// Editor/AngleDrawer.cs (editor only)
+[CustomPropertyDrawer(typeof(AngleAttribute))]
+public sealed class AngleDrawer : PropertyDrawer
+{
+    public override void OnGUI(SerializedProperty property, string label)
+    {
+        NumberFieldDrawing.Draw(property, label);
+        using var canvas = Gui.Canvas("##angle_dial", new Vector2(0.0f, 44.0f));
+        // ... draw a dial; dragging sets property.FloatValue
+    }
+}
+```
+
+Lookup order: an attribute drawer, then a type drawer, then the built-in drawers (numbers, bool, string, enums, asset references, nested structs). Later registrations win, so a project can replace a built-in drawer for its own types.
+
+### Cards: previews, data editors and buttons
+
+![Orbiter: notch tags, a custom drawer, Inspector buttons and a preview card](images/inspector-orbiter.png)
+
+| Extension | What it does |
+|---|---|
+| `[InspectorButton]` on a component method | A button under the fields (Reset Phase, Reverse, Snap to Orbit above). |
+| `IComponentPreview` (editor class) | An extra card under a component, by the component's full type name (the Orbit card above). |
+| `IComponentDataEditor` (editor class) | Replaces the field list of one data struct (the Camera's card is one). |
+
+Editor classes are found when the editor scripts load and dropped on reload; nothing registers them by hand.
+
+```csharp
 // Editor/OrbiterPreview.cs (editor only)
 public sealed class OrbiterPreview : IComponentPreview
 {
     public string ComponentType => "SampleGame.Orbiter";
     public string Title => "Orbit";
+
     public void OnGUI(ActorID actor, object component)
     {
         SerializedObject orbiter = new(component);   // not a cast: the component comes from the game's load context
-        float phase = orbiter.FindProperty("Phase")!.FloatValue;
+        float radius = orbiter.FindProperty("Radius")!.FloatValue;
+        // ... draw the orbit
     }
 }
 ```
 
-Editor scripts get the game's components from another load context, so they read and write them through `SerializedObject` / `SerializedProperty`, never by casting. `samples/SampleGame` uses each of these (see its `Assets/README.txt`).
+Editor scripts get the game's components from another assembly load context, so they read and write them through `SerializedObject` / `SerializedProperty`, never by casting. `samples/SampleGame` uses each of these (see its `Assets/README.txt`).
+
+---
+
+## Gizmos
+
+A component draws gizmos in the Scene view by implementing `IDrawGizmos`. The editor calls `OnDrawGizmos` every frame, in edit and play mode, for every shown (not hidden) actor's components in every module. A player build never calls it.
+
+```csharp
+[RequireComponent(typeof(Transform))]
+public sealed class Orbiter : Component, IComponentUpdate<Orbiter>, IDrawGizmos
+{
+    public float Radius = 3.0f;
+    public float Height = 0.0f;
+
+    // The orbit circle in the parent's space, brighter when selected, with a spoke to the actor's place on it.
+    public void OnDrawGizmos(in GizmoContext context)
+    {
+        if (ActorTree.GetParent(context.Actor) is not ActorID parent || !Transform.Exists(parent))
+            return;
+        using (Gizmos.Local(Transform.Of(parent).World))
+        {
+            Vector3 center = new(0.0f, Height, 0.0f);
+            Gizmos.Color = new Color(0.08f, 0.37f, 0.75f, context.IsSelected ? 1.0f : 0.35f);
+            Gizmos.DrawWireCircle(center, new Vector3(0.0f, 1.0f, 0.0f), Radius, 64);
+            if (context.IsSelected)
+                Gizmos.DrawLine(center, OrbitPosition);
+        }
+    }
+}
+```
+
+| `GizmoContext` | |
+|---|---|
+| `Actor` | The actor being drawn |
+| `IsSelected` | Whether the editor has it selected: draw more, or brighter |
+| `HasTransform`, `World` | Its world pose (identity without a Transform) |
+| `CameraPosition` | The Scene camera, for size-by-distance or facing |
+
+| `Gizmos` | |
+|---|---|
+| `Color` | Linear colour; alpha blends. Reset to white before each component. |
+| `Overlay` | Draw over everything instead of being hidden by nearer geometry. |
+| `Space`, `Local(pose)` | The space shapes are given in; `using (Gizmos.Local(world))` draws in an actor's space until disposed. |
+| `DrawLine`, `DrawRay`, `DrawCross` | Lines |
+| `DrawWireCube(center, size)` | The 12 edges of a box |
+| `DrawWireCircle(center, normal, radius)`, `DrawWireSphere(center, radius)` | Circles and three-circle spheres |
+
+- Gizmo lines go through the render graph's `View.DebugLines` pass with a Scene-only flag, so they're depth-tested against the scene, drawn by both backends and never show in the Game view.
+- `DebugDraw` (`Line`, `Ray`, `Cross`, `Box`, `WireSphere`) is the run-time counterpart: lines from game code that show in the Game view too, for one frame.
+- An exception in `OnDrawGizmos` is logged once per component type; the others keep drawing.
+- Built-in examples: the `Volume` component draws its box or sphere and, when selected, its blend shell; cameras draw their frustum (through the editor's `CameraGizmos`).
+
+---
+
+## Component tools
+
+Editor scripts can add tools that act on components. They plug into the editor's tool system (`xg.editor`), the same one the built-in Select, Move, Rotate and Scale tools use, so they get a ribbon item in the Tools panel, can float as a palette, and follow the selection.
+
+| Kind | How | Use for |
+|---|---|---|
+| **Editor tool** | `[EditorTool(name, Category, Group, Icon, ...)]` on a class deriving from `EditorTool`. `OnSelectItems(selection)` returns Usable, Unusable or NotApplicable. One tool is active at a time; while active it receives `IEditorGUIDraw.OnGUI` (options in the ribbon), `IEditorSceneDraw.OnSceneGUI` (draw over the Scene view) and pointer events (`IPointerDown/Move/Up/Click`, `IBeginDrag/IDrag/IEndDrag`, `IScroll`; call `data.Use()` to consume). | Interactive work in the Scene view: placing, painting, handles. |
+| **Tool button / toggle** | `[ToolButton(label, Category, Group, Validate = ...)]` on a static method, or `[ToolToggle]` on `bool M(bool requested)`. `[ToolValidator]` says when it's enabled. | One-shot commands on the selection. |
+| **Inspector tool** | `[InspectorTool(name, Icon, Priority)]` on an `IInspectorTool`: replaces the Inspector's content for selections it's Usable for, with a driver that keeps pending edits. | A different view of a selection (the texture, material and archetype inspectors are ones). |
+| **Context menu** | A class implementing `IContextMenuTool`: adds entries to right-click menus by source (`inspector.component` for a component card's header, `hierarchy.item`, `navigator.item`, ...). | Commands where the user already points at the thing. |
+
+A tool that works on actors with a given component checks the selection's components in `OnSelectItems`, and edits them through `SerializedObject`, because the components come from the game's load context:
+
+```csharp
+[assembly: ToolGroup("Sample", "Orbits", Tooltip = "Edit orbiters")]
+
+[EditorTool("Orbit Radius", Category = "Sample", Group = "Orbits", Icon = "Globe",
+    Tooltip = "Set the radius of every selected Orbiter")]
+[ToolGUI(Group = "Orbits")]
+public sealed class OrbitRadiusTool : EditorTool, IEditorGUIDraw
+{
+    private float _radius = 3.0f;
+
+    public override ToolUsability OnSelectItems(object[] selection) =>
+        Orbiters().Count > 0 ? ToolUsability.Usable : ToolUsability.NotApplicable;
+
+    public void OnGUI()
+    {
+        Gui.Field("Radius", ref _radius, 0.05f);
+        if (Gui.Button("Apply"))
+            foreach (object orbiter in Orbiters())
+                new SerializedObject(orbiter).FindProperty("Radius")!.FloatValue = _radius;
+    }
+
+    private static List<object> Orbiters()
+    {
+        List<object> found = new(), components = new();
+        foreach (ActorID actor in Selection.Actors)
+        {
+            components.Clear();
+            ActorTree.GetComponents(actor, components);
+            found.AddRange(components.Where(c => c.GetType().FullName == "SampleGame.Orbiter"));
+        }
+        return found;
+    }
+}
+```
+
+- `NotApplicable` hides the tool's ribbon item while nothing fits; `Unusable` shows it disabled.
+- Tools must not keep the selection in `OnSelectItems`; read `Selection` when acting, or keep per-item data in a tool driver (`CreateDriver`).
+- Edits made through tools mark the scene dirty like any other edit, and locked actors make tools Unusable unless they declare `AllowLocked`.
+- SampleGame's `Editor/ArrangeTool.cs` is a complete example: an `[EditorTool]` with ribbon options and a `[ToolButton]` with a `[ToolValidator]`, under its own ribbon category.
+- See [Runtime architecture](xge-architecture.md#edit-tools-and-gizmos) for the built-in transform tools and their handle drawing (`GizmoPainter`, `ViewProjector`).
 
 ---
 
@@ -191,7 +373,7 @@ public class NPCComponent : ComponentDataSet<NPCData>
 - `Data1` … `Data4` return `ref Ti` straight into the pool. Elements move when others are removed, so don't keep pointers or `ref` locals across frames; reading `DataN` again is cheap.
 - Structs are `unmanaged` and implement `IComponentData`. The type registers itself on first use in each module (key `"Full.Name, Assembly"`, with its field layout). `[ComponentDataKey("xg.Name")]` gives it a fixed pool name instead: it binds to the engine's pool of that name (`TransformData` is `"xg.Transform"`) or registers a shared pool under it, so every module reads the same pool (`CameraData` is `"xg.Camera"`).
 - Raw API without a component: `ComponentData.Get<T>(actor)` (ref), `Has`, `TryGet`, `Add` (one reference), `Release`, `Remove` (whatever the count) and `All<T>(out owners)` (the whole pool as a span).
-- The Inspector draws each data struct under the component's own fields and writes edits back, for components from any module (a project's included). An editor can replace that list for one struct with an `IComponentDataEditor`, or add a card under a component with an `IComponentPreview` (`xg.editor.ComponentEditors.Register`, or any such class in a project's Editor scripts; see Camera below and Inspector extensions above).
+- The Inspector draws each data struct under the component's own fields and writes edits back, for components from any module (a project's included). An editor can replace that list for one struct with an `IComponentDataEditor`, or add a card under a component with an `IComponentPreview` (`xg.editor.ComponentEditors.Register`, or any such class in a project's Editor scripts; see Camera below and [Inspector: attributes and drawers](#inspector-attributes-and-drawers) above).
 - **Hot reload:** pools are shared, so data survives. If a struct's layout changes, the registry migrates the pool in place: fields matched by name, type and size are kept, the others start at zero, and a warning lists dropped fields.
 - **Play mode:** every script data pool is captured at Play and restored at Stop; elements created during play are removed.
 
@@ -299,3 +481,6 @@ Not implemented yet:
 - **Native component sources:** pools owned by native modules (physics bodies) shown in the Inspector through their reflection schema.
 - **Chunk layouts:** actors with a fixed set of data types stored together in one block (what other ECS engines call archetypes; in xge, Archetype names the `.xco` asset), if profiling ever asks for it.
 - **Native systems** (physics, rendering, animation, audio) registering their own updates on the same pools from C++.
+- **Interactive component handles:** `IDrawGizmos` only draws; dragging a component's own handles (a light's range, a volume's box) in the Scene view without writing an editor tool.
+- **Undo and multi-selection** for Inspector edits and component tools (the tool system already routes changes through an undo recorder).
+- **`[ComponentDescription]` in the editor:** shown in Add Component and on the card.

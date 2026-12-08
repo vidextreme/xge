@@ -26,6 +26,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 - **HSM (Hierarchical Script Modules):** every module (native DLL, CoreCLR or NativeAOT) is a node in one ScriptTree with deterministic parent → child updates.
 - **Scoped subsystems:** services are registered per module and resolved by walking up the tree, so children inherit or override them.
 - **Dual C# scripting:** CoreCLR for the editor, NativeAOT for the runtime, both behind the same `ScriptModule` interface.
+- **Render graph:** one graph per frame on DX12 and Vulkan, with culling, barrier planning, aliased transient memory and parallel recording. Native modules and C# scripts add their own passes as render features with slots and settings, and pipeline assets arrange them without code. See [Render graph](docs/xge-rendergraph.md).
 - **Reflection codegen:** a Tree-sitter tool (`xgReflectGen`) generates type schemas from `XG_SERIALIZABLE` / `XG_FIELD` / `XG_ENUM` markers, used for JSON, message codecs and C# enums.
 - **Config-driven module tree:** `gameconfig.json` (or any file passed with `--config`) describes the engine settings and the whole module tree, so the editor, the Project Hub and a game runtime are just different configs.
 - **Immediate UI kit:** `xgImUIKit` wraps Dear ImGui (docking + multi-viewport) behind a C ABI with C++ and C# wrappers, including Unity-style layout groups. It draws through the engine renderer or an SDL GPU fallback.
@@ -45,20 +46,21 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 | Codec registry | 🟡 Partial | JSON and binary codecs work for numbers and bools; string fields need work. |
 | Reflection (`xgReflectGen`) | 🟡 Partial | bool / int / uint / float / `const char*` fields and enums. No arrays or nested types yet. |
 | Config + command line | 🟢 Working | An `EngineConfig` table (read through reflection) and a `ScriptModules` tree. `--config`, `--project`, `--new-project`, `--no-script-build`. See [command line](docs/xge-command-line.md). |
-| Actors & components (C#) | 🟢 Working | `Actor.Create`, `AddComponent` (any object, including existing instances), `GetComponent` / `RemoveComponent`, `Destroy` (takes the subtree). Optional `IComponent` callbacks and `Component` base class. Behaviour updates use **CRTP** (`IComponentUpdate<T>`, one function-pointer loop per type). **Data components** (`ComponentDataSet<T1..T4>`) keep blittable structs in native pools reached by `ref`; **data updates** (`IComponentDataUpdate<TSelf, TWrite, TRead...>`) run over a whole pool inline or as parallel job ranges, with command buffers for deferred changes. Data survives hot reload (with layout migration) and play mode restores it. Scheduling groups by declared access is planned. |
+| Actors & components (C#) | 🟢 Working | `Actor.Create`, `AddComponent` (any object, including existing instances), `GetComponent` / `RemoveComponent`, `Destroy` (takes the subtree). Optional `IComponent` callbacks and `Component` base class. Behaviour updates use **CRTP** (`IComponentUpdate<T>`, one function-pointer loop per type). **Data components** (`ComponentDataSet<T1..T4>`) keep blittable structs in native pools reached by `ref`; **data updates** (`IComponentDataUpdate<TSelf, TWrite, TRead...>`) run over a whole pool inline or as parallel job ranges, with command buffers for deferred changes. Data survives hot reload (with layout migration) and play mode restores it. Inspector attributes (`[NotchTags]`, `[Range]`, `[ColorField]`, `[InspectorButton]`, ...), custom property drawers, `IDrawGizmos` gizmos and component tools in editor scripts. Scheduling groups by declared access is planned. See [Actors and components](docs/xge-components.md). |
 | SceneGraph & transforms (native) | 🟢 Working | ActorIDs are global 64-bit IDs; the root tree graph holds hierarchy and names, and destroying an actor destroys its subtree with destroy notifications. `ComponentDataRegistry` keeps one packed pool per data type with change versions; `TransformSystem` adds optional transforms (local pose in the `"xg.Transform"` pool, world matrices from the tree, keep-world reparenting). |
 | Logging | 🟢 Working | Engine-owned logger shared by every module; Unity-style C# `Debug` (`Log`, `LogWarning`, `LogError`, …). |
 | Math + C# interop | 🟢 Working | Vectors, quaternions, matrices, shapes, geometry queries, easing, random, color. Native and managed test suites in `tools/verify/`. |
 | Immediate UI kit (`xgImUIKit`) | 🟢 Working | Panels, menus, widgets, virtualized lists, modals, layout groups (`Gui.Horizontal`/`Vertical`/`FlexibleSpace`), FreeType fonts (Noto), per-monitor DPI. Multi-viewport on DX12 and SDL GPU. |
-| Editor UI | 🟡 Partial | Editor shell (`EditorUI: true`: main menu, toolbar, status bar, dock layout) with real panels: Scene and Game (render views drawing the scene's meshes and objects; the Game view renders through the main `Camera` component), Hierarchy (grouped by scene, with create, rename and delete), Inspector (drawn by Unity-style property drawers), Console, Navigator, Tools, Material Editor and Archetype Editor. Right-click context menus open at the cursor; tools add entries by implementing `IContextMenuTool` (the Navigator's asset and create menus use it). Asset names are shown without their file extensions; Rename is a shared dialog ("Rename Texture", with the item's thumbnail) that keeps the extension. |
+| Editor UI | 🟡 Partial | Editor shell (`EditorUI: true`: main menu, toolbar, status bar, dock layout) with real panels: Scene and Game (render views drawing the scene's meshes and objects; the Game view renders through the main `Camera` component), Hierarchy (grouped by scene, with create, rename and delete), Inspector (drawn by Unity-style property drawers), Console, Navigator, Tools, Material Editor, Archetype Editor, Model Editor, Pipeline Editor and the Frame panel. Right-click context menus open at the cursor; tools add entries by implementing `IContextMenuTool` (the Navigator's asset and create menus use it). Asset names are shown without their file extensions; Rename is a shared dialog ("Rename Texture", with the item's thumbnail) that keeps the extension. |
 | Game projects | 🟡 Step 1 | Create and open project folders (`--project`, `--new-project`), auto-build the C# scripts, and load them into the editor as `game.project`. Scripts under `Editor` folders build into a separate editor-only assembly (property drawers). Next: asset import and a NativeAOT player build. |
 | Project Hub | 🟢 Working | Double-click `gameroot\bin\xgHub.lnk` (written by the build) or run `xge.exe --config hub.config`: add, create, open and remove projects, with a preview image per project. Projects open without a console window; each row has an "Open with console" button. |
-| Renderers (DX12, Vulkan) | 🟡 Working, basic | Both backends have the same features: swap chains for every UI window, the UI pass behind `xg::UIRenderTarget`, offscreen render views, BC/RGBA textures with mips, meshes, project surface shaders, materials and readback (thumbnails). One directional light and an ambient term; no shadows, post-processing or frame graph yet. |
+| Renderers (DX12, Vulkan) | 🟢 Working | One codebase (`xgRenderGraph`) over an internal bindless RHI: both backends have the same features and matching captures. Swap chains for every UI window, offscreen render views, BC/RGBA textures with mips, meshes, project surface shaders and materials, lights with sun shadows, HDR with an output transform, forward and deferred base pipelines, render textures, readback (thumbnails). |
+| Render graph | 🟢 Working | Versioned resources, pass culling, barrier plans, compile cache, aliased transient heaps, parallel recording, history textures. Render features from C++ and C# (raster and compute passes, slots, settings), no-code features, `.xrp` pipeline assets with quality tiers and a Pipeline Editor, setting profiles and volumes, and a Frame panel with GPU timings and the frame graph. Async compute, GPU-driven geometry and ray tracing are planned. See [Render graph](docs/xge-rendergraph.md). |
 | Jobs / threading | 🟡 Partial | `JobSystem` runs worker and main-thread jobs with dependencies; asset builds, resource loads and large data updates use it. Module thread affinity (dispatch groups) is still planned. |
 | Resources and assets | 🟢 Working | GUID metas with item tables and name trees, chunk files, a background `Library/` pipeline with manifests, import tags and cancellation, and a shared runtime resource system with async loads and live reload. See [Data and assets](docs/xge-data.md). |
 | Textures, meshes | 🟢 Working | PNG/BMP to BC1/3/4/5 or RGBA8 with mips; FBX static meshes and hierarchy (ufbx). `MeshRenderer` draws a model with a material. |
 | Shaders, materials | 🟢 Working | Project HLSL surface shaders with slot annotations compiled by DXC for both backends; `.xcm` materials with a Material Editor (live preview, colour pickers, texture pickers) and generated thumbnails. Built-in shaders, materials, primitive meshes and textures (`gameroot/engine/assets`) are ordinary assets that projects reference by GUID; broken materials draw a magenta error material. |
-| Archetypes | 🟡 Working, early | `.xco` trees of meshes and proxies joined by fixed Jointers, drawn by `ArchetypeDriver`; Composition Actors with authored components; an Archetype Editor with a live preview. Animation and physics are planned. |
+| Archetypes | 🟡 Working, early | `.xco` trees of meshes and proxies joined by fixed Jointers, drawn by `ArchetypeDriver`; Composition Actors with authored components; an Archetype Editor with a live preview and in-place material editing. Animation and physics are planned. See [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md). |
 | Scenes | 🟢 Working | `.xcs` scenes save the actors set up in the editor (hierarchy, transforms, components and values, composition overrides). File menu, Hierarchy authoring, last scene reopened. Additive loading is prepared in the data model. See [Scenes](docs/xge-scenes.md). |
 | Network replication | ⚪ Planned | |
 | Hot reload | 🟢 Working | Saving a script (or Assets > Build Scripts / the toolbar button) rebuilds the project in the background and swaps the new scripts in without restarting the editor. Actors and their component field values are kept; a failed build leaves the old scripts running. |
@@ -137,7 +139,8 @@ In Visual Studio, set **xgHub.CoreCLR** as the startup project. Its Start button
 xgBase         → Base types, macros, logging, JSON, reflection, math, UI draw/render-target interfaces (static lib)
 xgPlatform     → SDL3 windows and events, secondary OS windows, file dialogs, image loading, SDL GPU UI fallback, Win32 files
 xgCore         → Engine runtime: ScriptTree, subsystems, Messenger, codecs, ActorRegistry, logger
-Renderers      → DX12 (very rough: UI surfaces, offscreen views), Vulkan (planned)
+xgRenderGraph  → Internal RHI, render graph, base pipelines and render features, shared by both renderers (static lib)
+Renderers      → DX12 (D3D12MA) and Vulkan (VMA, volk) devices over xgRenderGraph; xgShaders holds the built-in HLSL
 Script hosts   → CoreCLR (hostfxr), Native + NativeAOT (xgScriptNative, also the C exports for managed code)
 Kernels        → xgEditorKernel (editor UI wiring), xgGameKernel (scene graphs, actor exports)
 UI kit         → xgImUIKit (immediate-mode UI, the only Dear ImGui user), xgImUIKit.Managed (C#)
@@ -272,7 +275,10 @@ XGE/
     ├── xgPlatform/           # SDL3 windows, dialogs, images, SDL GPU UI fallback, Win32 files
     ├── xgCore/               # Engine runtime
     ├── xgUtility/            # SDL ⇄ xgEvent helpers
-    ├── xgRendererDX12/       # DirectX 12 renderer module (very rough)
+    ├── xgRenderGraph/        # Internal RHI, render graph, base pipelines, render features (static lib)
+    ├── xgRendererDX12/       # DirectX 12 renderer module (device over xgRenderGraph)
+    ├── xgRendererVulkan/     # Vulkan renderer module (device over xgRenderGraph)
+    ├── xgShaders/            # Built-in HLSL shaders, compiled by DXC to DXIL and SPIR-V
     ├── xgScriptCoreCLR/      # CoreCLR script host
     ├── xgScriptNative/       # Native / NativeAOT script host + C exports (projects, UI host, dialogs)
     ├── xgImUIKit/            # Immediate-mode UI kit (Dear ImGui + FreeType, C ABI, C++ wrapper)
@@ -296,10 +302,12 @@ XGE/
 - [Command line and config files](docs/xge-command-line.md) — xge options, startup order, `EngineConfig` and `ScriptModules`, shipped configs, examples
 - [Runtime architecture](docs/xge-architecture.md) — HSM, scoped subsystems, script hosts, UI host, Messenger, reflection, logging
 - [SceneGraph and actors](docs/xge-scenegraph.md) — ActorRegistry, the actor tree, destroy listeners, node mixins
-- [Actors and components (C#)](docs/xge-components.md) — Actor API, components, Transform, data components and parallel data updates
+- [Actors and components (C#)](docs/xge-components.md) — Actor API, components, Inspector attributes (notch tags, ranges, colours, buttons), property drawers, gizmos, component tools, Transform, data components and parallel data updates
 - [Native component data](docs/xge-components2.md) — ComponentDataRegistry pools, TransformSystem, cross-module use
 - [Hybrid component sample](docs/xge-component-sample.md)
 - [Data and assets](docs/xge-data.md) — asset GUIDs and metas, the Library pipeline, chunk files, runtime resources, textures, meshes, shaders, materials, archetypes
+- [Render graph](docs/xge-rendergraph.md) — why a graph, layers, views and base pipelines, render features in C# and C++, pass shaders, pipeline assets and the Pipeline Editor, profiles and volumes, render textures, the Frame panel
+- [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md) — what archetypes are for, Objects, Jointers and Composition Actors, a tour of the editor with screenshots, placing and scripting archetypes
 - [Scenes](docs/xge-scenes.md) — the `.xcs` format, membership, component ids, composition overrides, editor workflow
 - [Design notes](docs/xge-design-notes.md) — codecs, dispatch groups, rendering and networking plans
 
@@ -312,14 +320,14 @@ Each document describes the current code and lists unbuilt work under "Future de
 **Near term**
 - Player packaging and a NativeAOT player build that loads scenes
 - Additive scenes (load several, pick the active one, move actors between them)
-- Transform gizmos in the Scene view and the Archetype Editor
+- Transform gizmos in the Archetype Editor's preview
 - Inspector: undo and multi-selection
 
 **Mid term**
 - Animation (skinned meshes, Timeline) and physics data in archetypes
 - Wire up dispatch groups (thread affinity)
 - Data updates scheduled by declared access, double-buffered pools, a parallel transform pass
-- FrameGraph and GPU resource abstractions
+- Async compute, GPU-driven geometry and ray tracing in the render graph
 - Arrays and nested types in reflection
 
 **Long term**

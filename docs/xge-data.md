@@ -144,7 +144,7 @@ The engine ships its own assets, which work exactly like project assets: same im
 
 ## Archetypes (`.xco`)
 
-An archetype is an authored tree of **Objects** joined by **Jointers**, drawn by one `ArchetypeDriver` on one actor.
+An archetype is an authored tree of **Objects** joined by **Jointers**, drawn by one `ArchetypeDriver` on one actor. [Archetypes and the Archetype Editor](xge-archetype-editor.md) explains the design and walks through the editor.
 
 - **Objects:**
   - **Mesh Objects** draw chosen submeshes of a model, each with its own material slot.

@@ -132,7 +132,7 @@ Panels are then registered through the kit API: native `XG_ImUI*` / `xgImUIGui.h
 
 ### Edit tools and gizmos
 
-Tools > Scene > Edit holds Select, Move, Rotate and Scale, the selection commands, and the active tool's options (Space, Pivot, Snap, Step).
+Tools > Scene > Edit holds Select, Move, Rotate and Scale, the selection commands, and the active tool's options (Space, Pivot, Snap, Step). Components draw their own gizmos and projects add their own tools: see [Gizmos](xge-components.md#gizmos) and [Component tools](xge-components.md#component-tools).
 
 - `TransformTool` (`xgEditor.CoreCLR/editor/scene/TransformTools.cs`) is the base of Move, Rotate and Scale. A drag computes every update from the poses at the press and writes `Transform.Local`, so a stretched parent never changes the rotation or scale of what is moved. Escape puts the poses back.
 - Locked actors and Composition Actors are never changed; a selection with only those shows a grey gizmo. An actor below another selected actor just follows it.
