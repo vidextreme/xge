@@ -1683,7 +1683,8 @@ namespace xgEditor.CoreCLR
             xg.editor.ComponentEditors.Register(new ArchetypeDriverDataEditor());
             PlayMode.Initialize();
             ProjectService.Open();
-            EditorLayout.Load();
+            if (!ModulesPanel.Standalone)
+                EditorLayout.Load();
             InterfaceSettingsPage.Load();
             SceneCommands.RegisterMenus();
             SceneManager.Initialize();
@@ -1700,6 +1701,12 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Debug] Subsystem managed.temp unregistered: {Subsystem.Unregister("managed.temp")}, registered: [{string.Join(", ", Subsystem.Names)}]");
             Subsystem.Register<SampleSubsystem>("managed.system");
 
+            if (ModulesPanel.Standalone)
+            {
+                xg.imui.Panel.Open<ModulesPanel>();
+                Debug.Log("[Modules] Standalone Modules window");
+                return 1;
+            }
             EditorShell.Install();
             ScenePanel scene = xg.imui.Panel.Open<ScenePanel>();
             GamePanel game = xg.imui.Panel.Open<GamePanel>();
@@ -1747,6 +1754,8 @@ namespace xgEditor.CoreCLR
                     console.SetLevelVisible(hidden, false);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_CONSOLE_SOURCE") == "open")
                 console.OpenSourceFilter();
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_CONSOLE_MODULE") == "open")
+                console.OpenModuleFilter();
 
             NavigatorPanel navigator = xg.imui.Panel.Open<NavigatorPanel>();
             string? navFolder = Environment.GetEnvironmentVariable("XG_UI_TEST_NAV_FOLDER");
@@ -1897,6 +1906,7 @@ namespace xgEditor.CoreCLR
             TransformSmoke.Init();
             DataSmoke.Init();
             EditorLayout.ApplyPanels(false);
+            ModulesPanel.ApplyStartupFocus();
             return 1;
         }
 
@@ -2240,14 +2250,17 @@ namespace xgEditor.CoreCLR
             SceneSmoke.Update();
             TransformSmoke.Update();
             DataSmoke.Update();
-            EditorLayout.Tick();
+            ModulesPanel.UpdateHooks();
+            if (!ModulesPanel.Standalone)
+                EditorLayout.Tick();
         }
 
         [UnmanagedCallersOnly]
         public static void Shutdown()
         {
             ResourceSmoke.Shutdown();
-            EditorLayout.Save();
+            if (!ModulesPanel.Standalone)
+                EditorLayout.Save();
             xg.imui.ImUI.ShutdownAll();
             ProjectService.Assets?.Flush();
             ProjectService.Shutdown();

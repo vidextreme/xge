@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 #include <vector>
+#include <string>
+#include <cstdint>
 #include "xgPointers.h"
 #include "xgScriptModule.h"
 #include "xgCallback.h"
@@ -64,6 +66,23 @@ namespace xg
         }
 
         void ShutdownAllSubsystems();
+        size_t GetSubsystemCount() const { return _subsystems.size(); }
+
+        // Live info and lifecycle state, read by Engine::VisitScriptModules.
+        const std::string& GetPath() const { return _path; }
+        void SetSource(const char* path, uint8_t backend, bool external);
+        bool IsExternal() const { return _external; }
+        uint8_t GetBackend() const { return _backend; }
+        bool IsStopped() const { return _stopped; }
+        const std::string& GetError() const { return _error; }
+        void SetError(const char* error) { _error = error ? error : ""; }
+        void MarkLoaded(double loadMs, int64_t loadedAtUnixMs);
+        uint64_t GetUpdateCount() const { return _updateCount; }
+        double GetLastUpdateMs() const { return _lastUpdateMs; }
+        double GetAverageUpdateMs() const { return _avgUpdateMs; }
+        double GetLoadMs() const { return _loadMs; }
+        int64_t GetLoadedAt() const { return _loadedAt; }
+        const std::vector<xgUniquePtr<ScriptNode>>& GetChildren() const { return _children; }
     private:
         ScriptModule* _module;
         ScriptNode* _parent;
@@ -75,7 +94,20 @@ namespace xg
         bool _paused = false;
         bool _stepPending = false;
 
+        std::string _path;
+        std::string _error;
+        uint8_t _backend = 0;
+        bool _external = false;
+        bool _stopped = false;
+        bool _restartWithParent = false;
+        uint64_t _updateCount = 0;
+        double _lastUpdateMs = 0.0;
+        double _avgUpdateMs = 0.0;
+        double _loadMs = 0.0;
+        int64_t _loadedAt = 0;
+
         friend class ScriptTree;
+        friend class Engine;
     };
 
     class ScriptTree

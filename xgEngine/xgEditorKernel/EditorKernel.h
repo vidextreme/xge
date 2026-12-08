@@ -54,6 +54,7 @@ namespace xg
         bool _isValid = true;
         bool _editorShell = true;
         bool _multiViewport = true;
+        bool _standalone = false;
 
         xgUniquePtr<UIHostSession> _uiHost;
         xgUniquePtr<NativeTestWindow> _nativeTestWindow;

@@ -131,8 +131,9 @@ static ConfigResult LoadGameConfig(xg::Engine& engine, const char* path, xg::JSO
 }
 
 // Loads the module tree stored as an object under key: each member's name is the module id and its value is either
-// the module path (string) or { "path", "group", "dispatchgroup", "children" }. group/dispatchgroup default to the
-// parent's. Members load in file order; a parent's Init runs before its children load.
+// the module path (string) or { "path", "group", "dispatchgroup", "paused", "children" }. group/dispatchgroup default
+// to the parent's. An entry without a path (an object without "path", null or "") is a null node: no code, only a
+// place in the tree. Members load in file order; a parent's Init runs before its children load.
 static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const char* key, xg::ScriptModule* parent,
     const char* inheritedGroup, const char* inheritedDispatch, xg::ReflectStringStore& strings)
 {
@@ -159,24 +160,21 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
             desc.Group = inheritedGroup;
         if (!desc.DispatchGroup)
             desc.DispatchGroup = inheritedDispatch;
-        if (!desc.Path)
-        {
-            xg::Log(xg::MessageType::Error, "%s: module %s needs a path", _configName.c_str(), desc.Id);
-            continue;
-        }
-
         const float progress = ModuleProgressBegin + (ModuleProgressEnd - ModuleProgressBegin)
             * static_cast<float>(_startupModuleIndex++) / static_cast<float>((std::max)(_startupModuleTotal, 1));
         const std::string step = std::string("Loading module ") + desc.Id;
-        engine.ReportStartup(step.c_str(), desc.Path, progress);
+        engine.ReportStartup(step.c_str(), desc.Path ? desc.Path : "", progress);
         xg::ScriptModule* module = engine.AddScriptModule(desc.Id, desc.Path, parent, desc.Group);
         if (!module)
         {
-            xg::Log(xg::MessageType::Error, "%s: failed to load module %s (%s); skipping its children", _configName.c_str(), desc.Id, desc.Path);
+            xg::Log(xg::MessageType::Error, "%s: failed to load module %s (%s); skipping its children", _configName.c_str(), desc.Id,
+                desc.Path ? desc.Path : "null node");
             continue;
         }
-        xg::Log(xg::MessageType::Info, "Module %s from %s (group %s, dispatch %s)", desc.Id, _configName.c_str(),
-            desc.Group ? desc.Group : "default", desc.DispatchGroup ? desc.DispatchGroup : "-");
+        xg::Log(xg::MessageType::Info, "Module %s from %s (group %s, dispatch %s)%s", desc.Id, _configName.c_str(),
+            desc.Group ? desc.Group : "default", desc.DispatchGroup ? desc.DispatchGroup : "-", desc.Path ? "" : " (null node)");
+        if (desc.Paused)
+            engine.SetModulePaused(desc.Id, true);
         ++loaded;
         if (!hasEntry)
             continue;
@@ -195,6 +193,7 @@ int main(int argc, char** argv)
     xg::Engine engine;
     engine.AddLogCallback(_LogMsg);
     xg::SetLogger(engine.GetLogger());
+    xg::SetLogModule("root");
 
     fs::path configPath = ExecutableDirectory() / "gameconfig.json";
     bool explicitConfig = false;
@@ -264,6 +263,7 @@ int main(int argc, char** argv)
             xg::Log(xg::MessageType::Info, "Working directory: %s", ToUtf8(exeDirectory).c_str());
     }
     config.ProjectPath = projectPath.empty() ? nullptr : projectPath.c_str();
+    config.ConfigPath = configResult == ConfigResult::Loaded ? configPathUtf8.c_str() : nullptr;
     config.NewProjectPath = newProjectPath.empty() ? nullptr : newProjectPath.c_str();
     config.DataPath = dataPath.empty() ? nullptr : dataPath.c_str();
     if (config.ProjectPath)

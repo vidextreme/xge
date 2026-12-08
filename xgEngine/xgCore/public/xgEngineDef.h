@@ -59,6 +59,19 @@ namespace xg
         // The render quality tier: low, medium or high (empty keeps the renderer's).
         XG_FIELD()
         const char* RenderTier = nullptr;
+
+        // Editor panel to open and focus after startup (by panel title, e.g. "Modules"); empty for none.
+        XG_FIELD()
+        const char* FocusPanel = nullptr;
+
+        // Editor panel shown alone in the main window (by panel title, e.g. "Modules"): no editor shell, the hub's
+        // window frame and only that panel, filling the window. Empty for the full editor.
+        XG_FIELD()
+        const char* StandalonePanel = nullptr;
+
+        // Set by xge.exe: the absolute path of the config file it loaded (empty without one).
+        XG_FIELD(hide)
+        const char* ConfigPath = nullptr;
     };
 
     // One entry of gameconfig.json "ScriptModules" (each entry may have nested "Children" loaded under it).
@@ -80,6 +93,10 @@ namespace xg
         // Dispatch group for scheduling; reserved, not used yet.
         XG_FIELD()
         const char* DispatchGroup = nullptr;
+
+        // Start paused (its subtree's updates and actors held, see ScriptEngine::SetModulePaused).
+        XG_FIELD()
+        bool Paused = false;
     };
 
     XG_ENUM(inherit = byte)

@@ -11,9 +11,10 @@ namespace xgEditor.CoreCLR
     // One engine log line with the metadata parsed from it in the log callback.
     public sealed class LogEntry
     {
-        internal LogEntry(MessageType type, string time, string message, string stackTrace, string context, long sequence)
+        internal LogEntry(MessageType type, string time, string message, string stackTrace, string context, long sequence, string module = "")
         {
             Type = type;
+            Module = module;
             Time = time;
             Message = message;
             StackTrace = stackTrace;
@@ -33,6 +34,8 @@ namespace xgEditor.CoreCLR
         // Debug.Log context, for example "Actor 'Player'"; empty when none was given.
         public string Context { get; }
         public long Sequence { get; }
+        // Id of the script module that wrote the line ("root" for the engine); empty when unknown.
+        public string Module { get; }
         public bool HasStackTrace => StackTrace.Length > 0;
     }
 
@@ -46,7 +49,7 @@ namespace xgEditor.CoreCLR
         private static readonly ConcurrentQueue<LogEntry> _pending = new();
         private static readonly List<LogEntry> _entries = new();
         private static readonly int[] _counts = new int[Enum.GetValues<MessageType>().Length];
-        private static LogCallback? _callback;
+        private static ModuleLogCallback? _callback;
         private static long _sequence;
 
         // Raised on the UI thread for every new entry. Attach custom handling here (filters, forwarding, files).
@@ -63,14 +66,14 @@ namespace xgEditor.CoreCLR
             if (_callback is not null)
                 return;
             _callback = OnLog;
-            ScriptRuntime.AddLogCallback(_callback);
+            ScriptModules.AddLogCallback(_callback);
         }
 
         public static void Detach()
         {
             if (_callback is null)
                 return;
-            ScriptRuntime.RemoveLogCallback(_callback);
+            ScriptModules.RemoveLogCallback(_callback);
             _callback = null;
         }
 
@@ -118,15 +121,16 @@ namespace xgEditor.CoreCLR
                 _counts[(int)type] += delta;
         }
 
-        private static void OnLog(MessageType type, IntPtr message)
+        private static void OnLog(MessageType type, IntPtr moduleId, IntPtr message)
         {
+            string module = moduleId == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(moduleId) ?? string.Empty;
             string line = Marshal.PtrToStringUTF8(message) ?? string.Empty;
             string body = StripPrefix(line, out string time);
             SplitStackTrace(body, out string text, out string stack);
             string context = TakeContext(ref stack);
             if (context.Length == 0)
                 context = TakeContext(ref text);
-            _pending.Enqueue(new LogEntry(type, time, text, stack, context, Interlocked.Increment(ref _sequence)));
+            _pending.Enqueue(new LogEntry(type, time, text, stack, context, Interlocked.Increment(ref _sequence), module));
         }
 
         // "[yyyy-MM-dd HH:mm:ss.fff] LEVEL: body" (xgCore LoggerImpl) -> body, with time = "HH:mm:ss.fff".

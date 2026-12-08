@@ -370,5 +370,6 @@ XG_MODULE_EXPORT xg::ScriptModule* XG_CreateScriptModule(const char* id, int mod
 {
 	if (host && host->GetEngine())
 		xg::SetLogger(host->GetEngine()->GetLogger());
+	xg::SetLogModule(id);
 	return new xg::GameKernelModule(id, moduleID, host, group);
 }

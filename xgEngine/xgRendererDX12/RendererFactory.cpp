@@ -8,6 +8,7 @@
 XG_MODULE_EXPORT void XG_RendererSetLogger(xg::Logger* logger)
 {
     xg::SetLogger(logger);
+    xg::SetLogModule("root");
 }
 
 XG_MODULE_EXPORT void XG_RendererSetJobSystem(xg::JobSystem* jobs)

@@ -33,6 +33,9 @@ namespace xgHub.CoreCLR
         private const double LaunchSlowSeconds = 6.0;
         private const double LaunchTimeoutSeconds = 15.0;
         private const double LaunchCreatingSeconds = 1.2;
+        private const float ConfigRowHeight = 30.0f;
+        private const int ConfigRowsShown = 4;
+        private const string EmptyTreeConfig = "emptytree.config";
 
         private static readonly Color32[] _placeholderColors =
         {
@@ -68,6 +71,9 @@ namespace xgHub.CoreCLR
         private bool _openLaunchPopup;
         private bool _quitRequested;
         private int _frames;
+        private readonly RunConfigDialog _runConfig = new();
+        private List<HubConfigEntry> _configs = new();
+        private string _launchTitle = "Opening project";
 
         public HubPanel()
         {
@@ -75,6 +81,8 @@ namespace xgHub.CoreCLR
             SyncProjects();
             _newLocation.Text = HubStore.Data.NewProjectLocation ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XGE Projects");
+            _configs = HubRecents.ReadConfigs();
+            _runConfig.Launch = LaunchConfig;
             Debug.Log($"[Hub] {_projects.Count} project(s) from {HubStore.FilePath}");
         }
 
@@ -90,6 +98,7 @@ namespace xgHub.CoreCLR
                 _nextRefresh = _clock.Elapsed.TotalSeconds + RefreshInterval;
                 foreach (HubProject project in _projects)
                     project.Refresh();
+                _configs = HubRecents.ReadConfigs();
             }
 
             DrawHeader();
@@ -97,6 +106,7 @@ namespace xgHub.CoreCLR
                 DrawEmptyState();
             else
                 DrawProjects(Gui.AvailableSize.x);
+            DrawConfigs();
             DrawStatus();
 
             if (_openNewPopup)
@@ -118,10 +128,14 @@ namespace xgHub.CoreCLR
             }
             DrawNewProjectPopup();
             DrawRemovePopup();
+            _runConfig.OnGUI();
             DrawLaunchPopup();
             UpdateLaunch();
             if (++_frames == 30)
+            {
                 TestOpenProject();
+                TestConfigHooks();
+            }
         }
 
         private void TestOpenProject()
@@ -134,6 +148,21 @@ namespace xgHub.CoreCLR
                 Debug.LogWarning($"[Hub] XG_UI_TEST_HUB_OPEN: no project named {name}");
             else
                 OpenProject(project, Environment.GetEnvironmentVariable("XG_UI_TEST_HUB_CONSOLE") == "1");
+        }
+
+        private void TestConfigHooks()
+        {
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_HUB_EMPTYTREE") == "1")
+                OpenEmptyTree();
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_HUB_RUNCONFIG") is { Length: > 0 } value)
+            {
+                bool open = value.EndsWith(":open", StringComparison.OrdinalIgnoreCase);
+                string path = Path.GetFullPath(open ? value[..^5] : value, Path.GetDirectoryName(Environment.ProcessPath)!);
+                if (open)
+                    _runConfig.Open(path);
+                else if (!_runConfig.RunFile(path))
+                    Debug.LogWarning($"[Hub] XG_UI_TEST_HUB_RUNCONFIG: couldn't run {path}");
+            }
         }
 
         protected override void OnDestroy()
@@ -163,6 +192,13 @@ namespace xgHub.CoreCLR
                     BrowseAddProject();
                 if (Gui.Button("New project"))
                     _openNewPopup = true;
+                Gui.Space(8.0f);
+                if (Gui.Button("Empty Tree"))
+                    OpenEmptyTree();
+                Gui.Tooltip("Opens the editor without a project, with only the module tree's root (Modules panel)");
+                if (Gui.Button("Run Config..."))
+                    _runConfig.Open();
+                Gui.Tooltip("Runs xge with a gameconfig file");
             }
         }
 
@@ -304,6 +340,101 @@ namespace xgHub.CoreCLR
             draw.Rect(rect, Style.Color(StyleColor.Outline), 4.0f);
         }
 
+        // Recent configs (hub.json "configs", shared with the editor's Save Config through HubRecents).
+        private void DrawConfigs()
+        {
+            if (_configs.Count == 0)
+                return;
+            using (Gui.Toolbar())
+            {
+                using (Gui.Font(FontStyle.Bold))
+                    Gui.Label("Recent configs");
+                Gui.FlexibleSpace();
+                Gui.Label($"{_configs.Count}");
+            }
+            float height = Math.Min(_configs.Count, ConfigRowsShown) * (ConfigRowHeight + 4.0f) + 4.0f;
+            using (Gui.ScrollArea("##hub_configs", new Vector2(0.0f, height), ScrollAreaFlags.Padded))
+            {
+                Color32 dim = Style.Color(StyleColor.TextDim);
+                for (int i = 0; i < _configs.Count; i++)
+                {
+                    HubConfigEntry entry = _configs[i];
+                    bool exists = File.Exists(entry.Path);
+                    using (Gui.Horizontal(4.0f))
+                    {
+                        using (CanvasScope row = Gui.Canvas($"##hub_config{i}", new Vector2(0.0f, ConfigRowHeight)))
+                        {
+                            Painter draw = row.Draw;
+                            draw.Icon(exists ? Icon.File : Icon.Warning, new Vector2(10.0f, ConfigRowHeight * 0.5f), 14.0f,
+                                exists ? Style.Color(StyleColor.Icon) : Style.Color(StyleColor.IconWarning));
+                            string name = Path.GetFileName(entry.Path);
+                            using (Gui.Font(FontStyle.Bold))
+                                draw.Text(new Vector2(24.0f, 7.0f), Style.Color(StyleColor.Text), name);
+                            float x = 24.0f + Gui.MeasureText(name).x + 12.0f;
+                            string when = exists ? OpenedText(entry.LastRun).Replace("Opened", "Run").Replace("Never opened", "Never run") : "Missing";
+                            float whenX = row.Size.x - Gui.MeasureText(when).x - 4.0f;
+                            draw.Text(new Vector2(whenX, 7.0f), exists ? dim : Style.Color(StyleColor.IconWarning), when);
+                            using (Gui.Font(FontStyle.Mono))
+                                draw.Text(new Vector2(x, 8.0f), dim, Fit(Path.GetDirectoryName(entry.Path) ?? string.Empty, MathF.Max(whenX - x - 12.0f, 0.0f)));
+                        }
+                        using (Gui.Disabled(!exists || _launch is not null))
+                        {
+                            if (Gui.IconButton($"##hub_config_run{i}", Icon.Play, 22.0f, Style.Color(StyleColor.Accent)))
+                                RunRecent(entry, false);
+                            Gui.Tooltip("Run");
+                            if (Gui.IconButton($"##hub_config_console{i}", Icon.Console, 22.0f, Style.Color(StyleColor.Icon)))
+                                RunRecent(entry, true);
+                            Gui.Tooltip("Run with console");
+                        }
+                        if (Gui.IconButton($"##hub_config_remove{i}", Icon.Trash, 22.0f, Style.Color(StyleColor.Icon)))
+                        {
+                            HubRecents.RemoveConfig(entry.Path);
+                            _configs = HubRecents.ReadConfigs();
+                            SetStatus($"Removed {Path.GetFileName(entry.Path)} from the list (the file is untouched)", false);
+                            break;
+                        }
+                        Gui.Tooltip("Remove from list");
+                    }
+                }
+            }
+        }
+
+        private void RunRecent(HubConfigEntry entry, bool console)
+        {
+            HubRecents.TouchConfig(entry.Path);
+            LaunchConfig($"--config \"{entry.Path}\"", Path.GetFileNameWithoutExtension(entry.Path), entry.Path, console);
+        }
+
+        private bool LaunchConfig(string arguments, string name, string path, bool console)
+        {
+            if (_launch is not null)
+                return false;
+            Process? process = StartXGEWith(arguments, console);
+            if (process is null)
+                return false;
+            _configs = HubRecents.ReadConfigs();
+            SetStatus($"Running {path}...", false);
+            BeginLaunch(process, name, path, null, false, "Opening config");
+            return true;
+        }
+
+        private void OpenEmptyTree()
+        {
+            if (_launch is not null)
+                return;
+            string path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? Environment.CurrentDirectory, EmptyTreeConfig);
+            if (!File.Exists(path))
+            {
+                SetStatus($"Cannot find {path}", true);
+                return;
+            }
+            Process? process = StartXGEWith($"--config \"{path}\"", false);
+            if (process is null)
+                return;
+            SetStatus("Opening an empty tree...", false);
+            BeginLaunch(process, "Empty Tree", path, null, false, "Opening empty tree");
+        }
+
         private void DrawStatus()
         {
             using CanvasScope canvas = Gui.Canvas("##hub_status", new Vector2(0.0f, StatusHeight));
@@ -391,7 +522,7 @@ namespace xgHub.CoreCLR
 
         private void DrawLaunchPopup()
         {
-            using ModalScope modal = Gui.Modal(LaunchPopupId, "Opening project", new Vector2(LaunchPopupWidth, 0.0f));
+            using ModalScope modal = Gui.Modal(LaunchPopupId, _launchTitle, new Vector2(LaunchPopupWidth, 0.0f));
             if (!modal.IsOpen)
                 return;
 
@@ -477,8 +608,9 @@ namespace xgHub.CoreCLR
             return ellipsis + text[^keep..];
         }
 
-        private void BeginLaunch(Process process, string name, string path, HubProject? project, bool creating)
+        private void BeginLaunch(Process process, string name, string path, HubProject? project, bool creating, string title = "Opening project")
         {
+            _launchTitle = title;
             _launch?.Dispose();
             _launch = process;
             _launchName = name;
@@ -643,7 +775,10 @@ namespace xgHub.CoreCLR
         }
 
         // console: true opens xge.exe in a new console window; otherwise it runs without one.
-        private Process? StartXGE(string flag, string path, bool console)
+        private Process? StartXGE(string flag, string path, bool console) =>
+            StartXGEWith($"{flag} \"{path.TrimEnd('\\')}\"", console);
+
+        private Process? StartXGEWith(string arguments, bool console)
         {
             string? exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
@@ -653,14 +788,14 @@ namespace xgHub.CoreCLR
             }
             try
             {
-                ProcessStartInfo info = new(exe, $"{flag} \"{path.TrimEnd('\\')}\"")
+                ProcessStartInfo info = new(exe, arguments)
                 {
                     UseShellExecute = console,
                     CreateNoWindow = !console,
                     WorkingDirectory = Path.GetDirectoryName(exe)!,
                 };
                 Process? process = Process.Start(info);
-                Debug.Log($"[Hub] Started xge.exe {flag} \"{path}\"{(console ? " with a console" : "")} (pid {process?.Id})");
+                Debug.Log($"[Hub] Started xge.exe {arguments}{(console ? " with a console" : "")} (pid {process?.Id})");
                 return process;
             }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)

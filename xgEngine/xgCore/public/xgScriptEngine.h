@@ -32,6 +32,49 @@ namespace xg
         //Python,
         //JavaScript,
     };
+    XG_ENUM(inherit = byte)
+    enum class ScriptModuleStatus : uint8_t
+    {
+        Running,
+        Paused,
+        Stopped,
+        Failed,
+    };
+
+    XG_ENUM(inherit = byte)
+    enum class ScriptModuleKind : uint8_t
+    {
+        Path,       // loaded from a file by a script host
+        External,   // built by its caller (AddExternalScriptModule), no path
+        Null,       // no code: a grouping node
+        Root,
+    };
+
+    // One script tree node as VisitScriptModules reports it. Strings are valid during the callback only.
+    struct ScriptModuleInfo
+    {
+        uint32_t Size;
+        const char* Id;
+        const char* ParentId;   // "" for the root
+        const char* Path;       // "" without one
+        const char* Group;
+        const char* Error;      // last load or init error, "" when none
+        uint32_t ModuleId;      // 0 for a failed load
+        uint32_t Depth;
+        ScriptBackendType Backend;
+        ScriptModuleStatus Status;
+        ScriptModuleKind Kind;
+        uint8_t Reserved;
+        uint32_t SubsystemCount;
+        uint64_t UpdateCount;
+        double LastUpdateMs;
+        double AverageUpdateMs;
+        double LoadMs;
+        int64_t LoadedAtUnixMs;
+    };
+
+    using ScriptModuleVisitor = void (*)(void* user, const ScriptModuleInfo* info);
+
     //
     // ScriptEngine
     //
@@ -149,5 +192,22 @@ namespace xg
         virtual bool AreActorUpdatesPaused() const = 0;
         // Runs the actor updates for one frame at a fixed delta time while they are paused, on the next frame.
         virtual void StepActorUpdates() = 0;
+
+        // Every node of the script tree, parents before children, then the modules that failed to load (with the
+        // parent they were meant for). Main thread only.
+        virtual void VisitScriptModules(ScriptModuleVisitor visitor, void* user) = 0;
+
+        // Shuts a module and its subtree down (deepest first) but keeps their nodes in the tree as Stopped, so they
+        // can start again. The root can't be shut down. Outside module updates only.
+        virtual bool ShutdownScriptModule(const char* id) = 0;
+        // Loads a stopped or failed module again from its path, initializes it, then starts the children that were
+        // running when it was shut down. Its parent must be running. External modules can't start this way.
+        virtual bool StartScriptModule(const char* id) = 0;
+        // ShutdownScriptModule followed by StartScriptModule.
+        virtual bool RestartScriptModule(const char* id) = 0;
+
+        // Log callbacks that also get the id of the module that wrote the line.
+        virtual void AddModuleLogCallback(ModuleLogCallback cb) = 0;
+        virtual void RemoveModuleLogCallback(ModuleLogCallback cb) = 0;
     };
 }

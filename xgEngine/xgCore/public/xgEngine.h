@@ -12,6 +12,7 @@
 #include "xgLog.h"
 #include "xgEngineDef.h"
 #include "xgSplash.h"
+#include <string>
 #include <utility>
 #include <vector>
 namespace xg
@@ -102,7 +103,26 @@ namespace xg
         void SetActorUpdatesPaused(bool paused) override;
         bool AreActorUpdatesPaused() const override;
         void StepActorUpdates() override;
+        void VisitScriptModules(ScriptModuleVisitor visitor, void* user) override;
+        bool ShutdownScriptModule(const char* id) override;
+        bool StartScriptModule(const char* id) override;
+        bool RestartScriptModule(const char* id) override;
+        void AddModuleLogCallback(ModuleLogCallback cb) override;
+        void RemoveModuleLogCallback(ModuleLogCallback cb) override;
     private:
+        struct FailedModule
+        {
+            std::string Id;
+            std::string Path;
+            std::string ParentId;
+            std::string Group;
+            std::string Error;
+        };
+        ScriptModule* LoadThroughHost(const char* id, const char* path, const char* group, std::string& error);
+        void RecordFailure(const char* id, const char* path, ScriptModule* parent, const char* group, const char* error);
+        void ForgetFailure(const char* id);
+        void StopNode(ScriptNode* node);
+        bool StartNode(ScriptNode* node);
         ScriptNode* FindModuleNode(const char* id);
         static float ActorFrameDelta(void* user, uint32_t moduleId, float dt);
         bool AttachModule(ScriptModule* module, ScriptModule* parent);
@@ -134,6 +154,7 @@ namespace xg
         EngineConfig _config;
 
         uint32_t _nextModuleId = 0;
+        std::vector<FailedModule> _failedModules;
         std::vector<std::pair<void (*)(void*), void*>> _betweenFrames;
         bool _actorsPaused = false;
         bool _actorStep = false;

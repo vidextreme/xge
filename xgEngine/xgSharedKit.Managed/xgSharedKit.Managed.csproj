@@ -33,6 +33,8 @@
     <Compile Include="ActorID.cs" />
     <Compile Include="Actor.cs" />
     <Compile Include="ActorTree.cs" />
+    <Compile Include="ScriptModules.cs" />
+    <Compile Include="HubRecents.cs" />
     <Compile Include="Enums.cs" />
     <Compile Include="Transform.cs" />
     <Compile Include="Startup.cs" />

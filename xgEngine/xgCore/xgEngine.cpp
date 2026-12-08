@@ -10,6 +10,7 @@
 
 #include "ScriptTree.h"
 #include "ScriptHostNull.h"
+#include "ScriptModuleNull.h"
 
 #include "xgTypeRegistry.h"
 #include "xgCodecRegistry.h"
@@ -44,6 +45,8 @@
 #include "xgEnv.h"
 
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -103,6 +106,7 @@ namespace xg
     {
         _logger = new LoggerImpl();
         xg::SetLogger(_logger);
+        xg::SetLogModule("root");
 
         char stepLimit[16] = {};
         if (xg::GetEnv("XG_UI_TEST_SPLASH_STEP", stepLimit, sizeof(stepLimit)))
@@ -494,6 +498,66 @@ namespace xg
         return parent ? parent->GetModule() : nullptr;
     }
 
+    static int64_t UnixNowMs()
+    {
+        using namespace std::chrono;
+        return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    }
+
+    ScriptModule* Engine::LoadThroughHost(const char* id, const char* path, const char* group, std::string& error)
+    {
+        ScriptBackendType backend = DetectBackend(path);
+
+        ScriptHost* host = FindHostInGroupForBackend(group, backend);
+        if (!host)
+        {
+            host = CreateHostFor(backend, path);
+            if (!host)
+            {
+                error = "Couldn't create a script host for the file";
+                xg::Log(xg::MessageType::Error,
+                    "Failed to create script host for module: %s - %s",
+                    id, path ? path : "");
+                return nullptr;
+            }
+
+            RegisterHostInGroup(group, backend, host);
+        }
+
+        uint32_t newModuleID = ++_nextModuleId;
+        ScriptModule* module = host->LoadModule(id, newModuleID, path, group);
+        if (!module || !module->IsValid())
+        {
+            error = "The script host couldn't load the file";
+            xg::Log(xg::MessageType::Error,
+                "Failed to load script module: %s - %s",
+                id, path ? path : "");
+            return nullptr;
+        }
+
+        host->AddRef();
+        return module;
+    }
+
+    void Engine::RecordFailure(const char* id, const char* path, ScriptModule* parent, const char* group, const char* error)
+    {
+        ForgetFailure(id);
+        FailedModule failed;
+        failed.Id = id;
+        failed.Path = path ? path : "";
+        failed.ParentId = parent && parent->GetId() ? parent->GetId() : "";
+        failed.Group = group ? group : "";
+        failed.Error = error ? error : "";
+        _failedModules.push_back(std::move(failed));
+    }
+
+    void Engine::ForgetFailure(const char* id)
+    {
+        if (!id)
+            return;
+        std::erase_if(_failedModules, [id](const FailedModule& failed) { return failed.Id == id; });
+    }
+
     ScriptModule* Engine::AddScriptModule(const char* id,
         const char* path,
         ScriptModule* parent,
@@ -514,42 +578,33 @@ namespace xg
 			parent = _rootModule;
 
         const char* resolvedGroup = storage->Names.emplace(group ? group : GetDefaultGroupFor(path)).first->c_str();
-        ScriptBackendType backend = DetectBackend(path);
 
-        // 1. Find or create host for this group + backend
-        ScriptHost* host = FindHostInGroupForBackend(resolvedGroup, backend);
-        if (!host)
+        const auto start = std::chrono::steady_clock::now();
+        std::string error;
+        ScriptModule* module = LoadThroughHost(id, path, resolvedGroup, error);
+        if (!module)
         {
-            host = CreateHostFor(backend, path);
-            if (!host)
-            {
-                xg::Log(xg::MessageType::Error,
-                    "Failed to create script host for module: %s - %s",
-                    id, path);
-                return nullptr;
-            }
-
-            RegisterHostInGroup(resolvedGroup, backend, host);
-        }
-
-        // 2. Load module through host
-        uint32_t newModuleID = ++_nextModuleId;
-        ScriptModule* module = host->LoadModule(id, newModuleID, path, resolvedGroup);
-        if (!module || !module->IsValid())
-        {
-            xg::Log(xg::MessageType::Error,
-                "Failed to load script module: %s - %s",
-                id, path);
+            RecordFailure(id, path, parent, resolvedGroup, error.c_str());
             return nullptr;
         }
 
-        host->AddRef();
-
         xg::Log(xg::MessageType::Info,
             "Loaded script module: %s - %s (group: %s)",
-            id, path, resolvedGroup);
+            id, path ? path : "", resolvedGroup);
 
-        return AttachModule(module, parent) ? module : nullptr;
+        if (!AttachModule(module, parent))
+        {
+            RecordFailure(id, path, parent, resolvedGroup, "The module's Init failed");
+            return nullptr;
+        }
+
+        if (ScriptNode* node = _scriptTree->FindNode(module))
+        {
+            node->SetSource(path, static_cast<uint8_t>(DetectBackend(path)), false);
+            node->MarkLoaded(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), UnixNowMs());
+        }
+        ForgetFailure(id);
+        return module;
     }
 
     uint32_t Engine::AllocateModuleId()
@@ -572,7 +627,15 @@ namespace xg
         if (ScriptHost* host = module->GetHost())
             host->AddRef();
         xg::Log(xg::MessageType::Info, "Added script module: %s (id %u)", module->GetId(), module->GetModuleId());
-        return AttachModule(module, parent ? parent : _rootModule);
+        const auto start = std::chrono::steady_clock::now();
+        if (!AttachModule(module, parent ? parent : _rootModule))
+            return false;
+        if (ScriptNode* node = _scriptTree->FindNode(module))
+        {
+            node->SetSource(nullptr, static_cast<uint8_t>(ScriptBackendType::CoreCLR), true);
+            node->MarkLoaded(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), UnixNowMs());
+        }
+        return true;
     }
 
     // Registers the module, inserts it into the tree and initializes it (in that order, so parent lookups work during
@@ -733,7 +796,10 @@ namespace xg
         auto* storage = static_cast<ModuleStorage*>(_moduleStorage);
         auto it = storage->Modules.find(id);
         if (it == storage->Modules.end())
+        {
+            ForgetFailure(id);
             return;
+        }
         ScriptModule* module = it->second;
         if (!module || module == _rootModule)
         {
@@ -758,8 +824,246 @@ namespace xg
             }
         }
         for (ScriptModule* m : removed)
+        {
+            const std::string removedId = m->GetId();
+            std::erase_if(_failedModules, [&removedId](const FailedModule& failed) { return failed.ParentId == removedId; });
+        }
+        for (ScriptModule* m : removed)
             DestroyModule(m);
         _scriptTree->RemoveModule(module);
+    }
+
+    void Engine::StopNode(ScriptNode* node)
+    {
+        auto* storage = static_cast<ModuleStorage*>(_moduleStorage);
+        ScriptModule* module = node->_module;
+        const char* id = storage->Names.emplace(module->GetId()).first->c_str();
+        const char* group = storage->Names.emplace(module->GetGroup() ? module->GetGroup() : "").first->c_str();
+
+        DestroyModule(module);
+
+        auto* placeholder = new ScriptModuleNull(id, ++_nextModuleId, group);
+        placeholder->Initialize(this);
+        storage->Modules[id] = placeholder;
+        node->_module = placeholder;
+        node->_stopped = true;
+        node->_lastUpdateMs = 0.0;
+    }
+
+    bool Engine::StartNode(ScriptNode* node)
+    {
+        auto* storage = static_cast<ModuleStorage*>(_moduleStorage);
+        ScriptModule* placeholder = node->_module;
+        const char* id = placeholder->GetId();
+        if (node->_external)
+        {
+            node->SetError("External modules are started by the module that added them");
+            xg::Log(xg::MessageType::Warning, "[Modules] %s can't start by itself: its owner adds it", id);
+            return false;
+        }
+
+        const std::string path = node->_path;
+        const char* group = placeholder->GetGroup();
+        const auto start = std::chrono::steady_clock::now();
+        std::string error;
+        ScriptModule* module = LoadThroughHost(id, path.empty() ? nullptr : path.c_str(), group, error);
+        if (!module)
+        {
+            node->SetError(error.c_str());
+            return false;
+        }
+
+        ScriptHost* host = module->GetHost();
+        storage->Modules[id] = module;
+        node->_module = module;
+        node->_stopped = false;
+        delete placeholder;
+
+        if (!module->Initialize(this))
+        {
+            module->Shutdown();
+            node->ShutdownAllSubsystems();
+            delete module;
+            XG_RELEASE_ONE(host);
+            auto* stopped = new ScriptModuleNull(id, ++_nextModuleId, group);
+            stopped->Initialize(this);
+            storage->Modules[id] = stopped;
+            node->_module = stopped;
+            node->_stopped = true;
+            node->SetError("The module's Init failed");
+            xg::Log(xg::MessageType::Error, "[Modules] %s failed to initialize", id);
+            return false;
+        }
+
+        node->ForEachSubsystem([](Subsystem* system) { system->Initialize(); });
+        node->MarkLoaded(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), UnixNowMs());
+
+        for (auto& child : node->_children)
+        {
+            if (child->_stopped && child->_restartWithParent)
+            {
+                child->_restartWithParent = false;
+                StartNode(child.get());
+            }
+        }
+        return true;
+    }
+
+    bool Engine::ShutdownScriptModule(const char* id)
+    {
+        ScriptNode* node = FindModuleNode(id);
+        if (!node || node == _rootNode || node->_stopped)
+            return false;
+
+        const auto start = std::chrono::steady_clock::now();
+        std::vector<ScriptNode*> order;
+        std::function<void(ScriptNode*)> collect = [&](ScriptNode* n)
+            {
+                for (auto& child : n->_children)
+                    collect(child.get());
+                order.push_back(n);
+            };
+        collect(node);
+
+        const std::string name = id;
+        for (ScriptNode* n : order)
+        {
+            if (n != node)
+                n->_restartWithParent = !n->_stopped;
+            if (!n->_stopped)
+                StopNode(n);
+        }
+        xg::Log(xg::MessageType::Info, "[Modules] %s shut down in %.1f ms", name.c_str(),
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        return true;
+    }
+
+    bool Engine::StartScriptModule(const char* id)
+    {
+        if (!id)
+            return false;
+
+        const auto start = std::chrono::steady_clock::now();
+        ScriptNode* node = FindModuleNode(id);
+        if (!node)
+        {
+            auto failed = std::find_if(_failedModules.begin(), _failedModules.end(),
+                [id](const FailedModule& entry) { return entry.Id == id; });
+            if (failed == _failedModules.end())
+                return false;
+            const FailedModule retry = *failed;
+            ScriptNode* parentNode = FindModuleNode(retry.ParentId.c_str());
+            if (!parentNode || parentNode->_stopped)
+                return false;
+            const bool started = AddScriptModule(retry.Id.c_str(), retry.Path.empty() ? nullptr : retry.Path.c_str(),
+                parentNode->GetModule(), retry.Group.empty() ? nullptr : retry.Group.c_str()) != nullptr;
+            if (started)
+                xg::Log(xg::MessageType::Info, "[Modules] %s started", retry.Id.c_str());
+            return started;
+        }
+
+        if (!node->_stopped)
+            return false;
+        if (node->GetParent() && node->GetParent()->_stopped)
+        {
+            xg::Log(xg::MessageType::Warning, "[Modules] %s can't start while its parent is shut down", id);
+            return false;
+        }
+
+        const std::string name = id;
+        const bool started = StartNode(node);
+        if (started)
+            xg::Log(xg::MessageType::Info, "[Modules] %s started in %.1f ms", name.c_str(),
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        return started;
+    }
+
+    bool Engine::RestartScriptModule(const char* id)
+    {
+        ScriptNode* node = FindModuleNode(id);
+        if (!node || node == _rootNode)
+            return false;
+        const std::string name = id;
+        if (!node->_stopped && !ShutdownScriptModule(name.c_str()))
+            return false;
+        return StartScriptModule(name.c_str());
+    }
+
+    void Engine::VisitScriptModules(ScriptModuleVisitor visitor, void* user)
+    {
+        if (!visitor)
+            return;
+
+        std::unordered_map<std::string, uint32_t> depths;
+        std::function<void(ScriptNode*, const char*, uint32_t)> visit = [&](ScriptNode* node, const char* parentId, uint32_t depth)
+            {
+                ScriptModule* module = node->GetModule();
+                if (!module)
+                    return;
+                ScriptModuleInfo info{};
+                info.Size = sizeof(ScriptModuleInfo);
+                info.Id = module->GetId() ? module->GetId() : "";
+                info.ParentId = parentId;
+                info.Path = node->_path.c_str();
+                info.Group = module->GetGroup() ? module->GetGroup() : "";
+                info.Error = node->_error.c_str();
+                info.ModuleId = module->GetModuleId();
+                info.Depth = depth;
+                info.Backend = static_cast<ScriptBackendType>(node->_backend);
+                if (node->_stopped)
+                    info.Status = node->_error.empty() ? ScriptModuleStatus::Stopped : ScriptModuleStatus::Failed;
+                else
+                    info.Status = node->_paused ? ScriptModuleStatus::Paused : ScriptModuleStatus::Running;
+                if (node == _rootNode)
+                    info.Kind = ScriptModuleKind::Root;
+                else if (node->_external)
+                    info.Kind = ScriptModuleKind::External;
+                else if (node->_path.empty())
+                    info.Kind = ScriptModuleKind::Null;
+                else
+                    info.Kind = ScriptModuleKind::Path;
+                info.SubsystemCount = static_cast<uint32_t>(node->GetSubsystemCount());
+                info.UpdateCount = node->_updateCount;
+                info.LastUpdateMs = node->_lastUpdateMs;
+                info.AverageUpdateMs = node->_avgUpdateMs;
+                info.LoadMs = node->_loadMs;
+                info.LoadedAtUnixMs = node->_loadedAt;
+                depths[info.Id] = depth;
+                visitor(user, &info);
+                for (auto& child : node->_children)
+                    visit(child.get(), info.Id, depth + 1);
+            };
+        if (_rootNode)
+            visit(_rootNode, "", 0);
+
+        for (const FailedModule& failed : _failedModules)
+        {
+            ScriptModuleInfo info{};
+            info.Size = sizeof(ScriptModuleInfo);
+            info.Id = failed.Id.c_str();
+            info.ParentId = failed.ParentId.c_str();
+            info.Path = failed.Path.c_str();
+            info.Group = failed.Group.c_str();
+            info.Error = failed.Error.c_str();
+            auto depth = depths.find(failed.ParentId);
+            info.Depth = depth != depths.end() ? depth->second + 1 : 1;
+            info.Backend = DetectBackend(failed.Path.empty() ? nullptr : failed.Path.c_str());
+            info.Status = ScriptModuleStatus::Failed;
+            info.Kind = failed.Path.empty() ? ScriptModuleKind::Null : ScriptModuleKind::Path;
+            visitor(user, &info);
+        }
+    }
+
+    void Engine::AddModuleLogCallback(ModuleLogCallback cb)
+    {
+        if (_logger)
+            _logger->AddModuleCallback(cb);
+    }
+
+    void Engine::RemoveModuleLogCallback(ModuleLogCallback cb)
+    {
+        if (_logger)
+            _logger->RemoveModuleCallback(cb);
     }
 
     ScriptModule* Engine::GetScriptModule(uint32_t moduleID)

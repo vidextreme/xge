@@ -104,7 +104,7 @@ namespace xg
             {
                 try
                 {
-                    XG_LogForEngine(engine, (int)type, text);
+                    XG_LogForEngineModule(engine, ScriptRuntime.ModuleID, (int)type, text);
                     return;
                 }
                 catch
@@ -139,7 +139,7 @@ namespace xg
             _ => "ERR",
         };
 
-        [LibraryImport("xgScriptNative", EntryPoint = "XG_LogForEngine", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial void XG_LogForEngine(nint engine, int type, string message);
+        [LibraryImport("xgScriptNative", EntryPoint = "XG_LogForEngineModule", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial void XG_LogForEngineModule(nint engine, uint moduleId, int type, string message);
     }
 }

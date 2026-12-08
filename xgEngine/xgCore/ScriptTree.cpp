@@ -5,6 +5,7 @@
 #include "xgLog.h"
 #include "xgMemberCallback.h"
 #include <cstring>
+#include <chrono>
 #include "xgSubsystem.h"
 namespace xg
 {
@@ -24,8 +25,27 @@ namespace xg
         return child;
     }
 
+    void ScriptNode::SetSource(const char* path, uint8_t backend, bool external)
+    {
+        _path = path ? path : "";
+        _backend = backend;
+        _external = external;
+    }
+
+    void ScriptNode::MarkLoaded(double loadMs, int64_t loadedAtUnixMs)
+    {
+        _loadMs = loadMs;
+        _loadedAt = loadedAtUnixMs;
+        _updateCount = 0;
+        _lastUpdateMs = 0.0;
+        _avgUpdateMs = 0.0;
+        _error.clear();
+    }
+
     void ScriptNode::Update(float dt)
     {
+        if (_stopped)
+            return;
         if (_paused)
         {
             if (!_stepPending)
@@ -33,7 +53,14 @@ namespace xg
             dt = StepDeltaTime;
         }
         if (_module && _module->IsValid())
+        {
+            const auto start = std::chrono::steady_clock::now();
             _module->Update(dt);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            _lastUpdateMs = ms;
+            _avgUpdateMs = _updateCount == 0 ? ms : _avgUpdateMs + (ms - _avgUpdateMs) * 0.05;
+            ++_updateCount;
+        }
 
         for (auto& c : _children)
             c->Update(dt);

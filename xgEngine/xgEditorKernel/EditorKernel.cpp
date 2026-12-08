@@ -74,6 +74,9 @@ namespace xg
         {
             _editorShell = config->EditorUI;
             _multiViewport = config->EditorMultiViewport;
+            _standalone = config->StandalonePanel && *config->StandalonePanel;
+            if (_standalone)
+                _editorShell = false;
         }
 
         //
@@ -176,6 +179,7 @@ namespace xg
         engine->ReportStartup("Starting UI host", "xgImUIKit.dll", std::numeric_limits<float>::quiet_NaN());
         UIHostOptions options;
         options.EditorShell = _editorShell;
+        options.CustomFrame = _standalone;
         options.MultiViewport = _multiViewport;
         options.LayoutFile = "";
         auto host = xgMakeUnique<UIHostSession>();
@@ -241,5 +245,6 @@ XG_MODULE_EXPORT xg::ScriptModule* XG_CreateScriptModule(const char* id, int mod
 {
     if (host && host->GetEngine())
         xg::SetLogger(host->GetEngine()->GetLogger());
+    xg::SetLogModule(id);
     return new xg::EditorKernelModule(id, moduleID, host, group);
 }

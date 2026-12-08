@@ -247,6 +247,8 @@ namespace xg.imui
         public List<RibbonCategory> Categories { get; } = new();
         public int SelectedIndex { get; set; }
         public RibbonSide Side { get; set; } = RibbonSide.Auto;
+        // False hides the category tab strip (a host with one category, or one that picks the category itself).
+        public bool ShowTabs { get; set; } = true;
         // Group headers get a Dismount button (a detached group shows Mount instead). The host owns the palette windows:
         // it handles the requests below and sets RibbonGroup.Detached.
         public bool AllowDetach { get; set; }
@@ -279,16 +281,17 @@ namespace xg.imui
             {
                 using (Gui.Horizontal(0.0f))
                 {
-                    if (_resolved == RibbonSide.Right)
+                    if (ShowTabs && _resolved == RibbonSide.Right)
                         DrawTabs(false);
                     DrawContent(true);
-                    if (_resolved == RibbonSide.Left)
+                    if (ShowTabs && _resolved == RibbonSide.Left)
                         DrawTabs(true);
                 }
             }
             else
             {
-                DrawHorizontalTabs();
+                if (ShowTabs)
+                    DrawHorizontalTabs();
                 DrawContent(false);
             }
         }

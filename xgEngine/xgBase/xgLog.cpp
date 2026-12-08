@@ -5,6 +5,7 @@
 namespace xg
 {
     static Logger* _logger = nullptr;
+    static const char* _logModule = nullptr;
 
     void SetLogger(Logger* logger)
     {
@@ -14,6 +15,11 @@ namespace xg
     Logger* GetLogger()
     {
         return _logger;
+    }
+
+    void SetLogModule(const char* moduleId)
+    {
+        _logModule = moduleId;
     }
 
     void Log(MessageType type, const char* message, ...)
@@ -26,7 +32,7 @@ namespace xg
         va_end(args);
 
         if (_logger)
-            _logger->Write(static_cast<int32_t>(type), msgBuffer);
+            _logger->WriteFrom(static_cast<int32_t>(type), _logModule, msgBuffer);
         else
             std::fprintf(stderr, "[xg] %s\n", msgBuffer);
     }

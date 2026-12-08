@@ -42,6 +42,7 @@ namespace xg
             try
             {
                 RemoveAllLogCallbacks();
+                ScriptModules.RemoveAllLogCallbacks();
             }
             catch (Exception e)
             {

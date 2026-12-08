@@ -48,18 +48,25 @@ namespace xg
 
     void LoggerImpl::Write(int32_t type, const char* message)
     {
+        WriteFrom(type, nullptr, message);
+    }
+
+    void LoggerImpl::WriteFrom(int32_t type, const char* moduleId, const char* message)
+    {
         if (!message)
             return;
 
         std::vector<LogCallback> callbacks;
+        std::vector<ModuleLogCallback> moduleCallbacks;
         {
             std::lock_guard<std::mutex> lock(_mutex);
             if (type < _minimumLevel)
                 return;
             callbacks = _callbacks;
+            moduleCallbacks = _moduleCallbacks;
         }
 
-        if (callbacks.empty())
+        if (callbacks.empty() && moduleCallbacks.empty())
             return;
 
         const std::string_view text(message, strnlen(message, 2047));
@@ -71,6 +78,27 @@ namespace xg
 
         for (LogCallback cb : callbacks)
             cb(level, finalMessage.c_str());
+        for (ModuleLogCallback cb : moduleCallbacks)
+            cb(level, moduleId ? moduleId : "", finalMessage.c_str());
+    }
+
+    void LoggerImpl::AddModuleCallback(ModuleLogCallback cb)
+    {
+        if (!cb)
+            return;
+
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (std::find(_moduleCallbacks.begin(), _moduleCallbacks.end(), cb) == _moduleCallbacks.end())
+            _moduleCallbacks.push_back(cb);
+    }
+
+    void LoggerImpl::RemoveModuleCallback(ModuleLogCallback cb)
+    {
+        if (!cb)
+            return;
+
+        std::lock_guard<std::mutex> lock(_mutex);
+        _moduleCallbacks.erase(std::remove(_moduleCallbacks.begin(), _moduleCallbacks.end(), cb), _moduleCallbacks.end());
     }
 
     void LoggerImpl::AddCallback(LogCallback cb)

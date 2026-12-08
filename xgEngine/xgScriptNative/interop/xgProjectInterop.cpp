@@ -138,3 +138,92 @@ XG_MODULE_EXPORT const char* XG_GetNewProjectPath(xg::ScriptEngine* engine)
     const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
     return config && config->NewProjectPath ? config->NewProjectPath : "";
 }
+
+// Every script tree node, then the failed loads (see ScriptEngine::VisitScriptModules). Main thread only.
+XG_MODULE_EXPORT void XG_VisitScriptModules(xg::ScriptEngine* engine, xg::ScriptModuleVisitor visitor, void* user)
+{
+    if (engine && visitor)
+        engine->VisitScriptModules(visitor, user);
+}
+
+// True when id names the caller or one of its ancestors: a module can't stop the branch it runs in.
+static bool IsCallerBranch(xg::ScriptEngine* engine, uint32_t callerModuleId, const char* id)
+{
+    xg::ScriptModule* target = engine->GetScriptModule(id);
+    if (!target)
+        return false;
+    for (xg::ScriptModule* m = engine->GetScriptModule(callerModuleId); m; m = engine->GetParentScriptModule(m))
+    {
+        if (m == target)
+            return true;
+    }
+    return false;
+}
+
+// Lifecycle of a node and its subtree (see ScriptEngine::ShutdownScriptModule). Not during a module update: call
+// these from XG_RunBetweenFrames. The caller's own branch is refused.
+XG_MODULE_EXPORT bool XG_ShutdownScriptModule(xg::ScriptEngine* engine, uint32_t callerModuleId, const char* id)
+{
+    if (!engine || !id || IsCallerBranch(engine, callerModuleId, id))
+        return false;
+    return engine->ShutdownScriptModule(id);
+}
+
+XG_MODULE_EXPORT bool XG_StartScriptModule(xg::ScriptEngine* engine, const char* id)
+{
+    return engine && id && engine->StartScriptModule(id);
+}
+
+XG_MODULE_EXPORT bool XG_RestartScriptModule(xg::ScriptEngine* engine, uint32_t callerModuleId, const char* id)
+{
+    if (!engine || !id || IsCallerBranch(engine, callerModuleId, id))
+        return false;
+    return engine->RestartScriptModule(id);
+}
+
+// Adds a node without code (a grouping node). parentId null = the caller's parent; group null = the parent's group.
+// Not during a module update.
+XG_MODULE_EXPORT bool XG_AddNullNode(xg::ScriptEngine* engine, uint32_t callerModuleId, const char* id, const char* parentId,
+    const char* group)
+{
+    if (!engine || !id || !*id)
+        return false;
+    xg::ScriptModule* parent = nullptr;
+    if (parentId && *parentId)
+    {
+        parent = engine->GetScriptModule(parentId);
+        if (!parent)
+            return false;
+    }
+    else if (xg::ScriptModule* caller = engine->GetScriptModule(callerModuleId))
+    {
+        parent = engine->GetParentScriptModule(caller);
+    }
+    const char* nodeGroup = (group && *group) ? group : (parent ? parent->GetGroup() : nullptr);
+    return engine->AddScriptModule(id, nullptr, parent, nodeGroup) != nullptr;
+}
+
+// The id of a module by its numeric id, "" when unknown.
+XG_MODULE_EXPORT const char* XG_GetScriptModuleName(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::ScriptModule* module = engine ? engine->GetScriptModule(moduleId) : nullptr;
+    return module && module->GetId() ? module->GetId() : "";
+}
+
+XG_MODULE_EXPORT const char* XG_GetFocusPanel(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->FocusPanel ? config->FocusPanel : "";
+}
+
+XG_MODULE_EXPORT const char* XG_GetStandalonePanel(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->StandalonePanel ? config->StandalonePanel : "";
+}
+
+XG_MODULE_EXPORT const char* XG_GetConfigPath(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->ConfigPath ? config->ConfigPath : "";
+}
