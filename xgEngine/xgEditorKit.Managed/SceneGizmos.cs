@@ -7,16 +7,22 @@ using V3 = System.Numerics.Vector3;
 
 namespace xg.editor
 {
-    // Projects world points into a view rect for a look-at camera (perspective, vertical field of view), with near-plane
-    // clipping for segments, and the other way: the world ray through a point of the rect.
+    // A world ray: where it starts and its unit direction.
+    public readonly record struct ViewRay(V3 Origin, V3 Direction);
+
+    // Projects world points into a view rect for a look-at camera (perspective with a vertical field of view, or
+    // orthographic with a half height in world units), with near-plane clipping for segments, and the other way: the
+    // world ray through a point of the rect.
     public readonly struct ViewProjector
     {
         private const float NearPlane = 0.01f;
         private readonly Rect _rect;
         private readonly float _tan;
+        private readonly float _orthographicSize;
 
-        public ViewProjector(Rect rect, Vector3 eye, Vector3 target, Vector3 up, float fovY)
+        public ViewProjector(Rect rect, Vector3 eye, Vector3 target, Vector3 up, float fovY, float orthographicSize = 0.0f)
         {
+            _orthographicSize = MathF.Max(orthographicSize, 0.0f);
             _rect = rect;
             Eye = GizmoMath.V(eye);
             Forward = GizmoMath.Normalize(GizmoMath.V(target) - Eye, V3.UnitZ);
@@ -29,6 +35,10 @@ namespace xg.editor
         public V3 Forward { get; }
         public V3 Right { get; }
         public V3 Up { get; }
+        public bool IsOrthographic => _orthographicSize > 0.0f;
+
+        // The unit direction from p toward the viewer.
+        public V3 ToEye(V3 p) => IsOrthographic ? -Forward : GizmoMath.Normalize(Eye - p, -Forward);
 
         public float Depth(V3 p) => V3.Dot(p - Eye, Forward);
 
@@ -56,22 +66,30 @@ namespace xg.editor
             float z = V3.Dot(d, Forward);
             if (z < NearPlane * 0.5f || _rect.max.y <= _rect.min.y)
                 return false;
-            float scale = PixelsPerTan / z;
+            float scale = IsOrthographic ? PixelsPerUnit : PixelsPerTan / z;
             screen = new Vector2(
                 (_rect.min.x + _rect.max.x) * 0.5f + V3.Dot(d, Right) * scale,
                 (_rect.min.y + _rect.max.y) * 0.5f - V3.Dot(d, Up) * scale);
             return true;
         }
 
-        // The unit direction from the eye through a point of the rect.
-        public V3 Ray(Vector2 screen) => V3.Normalize(Forward
+        // The unit direction of the ray through a point of the rect (Forward when orthographic).
+        public V3 Ray(Vector2 screen) => IsOrthographic ? Forward : V3.Normalize(Forward
             + Right * ((screen.x - (_rect.min.x + _rect.max.x) * 0.5f) / PixelsPerTan)
             + Up * (((_rect.min.y + _rect.max.y) * 0.5f - screen.y) / PixelsPerTan));
 
+        // The ray through a point of the rect: from the eye, or from the eye's plane when orthographic.
+        public ViewRay RayAt(Vector2 screen) => new(IsOrthographic
+            ? Eye + Right * ((screen.x - (_rect.min.x + _rect.max.x) * 0.5f) / PixelsPerUnit)
+                + Up * (((_rect.min.y + _rect.max.y) * 0.5f - screen.y) / PixelsPerUnit)
+            : Eye, Ray(screen));
+
         // How long one pixel is at the point's depth.
-        public float WorldPerPixel(V3 p) => MathF.Max(Depth(p), NearPlane) / PixelsPerTan;
+        public float WorldPerPixel(V3 p) => IsOrthographic ? 1.0f / PixelsPerUnit : MathF.Max(Depth(p), NearPlane) / PixelsPerTan;
 
         private float PixelsPerTan => (_rect.max.y - _rect.min.y) * 0.5f / _tan;
+
+        private float PixelsPerUnit => (_rect.max.y - _rect.min.y) * 0.5f / MathF.Max(_orthographicSize, 1e-6f);
     }
 
     // Math of the Scene view's transform gizmos: picking, dragging, snapping, and moving a world change into a parent's

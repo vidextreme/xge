@@ -10,7 +10,7 @@ namespace xg.editor
 
         public static bool SelectChildrenEnabled => Subsystem.Get<Tools>()?.GetToggle(SelectChildrenKey) ?? false;
 
-        [ToolButton("Clear Selection", Category = "Scene", Group = "Edit", Icon = "Trash", Priority = 10,
+        [ToolButton("Clear Selection", Shortcut = "Esc", ShortcutContext = "Scene", Category = "Scene", Group = "Edit", Icon = "Trash", Priority = 10,
             Validate = nameof(HasSelection), AllowLocked = true, Tooltip = "Deselect every actor and asset")]
         public static void ClearSelection() => Selection.Clear();
 

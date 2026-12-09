@@ -52,6 +52,9 @@ namespace xg.imui
         public Icon CompactIcon { get; set; }
         public Color32? CompactIconColor { get; set; }
         public Action<Painter, Rect, Color32>? DrawCompactIcon { get; set; }
+        // The keyboard shortcut's text ("Ctrl+G"), read every frame: drawn small at the bottom-right and added to the
+        // tooltip. Null or empty = none.
+        public Func<string?>? Shortcut { get; set; }
 
         internal float GuiHeight { get; set; } = 22.0f;
         internal bool IsCell => OnGUI == null && Style == RibbonItemStyle.Icon;
@@ -1537,6 +1540,11 @@ namespace xg.imui
             draw.Icon(icon, button.Center, 12.0f, Style.Color(color));
         }
 
+        // Shortcut hints at the bottom-right of buttons and toggles (tooltips always name the shortcut).
+        public static bool ShowShortcutHints { get; set; } = true;
+
+        private const float HintFontSize = 11.0f;
+
         // Returns true when the item was clicked (and run).
         private bool DrawItem(Painter draw, in Placed placed, bool forceDisabled = false)
         {
@@ -1546,9 +1554,12 @@ namespace xg.imui
             bool toggled = item.IsToggled?.Invoke() ?? false;
             Result hit = Gui.HitArea("##item", rect);
             bool iconOnly = placed.Kind is PlacedKind.Cell or PlacedKind.Compact;
+            string? shortcut = item.Shortcut?.Invoke();
             string? tip = placed.Kind == PlacedKind.Compact && !item.IsCell
                 ? (string.IsNullOrEmpty(item.Tooltip) ? item.Label : $"{item.Label}\n{item.Tooltip}")
-                : item.Tooltip ?? (iconOnly ? item.Label : null);
+                : item.Tooltip ?? (iconOnly || !string.IsNullOrEmpty(shortcut) ? item.Label : null);
+            if (!string.IsNullOrEmpty(shortcut))
+                tip = $"{tip}\nShortcut: {shortcut}";
             if (!string.IsNullOrEmpty(tip))
                 Gui.Tooltip(tip);
 
@@ -1571,10 +1582,35 @@ namespace xg.imui
             else if (item.HasOptions)
                 draw.CircleFilled(new Vector2(rect.max.x - 5.0f, rect.min.y + 5.0f), 2.0f, toggled ? Style.Color(StyleColor.TextOnAccent) : textColor);
 
+            if (ShowShortcutHints && !string.IsNullOrEmpty(shortcut) && placed.Kind != PlacedKind.Compact)
+                DrawShortcutHint(draw, rect, item, shortcut, iconOnly, toggled, enabled);
+
             if (!enabled || !hit.Clicked())
                 return false;
             item.Clicked?.Invoke();
             return true;
+        }
+
+        private void DrawShortcutHint(Painter draw, Rect rect, RibbonItem item, string shortcut, bool iconOnly, bool toggled, bool enabled)
+        {
+            using (Gui.Font(FontStyle.Default, HintFontSize))
+            {
+                Vector2 size = Gui.MeasureText(shortcut);
+                if (iconOnly && size.x > rect.Width - 4.0f)
+                    return;
+                if (!iconOnly)
+                {
+                    float labelRight = rect.min.x + 8.0f + 14.0f + 8.0f;
+                    float labelWidth;
+                    using (Gui.Font(FontStyle.Default))
+                        labelWidth = Gui.MeasureText(item.Label).x;
+                    if (labelRight + labelWidth + 6.0f > rect.max.x - 4.0f - size.x)
+                        return;
+                }
+                Color32 color = Style.Color(toggled ? StyleColor.TextOnAccent : StyleColor.TextDim);
+                color.a = (byte)(toggled ? 190 : enabled ? 230 : 110);
+                draw.Text(new Vector2(MathF.Round(rect.max.x - 3.0f - size.x), MathF.Round(rect.max.y - 1.0f - size.y)), color, shortcut);
+            }
         }
 
         private static void DrawGuiItem(in Placed placed)

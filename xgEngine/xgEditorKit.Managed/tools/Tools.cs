@@ -201,8 +201,12 @@ namespace xg.editor
             }
         }
 
+        // Keyboard shortcuts of the registered tools, controls and panel tools.
+        public Shortcuts Shortcuts { get; }
+
         public Tools()
         {
+            Shortcuts = new Shortcuts(this);
             _categories[PanelTools.Category] = new ToolCategoryAttribute(PanelTools.Category)
             {
                 Icon = "View",
@@ -632,6 +636,7 @@ namespace xg.editor
                 IsToggled = a.Unique ? () => Instances(type).Any(p => p.IsOpen) : null,
                 Dot = a.Unique ? ToggleDot.Check : ToggleDot.None,
                 Clicked = () => OpenPanel(type),
+                Shortcut = ShortcutOf(type.FullName!),
             };
             ApplyIcon(item, entry.Icon, a.IconColor);
             return item;
@@ -1012,6 +1017,77 @@ namespace xg.editor
 
         public bool GetToggle(string key) => _controls.FirstOrDefault(c => c.IsToggle && c.Key == key)?.State ?? false;
 
+        internal List<ShortcutCommand> CollectShortcutCommands(Action<string> report)
+        {
+            List<ShortcutCommand> commands = new();
+            foreach (ToolEntry tool in _tools)
+            {
+                if (tool.Tool is not IActivatableTool)
+                    continue;
+                EditorToolAttribute a = tool.Attribute;
+                string id = tool.Tool.GetType().FullName!;
+                commands.Add(new ShortcutCommand
+                {
+                    Id = id,
+                    Label = a.Name,
+                    Category = a.Category ?? DefaultCategory,
+                    Group = a.Group ?? DefaultGroup,
+                    Kind = ShortcutCommandKind.Tool,
+                    Context = ContextOf(a.ShortcutContext),
+                    Default = DefaultShortcut(id, a.Shortcut, report),
+                    Run = () => TryRun(id, null, out string error) ? null : error,
+                });
+            }
+            foreach (ControlEntry control in _controls)
+            {
+                string id = control.Key;
+                commands.Add(new ShortcutCommand
+                {
+                    Id = id,
+                    Label = control.Label,
+                    Category = control.Category,
+                    Group = control.Group,
+                    Kind = control.IsToggle ? ShortcutCommandKind.Toggle : ShortcutCommandKind.Button,
+                    Context = ContextOf(control.Layout.ShortcutContext),
+                    Default = DefaultShortcut(id, control.Layout.Shortcut, report),
+                    Run = () => TryRun(id, null, out string error) ? null : error,
+                });
+            }
+            foreach (PanelTypeEntry panel in _panelTypes)
+            {
+                Type type = panel.Type;
+                string id = type.FullName!;
+                commands.Add(new ShortcutCommand
+                {
+                    Id = id,
+                    Label = panel.Attribute.Name,
+                    Category = PanelTools.Category,
+                    Group = PanelTools.Group,
+                    Kind = ShortcutCommandKind.Panel,
+                    Context = ContextOf(panel.Attribute.ShortcutContext),
+                    Default = DefaultShortcut(id, panel.Attribute.Shortcut, report),
+                    Run = () =>
+                    {
+                        OpenPanel(type);
+                        return null;
+                    },
+                });
+            }
+            return commands;
+
+            static string ContextOf(string? context) => string.IsNullOrWhiteSpace(context) ? ShortcutRules.GlobalContext : context;
+
+            static Shortcut? DefaultShortcut(string id, string? text, Action<string> report)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                    return null;
+                if (Shortcut.TryParse(text, out Shortcut shortcut))
+                    return shortcut;
+                report($"[Shortcuts] {id}: Shortcut = \"{text}\" isn't a valid shortcut");
+                return null;
+            }
+        }
+
         // ------------------------------------------------------------
         // Scene view events for the active tool
         // ------------------------------------------------------------
@@ -1141,6 +1217,7 @@ namespace xg.editor
                 IsToggled = () => tool.Active,
                 Clicked = () => Activate(tool.Tool),
                 NonCompact = tool.NonCompact is not null,
+                Shortcut = ShortcutOf(tool.Tool.GetType().FullName!),
             };
             ApplyIcon(item, tool.Icon, a.IconColor);
             ApplyCompactIcon(item, tool.CompactIcon, tool.NonCompact?.IconColor);
@@ -1161,11 +1238,14 @@ namespace xg.editor
                 Dot = control.IsToggle ? ToggleDot.Check : ToggleDot.None,
                 Clicked = () => Invoke(control),
                 NonCompact = control.NonCompact is not null,
+                Shortcut = ShortcutOf(control.Key),
             };
             ApplyIcon(item, control.Icon, a.IconColor);
             ApplyCompactIcon(item, control.CompactIcon, control.NonCompact?.IconColor);
             return item;
         }
+
+        private Func<string?> ShortcutOf(string id) => () => Shortcuts.TextOf(id);
 
         private RibbonItem GuiItem(ToolEntry tool, IEditorGUIDraw gui)
         {

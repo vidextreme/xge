@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="Native.cs" />
     <Compile Include="Types.cs" />
+    <Compile Include="Keys.cs" />
     <Compile Include="Utf8.cs" />
     <Compile Include="TextBuffer.cs" />
     <Compile Include="RichTextLayout.cs" />

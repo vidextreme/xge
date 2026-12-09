@@ -29,6 +29,10 @@ namespace xg.editor
         public string? Description { get; set; }
         // It opens a window or a dialog, so it only makes sense with a user in front of the editor.
         public bool OpensUI { get; set; }
+        // Default keyboard shortcut: "Ctrl+G", "Shift+F2" or a chord "Ctrl+K, Ctrl+S" (users rebind it in Project Settings).
+        public string? Shortcut { get; set; }
+        // Where the shortcut works: "Global" or a panel tool name ("Scene"), whose focus makes it win over a Global one.
+        public string ShortcutContext { get; set; } = ShortcutRules.GlobalContext;
     }
 
     // Registers a tool class (ITool with a parameterless constructor).

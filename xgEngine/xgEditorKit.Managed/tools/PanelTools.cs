@@ -26,6 +26,9 @@ namespace xg.editor
         public string? Tooltip { get; set; }
         public bool Unique { get; set; }
         public int Priority { get; set; }
+        // Default keyboard shortcut that runs the ribbon action (see ToolLayoutAttribute.Shortcut).
+        public string? Shortcut { get; set; }
+        public string ShortcutContext { get; set; } = ShortcutRules.GlobalContext;
     }
 
     public static class PanelTools

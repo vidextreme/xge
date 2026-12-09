@@ -16,6 +16,19 @@ namespace xg.imui
 
         // Every registered managed panel, in registration order.
         public static IReadOnlyList<Panel> RegisteredPanels => Panels;
+
+        // The registered panel with keyboard focus this frame, or null (inside a GUI callback only).
+        public static Panel? FocusedPanel => Gui.InContext ? Gui.InputState.FocusedPanel : null;
+
+        internal static Panel? FindPanel(nint handle)
+        {
+            if (handle == 0)
+                return null;
+            foreach (Panel panel in Panels)
+                if (panel.Handle == handle)
+                    return panel;
+            return null;
+        }
         private static readonly List<IDisposable> _resources = new();
         private static readonly ShellBarBinding?[] _shellBars = new ShellBarBinding?[2];
         private static bool? _compatible;

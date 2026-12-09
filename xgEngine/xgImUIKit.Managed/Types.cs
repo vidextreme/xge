@@ -99,25 +99,6 @@ namespace xg.imui
         MarkdownFile,
     }
 
-    // Mirrors xg::imui::Key. Order is part of the ABI: append only.
-    public enum Key
-    {
-        None = 0,
-        Tab, Left, Right, Up, Down, PageUp, PageDown, Home, End, Delete, Backspace, Enter, Escape,
-        // ApiVersion 41.
-        A, C,
-    }
-
-    // Mirrors xg::imui::KeyModifiers.
-    [Flags]
-    public enum KeyModifiers : byte
-    {
-        None = 0,
-        Ctrl = 1 << 0,
-        Shift = 1 << 1,
-        Alt = 1 << 2,
-    }
-
     // Mirrors xg::imui::TextFieldFlags.
     [Flags]
     public enum TextFieldFlags : byte

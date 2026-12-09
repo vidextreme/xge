@@ -15,6 +15,7 @@ namespace xgEditor.CoreCLR
     internal sealed class InterfaceSettingsPage : ISettingsPage
     {
         internal const string HideLonePanelTabsKey = "hideLonePanelTabs";
+        internal const string ShowShortcutHintsKey = "showShortcutHints";
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -35,6 +36,7 @@ namespace xgEditor.CoreCLR
         private static void ApplyToEditor(SettingsFile file)
         {
             ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
+            Ribbon.ShowShortcutHints = file.GetBool(ShowShortcutHintsKey, true);
             ScriptEditor.Kind = ScriptEditor.Parse(file.GetString(ScriptEditor.SettingKey, "auto"));
         }
 
@@ -52,7 +54,11 @@ namespace xgEditor.CoreCLR
                 .Add(Setting.Toggle(HideLonePanelTabsKey, "Hide Lone Panel Tabs", () => file.GetBool(HideLonePanelTabsKey, true),
                     on => file.Set(HideLonePanelTabsKey, on),
                     "A panel alone in its dock area hides its tab and shows a grip bar; hovering the grip shows the tab",
-                    "tab grip dock panel lone single hide"));
+                    "tab grip dock panel lone single hide"))
+                .Add(Setting.Toggle(ShowShortcutHintsKey, "Show Shortcut Hints", () => file.GetBool(ShowShortcutHintsKey, true),
+                    on => file.Set(ShowShortcutHintsKey, on),
+                    "Tool buttons and toggles show their keyboard shortcut in small text at the bottom-right; tooltips always name it",
+                    "shortcut key keyboard hint hotkey ribbon button"));
             SettingsCard tools = new SettingsCard("External Tools", SettingsScope.Global, driver.Label) { Icon = Icon.Code }
                 .Add(new Setting(ScriptEditor.SettingKey, "External Script Editor", () =>
                 {

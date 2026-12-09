@@ -13,9 +13,8 @@ namespace xgEditor.CoreCLR
     {
         public static ActorID ActorAt(SceneViewContext view, Vector2 position)
         {
-            ViewProjector projector = new(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height),
-                view.CameraPosition, view.CameraTarget, view.CameraUp, view.FovY);
-            List<SceneHit> hits = new SceneQuery().Raycast(view.CameraPosition, GizmoMath.V(projector.Ray(position)), view.FarZ,
+            ViewRay ray = view.Projector(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height)).RayAt(position);
+            List<SceneHit> hits = new SceneQuery().Raycast(GizmoMath.V(ray.Origin), GizmoMath.V(ray.Direction), view.FarZ,
                 actor => ActorEditorState.ShowHidden || !ActorEditorState.IsHiddenInHierarchy(actor));
             return hits.Count > 0 ? hits[0].Actor : ActorID.InvalidID;
         }

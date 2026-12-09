@@ -7,6 +7,21 @@ using xg.math;
 
 namespace xg.imui
 {
+    // Mirrors xg::imui::InputState (ApiVersion 42): who owns the keyboard this frame.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct InputState
+    {
+        internal nint FocusedPanelHandle;
+        internal byte WantTextInputByte;
+        internal byte PopupOpenByte;
+        private ushort _reserved0;
+        private uint _reserved1;
+
+        public readonly bool WantTextInput => WantTextInputByte != 0;
+        public readonly bool PopupOpen => PopupOpenByte != 0;
+        public readonly Panel? FocusedPanel => ImUI.FindPanel(FocusedPanelHandle);
+    }
+
     // Immediate-mode GUI. Valid only inside Panel.OnGUI (the active panel context).
     // Mirrors the native xg::imui::Gui; the Unity-style layout layer will be added on top of this class.
     public static unsafe class Gui
@@ -343,8 +358,22 @@ namespace xg.imui
         // Whether key went down this frame (repeat: also while held).
         public static bool KeyPressed(Key key, bool repeat = true) => Native.IsKeyPressed(Context, key, repeat ? (byte)1 : (byte)0) != 0;
 
+        // Whether key is held down now.
+        public static bool KeyDown(Key key) => Native.IsKeyDown(Context, key) != 0;
+
         // The modifier keys held down now.
         public static KeyModifiers KeyModifiers => Native.GetKeyModifiers(Context);
+
+        // The focused panel and whether text input or a popup owns the keyboard this frame.
+        public static InputState InputState
+        {
+            get
+            {
+                InputState state;
+                Native.GetInputState(Context, &state);
+                return state;
+            }
+        }
 
         // Whether the previous item is active (a text field being edited, a button being held).
         public static bool ItemActive => Native.IsItemActive(Context) != 0;

@@ -46,7 +46,8 @@ namespace xg.editor
             {
                 try
                 {
-                    _saved = JsonNode.Parse(JSONFile.ReadShared(Path), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+                    string content = JSONFile.ReadShared(Path);
+                    _saved = string.IsNullOrWhiteSpace(content) ? new JsonObject() : JsonNode.Parse(content, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
                         ?? throw new JsonException("The file doesn't hold a JSON object.");
                 }
                 catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -66,10 +67,9 @@ namespace xg.editor
         {
             if (!HasChanges)
                 return false;
-            string text = Text(Draft);
-            JSONFile.WriteText(Path, text);
+            JSONFile.WriteText(Path, JSONFile.Serialize(Draft));
             _saved = (JsonObject)Draft.DeepClone();
-            _savedText = text;
+            _savedText = Text(Draft);
             Exists = true;
             return true;
         }

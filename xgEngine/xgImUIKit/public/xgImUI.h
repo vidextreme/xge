@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 41;
+    inline constexpr uint32_t ApiVersion = 42;
 
     struct Context;
     struct PanelEntry;
@@ -143,7 +143,22 @@ namespace xg::imui
         Tab, Left, Right, Up, Down, PageUp, PageDown, Home, End, Delete, Backspace, Enter, Escape,
         // ApiVersion 41.
         A, C,
+        // ApiVersion 42.
+        B, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+        Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9,
+        F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+        Space, Insert, Minus, Equals, LeftBracket, RightBracket, Semicolon, Apostrophe, Comma, Period, Slash, Backslash, Grave,
+        Keypad0, Keypad1, Keypad2, Keypad3, Keypad4, Keypad5, Keypad6, Keypad7, Keypad8, Keypad9,
         Count
+    };
+
+    // Keyboard routing state for this frame (XG_ImUIGetInputState, ApiVersion 42).
+    struct InputState
+    {
+        PanelHandle FocusedPanel = nullptr; // registered panel whose window has keyboard focus
+        uint8_t WantTextInput = 0;          // a text field is being edited
+        uint8_t PopupOpen = 0;              // a popup, flyout or modal is open
+        uint8_t Reserved[6] = {};
     };
 
     // Modifier keys held down (XG_ImUIGetKeyModifiers, ApiVersion 32).
@@ -514,8 +529,12 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUIItemTooltip(imui::Context* ctx, const char* text);
     // Keyboard (ApiVersion 12): whether key went down this frame (repeat: also auto-repeats while held).
     XG_MODULE_EXPORT bool XG_ImUIIsKeyPressed(imui::Context* ctx, imui::Key key, bool repeat);
+    // Whether key is held down now (ApiVersion 42; Scene fly navigation).
+    XG_MODULE_EXPORT bool XG_ImUIIsKeyDown(imui::Context* ctx, imui::Key key);
     // The modifier keys held down now (ApiVersion 32; Ctrl or Shift click for multi-selection).
     XG_MODULE_EXPORT imui::KeyModifiers XG_ImUIGetKeyModifiers(imui::Context* ctx);
+    // The focused panel and whether text input or a popup owns the keyboard (ApiVersion 42; editor shortcuts).
+    XG_MODULE_EXPORT void XG_ImUIGetInputState(imui::Context* ctx, imui::InputState* out);
     // Whether the previous item is active (a text field being edited, a button being held).
     XG_MODULE_EXPORT bool XG_ImUIIsItemActive(imui::Context* ctx);
     // Any item is active (a field being dragged or edited, a button held). ApiVersion 39.

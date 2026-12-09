@@ -217,13 +217,13 @@ namespace xgEditor.CoreCLR
         // Frustums are drawn at most this deep past the near plane, so a far plane of 1000 doesn't cover the view.
         private const float DrawDepth = 10.0f;
 
-        public static void Draw(Rect viewRect, Vector3 eye, Vector3 target, Vector3 up, float fovY)
+        public static void Draw(Rect viewRect, Vector3 eye, Vector3 target, Vector3 up, float fovY, float orthographicSize = 0.0f)
         {
             Span<CameraData> cameras = ComponentData.All<CameraData>(out ReadOnlySpan<ActorID> owners);
             if (cameras.Length == 0)
                 return;
             ActorID selected = Selection.ActiveActor;
-            ViewProjector projector = new(viewRect, eye, target, up, fovY);
+            ViewProjector projector = new(viewRect, eye, target, up, fovY, orthographicSize);
             Painter draw = Gui.Draw;
             for (int i = 0; i < cameras.Length; i++)
             {

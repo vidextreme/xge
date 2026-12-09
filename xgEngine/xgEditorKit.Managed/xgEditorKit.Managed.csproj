@@ -74,6 +74,8 @@
     <Compile Include="tools\ToolUndo.cs" />
     <Compile Include="tools\ToolToggleStore.cs" />
     <Compile Include="tools\Tools.cs" />
+    <Compile Include="shortcuts\ShortcutModel.cs" />
+    <Compile Include="shortcuts\Shortcuts.cs" />
     <Compile Include="tools\ActorEditorState.cs" />
     <Compile Include="tools\SelectTool.cs" />
     <Compile Include="tools\SelectionCommands.cs" />

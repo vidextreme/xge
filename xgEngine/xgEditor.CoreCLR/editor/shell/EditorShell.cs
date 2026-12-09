@@ -77,6 +77,8 @@ namespace xgEditor.CoreCLR
             float used = Gui.ItemRect.max.x - left + ButtonGap;
             Gui.Space(MathF.Max(full * 0.5f - CollapsedCapsuleWidth * 0.5f - used, 0.0f));
             DrawPlayCapsule(capsuleWidth);
+            ShortcutsSettingsPage.TickTestHook();
+            Subsystem.Get<xg.editor.Tools>()?.Shortcuts.Poll();
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
             CreateDialog.OnGUI();
@@ -269,6 +271,14 @@ namespace xgEditor.CoreCLR
             }
 
             float chipLeft = DrawTaskChip(draw, canvas.Size.x - versionWidth - 12.0f, height);
+            string shortcutStatus = Subsystem.Get<xg.editor.Tools>()?.Shortcuts.Status ?? string.Empty;
+            if (shortcutStatus.Length > 0)
+            {
+                draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, Math.Max(chipLeft - 16.0f, 0.0f), height));
+                draw.Text(new Vector2(0.0f, 0.0f), Style.Color(StyleColor.Accent), shortcutStatus);
+                draw.PopClip();
+                return;
+            }
             LogEntry latest = entries[^1];
             float messageWidth = Math.Max(chipLeft - 16.0f, 0.0f);
             Rect message = Rect.FromXYWH(0.0f, 0.0f, messageWidth, height);

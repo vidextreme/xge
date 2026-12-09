@@ -24,7 +24,7 @@ namespace xgEditor.CoreCLR
             menu.Item("Rename...", Icon.File, () => RenameDialog.Open(target.Path), ContextMenu.EntryType.Button, exists);
         }
 
-        [ToolButton("Rename", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.File), Priority = 30,
+        [ToolButton("Rename", Shortcut = "F2", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.File), Priority = 30,
             Validate = nameof(SingleAsset), Tooltip = "Rename the selected asset")]
         public static void RenameSelected()
         {

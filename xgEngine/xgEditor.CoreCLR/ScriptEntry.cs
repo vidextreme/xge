@@ -2176,6 +2176,7 @@ namespace xgEditor.CoreCLR
             if (!ModulesPanel.Standalone)
                 EditorLayout.Load();
             InterfaceSettingsPage.Load();
+            ShortcutsSettingsPage.Load();
             SceneCommands.RegisterMenus();
             SceneManager.Initialize();
 

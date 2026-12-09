@@ -15,10 +15,14 @@ namespace xg.editor
         public Vector3 CameraTarget { get; set; }
         public Vector3 CameraUp { get; set; } = new(0.0f, 1.0f, 0.0f);
         public float FovY { get; set; } = 0.9f;
+        // Half the view's height in world units when orthographic; 0 = perspective.
+        public float OrthographicSize { get; set; }
         public float NearZ { get; set; } = 0.1f;
         public float FarZ { get; set; } = 100.0f;
 
         // Painter for overlay drawing; valid only inside OnSceneGUI.
         public Painter Draw => Gui.Draw;
+
+        public ViewProjector Projector(Rect rect) => new(rect, CameraPosition, CameraTarget, CameraUp, FovY, OrthographicSize);
     }
 }

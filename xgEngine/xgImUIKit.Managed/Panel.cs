@@ -32,6 +32,7 @@ namespace xg.imui
         public virtual Rect? InitialRect => null;
 
         public bool IsRegistered => _handle != 0;
+        internal nint Handle => _handle;
         public bool IsOpen => _handle != 0 && Native.IsPanelOpen(_handle) != 0;
 
         protected abstract void OnGUI();

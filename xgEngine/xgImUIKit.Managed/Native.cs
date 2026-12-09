@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 41;
+        public const uint ApiVersion = 42;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -229,8 +229,14 @@ namespace xg.imui
         [LibraryImport(DLL, EntryPoint = "XG_ImUIIsKeyPressed")]
         public static partial byte IsKeyPressed(nint ctx, Key key, byte repeat);
 
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsKeyDown")]
+        public static partial byte IsKeyDown(nint ctx, Key key);
+
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetKeyModifiers")]
         public static partial KeyModifiers GetKeyModifiers(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetInputState")]
+        public static partial void GetInputState(nint ctx, InputState* state);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIIsItemActive")]
         public static partial byte IsItemActive(nint ctx);

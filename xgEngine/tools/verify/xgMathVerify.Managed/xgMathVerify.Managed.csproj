@@ -57,6 +57,8 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\ToolDriver.cs" Link="tools\ToolDriver.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\ToolSelection.cs" Link="tools\ToolSelection.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\ToolView.cs" Link="tools\ToolView.cs" />
+    <Compile Include="..\..\..\xgImUIKit.Managed\Keys.cs" Link="imui\Keys.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\shortcuts\ShortcutModel.cs" Link="shortcuts\ShortcutModel.cs" />
   </ItemGroup>
 
 </Project>

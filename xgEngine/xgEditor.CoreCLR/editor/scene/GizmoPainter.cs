@@ -68,7 +68,7 @@ namespace xgEditor.CoreCLR
                 {
                     V3 normal = axes[a] * side;
                     V3 middle = center + normal * half;
-                    if (V3.Dot(normal, _view.Eye - middle) <= 0.0f)
+                    if (V3.Dot(normal, _view.ToEye(middle)) <= 0.0f)
                         continue;
                     V3 u = axes[(a + 1) % 3] * half, v = axes[(a + 2) % 3] * half;
                     faces.Add((_view.Depth(middle), [middle + u + v, middle + u - v, middle - u - v, middle - u + v],
@@ -96,13 +96,13 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < RoundSegments; i++)
             {
                 V3 normal = V3.Normalize(V3.Normalize(round[i] + round[(i + 1) % RoundSegments]) + axis * (radius / length));
-                if (V3.Dot(normal, _view.Eye - tip) <= 0.0f)
+                if (V3.Dot(normal, _view.ToEye(tip)) <= 0.0f)
                     continue;
                 Color32 shaded = Shade(color, 0.72f + 0.45f * MathF.Max(0.0f, V3.Dot(normal, _light)));
                 Triangle(points[i], points[(i + 1) % RoundSegments], top, shaded);
                 _draw.Line(points[i], top, shaded);
             }
-            if (V3.Dot(-axis, _view.Eye - start) <= 0.0f)
+            if (V3.Dot(-axis, _view.ToEye(start)) <= 0.0f)
                 return;
             Color32 dark = Shade(color, 0.6f);
             for (int i = 0; i < RoundSegments; i++)
@@ -118,7 +118,7 @@ namespace xgEditor.CoreCLR
             {
                 float t = i * MathF.Tau / RingSegments;
                 V3 d = u * MathF.Cos(t) + v * MathF.Sin(t);
-                result[i] = (center + d * radius, V3.Dot(d, view.Eye - center) >= -0.02f * (view.Eye - center).Length());
+                result[i] = (center + d * radius, V3.Dot(d, view.ToEye(center)) >= -0.02f);
             }
             return result;
         }
@@ -173,22 +173,47 @@ namespace xgEditor.CoreCLR
         }
 
         // The world axes as seen by the camera, in the view's top right corner.
-        public void AxisWidget(Rect view)
+        // The axis widget in the view's top-right corner: a knob at both ends of each axis, drawn back to front. Clicking a
+        // knob returns its end (axis * 2, + 1 for the negative end), where the view should look from; -1 otherwise.
+        public int AxisWidget(Rect view, int forcedClick = -1)
         {
-            const float length = 24.0f;
-            Vector2 origin = new(view.max.x - 44.0f, view.min.y + 44.0f);
+            const float length = 28.0f;
+            const float knob = 8.0f;
+            Vector2 origin = AxisWidgetOrigin(view);
             V3[] axes = [V3.UnitX, V3.UnitY, V3.UnitZ];
-            string[] names = ["x", "y", "z"];
+            string[] names = ["X", "Y", "Z"];
+            string[] tips = ["Right view (look from +X)", "Left view (look from -X)", "Top view (look from +Y)", "Bottom view (look from -Y)",
+                "Back view (look from +Z)", "Front view (look from -Z)"];
             ViewProjector projector = _view;
-            foreach (int i in Enumerable.Range(0, 3).OrderByDescending(a => V3.Dot(axes[a], projector.Forward)))
+            _draw.CircleFilled(origin, length + knob + 2.0f, new Color32(16, 17, 20, 70));
+            int clicked = forcedClick;
+            foreach (int end in Enumerable.Range(0, 6).OrderByDescending(e => V3.Dot(axes[e / 2] * (e % 2 == 0 ? 1.0f : -1.0f), projector.Forward)))
             {
-                Vector2 end = new(origin.x + V3.Dot(axes[i], _view.Right) * length, origin.y - V3.Dot(axes[i], _view.Up) * length);
-                _draw.Line(origin, end, AxisColors[i], 2.0f);
-                Vector2 size = Gui.MeasureText(names[i]);
-                float dx = end.x - origin.x, dy = end.y - origin.y;
-                _draw.Text(new Vector2(end.x + dx * 0.3f - size.x * 0.5f, end.y + dy * 0.3f - size.y * 0.5f), Shade(AxisColors[i], 1.2f), names[i]);
+                int axis = end / 2;
+                bool negative = end % 2 == 1;
+                V3 direction = axes[axis] * (negative ? -1.0f : 1.0f);
+                Vector2 tip = new(origin.x + V3.Dot(direction, _view.Right) * length, origin.y - V3.Dot(direction, _view.Up) * length);
+                Result hit = Gui.HitArea($"##axis{end}", Rect.FromCenterSize(tip, new Vector2(knob * 2.0f, knob * 2.0f)));
+                Gui.Tooltip(tips[end]);
+                bool hot = hit.Hovered();
+                Color32 color = negative ? Shade(AxisColors[axis], 0.55f) : AxisColors[axis];
+                if (!negative)
+                    _draw.Line(origin, tip, AxisColors[axis], 2.0f);
+                _draw.CircleFilled(tip, negative ? knob - 2.0f : knob, hot ? Shade(color, 1.35f) : color);
+                if (hot)
+                    _draw.Circle(tip, knob + 1.0f, new Color32(255, 255, 255, 220), 1.5f);
+                if (!negative || hot)
+                {
+                    Vector2 size = Gui.MeasureText(names[axis]);
+                    _draw.Text(new Vector2(MathF.Round(tip.x - size.x * 0.5f), MathF.Round(tip.y - size.y * 0.5f)), new Color32(20, 20, 22, 255), names[axis]);
+                }
+                if (hit.Clicked())
+                    clicked = end;
             }
+            return clicked;
         }
+
+        public static Vector2 AxisWidgetOrigin(Rect view) => new(view.max.x - 48.0f, view.min.y + 80.0f);
 
         // A dark chip with the drag's value, below and right of a point and inside the view.
         public void Readout(Rect view, V3 at, string text)

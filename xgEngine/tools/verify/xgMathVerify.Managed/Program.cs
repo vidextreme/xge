@@ -91,6 +91,7 @@ internal static partial class Program
         Run(nameof(TestTextureImport), TestTextureImport);
         Run(nameof(TestResourceID), TestResourceID);
         Run(nameof(TestToolSelection), TestToolSelection);
+        Run(nameof(TestShortcuts), TestShortcuts);
         Run(nameof(TestMeshAssets), TestMeshAssets);
         Run(nameof(TestMeshlets), TestMeshlets);
         Run(nameof(TestPrimitiveAssets), TestPrimitiveAssets);
@@ -1774,6 +1775,14 @@ internal static partial class Program
             Check(!file.HasChanges && file.GetString("name") == "x", "Revert drops the draft");
             file.Set("on", true);
             Check(file.Apply() && File.ReadAllText(path).Contains("\"future\"") && file.GetBool("on"), "unknown keys kept on Apply");
+            file.Remove("name");
+            file.Remove("speed");
+            file.Remove("future");
+            file.Remove("on");
+            Check(file.Apply() && File.ReadAllText(path).Trim() == "{}" && new SettingsFile(path).Error is null, "removing every key writes an empty object");
+            File.WriteAllText(path, "  \r\n");
+            SettingsFile blank = new(path);
+            Check(blank.Error is null && blank.Exists && !blank.HasChanges, "a blank file reads as empty");
             File.WriteAllText(path, "{ not json");
             byte[] before = File.ReadAllBytes(path);
             SettingsFile broken = new(path);

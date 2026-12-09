@@ -2821,8 +2821,32 @@ namespace xg
             case imui::Key::Escape: return ImGuiKey_Escape;
             case imui::Key::A: return ImGuiKey_A;
             case imui::Key::C: return ImGuiKey_C;
-            default: return ImGuiKey_None;
+            case imui::Key::B: return ImGuiKey_B;
+            case imui::Key::Space: return ImGuiKey_Space;
+            case imui::Key::Insert: return ImGuiKey_Insert;
+            case imui::Key::Minus: return ImGuiKey_Minus;
+            case imui::Key::Equals: return ImGuiKey_Equal;
+            case imui::Key::LeftBracket: return ImGuiKey_LeftBracket;
+            case imui::Key::RightBracket: return ImGuiKey_RightBracket;
+            case imui::Key::Semicolon: return ImGuiKey_Semicolon;
+            case imui::Key::Apostrophe: return ImGuiKey_Apostrophe;
+            case imui::Key::Comma: return ImGuiKey_Comma;
+            case imui::Key::Period: return ImGuiKey_Period;
+            case imui::Key::Slash: return ImGuiKey_Slash;
+            case imui::Key::Backslash: return ImGuiKey_Backslash;
+            case imui::Key::Grave: return ImGuiKey_GraveAccent;
+            default: break;
             }
+            const int value = static_cast<int>(key);
+            if (value >= static_cast<int>(imui::Key::D) && value <= static_cast<int>(imui::Key::Z))
+                return static_cast<ImGuiKey>(ImGuiKey_D + (value - static_cast<int>(imui::Key::D)));
+            if (value >= static_cast<int>(imui::Key::Num0) && value <= static_cast<int>(imui::Key::Num9))
+                return static_cast<ImGuiKey>(ImGuiKey_0 + (value - static_cast<int>(imui::Key::Num0)));
+            if (value >= static_cast<int>(imui::Key::F1) && value <= static_cast<int>(imui::Key::F12))
+                return static_cast<ImGuiKey>(ImGuiKey_F1 + (value - static_cast<int>(imui::Key::F1)));
+            if (value >= static_cast<int>(imui::Key::Keypad0) && value <= static_cast<int>(imui::Key::Keypad9))
+                return static_cast<ImGuiKey>(ImGuiKey_Keypad0 + (value - static_cast<int>(imui::Key::Keypad0)));
+            return ImGuiKey_None;
         }
     }
 
@@ -2894,6 +2918,12 @@ namespace xg
         return ctx && imKey != ImGuiKey_None && ImGui::IsKeyPressed(imKey, repeat);
     }
 
+    XG_MODULE_EXPORT bool XG_ImUIIsKeyDown(imui::Context* ctx, imui::Key key)
+    {
+        const ImGuiKey imKey = ToImGuiKey(key);
+        return ctx && imKey != ImGuiKey_None && ImGui::IsKeyDown(imKey);
+    }
+
     XG_MODULE_EXPORT imui::KeyModifiers XG_ImUIGetKeyModifiers(imui::Context* ctx)
     {
         if (!ctx)
@@ -2907,6 +2937,31 @@ namespace xg
         if (io.KeyAlt)
             result = result | imui::KeyModifiers::Alt;
         return result;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIGetInputState(imui::Context* ctx, imui::InputState* out)
+    {
+        if (!out)
+            return;
+        *out = imui::InputState{};
+        if (!ctx)
+            return;
+        const ImGuiContext& g = *GImGui;
+        out->WantTextInput = ImGui::GetIO().WantTextInput ? 1 : 0;
+        out->PopupOpen = g.OpenPopupStack.Size > 0 ? 1 : 0;
+        const ImGuiWindow* root = g.NavWindow ? g.NavWindow->RootWindow : nullptr;
+        if (!root)
+            return;
+        for (PanelEntry* entry : _panels)
+        {
+            if (entry->Removed || !entry->Open)
+                continue;
+            if (ImGui::FindWindowByName(entry->WindowName.c_str()) == root)
+            {
+                out->FocusedPanel = entry;
+                return;
+            }
+        }
     }
 
     XG_MODULE_EXPORT bool XG_ImUIIsItemActive(imui::Context* ctx)

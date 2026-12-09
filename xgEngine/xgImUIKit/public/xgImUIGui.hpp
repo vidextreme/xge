@@ -188,7 +188,9 @@ namespace xg::imui
         }
         Result TextArea(const char* id, const char* text, const Vec2& size = Vec2(0.0f, 0.0f)) const { return XG_ImUITextArea(_ctx, id, text, &size); }
         bool KeyPressed(imui::Key key, bool repeat = true) const { return XG_ImUIIsKeyPressed(_ctx, key, repeat); }
+        bool KeyDown(imui::Key key) const { return XG_ImUIIsKeyDown(_ctx, key); }
         imui::KeyModifiers KeyModifiers() const { return XG_ImUIGetKeyModifiers(_ctx); }
+        imui::InputState InputState() const { imui::InputState state; XG_ImUIGetInputState(_ctx, &state); return state; }
         bool ItemActive() const { return XG_ImUIIsItemActive(_ctx); }
         bool AnyItemActive() const { return XG_ImUIIsAnyItemActive(_ctx); }
         void FocusNext() const { XG_ImUISetKeyboardFocusHere(_ctx); }

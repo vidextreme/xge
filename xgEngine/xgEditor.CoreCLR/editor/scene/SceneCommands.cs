@@ -29,7 +29,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        [ToolButton("Create Actor", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Actor), Priority = 10,
+        [ToolButton("Create Actor", Shortcut = "Ctrl+Shift+N", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Actor), Priority = 10,
             Tooltip = "Add an empty actor next to the selected actor or group, else to the selected scene")]
         public static void CreateEmpty() => Select(SceneManager.CreateActor("Actor", SceneManager.CurrentPlace()));
 
@@ -62,7 +62,7 @@ namespace xgEditor.CoreCLR
                 Selection.Set(created.ID);
         }
 
-        [ToolButton("Remove Actor", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
+        [ToolButton("Remove Actor", Shortcut = "Del", ShortcutContext = "Hierarchy", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
             Validate = nameof(ActorsRemovable), Tooltip = "Remove the selected scene actors and their children (asks first)")]
         public static void RemoveSelectedActors() => ConfirmRemoveActors(RemovableActors(Selection.Actors));
 

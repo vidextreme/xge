@@ -90,8 +90,8 @@ namespace xgEditor.CoreCLR
         private protected virtual bool AlwaysLocal => false;
         private protected virtual bool HasPlanes => false;
         private protected virtual bool HasRings => false;
-        private protected abstract bool Begin(DragState drag, in ViewProjector view, V3 ray);
-        private protected abstract void Update(DragState drag, in ViewProjector view, V3 ray, Vector2 position);
+        private protected abstract bool Begin(DragState drag, in ViewProjector view, ViewRay ray);
+        private protected abstract void Update(DragState drag, in ViewProjector view, ViewRay ray, Vector2 position);
 
         public override void OnDeactivate()
         {
@@ -154,8 +154,7 @@ namespace xgEditor.CoreCLR
             return float.IsFinite(pivot.X + pivot.Y + pivot.Z);
         }
 
-        private static ViewProjector Projector(SceneViewContext view) => new(
-            Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height), view.CameraPosition, view.CameraTarget, view.CameraUp, view.FovY);
+        private static ViewProjector Projector(SceneViewContext view) => view.Projector(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height));
 
         // ------------------------------------------------------------
         // Pointer
@@ -185,7 +184,7 @@ namespace xgEditor.CoreCLR
             {
                 Handle = _hover, Targets = targets, Pivot = pivot, Axes = axes, Press = data.Position, Selection = Selection.Version, Play = PlayMode.State,
             };
-            if (!Begin(drag, view, view.Ray(data.Position)))
+            if (!Begin(drag, view, view.RayAt(data.Position)))
                 return;
             _drag = drag;
             IsDragging = true;
@@ -201,7 +200,7 @@ namespace xgEditor.CoreCLR
                 return;
             }
             data.Use();
-            Update(_drag, view, view.Ray(data.Position), data.Position);
+            Update(_drag, view, view.RayAt(data.Position), data.Position);
         }
 
         public void OnPointerUp(PointerEventData data)
@@ -298,7 +297,7 @@ namespace xgEditor.CoreCLR
         // Picking
         // ------------------------------------------------------------
         private static float Facing(in ViewProjector view, V3 pivot, V3 axis) =>
-            MathF.Abs(V3.Dot(axis, GizmoMath.Normalize(view.Eye - pivot, V3.UnitZ)));
+            MathF.Abs(V3.Dot(axis, view.ToEye(pivot)));
 
         private GizmoHandle Pick(in ViewProjector view, Vector2 position)
         {
@@ -326,10 +325,10 @@ namespace xgEditor.CoreCLR
             }
             if (fromCenter < 11.0f)
                 return GizmoHandle.Center;
-            V3 ray = view.Ray(position);
+            ViewRay ray = view.RayAt(position);
             for (int i = 0; HasPlanes && i < 3; i++)
             {
-                if (Facing(view, pivot, axes[i]) < 0.15f || !GizmoMath.PlanePoint(view.Eye, ray, pivot, axes[i], out V3 hit))
+                if (Facing(view, pivot, axes[i]) < 0.15f || !GizmoMath.PlanePoint(ray.Origin, ray.Direction, pivot, axes[i], out V3 hit))
                     continue;
                 float u = V3.Dot(hit - pivot, axes[(i + 1) % 3]) / pixel, v = V3.Dot(hit - pivot, axes[(i + 2) % 3]) / pixel;
                 if (u > PlaneInner - 2.0f && u < PlaneOuter + 2.0f && v > PlaneInner - 2.0f && v < PlaneOuter + 2.0f)
@@ -370,7 +369,7 @@ namespace xgEditor.CoreCLR
                     at += axes[i] * (AxisLength * 0.8f * pixel);
                 else
                 {
-                    V3 front = view.Eye - pivot;
+                    V3 front = view.ToEye(pivot);
                     front -= axes[i] * V3.Dot(front, axes[i]);
                     V3 side = V3.Normalize(V3.Cross(axes[i], GizmoMath.Normalize(front, GizmoMath.Perpendicular(axes[i]))));
                     at += GizmoMath.Normalize(V3.Normalize(front) + side * 0.5f, side) * (RingRadius * pixel);
@@ -389,7 +388,7 @@ namespace xgEditor.CoreCLR
                 Cancel();
             if (!TryGetGizmo(out V3 pivot, out V3[] axes, out List<ActorID> editable))
                 return;
-            ViewProjector view = new(context.ViewRect, context.CameraPosition, context.CameraTarget, context.CameraUp, context.FovY);
+            ViewProjector view = context.Projector(context.ViewRect);
             if (!view.Project(pivot, out Vector2 center))
                 return;
             bool locked = editable.Count == 0;
@@ -533,7 +532,7 @@ namespace xgEditor.CoreCLR
         private protected static string Signed(float value) => value.ToString("+0.00;-0.00;+0.00", CultureInfo.InvariantCulture);
     }
 
-    [EditorTool("Move", Category = "Scene", Group = "Edit", Priority = 1, Icon = "Move", Style = ToolItemStyle.Icon, AllowLocked = true,
+    [EditorTool("Move", Shortcut = "W", ShortcutContext = "Scene", Category = "Scene", Group = "Edit", Priority = 1, Icon = "Move", Style = ToolItemStyle.Icon, AllowLocked = true,
         Tooltip = "Move the selected actors")]
     [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class MoveTool : TransformTool
@@ -545,20 +544,20 @@ namespace xgEditor.CoreCLR
         private protected override float MinStep => 0.01f;
         private protected override bool HasPlanes => true;
 
-        private protected override bool Begin(DragState drag, in ViewProjector view, V3 ray)
+        private protected override bool Begin(DragState drag, in ViewProjector view, ViewRay ray)
         {
             if (drag.IsAxis)
-                return GizmoMath.AxisPoint(view.Eye, ray, drag.Pivot, drag.Axes[drag.Axis], out drag.StartDistance);
+                return GizmoMath.AxisPoint(ray.Origin, ray.Direction, drag.Pivot, drag.Axes[drag.Axis], out drag.StartDistance);
             drag.Normal = drag.IsPlane ? drag.Axes[drag.Axis] : view.Forward;
-            return GizmoMath.PlanePoint(view.Eye, ray, drag.Pivot, drag.Normal, out drag.From);
+            return GizmoMath.PlanePoint(ray.Origin, ray.Direction, drag.Pivot, drag.Normal, out drag.From);
         }
 
-        private protected override void Update(DragState drag, in ViewProjector view, V3 ray, Vector2 position)
+        private protected override void Update(DragState drag, in ViewProjector view, ViewRay ray, Vector2 position)
         {
             float step = Snap ? Step : 0.0f;
             if (drag.IsAxis)
             {
-                if (!GizmoMath.AxisPoint(view.Eye, ray, drag.Pivot, drag.Axes[drag.Axis], out float distance))
+                if (!GizmoMath.AxisPoint(ray.Origin, ray.Direction, drag.Pivot, drag.Axes[drag.Axis], out float distance))
                     return;
                 float moved = GizmoMath.Snap(distance - drag.StartDistance, step);
                 drag.Offset = drag.Axes[drag.Axis] * moved;
@@ -566,7 +565,7 @@ namespace xgEditor.CoreCLR
             }
             else
             {
-                if (!GizmoMath.PlanePoint(view.Eye, ray, drag.Pivot, drag.Normal, out V3 hit))
+                if (!GizmoMath.PlanePoint(ray.Origin, ray.Direction, drag.Pivot, drag.Normal, out V3 hit))
                     return;
                 V3 moved = hit - drag.From;
                 if (step > 0.0f)
@@ -583,7 +582,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    [EditorTool("Rotate", Category = "Scene", Group = "Edit", Priority = 2, Icon = "Rotate", Style = ToolItemStyle.Icon, AllowLocked = true,
+    [EditorTool("Rotate", Shortcut = "E", ShortcutContext = "Scene", Category = "Scene", Group = "Edit", Priority = 2, Icon = "Rotate", Style = ToolItemStyle.Icon, AllowLocked = true,
         Tooltip = "Rotate the selected actors")]
     [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class RotateTool : TransformTool
@@ -600,28 +599,28 @@ namespace xgEditor.CoreCLR
 
         // A ring seen edge-on has no plane to hit, so it turns with the pointer along its line instead.
         private static bool IsEdgeOn(DragState drag, in ViewProjector view) =>
-            MathF.Abs(V3.Dot(drag.Normal, GizmoMath.Normalize(view.Eye - drag.Pivot, V3.UnitZ))) < EdgeOn;
+            MathF.Abs(V3.Dot(drag.Normal, view.ToEye(drag.Pivot))) < EdgeOn;
 
-        private static bool TryDirection(DragState drag, in ViewProjector view, V3 ray, out V3 direction)
+        private static bool TryDirection(DragState drag, in ViewProjector view, ViewRay ray, out V3 direction)
         {
             direction = default;
-            if (!GizmoMath.PlanePoint(view.Eye, ray, drag.Pivot, drag.Normal, out V3 hit))
+            if (!GizmoMath.PlanePoint(ray.Origin, ray.Direction, drag.Pivot, drag.Normal, out V3 hit))
                 return false;
             direction = GizmoMath.Normalize(hit - drag.Pivot, V3.Zero);
             return direction != V3.Zero;
         }
 
-        private protected override bool Begin(DragState drag, in ViewProjector view, V3 ray)
+        private protected override bool Begin(DragState drag, in ViewProjector view, ViewRay ray)
         {
             drag.Normal = drag.Handle == GizmoHandle.View ? -view.Forward : drag.Axes[drag.Axis];
             if (!IsEdgeOn(drag, view))
                 return TryDirection(drag, view, ray, out drag.From);
-            V3 toEye = view.Eye - drag.Pivot;
+            V3 toEye = view.ToEye(drag.Pivot);
             drag.From = GizmoMath.Normalize(toEye - drag.Normal * V3.Dot(toEye, drag.Normal), GizmoMath.Perpendicular(drag.Normal));
             return true;
         }
 
-        private protected override void Update(DragState drag, in ViewProjector view, V3 ray, Vector2 position)
+        private protected override void Update(DragState drag, in ViewProjector view, ViewRay ray, Vector2 position)
         {
             if (IsEdgeOn(drag, view))
             {
@@ -652,7 +651,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    [EditorTool("Scale", Category = "Scene", Group = "Edit", Priority = 3, Icon = "Scale", Style = ToolItemStyle.Icon, AllowLocked = true,
+    [EditorTool("Scale", Shortcut = "R", ShortcutContext = "Scene", Category = "Scene", Group = "Edit", Priority = 3, Icon = "Scale", Style = ToolItemStyle.Icon, AllowLocked = true,
         Tooltip = "Scale the selected actors")]
     [ToolGUI(Group = "Edit", Icon = "Settings")]
     public sealed class ScaleTool : TransformTool
@@ -667,15 +666,15 @@ namespace xgEditor.CoreCLR
         private protected override float MinStep => 0.01f;
         private protected override bool AlwaysLocal => true;
 
-        private protected override bool Begin(DragState drag, in ViewProjector view, V3 ray) =>
-            !drag.IsAxis || GizmoMath.AxisPoint(view.Eye, ray, drag.Pivot, drag.Axes[drag.Axis], out drag.StartDistance);
+        private protected override bool Begin(DragState drag, in ViewProjector view, ViewRay ray) =>
+            !drag.IsAxis || GizmoMath.AxisPoint(ray.Origin, ray.Direction, drag.Pivot, drag.Axes[drag.Axis], out drag.StartDistance);
 
-        private protected override void Update(DragState drag, in ViewProjector view, V3 ray, Vector2 position)
+        private protected override void Update(DragState drag, in ViewProjector view, ViewRay ray, Vector2 position)
         {
             float factor = 1.0f + (position.x - drag.Press.x - position.y + drag.Press.y) / UniformPixels;
             if (drag.IsAxis)
             {
-                if (!GizmoMath.AxisPoint(view.Eye, ray, drag.Pivot, drag.Axes[drag.Axis], out float distance))
+                if (!GizmoMath.AxisPoint(ray.Origin, ray.Direction, drag.Pivot, drag.Axes[drag.Axis], out float distance))
                     return;
                 factor = 1.0f + (distance - drag.StartDistance) / (AxisLength * view.WorldPerPixel(drag.Pivot));
             }
