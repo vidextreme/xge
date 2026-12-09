@@ -198,6 +198,7 @@ namespace xgEditor.CoreCLR
             ArchetypeAssets.Register(Pipeline);
             RenderTextureAssets.Register(Pipeline);
             ProfileAssets.Register(Pipeline);
+            PhysicsMaterialAssets.Register(Pipeline);
             PipelineAssets.Register(Pipeline);
             Sync();
             _startupScanned = true;
@@ -959,6 +960,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.Pipeline => Icon.Effects,
                     AssetKind.RenderTexture => Icon.Camera,
                     AssetKind.Profile => Icon.Lighting,
+                    AssetKind.PhysicsMaterial => Icon.Physics,
                     _ => Icon.File,
                 };
                 _buildTasks[path] = BackgroundTasks.Add("Import " + AssetNames.DisplayName(path), icon, () => CancelBuild(path));

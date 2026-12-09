@@ -119,6 +119,12 @@
     <ClInclude Include="public\xgLights.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgPhysics.h">
+      <Filter>public</Filter>
+    </ClInclude>
+    <ClInclude Include="public\xgPhysicsBackend.h">
+      <Filter>public</Filter>
+    </ClInclude>
     <ClInclude Include="public\xgRenderScene.h">
       <Filter>public</Filter>
     </ClInclude>

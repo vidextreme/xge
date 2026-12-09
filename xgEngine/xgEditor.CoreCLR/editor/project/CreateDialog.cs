@@ -108,6 +108,10 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.Profile, "Create Profile", folder, "New Profile", xg.editor.ProfileAsset.Extension,
                 AssetTemplates.CreateProfile, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
 
+        public static void PhysicsMaterial(string folder) =>
+            Prompt(AssetKind.PhysicsMaterial, "Create Physics Material", folder, "New Physics Material", xg.editor.PhysicsMaterialAsset.Extension,
+                AssetTemplates.CreatePhysicsMaterial, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
+
         public static void ArchetypeFromModel(string model)
         {
             int slash = model.LastIndexOf('/');
@@ -129,7 +133,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|scene|folder|model=<path>|group:<name>
+        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|physicsmaterial|scene|folder|model=<path>|group:<name>
         // |script[=<option>+<option>...][:<name>[:ok|:cancel]]): opens the prompt at frame 60, types the name at 90, logs at 120 and answers at 150
         // (no answer = stays open). Script options are [ScriptBase] labels or type names ("Component+IDrawGizmos+OnAttached").
         public static void Hook(string spec, int frame)
@@ -146,6 +150,7 @@ namespace xgEditor.CoreCLR
                     case "pipeline": Pipeline(folder); break;
                     case "rendertexture": RenderTexture(folder); break;
                     case "profile": Profile(folder); break;
+                    case "physicsmaterial": PhysicsMaterial(folder); break;
                     case "scene": Scene(folder); break;
                     case "folder": Folder(folder); break;
                     case "group" when SceneManager.Active is { } scene: VisibilityContextMenu.PromptGroup(scene, null); break;

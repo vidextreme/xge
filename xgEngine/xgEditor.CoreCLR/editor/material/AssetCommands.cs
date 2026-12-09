@@ -94,6 +94,12 @@ namespace xgEditor.CoreCLR
             Validate = nameof(HasProject), Tooltip = "Create a settings profile (.xpp) that volumes blend over render feature settings, in the Navigator's folder")]
         public static void CreateProfile() => AssetCreate.Profile(NavigatorFolder);
 
+        [ToolButton("Create Physics Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,
+            Validate = nameof(HasProject), Tooltip = "Create a physics material (.xpm): friction, bounce and density for colliders, in the Navigator's folder")]
+        [ContextMenuButton("Create Physics Material", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,
+            Validate = nameof(HasProject), Tooltip = "Create a physics material (.xpm): friction, bounce and density for colliders, in the Navigator's folder")]
+        public static void CreatePhysicsMaterial() => AssetCreate.PhysicsMaterial(NavigatorFolder);
+
         [ToolButton("Edit Pipeline", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,
             Validate = nameof(PipelineSelected), Tooltip = "Open the selected render pipeline in the Pipeline Editor")]
         [ContextMenuButton("Edit Pipeline", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,

@@ -147,4 +147,28 @@ namespace xg
             ComponentUpdateGroup<T>.Instance.Remove((T)this);
         }
     }
+
+    public interface IComponentFixedUpdate : IComponent
+    {
+        void AttachFixed();
+        void DetachFixed();
+    }
+
+    // Like IComponentUpdate<T>, at the fixed update rate (EngineConfig.FixedUpdateHz): 0, 1 or several times a frame,
+    // always with the same fixedDeltaTime, right before each physics step. Push rigid bodies (forces, velocities) here.
+    public interface IComponentFixedUpdate<T> : IComponentFixedUpdate
+        where T : IComponentFixedUpdate<T>
+    {
+        static abstract void OnFixedUpdate(T component, float fixedDeltaTime);
+
+        void IComponentFixedUpdate.AttachFixed()
+        {
+            ComponentFixedUpdateGroup<T>.Instance.Add((T)this);
+        }
+
+        void IComponentFixedUpdate.DetachFixed()
+        {
+            ComponentFixedUpdateGroup<T>.Instance.Remove((T)this);
+        }
+    }
 }

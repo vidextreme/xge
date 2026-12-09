@@ -84,9 +84,13 @@ namespace xgEditor.CoreCLR
 
         private static JsonObject Config(ProjectInfo project, string scripts)
         {
+            PhysicsProjectSettings physics = PhysicsRuntime.Current;
             JsonObject engine = new()
             {
-                ["RendererModule"] = EditorRendererModule(),
+                ["RendererModule"] = DefaultEngineValue("RendererModule", "xgRendererDX12"),
+                ["PhysicsModule"] = DefaultEngineValue("PhysicsModule", string.Empty),
+                ["FixedUpdateHz"] = physics.FixedUpdateHz,
+                ["MaxFixedSteps"] = physics.MaxFixedSteps,
                 ["EditorUI"] = false,
                 ["EditorMultiViewport"] = false,
                 ["WindowTitle"] = $"{project.Name} (standalone)",
@@ -107,22 +111,22 @@ namespace xgEditor.CoreCLR
                     ["children"] = new JsonObject { [ProjectService.ProjectModuleId] = scripts },
                 },
             };
-            return new JsonObject { ["EngineConfig"] = engine, ["ScriptModules"] = modules };
+            return new JsonObject { ["EngineConfig"] = engine, ["PhysicsSettings"] = physics.ToConfigTable(), ["ScriptModules"] = modules };
         }
 
-        // The renderer of the default gameconfig.json next to xge.exe (DX12 without one).
-        private static string EditorRendererModule()
+        // An EngineConfig value of the default gameconfig.json next to xge.exe (fallback without one).
+        private static string DefaultEngineValue(string key, string fallback)
         {
             try
             {
                 string path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath ?? string.Empty) ?? string.Empty, "gameconfig.json");
-                if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path))?["EngineConfig"]?["RendererModule"] is JsonNode renderer)
-                    return renderer.GetValue<string>();
+                if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path))?["EngineConfig"]?[key] is JsonNode value)
+                    return value.GetValue<string>();
             }
             catch (Exception e) when (e is IOException or JsonException or InvalidOperationException)
             {
             }
-            return "xgRendererDX12";
+            return fallback;
         }
 
         private static void RemoveOldRuns(string root)

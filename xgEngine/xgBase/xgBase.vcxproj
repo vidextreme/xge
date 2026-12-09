@@ -144,6 +144,8 @@
     <ClInclude Include="public\xgTransforms.h" />
     <ClInclude Include="public\xgMeshRenderer.h" />
     <ClInclude Include="public\xgLights.h" />
+    <ClInclude Include="public\xgPhysics.h" />
+    <ClInclude Include="public\xgPhysicsBackend.h" />
     <ClInclude Include="public\xgRenderScene.h" />
     <ClInclude Include="public\xgRenderPass.h" />
     <ClInclude Include="public\xgRenderPass.hpp" />

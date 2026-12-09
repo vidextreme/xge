@@ -30,6 +30,12 @@ namespace xg.editor
         bool HasThumbnails(string kind) => kind is "material" or "archetype" or "mesh" or "image" or "texture";
         // Built-in engine assets of a kind, listed in their own section after None.
         IReadOnlyList<AssetChoice> ListBuiltIn(string kind) => EngineAssets.List(kind);
+        // The cooked collision of a model (project or built-in), or null when it has none.
+        CollisionAssets.Summary? CollisionOf(string guid) => null;
+        // The cooked collision items of a model without the combined item: meshes ("Body") and, for meshes with several
+        // submeshes, submeshes ("Body/helmet"), with their item GUIDs and summaries, in file order.
+        IReadOnlyList<(string Mesh, string ItemGuid, CollisionAssets.Summary Summary)> CollisionItemsOf(string guid) =>
+            Array.Empty<(string, string, CollisionAssets.Summary)>();
     }
 
     public static class AssetBrowser
@@ -272,6 +278,53 @@ namespace xg.editor
                 first = false;
                 _filtered.Add((choice, null));
             }
+        }
+    }
+
+    // [CollisionMesh] on a model AssetReference: lists only models whose cooked collision has what the sibling mode field
+    // (a ColliderMeshMode: 0 = convex hull, 1 = triangle mesh) needs, and says so when the chosen model lacks it.
+    [CustomPropertyDrawer(typeof(CollisionMeshAttribute))]
+    public sealed class CollisionMeshDrawer : PropertyDrawer
+    {
+        private readonly CollisionMeshPicker _picker = new();
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            CollisionMeshAttribute attribute = Attribute as CollisionMeshAttribute ?? new CollisionMeshAttribute();
+            bool triangles = property.Sibling(attribute.ModeField) is { } mode && System.Convert.ToInt32(mode.Value) == 1;
+            SerializedProperty? itemField = attribute.ItemField.Length > 0 ? property.Sibling(attribute.ItemField) : null;
+            IAssetBrowser? browser = AssetBrowser.Current;
+            AssetReference value = property.Value is AssetReference reference ? reference : default;
+            string guid = value.IsNone ? string.Empty : value.ToString();
+            ResourceGUID itemValue = itemField?.Value is ResourceGUID current ? current : default;
+            string item = itemValue.IsZero ? string.Empty : itemValue.ToString();
+            _picker.Triangles = triangles;
+            if (_picker.Field(property.Name, label, ref guid, ref item))
+            {
+                property.Value = AssetReference.FromText(guid);
+                if (itemField is not null)
+                    itemField.Value = ParseGuid(item);
+            }
+            if (guid.Length == 0 || browser is null)
+                return;
+            CollisionAssets.Summary? picked = item.Length == 0 ? browser.CollisionOf(guid)
+                : browser.CollisionItemsOf(guid).FirstOrDefault(i => string.Equals(i.ItemGuid, item, StringComparison.OrdinalIgnoreCase)) is { ItemGuid: not null } found ? found.Summary : null;
+            if (picked is not { } s || (triangles ? !s.HasMesh : !s.HasHull))
+                Gui.PropertyLabel(" ", picked is null && item.Length > 0 ? "That mesh has no collision any more: pick another"
+                    : triangles ? "No triangle mesh here: set its Collision to Convex Hull and Triangle Mesh" : "No collision: set its Collision to Convex Hull");
+        }
+
+        public static ResourceGUID ParseGuid(string text) =>
+            text.Length == 32 && ulong.TryParse(text[..16], System.Globalization.NumberStyles.HexNumber, null, out ulong hi) &&
+            ulong.TryParse(text[16..], System.Globalization.NumberStyles.HexNumber, null, out ulong lo) ? new ResourceGUID(hi, lo) : default;
+    }
+
+    // The collision item is picked through the [CollisionMesh] field's drill-down, so its own row draws nothing.
+    [CustomPropertyDrawer(typeof(CollisionItemAttribute))]
+    public sealed class CollisionItemDrawer : PropertyDrawer
+    {
+        public override void OnGUI(SerializedProperty property, string label)
+        {
         }
     }
 

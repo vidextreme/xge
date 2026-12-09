@@ -335,6 +335,424 @@ namespace xgEditor.CoreCLR
         }
     }
 
+    // Test component for XG_PHYSICS_TEST=managed: counts its fixed updates and contact events.
+    internal sealed class PhysicsProbe : Component, IComponentFixedUpdate<PhysicsProbe>, IPhysicsContacts
+    {
+        public static int FixedCalls;
+        public static int Contacts;
+        public static ActorID LastOther;
+
+        public static void OnFixedUpdate(PhysicsProbe component, float fixedDeltaTime) => FixedCalls++;
+
+        public void OnContactBegin(in PhysicsContact contact, ActorID other)
+        {
+            Contacts++;
+            LastOther = other;
+        }
+    }
+
+    // Test hook (XG_PHYSICS_TEST=managed, with XG_UI_TEST_PLAY=play and a config whose PhysicsModule is xgPhysicsJolt): a
+    // ground ColliderShape and a ball (ColliderShape + RigidBody + PhysicsProbe) made from C#. After 1.5 s of play it checks the
+    // ball rests on the ground, the fixed-update count, the contact callback and a ray cast, stops play and checks the
+    // ball's pose came back; logs [PhysicsManaged] lines.
+    // XG_PHYSICS_TEST=material with XG_UI_TEST_PLAY=play on SampleGame: once play starts, slides a box with
+    // Assets/Physics/Ice.xpm and a plain one across the floor and drops a sphere with Bouncy.xpm next to a plain one;
+    // 3 s later logs how far each slid and how high each bounced.
+    internal static class PhysicsMaterialSmoke
+    {
+        static int _frames = -1;
+        static Actor? _iceBox, _plainBox, _bouncy, _plainBall;
+        static float _bouncyPeak, _plainPeak;
+        static bool _bouncyLanded, _plainLanded;
+        static System.Diagnostics.Stopwatch? _clock;
+
+        static Actor Body(string name, Vector3 position, Action<ColliderShape> shape, string? material)
+        {
+            Actor actor = Actor.Create(name);
+            actor.AddTransform().LocalPosition = position;
+            ColliderShape collider = actor.AddComponent<ColliderShape>();
+            shape(collider);
+            if (material is not null && ProjectService.Assets?.GuidOf(material) is { } guid)
+                collider.Material = AssetReference.FromText(guid);
+            actor.AddComponent<RigidBody>();
+            return actor;
+        }
+
+        static void Track(Actor? ball, ref bool landed, ref float peak)
+        {
+            if (ball?.Transform is not { } transform)
+                return;
+            float y = transform.LocalPosition.y;
+            if (!landed && y < 0.6f)
+                landed = true;
+            else if (landed)
+                peak = MathF.Max(peak, y);
+        }
+
+        public static void Update()
+        {
+            if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST") != "material" || !PlayMode.IsActive)
+                return;
+            _frames++;
+            if (_frames == 0)
+            {
+                Actor floor = Actor.Create("MaterialFloor");
+                floor.AddTransform().LocalPosition = new Vector3(0, -0.5f, 0);
+                floor.AddComponent<ColliderShape>().Size = new Vector3(60, 1, 60);
+                _iceBox = Body("IceBox", new Vector3(-3, 0.5f, 0), c => c.Size = new Vector3(1, 1, 1), "Assets/Physics/Ice.xpm");
+                _plainBox = Body("PlainBox", new Vector3(3, 0.5f, 0), c => c.Size = new Vector3(1, 1, 1), null);
+                _bouncy = Body("BouncyBall", new Vector3(-3, 3, 8), c => { c.Shape = ColliderPrimitive.Sphere; c.Radius = 0.5f; }, "Assets/Physics/Bouncy.xpm");
+                _plainBall = Body("PlainBall", new Vector3(3, 3, 8), c => { c.Shape = ColliderPrimitive.Sphere; c.Radius = 0.5f; }, null);
+                Debug.Log($"[PhysicsMaterial] Ice {_iceBox.GetComponent<ColliderShape>()?.Material.IsNone == false}, Bouncy {_bouncy.GetComponent<ColliderShape>()?.Material.IsNone == false}");
+            }
+            else if (_frames == 5)
+            {
+                _iceBox!.GetComponent<RigidBody>()!.Velocity = new Vector3(0, 0, 6);
+                _plainBox!.GetComponent<RigidBody>()!.Velocity = new Vector3(0, 0, 6);
+                _clock = System.Diagnostics.Stopwatch.StartNew();
+            }
+            if (_frames > 5)
+            {
+                Track(_bouncy, ref _bouncyLanded, ref _bouncyPeak);
+                Track(_plainBall, ref _plainLanded, ref _plainPeak);
+            }
+            if (_clock is { Elapsed.TotalSeconds: >= 3.0 })
+            {
+                _clock = null;
+                float ice = _iceBox!.Transform!.LocalPosition.z, plain = _plainBox!.Transform!.LocalPosition.z;
+                Debug.Log($"[PhysicsMaterial] {(ice > plain * 2.0f ? "PASS" : "FAIL")} ice box slid {ice:F2} m, plain box {plain:F2} m");
+                Debug.Log($"[PhysicsMaterial] {(_bouncyPeak > 1.5f && _bouncyPeak > _plainPeak + 0.8f ? "PASS" : "FAIL")} bouncy ball rose to {_bouncyPeak:F2} m after landing, plain ball {_plainPeak:F2} m");
+            }
+        }
+    }
+
+    // XG_PHYSICS_TEST=zone with XG_UI_TEST_PLAY=play: a 10 m box zone with half the world's gravity (blend 2 m); one
+    // sphere falls inside it and one outside. Logs the zone gravity queries at once and the fall speeds 0.5 s later.
+    internal static class PhysicsZoneSmoke
+    {
+        static int _frames = -1;
+        static Actor? _inside, _outside;
+        static System.Diagnostics.Stopwatch? _clock;
+
+        static Actor Ball(string name, Vector3 position)
+        {
+            Actor actor = Actor.Create(name);
+            actor.AddTransform().LocalPosition = position;
+            ColliderShape collider = actor.AddComponent<ColliderShape>();
+            collider.Shape = ColliderPrimitive.Sphere;
+            collider.Radius = 0.25f;
+            actor.AddComponent<RigidBody>();
+            return actor;
+        }
+
+        public static void Update()
+        {
+            if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST") != "zone" || !PlayMode.IsActive)
+                return;
+            _frames++;
+            Vector3 world = Physics.Gravity;
+            if (_frames == 0)
+            {
+                Actor zoneActor = Actor.Create("HalfGravityZone");
+                zoneActor.AddTransform().LocalPosition = new Vector3(0, 100, 0);
+                PhysicsZone zone = zoneActor.AddComponent<PhysicsZone>();
+                zone.Size = new Vector3(10, 10, 10);
+                zone.Gravity = world * 0.5f;
+                zone.Data1.BlendDistance = 2.0f;
+                _inside = Ball("ZoneInside", new Vector3(0, 104, 0));
+                _outside = Ball("ZoneOutside", new Vector3(30, 104, 0));
+            }
+            else if (_frames == 2)
+            {
+                float edge = Physics.GetGravityAt(new Vector3(6, 100, 0)).y;
+                float center = Physics.GetGravityAt(new Vector3(0, 100, 0)).y;
+                float far = Physics.GetGravityAt(new Vector3(30, 100, 0)).y;
+                Debug.Log($"[PhysicsZone] {(MathF.Abs(center - world.y * 0.5f) < 1e-3f && MathF.Abs(edge - world.y * 0.75f) < 1e-3f && MathF.Abs(far - world.y) < 1e-3f ? "PASS" : "FAIL")} gravity at the centre {center:F3}, 1 m into the blend {edge:F3}, outside {far:F3} (world {world.y:F3})");
+                _inside!.GetComponent<RigidBody>()!.Velocity = default;
+                _outside!.GetComponent<RigidBody>()!.Velocity = default;
+                _clock = System.Diagnostics.Stopwatch.StartNew();
+            }
+            else if (_clock is { Elapsed.TotalSeconds: >= 0.5 })
+            {
+                _clock = null;
+                float inside = _inside!.GetComponent<RigidBody>()!.Velocity.y, outside = _outside!.GetComponent<RigidBody>()!.Velocity.y;
+                float ratio = outside != 0.0f ? inside / outside : 0.0f;
+                Debug.Log($"[PhysicsZone] {(MathF.Abs(ratio - 0.5f) < 0.06f ? "PASS" : "FAIL")} fall speed inside {inside:F2} m/s, outside {outside:F2} m/s (ratio {ratio:F2}, expected 0.5)");
+            }
+        }
+    }
+
+    // XG_PHYSICS_TEST=hull with XG_PHYSICS_TEST_MODEL=<Assets/...fbx> and XG_UI_TEST_PLAY=play: turns the model's
+    // collision on (mesh mode) and rebuilds it before play; in play drops the model as a dynamic convex hull onto a floor,
+    // and drops a sphere onto a static triangle-mesh copy. 3 s later logs where both came to rest.
+    internal static class PhysicsHullSmoke
+    {
+        static int _editFrames, _frames = -1;
+        static Actor? _hull, _ball, _meshActor;
+        static AssetReference _model;
+        static System.Diagnostics.Stopwatch? _clock;
+        static bool _caught;
+
+        public static void Update()
+        {
+            if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST") != "hull" || Environment.GetEnvironmentVariable("XG_PHYSICS_TEST_MODEL") is not { Length: > 0 } path)
+                return;
+            if (!PlayMode.IsActive)
+            {
+                if (++_editFrames != 10 || ProjectService.Assets is not { } assets)
+                    return;
+                xg.editor.AssetMeta meta = xg.editor.AssetMetaStore.Read(assets.FullPath(path));
+                System.Text.Json.Nodes.JsonObject import = meta.Importer["import"] as System.Text.Json.Nodes.JsonObject ?? new();
+                import["collision"] = new System.Text.Json.Nodes.JsonObject { ["mode"] = "mesh", ["maxHullVertices"] = 32 };
+                bool set = assets.SetImportSettings(path, (System.Text.Json.Nodes.JsonObject)import.DeepClone());
+                assets.BuildAll();
+                _model = AssetReference.FromText(assets.GuidOf(path));
+                Debug.Log($"[PhysicsHull] Collision on for {path}: {set}, model {(_model.IsNone ? "missing" : "found")}");
+                return;
+            }
+            _frames++;
+            if (_frames == 0)
+            {
+                if (_model.IsNone)
+                    _model = AssetReference.FromText(ProjectService.Assets?.GuidOf(path));
+                Actor floor = Actor.Create("HullFloor");
+                floor.AddTransform().LocalPosition = new Vector3(0, -0.5f, 0);
+                floor.AddComponent<ColliderShape>().Size = new Vector3(80, 1, 80);
+                _hull = Actor.Create("HullBody");
+                _hull.AddTransform().LocalPosition = new Vector3(-4, 3, 20);
+                ColliderMesh hull = _hull.AddComponent<ColliderMesh>();
+                hull.Mode = ColliderMeshMode.ConvexHull;
+                hull.Mesh = _model;
+                _hull.AddComponent<RigidBody>();
+                _meshActor = Actor.Create("MeshStatic");
+                Transform meshTransform = _meshActor.AddTransform();
+                meshTransform.LocalPosition = new Vector3(4, 2, 20);
+                meshTransform.LocalScale = new Vector3(5, 5, 5);
+                ColliderMesh mesh = _meshActor.AddComponent<ColliderMesh>();
+                mesh.Mode = ColliderMeshMode.TriangleMesh;
+                mesh.Mesh = _model;
+                _ball = Actor.Create("MeshBall");
+                _ball.AddTransform().LocalPosition = new Vector3(4, 9, 20);
+                ColliderShape ball = _ball.AddComponent<ColliderShape>();
+                ball.Shape = ColliderPrimitive.Sphere;
+                ball.Radius = 0.1f;
+                _ball.AddComponent<RigidBody>();
+            }
+            else if (_frames == 3)
+            {
+                bool loaded = Physics.TryGetCollision(_model.Guid, default, out CollisionInfo info);
+                int downHits = 0, upHits = 0;
+                Vector3? drop = null;
+                for (int gx = 0; gx < 8; gx++)
+                    for (int gz = 0; gz < 8; gz++)
+                    {
+                        float x = 4 + (info.BoundsMin.x + (info.BoundsMax.x - info.BoundsMin.x) * (gx + 0.5f) / 8) * 5;
+                        float z = 20 + (info.BoundsMin.z + (info.BoundsMax.z - info.BoundsMin.z) * (gz + 0.5f) / 8) * 5;
+                        if (Physics.Raycast(new Vector3(x, 9, z), new Vector3(0, -1, 0), out PhysicsHit down) && down.Actor == _meshActor!.ID)
+                        {
+                            downHits++;
+                            if (drop is not { } best || down.Point.y > best.y)
+                                drop = down.Point;
+                        }
+                        if (Physics.Raycast(new Vector3(x, 1, z), new Vector3(0, 1, 0), out PhysicsHit up) && up.Actor == _meshActor!.ID)
+                            upHits++;
+                    }
+                Debug.Log($"[PhysicsHull] {(downHits > 0 && upHits > 0 ? "PASS" : "FAIL")} rays hit the scaled triangle mesh: {downHits}/64 from above, {upHits}/64 from below");
+                Vector3 target = drop ?? new Vector3(4, 0, 20);
+                _ball!.Transform!.LocalPosition = new Vector3(target.x, target.y + 1.0f, target.z);
+                _ball.GetComponent<RigidBody>()!.Velocity = default;
+                Debug.Log($"[PhysicsHull] Collision {(loaded ? "loaded" : "missing")}: hull {info.HullPointCount} points, {info.HullTriangleCount} faces, mesh {info.MeshTriangleCount} triangles, bounds {info.BoundsMin} .. {info.BoundsMax}");
+                _clock = System.Diagnostics.Stopwatch.StartNew();
+            }
+            else if (_clock is { Elapsed.TotalSeconds: < 3.0 } running)
+            {
+                if (running.Elapsed.TotalSeconds > 0.3 && _ball!.Transform!.LocalPosition.y > 2.0f && MathF.Abs(_ball.GetComponent<RigidBody>()!.Velocity.y) < 0.3f)
+                    _caught = true;
+            }
+            else if (_clock is not null)
+            {
+                _clock = null;
+                Physics.TryGetCollision(_model.Guid, default, out CollisionInfo info);
+                float hullY = _hull!.Transform!.LocalPosition.y, speed = _hull.GetComponent<RigidBody>()!.Velocity.Length();
+                float rest = -info.BoundsMin.y;
+                Debug.Log($"[PhysicsHull] {(MathF.Abs(hullY - rest) < 0.35f + info.BoundsMax.y - info.BoundsMin.y && hullY > -0.05f && speed < 0.2f ? "PASS" : "FAIL")} hull body rests at y {hullY:F2} (speed {speed:F2}, model bottom {info.BoundsMin.y:F2})");
+                float ballY = _ball!.Transform!.LocalPosition.y;
+                Debug.Log($"[PhysicsHull] {(_caught ? "PASS" : "FAIL")} sphere {(_caught ? "came to rest on" : "never rested on")} the scaled triangle mesh (now at y {ballY:F2}; mesh spans y {2.0f + info.BoundsMin.y * 5.0f:F2} .. {2.0f + info.BoundsMax.y * 5.0f:F2})");
+            }
+        }
+    }
+
+    // XG_PHYSICS_TEST=hulledit with XG_PHYSICS_TEST_MODEL=<Assets/...fbx or engine/meshes/...> (XG_PHYSICS_TEST_COLLISION=
+    // none|convex|mesh|keep, default convex; keep leaves the import settings alone): sets the model's collision import mode, authors a floor and a dynamic ColliderMesh (convex hull)
+    // scene actor in edit mode, then plays and logs after 3 s whether the hull fell.
+    internal static class PhysicsHullEditSmoke
+    {
+        static int _editFrames;
+        static Actor? _hull;
+        static System.Diagnostics.Stopwatch? _clock;
+        static bool _done;
+
+        public static void Update()
+        {
+            if (_done || Environment.GetEnvironmentVariable("XG_PHYSICS_TEST") != "hulledit" || Environment.GetEnvironmentVariable("XG_PHYSICS_TEST_MODEL") is not { Length: > 0 } path)
+                return;
+            if (!PlayMode.IsActive)
+            {
+                ++_editFrames;
+                if (ProjectService.Assets is not { } assets)
+                    return;
+                if (_editFrames == 10 && Environment.GetEnvironmentVariable("XG_PHYSICS_TEST_COLLISION") != "keep")
+                {
+                    string mode = Environment.GetEnvironmentVariable("XG_PHYSICS_TEST_COLLISION") ?? "convex";
+                    xg.editor.AssetMeta meta = xg.editor.AssetMetaStore.Read(assets.FullPath(path));
+                    System.Text.Json.Nodes.JsonObject import = meta.Importer["import"] as System.Text.Json.Nodes.JsonObject ?? new();
+                    if (mode == "none")
+                        import.Remove("collision");
+                    else
+                        import["collision"] = new System.Text.Json.Nodes.JsonObject { ["mode"] = mode, ["maxHullVertices"] = 32 };
+                    if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST_MESHMODE") is { Length: > 0 } meshMode && meshMode.Split(':') is { Length: 2 } bits)
+                    {
+                        if (import["collision"] is not System.Text.Json.Nodes.JsonObject collision)
+                            import["collision"] = collision = new System.Text.Json.Nodes.JsonObject { ["mode"] = "none", ["maxHullVertices"] = 32 };
+                        collision["meshes"] = new System.Text.Json.Nodes.JsonObject { [bits[0]] = new System.Text.Json.Nodes.JsonObject { ["mode"] = bits[1] } };
+                    }
+                    assets.SetImportSettings(path, (System.Text.Json.Nodes.JsonObject)import.DeepClone());
+                    assets.BuildAll();
+                    Debug.Log($"[PhysicsHullEdit] Collision mode {mode} for {path}");
+                }
+                else if (_editFrames == 20)
+                {
+                    Actor floor = SceneManager.CreateActor("EditFloor")!;
+                    floor.AddTransform().LocalPosition = new Vector3(0, -0.5f, 0);
+                    floor.AddComponent<ColliderShape>().Size = new Vector3(80, 1, 80);
+                    _hull = SceneManager.CreateActor("EditHull")!;
+                    _hull.AddTransform().LocalPosition = new Vector3(0, 3, 0);
+                    ColliderMesh hull = _hull.AddComponent<ColliderMesh>();
+                    hull.Mode = ColliderMeshMode.ConvexHull;
+                    hull.Mesh = AssetReference.FromText(xg.editor.EngineAssets.IsEnginePath(path) ? xg.editor.EngineAssets.GuidOf(path) : assets.GuidOf(path));
+                    var items = xg.editor.AssetBrowser.Current?.CollisionItemsOf(hull.Mesh.ToString());
+                    Debug.Log($"[PhysicsHullEdit] collision items: {string.Join(" ", items?.Select(i => $"{i.Mesh}={i.ItemGuid[..8]}(hull {i.Summary.HullPoints}, tris {i.Summary.MeshTriangles})") ?? Array.Empty<string>())}");
+                    if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST_ITEM") is { Length: > 0 } itemMesh)
+                    {
+                        string? itemGuid = items?.FirstOrDefault(i => i.Mesh == itemMesh).ItemGuid;
+                        Debug.Log($"[PhysicsHullEdit] {(itemGuid is null ? "FAIL no" : "PASS found the")} collision item of {itemMesh}");
+                        if (itemGuid is not null)
+                            hull.MeshItem = new ResourceGUID(Convert.ToUInt64(itemGuid[..16], 16), Convert.ToUInt64(itemGuid[16..], 16));
+                    }
+                    _hull.AddComponent<RigidBody>();
+                }
+                else if (_editFrames == 40)
+                {
+                    Debug.Log($"[PhysicsHullEdit] edit mode: {Physics.Stats.Bodies} bodies");
+                    PlayMode.Play();
+                }
+                return;
+            }
+            _clock ??= System.Diagnostics.Stopwatch.StartNew();
+            if (_clock.Elapsed.TotalSeconds < 3.0 || _hull is null)
+                return;
+            _done = true;
+            float y = _hull.Transform!.LocalPosition.y;
+            Debug.Log($"[PhysicsHullEdit] {(y < 2.5f ? "PASS" : "FAIL")} the dynamic hull is at y {y:F2} after 3 s of play (started at 3), {Physics.Stats.Bodies} bodies");
+            PlayMode.Stop();
+        }
+    }
+
+    internal static class PhysicsSmoke
+    {
+        static Actor? _ground;
+        static Actor? _ball;
+        static System.Diagnostics.Stopwatch? _clock;
+        static bool _checkedPlay;
+        static int _editFrames;
+        static int _failures;
+
+        static void Check(string label, bool ok)
+        {
+            if (!ok)
+                _failures++;
+            Debug.Log($"[PhysicsManaged] {(ok ? "PASS" : "FAIL")} {label}");
+        }
+
+        public static void Init()
+        {
+            if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST") != "managed")
+                return;
+            _ground = Actor.Create("PhysicsGround");
+            _ground.AddTransform().LocalPosition = new Vector3(0, -0.5f, 0);
+            _ground.AddComponent<ColliderShape>().Size = new Vector3(20, 1, 20);
+            _ball = Actor.Create("PhysicsBall");
+            _ball.AddTransform().LocalPosition = new Vector3(0, 1.5f, 0);
+            ColliderShape sphere = _ball.AddComponent<ColliderShape>();
+            sphere.Shape = ColliderPrimitive.Sphere;
+            sphere.Radius = 0.5f;
+            RigidBody body = _ball.AddComponent<RigidBody>();
+            _ball.AddComponent<PhysicsProbe>();
+            Check($"backend {Physics.BackendName}, fixed step {Physics.FixedDeltaTime:F4}", Physics.IsAvailable && MathF.Abs(Physics.FixedDeltaTime - 1.0f / 60.0f) < 1e-5f);
+            Check($"RigidBody defaults (mass {body.Mass}, gravity {body.GravityFactor}, {body.MotionType})",
+                body.Mass == 1.0f && body.GravityFactor == 1.0f && body.MotionType == PhysicsMotionType.Dynamic);
+        }
+
+        static int _settingsFrames;
+
+        // XG_PHYSICS_TEST=settings (with a project whose ProjectSettings/Physics.json sets them): logs what reached the
+        // engine 120 frames in.
+        static void CheckSettings()
+        {
+            if (++_settingsFrames != 120)
+                return;
+            xg.editor.PhysicsProjectSettings file = PhysicsRuntime.Current;
+            Vector3 gravity = Physics.Gravity;
+            Check($"gravity {gravity} from Physics.json", MathF.Abs(gravity.y - file.Gravity[1]) < 1e-4f && MathF.Abs(gravity.x - file.Gravity[0]) < 1e-4f);
+            Check($"fixed step {Physics.FixedDeltaTime:F4} = 1/{file.FixedUpdateHz}, max steps {Physics.MaxFixedSteps}",
+                MathF.Abs(Physics.FixedDeltaTime - 1.0f / file.FixedUpdateHz) < 1e-6f && Physics.MaxFixedSteps == file.MaxFixedSteps);
+            bool matrix = true;
+            for (uint a = 0; a < xg.editor.PhysicsProjectSettings.LayerCount; a++)
+                for (uint b = 0; b < xg.editor.PhysicsProjectSettings.LayerCount; b++)
+                    matrix &= Physics.GetLayerCollision(a, b) == file.Collides((int)a, (int)b);
+            Check($"layer matrix matches ({file.LayerName(1)} with itself: {Physics.GetLayerCollision(1, 1)})", matrix);
+            PhysicsSettings native = Physics.GetSettings();
+            Check($"solver {native.VelocitySteps}/{native.PositionSteps}, sleep {native.AllowSleep}",
+                native.VelocitySteps == file.VelocitySteps && native.PositionSteps == file.PositionSteps && (native.AllowSleep != 0) == file.AllowSleep);
+            Debug.Log($"[PhysicsManaged] settings done, {_failures} failure(s)");
+        }
+
+        public static void Update()
+        {
+            if (Environment.GetEnvironmentVariable("XG_PHYSICS_TEST") == "settings")
+                CheckSettings();
+            if (_ball is null)
+                return;
+            if (!_checkedPlay)
+            {
+                if (PlayMode.State != PlayState.Playing)
+                    return;
+                _clock ??= System.Diagnostics.Stopwatch.StartNew();
+                if (_clock.Elapsed.TotalSeconds < 1.5)
+                    return;
+                _checkedPlay = true;
+                double seconds = _clock.Elapsed.TotalSeconds;
+                float y = _ball.Transform!.LocalPosition.y;
+                Check($"ball rests at y {y:F3} (expected 0.5)", y > 0.45f && y < 0.55f);
+                double rate = PhysicsProbe.FixedCalls / seconds;
+                Check($"{PhysicsProbe.FixedCalls} fixed updates in {seconds:F2} s = {rate:F1} per second", rate > 55 && rate < 65);
+                Check($"{PhysicsProbe.Contacts} contact begin(s), other is the ground", PhysicsProbe.Contacts >= 1 && PhysicsProbe.LastOther.Value == _ground!.ID.Value);
+                bool hit = Physics.Raycast(new Vector3(0, 5, 0), new Vector3(0, -1, 0), out PhysicsHit result);
+                Check($"ray down hits the ball at y {result.Point.y:F3}", hit && result.Actor.Value == _ball.ID.Value && MathF.Abs(result.Point.y - 1.0f) < 0.06f);
+                Vector3 velocity = _ball.GetComponent<RigidBody>()!.Velocity;
+                Check($"ball speed {velocity.Length():F3} at rest", velocity.Length() < 0.1f);
+                PlayMode.Stop();
+                return;
+            }
+            if (PlayMode.State != PlayState.Edit || ++_editFrames != 10)
+                return;
+            float restored = _ball.Transform!.LocalPosition.y;
+            Check($"ball back at y {restored:F3} after Stop", MathF.Abs(restored - 1.5f) < 1e-4f);
+            Check($"{Physics.Stats.Bodies} bodies rebuilt after Stop", Physics.Stats.Bodies == 2);
+            Debug.Log($"[PhysicsManaged] done, {_failures} failure(s)");
+        }
+    }
+
     internal static unsafe class ModelSmoke
     {
         static ResourceHandle _handle;
@@ -1977,6 +2395,7 @@ namespace xgEditor.CoreCLR
             ArchetypeSmoke.Init();
             TransformSmoke.Init();
             DataSmoke.Init();
+            PhysicsSmoke.Init();
             EditorLayout.ApplyPanels(false);
             ModulesPanel.ApplyStartupFocus();
             return 1;
@@ -2305,6 +2724,7 @@ namespace xgEditor.CoreCLR
             ProjectService.Assets?.Update();
             ProjectService.Update();
             PipelineRuntime.Update();
+            PhysicsRuntime.Update();
             AssetThumbnails.NewFrame();
             PlayMode.Update(dt);
             UpdateSelectionHooks();
@@ -2324,6 +2744,11 @@ namespace xgEditor.CoreCLR
             SceneSmoke.Update();
             TransformSmoke.Update();
             DataSmoke.Update();
+            PhysicsSmoke.Update();
+            PhysicsMaterialSmoke.Update();
+            PhysicsZoneSmoke.Update();
+            PhysicsHullSmoke.Update();
+            PhysicsHullEditSmoke.Update();
             ModulesPanel.UpdateHooks();
             if (!ModulesPanel.Standalone)
                 EditorLayout.Tick();

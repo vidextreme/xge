@@ -11,6 +11,7 @@
 #include "xgStream.h"
 #include "xgPathUtils.h"
 #include "xgEngine.h"
+#include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
 #include "xgVersion.h"
@@ -96,6 +97,31 @@ void _LogMsg(xg::MessageType _type, const char* _message)
 {
     printf("%s\n", _message);
     fflush(stdout);
+}
+
+// The "PhysicsSettings" table (the editor writes it from ProjectSettings/Physics.json for a player build): gravity,
+// solver steps, sleeping, the default material, the layer matrix and the fixed update clock.
+static void ApplyPhysicsSettings(xg::Engine& engine, const xg::JSON& json)
+{
+    xg::JSON table;
+    if (!json.GetTable("PhysicsSettings", table))
+        return;
+    xg::PhysicsSettings settings = xg::DefaultPhysicsSettings();
+    for (int i = 0; i < 3; ++i)
+        settings.Gravity[i] = table.GetArrayFloat("gravity", i, settings.Gravity[i]);
+    settings.VelocitySteps = static_cast<uint32_t>(table.GetInt("velocitySteps", static_cast<int>(settings.VelocitySteps)));
+    settings.PositionSteps = static_cast<uint32_t>(table.GetInt("positionSteps", static_cast<int>(settings.PositionSteps)));
+    settings.AllowSleep = table.GetBool("allowSleep", settings.AllowSleep != 0) ? 1u : 0u;
+    const char* material = table.GetString("defaultMaterial", "");
+    if (material && std::strlen(material) == xg::ResourceGUIDTextLength)
+        xg::ParseResourceGUID(material, std::strlen(material), &settings.DefaultMaterial);
+    for (uint32_t i = 0; i < xg::PhysicsLayerCount; ++i)
+        settings.CollisionMatrix[i] = table.GetArrayUInt("collisionMatrix", static_cast<int>(i), settings.CollisionMatrix[i]);
+    if (xg::PhysicsSystem* physics = engine.GetSubsystem<xg::PhysicsSystem>())
+        physics->ApplySettings(&settings);
+    engine.SetFixedUpdate(table.GetInt("fixedUpdateHz", 0), table.GetInt("maxFixedSteps", 0));
+    xg::Log(xg::MessageType::Info, "%s: physics settings: gravity (%.2f, %.2f, %.2f), %u/%u solver steps", _configName.c_str(),
+        settings.Gravity[0], settings.Gravity[1], settings.Gravity[2], settings.VelocitySteps, settings.PositionSteps);
 }
 
 static ConfigResult LoadGameConfig(xg::Engine& engine, const char* path, xg::JSON& json, xg::EngineConfig& config, xg::ReflectStringStore& strings)
@@ -298,6 +324,7 @@ int main(int argc, char** argv)
         hasRenderer ? (std::string(config.RendererModule) + ".dll").c_str() : "", 0.07f);
     if (!engine.Initialize(config))
         return -1;
+    ApplyPhysicsSettings(engine, gameConfig);
 
     if (LoadScriptModules(engine, gameConfig, "ScriptModules", nullptr, nullptr, nullptr, configStrings) == 0)
         xg::Log(xg::MessageType::Error, "%s: no script modules loaded (add a \"ScriptModules\" table)", _configName.c_str());

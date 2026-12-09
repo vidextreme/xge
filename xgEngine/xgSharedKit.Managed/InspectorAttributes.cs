@@ -26,8 +26,8 @@ namespace xg
 
     // Notch tags of a number field: one tag per element, comma separated, drawn in a shaded notch at the left of each
     // element ("x,y,z", "deg", "min,max"). An entry may carry its colour: "near=#c8a040, far=#a060c8". Tags without one
-    // use the axis colours for x/y/z/w and r/g/b/a, and otherwise a stable colour derived from the text. Labels only:
-    // the value is never converted. Without this attribute, no tags are drawn.
+    // use the axis colours for x/y/z/w and r/g/b/a (also with a unit after the letter, "x°"), and otherwise a stable
+    // colour derived from the text. Labels only: the value is never converted. Without this attribute, no tags are drawn.
     [AttributeUsage(AttributeTargets.Field, AllowMultiple = false)]
     public sealed class NotchTagsAttribute : Attribute
     {
@@ -39,6 +39,31 @@ namespace xg
     [AttributeUsage(AttributeTargets.Field, AllowMultiple = false)]
     public sealed class ColorFieldAttribute : Attribute
     {
+    }
+
+    // A uint collision layer (0..31) drawn as a list of the project's layer names.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class PhysicsLayerAttribute : PropertyAttribute
+    {
+    }
+
+    // A model AssetReference of a collider: the picker lists only models with the collision the struct's ModeField
+    // (a ColliderMeshMode) needs.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class CollisionMeshAttribute : PropertyAttribute
+    {
+        public string ModeField { get; set; } = "Mode";
+        // The ResourceGUID field that holds the picked mesh or submesh (zero = the whole model); empty picks models only.
+        public string ItemField { get; set; } = "MeshItem";
+    }
+
+    // Marks the ResourceGUID field that holds a Collider Mesh's collision item. The [CollisionMesh] picker sets it (the
+    // drill-down from the model to a mesh or submesh), so it draws no row of its own.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class CollisionItemAttribute : PropertyAttribute
+    {
+        public string MeshField { get; set; } = "Mesh";
+        public string ModeField { get; set; } = "Mode";
     }
 
     [AttributeUsage(AttributeTargets.Field, AllowMultiple = false)]

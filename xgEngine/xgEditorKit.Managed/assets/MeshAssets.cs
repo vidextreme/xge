@@ -63,6 +63,7 @@ namespace xg.editor
             pipeline.Register(new FbxImporter());
             pipeline.Register(new MeshProcessor());
             pipeline.Register(new HierarchyProcessor());
+            CollisionAssets.Register(pipeline);
         }
 
         // ------------------------------------------------------------
@@ -408,7 +409,7 @@ namespace xg.editor
         private sealed class FbxImporter : IAssetImporter
         {
             public string Id => "mesh.fbx";
-            public int Version => 4;
+            public int Version => 6;
             public string DataFolder => "Models";
             public string DataExtension => ProcessedExtension;
 
@@ -420,7 +421,11 @@ namespace xg.editor
             {
                 ModelImportSettings import = ModelImportSettings.FromJSON(settings);
                 (List<RawPart> parts, List<RawNode> nodes) = FbxReader.Read(sourcePath, import.Scale, import.SourceZUp ? FbxReader.FlagSourceZUp : 0);
-                return ToRawFiles(ApplySettings(parts, import, Path.GetFileName(sourcePath)), nodes);
+                List<RawPart> kept = ApplySettings(parts, import, Path.GetFileName(sourcePath));
+                List<AssetDataFile> files = ToRawFiles(kept, nodes);
+                if (CollisionAssets.ToRawFile(kept, nodes, import) is { } collision)
+                    files.Add(collision);
+                return files;
             }
         }
 
@@ -502,6 +507,17 @@ namespace xg.editor
         public bool SameAs(ModelExtractEntry other) => Extract == other.Extract && Folder == other.Folder && Asset == other.Asset;
     }
 
+    // One mesh's collision override: Mode "" = the model's, else none|convex|mesh; MaxHullVertices 0 = the model's.
+    public sealed class ModelCollisionOverride
+    {
+        public string Mode = string.Empty;
+        public int MaxHullVertices;
+
+        public bool IsDefault => Mode.Length == 0 && MaxHullVertices == 0;
+        public ModelCollisionOverride Clone() => new() { Mode = Mode, MaxHullVertices = MaxHullVertices };
+        public bool SameAs(ModelCollisionOverride other) => Mode == other.Mode && MaxHullVertices == other.MaxHullVertices;
+    }
+
     // A model's import settings (the meta's importer.import): scale, source up axis, normals, the meshes turned off, the
     // FBX materials and textures to extract (with their destinations and the assets they became) and each submesh's
     // starting material: an .xcm GUID, or an FBX material not extracted yet. The materials only pre-fill new Mesh
@@ -516,6 +532,11 @@ namespace xg.editor
         public string MaterialFolder = ".";
         public string TextureFolder = ".";
         public bool ExtractOnSave = true;
+        // Cooked collision: "none", "convex" (hull) or "mesh" (triangles; static and kinematic bodies only).
+        public string Collision = "none";
+        public int MaxHullVertices = CollisionAssets.DefaultMaxHullVertices;
+        // Mesh name -> collision override (collision.meshes).
+        public readonly SortedDictionary<string, ModelCollisionOverride> CollisionMeshes = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, bool> Meshes = new(StringComparer.Ordinal);
         // Item GUID -> an .xcm GUID, or PendingPrefix + an FBX material name (PendingPrefix alone = None, the default material).
         public readonly SortedDictionary<string, string> Submeshes = new(StringComparer.OrdinalIgnoreCase);
@@ -525,6 +546,26 @@ namespace xg.editor
         public bool SourceZUp => UpAxis.Equals("z", StringComparison.OrdinalIgnoreCase);
         public bool RecalculateNormals => Normals.Equals("recalculate", StringComparison.OrdinalIgnoreCase);
         public bool IsMeshImported(string mesh) => !Meshes.TryGetValue(mesh, out bool on) || on;
+
+        public string CollisionModeOf(string mesh) =>
+            CollisionMeshes.TryGetValue(mesh, out ModelCollisionOverride? o) && o.Mode.Length > 0 ? o.Mode : Collision;
+
+        public int MaxHullOf(string mesh) =>
+            CollisionMeshes.TryGetValue(mesh, out ModelCollisionOverride? o) && o.MaxHullVertices > 0 ? o.MaxHullVertices : MaxHullVertices;
+
+        public ModelCollisionOverride CollisionOverrideOf(string mesh) =>
+            CollisionMeshes.TryGetValue(mesh, out ModelCollisionOverride? o) ? o.Clone() : new ModelCollisionOverride();
+
+        public void SetCollisionOverride(string mesh, ModelCollisionOverride value)
+        {
+            if (value.IsDefault)
+                CollisionMeshes.Remove(mesh);
+            else
+                CollisionMeshes[mesh] = value.Clone();
+        }
+
+        // Whether any collision is cooked: the model's mode, or a mesh turned on by its override.
+        public bool CooksCollision => Collision != "none" || CollisionMeshes.Values.Any(o => o.Mode.Length > 0 && o.Mode != "none");
 
         public void SetMeshImported(string mesh, bool on)
         {
@@ -638,6 +679,25 @@ namespace xg.editor
                 settings.TextureFolder = tf;
             if (import["extractOnSave"] is JsonValue onSave && onSave.TryGetValue(out bool extractOnSave))
                 settings.ExtractOnSave = extractOnSave;
+            if (import["collision"] is JsonObject collision)
+            {
+                if (collision["mode"] is JsonValue cm && cm.TryGetValue(out string? collisionMode) && CollisionAssets.Modes.Contains(collisionMode))
+                    settings.Collision = collisionMode!;
+                if (collision["maxHullVertices"] is JsonValue hv && (hv.TryGetValue(out int hull) || (hv.TryGetValue(out double hullValue) && (hull = (int)hullValue) == hull)))
+                    settings.MaxHullVertices = Math.Clamp(hull, 4, 255);
+                if (collision["meshes"] is JsonObject collisionMeshes)
+                    foreach ((string name, JsonNode? node) in collisionMeshes)
+                    {
+                        if (node is not JsonObject entry)
+                            continue;
+                        ModelCollisionOverride value = new();
+                        if (entry["mode"] is JsonValue om && om.TryGetValue(out string? overrideMode) && CollisionAssets.Modes.Contains(overrideMode))
+                            value.Mode = overrideMode!;
+                        if (entry["maxHullVertices"] is JsonValue ov && (ov.TryGetValue(out int overrideHull) || (ov.TryGetValue(out double overrideValue) && (overrideHull = (int)overrideValue) == overrideHull)))
+                            value.MaxHullVertices = overrideHull <= 0 ? 0 : Math.Clamp(overrideHull, 4, 255);
+                        settings.SetCollisionOverride(name, value);
+                    }
+            }
             if (import["meshes"] is JsonObject meshes)
                 foreach ((string name, JsonNode? node) in meshes)
                     if (node is JsonObject mesh && mesh["import"] is JsonValue on && on.TryGetValue(out bool value) && !value)
@@ -700,6 +760,27 @@ namespace xg.editor
             import["materialFolder"] = MaterialFolder;
             import["textureFolder"] = TextureFolder;
             import["extractOnSave"] = ExtractOnSave;
+            if (Collision != "none" || MaxHullVertices != CollisionAssets.DefaultMaxHullVertices || CollisionMeshes.Count > 0)
+            {
+                JsonObject collision = new() { ["mode"] = Collision, ["maxHullVertices"] = MaxHullVertices };
+                if (CollisionMeshes.Count > 0)
+                {
+                    JsonObject collisionMeshes = new();
+                    foreach ((string name, ModelCollisionOverride value) in CollisionMeshes)
+                    {
+                        JsonObject entry = new();
+                        if (value.Mode.Length > 0)
+                            entry["mode"] = value.Mode;
+                        if (value.MaxHullVertices > 0)
+                            entry["maxHullVertices"] = value.MaxHullVertices;
+                        collisionMeshes[name] = entry;
+                    }
+                    collision["meshes"] = collisionMeshes;
+                }
+                import["collision"] = collision;
+            }
+            else
+                import.Remove("collision");
             JsonObject meshes = new();
             foreach ((string name, bool on) in Meshes)
                 meshes[name] = new JsonObject { ["import"] = on };
@@ -719,9 +800,12 @@ namespace xg.editor
             ModelImportSettings copy = new()
             {
                 Scale = Scale, UpAxis = UpAxis, Normals = Normals, MaterialFolder = MaterialFolder, TextureFolder = TextureFolder, ExtractOnSave = ExtractOnSave,
+                Collision = Collision, MaxHullVertices = MaxHullVertices,
             };
             foreach ((string name, bool on) in Meshes)
                 copy.Meshes[name] = on;
+            foreach ((string name, ModelCollisionOverride value) in CollisionMeshes)
+                copy.CollisionMeshes[name] = value.Clone();
             foreach ((string item, string value) in Submeshes)
                 copy.Submeshes[item] = value;
             foreach ((string name, ModelExtractEntry entry) in Materials)
@@ -740,7 +824,10 @@ namespace xg.editor
 
         public bool SameAs(ModelImportSettings other) =>
             Scale == other.Scale && UpAxis == other.UpAxis && Normals == other.Normals && MaterialFolder == other.MaterialFolder &&
-            TextureFolder == other.TextureFolder && ExtractOnSave == other.ExtractOnSave && Meshes.SequenceEqual(other.Meshes) &&
+            TextureFolder == other.TextureFolder && ExtractOnSave == other.ExtractOnSave &&
+            Collision == other.Collision && MaxHullVertices == other.MaxHullVertices && Meshes.SequenceEqual(other.Meshes) &&
+            CollisionMeshes.Count == other.CollisionMeshes.Count &&
+            CollisionMeshes.Zip(other.CollisionMeshes).All(p => p.First.Key == p.Second.Key && p.First.Value.SameAs(p.Second.Value)) &&
             Submeshes.SequenceEqual(other.Submeshes) && SameEntries(Materials, other.Materials) && SameEntries(Textures, other.Textures);
     }
 

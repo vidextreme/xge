@@ -164,7 +164,7 @@ namespace xg.editor
         private sealed class Importer : IAssetImporter
         {
             public string Id => "mesh.primitive";
-            public int Version => 1;
+            public int Version => 3;
             public string DataFolder => "Models";
             public string DataExtension => MeshAssets.ProcessedExtension;
 
@@ -196,7 +196,18 @@ namespace xg.editor
                     throw new InvalidDataException($"Invalid primitive JSON: {e.Message}");
                 }
                 MeshAssets.RawNode node = new() { Name = part.MeshName, Mesh = 0 };
-                return MeshAssets.ToRawFiles(new[] { part }, new[] { node });
+                List<AssetDataFile> files = new(MeshAssets.ToRawFiles(new[] { part }, new[] { node }));
+                ModelImportSettings collision = new() { Collision = IsFlat(part) ? "mesh" : "convex" };
+                if (CollisionAssets.ToRawFile(new[] { part }, new[] { node }, collision) is { } raw)
+                    files.Add(raw);
+                return files;
+            }
+
+            // Plane and quad have no volume, so they get a triangle mesh instead of a hull.
+            private static bool IsFlat(MeshAssets.RawPart part)
+            {
+                (float[] min, float[] max) = ConvexHull3D.Bounds(part.Positions);
+                return max[0] - min[0] < 1e-4f || max[1] - min[1] < 1e-4f || max[2] - min[2] < 1e-4f;
             }
         }
     }

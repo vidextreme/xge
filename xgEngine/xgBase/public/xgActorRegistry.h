@@ -66,5 +66,11 @@ namespace xg
         virtual void RemoveDestroyListener(uint32_t moduleId, ActorDestroyedFn fn, void* user) = 0;
         virtual void RemoveDestroyListeners(uint32_t moduleId) = 0;
         virtual void NotifyDestroyed(ActorID id) = 0;
+
+        // Fixed-step updates (EngineConfig.FixedUpdateHz): one callback per module, run once per fixed step with the
+        // fixed delta time, gated per module by delta like UpdateActorsPerModule. RemoveDestroyListeners also removes them.
+        virtual void AddFixedUpdateCallback(uint32_t moduleId, ActorUpdateFn fn) = 0;
+        virtual void RemoveFixedUpdateCallback(uint32_t moduleId) = 0;
+        virtual void UpdateActorsFixedPerModule(float fixedDt, ActorDeltaFn delta, void* user) = 0;
     };
 }

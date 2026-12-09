@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 using xg.math;
@@ -108,6 +109,9 @@ internal static partial class Program
         Run(nameof(TestIconImage), TestIconImage);
         Run(nameof(TestRichText), TestRichText);
         Run(nameof(TestSettingsModel), TestSettingsModel);
+        Run(nameof(TestPhysicsSettings), TestPhysicsSettings);
+        Run(nameof(TestPhysicsMaterialAsset), TestPhysicsMaterialAsset);
+        Run(nameof(TestConvexHull3D), TestConvexHull3D);
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
         Run(nameof(TestRenderFeatureSettings), TestRenderFeatureSettings);
 
@@ -892,7 +896,10 @@ internal static partial class Program
             string? xdv = pipeline.FindFile(guid, ".xdv");
             Check(xdv is not null && Path.GetFileName(Path.GetDirectoryName(xdv)) == "models", "the model data goes in the lower-case models folder");
             Check(xdv is not null && Resources.ValidateChunkFile(File.ReadAllBytes(xdv)) == ChunkFileStatus.Valid, "the primitive's model data is valid for the native reader");
-            Check(meta.Items.Count == 2 && meta.Items.Any(i => i.Kind == MeshAssets.SubmeshKind && i.Path == "sphere/default"), "one submesh item plus the hierarchy");
+            Check(meta.Items.Count == 4 && meta.Items.Any(i => i.Kind == MeshAssets.SubmeshKind && i.Path == "sphere/default")
+                && meta.Items.Count(i => i.Kind == CollisionAssets.Kind) == 2, "one submesh item, the hierarchy and two collision items");
+            string? xdc = pipeline.FindFile(guid, CollisionAssets.ProcessedExtension);
+            Check(xdc is not null && CollisionAssets.ReadSummary(xdc) is { HasHull: true, HasMesh: false }, "a sphere primitive cooks a convex hull");
 
             File.WriteAllText(source, "{ \"shape\": \"teapot\" }");
             AssetBuildResult bad = pipeline.Build(request with { });
@@ -1360,11 +1367,11 @@ internal static partial class Program
         Check(System.Text.Encoding.UTF8.GetString(deferredStrings, baseOffset, Array.IndexOf(deferredStrings, (byte)0, baseOffset) - baseOffset) == "xg.Deferred"
             && deferred.Problems(null).Count == 0, "a deferred pipeline stores its base");
         Check(PipelineAsset.Parse("{ \"base\": \"xg.Nope\", \"features\": [] }").Problems(null).Any(p => p.Contains("xg.Nope")), "an unknown base is a problem");
-        Check(new[] { RenderTextureAssets.ProcessedExtension, ProfileAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
-                ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension }
+        Check(new[] { PhysicsMaterialAssets.ProcessedExtension, RenderTextureAssets.ProcessedExtension, ProfileAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
+                ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension, CollisionAssets.ProcessedExtension }
                 .All(e => !e.Equals(PipelineAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase))
-            && new[] { RenderTextureAssets.RawExtension, ProfileAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
-                ShaderAssets.RawExtension, ArchetypeAssets.RawExtension, MeshAssets.RawMeshExtension, MeshAssets.RawHierarchyExtension }
+            && new[] { PhysicsMaterialAssets.RawExtension, RenderTextureAssets.RawExtension, ProfileAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
+                ShaderAssets.RawExtension, ArchetypeAssets.RawExtension, MeshAssets.RawMeshExtension, MeshAssets.RawHierarchyExtension, CollisionAssets.RawExtension }
                 .All(e => !e.Equals(PipelineAssets.RawExtension, StringComparison.OrdinalIgnoreCase)),
             "pipeline data has extensions of its own");
 
@@ -1597,6 +1604,152 @@ internal static partial class Program
         ArchetypeAsset moved = asset.Clone();
         Check(moved.ReplaceGuid(model, "00000000000000000000000000000abc") && moved.Objects.Where(o => o.Kind == ArchetypeNodeKind.Mesh).All(o => o.Model == "00000000000000000000000000000abc"),
             "ReplaceGuid repairs model references");
+    }
+
+    private static void TestConvexHull3D()
+    {
+        static bool Closed(ConvexHull3D hull)
+        {
+            HashSet<(uint, uint)> edges = new();
+            for (int t = 0; t < hull.Triangles.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                    if (!edges.Add((hull.Triangles[t + e], hull.Triangles[t + (e + 1) % 3])))
+                        return false;
+            return edges.All(e => edges.Contains((e.Item2, e.Item1))) && hull.PointCount - edges.Count / 2 + hull.TriangleCount == 2;
+        }
+
+        static bool Contains(ConvexHull3D hull, float[] points, float tolerance)
+        {
+            for (int t = 0; t < hull.Triangles.Length; t += 3)
+            {
+                Vector3 a = At(hull.Points, (int)hull.Triangles[t]), b = At(hull.Points, (int)hull.Triangles[t + 1]), c = At(hull.Points, (int)hull.Triangles[t + 2]);
+                Vector3 n = Vector3.Cross(b - a, c - a).Normalized();
+                for (int i = 0; i < points.Length / 3; i++)
+                    if (Vector3.Dot(n, At(points, i) - a) > tolerance)
+                        return false;
+            }
+            return true;
+        }
+
+        static Vector3 At(float[] p, int i) => new(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+
+        List<float> cube = new();
+        for (int i = 0; i < 8; i++)
+            cube.AddRange(new[] { (i & 1) != 0 ? 1.0f : -1.0f, (i & 2) != 0 ? 1.0f : -1.0f, (i & 4) != 0 ? 1.0f : -1.0f });
+        cube.AddRange(new[] { 0.0f, 0.0f, 0.0f, 0.5f, 0.2f, -0.3f, 1.0f, 1.0f, 1.0f });
+        ConvexHull3D box = ConvexHull3D.Build(cube.ToArray());
+        Check(box.IsValid && box.PointCount == 8 && Closed(box) && Contains(box, cube.ToArray(), 1e-4f), $"a cube's hull keeps its 8 corners ({box.PointCount} points, {box.TriangleCount} triangles)");
+
+        Random random = new(7);
+        float[] sphere = new float[3000 * 3];
+        for (int i = 0; i < 3000; i++)
+        {
+            Vector3 v = new Vector3((float)random.NextDouble() * 2 - 1, (float)random.NextDouble() * 2 - 1, (float)random.NextDouble() * 2 - 1).Normalized() * (float)(0.5 + random.NextDouble() * 0.5);
+            sphere[i * 3] = v.x * 3.0f;
+            sphere[i * 3 + 1] = v.y + 10.0f;
+            sphere[i * 3 + 2] = v.z;
+        }
+        ConvexHull3D full = ConvexHull3D.Build(sphere, 255);
+        Check(full.IsValid && full.PointCount <= 255 && Closed(full), $"a point cloud's hull is closed ({full.PointCount} points)");
+        ConvexHull3D limited = ConvexHull3D.Build(sphere, 32);
+        Check(limited.IsValid && limited.PointCount <= 32 && Closed(limited), $"the vertex limit holds ({limited.PointCount} of 32)");
+        Check(!ConvexHull3D.Build(new[] { 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 1f, 1f, 0f }).IsValid, "flat points have no hull");
+
+        MeshAssets.RawPart part = new() { MeshName = "Rock", MaterialName = "Stone", Positions = cube.Take(24).ToArray(), Indices = new uint[] { 0, 1, 3, 0, 3, 2, 4, 6, 7, 0, 0, 1 } };
+        MeshAssets.RawNode node = new() { Name = "Rock", Mesh = 0, Local = new float[] { 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 5, 0, 0, 1 } };
+        ModelImportSettings settings = new() { Collision = "mesh", MaxHullVertices = 16 };
+        AssetDataFile? raw = CollisionAssets.ToRawFile(new[] { part }, new[] { node }, settings);
+        Check(raw is not null && raw.Items.Count == 2 && raw.Items[0].Path == "" && raw.Items[1].Path == "Rock", "collision raw data has a combined item and one per mesh");
+        List<CollisionAssets.Cooked> cooked = CollisionAssets.Cook(raw!);
+        Check(cooked[0].Hull.PointCount == 8 && Math.Abs(cooked[0].Min[0] - 3.0f) < 1e-5f && Math.Abs(cooked[0].Max[0] - 7.0f) < 1e-5f,
+            $"the combined hull is placed by the node ({cooked[0].Min[0]}..{cooked[0].Max[0]})");
+        Check(cooked[1].Indices.Length == 9 && cooked[1].Vertices.Length == 24, $"the welded mesh drops degenerate triangles ({cooked[1].Indices.Length / 3} triangles)");
+        Check(CollisionAssets.ToRawFile(new[] { part }, new[] { node }, new ModelImportSettings()) is null, "collision is off by default");
+        JsonObject import = new();
+        settings.WriteTo(import);
+        ModelImportSettings read = ModelImportSettings.FromJSON(import);
+        Check(read.Collision == "mesh" && read.MaxHullVertices == 16 && read.SameAs(settings), "collision settings round-trip");
+        new ModelImportSettings().WriteTo(import);
+        Check(import["collision"] is null, "default collision settings aren't written");
+
+        MeshAssets.RawPart Shift(string mesh, string material, float dx)
+        {
+            float[] p = part.Positions.ToArray();
+            for (int i = 0; i < p.Length; i += 3)
+                p[i] += dx;
+            return new MeshAssets.RawPart { MeshName = mesh, MaterialName = material, MeshIndex = 0, Positions = p, Indices = part.Indices };
+        }
+        MeshAssets.RawPart[] parts = { Shift("A", "x", 0), Shift("A", "y", 10), Shift("B", "x", 20), Shift("C", "x", 30) };
+        ModelImportSettings perMesh = new() { Collision = "convex", MaxHullVertices = 64 };
+        perMesh.SetCollisionOverride("B", new ModelCollisionOverride { Mode = "mesh", MaxHullVertices = 8 });
+        perMesh.SetCollisionOverride("C", new ModelCollisionOverride { Mode = "none" });
+        perMesh.SetCollisionOverride("A", new ModelCollisionOverride());
+        AssetDataFile? meshes = CollisionAssets.ToRawFile(parts, Array.Empty<MeshAssets.RawNode>(), perMesh);
+        Check(meshes is not null && string.Join(",", meshes.Items.Select(i => i.Path)) == ",A,A/x,A/y,B" && perMesh.CollisionMeshes.Count == 2,
+            $"one item per mesh, one per submesh of a mesh with several, none for a mesh turned off, default overrides dropped ({string.Join(",", meshes?.Items.Select(i => i.Path) ?? [])})");
+        List<CollisionAssets.Cooked> perCooked = CollisionAssets.Cook(meshes!);
+        Check(perCooked[1].Mode == CollisionAssets.ModeConvex && perCooked[1].Max[0] > 10.0f && perCooked[1].Vertices.Length == 0, "a mesh item merges its submeshes and follows the model's mode");
+        Check(perCooked[2].Max[0] < 5.0f && perCooked[3].Min[0] > 5.0f && perCooked[2].Hull.IsValid && perCooked[3].Mode == CollisionAssets.ModeConvex,
+            $"each submesh item holds only its submesh, with the mesh's mode ({perCooked[2].Max[0]}, {perCooked[3].Min[0]})");
+        Check(perCooked[4].Mode == CollisionAssets.ModeMesh && perCooked[4].Vertices.Length > 0, "a mesh override cooks its triangles");
+        Check(perCooked[0].Max[0] > 30.0f && perCooked[0].Min[0] > -2.0f, $"the combined item still covers the mesh turned off ({perCooked[0].Max[0]})");
+        ModelImportSettings onlyOne = new();
+        onlyOne.SetCollisionOverride("B", new ModelCollisionOverride { Mode = "convex" });
+        AssetDataFile? one = CollisionAssets.ToRawFile(parts, Array.Empty<MeshAssets.RawNode>(), onlyOne);
+        List<CollisionAssets.Cooked> oneCooked = one is null ? new() : CollisionAssets.Cook(one);
+        Check(one is not null && one.Items.Count == 2 && oneCooked[0].Min[0] > 15.0f && oneCooked[0].Max[0] < 25.0f,
+            "with the model's collision off, a mesh turned on still cooks, and the combined item holds only it");
+        JsonObject perJson = new();
+        perMesh.WriteTo(perJson);
+        ModelImportSettings perRead = ModelImportSettings.FromJSON(perJson);
+        Check(perRead.SameAs(perMesh) && perRead.CollisionModeOf("B") == "mesh" && perRead.MaxHullOf("B") == 8 && perRead.CollisionModeOf("A") == "convex" && perRead.MaxHullOf("A") == 64,
+            "mesh overrides round-trip and fall back to the model's values");
+    }
+
+    private static void TestPhysicsMaterialAsset()
+    {
+        Check(PhysicsMaterialAsset.IsPhysicsMaterial("Assets/Ice.XPM") && AssetMetaStore.IsEmbedded("Assets/Ice.xpm"), "the .xpm extension embeds its meta");
+        PhysicsMaterialAsset empty = PhysicsMaterialAsset.Parse("{}");
+        Check(empty.Friction == 0.5f && empty.Restitution == 0.0f && empty.Density == 1000.0f && empty.FrictionCombine == PhysicsCombineMode.Average && empty.Problem() is null, "defaults");
+        PhysicsMaterialAsset ice = new() { Meta = new JsonObject { ["guid"] = AssetMeta.NewGuid() }, Friction = 0.02f, Restitution = 0.1f, Density = 917.0f, FrictionCombine = PhysicsCombineMode.Minimum };
+        string json = ice.ToJSON();
+        PhysicsMaterialAsset parsed = PhysicsMaterialAsset.Parse(json);
+        Check(parsed.SameAs(ice) && parsed.Meta?["guid"] is not null && json.Contains("\"frictionCombine\": \"minimum\""), "round-trips with its meta");
+        PhysicsMaterialAsset loose = PhysicsMaterialAsset.Parse("{ \"restitutionCombine\": \"max\", \"note\": 1 }");
+        Check(loose.RestitutionCombine == PhysicsCombineMode.Maximum && loose.Extra["note"] is not null && loose.ToJSON().Contains("\"note\""), "aliases and unknown keys");
+        bool threw = false;
+        try { PhysicsMaterialAsset.Parse("{ \"frictionCombine\": \"sideways\" }"); }
+        catch (InvalidDataException) { threw = true; }
+        Check(threw, "an unknown combine mode is an error");
+        Check(new PhysicsMaterialAsset { Restitution = 1.5f }.Problem() is not null && new PhysicsMaterialAsset { Density = 0.0f }.Problem() is not null, "bad values are problems");
+        byte[] header = PhysicsMaterialAssets.Header(ice);
+        Check(header.Length == PhysicsMaterialAssets.HeaderSize && BitConverter.ToInt32(header, 0) == PhysicsMaterialAssets.LayoutVersion
+            && BitConverter.ToSingle(header, 4) == 0.02f && BitConverter.ToSingle(header, 12) == 917.0f && BitConverter.ToUInt32(header, 16) == (uint)PhysicsCombineMode.Minimum,
+            "the PMHD layout the engine reads");
+    }
+
+    private static void TestPhysicsSettings()
+    {
+        PhysicsProjectSettings defaults = PhysicsProjectSettings.FromJSON(null);
+        Check(defaults.Gravity[1] == -9.81f && defaults.FixedUpdateHz == 60 && defaults.Collides(3, 7) && defaults.LayerName(0) == "Default" && defaults.LayerName(5) == "Layer 5", "defaults");
+        PhysicsProjectSettings settings = new() { FixedUpdateHz = 50, MaxFixedSteps = 5, VelocitySteps = 12, PositionSteps = 3, AllowSleep = false, DefaultMaterial = "0123456789abcdef0123456789abcdef" };
+        settings.Gravity[1] = -4.9f;
+        settings.Layers[2] = "Debris";
+        settings.SetCollides(2, 0, false);
+        JsonObject root = new() { ["future"] = 1 };
+        settings.WriteTo(root);
+        PhysicsProjectSettings read = PhysicsProjectSettings.FromJSON(JsonNode.Parse(root.ToJsonString())!.AsObject());
+        Check(read.Gravity[1] == -4.9f && read.FixedUpdateHz == 50 && read.MaxFixedSteps == 5 && read.VelocitySteps == 12 && read.PositionSteps == 3 && !read.AllowSleep, "values round-trip");
+        Check(read.DefaultMaterial == settings.DefaultMaterial && read.LayerName(2) == "Debris" && root["layers"]!.AsArray().Count == 3 && root["future"] is not null, "names, material and unknown keys");
+        Check(!read.Collides(2, 0) && !read.Collides(0, 2) && read.Collides(2, 2) && read.CollisionMatrix[5] == ~0u, "the matrix round-trips symmetric");
+        JsonObject oneSided = new() { ["collisionMatrix"] = new JsonArray(0xFFFFFFFEL) };
+        PhysicsProjectSettings fixedUp = PhysicsProjectSettings.FromJSON(oneSided);
+        Check(!fixedUp.Collides(0, 0) && fixedUp.Collides(0, 1) && fixedUp.Collides(1, 0), "a cleared bit clears both directions");
+        JsonObject table = settings.ToConfigTable();
+        Check(table["layers"] is null && table["fixedUpdateHz"]!.GetValue<int>() == 50, "the player table has no layer names");
+        JsonObject clamped = new() { ["fixedUpdateHz"] = 0, ["velocitySteps"] = 500, ["gravity"] = new JsonArray(1, "x") };
+        PhysicsProjectSettings bad = PhysicsProjectSettings.FromJSON(clamped);
+        Check(bad.FixedUpdateHz == 1 && bad.VelocitySteps == 64 && bad.Gravity[0] == 1 && bad.Gravity[1] == -9.81f, "out-of-range values clamp, bad ones fall back");
     }
 
     private static void TestSettingsModel()

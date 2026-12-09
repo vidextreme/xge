@@ -5,6 +5,22 @@
     "tags": [],
     "items": [
       {
+        "kind": "collision",
+        "path": "",
+        "guid": "80fa077310714ec59ce7b0958c329bb9"
+      },
+      {
+        "kind": "collision",
+        "path": "plane",
+        "guid": "b927e4b11bd54cfb85a6a43a38600d6c"
+      },
+      {
+        "kind": "collision",
+        "path": "plane/default",
+        "guid": "f038982d7d744de8811ff0461ae8b6d4",
+        "missing": true
+      },
+      {
         "kind": "hierarchy",
         "path": "",
         "guid": "e0015eea07c0407a88fc9cec9dee5f69"

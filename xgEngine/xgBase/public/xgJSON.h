@@ -43,6 +43,9 @@ namespace xg
         int GetArraySize(const char* key) const;
         // Copies the object at index of the array stored under key into out; false when it is not an object.
         bool GetArrayItem(const char* key, int index, JSON& out) const;
+        // Numbers inside an array (defaultValue when the item is missing or not a number).
+        float GetArrayFloat(const char* key, int index, float defaultValue = 0.0f) const;
+        uint32_t GetArrayUInt(const char* key, int index, uint32_t defaultValue = 0) const;
         const char* ToString() const;
 
     private:

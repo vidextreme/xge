@@ -1795,6 +1795,8 @@ namespace xg
             std::string lower;
             for (char c : tag.Text)
                 lower += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+            if (lower.size() > 1 && !((lower[1] >= 'a' && lower[1] <= 'z') || (lower[1] >= '0' && lower[1] <= '9')))
+                lower.resize(1);
             if (lower == "x" || lower == "r")
                 return imui::detail::AxisX;
             if (lower == "y" || lower == "g")

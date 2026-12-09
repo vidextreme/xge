@@ -72,6 +72,17 @@ namespace xg
         // Set by xge.exe: the absolute path of the config file it loaded (empty without one).
         XG_FIELD(hide)
         const char* ConfigPath = nullptr;
+
+        // Physics backend module (e.g. "xgPhysicsJolt"); empty runs without physics simulation.
+        XG_FIELD()
+        const char* PhysicsModule = nullptr;
+
+        // Fixed steps per second for OnFixedUpdate and physics, and the most run in one frame (time beyond is dropped).
+        XG_FIELD()
+        int FixedUpdateHz = 60;
+
+        XG_FIELD()
+        int MaxFixedSteps = 4;
     };
 
     // One entry of gameconfig.json "ScriptModules" (each entry may have nested "Children" loaded under it).

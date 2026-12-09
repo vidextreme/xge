@@ -156,6 +156,37 @@ namespace xg
     void ActorRegistryImpl::RemoveDestroyListeners(uint32_t moduleId)
     {
         std::erase_if(_destroyListeners, [&](const DestroyListener& l) { return l.ModuleId == moduleId; });
+        RemoveFixedUpdateCallback(moduleId);
+    }
+
+    void ActorRegistryImpl::AddFixedUpdateCallback(uint32_t moduleId, ActorUpdateFn fn)
+    {
+        if (!fn)
+            return;
+        for (auto& entry : _fixedUpdateCallbacks)
+        {
+            if (entry.first == moduleId)
+            {
+                entry.second = fn;
+                return;
+            }
+        }
+        _fixedUpdateCallbacks.emplace_back(moduleId, fn);
+    }
+
+    void ActorRegistryImpl::RemoveFixedUpdateCallback(uint32_t moduleId)
+    {
+        std::erase_if(_fixedUpdateCallbacks, [moduleId](const std::pair<uint32_t, ActorUpdateFn>& entry) { return entry.first == moduleId; });
+    }
+
+    void ActorRegistryImpl::UpdateActorsFixedPerModule(float fixedDt, ActorDeltaFn delta, void* user)
+    {
+        const auto callbacks = _fixedUpdateCallbacks;
+        for (const auto& entry : callbacks)
+        {
+            if (!delta || delta(user, entry.first, fixedDt) >= 0.0f)
+                entry.second(fixedDt);
+        }
     }
 
     void ActorRegistryImpl::NotifyDestroyed(ActorID id)

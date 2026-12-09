@@ -162,6 +162,24 @@ namespace xg.editor
         }
     }
 
+    // [PhysicsLayer] on a uint: the 32 collision layers by name (unnamed ones as "Layer N").
+    [CustomPropertyDrawer(typeof(PhysicsLayerAttribute))]
+    public sealed class PhysicsLayerDrawer : PropertyDrawer
+    {
+        private readonly string[] _names = new string[PhysicsProjectSettings.LayerCount];
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            PhysicsProjectSettings settings = PhysicsProjectSettings.Active;
+            for (int i = 0; i < _names.Length; i++)
+                _names[i] = $"{i}: {settings.LayerName(i)}";
+            int index = Math.Clamp(property.IntValue, 0, _names.Length - 1);
+            if (Gui.Combo(label, ref index, _names))
+                property.Value = System.Convert.ChangeType((uint)index, property.FieldType);
+            Gui.Tooltip("The collision layer; Project Settings > Physics names the layers and says which collide");
+        }
+    }
+
     // Nested structs: a foldout, then the struct's fields indented below it.
     public sealed class StructDrawer : PropertyDrawer
     {

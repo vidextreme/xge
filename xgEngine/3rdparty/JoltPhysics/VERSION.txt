@@ -1,0 +1,1 @@
+Jolt Physics v5.7.0 (https://github.com/jrouwe/JoltPhysics/releases/tag/v5.7.0), Jolt/ sources only.

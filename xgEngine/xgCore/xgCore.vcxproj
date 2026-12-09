@@ -122,6 +122,9 @@
     <ClInclude Include="MaterialResources.h" />
     <ClInclude Include="MeshRenderSystemImpl.h" />
     <ClInclude Include="LightSystemImpl.h" />
+    <ClInclude Include="PhysicsSystemImpl.h" />
+    <ClInclude Include="PhysicsMaterialResources.h" />
+    <ClInclude Include="CollisionResources.h" />
     <ClInclude Include="RenderSceneSystemImpl.h" />
     <ClInclude Include="ArchetypeDriveSystemImpl.h" />
     <ClInclude Include="ArchetypeResources.h" />
@@ -167,6 +170,9 @@
     <ClCompile Include="MaterialResources.cpp" />
     <ClCompile Include="MeshRenderSystemImpl.cpp" />
     <ClCompile Include="LightSystemImpl.cpp" />
+    <ClCompile Include="PhysicsSystemImpl.cpp" />
+    <ClCompile Include="PhysicsMaterialResources.cpp" />
+    <ClCompile Include="CollisionResources.cpp" />
     <ClCompile Include="RenderSceneSystemImpl.cpp" />
     <ClCompile Include="ArchetypeDriveSystemImpl.cpp" />
     <ClCompile Include="ArchetypeResources.cpp" />

@@ -62,6 +62,7 @@ add_subdirectory(xgScriptNative)
 add_subdirectory(xgScriptCoreCLR)
 add_subdirectory(xgGameKernel)
 add_subdirectory(xgEditorKernel)
+add_subdirectory(xgPhysicsJolt)
 add_subdirectory(xge)
 
 if(XGE_BUILD_RENDERERS)

@@ -4,6 +4,7 @@
 #include "xgSceneGraph.h"
 #include "xgScriptEngine.h"
 #include "xgActorRegistry.h"
+#include "xgEngineDef.h"
 
 using namespace xg;
 
@@ -253,6 +254,37 @@ void XG_UnregisterActorUpdate(xg::ScriptEngine* engine, uint32_t moduleId)
 {
     if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>())
         actors->RemoveUpdateCallback(moduleId);
+}
+
+void XG_RegisterActorFixedUpdate(xg::ScriptEngine* engine, uint32_t moduleId, void (*update)(float dt))
+{
+    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>())
+        actors->AddFixedUpdateCallback(moduleId, update);
+}
+
+void XG_UnregisterActorFixedUpdate(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>())
+        actors->RemoveFixedUpdateCallback(moduleId);
+}
+
+void XG_SetFixedUpdate(xg::ScriptEngine* engine, int hz, int maxSteps)
+{
+    if (engine)
+        engine->SetFixedUpdate(hz, maxSteps);
+}
+
+int XG_GetMaxFixedSteps(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->MaxFixedSteps > 0 ? config->MaxFixedSteps : 4;
+}
+
+float XG_GetFixedDeltaTime(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    const int hz = config && config->FixedUpdateHz > 0 ? config->FixedUpdateHz : 60;
+    return 1.0f / static_cast<float>(hz);
 }
 
 namespace xg

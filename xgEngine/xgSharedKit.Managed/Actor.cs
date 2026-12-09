@@ -70,6 +70,8 @@ namespace xg
                 attachable.OnAttached(this);
             if (component is IComponentUpdate updatable)
                 updatable.Attach();
+            if (component is IComponentFixedUpdate fixedUpdatable)
+                fixedUpdatable.AttachFixed();
             return component;
         }
 
@@ -234,6 +236,8 @@ namespace xg
         {
             if (component is IComponentUpdate updatable)
                 updatable.Detach();
+            if (component is IComponentFixedUpdate fixedUpdatable)
+                fixedUpdatable.DetachFixed();
             if (component is IComponent attachable)
                 attachable.OnDetached();
             ActorRegistry.ClearOwner(component);

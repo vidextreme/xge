@@ -79,6 +79,17 @@ namespace xg.editor
 
         public bool HasChildren => Children.Count > 0;
 
+        // Another field of the object or struct that holds this one; null when it has none by that name.
+        public SerializedProperty? Sibling(string name)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            Type liveOwner = _livePath.Length > 1 ? _livePath[^2].FieldType : _target.GetType();
+            Type editorOwner = _editorPath.Length > 1 ? _editorPath[^2].FieldType : TypeBridge.ToEditor(_target.GetType());
+            if (liveOwner.GetField(name, flags) is not FieldInfo live || editorOwner.GetField(name, flags) is not FieldInfo editor)
+                return null;
+            return new SerializedProperty(_target, [.. _livePath[..^1], live], [.. _editorPath[..^1], editor]);
+        }
+
         public T? GetAttribute<T>() where T : Attribute => FieldInfo.GetCustomAttribute<T>();
 
         private object? LiveValue

@@ -165,6 +165,7 @@ namespace xgEditor.CoreCLR
                     Debug.Log($"[Play] Restored component data: {restored} element(s), {removed} removed");
                 }
                 RenderPipelines.Restore();
+                Physics.ResetWorld();
                 Debug.Log($"[Play] Stopped after {_frames} frame(s), {_time:F2} s");
             });
         }

@@ -10,11 +10,15 @@
 #include "xgComponentData.h"
 #include "xgEnv.h"
 #include "xgLights.h"
+#include "xgPhysics.h"
+#include "xgTransforms.h"
 #include "xgLog.h"
 #include "xgRenderer.h"
 #include "xgRenderPass.hpp"
 #include "xgRenderScene.h"
 #include "xgResources.h"
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -129,6 +133,8 @@ namespace xg
 		_engine = engine;
 		if (EnvEquals("XG_LIGHT_TEST", "1"))
 			_lightTestFrame = 0;
+		if (EnvEquals("XG_PHYSICS_TEST", "1"))
+			_physicsTestFrame = 0;
 		char featureTest[32] = {};
 		if (GetEnv("XG_RENDER_FEATURE_TEST", featureTest, sizeof(featureTest)) && (std::strncmp(featureTest, "native", 6) == 0 || std::strncmp(featureTest, "cross", 5) == 0))
 		{
@@ -149,6 +155,8 @@ namespace xg
 	{
 		if (_lightTestFrame >= 0)
 			LightTest();
+		if (_physicsTestFrame >= 0)
+			PhysicsTest(dt);
 		if (_featureTestFrame >= 0)
 			RenderFeatureTest();
 		if (_sampleTestFrame >= 0)
@@ -350,6 +358,143 @@ namespace xg
 			_lightTestFrame = -1;
 		}
 	}
+	namespace
+	{
+		int64_t _physicsFixedCalls = 0;
+
+		void CountFixedUpdate(float)
+		{
+			++_physicsFixedCalls;
+		}
+
+		ActorID AddPhysicsActor(ScriptEngine* engine, const char* name, float x, float y, float z)
+		{
+			const ActorID actor = XG_CreateActorWithName(engine, name);
+			TransformSystem* transforms = engine->GetSubsystem<TransformSystem>();
+			if (actor == 0 || !transforms || !transforms->Add(actor))
+				return actor;
+			TransformData pose = IdentityTransformData();
+			pose.Position[0] = x;
+			pose.Position[1] = y;
+			pose.Position[2] = z;
+			transforms->SetLocal(actor, &pose);
+			return actor;
+		}
+	}
+
+	// XG_PHYSICS_TEST=1: at frame 30 builds a static ground box (top at y = 0) and ten dynamic spheres (radius 0.5) from
+	// native code, runs actor updates for 3 s, then logs the spheres' resting height, the fixed-update rate, a ray cast
+	// down onto the ground and that a paused Step runs exactly one fixed update; logs [PhysicsTest] lines.
+	void GameKernelModule::PhysicsTest(float dt)
+	{
+		const int32_t frame = _physicsTestFrame++;
+		ComponentDataRegistry* registry = _engine ? _engine->GetSubsystem<ComponentDataRegistry>() : nullptr;
+		PhysicsSystem* physics = _engine ? _engine->GetSubsystem<PhysicsSystem>() : nullptr;
+		ActorRegistry* actors = _engine ? _engine->GetSubsystem<ActorRegistry>(this) : nullptr;
+		TransformSystem* transforms = _engine ? _engine->GetSubsystem<TransformSystem>() : nullptr;
+		if (!registry || !physics || !actors || !transforms)
+		{
+			xg::Log(xg::MessageType::Error, "[PhysicsTest] the component data registry, physics, actor registry or transforms are missing");
+			_physicsTestFrame = -1;
+			return;
+		}
+		if (frame == 30)
+		{
+			xg::Log(xg::MessageType::Info, "[PhysicsTest] backend \"%s\" (available: %s)", physics->GetBackendName(), physics->IsAvailable() ? "yes" : "no");
+			_physicsTestGround = AddPhysicsActor(_engine, "PhysicsGround", 0.0f, -0.5f, 0.0f);
+			if (auto* collider = static_cast<ColliderShapeData*>(registry->Add(physics->GetColliderShapeType(), _physicsTestGround)))
+			{
+				*collider = {};
+				collider->Shape = ColliderPrimitive::Box;
+				collider->Size[0] = 40.0f;
+				collider->Size[1] = 1.0f;
+				collider->Size[2] = 40.0f;
+			}
+			for (int i = 0; i < 10; ++i)
+			{
+				char name[32];
+				std::snprintf(name, sizeof(name), "PhysicsSphere%d", i);
+				const ActorID sphere = AddPhysicsActor(_engine, name, 3.0f + static_cast<float>(i) * 1.5f, 2.0f + static_cast<float>(i), 0.0f);
+				_physicsTestSpheres[i] = sphere;
+				if (auto* collider = static_cast<ColliderShapeData*>(registry->Add(physics->GetColliderShapeType(), sphere)))
+				{
+					*collider = {};
+					collider->Shape = ColliderPrimitive::Sphere;
+					collider->Radius = 0.5f;
+				}
+				if (auto* body = static_cast<RigidBodyData*>(registry->Add(physics->GetRigidBodyType(), sphere)))
+				{
+					*body = {};
+					body->MotionType = PhysicsMotionType::Dynamic;
+					body->Mass = 1.0f;
+					body->AngularDamping = 0.5f;
+					body->GravityFactor = 1.0f;
+				}
+			}
+			_physicsFixedCalls = 0;
+			actors->AddFixedUpdateCallback(GetModuleId(), &CountFixedUpdate);
+			_physicsTestWasPaused = _engine->AreActorUpdatesPaused();
+			_engine->SetActorUpdatesPaused(false);
+			_physicsTestPhase = 1;
+			_physicsTestTime = 0.0f;
+			return;
+		}
+		if (_physicsTestPhase == 1)
+		{
+			_physicsTestTime += dt;
+			if (_physicsTestTime < 3.0f)
+				return;
+			const bool simulated = physics->IsAvailable();
+			float lowest = 1e9f;
+			float highest = -1e9f;
+			for (ActorID sphere : _physicsTestSpheres)
+			{
+				TransformData pose = {};
+				transforms->GetWorld(sphere, &pose);
+				lowest = (std::min)(lowest, pose.Position[1]);
+				highest = (std::max)(highest, pose.Position[1]);
+			}
+			const bool resting = lowest > 0.4f && highest < 0.6f;
+			if (simulated)
+				xg::Log(resting ? xg::MessageType::Info : xg::MessageType::Error, "[PhysicsTest] after %.2f s the spheres rest at y %.3f..%.3f (expected 0.5): %s; %d bodies, %d awake",
+					_physicsTestTime, lowest, highest, resting ? "ok" : "wrong", physics->GetBodyCount(), physics->GetActiveBodyCount());
+			const float rate = static_cast<float>(_physicsFixedCalls) / _physicsTestTime;
+			xg::Log(rate > 55.0f && rate < 65.0f ? xg::MessageType::Info : xg::MessageType::Error, "[PhysicsTest] %lld fixed updates in %.2f s = %.1f per second (expected 60)",
+				static_cast<long long>(_physicsFixedCalls), _physicsTestTime, rate);
+			const float origin[3] = { 0.0f, 10.0f, 0.0f };
+			const float down[3] = { 0.0f, -1.0f, 0.0f };
+			if (!simulated)
+				xg::Log(xg::MessageType::Info, "[PhysicsTest] no physics backend: body and ray checks skipped");
+			PhysicsHit hit = {};
+			const bool hitGround = physics->RayCast(origin, down, 100.0f, ~0u, &hit) && hit.Actor == _physicsTestGround;
+			if (simulated)
+				xg::Log(hitGround && std::fabs(hit.Point[1]) < 0.01f ? xg::MessageType::Info : xg::MessageType::Error,
+					"[PhysicsTest] ray down from y 10 hit %s at y %.3f, normal y %.2f, distance %.3f", hitGround ? "the ground" : "something else", hit.Point[1], hit.Normal[1], hit.Distance);
+			_engine->SetActorUpdatesPaused(true);
+			_physicsTestCalls = _physicsFixedCalls;
+			_engine->StepActorUpdates();
+			_physicsTestPhase = 2;
+			return;
+		}
+		if (_physicsTestPhase == 2)
+		{
+			const int64_t stepped = _physicsFixedCalls - _physicsTestCalls;
+			xg::Log(stepped == 1 ? xg::MessageType::Info : xg::MessageType::Error, "[PhysicsTest] a paused Step ran %lld fixed update(s) (expected 1)", static_cast<long long>(stepped));
+			actors->RemoveFixedUpdateCallback(GetModuleId());
+			for (ActorID sphere : _physicsTestSpheres)
+				XG_DestroyActor(_engine, sphere);
+			XG_DestroyActor(_engine, _physicsTestGround);
+			_engine->SetActorUpdatesPaused(_physicsTestWasPaused);
+			_physicsTestPhase = 3;
+			return;
+		}
+		if (_physicsTestPhase == 3)
+		{
+			xg::Log(xg::MessageType::Info, "[PhysicsTest] cleaned up: %d bodies left", physics->GetBodyCount());
+			_physicsTestFrame = -1;
+		}
+	}
+
 	void GameKernelModule::Shutdown()
 	{}
 	SceneGraph* GameKernelModule::GetSceneGraph()

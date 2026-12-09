@@ -1,6 +1,7 @@
 {
     "EngineConfig": {
         "RendererModule": "xgRendererDX12",
+        "PhysicsModule": "xgPhysicsJolt",
         "EditorUI": true,
         "EditorMultiViewport": true
     },

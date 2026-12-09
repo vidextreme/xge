@@ -19,6 +19,13 @@ namespace xg
     {
     }
 
+    // Marks a static method taking (float fixedDeltaTime) to run once per fixed step (EngineConfig.FixedUpdateHz) while
+    // the game runs, before the physics step.
+    [AttributeUsage(AttributeTargets.Method)]
+    public sealed class GameFixedUpdateAttribute : Attribute
+    {
+    }
+
     // Marks a static, parameterless method to run when the scripts unload for good (not for a hot reload).
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class GameShutdownAttribute : Attribute
@@ -46,6 +53,7 @@ namespace xg
     {
         private static readonly List<Action> _init = new();
         private static readonly List<Action<float>> _update = new();
+        private static readonly List<Action<float>> _fixedUpdate = new();
         private static readonly List<Action> _shutdown = new();
         private static readonly List<Action> _reload = new();
         private static readonly List<Action> _unload = new();
@@ -85,12 +93,28 @@ namespace xg
             }
         }
 
+        public static void FixedUpdate(float fixedDeltaTime)
+        {
+            foreach (Action<float> update in _fixedUpdate)
+            {
+                try
+                {
+                    update(fixedDeltaTime);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                }
+            }
+        }
+
         public static void Shutdown()
         {
             foreach (Action shutdown in IsUnloading ? _unload : _shutdown)
                 Invoke(shutdown);
             _init.Clear();
             _update.Clear();
+            _fixedUpdate.Clear();
             _shutdown.Clear();
             _reload.Clear();
             _unload.Clear();
@@ -119,6 +143,8 @@ namespace xg
                         _init.Add(method.CreateDelegate<Action>());
                     if (method.IsDefined(typeof(GameUpdateAttribute)) && IsUpdateSignature(method))
                         _update.Add(method.CreateDelegate<Action<float>>());
+                    if (method.IsDefined(typeof(GameFixedUpdateAttribute)) && IsUpdateSignature(method))
+                        _fixedUpdate.Add(method.CreateDelegate<Action<float>>());
                     if (method.IsDefined(typeof(GameShutdownAttribute)) && method.GetParameters().Length == 0)
                         _shutdown.Add(method.CreateDelegate<Action>());
                     if (method.IsDefined(typeof(GameReloadAttribute)) && method.GetParameters().Length == 0)

@@ -23,6 +23,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGizmos.cs" Link="SceneGizmos.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\EditorLayoutFile.cs" Link="EditorLayoutFile.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\settings\SettingsModel.cs" Link="settings\SettingsModel.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\settings\PhysicsProjectSettings.cs" Link="settings\PhysicsProjectSettings.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMeta.cs" Link="assets\AssetMeta.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMetaStore.cs" Link="assets\AssetMetaStore.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetReconciler.cs" Link="assets\AssetReconciler.cs" />
@@ -33,6 +34,8 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\TextureFormats.cs" Link="assets\TextureFormats.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\TextureAssets.cs" Link="assets\TextureAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\MeshAssets.cs" Link="assets\MeshAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\CollisionAssets.cs" Link="assets\CollisionAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\ConvexHull3D.cs" Link="assets\ConvexHull3D.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\MeshletBuilder.cs" Link="assets\MeshletBuilder.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrimitiveAssets.cs" Link="assets\PrimitiveAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ShaderAssets.cs" Link="assets\ShaderAssets.cs" />
@@ -41,6 +44,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PipelineAssets.cs" Link="assets\PipelineAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\RenderTextureAssets.cs" Link="assets\RenderTextureAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ProfileAssets.cs" Link="assets\ProfileAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneAssets.cs" Link="assets\SceneAssets.cs" />
   </ItemGroup>
 

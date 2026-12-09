@@ -12,6 +12,7 @@ namespace xg
     {
         private static readonly Dictionary<ActorID, Actor> _actors = new();
         private static readonly List<IComponentUpdateGroup> _groups = new();
+        private static readonly List<IComponentUpdateGroup> _fixedGroups = new();
         private static readonly ConditionalWeakTable<object, Actor> _owners = new();
         private static readonly HashSet<IComponentUpdateGroup> _failedGroups = new();
         private static bool _attached;
@@ -45,9 +46,11 @@ namespace xg
         internal static void SetOwner(object component, Actor owner) => _owners.AddOrUpdate(component, owner);
         internal static void ClearOwner(object component) => _owners.Remove(component);
         internal static void AddGroup(IComponentUpdateGroup group) => _groups.Add(group);
+        internal static void AddFixedGroup(IComponentUpdateGroup group) => _fixedGroups.Add(group);
 
         internal static void Update(float deltaTime)
         {
+            Physics.DispatchContacts();
             int groupCount = _groups.Count;
             for (int i = 0; i < groupCount; i++)
             {
@@ -65,6 +68,39 @@ namespace xg
                 _groups[i].FlushRemovals();
             DataUpdateGroup.UpdateAll(deltaTime);
             FrameCount++;
+        }
+
+        internal static void FixedUpdate(float fixedDeltaTime)
+        {
+            GameScriptHost.FixedUpdate(fixedDeltaTime);
+            int groupCount = _fixedGroups.Count;
+            for (int i = 0; i < groupCount; i++)
+            {
+                try
+                {
+                    _fixedGroups[i].Update(fixedDeltaTime);
+                }
+                catch (Exception e)
+                {
+                    if (_failedGroups.Add(_fixedGroups[i]))
+                        Debug.LogError($"[ActorRegistry] {_fixedGroups[i].GetType().GenericTypeArguments[0].Name}.OnFixedUpdate threw (reported once): {e}");
+                }
+            }
+            for (int i = 0; i < _fixedGroups.Count; i++)
+                _fixedGroups[i].FlushRemovals();
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void NativeFixedUpdate(float fixedDeltaTime)
+        {
+            try
+            {
+                FixedUpdate(fixedDeltaTime);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -181,6 +217,7 @@ namespace xg
                 return;
             ScriptThread.SetMain();
             XG_RegisterActorUpdate(enginePtr, moduleId, &NativeUpdate);
+            XG_RegisterActorFixedUpdate(enginePtr, moduleId, &NativeFixedUpdate);
             XG_ActorRegisterComponentSource(enginePtr, moduleId, RuntimeFeature.IsDynamicCodeSupported ? 1 : 2, &NativeComponentSource);
             if (RuntimeFeature.IsDynamicCodeSupported)
                 XG_ActorRegisterComponentFactory(enginePtr, moduleId, 1, &NativeComponentFactory);
@@ -194,6 +231,7 @@ namespace xg
             if (_attached)
             {
                 XG_UnregisterActorUpdate(enginePtr, _moduleId);
+                XG_UnregisterActorFixedUpdate(enginePtr, _moduleId);
                 XG_ActorUnregisterComponentSource(enginePtr, _moduleId);
                 XG_ActorUnregisterComponentFactory(enginePtr, _moduleId);
                 XG_ActorUnregisterDestroyListener(enginePtr, _moduleId, &NativeActorDestroyed, 0);
@@ -206,6 +244,8 @@ namespace xg
             _actors.Clear();
             foreach (IComponentUpdateGroup group in _groups)
                 group.Clear();
+            foreach (IComponentUpdateGroup group in _fixedGroups)
+                group.Clear();
         }
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_RegisterActorUpdate")]
@@ -213,6 +253,12 @@ namespace xg
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_UnregisterActorUpdate")]
         private static partial void XG_UnregisterActorUpdate(nint engine, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_RegisterActorFixedUpdate")]
+        private static partial void XG_RegisterActorFixedUpdate(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<float, void> update);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_UnregisterActorFixedUpdate")]
+        private static partial void XG_UnregisterActorFixedUpdate(nint engine, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorRegisterComponentSource")]
         private static partial void XG_ActorRegisterComponentSource(nint engine, uint moduleId, int runtimeKind, delegate* unmanaged[Cdecl]<ulong, nint*, int, int> source);

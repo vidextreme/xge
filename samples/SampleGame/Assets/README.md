@@ -43,6 +43,7 @@ Runtime scripts are everything under Assets except Editor folders.
 - [AngleAttribute.cs](Scripts/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
 - [Wave.cs](Scripts/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
 - [SceneLighting.cs](Scripts/SceneLighting.cs): creates the sun, two point lights and the environment at runtime.
+- [PhysicsPlayground.cs](Scripts/PhysicsPlayground.cs): physics from code: a pyramid of crates and a Ball whose `Launcher` pushes it in `OnFixedUpdate` and logs its contacts (press Play; needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config).
 - Render features:
   - [ColorAdjust.cs](Scripts/ColorAdjust.cs): a render feature with settings (`RenderFeature<TSettings>`, `[Setting]` ranges, defaults from the struct's constructor). Its pass shader is [pass.coloradjust.hlsl](Shaders/pass.coloradjust.hlsl).
   - [Vignette.cs](Scripts/Vignette.cs): another one, with `Vector2` and `Color` settings.

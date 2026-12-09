@@ -72,4 +72,66 @@ namespace xg
             _removed = 0;
         }
     }
+
+    internal sealed unsafe class ComponentFixedUpdateGroup<T> : IComponentUpdateGroup
+        where T : IComponentFixedUpdate<T>
+    {
+        public static readonly ComponentFixedUpdateGroup<T> Instance = new();
+
+        private static readonly delegate* managed<T, float, void> _update = &T.OnFixedUpdate;
+
+        private readonly List<T?> _components = new();
+        private int _removed;
+        private bool _registered;
+
+        public int Count => _components.Count - _removed;
+
+        public void Add(T component)
+        {
+            if (!_registered)
+            {
+                ActorRegistry.AddFixedGroup(this);
+                _registered = true;
+            }
+            _components.Add(component);
+        }
+
+        public void Remove(T component)
+        {
+            for (int i = 0; i < _components.Count; i++)
+            {
+                if (ReferenceEquals(_components[i], component))
+                {
+                    _components[i] = default;
+                    _removed++;
+                    return;
+                }
+            }
+        }
+
+        public void Update(float deltaTime)
+        {
+            int count = _components.Count;
+            for (int i = 0; i < count; i++)
+            {
+                T? component = _components[i];
+                if (component is not null)
+                    _update(component, deltaTime);
+            }
+        }
+
+        public void FlushRemovals()
+        {
+            if (_removed == 0)
+                return;
+            _components.RemoveAll(c => c is null);
+            _removed = 0;
+        }
+
+        public void Clear()
+        {
+            _components.Clear();
+            _removed = 0;
+        }
+    }
 }

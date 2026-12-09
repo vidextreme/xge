@@ -174,6 +174,24 @@ namespace xg
         return (it != impl->Data.end() && it->is_array()) ? static_cast<int>(it->size()) : 0;
     }
 
+    float JSON::GetArrayFloat(const char* key, int index, float defaultValue) const
+    {
+        auto it = impl->Data.find(key);
+        if (it == impl->Data.end() || !it->is_array() || index < 0 || index >= static_cast<int>(it->size()))
+            return defaultValue;
+        const nlohmann::ordered_json& item = (*it)[static_cast<size_t>(index)];
+        return item.is_number() ? item.get<float>() : defaultValue;
+    }
+
+    uint32_t JSON::GetArrayUInt(const char* key, int index, uint32_t defaultValue) const
+    {
+        auto it = impl->Data.find(key);
+        if (it == impl->Data.end() || !it->is_array() || index < 0 || index >= static_cast<int>(it->size()))
+            return defaultValue;
+        const nlohmann::ordered_json& item = (*it)[static_cast<size_t>(index)];
+        return item.is_number() ? static_cast<uint32_t>(item.get<int64_t>()) : defaultValue;
+    }
+
     bool JSON::GetArrayItem(const char* key, int index, JSON& out) const
     {
         auto it = impl->Data.find(key);

@@ -105,6 +105,14 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, profile.ToJSON());
         }
 
+        public static string? CreatePhysicsMaterial(string folder, string name = "New Physics Material.xpm")
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            PhysicsMaterialAsset material = new() { Meta = NewMeta() };
+            return assets.CreateAsset(folder, name, material.ToJSON());
+        }
+
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>
             new() { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() };
 

@@ -1,0 +1,162 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+//
+// The XG_Physics* C ABI for scripts, over the engine's PhysicsSystem. Without a physics backend every call is harmless:
+// queries miss and body calls return false.
+#include "pch.h"
+#include "xgPhysics.h"
+#include "xgScriptEngine.h"
+
+namespace
+{
+    xg::PhysicsSystem* PhysicsOf(xg::ScriptEngine* engine)
+    {
+        return engine ? engine->GetSubsystem<xg::PhysicsSystem>() : nullptr;
+    }
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsIsAvailable(xg::ScriptEngine* engine)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->IsAvailable() ? 1 : 0;
+}
+
+XG_MODULE_EXPORT const char* XG_PhysicsBackendName(xg::ScriptEngine* engine)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics ? physics->GetBackendName() : "";
+}
+
+XG_MODULE_EXPORT void XG_PhysicsSetGravity(xg::ScriptEngine* engine, const float* xyz)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->SetGravity(xyz);
+}
+
+XG_MODULE_EXPORT void XG_PhysicsGetGravity(xg::ScriptEngine* engine, float* xyz)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->GetGravity(xyz);
+}
+
+XG_MODULE_EXPORT void XG_PhysicsGetGravityAt(xg::ScriptEngine* engine, const float* position, uint32_t layer, float* xyz)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->GetGravityAt(position, layer, xyz);
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsGetCollision(xg::ScriptEngine* engine, const xg::ResourceGUID* model, const xg::ResourceGUID* item, xg::CollisionInfo* info)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->GetCollision(model, item, info) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT void XG_PhysicsSetLayerCollision(xg::ScriptEngine* engine, uint32_t a, uint32_t b, int32_t collide)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->SetLayerCollision(a, b, collide != 0);
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsGetLayerCollision(xg::ScriptEngine* engine, uint32_t a, uint32_t b)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->GetLayerCollision(a, b) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsRayCast(xg::ScriptEngine* engine, const float* origin, const float* direction, float maxDistance,
+    uint32_t layerMask, xg::PhysicsHit* hit)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->RayCast(origin, direction, maxDistance, layerMask, hit) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsOverlapSphere(xg::ScriptEngine* engine, const float* center, float radius, uint32_t layerMask,
+    uint64_t* out, int32_t capacity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics ? physics->OverlapSphere(center, radius, layerMask, out, capacity) : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsAddForce(xg::ScriptEngine* engine, uint64_t actor, const float* force, uint32_t mode)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->AddForce(actor, force, static_cast<xg::PhysicsForceMode>(mode)) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsAddTorque(xg::ScriptEngine* engine, uint64_t actor, const float* torque, uint32_t mode)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->AddTorque(actor, torque, static_cast<xg::PhysicsForceMode>(mode)) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsSetLinearVelocity(xg::ScriptEngine* engine, uint64_t actor, const float* velocity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->SetLinearVelocity(actor, velocity) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsGetLinearVelocity(xg::ScriptEngine* engine, uint64_t actor, float* velocity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->GetLinearVelocity(actor, velocity) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsSetAngularVelocity(xg::ScriptEngine* engine, uint64_t actor, const float* velocity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->SetAngularVelocity(actor, velocity) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsGetAngularVelocity(xg::ScriptEngine* engine, uint64_t actor, float* velocity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->GetAngularVelocity(actor, velocity) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsTeleport(xg::ScriptEngine* engine, uint64_t actor)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics && physics->Teleport(actor) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsReadContacts(xg::ScriptEngine* engine, xg::PhysicsContact* out, int32_t capacity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    return physics ? physics->ReadContacts(out, capacity) : 0;
+}
+
+XG_MODULE_EXPORT void XG_PhysicsResetWorld(xg::ScriptEngine* engine)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->ResetWorld();
+}
+
+// Bodies, awake bodies, fixed steps run last frame and their time in milliseconds.
+XG_MODULE_EXPORT void XG_PhysicsStats(xg::ScriptEngine* engine, int32_t* bodies, int32_t* active, int32_t* steps, float* stepMs)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine);
+    if (bodies)
+        *bodies = physics ? physics->GetBodyCount() : 0;
+    if (active)
+        *active = physics ? physics->GetActiveBodyCount() : 0;
+    if (steps)
+        *steps = physics ? physics->GetLastStepCount() : 0;
+    if (stepMs)
+        *stepMs = physics ? physics->GetLastStepMs() : 0.0f;
+}
+
+XG_MODULE_EXPORT void XG_PhysicsApplySettings(xg::ScriptEngine* engine, const xg::PhysicsSettings* settings)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->ApplySettings(settings);
+}
+
+XG_MODULE_EXPORT void XG_PhysicsGetSettings(xg::ScriptEngine* engine, xg::PhysicsSettings* settings)
+{
+    if (!settings)
+        return;
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine))
+        physics->GetSettings(settings);
+    else
+        *settings = xg::DefaultPhysicsSettings();
+}

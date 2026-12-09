@@ -16,7 +16,74 @@ namespace xgEditor.CoreCLR
 
         private readonly Dictionary<string, AssetEntry> _engineEntries = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, CollisionCache> _collisions = new(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class CollisionCache
+        {
+            public long Checked;
+            public long Written;
+            public int Version = -1;
+            public CollisionAssets.Summary? Summary;
+            public List<(string Mesh, string ItemGuid, CollisionAssets.Summary Summary)> Items = new();
+        }
+
         public ProjectAssetBrowser(AssetDatabase assets) => _assets = assets;
+
+        // The combined item's summary (SubmeshItems = how many mesh items follow it).
+        public CollisionAssets.Summary? CollisionOf(string guid) => guid.Length == 0 ? null : Collision(guid).Summary;
+
+        public IReadOnlyList<(string Mesh, string ItemGuid, CollisionAssets.Summary Summary)> CollisionItemsOf(string guid) =>
+            guid.Length == 0 ? Array.Empty<(string, string, CollisionAssets.Summary)>() : Collision(guid).Items;
+
+        private CollisionCache Collision(string guid)
+        {
+            long now = Environment.TickCount64;
+            if (!_collisions.TryGetValue(guid, out CollisionCache? cache))
+                _collisions[guid] = cache = new CollisionCache();
+            else if (now - cache.Checked < 1000)
+                return cache;
+            cache.Checked = now;
+            bool engine = EngineAssets.IsEngine(guid);
+            string file = guid + CollisionAssets.ProcessedExtension;
+            string path = engine
+                ? Path.GetFullPath(Path.Combine(EngineAssets.Directory, "..", "data", "models", file))
+                : Path.Combine(_assets.ProjectRoot, "Library", "Data", "Models", file);
+            long written = File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
+            if (written == cache.Written && cache.Version == _assets.Version)
+                return cache;
+            cache.Written = written;
+            cache.Version = _assets.Version;
+            cache.Items = new();
+            cache.Summary = null;
+            if (written == 0)
+                return cache;
+            List<(string Guid, CollisionAssets.Summary Summary)> built = CollisionAssets.ReadItems(path);
+            if (built.Count == 0)
+                return cache;
+            IReadOnlyList<AssetItem> metaItems = Array.Empty<AssetItem>();
+            if (_assets.PathOf(guid) is string assetPath)
+            {
+                try
+                {
+                    metaItems = engine ? AssetMetaStore.Read(_assets.FullPath(assetPath)).Items : _assets.ItemsOf(assetPath);
+                }
+                catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+                {
+                }
+            }
+            foreach (AssetItem item in metaItems)
+            {
+                if (item.Kind != CollisionAssets.Kind || item.Missing || item.Path.Length == 0)
+                    continue;
+                int at = built.FindIndex(b => string.Equals(b.Guid, item.Guid, StringComparison.OrdinalIgnoreCase));
+                if (at < 0)
+                    continue;
+                cache.Items.Add((item.Path, item.Guid, built[at].Summary));
+            }
+            CollisionAssets.Summary whole = built[0].Summary;
+            cache.Summary = whole with { SubmeshItems = cache.Items.Count(i => !i.Mesh.Contains('/')) };
+            return cache;
+        }
 
         public string? PathOf(string guid) => _assets.PathOf(guid);
 

@@ -76,7 +76,8 @@ public static class SourceComments
 // XG_FIELD(hide | min = a, max = b | type = T | suffix = XYZ | name = N | asset = kind): [HideInInspector], [Range(a, b)],
 // the managed type (an array becomes one field of that type), the names of an expanded array (Name0..NameN-1 by
 // default), the managed name (also the base of an expanded array) and [AssetType(kind)]. Array sizes may be the
-// header's constexpr integers.
+// header's constexpr integers. notch = "x,y,z" adds [NotchTags] (units like "m" or "kg" for a number), tooltip = "..."
+// adds [Tooltip], attr = Name adds [Name].
 // XG_ENUM(flags[, inherit = byte]): flags adds [Flags].
 public static class ManagedGenerator
 {
@@ -224,6 +225,12 @@ public static class ManagedGenerator
                 attributes.Add($"AssetType(\"{asset}\")");
             if (field.Meta.TryGetValue("former", out string? former))
                 attributes.Add($"FormerlyNamed(\"{former}\")");
+            if (field.Meta.TryGetValue("notch", out string? notch))
+                attributes.Add($"NotchTags(\"{notch}\")");
+            if (field.Meta.TryGetValue("tooltip", out string? tooltip))
+                attributes.Add($"Tooltip(\"{tooltip.Replace("\"", "\\\"")}\")");
+            if (field.Meta.TryGetValue("attr", out string? extra))
+                attributes.Add(extra);
             string fieldName = field.Meta.TryGetValue("name", out string? rename) ? rename : field.Name;
             int arrayLength = field.ArrayLength;
             if (arrayLength == 0 && field.ArraySize != null)

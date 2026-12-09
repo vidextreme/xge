@@ -64,6 +64,9 @@ namespace xgEditor.CoreCLR
         private bool _frameSelection;
         private Vector2 _menuPosition;
         private int _openMenuDelay = -1;
+        private ModelImportSettings? _overlaySettings;
+        private string? _overlaySelectedMesh;
+        private readonly Dictionary<string, (string Key, float[] Points, List<(int A, int B)> Edges)> _hulls = new(StringComparer.Ordinal);
 
         public ModelPreview(string id) => _id = id;
 
@@ -75,6 +78,13 @@ namespace xgEditor.CoreCLR
         public bool Ground { get; set; } = true;
         public bool HumanReference { get; set; }
         public bool Flat { get; set; }
+        // The collision overlay: hulls (and, with CollisionTriangles, the triangles of meshes in triangle mode) built from
+        // the draft settings. The eyes: the whole model's hull and the meshes and submeshes left out.
+        public bool CollisionOverlay { get; set; }
+        public bool CollisionTriangles { get; set; }
+        public bool CollisionShowWhole { get; set; }
+        public HashSet<string> CollisionHiddenMeshes { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> CollisionHiddenSubmeshes { get; } = new(StringComparer.Ordinal);
         public int DrawCount { get; private set; }
         public int TriangleCount { get; private set; }
 
@@ -106,6 +116,8 @@ namespace xgEditor.CoreCLR
             Gui.SceneView("##model_preview_view", ref _state, "No 3D renderer", size);
             UpdateCamera();
             UpdateView(driver, selectedMesh, selectedSlot);
+            _overlaySettings = driver?.Draft;
+            _overlaySelectedMesh = selectedMesh;
             DrawOverlay(size);
             DrawModeChip(size);
             DrawMenuButton();
@@ -139,7 +151,7 @@ namespace xgEditor.CoreCLR
             if (!popup.IsOpen)
                 return;
             float headerHeight = Gui.MeasureText("A").y + 6.0f;
-            float height = 4.0f + headerHeight * 3.0f + (MenuRowHeight + 2.0f) * 11.0f + 6.0f;
+            float height = 4.0f + headerHeight * 3.0f + (MenuRowHeight + 2.0f) * (CollisionOverlay ? 14.0f : 12.0f) + 6.0f;
             using var canvas = Gui.Canvas("##model_preview_menu_rows", new Vector2(MenuWidth, height));
             Painter draw = canvas.Draw;
             float inner = MenuWidth - 8.0f;
@@ -153,6 +165,12 @@ namespace xgEditor.CoreCLR
             bool Row(string id, Icon icon, string label, bool on, ToggleDot dot, string? tooltip = null)
             {
                 bool clicked = ToggleButton.Draw(draw, id, Rect.FromXYWH(4.0f, y, inner, MenuRowHeight), icon, null, label, null, tooltip, on, true, dot).Clicked();
+                y += MenuRowHeight + 2.0f;
+                return clicked;
+            }
+            bool IndentedRow(string id, Icon icon, string label, bool on, ToggleDot dot, string? tooltip = null)
+            {
+                bool clicked = ToggleButton.Draw(draw, id, Rect.FromXYWH(18.0f, y, inner - 14.0f, MenuRowHeight), icon, null, label, null, tooltip, on, true, dot).Clicked();
                 y += MenuRowHeight + 2.0f;
                 return clicked;
             }
@@ -171,6 +189,15 @@ namespace xgEditor.CoreCLR
                 Wireframe = !Wireframe;
             if (Row("##normals", Icon.Move, "Normals", Normals, ToggleDot.Check))
                 Normals = !Normals;
+            if (Row("##collision", Icon.Physics, "Collision", CollisionOverlay, ToggleDot.Check, "The collision the draft settings cook; the eyes in the Collision tab pick what shows"))
+                CollisionOverlay = !CollisionOverlay;
+            if (CollisionOverlay)
+            {
+                if (IndentedRow("##collision_hull", Icon.Physics, "Hull", !CollisionTriangles, ToggleDot.Radio, "Only the convex hulls"))
+                    CollisionTriangles = false;
+                if (IndentedRow("##collision_tris", Icon.Wire, "Hull and Triangles", CollisionTriangles, ToggleDot.Radio, "Also the triangles of meshes that cook a triangle mesh"))
+                    CollisionTriangles = true;
+            }
             if (Row("##ground", Icon.SceneGrid, "Grid and Shadow", Ground, ToggleDot.Check))
                 Ground = !Ground;
             if (Row("##human", Icon.Actor, "1.8 m Reference", HumanReference, ToggleDot.Check, "A human-height marker to catch unit mistakes"))
@@ -189,7 +216,7 @@ namespace xgEditor.CoreCLR
 
         private void DrawModeChip(Vector2 size)
         {
-            string text = ModeLabel(Mode) + (Flat ? " · Flat" : string.Empty);
+            string text = ModeLabel(Mode) + (Flat ? " · Flat" : string.Empty) + (CollisionOverlay ? " · Collision" : string.Empty);
             Vector2 measure = Gui.MeasureText(text);
             Rect chip = Rect.FromXYWH(size.x - measure.x - 18.0f, 6.0f, measure.x + 12.0f, measure.y + 6.0f);
             Painter draw = Gui.Draw;
@@ -517,6 +544,8 @@ namespace xgEditor.CoreCLR
                 DrawWireframe(draw, size);
             if (Normals)
                 DrawNormals(draw, size);
+            if (CollisionOverlay && _overlaySettings is { } settings)
+                DrawCollision(draw, size, settings);
             if (HumanReference && _hasBounds)
                 DrawHuman(draw, size);
             string stats = $"{DrawCount} draw(s) · {FormatCount(TriangleCount)} tris";
@@ -574,6 +603,90 @@ namespace xgEditor.CoreCLR
                     draw.Line(sa, sb, color, 1.0f);
                     draw.Line(sb, sc, color, 1.0f);
                     draw.Line(sc, sa, color, 1.0f);
+                }
+            }
+        }
+
+        private static readonly Color32 _collisionColor = new(124, 196, 127, 255);
+
+        // A hull of the given parts' world-placed points with its unique edges, cached by key.
+        private (float[] Points, List<(int A, int B)> Edges) HullOf(string id, string key, IEnumerable<(MeshAssets.RawPart Part, float[] World, bool Selected)> parts, int limit)
+        {
+            if (_hulls.TryGetValue(id, out var cached) && cached.Key == key)
+                return (cached.Points, cached.Edges);
+            List<float> points = new();
+            foreach ((MeshAssets.RawPart part, float[] world, _) in parts)
+            {
+                float[] p = part.Positions;
+                for (int v = 0; v < part.VertexCount; v++)
+                {
+                    Vector3 w = Transform(world, p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+                    points.Add(w.x);
+                    points.Add(w.y);
+                    points.Add(w.z);
+                }
+            }
+            ConvexHull3D hull = ConvexHull3D.Build(points.ToArray(), Math.Clamp(limit, 4, 255));
+            HashSet<(int, int)> seen = new();
+            List<(int A, int B)> edges = new();
+            if (hull.IsValid)
+                for (int t = 0; t + 2 < hull.Triangles.Length; t += 3)
+                    for (int e = 0; e < 3; e++)
+                    {
+                        int a = (int)hull.Triangles[t + e], b = (int)hull.Triangles[t + (e + 1) % 3];
+                        if (seen.Add((Math.Min(a, b), Math.Max(a, b))))
+                            edges.Add((a, b));
+                    }
+            _hulls[id] = (key, hull.Points, edges);
+            return (hull.Points, edges);
+        }
+
+        private void DrawHull(Painter draw, Vector2 size, (float[] Points, List<(int A, int B)> Edges) hull, Color32 color, float thickness)
+        {
+            float[] p = hull.Points;
+            foreach ((int a, int b) in hull.Edges)
+                if (Project(size, new Vector3(p[a * 3], p[a * 3 + 1], p[a * 3 + 2]), out Vector2 sa) &&
+                    Project(size, new Vector3(p[b * 3], p[b * 3 + 1], p[b * 3 + 2]), out Vector2 sb))
+                    draw.Line(sa, sb, color, thickness);
+        }
+
+        private void DrawCollision(Painter draw, Vector2 size, ModelImportSettings settings)
+        {
+            string version = $"{_raw.File}|{_raw.Time}|{_overlay.Count}";
+            if (CollisionShowWhole && _overlay.Count > 0)
+            {
+                var whole = HullOf("\u0001whole", $"{version}|{settings.MaxHullVertices}", _overlay, settings.MaxHullVertices);
+                DrawHull(draw, size, whole, new Color32(190, 235, 170, 170), 1.0f);
+            }
+            int budget = MaxWireTriangles;
+            foreach (IGrouping<string, (MeshAssets.RawPart Part, float[] World, bool Selected)> mesh in _overlay.GroupBy(o => MeshAssets.MeshNameOf(o.Part)))
+            {
+                string mode = settings.CollisionModeOf(mesh.Key);
+                if (mode == "none" || CollisionHiddenMeshes.Contains(mesh.Key))
+                    continue;
+                bool selected = _overlaySelectedMesh == mesh.Key;
+                Color32 color = selected ? _collisionColor : new Color32(_collisionColor.r, _collisionColor.g, _collisionColor.b, 150);
+                int limit = settings.MaxHullOf(mesh.Key);
+                DrawHull(draw, size, HullOf(mesh.Key, $"{version}|{limit}", mesh, limit), color, selected ? 1.6f : 1.0f);
+                if (!CollisionTriangles || mode != "mesh")
+                    continue;
+                Color32 wire = new(151, 196, 89, (byte)(selected ? 120 : 70));
+                foreach ((MeshAssets.RawPart part, float[] world, _) in mesh)
+                {
+                    if (CollisionHiddenSubmeshes.Contains($"{part.MeshName}/{part.MaterialName}"))
+                        continue;
+                    float[] p = part.Positions;
+                    for (int i = 0; i + 2 < part.Indices.Length && budget > 0; i += 3, budget--)
+                    {
+                        uint a = part.Indices[i], b = part.Indices[i + 1], c = part.Indices[i + 2];
+                        if (!Project(size, Transform(world, p[a * 3], p[a * 3 + 1], p[a * 3 + 2]), out Vector2 sa) ||
+                            !Project(size, Transform(world, p[b * 3], p[b * 3 + 1], p[b * 3 + 2]), out Vector2 sb) ||
+                            !Project(size, Transform(world, p[c * 3], p[c * 3 + 1], p[c * 3 + 2]), out Vector2 sc))
+                            continue;
+                        draw.Line(sa, sb, wire, 1.0f);
+                        draw.Line(sb, sc, wire, 1.0f);
+                        draw.Line(sc, sa, wire, 1.0f);
+                    }
                 }
             }
         }

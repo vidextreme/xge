@@ -40,6 +40,10 @@ namespace xg
         void RemoveDestroyListeners(uint32_t moduleId) override;
         void NotifyDestroyed(ActorID id) override;
 
+        void AddFixedUpdateCallback(uint32_t moduleId, ActorUpdateFn fn) override;
+        void RemoveFixedUpdateCallback(uint32_t moduleId) override;
+        void UpdateActorsFixedPerModule(float fixedDt, ActorDeltaFn delta, void* user) override;
+
     private:
         struct ActorRecord
         {
@@ -50,6 +54,7 @@ namespace xg
         xgIDGenerator _idGen;
         std::unordered_map<ActorID, ActorRecord> _actors;
         std::vector<std::pair<uint32_t, ActorUpdateFn>> _updateCallbacks;
+        std::vector<std::pair<uint32_t, ActorUpdateFn>> _fixedUpdateCallbacks;
 
         struct DestroyListener
         {

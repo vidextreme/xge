@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "917e7a2859a5475c8fc2560563c61e90",
+    "tags": [],
+    "items": [
+      {
+        "kind": "physicsmaterial",
+        "path": "",
+        "guid": "f933d0e2e87c4df7bed4c1c4b866269d"
+      }
+    ]
+  },
+  "friction": 0.02,
+  "restitution": 0.05,
+  "density": 917,
+  "frictionCombine": "minimum",
+  "restitutionCombine": "average"
+}

@@ -209,5 +209,8 @@ namespace xg
         // Log callbacks that also get the id of the module that wrote the line.
         virtual void AddModuleLogCallback(ModuleLogCallback cb) = 0;
         virtual void RemoveModuleLogCallback(ModuleLogCallback cb) = 0;
+
+        // The fixed update clock (EngineConfig.FixedUpdateHz/MaxFixedSteps at start); values <= 0 keep the current one.
+        virtual void SetFixedUpdate(int hz, int maxSteps) = 0;
     };
 }

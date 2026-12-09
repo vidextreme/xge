@@ -70,6 +70,12 @@ namespace xgEditor.CoreCLR
             ["human"] = _view.Preview.HumanReference,
             ["flat"] = _view.Preview.Flat,
             ["timeline"] = _view.TimelineOpen,
+            ["collision"] = _view.Preview.CollisionOverlay,
+            ["collisionTriangles"] = _view.Preview.CollisionTriangles,
+            ["leftWidth"] = Math.Round(_view.LeftWidth, 1),
+            ["rightWidth"] = Math.Round(_view.RightWidth, 1),
+            ["timelineHeight"] = Math.Round(_view.TimelineHeight, 1),
+            ["collisionTreeWidth"] = Math.Round(_view.CollisionTreeWidth, 1),
         };
 
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
@@ -86,6 +92,12 @@ namespace xgEditor.CoreCLR
             _view.Preview.HumanReference = LayoutState.Flag(state, "human", _view.Preview.HumanReference);
             _view.Preview.Flat = LayoutState.Flag(state, "flat", _view.Preview.Flat);
             _view.TimelineOpen = LayoutState.Flag(state, "timeline", _view.TimelineOpen);
+            _view.Preview.CollisionOverlay = LayoutState.Flag(state, "collision", _view.Preview.CollisionOverlay);
+            _view.Preview.CollisionTriangles = LayoutState.Flag(state, "collisionTriangles", _view.Preview.CollisionTriangles);
+            _view.LeftWidth = LayoutState.Number(state, "leftWidth", _view.LeftWidth);
+            _view.RightWidth = LayoutState.Number(state, "rightWidth", _view.RightWidth);
+            _view.TimelineHeight = LayoutState.Number(state, "timelineHeight", _view.TimelineHeight);
+            _view.CollisionTreeWidth = LayoutState.Number(state, "collisionTreeWidth", _view.CollisionTreeWidth);
         }
 
         public void Edit(string path)

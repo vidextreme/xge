@@ -19,6 +19,7 @@ namespace xgEditor.CoreCLR
         Pipeline,
         RenderTexture,
         Profile,
+        PhysicsMaterial,
         Audio,
         Scene,
         Text,
@@ -73,6 +74,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 RenderTextureColor = new(111, 179, 232, 255);
         // The icon colour of settings profiles (.xpp), the Volume component's colour.
         public static readonly Color32 ProfileColor = new(127, 209, 168, 255);
+        // The icon colour of physics materials (.xpm), the collider components' colour.
+        public static readonly Color32 PhysicsMaterialColor = new(124, 196, 127, 255);
         // The tag colour of shader files (.hlsl).
         public static readonly Color32 ShaderColor = new(224, 123, 90, 255);
         // The tag colour of Markdown documents (.md).
@@ -90,6 +93,7 @@ namespace xgEditor.CoreCLR
             ["xrp"] = AssetKind.Pipeline,
             ["xrt"] = AssetKind.RenderTexture,
             ["xpp"] = AssetKind.Profile,
+            ["xpm"] = AssetKind.PhysicsMaterial,
             ["fbx"] = AssetKind.Mesh, ["xcp"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
@@ -161,6 +165,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Pipeline => Icon.Effects,
             AssetKind.RenderTexture => Icon.Camera,
             AssetKind.Profile => Icon.Lighting,
+            AssetKind.PhysicsMaterial => Icon.Physics,
             AssetKind.Audio => Icon.Audio,
             AssetKind.Scene => Icon.Scene,
             AssetKind.Document => Icon.MarkdownFile,
@@ -179,6 +184,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Pipeline => PipelineColor,
             AssetKind.RenderTexture => RenderTextureColor,
             AssetKind.Profile => ProfileColor,
+            AssetKind.PhysicsMaterial => PhysicsMaterialColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
             AssetKind.Document => DocumentColor,
             _ => Style.Color(StyleColor.Icon),
@@ -197,6 +203,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Pipeline => "Pipeline",
             AssetKind.RenderTexture => "Render Texture",
             AssetKind.Profile => "Profile",
+            AssetKind.PhysicsMaterial => "Physics Material",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scene",
             AssetKind.Text => "Text",
@@ -216,6 +223,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Pipeline => "Pipelines",
             AssetKind.RenderTexture => "Render Textures",
             AssetKind.Profile => "Profiles",
+            AssetKind.PhysicsMaterial => "Physics Materials",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scenes",
             AssetKind.Text => "Text",

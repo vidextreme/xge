@@ -17,6 +17,7 @@ namespace xgEditor.CoreCLR
         Animations,
         Materials,
         Settings,
+        Collision,
     }
 
     // Per-view state of the Model Import view (tab, selection, pickers, preview).
@@ -26,6 +27,11 @@ namespace xgEditor.CoreCLR
         public string? SelectedMesh;
         public string? SelectedSlot;
         public string? SelectedMaterial;
+        public string? SelectedCollisionMesh;
+        // The SelectedMesh the collision tree last followed.
+        public string? CollisionSyncedMesh;
+        public readonly HashSet<string> CollisionFolded = new(StringComparer.Ordinal);
+        public float CollisionTreeWidth;
         // The AssetRef.Item last applied to the selection (Navigator item clicks).
         public string? ShownItem;
         public readonly TagField Tags = new("##model_tags", TagFieldMode.Asset);
@@ -44,6 +50,10 @@ namespace xgEditor.CoreCLR
         public readonly ModelPreview Preview;
         public bool PreviewOpen = true;
         public bool TimelineOpen;
+        // The full layout's sizes (the splitters).
+        public float LeftWidth = 230.0f;
+        public float RightWidth = 360.0f;
+        public float TimelineHeight = 60.0f;
 
         public ModelImportViewState() : this("##model_preview") { }
 
@@ -64,11 +74,13 @@ namespace xgEditor.CoreCLR
     // The Model Import view, mounted by the Model Import Inspector tool (Compact: one column, side tabs next to the
     // cards, the summary pinned at the bottom) and the Model Editor panel (full: header; left column with Tools,
     // Contents and Tags; the large preview; side tabs and cards on the right; a Timeline strip; the summary at the bottom).
-    public static class ModelImportView
+    public static partial class ModelImportView
     {
         private const float RowHeight = 22.0f;
-        private const float LeftWidth = 230.0f;
-        private const float RightWidth = 360.0f;
+        private const float MinLeftWidth = 180.0f;
+        private const float MinRightWidth = 280.0f;
+        private const float MinPreviewWidth = 200.0f;
+        private const float SplitterWidth = 4.0f;
         private const float SummaryHeight = 66.0f;
         private const float TimelineHeight = 30.0f;
         private static readonly Color32 _meshColor = new(110, 190, 230, 255);
@@ -83,6 +95,8 @@ namespace xgEditor.CoreCLR
                 tabs.Add(ModelDataTab.Animations);
             if (driver.Contents.Materials.Count > 0 || driver.Contents.TextureFiles.Count > 0)
                 tabs.Add(ModelDataTab.Materials);
+            if (driver.MeshNames.Any())
+                tabs.Add(ModelDataTab.Collision);
             tabs.Add(ModelDataTab.Settings);
             return tabs;
         }
@@ -94,6 +108,7 @@ namespace xgEditor.CoreCLR
             ModelDataTab.Hierarchy => ("Hierarchy and Skeleton", Icon.Hierarchy),
             ModelDataTab.Animations => ("Animations", Icon.Play),
             ModelDataTab.Materials => ("Materials and Textures", Icon.Material),
+            ModelDataTab.Collision => ("Collision", Icon.Physics),
             _ => ("Import Settings", Icon.Settings),
         };
 
@@ -165,11 +180,21 @@ namespace xgEditor.CoreCLR
             }
             if (driver is null)
                 return;
-            float timeline = TimelineHeight + (view.TimelineOpen ? 60.0f : 0.0f);
-            float bodyHeight = MathF.Max(Gui.AvailableSize.y - timeline - SummaryHeight - 8.0f, 120.0f);
+            float available = Gui.AvailableSize.y - SummaryHeight - 8.0f;
+            if (view.TimelineOpen)
+                view.TimelineHeight = Math.Clamp(view.TimelineHeight, 40.0f, MathF.Max(40.0f, MathF.Min(300.0f, available - TimelineHeight - 120.0f)));
+            float timeline = TimelineHeight + (view.TimelineOpen ? view.TimelineHeight : 0.0f);
+            float bodyHeight = MathF.Max(available - timeline - (view.TimelineOpen ? SplitterWidth : 0.0f), 120.0f);
+            float total = MathF.Max(Gui.AvailableSize.x, 1.0f);
+            float fixedWidth = SideTabs.StripSize + SplitterWidth * 2.0f;
+            view.LeftWidth = Math.Clamp(view.LeftWidth, MinLeftWidth, MathF.Max(MinLeftWidth, total - fixedWidth - MinPreviewWidth - MinRightWidth));
+            view.RightWidth = Math.Clamp(view.RightWidth, MinRightWidth, MathF.Max(MinRightWidth, total - fixedWidth - MinPreviewWidth - view.LeftWidth));
+            using (var body = Gui.ScrollArea("##model_body", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.NoScrollbars))
             using (Gui.Horizontal(0.0f))
             {
-                using (var left = Gui.ScrollArea("##model_left", new Vector2(LeftWidth, bodyHeight), ScrollAreaFlags.Padded))
+                if (!body.IsOpen)
+                    return;
+                using (var left = Gui.ScrollArea("##model_left", new Vector2(view.LeftWidth, bodyHeight), ScrollAreaFlags.Padded))
                 {
                     if (left.IsOpen)
                     {
@@ -179,7 +204,12 @@ namespace xgEditor.CoreCLR
                         DrawTagsCard(driver, view);
                     }
                 }
-                using (var center = Gui.ScrollArea("##model_center", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.Padded))
+                float leftWidth = view.LeftWidth;
+                if (Gui.SplitterVertical("##model_split_left", ref leftWidth, MinLeftWidth, MathF.Max(MinLeftWidth, total - fixedWidth - MinPreviewWidth - view.RightWidth)))
+                    view.LeftWidth = leftWidth;
+                Gui.Tooltip("Drag to resize the left column");
+                float centerWidth = MathF.Max(total - view.LeftWidth - fixedWidth - view.RightWidth, MinPreviewWidth);
+                using (var center = Gui.ScrollArea("##model_center", new Vector2(centerWidth, bodyHeight), ScrollAreaFlags.Padded))
                 {
                     if (center.IsOpen)
                     {
@@ -190,8 +220,13 @@ namespace xgEditor.CoreCLR
                         view.Preview.OnGUI(driver, view.SelectedMesh, view.SelectedSlot, new Vector2(width, MathF.Max(bodyHeight - 16.0f, 80.0f)));
                     }
                 }
+                float previewWidth = centerWidth;
+                float rest = total - view.LeftWidth - fixedWidth;
+                if (Gui.SplitterVertical("##model_split_right", ref previewWidth, MinPreviewWidth, MathF.Max(MinPreviewWidth, rest - MinRightWidth)))
+                    view.RightWidth = MathF.Max(rest - previewWidth, MinRightWidth);
+                Gui.Tooltip("Drag to resize the preview and the cards");
                 DrawTabs(driver, view, TabEdge.Left, bodyHeight);
-                using (var right = Gui.ScrollArea("##model_right", new Vector2(RightWidth, bodyHeight), ScrollAreaFlags.Padded))
+                using (var right = Gui.ScrollArea("##model_right", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.Padded))
                 {
                     if (right.IsOpen)
                     {
@@ -199,6 +234,13 @@ namespace xgEditor.CoreCLR
                         DrawCards(driver, view);
                     }
                 }
+            }
+            if (view.TimelineOpen)
+            {
+                float below = view.TimelineHeight;
+                if (Gui.Splitter("##model_split_timeline", ref below, 40.0f, 300.0f))
+                    view.TimelineHeight = below;
+                Gui.Tooltip("Drag to resize the timeline");
             }
             using (var strip = Gui.ScrollArea("##model_timeline", new Vector2(0.0f, timeline), ScrollAreaFlags.Padded))
             {
@@ -328,6 +370,8 @@ namespace xgEditor.CoreCLR
                 if (driver.Contents.TextureFiles.Count > 0)
                     rows.Add((ModelDataTab.Materials, "Textures", driver.Contents.TextureFiles.Count(t => driver.TextureStatus(t) is ModelExtractStatus.Extracted or ModelExtractStatus.InProject),
                         driver.Contents.TextureFiles.Count, false));
+                if (driver.MeshNames.Any())
+                    rows.Add((ModelDataTab.Collision, "Collision", MeshesWithCollision(driver), CollisionMeshes(driver).Count, false));
                 if (driver.Contents.Cameras + driver.Contents.Lights > 0)
                     rows.Add((ModelDataTab.Settings, "Cameras and Lights", 0, driver.Contents.Cameras + driver.Contents.Lights, true));
 
@@ -435,6 +479,7 @@ namespace xgEditor.CoreCLR
                 {
                     ModelDataTab.Meshes => _meshColor,
                     ModelDataTab.Materials => Style.Color(StyleColor.IconMaterial),
+                    ModelDataTab.Collision => CollisionColor,
                     _ => null,
                 };
                 tabs.Add(new SideTab(kinds[i] == ModelDataTab.All ? "All data in the file" : name, icon, color)
@@ -464,6 +509,11 @@ namespace xgEditor.CoreCLR
                 DrawAnimationsCard(driver);
             if ((all || tab == ModelDataTab.Materials) && (driver.Contents.Materials.Count > 0 || driver.Contents.TextureFiles.Count > 0))
                 DrawMaterialsCard(driver, view);
+            if ((all || tab == ModelDataTab.Collision) && driver.MeshNames.Any())
+            {
+                DrawCollisionCard(driver, view);
+                DrawMeshCollisionCard(driver, view);
+            }
             if (all || tab == ModelDataTab.Settings)
                 DrawSettingsCard(driver);
         }
@@ -864,6 +914,64 @@ namespace xgEditor.CoreCLR
             Gui.Space(EditorStyle.BarGap);
         }
 
+        private static readonly string[] _collisionModes = { "None", "Convex Hull", "Convex Hull and Triangle Mesh" };
+        private static string _collisionStatsKey = string.Empty;
+        private static long _collisionStatsTime;
+        private static string _collisionStats = string.Empty;
+
+        private static void DrawCollisionCard(ModelImportDriver driver, ModelImportViewState view)
+        {
+            ModelPreview preview = view.Preview;
+            Gui.CardAction(preview.CollisionShowWhole ? Icon.Eye : Icon.EyeOff,
+                preview.CollisionShowWhole ? "Hide the whole model's collision in the preview" : "Show the whole model's collision in the preview");
+            using (Gui.Card("##model_collision", "Collision", Icon.Physics, null, CollisionColor))
+            {
+                ModelImportSettings draft = driver.Draft;
+                int mode = Math.Max(Array.IndexOf(CollisionAssets.Modes, draft.Collision), 0);
+                if (Gui.Combo("Mode", ref mode, _collisionModes))
+                {
+                    draft.Collision = CollisionAssets.Modes[mode];
+                    driver.Changed();
+                }
+                Gui.Tooltip("Convex Hull: a hull any body can use. Convex Hull and Triangle Mesh: also the exact triangles, for static and kinematic bodies (dynamic ones use the hull).");
+                if (mode != 0)
+                {
+                    int hull = draft.MaxHullVertices;
+                    if (Gui.Slider("Max Hull Vertices", ref hull, 4, 255))
+                    {
+                        draft.MaxHullVertices = hull;
+                        driver.Changed();
+                    }
+                }
+                Gui.PropertyLabel("Built", CollisionStats(driver.Guid));
+            }
+            if (Gui.TakeCardAction())
+            {
+                preview.CollisionShowWhole = !preview.CollisionShowWhole;
+                preview.CollisionOverlay = true;
+            }
+            Gui.Space(EditorStyle.BarGap);
+        }
+
+        // The combined item's counts from the built .xdc, re-read when the file changes.
+        private static string CollisionStats(string guid)
+        {
+            if (ProjectService.Current is not { } project || guid.Length == 0)
+                return "no collision data";
+            string path = Path.Combine(project.Root, "Library", "Data", "Models", guid + CollisionAssets.ProcessedExtension);
+            if (!File.Exists(path))
+                return "no collision data";
+            long time = File.GetLastWriteTimeUtc(path).Ticks;
+            if (_collisionStatsKey == path && _collisionStatsTime == time)
+                return _collisionStats;
+            _collisionStatsKey = path;
+            _collisionStatsTime = time;
+            _collisionStats = CollisionAssets.ReadSummary(path) is not { } summary ? "unreadable collision data"
+                : summary.HasMesh ? $"hull {summary.HullPoints} vertices, {summary.HullFaces} faces · mesh {summary.MeshTriangles} triangles · {summary.SubmeshItems} collision item(s)"
+                : $"hull {summary.HullPoints} vertices, {summary.HullFaces} faces · {summary.SubmeshItems} collision item(s)";
+            return _collisionStats;
+        }
+
         private static void DrawPreviewCard(ModelImportDriver driver, ModelImportViewState view, float height)
         {
             using var card = Gui.Card("##model_preview_card", "Preview", Icon.Sphere, null, Style.Color(StyleColor.Icon), ref view.PreviewOpen);
@@ -986,6 +1094,14 @@ namespace xgEditor.CoreCLR
             private static bool _done;
             private static bool _editorDone;
 
+            private static void SetIn(HashSet<string> set, string key, bool on)
+            {
+                if (on)
+                    set.Add(key);
+                else
+                    set.Remove(key);
+            }
+
             public static void Apply(ModelImportDriver? driver, ModelImportViewState view, bool full)
             {
                 if (_spec is null || driver is null || driver.Error is not null)
@@ -1014,6 +1130,49 @@ namespace xgEditor.CoreCLR
                         case "tab" when int.TryParse(value, out int tab):
                             view.Tab = tab;
                             break;
+                        case "tab" when Enum.TryParse(value, true, out ModelDataTab named):
+                            view.Tab = Math.Max(0, TabsOf(driver).ToList().IndexOf(named));
+                            break;
+                        case "layout":
+                        {
+                            string[] sizes = value.Split('/');
+                            if (sizes.Length > 0 && float.TryParse(sizes[0], System.Globalization.CultureInfo.InvariantCulture, out float l))
+                                view.LeftWidth = l;
+                            if (sizes.Length > 1 && float.TryParse(sizes[1], System.Globalization.CultureInfo.InvariantCulture, out float r))
+                                view.RightWidth = r;
+                            if (sizes.Length > 2 && float.TryParse(sizes[2], System.Globalization.CultureInfo.InvariantCulture, out float t))
+                            {
+                                view.TimelineHeight = t;
+                                view.TimelineOpen = true;
+                            }
+                            break;
+                        }
+                        case "collision":
+                        {
+                            string[] bits = value.Split(':');
+                            ModelCollisionOverride entry = driver.Draft.CollisionOverrideOf(bits[0]);
+                            if (bits.Length > 1)
+                                entry.Mode = bits[1] == "default" ? string.Empty : bits[1];
+                            if (bits.Length > 2 && int.TryParse(bits[2], out int hullLimit))
+                                entry.MaxHullVertices = hullLimit;
+                            driver.Draft.SetCollisionOverride(bits[0], entry);
+                            driver.Changed();
+                            view.SelectedCollisionMesh = bits[0];
+                            break;
+                        }
+                        case "eye":
+                        {
+                            bool off = value.EndsWith(":off", StringComparison.Ordinal);
+                            string target = off ? value[..^4] : value;
+                            if (target == "whole")
+                                view.Preview.CollisionShowWhole = !off;
+                            else if (target.Contains('/'))
+                                SetIn(view.Preview.CollisionHiddenSubmeshes, target, off);
+                            else
+                                SetIn(view.Preview.CollisionHiddenMeshes, target, off);
+                            view.Preview.CollisionOverlay = true;
+                            break;
+                        }
                         case "select":
                             int slash = value.IndexOf('/');
                             view.SelectedMesh = slash < 0 ? value : value[..slash];
@@ -1030,6 +1189,8 @@ namespace xgEditor.CoreCLR
                                     case "normals": view.Preview.Normals = true; break;
                                     case "human": view.Preview.HumanReference = true; break;
                                     case "flat": view.Preview.Flat = true; break;
+                                    case "collision": view.Preview.CollisionOverlay = true; break;
+                                    case "triangles": view.Preview.CollisionTriangles = true; break;
                                 }
                             break;
                         case "menu":
@@ -1066,6 +1227,8 @@ namespace xgEditor.CoreCLR
                 Debug.Log($"[Models] Test {driver.Path}: {driver.MeshesOn} of {driver.MeshNames.Count()} meshes on, {driver.MappedSubmeshes} with material, " +
                     $"materials {string.Join(" ", driver.Contents.Materials.Select(m => $"{m.Name}:{driver.MaterialStatus(m.Name)}"))}, " +
                     $"textures {driver.Contents.Textures}/{driver.Contents.TextureFiles.Count} {string.Join(" ", driver.Contents.TextureFiles.Select(t => $"{t.Name}:{driver.TextureStatus(t)}"))}, " +
+                    $"collision {string.Join(" ", CollisionMeshes(driver).Select(m => $"{m.Mesh}:{driver.Draft.CollisionModeOf(m.Mesh)}/{driver.Draft.MaxHullOf(m.Mesh)}"))}, " +
+                    $"eyes whole={view.Preview.CollisionShowWhole} hidden=[{string.Join(" ", view.Preview.CollisionHiddenMeshes.Concat(view.Preview.CollisionHiddenSubmeshes))}], " +
                     $"items {string.Join(" ", driver.Items.Where(i => i.Kind == MeshAssets.SubmeshKind).Select(i => $"{i.Path}={i.Guid[..8]}{(i.Missing ? "(missing)" : string.Empty)}"))}");
             }
         }

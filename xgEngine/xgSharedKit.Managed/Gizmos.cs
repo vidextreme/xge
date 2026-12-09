@@ -129,6 +129,45 @@ namespace xg
             Circle(center, y, z, radius, segments);
         }
 
+        // A cylinder along the space's Y: height tall, the two end circles joined by four lines.
+        public static void DrawWireCylinder(Vector3 center, float radius, float height, int segments = 32)
+        {
+            if (radius <= 0.0f)
+                return;
+            float h = MathF.Max(height, 0.0f) * 0.5f;
+            Vector3 x = new(1.0f, 0.0f, 0.0f), z = new(0.0f, 0.0f, 1.0f);
+            Circle(new Vector3(center.x, center.y - h, center.z), x, z, radius, segments);
+            Circle(new Vector3(center.x, center.y + h, center.z), x, z, radius, segments);
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = MathF.PI * 0.5f * i;
+                float c = MathF.Cos(angle) * radius, s = MathF.Sin(angle) * radius;
+                DrawLine(new Vector3(center.x + c, center.y - h, center.z + s), new Vector3(center.x + c, center.y + h, center.z + s));
+            }
+        }
+
+        // A capsule along the space's Y: height is the full height, end caps included.
+        public static void DrawWireCapsule(Vector3 center, float radius, float height, int segments = 32)
+        {
+            if (radius <= 0.0f)
+                return;
+            float h = MathF.Max(height * 0.5f - radius, 0.0f);
+            Vector3 x = new(1.0f, 0.0f, 0.0f), y = new(0.0f, 1.0f, 0.0f), z = new(0.0f, 0.0f, 1.0f);
+            Vector3 top = new(center.x, center.y + h, center.z), bottom = new(center.x, center.y - h, center.z);
+            Circle(top, x, z, radius, segments);
+            Circle(bottom, x, z, radius, segments);
+            Arc(top, x, y, radius, 0.0f, MathF.PI, segments / 2);
+            Arc(top, z, y, radius, 0.0f, MathF.PI, segments / 2);
+            Arc(bottom, x, y, radius, MathF.PI, MathF.PI, segments / 2);
+            Arc(bottom, z, y, radius, MathF.PI, MathF.PI, segments / 2);
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = MathF.PI * 0.5f * i;
+                float c = MathF.Cos(angle) * radius, s = MathF.Sin(angle) * radius;
+                DrawLine(new Vector3(bottom.x + c, bottom.y, bottom.z + s), new Vector3(top.x + c, top.y, top.z + s));
+            }
+        }
+
         // Called by the editor once a frame in every module: runs OnDrawGizmos of this module's IDrawGizmos components.
         // actorState(id) returns bit 0 = selected, bit 1 = skip (hidden).
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -184,6 +223,21 @@ namespace xg
             Color = Color.White();
             Overlay = false;
             _space = TransformData.Identity;
+        }
+
+        private static void Arc(Vector3 center, Vector3 u, Vector3 v, float radius, float start, float sweep, int segments)
+        {
+            segments = Math.Clamp(segments, 2, 256);
+            Vector3 previous = default;
+            for (int i = 0; i <= segments; i++)
+            {
+                float angle = start + sweep * i / segments;
+                float c = MathF.Cos(angle) * radius, s = MathF.Sin(angle) * radius;
+                Vector3 point = ToWorld(new Vector3(center.x + u.x * c + v.x * s, center.y + u.y * c + v.y * s, center.z + u.z * c + v.z * s));
+                if (i > 0)
+                    Add(previous, point);
+                previous = point;
+            }
         }
 
         private static void Circle(Vector3 center, Vector3 u, Vector3 v, float radius, int segments)

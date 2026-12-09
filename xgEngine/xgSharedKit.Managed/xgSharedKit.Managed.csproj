@@ -58,6 +58,7 @@
     <Compile Include="Volume.cs" />
     <Compile Include="Gizmos.cs" />
     <Compile Include="Light.cs" />
+    <Compile Include="Physics.cs" />
     <Compile Include="Rendering.cs" />
     <Compile Include="SceneEnvironment.cs" />
     <Compile Include="DataUpdate.cs" />

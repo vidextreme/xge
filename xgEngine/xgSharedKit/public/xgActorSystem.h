@@ -45,6 +45,14 @@ XG_MODULE_EXPORT int XG_TransformGetActors(xg::ScriptEngine* engine, xg::ActorID
 
 XG_MODULE_EXPORT void XG_RegisterActorUpdate(xg::ScriptEngine* engine, uint32_t moduleId, void (*update)(float dt));
 XG_MODULE_EXPORT void XG_UnregisterActorUpdate(xg::ScriptEngine* engine, uint32_t moduleId);
+// Runs once per fixed step (EngineConfig.FixedUpdateHz) with the fixed delta time, while the module's actors update.
+XG_MODULE_EXPORT void XG_RegisterActorFixedUpdate(xg::ScriptEngine* engine, uint32_t moduleId, void (*update)(float dt));
+XG_MODULE_EXPORT void XG_UnregisterActorFixedUpdate(xg::ScriptEngine* engine, uint32_t moduleId);
+// 1 / EngineConfig.FixedUpdateHz (1/60 when unset).
+XG_MODULE_EXPORT float XG_GetFixedDeltaTime(xg::ScriptEngine* engine);
+// Changes the fixed update rate and the most fixed steps per frame; values <= 0 keep the current one.
+XG_MODULE_EXPORT void XG_SetFixedUpdate(xg::ScriptEngine* engine, int hz, int maxSteps);
+XG_MODULE_EXPORT int XG_GetMaxFixedSteps(xg::ScriptEngine* engine);
 
 // Component sources: each managed module registers a callback that writes GCHandle values (as intptr_t) for an actor's
 // components. runtimeKind tells which runtime owns the handles (1 = CoreCLR, 2 = NativeAOT); handles are only valid

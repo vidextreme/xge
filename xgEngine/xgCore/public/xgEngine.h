@@ -30,6 +30,7 @@ namespace xg
     class LightSystemImpl;
     class RenderSceneSystemImpl;
     class ArchetypeDriveSystemImpl;
+    class PhysicsSystemImpl;
 
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -43,6 +44,8 @@ namespace xg
 
         bool Initialize(const EngineConfig& config);
         bool SetRendererModule(const char* path);
+        // Loads the physics backend module (empty or null unloads it).
+        bool SetPhysicsModule(const char* path);
 
         void Run();
         void Shutdown();
@@ -109,6 +112,7 @@ namespace xg
         bool RestartScriptModule(const char* id) override;
         void AddModuleLogCallback(ModuleLogCallback cb) override;
         void RemoveModuleLogCallback(ModuleLogCallback cb) override;
+        void SetFixedUpdate(int hz, int maxSteps) override;
     private:
         struct FailedModule
         {
@@ -125,6 +129,8 @@ namespace xg
         bool StartNode(ScriptNode* node);
         ScriptNode* FindModuleNode(const char* id);
         static float ActorFrameDelta(void* user, uint32_t moduleId, float dt);
+        static float FixedFrameDelta(void* user, uint32_t moduleId, float fixedDt);
+        void RunFixedSteps(float dt);
         bool AttachModule(ScriptModule* module, ScriptModule* parent);
         void DestroyModule(ScriptModule* module);
         void DrainBetweenFrames();
@@ -142,6 +148,8 @@ namespace xg
         LightSystemImpl* _lightSystem = nullptr;
         RenderSceneSystemImpl* _renderScene = nullptr;
         ArchetypeDriveSystemImpl* _archetypeDriveSystem = nullptr;
+        PhysicsSystemImpl* _physicsSystem = nullptr;
+        float _fixedAccumulator = 0.0f;
         std::vector<SceneDraw> _sceneDraws;
 
         int _startupSteps = 0;

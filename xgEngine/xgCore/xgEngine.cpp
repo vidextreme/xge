@@ -27,6 +27,9 @@
 #include "LightSystemImpl.h"
 #include "RenderSceneSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
+#include "PhysicsSystemImpl.h"
+#include "PhysicsMaterialResources.h"
+#include "CollisionResources.h"
 #include "ArchetypeResources.h"
 #include "JobSystemImpl.h"
 #include "TextureResources.h"
@@ -147,6 +150,10 @@ namespace xg
         _renderScene->SetPipelineResources(resources, _pipelineType);
         _archetypeDriveSystem = new ArchetypeDriveSystemImpl(this, componentData, resources, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
         RegisterSubsystem(_rootModule, _archetypeDriveSystem);
+        _physicsSystem = new PhysicsSystemImpl(componentData, GetSubsystem<TransformSystem>(), jobs, _rootModule->GetModuleId());
+        RegisterSubsystem<PhysicsSystem>(_rootModule, _physicsSystem);
+        _physicsSystem->SetResources(resources, RegisterPhysicsMaterialResources(*resources, _rootModule->GetModuleId()),
+            RegisterCollisionResources(*resources, _rootModule->GetModuleId()));
         
         auto eventDispatcher = new EventDispatcherImpl();
         RegisterSubsystem(_rootModule, eventDispatcher);
@@ -238,6 +245,8 @@ namespace xg
 
         if (config.RendererModule && !SetRendererModule(config.RendererModule))
             return false;
+        if (config.PhysicsModule && *config.PhysicsModule)
+            SetPhysicsModule(config.PhysicsModule);
         if (_renderScene && config.RenderTier && *config.RenderTier)
         {
             const std::string tier = config.RenderTier;
@@ -317,6 +326,11 @@ namespace xg
                 _renderScene->SetProfileResources(resources, _profileType);
         }
         return true;
+    }
+
+    bool Engine::SetPhysicsModule(const char* path)
+    {
+        return _physicsSystem && _physicsSystem->SetBackendModule(path);
     }
 
     namespace
@@ -767,6 +781,55 @@ namespace xg
         return node ? node->FrameDelta(dt) : dt;
     }
 
+    float Engine::FixedFrameDelta(void* user, uint32_t moduleId, float fixedDt)
+    {
+        return ActorFrameDelta(user, moduleId, fixedDt) < 0.0f ? -1.0f : fixedDt;
+    }
+
+    void Engine::SetFixedUpdate(int hz, int maxSteps)
+    {
+        if (hz > 0)
+            _config.FixedUpdateHz = (std::min)(hz, 1000);
+        if (maxSteps > 0)
+            _config.MaxFixedSteps = (std::min)(maxSteps, 64);
+    }
+
+    void Engine::RunFixedSteps(float dt)
+    {
+        const float fixedDt = 1.0f / static_cast<float>(_config.FixedUpdateHz > 0 ? _config.FixedUpdateHz : 60);
+        const int maxSteps = _config.MaxFixedSteps > 0 ? _config.MaxFixedSteps : 4;
+        if (_physicsSystem)
+            _physicsSystem->BeginFrame();
+
+        int steps = 0;
+        if (_actorsPaused)
+        {
+            _fixedAccumulator = 0.0f;
+            steps = _actorStep ? 1 : 0;
+        }
+        else
+        {
+            _fixedAccumulator += dt;
+            steps = (std::min)(static_cast<int>(_fixedAccumulator / fixedDt), maxSteps);
+            _fixedAccumulator = (std::min)(_fixedAccumulator - static_cast<float>(steps) * fixedDt, fixedDt);
+        }
+
+        if (steps == 0)
+        {
+            if (_physicsSystem && _actorsPaused)
+                _physicsSystem->Step(fixedDt, false);
+            return;
+        }
+        ActorRegistry* actors = GetSubsystem<ActorRegistry>();
+        for (int i = 0; i < steps; ++i)
+        {
+            if (actors)
+                actors->UpdateActorsFixedPerModule(fixedDt, &Engine::FixedFrameDelta, this);
+            if (_physicsSystem)
+                _physicsSystem->Step(fixedDt, true);
+        }
+    }
+
     void Engine::DrainBetweenFrames()
     {
         if (_betweenFrames.empty())
@@ -1119,6 +1182,7 @@ namespace xg
 
             if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
                 actors->UpdateActorsPerModule(dt, &Engine::ActorFrameDelta, this);
+            RunFixedSteps(dt);
             _scriptTree->ClearSteps();
             _actorStep = false;
 

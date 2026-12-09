@@ -171,20 +171,41 @@ namespace xg.editor
                 Gui.Tooltip(tooltip);
         }) { Tooltip = tooltip, Keywords = keywords };
 
-        public static Setting Int(string key, string label, Func<int> get, Action<int> set, Func<int, string?>? validate = null, string tooltip = "", string keywords = "") => new(key, label, () =>
+        // notchTags labels the field ("Hz", "steps"; see NumberFieldStyle).
+        public static Setting Int(string key, string label, Func<int> get, Action<int> set, Func<int, string?>? validate = null, string tooltip = "", string keywords = "",
+            string? notchTags = null) => new(key, label, () =>
         {
             int value = get();
-            if (Gui.Field(label, ref value))
-                set(value);
+            if (notchTags is null)
+            {
+                if (Gui.Field(label, ref value))
+                    set(value);
+            }
+            else
+            {
+                Span<float> number = stackalloc float[1] { value };
+                if (Gui.Field(label, number, new NumberFieldStyle { Flags = NumberFieldFlags.Integer, NotchTags = notchTags }))
+                    set((int)MathF.Round(number[0]));
+            }
             if (tooltip.Length > 0)
                 Gui.Tooltip(tooltip);
         }) { Tooltip = tooltip, Keywords = keywords, Validate = validate is null ? null : () => validate(get()) };
 
-        public static Setting Float(string key, string label, Func<float> get, Action<float> set, Func<float, string?>? validate = null, string tooltip = "", string keywords = "") => new(key, label, () =>
+        public static Setting Float(string key, string label, Func<float> get, Action<float> set, Func<float, string?>? validate = null, string tooltip = "", string keywords = "",
+            string? notchTags = null) => new(key, label, () =>
         {
             float value = get();
-            if (Gui.Field(label, ref value))
-                set(value);
+            if (notchTags is null)
+            {
+                if (Gui.Field(label, ref value))
+                    set(value);
+            }
+            else
+            {
+                Span<float> number = stackalloc float[1] { value };
+                if (Gui.Field(label, number, NumberFieldStyle.Tagged(notchTags)))
+                    set(number[0]);
+            }
             if (tooltip.Length > 0)
                 Gui.Tooltip(tooltip);
         }) { Tooltip = tooltip, Keywords = keywords, Validate = validate is null ? null : () => validate(get()) };
