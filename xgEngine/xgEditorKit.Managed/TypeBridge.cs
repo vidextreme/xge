@@ -113,6 +113,8 @@ namespace xg.editor
                 }
                 return result;
             }
+            if (SerializedValues.Is(target) && SameType(source, target))
+                return SerializedValues.Copy(value, target);
             return value;
         }
     }

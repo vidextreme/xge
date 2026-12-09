@@ -106,6 +106,7 @@
     <ClCompile Include="interop\xgVec2Interop.cpp" />
     <ClCompile Include="interop\xgVec3Interop.cpp" />
     <ClCompile Include="interop\xgGeometryInterop.cpp" />
+    <ClCompile Include="interop\xgMathExtInterop.cpp" />
     <ClCompile Include="NativeSubsystem.cpp" />
     <ClCompile Include="ScriptModuleNative.cpp" />
     <ClCompile Include="ScriptModuleFunctions.cpp" />

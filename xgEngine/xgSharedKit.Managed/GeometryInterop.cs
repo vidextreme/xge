@@ -160,7 +160,7 @@ namespace xg.math
     // ------------------------------------------------------------
     // Public API
     // ------------------------------------------------------------
-    public static class Geometry
+    public static partial class Geometry
     {
         // Closest points
         public static Vector3 ClosestPointOnSegment(Vector3 p, Vector3 a, Vector3 b)
@@ -324,6 +324,7 @@ namespace xg.math
         Vec2Int, Vec3Int, Color, Color32, Rect, RectInt,
         AABB, Sphere, Ray, Plane, Segment, Triangle, OBB, Capsule, Cylinder, Circle,
         SweepHit, Frustum, Pcg32,
+        Vec4Int, Vec2UInt, Vec3UInt, Mat2x2, Vec3d, DualQuat, Transform, Viewport, CurveKey, FractalSettings, RunningStats,
     }
 
     public static class MathLayout
@@ -357,6 +358,17 @@ namespace xg.math
             (MathTypeId.SweepHit, nameof(SweepHit), Unsafe.SizeOf<SweepHit>()),
             (MathTypeId.Frustum, nameof(Frustum), Unsafe.SizeOf<Frustum>()),
             (MathTypeId.Pcg32, nameof(Pcg32), Unsafe.SizeOf<Pcg32>()),
+            (MathTypeId.Vec4Int, nameof(Vector4Int), Unsafe.SizeOf<Vector4Int>()),
+            (MathTypeId.Vec2UInt, nameof(Vector2UInt), Unsafe.SizeOf<Vector2UInt>()),
+            (MathTypeId.Vec3UInt, nameof(Vector3UInt), Unsafe.SizeOf<Vector3UInt>()),
+            (MathTypeId.Mat2x2, nameof(Matrix2x2), Unsafe.SizeOf<Matrix2x2>()),
+            (MathTypeId.Vec3d, nameof(Vector3d), Unsafe.SizeOf<Vector3d>()),
+            (MathTypeId.DualQuat, nameof(DualQuaternion), Unsafe.SizeOf<DualQuaternion>()),
+            (MathTypeId.Transform, nameof(TransformTRS), Unsafe.SizeOf<TransformTRS>()),
+            (MathTypeId.Viewport, nameof(Viewport), Unsafe.SizeOf<Viewport>()),
+            (MathTypeId.CurveKey, nameof(CurveKey), Unsafe.SizeOf<CurveKey>()),
+            (MathTypeId.FractalSettings, nameof(FractalSettings), Unsafe.SizeOf<FractalSettings>()),
+            (MathTypeId.RunningStats, nameof(RunningStats), Unsafe.SizeOf<RunningStats>()),
         ];
 
         // Throws InvalidOperationException listing every type whose managed size differs from native

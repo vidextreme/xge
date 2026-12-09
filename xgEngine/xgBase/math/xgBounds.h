@@ -255,7 +255,7 @@ namespace xg
             if (count == 0) return Sphere();
             if (count == 1) return Sphere(points[0], 0.0f);
 
-            // Ritter's algorithm for bounding sphere
+            // Centered on the points' AABB (fast, loose); SphereFromPoints in xgGeometry.h is tighter (Ritter)
             Vec3 minPt = points[0];
             Vec3 maxPt = points[0];
 
@@ -319,21 +319,19 @@ namespace xg
         //--------------------------------------------------------
         void Encapsulate(const Vec3& point) noexcept
         {
+            if (radius < 0.0f)
+            {
+                center = point;
+                radius = 0.0f;
+                return;
+            }
             Vec3 dir = point - center;
             float dist = dir.Length();
             if (dist > radius)
             {
-                if (radius > 0.0f)
-                {
-                    float newRadius = (radius + dist) * 0.5f;
-                    center += dir * ((newRadius - radius) / dist);
-                    radius = newRadius;
-                }
-                else
-                {
-                    center = point;
-                    radius = 0.0f;
-                }
+                float newRadius = (radius + dist) * 0.5f;
+                center += dir * ((newRadius - radius) / dist);
+                radius = newRadius;
             }
         }
 

@@ -18,27 +18,7 @@ namespace xg
     // Remapping
     //============================================================
 
-    // Inverse of Lerp: returns t such that Lerp(a, b, t) == value
-    constexpr float InverseLerp(float a, float b, float value) noexcept
-    {
-        return (a != b) ? (value - a) / (b - a) : 0.0f;
-    }
-
-    // Maps value from [inMin, inMax] to [outMin, outMax] (unclamped)
-    constexpr float Remap(float value, float inMin, float inMax, float outMin, float outMax) noexcept
-    {
-        return Lerp(outMin, outMax, InverseLerp(inMin, inMax, value));
-    }
-
-    constexpr float Saturate(float x) noexcept
-    {
-        return Clamp(x, 0.0f, 1.0f);
-    }
-
-    constexpr float RemapClamped(float value, float inMin, float inMax, float outMin, float outMax) noexcept
-    {
-        return Lerp(outMin, outMax, Saturate(InverseLerp(inMin, inMax, value)));
-    }
+    // InverseLerp, Remap, RemapClamped and Saturate live in xgMathCommon.h
 
     // Moves current towards target by at most maxDelta
     constexpr float MoveTowards(float current, float target, float maxDelta) noexcept

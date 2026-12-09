@@ -12,7 +12,9 @@
 #include "xgMathCommon.h"
 #include "xgVec2.h"
 #include "xgVec3.h"
+#include "xgVec4.h"
 #include "xgQuat.h"
+#include "xgColor.h"
 
 namespace xg
 {
@@ -205,6 +207,71 @@ namespace xg
             return Quat(a * sinf(u2), a * cosf(u2), b * sinf(u3), b * cosf(u3));
         }
 
+        // Component-wise uniform in [min, max)
+        Vec2 Range(const Vec2& min, const Vec2& max) noexcept
+        {
+            float x = Range(min.x, max.x);
+            return Vec2(x, Range(min.y, max.y));
+        }
+
+        Vec3 Range(const Vec3& min, const Vec3& max) noexcept
+        {
+            float x = Range(min.x, max.x);
+            float y = Range(min.y, max.y);
+            return Vec3(x, y, Range(min.z, max.z));
+        }
+
+        Vec4 Range(const Vec4& min, const Vec4& max) noexcept
+        {
+            float x = Range(min.x, max.x);
+            float y = Range(min.y, max.y);
+            float z = Range(min.z, max.z);
+            return Vec4(x, y, z, Range(min.w, max.w));
+        }
+
+        // Uniform point inside the box [min, max)
+        Vec3 InBox(const Vec3& min, const Vec3& max) noexcept
+        {
+            return Range(min, max);
+        }
+
+        // Uniform direction on the hemisphere around a unit normal
+        Vec3 OnUnitHemisphere(const Vec3& normal) noexcept
+        {
+            Vec3 d = OnUnitSphere();
+            return d.Dot(normal) < 0.0f ? -d : d;
+        }
+
+        // Cosine-weighted direction around a unit normal (Malley's method; diffuse sampling, AO rays)
+        Vec3 CosineHemisphere(const Vec3& normal) noexcept
+        {
+            float u = NextFloat();
+            float phi = NextFloat() * TWO_PI;
+            float r = sqrtf(u);
+            Vec3 t, b;
+            Vec3::OrthonormalBasis(normal, t, b);
+            return t * (r * cosf(phi)) + b * (r * sinf(phi)) + normal * sqrtf(Max(0.0f, 1.0f - u));
+        }
+
+        // Uniform point in the ring between innerRadius and outerRadius
+        Vec2 InAnnulus(float innerRadius, float outerRadius) noexcept
+        {
+            float r = sqrtf(Lerp(innerRadius * innerRadius, outerRadius * outerRadius, NextFloat()));
+            float a = NextFloat() * TWO_PI;
+            return Vec2(cosf(a) * r, sinf(a) * r);
+        }
+
+        // Color from uniform HSV ranges (hue in [0, 1))
+        Color ColorHSV(float hueMin = 0.0f, float hueMax = 1.0f, float satMin = 0.0f, float satMax = 1.0f,
+            float valMin = 0.0f, float valMax = 1.0f, float alphaMin = 1.0f, float alphaMax = 1.0f) noexcept
+        {
+            float h = Range(hueMin, hueMax);
+            float s = Range(satMin, satMax);
+            float v = Range(valMin, valMax);
+            float a = Range(alphaMin, alphaMax);
+            return Color::FromHSV(h - floorf(h), s, v, a);
+        }
+
         //--------------------------------------------------------
         // Collections
         //--------------------------------------------------------
@@ -251,6 +318,84 @@ namespace xg
     static_assert(sizeof(Pcg32) == 16, "Pcg32 must be 16 bytes (C# mirror)");
 
     //============================================================
+    // Poisson disk sampling (Bridson 2007)
+    //============================================================
+
+    // int32 scratch entries PoissonDisk2D needs for an area and point budget
+    inline int PoissonDiskScratchSize(float width, float height, float minDistance, int maxCount) noexcept
+    {
+        if (width <= 0.0f || height <= 0.0f || minDistance <= 0.0f)
+            return 0;
+        float cell = minDistance * constants::INV_SQRT_2;
+        int gw = static_cast<int>(ceilf(width / cell));
+        int gh = static_cast<int>(ceilf(height / cell));
+        return gw * gh + Max(maxCount, 0);
+    }
+
+    // Fills out with points in [0, width) x [0, height) at least minDistance apart; returns the count.
+    // attempts is the number of candidates tried around each active point (30 is typical).
+    inline int PoissonDisk2D(Pcg32& rng, float width, float height, float minDistance, Vec2* out, int maxCount,
+        int32_t* scratch, int scratchCount, int attempts = 30) noexcept
+    {
+        if (maxCount <= 0 || scratchCount < PoissonDiskScratchSize(width, height, minDistance, maxCount) || scratchCount <= 0)
+            return 0;
+        float cell = minDistance * constants::INV_SQRT_2;
+        int gw = static_cast<int>(ceilf(width / cell));
+        int gh = static_cast<int>(ceilf(height / cell));
+        int32_t* grid = scratch;
+        int32_t* active = scratch + gw * gh;
+        for (int i = 0; i < gw * gh; ++i)
+            grid[i] = -1;
+        float r2 = minDistance * minDistance;
+
+        Vec2 first(rng.NextFloat() * width, rng.NextFloat() * height);
+        out[0] = first;
+        grid[Min(static_cast<int>(first.y / cell), gh - 1) * gw + Min(static_cast<int>(first.x / cell), gw - 1)] = 0;
+        active[0] = 0;
+        int activeCount = 1;
+        int count = 1;
+
+        while (activeCount > 0 && count < maxCount)
+        {
+            int slot = static_cast<int>(rng.NextUInt(static_cast<uint32_t>(activeCount)));
+            Vec2 p = out[active[slot]];
+            bool placed = false;
+            for (int k = 0; k < attempts; ++k)
+            {
+                float angle = rng.NextFloat() * TWO_PI;
+                float dist = minDistance * (1.0f + rng.NextFloat());
+                Vec2 c(p.x + cosf(angle) * dist, p.y + sinf(angle) * dist);
+                if (c.x < 0.0f || c.y < 0.0f || c.x >= width || c.y >= height)
+                    continue;
+                int gx = Min(static_cast<int>(c.x / cell), gw - 1);
+                int gy = Min(static_cast<int>(c.y / cell), gh - 1);
+                bool ok = true;
+                for (int y = Max(gy - 2, 0); y <= Min(gy + 2, gh - 1) && ok; ++y)
+                    for (int x = Max(gx - 2, 0); x <= Min(gx + 2, gw - 1); ++x)
+                    {
+                        int32_t idx = grid[y * gw + x];
+                        if (idx >= 0 && (out[idx] - c).LengthSq() < r2)
+                        {
+                            ok = false;
+                            break;
+                        }
+                    }
+                if (!ok)
+                    continue;
+                out[count] = c;
+                grid[gy * gw + gx] = count;
+                active[activeCount++] = count;
+                ++count;
+                placed = true;
+                break;
+            }
+            if (!placed)
+                active[slot] = active[--activeCount];
+        }
+        return count;
+    }
+
+    //============================================================
     // Stateless hashing (procedural content, per-cell randomness)
     //============================================================
 
@@ -275,6 +420,12 @@ namespace xg
     constexpr uint32_t Hash(int x, int y, int z, uint32_t seed = 0u) noexcept
     {
         return Hash32(static_cast<uint32_t>(z) ^ Hash(x, y, seed));
+    }
+
+    // Stable hash of a 64-bit id (actor ids, asset ids)
+    constexpr uint32_t Hash64(uint64_t id, uint32_t seed = 0u) noexcept
+    {
+        return Hash32(static_cast<uint32_t>(id) ^ Hash32(static_cast<uint32_t>(id >> 32) ^ Hash32(seed)));
     }
 
     // Maps a hash to [0, 1)

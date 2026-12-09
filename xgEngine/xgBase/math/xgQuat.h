@@ -6,12 +6,32 @@
 // xgQuat.h - Quaternion type
 // POD-friendly, trivially copyable, STL-free
 
+#include <cstdint>
 #include "xgMathCommon.h"
 #include "xgVec3.h"
 #include "xgVec4.h"
 
+// XG_ENUM lives in xgBase.h; keep the math headers free of that dependency
+#ifndef XG_ENUM
+#define XG_ENUM(...)
+#endif
+
 namespace xg
 {
+    // Order in which the axis rotations of an Euler triple are applied (first letter first).
+    // Angles stay per axis (x = pitch, y = yaw, z = roll) whatever the order.
+    // ZXY is the engine default (roll, then pitch, then yaw), the XMQuaternionRotationRollPitchYaw convention.
+    XG_ENUM(inherit = byte)
+    enum class EulerOrder : uint8_t
+    {
+        XYZ,
+        XZY,
+        YXZ,
+        YZX,
+        ZXY,
+        ZYX,
+    };
+
     struct Vec3;
     struct Vec4;
     struct Mat4x4;
@@ -298,74 +318,86 @@ namespace xg
             return Quat(normAxis.x * s, normAxis.y * s, normAxis.z * s, cosf(halfAngle));
         }
 
-        // Create from Euler angles (pitch, yaw, roll in radians)
+        // Create from Euler angles in radians (x = pitch, y = yaw, z = roll), applied roll, pitch, then yaw
+        // (EulerOrder::ZXY, same as XMQuaternionRotationRollPitchYaw)
         static Quat FromEuler(const Vec3& euler) noexcept
         {
-            // Order: Y (yaw) * X (pitch) * Z (roll)
-            float cx = cosf(euler.x * 0.5f);
-            float sx = sinf(euler.x * 0.5f);
-            float cy = cosf(euler.y * 0.5f);
-            float sy = sinf(euler.y * 0.5f);
-            float cz = cosf(euler.z * 0.5f);
-            float sz = sinf(euler.z * 0.5f);
-
+            float sp = sinf(euler.x * 0.5f), cp = cosf(euler.x * 0.5f);
+            float sy = sinf(euler.y * 0.5f), cy = cosf(euler.y * 0.5f);
+            float sr = sinf(euler.z * 0.5f), cr = cosf(euler.z * 0.5f);
             return Quat(
-                sx * cy * cz - cx * sy * sz,  // x
-                cx * sy * cz + sx * cy * sz,  // y
-                cx * cy * sz - sx * sy * cz,  // z
-                cx * cy * cz + sx * sy * sz   // w
-            );
+                sp * cy * cr + cp * sy * sr,
+                cp * sy * cr - sp * cy * sr,
+                cp * cy * sr - sp * sy * cr,
+                cp * cy * cr + sp * sy * sr);
         }
 
-        // Create from look direction
+        // Euler angles in radians applied in the given order
+        static Quat FromEuler(const Vec3& euler, EulerOrder order) noexcept;
+
+        // Same as FromAxisAngle (Unity-style name)
+        static Quat AngleAxis(float angle, const Vec3& axis) noexcept
+        {
+            return FromAxisAngle(axis, angle);
+        }
+
+        // Shortest rotation that turns direction from into direction to
+        static Quat FromToRotation(const Vec3& from, const Vec3& to) noexcept
+        {
+            Vec3 f = from.Normalized();
+            Vec3 t = to.Normalized();
+            float d = f.Dot(t);
+            if (d >= 1.0f - 1e-6f)
+                return Identity();
+            if (d <= -1.0f + 1e-6f)
+            {
+                Vec3 axis = Vec3(1.0f, 0.0f, 0.0f).Cross(f);
+                if (axis.LengthSq() < 1e-6f)
+                    axis = Vec3(0.0f, 1.0f, 0.0f).Cross(f);
+                return FromAxisAngle(axis, PI);
+            }
+            Vec3 c = f.Cross(t);
+            return Quat(c.x, c.y, c.z, 1.0f + d).Normalized();
+        }
+
+        // Rotation that turns +Z to forward and keeps +Y as close to up as possible
         static Quat LookRotation(const Vec3& forward, const Vec3& up = Vec3::Up()) noexcept
         {
             Vec3 f = forward.Normalized();
-            Vec3 u = up.Normalized();
-            Vec3 r = f.Cross(u).Normalized();
-            u = r.Cross(f);
+            if (f.LengthSq() < 1e-12f)
+                return Identity();
+            Vec3 r = up.Cross(f);
+            if (r.LengthSq() < 1e-12f)
+            {
+                Vec3 helper = (fabsf(f.y) < 0.9f) ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f);
+                r = helper.Cross(f);
+            }
+            r.Normalize();
+            Vec3 u = f.Cross(r);
 
+            Quat q;
             float trace = r.x + u.y + f.z;
             if (trace > 0.0f)
             {
                 float s = sqrtf(trace + 1.0f) * 2.0f;
-                return Quat(
-                    (u.z - f.y) / s,
-                    (f.x - r.z) / s,
-                    (r.y - u.x) / s,
-                    0.25f * s
-                );
+                q = Quat((u.z - f.y) / s, (f.x - r.z) / s, (r.y - u.x) / s, 0.25f * s);
             }
             else if (r.x > u.y && r.x > f.z)
             {
                 float s = sqrtf(1.0f + r.x - u.y - f.z) * 2.0f;
-                return Quat(
-                    0.25f * s,
-                    (r.y + u.x) / s,
-                    (f.x + r.z) / s,
-                    (u.z - f.y) / s
-                );
+                q = Quat(0.25f * s, (r.y + u.x) / s, (f.x + r.z) / s, (u.z - f.y) / s);
             }
             else if (u.y > f.z)
             {
                 float s = sqrtf(1.0f + u.y - r.x - f.z) * 2.0f;
-                return Quat(
-                    (r.y + u.x) / s,
-                    0.25f * s,
-                    (f.y + u.z) / s,
-                    (f.x - r.z) / s
-                );
+                q = Quat((r.y + u.x) / s, 0.25f * s, (f.y + u.z) / s, (f.x - r.z) / s);
             }
             else
             {
                 float s = sqrtf(1.0f + f.z - r.x - u.y) * 2.0f;
-                return Quat(
-                    (f.x + r.z) / s,
-                    (f.y + u.z) / s,
-                    0.25f * s,
-                    (r.y - u.x) / s
-                );
+                q = Quat((f.x + r.z) / s, (f.y + u.z) / s, 0.25f * s, (r.y - u.x) / s);
             }
+            return q.Normalized();
         }
 
         // Create from rotation matrix
@@ -374,28 +406,95 @@ namespace xg
         // To axis-angle
         void ToAxisAngle(Vec3& axis, float& angle) const noexcept;
 
-        // To Euler angles (pitch, yaw, roll)
+        // To Euler angles in radians (x = pitch, y = yaw, z = roll), inverse of FromEuler
         Vec3 ToEuler() const noexcept
         {
-            Vec3 euler;
-            // Roll (x-axis rotation)
-            float sinr_cosp = 2.0f * (w * x + y * z);
-            float cosr_cosp = 1.0f - 2.0f * (x * x + y * y);
-            euler.x = atan2f(sinr_cosp, cosr_cosp);
+            return ToEuler(EulerOrder::ZXY);
+        }
 
-            // Pitch (y-axis rotation)
-            float sinp = 2.0f * (w * y - z * x);
-            if (fabsf(sinp) >= 1.0f)
-                euler.y = HALF_PI * Sign(sinp); // Use 90 degrees if out of range
+        // To Euler angles in radians for the given application order, inverse of FromEuler(euler, order)
+        Vec3 ToEuler(EulerOrder order) const noexcept;
+
+        // Exponential and logarithm of a unit quaternion (log returns (axis * angle / 2, 0))
+        static Quat Exp(const Quat& q) noexcept
+        {
+            float theta = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z);
+            float e = expf(q.w);
+            if (theta < 1e-6f)
+                return Quat(q.x * e, q.y * e, q.z * e, e);
+            float s = e * sinf(theta) / theta;
+            return Quat(q.x * s, q.y * s, q.z * s, e * cosf(theta));
+        }
+
+        static Quat Log(const Quat& q) noexcept
+        {
+            float len = q.Length();
+            float vlen = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z);
+            float w = logf(len);
+            if (vlen < 1e-6f)
+                return Quat(0.0f, 0.0f, 0.0f, w);
+            float s = atan2f(vlen, q.w) / vlen;
+            return Quat(q.x * s, q.y * s, q.z * s, w);
+        }
+
+        // Squad control point for q given its neighbours (Shoemake)
+        static Quat SquadIntermediate(const Quat& prev, const Quat& q, const Quat& next) noexcept
+        {
+            Quat qi = q.Conjugate();
+            Quat n = next.Dot(q) < 0.0f ? -next : next;
+            Quat p = prev.Dot(q) < 0.0f ? -prev : prev;
+            Quat l1 = Log(qi * n);
+            Quat l2 = Log(qi * p);
+            Quat sum = (l1 + l2) * -0.25f;
+            sum.w = 0.0f;
+            return (q * Exp(sum)).Normalized();
+        }
+
+        // Spherical quadrangle interpolation from q1 to q2 with control points a and b
+        static Quat Squad(const Quat& q1, const Quat& a, const Quat& b, const Quat& q2, float t) noexcept
+        {
+            Quat s1 = SlerpNoInvert(q1, q2, t);
+            Quat s2 = SlerpNoInvert(a, b, t);
+            return SlerpNoInvert(s1, s2, 2.0f * t * (1.0f - t)).Normalized();
+        }
+
+        // Slerp that keeps the sign of b (needed by Squad)
+        static Quat SlerpNoInvert(const Quat& a, const Quat& b, float t) noexcept
+        {
+            float cosTheta = Clamp(a.Dot(b), -1.0f, 1.0f);
+            if (fabsf(cosTheta) > 1.0f - 1e-6f)
+                return Lerp(a, b, t).Normalized();
+            float theta = acosf(cosTheta);
+            float invSin = 1.0f / sinf(theta);
+            return a * (sinf((1.0f - t) * theta) * invSin) + b * (sinf(t * theta) * invSin);
+        }
+
+        // Splits this rotation into swing (perpendicular to axis) and twist (around unit axis): q = swing * twist
+        void SwingTwist(const Vec3& axis, Quat& swing, Quat& twist) const noexcept
+        {
+            Vec3 r(x, y, z);
+            Vec3 p = axis * r.Dot(axis);
+            twist = Quat(p.x, p.y, p.z, w);
+            float lenSq = twist.LengthSq();
+            if (lenSq < 1e-12f)
+                twist = Identity();
             else
-                euler.y = asinf(sinp);
+                twist = twist / sqrtf(lenSq);
+            swing = *this * twist.Conjugate();
+        }
 
-            // Yaw (z-axis rotation)
-            float siny_cosp = 2.0f * (w * z + x * y);
-            float cosy_cosp = 1.0f - 2.0f * (y * y + z * z);
-            euler.z = atan2f(siny_cosp, cosy_cosp);
+        // Rotation angle (radians) around a unit axis, from the twist part
+        float TwistAngle(const Vec3& axis) const noexcept
+        {
+            Quat swing, twist;
+            SwingTwist(axis, swing, twist);
+            float a = 2.0f * atan2f(Vec3(twist.x, twist.y, twist.z).Dot(axis), twist.w);
+            return a > PI ? a - TWO_PI : (a < -PI ? a + TWO_PI : a);
+        }
 
-            return euler;
+        bool IsFinite() const noexcept
+        {
+            return xg::IsFinite(x) && xg::IsFinite(y) && xg::IsFinite(z) && xg::IsFinite(w);
         }
 
         // Get forward/up/right vectors
@@ -439,12 +538,114 @@ namespace xg
     //static_assert(std::is_trivially_copyable_v<Quat>, "Quat must be trivially copyable");
 } // namespace xg
 
+namespace xg
+{
+    //============================================================
+    // Out-of-line Quat members and cross-type constructors
+    //============================================================
+    constexpr Vec3::Vec3(const Vec4& v) noexcept
+        : x(v.x), y(v.y), z(v.z) {}
+
+    constexpr Vec4::Vec4(const Quat& q) noexcept
+        : x(q.x), y(q.y), z(q.z), w(q.w) {}
+
+    namespace detail
+    {
+        // Axis indices (first, second, third applied) and parity (+1 for cyclic XYZ/YZX/ZXY)
+        constexpr void EulerAxes(EulerOrder order, int& i, int& j, int& k, float& parity) noexcept
+        {
+            switch (order)
+            {
+            case EulerOrder::XYZ: i = 0; j = 1; k = 2; parity = 1.0f; break;
+            case EulerOrder::YZX: i = 1; j = 2; k = 0; parity = 1.0f; break;
+            case EulerOrder::ZXY: i = 2; j = 0; k = 1; parity = 1.0f; break;
+            case EulerOrder::XZY: i = 0; j = 2; k = 1; parity = -1.0f; break;
+            case EulerOrder::YXZ: i = 1; j = 0; k = 2; parity = -1.0f; break;
+            default:              i = 2; j = 1; k = 0; parity = -1.0f; break;
+            }
+        }
+
+        inline Quat AxisQuat(int axis, float angle) noexcept
+        {
+            float s = sinf(angle * 0.5f);
+            float c = cosf(angle * 0.5f);
+            Quat q(0.0f, 0.0f, 0.0f, c);
+            q[axis] = s;
+            return q;
+        }
+    }
+
+    inline Quat Quat::FromEuler(const Vec3& euler, EulerOrder order) noexcept
+    {
+        int i, j, k;
+        float parity;
+        detail::EulerAxes(order, i, j, k, parity);
+        return detail::AxisQuat(k, euler[k]) * detail::AxisQuat(j, euler[j]) * detail::AxisQuat(i, euler[i]);
+    }
+
+    inline Vec3 Quat::ToEuler(EulerOrder order) const noexcept
+    {
+        int i, j, k;
+        float s;
+        detail::EulerAxes(order, i, j, k, s);
+        float xx = x * x, yy = y * y, zz = z * z;
+        float xy = x * y, xz = x * z, yz = y * z;
+        float wx = w * x, wy = w * y, wz = w * z;
+        float r[3][3] = {
+            { 1.0f - 2.0f * (yy + zz), 2.0f * (xy - wz),        2.0f * (xz + wy) },
+            { 2.0f * (xy + wz),        1.0f - 2.0f * (xx + zz), 2.0f * (yz - wx) },
+            { 2.0f * (xz - wy),        2.0f * (yz + wx),        1.0f - 2.0f * (xx + yy) },
+        };
+        Vec3 e;
+        float sinB = Clamp(-s * r[k][i], -1.0f, 1.0f);
+        e[j] = asinf(sinB);
+        if (fabsf(sinB) > 0.99999f)
+        {
+            e[k] = 0.0f;
+            e[i] = atan2f(-s * r[j][k], r[j][j]);
+        }
+        else
+        {
+            e[i] = atan2f(s * r[k][j], r[k][k]);
+            e[k] = atan2f(s * r[j][i], r[i][i]);
+        }
+        return e;
+    }
+
+    inline void Quat::ToAxisAngle(Vec3& axis, float& angle) const noexcept
+    {
+        Quat q = (w < 0.0f) ? -*this : *this;
+        q = q.Normalized();
+        angle = 2.0f * acosf(Clamp(q.w, -1.0f, 1.0f));
+        float s = sqrtf(Max(0.0f, 1.0f - q.w * q.w));
+        if (s < 1e-6f)
+            axis = Vec3(1.0f, 0.0f, 0.0f);
+        else
+            axis = Vec3(q.x / s, q.y / s, q.z / s);
+    }
+
+    inline Vec3 Quat::Forward() const noexcept { return RotateVector(Vec3(0.0f, 0.0f, 1.0f)); }
+    inline Vec3 Quat::Up() const noexcept { return RotateVector(Vec3(0.0f, 1.0f, 0.0f)); }
+    inline Vec3 Quat::Right() const noexcept { return RotateVector(Vec3(1.0f, 0.0f, 0.0f)); }
+} // namespace xg
+
 // Non-member operators and functions
 namespace xg
 {
     constexpr Quat operator*(float scalar, const Quat& q) noexcept
     {
         return q * scalar;
+    }
+
+    // Rotates v by q
+    inline Vec3 operator*(const Quat& q, const Vec3& v) noexcept
+    {
+        return q.RotateVector(v);
+    }
+
+    inline Quat FromToRotation(const Vec3& from, const Vec3& to) noexcept
+    {
+        return Quat::FromToRotation(from, to);
     }
 
     // Slerp

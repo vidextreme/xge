@@ -203,28 +203,13 @@ namespace xg
         }
 
         // Quaternion from Euler degrees (x = pitch, y = yaw, z = roll), the convention of XMQuaternionRotationRollPitchYaw.
-        public static Quaternion FromEuler(Vector3 degrees)
-        {
-            const float half = MathF.PI / 360.0f;
-            float sp = MathF.Sin(degrees.x * half), cp = MathF.Cos(degrees.x * half);
-            float sy = MathF.Sin(degrees.y * half), cy = MathF.Cos(degrees.y * half);
-            float sr = MathF.Sin(degrees.z * half), cr = MathF.Cos(degrees.z * half);
-            return new Quaternion(
-                sp * cy * cr + cp * sy * sr,
-                cp * sy * cr - sp * cy * sr,
-                cp * cy * sr - sp * sy * cr,
-                cp * cy * cr + sp * sy * sr);
-        }
+        public static Quaternion FromEuler(Vector3 degrees) => Quaternion.Euler(degrees);
 
         public static Vector3 ToEuler(Quaternion q)
         {
-            const float toDegrees = 180.0f / MathF.PI;
-            float sinPitch = Math.Clamp(2.0f * (q.w * q.x - q.y * q.z), -1.0f, 1.0f);
-            float pitch = MathF.Asin(sinPitch);
-            float yaw = MathF.Atan2(2.0f * (q.x * q.z + q.w * q.y), 1.0f - 2.0f * (q.x * q.x + q.y * q.y));
-            float roll = MathF.Atan2(2.0f * (q.x * q.y + q.w * q.z), 1.0f - 2.0f * (q.x * q.x + q.z * q.z));
+            Vector3 e = q.ToEuler() * MathX.Rad2Deg;
             static float Clean(float v) => MathF.Abs(v) < 1e-4f ? 0.0f : v;
-            return new Vector3(Clean(pitch * toDegrees), Clean(yaw * toDegrees), Clean(roll * toDegrees));
+            return new Vector3(Clean(e.x), Clean(e.y), Clean(e.z));
         }
 
         // Local poses of every actor that has a transform; Restore puts them back (play mode).

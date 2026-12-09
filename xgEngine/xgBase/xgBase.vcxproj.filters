@@ -143,6 +143,39 @@
     <ClInclude Include="math\xgBounds.h">
       <Filter>math</Filter>
     </ClInclude>
+    <ClInclude Include="math\xgCamera.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgCurves.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgNoise.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgPack.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgMat2x2.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgPolygon.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgVec4Int.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgVec3d.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgDualQuat.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgStats.h">
+      <Filter>math</Filter>
+    </ClInclude>
+    <ClInclude Include="math\xgMathExtInterop.h">
+      <Filter>math</Filter>
+    </ClInclude>
     <ClInclude Include="math\xgMat4x4.h">
       <Filter>math</Filter>
     </ClInclude>

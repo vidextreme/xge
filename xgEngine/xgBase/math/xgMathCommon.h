@@ -11,6 +11,9 @@
     #error "XGE Math requires C++20 or later"
 #endif
 
+#include <cmath>
+#include <cstdint>
+
 // DirectXMath inclusion - ONLY in this header
 #include <DirectXMath.h>
 
@@ -199,6 +202,16 @@ namespace xg
         return x + 1;
     }
 
+    constexpr unsigned PrevPowerOfTwo(unsigned x) noexcept
+    {
+        x |= x >> 1;
+        x |= x >> 2;
+        x |= x >> 4;
+        x |= x >> 8;
+        x |= x >> 16;
+        return x - (x >> 1);
+    }
+
     // Swap
     template<typename T>
     constexpr void Swap(T& a, T& b) noexcept
@@ -215,6 +228,79 @@ namespace xg
     // Linear to gamma and gamma to linear (sRGB)
     constexpr float LinearToGamma(float linear) noexcept { return linear <= 0.0031308f ? 12.92f * linear : 1.055f * powf(linear, 1.0f / 2.4f) - 0.055f; }
     constexpr float GammaToLinear(float gamma) noexcept { return gamma <= 0.04045f ? gamma / 12.92f : powf((gamma + 0.055f) / 1.055f, 2.4f); }
+
+    //--------------------------------------------------------
+    // Remapping
+    //--------------------------------------------------------
+
+    // Inverse of Lerp: returns t such that Lerp(a, b, t) == value
+    constexpr float InverseLerp(float a, float b, float value) noexcept
+    {
+        return (a != b) ? (value - a) / (b - a) : 0.0f;
+    }
+
+    constexpr float Saturate(float x) noexcept { return Clamp(x, 0.0f, 1.0f); }
+    constexpr float Clamp01(float x) noexcept { return Clamp(x, 0.0f, 1.0f); }
+
+    // Maps value from [inMin, inMax] to [outMin, outMax] (unclamped)
+    constexpr float Remap(float value, float inMin, float inMax, float outMin, float outMax) noexcept
+    {
+        return Lerp(outMin, outMax, InverseLerp(inMin, inMax, value));
+    }
+
+    constexpr float RemapClamped(float value, float inMin, float inMax, float outMin, float outMax) noexcept
+    {
+        return Lerp(outMin, outMax, Saturate(InverseLerp(inMin, inMax, value)));
+    }
+
+    //--------------------------------------------------------
+    // Wrapping and safety
+    //--------------------------------------------------------
+
+    // Loops t into [0, length]
+    inline float Repeat(float t, float length) noexcept
+    {
+        return Clamp(t - floorf(t / length) * length, 0.0f, length);
+    }
+
+    // Bounces t between 0 and length
+    inline float PingPong(float t, float length) noexcept
+    {
+        t = Repeat(t, length * 2.0f);
+        return length - Abs(t - length);
+    }
+
+    // Wraps x into [min, max)
+    inline float Wrap(float x, float min, float max) noexcept
+    {
+        float range = max - min;
+        if (range <= 0.0f)
+            return min;
+        return x - range * floorf((x - min) / range);
+    }
+
+    constexpr int Wrap(int x, int min, int max) noexcept
+    {
+        int range = max - min;
+        if (range <= 0)
+            return min;
+        return min + Mod(x - min, range);
+    }
+
+    // True when a and b differ by at most absEpsilon, or by at most relEpsilon of the larger magnitude
+    inline bool Approximately(float a, float b, float absEpsilon = 1e-6f, float relEpsilon = 1e-5f) noexcept
+    {
+        float d = fabsf(a - b);
+        return d <= absEpsilon || d <= relEpsilon * Max(fabsf(a), fabsf(b));
+    }
+
+    constexpr float SafeDivide(float a, float b, float fallback = 0.0f) noexcept
+    {
+        return b != 0.0f ? a / b : fallback;
+    }
+
+    inline float Cbrt(float x) noexcept { return cbrtf(x); }
+    inline bool IsFinite(float x) noexcept { return std::isfinite(x); }
 
     // Radians/degrees constants
     constexpr float Deg90 = constants::DEG_90;

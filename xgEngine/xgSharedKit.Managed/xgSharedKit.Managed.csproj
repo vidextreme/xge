@@ -42,6 +42,7 @@
     <Compile Include="ScriptModuleLoader.cs" />
     <Compile Include="JSONNumber.cs" />
     <Compile Include="ReloadState.cs" />
+    <Compile Include="SerializedValue.cs" />
     <Compile Include="xfg\Core.EventX.cs" />
     <Compile Include="GameScript.cs" />
     <Compile Include="InspectorAttributes.cs" />
@@ -90,6 +91,22 @@
     <Compile Include="Transform2DInterop.cs" />
     <Compile Include="Vector2IntInterop.cs" />
     <Compile Include="Vector3IntInterop.cs" />
+    <Compile Include="MathX.cs" />
+    <Compile Include="MathFormat.cs" />
+    <Compile Include="Vector4Interop.cs" />
+    <Compile Include="TransformTRS.cs" />
+    <Compile Include="CameraMath.cs" />
+    <Compile Include="Curves.cs" />
+    <Compile Include="MathExtInterop.cs" />
+    <Compile Include="Noise.cs" />
+    <Compile Include="Pack.cs" />
+    <Compile Include="Matrix2x2Interop.cs" />
+    <Compile Include="DualQuaternion.cs" />
+    <Compile Include="Vector3d.cs" />
+    <Compile Include="Stats.cs" />
+    <Compile Include="Polygon.cs" />
+    <Compile Include="GeometryExtras.cs" />
+    <Compile Include="Vector4IntInterop.cs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="xgMathVerify.Managed" />

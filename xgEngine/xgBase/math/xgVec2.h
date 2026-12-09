@@ -287,6 +287,52 @@ namespace xg
             return v - Project(v, on);
         }
 
+        // Unsigned angle between a and b in [0, PI]
+        static float Angle(const Vec2& a, const Vec2& b) noexcept
+        {
+            float denom = sqrtf(a.LengthSq() * b.LengthSq());
+            if (denom < 1e-15f)
+                return 0.0f;
+            return acosf(xg::Clamp(a.Dot(b) / denom, -1.0f, 1.0f));
+        }
+
+        // Signed angle from a to b in (-PI, PI], counter-clockwise positive
+        static float SignedAngle(const Vec2& a, const Vec2& b) noexcept
+        {
+            return atan2f(a.x * b.y - a.y * b.x, a.Dot(b));
+        }
+
+        // Polar <-> cartesian (angle in radians, counter-clockwise from +X)
+        static Vec2 FromPolar(float radius, float angle) noexcept
+        {
+            return Vec2(cosf(angle) * radius, sinf(angle) * radius);
+        }
+
+        void ToPolar(float& radius, float& angle) const noexcept
+        {
+            radius = Length();
+            angle = atan2f(y, x);
+        }
+
+        static Vec2 ClampMagnitude(const Vec2& v, float maxLength) noexcept
+        {
+            float lenSq = v.LengthSq();
+            if (lenSq > maxLength * maxLength && lenSq > 0.0f)
+                return v * (maxLength / sqrtf(lenSq));
+            return v;
+        }
+
+        static Vec2 MoveTowards(const Vec2& current, const Vec2& target, float maxDelta) noexcept
+        {
+            Vec2 delta = target - current;
+            float dist = delta.Length();
+            if (dist <= maxDelta || dist < 1e-12f)
+                return target;
+            return current + delta * (maxDelta / dist);
+        }
+
+        bool IsFinite() const noexcept { return xg::IsFinite(x) && xg::IsFinite(y); }
+
         // Common vectors
         static constexpr Vec2 Zero() noexcept { return Vec2(0.0f, 0.0f); }
         static constexpr Vec2 One() noexcept { return Vec2(1.0f, 1.0f); }

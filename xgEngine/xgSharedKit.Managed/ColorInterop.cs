@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 namespace xg.math
 {
     [StructLayout(LayoutKind.Sequential, Size = 16)]
-    public struct Color : IEquatable<Color>
+    public struct Color : IEquatable<Color>, IFormattable
     {
         public float r;
         public float g;
@@ -24,7 +24,67 @@ namespace xg.math
             this.a = a;
         }
 
-        public override string ToString() => $"Color({r:F4}, {g:F4}, {b:F4}, {a:F4})";
+        public override string ToString() => ToString(null, null);
+
+        // "X" or "x": hex (#RRGGBBAA, components clamped to [0, 1], no gamma); otherwise each component uses the format
+        public string ToString(string? format, IFormatProvider? provider = null)
+        {
+            if (format == "X" || format == "x")
+                return ToColor32().ToHex(true, format == "x");
+            Span<float> c = stackalloc float[] { r, g, b, a };
+            return MathFormat.Format("Color", format, provider, c);
+        }
+
+        public string ToHex(bool includeAlpha = true) => ToColor32().ToHex(includeAlpha);
+
+        // Accepts "Color(r, g, b[, a])", "r g b [a]", "#RGB", "#RGBA", "#RRGGBB", "#RRGGBBAA" (hex maps 0..255 to 0..1
+        // without gamma) and the named colors below ("red", "white", "clear", ...). Missing alpha is 1.
+        public static bool TryParse(ReadOnlySpan<char> text, out Color value, IFormatProvider? provider = null)
+        {
+            text = text.Trim();
+            if (Color32.TryParseHex(text, out Color32 c32))
+            {
+                value = FromColor32(c32);
+                return true;
+            }
+            if (TryNamed(text, out value))
+                return true;
+            Span<float> c = stackalloc float[4];
+            if (MathFormat.TryParse(text, c, provider))
+            {
+                value = new Color(c[0], c[1], c[2], c[3]);
+                return true;
+            }
+            if (MathFormat.TryParse(text, c[..3], provider))
+            {
+                value = new Color(c[0], c[1], c[2]);
+                return true;
+            }
+            value = default;
+            return false;
+        }
+
+        public static Color Parse(ReadOnlySpan<char> text, IFormatProvider? provider = null)
+            => TryParse(text, out Color c, provider) ? c : throw new FormatException($"Invalid Color: '{text.ToString()}'");
+
+        public static bool TryNamed(ReadOnlySpan<char> name, out Color value)
+        {
+            value = name.Trim().ToString().ToLowerInvariant() switch
+            {
+                "white" => White(),
+                "black" => Black(),
+                "clear" or "transparent" => Clear(),
+                "gray" or "grey" => Gray(),
+                "red" => Red(),
+                "green" => Green(),
+                "blue" => Blue(),
+                "yellow" => Yellow(),
+                "cyan" => Cyan(),
+                "magenta" => Magenta(),
+                _ => new Color(float.NaN, 0f, 0f, 0f),
+            };
+            return !float.IsNaN(value.r);
+        }
 
         // ------------------------------------------------------------
         // Operators (component-wise)
@@ -163,6 +223,86 @@ namespace xg.math
         }
 
         public override string ToString() => $"Color32({r}, {g}, {b}, {a})";
+
+        // #RRGGBBAA (or #RRGGBB without alpha)
+        public readonly string ToHex(bool includeAlpha = true, bool lowercase = false)
+        {
+            string f = lowercase ? "x2" : "X2";
+            string rgb = "#" + r.ToString(f) + g.ToString(f) + b.ToString(f);
+            return includeAlpha ? rgb + a.ToString(f) : rgb;
+        }
+
+        // #RGB, #RGBA, #RRGGBB or #RRGGBBAA; the '#' is optional only for 6 and 8 digits
+        public static bool TryParseHex(ReadOnlySpan<char> text, out Color32 value)
+        {
+            value = default;
+            text = text.Trim();
+            bool hash = text.Length > 0 && text[0] == '#';
+            if (hash)
+                text = text[1..];
+            else if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                text = text[2..];
+            if (!hash && text.Length != 6 && text.Length != 8)
+                return false;
+            Span<byte> c = stackalloc byte[] { 0, 0, 0, 255 };
+            switch (text.Length)
+            {
+                case 3:
+                case 4:
+                    for (int i = 0; i < text.Length; ++i)
+                    {
+                        int n = HexDigit(text[i]);
+                        if (n < 0)
+                            return false;
+                        c[i] = (byte)(n * 17);
+                    }
+                    break;
+                case 6:
+                case 8:
+                    for (int i = 0; i < text.Length / 2; ++i)
+                    {
+                        int hi = HexDigit(text[i * 2]), lo = HexDigit(text[i * 2 + 1]);
+                        if (hi < 0 || lo < 0)
+                            return false;
+                        c[i] = (byte)(hi * 16 + lo);
+                    }
+                    break;
+                default:
+                    return false;
+            }
+            value = new Color32(c[0], c[1], c[2], c[3]);
+            return true;
+        }
+
+        // Hex forms, or "Color32(r, g, b[, a])" / "r g b [a]" with 0..255 integers
+        public static bool TryParse(ReadOnlySpan<char> text, out Color32 value)
+        {
+            if (TryParseHex(text, out value))
+                return true;
+            Span<float> c = stackalloc float[4];
+            bool ok = MathFormat.TryParse(text, c, null);
+            if (!ok)
+            {
+                c[3] = 255f;
+                ok = MathFormat.TryParse(text, c[..3], null);
+            }
+            if (ok)
+            {
+                for (int i = 0; i < 4; ++i)
+                {
+                    if (c[i] < 0f || c[i] > 255f || c[i] != MathF.Floor(c[i]))
+                        ok = false;
+                }
+            }
+            value = ok ? new Color32((byte)c[0], (byte)c[1], (byte)c[2], (byte)c[3]) : default;
+            return ok;
+        }
+
+        public static Color32 Parse(ReadOnlySpan<char> text)
+            => TryParse(text, out Color32 c) ? c : throw new FormatException($"Invalid Color32: '{text.ToString()}'");
+
+        private static int HexDigit(char ch)
+            => ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
 
         public static bool operator ==(Color32 x, Color32 y) => x.r == y.r && x.g == y.g && x.b == y.b && x.a == y.a;
         public static bool operator !=(Color32 x, Color32 y) => !(x == y);

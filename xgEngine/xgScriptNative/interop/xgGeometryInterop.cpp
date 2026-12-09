@@ -46,6 +46,17 @@ namespace xg
         case MathTypeId::SweepHit:    return sizeof(SweepHit);
         case MathTypeId::Frustum:     return sizeof(Frustum);
         case MathTypeId::Pcg32:       return sizeof(Pcg32);
+        case MathTypeId::Vec4Int:     return sizeof(Vec4Int);
+        case MathTypeId::Vec2UInt:    return sizeof(Vec2UInt);
+        case MathTypeId::Vec3UInt:    return sizeof(Vec3UInt);
+        case MathTypeId::Mat2x2:      return sizeof(Mat2x2);
+        case MathTypeId::Vec3d:       return sizeof(Vec3d);
+        case MathTypeId::DualQuat:    return sizeof(DualQuat);
+        case MathTypeId::Transform:   return sizeof(Transform);
+        case MathTypeId::Viewport:    return sizeof(Viewport);
+        case MathTypeId::CurveKey:    return sizeof(CurveKey);
+        case MathTypeId::FractalSettings: return sizeof(FractalSettings);
+        case MathTypeId::RunningStats: return sizeof(RunningStats);
         default:                      return -1;
         }
     }

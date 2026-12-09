@@ -447,6 +447,114 @@ namespace xg
             return result;
         }
 
+        // Scale, then rotate, then translate (row vectors: v * TRS)
+        static Mat4x4 TRS(const Vec3& translation, const Quat& rotation, const Vec3& scale) noexcept
+        {
+            float xx = rotation.x * rotation.x, yy = rotation.y * rotation.y, zz = rotation.z * rotation.z;
+            float xy = rotation.x * rotation.y, xz = rotation.x * rotation.z, yz = rotation.y * rotation.z;
+            float wx = rotation.w * rotation.x, wy = rotation.w * rotation.y, wz = rotation.w * rotation.z;
+            return Mat4x4(
+                (1.0f - 2.0f * (yy + zz)) * scale.x, 2.0f * (xy + wz) * scale.x, 2.0f * (xz - wy) * scale.x, 0.0f,
+                2.0f * (xy - wz) * scale.y, (1.0f - 2.0f * (xx + zz)) * scale.y, 2.0f * (yz + wx) * scale.y, 0.0f,
+                2.0f * (xz + wy) * scale.z, 2.0f * (yz - wx) * scale.z, (1.0f - 2.0f * (xx + yy)) * scale.z, 0.0f,
+                translation.x, translation.y, translation.z, 1.0f);
+        }
+
+        //--------------------------------------------------------
+        // Projection variants (depth 0..1)
+        // ReversedZ maps near to 1 and far to 0; Infinite has no far plane.
+        //--------------------------------------------------------
+        static Mat4x4 PerspectiveFovReversedZLH(float fovY, float aspect, float nearZ, float farZ) noexcept
+        {
+            float h = 1.0f / tanf(fovY * 0.5f);
+            float range = nearZ / (nearZ - farZ);
+            return Mat4x4(
+                h / aspect, 0.0f, 0.0f, 0.0f,
+                0.0f, h, 0.0f, 0.0f,
+                0.0f, 0.0f, range, 1.0f,
+                0.0f, 0.0f, -range * farZ, 0.0f);
+        }
+
+        static Mat4x4 PerspectiveFovReversedZRH(float fovY, float aspect, float nearZ, float farZ) noexcept
+        {
+            float h = 1.0f / tanf(fovY * 0.5f);
+            float range = nearZ / (farZ - nearZ);
+            return Mat4x4(
+                h / aspect, 0.0f, 0.0f, 0.0f,
+                0.0f, h, 0.0f, 0.0f,
+                0.0f, 0.0f, range, -1.0f,
+                0.0f, 0.0f, range * farZ, 0.0f);
+        }
+
+        static Mat4x4 PerspectiveInfiniteLH(float fovY, float aspect, float nearZ) noexcept
+        {
+            float h = 1.0f / tanf(fovY * 0.5f);
+            return Mat4x4(
+                h / aspect, 0.0f, 0.0f, 0.0f,
+                0.0f, h, 0.0f, 0.0f,
+                0.0f, 0.0f, 1.0f, 1.0f,
+                0.0f, 0.0f, -nearZ, 0.0f);
+        }
+
+        static Mat4x4 PerspectiveInfiniteRH(float fovY, float aspect, float nearZ) noexcept
+        {
+            float h = 1.0f / tanf(fovY * 0.5f);
+            return Mat4x4(
+                h / aspect, 0.0f, 0.0f, 0.0f,
+                0.0f, h, 0.0f, 0.0f,
+                0.0f, 0.0f, -1.0f, -1.0f,
+                0.0f, 0.0f, -nearZ, 0.0f);
+        }
+
+        static Mat4x4 PerspectiveInfiniteReversedZLH(float fovY, float aspect, float nearZ) noexcept
+        {
+            float h = 1.0f / tanf(fovY * 0.5f);
+            return Mat4x4(
+                h / aspect, 0.0f, 0.0f, 0.0f,
+                0.0f, h, 0.0f, 0.0f,
+                0.0f, 0.0f, 0.0f, 1.0f,
+                0.0f, 0.0f, nearZ, 0.0f);
+        }
+
+        static Mat4x4 PerspectiveInfiniteReversedZRH(float fovY, float aspect, float nearZ) noexcept
+        {
+            float h = 1.0f / tanf(fovY * 0.5f);
+            return Mat4x4(
+                h / aspect, 0.0f, 0.0f, 0.0f,
+                0.0f, h, 0.0f, 0.0f,
+                0.0f, 0.0f, 0.0f, -1.0f,
+                0.0f, 0.0f, nearZ, 0.0f);
+        }
+
+        // Full 4D transform (v * M), no perspective divide
+        Vec4 Transform(const Vec4& vec) const noexcept
+        {
+            return Vec4(
+                vec.x * m11 + vec.y * m21 + vec.z * m31 + vec.w * m41,
+                vec.x * m12 + vec.y * m22 + vec.z * m32 + vec.w * m42,
+                vec.x * m13 + vec.y * m23 + vec.z * m33 + vec.w * m43,
+                vec.x * m14 + vec.y * m24 + vec.z * m34 + vec.w * m44);
+        }
+
+        // Transforms a point and divides by w (projection matrices)
+        Vec3 TransformCoord(const Vec3& point) const noexcept
+        {
+            Vec4 r = Transform(Vec4(point.x, point.y, point.z, 1.0f));
+            float invW = (r.w != 0.0f) ? 1.0f / r.w : 0.0f;
+            return Vec3(r.x * invW, r.y * invW, r.z * invW);
+        }
+
+        Vec4 Row(int i) const noexcept { return Vec4(m[i][0], m[i][1], m[i][2], m[i][3]); }
+        Vec4 Column(int j) const noexcept { return Vec4(m[0][j], m[1][j], m[2][j], m[3][j]); }
+
+        bool IsApproxEqual(const Mat4x4& other, float epsilon = EPSILON_POS) const noexcept
+        {
+            for (int i = 0; i < 16; ++i)
+                if (!IsEqual(v[i], other.v[i], epsilon))
+                    return false;
+            return true;
+        }
+
         //--------------------------------------------------------
         // DirectXMath interop
         //--------------------------------------------------------
@@ -468,6 +576,46 @@ namespace xg
     //static_assert(std::is_standard_layout_v<Mat4x4>, "Mat4x4 must be standard layout");
     static_assert(sizeof(Mat4x4) == 16 * sizeof(float), "Mat4x4 size mismatch");
     //static_assert(std::is_trivially_copyable_v<Mat4x4>, "Mat4x4 must be trivially copyable");
+} // namespace xg
+
+namespace xg
+{
+    // Rotation part of m (scale removed from the rows), row-vector convention
+    inline Quat Quat::FromRotationMatrix(const Mat4x4& mat) noexcept
+    {
+        Vec3 r0(mat.m11, mat.m12, mat.m13);
+        Vec3 r1(mat.m21, mat.m22, mat.m23);
+        Vec3 r2(mat.m31, mat.m32, mat.m33);
+        r0.Normalize();
+        r1.Normalize();
+        r2.Normalize();
+        float m00 = r0.x, m01 = r0.y, m02 = r0.z;
+        float m10 = r1.x, m11 = r1.y, m12 = r1.z;
+        float m20 = r2.x, m21 = r2.y, m22 = r2.z;
+        float trace = m00 + m11 + m22;
+        Quat q;
+        if (trace > 0.0f)
+        {
+            float s = sqrtf(trace + 1.0f) * 2.0f;
+            q = Quat((m12 - m21) / s, (m20 - m02) / s, (m01 - m10) / s, 0.25f * s);
+        }
+        else if (m00 > m11 && m00 > m22)
+        {
+            float s = sqrtf(1.0f + m00 - m11 - m22) * 2.0f;
+            q = Quat(0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m12 - m21) / s);
+        }
+        else if (m11 > m22)
+        {
+            float s = sqrtf(1.0f + m11 - m00 - m22) * 2.0f;
+            q = Quat((m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m20 - m02) / s);
+        }
+        else
+        {
+            float s = sqrtf(1.0f + m22 - m00 - m11) * 2.0f;
+            q = Quat((m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m01 - m10) / s);
+        }
+        return q.Normalized();
+    }
 } // namespace xg
 
 // Non-member operators

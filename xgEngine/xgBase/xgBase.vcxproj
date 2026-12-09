@@ -125,6 +125,17 @@
     <ClInclude Include="math\xgTransform2D.h" />
     <ClInclude Include="math\xgVec2Int.h" />
     <ClInclude Include="math\xgVec3Int.h" />
+    <ClInclude Include="math\xgCamera.h" />
+    <ClInclude Include="math\xgCurves.h" />
+    <ClInclude Include="math\xgNoise.h" />
+    <ClInclude Include="math\xgPack.h" />
+    <ClInclude Include="math\xgMat2x2.h" />
+    <ClInclude Include="math\xgPolygon.h" />
+    <ClInclude Include="math\xgVec4Int.h" />
+    <ClInclude Include="math\xgVec3d.h" />
+    <ClInclude Include="math\xgDualQuat.h" />
+    <ClInclude Include="math\xgStats.h" />
+    <ClInclude Include="math\xgMathExtInterop.h" />
     <ClInclude Include="MemoryStreamImpl.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="public\xgActorRegistry.h" />

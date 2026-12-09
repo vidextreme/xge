@@ -575,6 +575,272 @@ static void TestGeometry()
     XG_CHECK(!Intersects(Circle(Vec2(-1.5f, 5.0f), 1.0f), Rect::FromXYWH(0.0f, 0.0f, 10.0f, 10.0f)));
 }
 
+static void CheckQuatSame(const Quat& a, const Quat& b, float eps, int line)
+{
+    ++g_checks;
+    if (1.0f - Abs(a.Normalized().Dot(b.Normalized())) > eps)
+    {
+        ++g_failures;
+        printf("FAIL line %d: rotation (%.6f, %.6f, %.6f, %.6f) != (%.6f, %.6f, %.6f, %.6f)\n", line, a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w);
+    }
+}
+#define XG_CHECK_SAME_ROTATION(a, b, eps) CheckQuatSame((a), (b), (eps), __LINE__)
+
+//============================================================
+// Quaternion and matrix additions
+//============================================================
+static void TestRotations()
+{
+    Pcg32 rng(31u);
+    for (int i = 0; i < 200; ++i)
+    {
+        Vec3 euler = rng.Range(Vec3(-1.4f, -3.0f, -3.0f), Vec3(1.4f, 3.0f, 3.0f));
+        for (int o = 0; o <= static_cast<int>(EulerOrder::ZYX); ++o)
+        {
+            EulerOrder order = static_cast<EulerOrder>(o);
+            Quat q = Quat::FromEuler(euler, order);
+            XG_CHECK_SAME_ROTATION(Quat::FromEuler(q.ToEuler(order), order), q, 1e-5f);
+        }
+        Quat def = Quat::FromEuler(euler);
+        XG_CHECK_SAME_ROTATION(def, Quat::FromEuler(euler, EulerOrder::ZXY), 1e-5f);
+        Quat roll = Quat::FromAxisAngle(Vec3(0.0f, 0.0f, 1.0f), euler.z);
+        Quat pitch = Quat::FromAxisAngle(Vec3(1.0f, 0.0f, 0.0f), euler.x);
+        Quat yaw = Quat::FromAxisAngle(Vec3(0.0f, 1.0f, 0.0f), euler.y);
+        XG_CHECK_SAME_ROTATION(def, yaw * pitch * roll, 1e-5f);
+
+        Vec3 f = rng.OnUnitSphere();
+        Vec3 up = rng.OnUnitSphere();
+        XG_CHECK_VEC3(Quat::LookRotation(f, up).Forward(), f, 1e-4f);
+        Vec3 g = rng.OnUnitSphere();
+        XG_CHECK_VEC3(Quat::FromToRotation(f, g).RotateVector(f), g, 1e-4f);
+
+        Quat q = rng.Rotation();
+        Quat swing, twist;
+        q.SwingTwist(up, swing, twist);
+        XG_CHECK_SAME_ROTATION(swing * twist, q, 1e-5f);
+        XG_CHECK_NEAR(Vec3(swing.x, swing.y, swing.z).Dot(up), 0.0f, 1e-5f);
+        XG_CHECK_SAME_ROTATION(Quat::Exp(Quat::Log(q)), q, 1e-5f);
+
+        Quat r = rng.Rotation();
+        Quat a = Quat::SquadIntermediate(rng.Rotation(), q, r);
+        Quat b = Quat::SquadIntermediate(q, r, rng.Rotation());
+        XG_CHECK_SAME_ROTATION(Quat::Squad(q, a, b, r, 0.0f), q, 1e-5f);
+        XG_CHECK_SAME_ROTATION(Quat::Squad(q, a, b, r, 1.0f), r, 1e-5f);
+
+        Vec3 t = rng.Range(Vec3(-5.0f), Vec3(5.0f));
+        Vec3 s = rng.Range(Vec3(0.5f), Vec3(2.0f));
+        Vec3 p = rng.Range(Vec3(-5.0f), Vec3(5.0f));
+        Mat4x4 trs = Mat4x4::TRS(t, q, s);
+        Mat4x4 composed = Mat4x4::Scaling(s) * Mat4x4::RotationQuaternion(q) * Mat4x4::Translation(t);
+        XG_CHECK(trs.IsApproxEqual(composed, 1e-4f));
+        XG_CHECK_SAME_ROTATION(Quat::FromRotationMatrix(trs), q, 1e-5f);
+        Transform tr(t, q, s);
+        XG_CHECK_VEC3(tr.TransformPoint(p), trs.TransformPoint(p), 1e-4f);
+        XG_CHECK_VEC3(tr.InverseTransformPoint(tr.TransformPoint(p)), p, 1e-4f);
+
+        Vec3 n = rng.OnUnitSphere();
+        Vec3 tb, bb;
+        Vec3::OrthonormalBasis(n, tb, bb);
+        XG_CHECK_NEAR(tb.Dot(n), 0.0f, 1e-5f);
+        XG_CHECK_NEAR(bb.Dot(n), 0.0f, 1e-5f);
+        XG_CHECK_NEAR(tb.Dot(bb), 0.0f, 1e-5f);
+        XG_CHECK_VEC3(tb.Cross(bb), n, 1e-4f);
+    }
+}
+
+//============================================================
+// Projections and camera math
+//============================================================
+static void TestCameraMath()
+{
+    const float fov = 1.1f, aspect = 1.5f, zn = 0.1f, zf = 400.0f;
+    XG_CHECK_NEAR(Mat4x4::PerspectiveFovLH(fov, aspect, zn, zf).TransformCoord(Vec3(0.0f, 0.0f, zn)).z, 0.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveFovLH(fov, aspect, zn, zf).TransformCoord(Vec3(0.0f, 0.0f, zf)).z, 1.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveFovReversedZLH(fov, aspect, zn, zf).TransformCoord(Vec3(0.0f, 0.0f, zn)).z, 1.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveFovReversedZLH(fov, aspect, zn, zf).TransformCoord(Vec3(0.0f, 0.0f, zf)).z, 0.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveFovReversedZRH(fov, aspect, zn, zf).TransformCoord(Vec3(0.0f, 0.0f, -zn)).z, 1.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveInfiniteLH(fov, aspect, zn).TransformCoord(Vec3(0.0f, 0.0f, zn)).z, 0.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveInfiniteRH(fov, aspect, zn).TransformCoord(Vec3(0.0f, 0.0f, -zn)).z, 0.0f, 1e-5f);
+    XG_CHECK_NEAR(Mat4x4::PerspectiveInfiniteReversedZLH(fov, aspect, zn).TransformCoord(Vec3(0.0f, 0.0f, zn)).z, 1.0f, 1e-5f);
+
+    Mat4x4 view = Mat4x4::LookAtLH(Vec3(2.0f, 3.0f, -8.0f), Vec3(0.0f), Vec3(0.0f, 1.0f, 0.0f));
+    Viewport vp(0.0f, 0.0f, 1280.0f, 720.0f);
+    Mat4x4 viewProj = view * Mat4x4::PerspectiveFovReversedZLH(fov, vp.AspectRatio(), zn, zf);
+    Mat4x4 inv = viewProj.Inverse();
+    DepthConvention depth{ Frustum::DepthRange::ZeroToOne, true };
+    Pcg32 rng(12u);
+    for (int i = 0; i < 50; ++i)
+    {
+        Vec3 w = rng.Range(Vec3(-3.0f), Vec3(3.0f));
+        Vec3 screen;
+        XG_CHECK(WorldToScreen(w, viewProj, vp, screen, depth));
+        XG_CHECK_VEC3(ScreenToWorld(screen, inv, vp, depth), w, 2e-2f);
+        Ray ray = ScreenPointToRay(Vec2(screen.x, screen.y), inv, vp, depth);
+        XG_CHECK((ClosestPointOnRay(w, ray) - w).Length() < 2e-2f);
+    }
+    Vec3 behind;
+    XG_CHECK(!WorldToScreen(Vec3(2.0f, 3.0f, -20.0f), viewProj, vp, behind, depth));
+
+    Vec3 corners[8];
+    FrustumCorners(inv, corners, depth);
+    Vec3 eyeFwd = (Vec3(0.0f) - Vec3(2.0f, 3.0f, -8.0f)).Normalized();
+    XG_CHECK_NEAR((corners[0] - Vec3(2.0f, 3.0f, -8.0f)).Dot(eyeFwd), zn, 1e-3f);
+    XG_CHECK_NEAR((corners[7] - Vec3(2.0f, 3.0f, -8.0f)).Dot(eyeFwd), zf, 0.5f);
+    XG_CHECK_NEAR(HorizontalFov(VerticalFov(1.2f, 1.5f), 1.5f), 1.2f, 1e-5f);
+}
+
+//============================================================
+// Curves, noise, packing
+//============================================================
+static void TestCurvesNoisePack()
+{
+    CurveKey keys[4] = { CurveKey(0.0f, 0.0f), CurveKey(1.0f, 2.0f), CurveKey(3.0f, -1.0f), CurveKey(4.0f, 0.5f) };
+    SmoothCurveTangents(keys, 4);
+    for (const CurveKey& k : keys)
+        XG_CHECK_NEAR(EvaluateCurve(keys, 4, k.time), k.value, 1e-6f);
+    XG_CHECK_NEAR(EvaluateCurve(keys, 4, 4.5f, CurveWrapMode::Clamp, CurveWrapMode::Loop), EvaluateCurve(keys, 4, 0.5f), 1e-5f);
+    XG_CHECK_NEAR(EvaluateCurve(keys, 4, 5.0f, CurveWrapMode::Clamp, CurveWrapMode::PingPong), EvaluateCurve(keys, 4, 3.0f), 1e-5f);
+    XG_CHECK_NEAR(EvaluateCurve(keys, 4, -2.0f, CurveWrapMode::Linear), keys[0].inTangent * -2.0f, 1e-5f);
+
+    Vec3 p0(0.0f), p1(1.0f, 2.0f, 0.0f), p2(3.0f, 2.0f, 0.0f), p3(4.0f, 0.0f, 0.0f);
+    XG_CHECK_VEC3(BezierCubic(p0, p1, p2, p3, 1.0f), p3, 1e-6f);
+    XG_CHECK_VEC3(CatmullRom(p0, p1, p2, p3, 0.0f), p1, 1e-6f);
+    XG_CHECK_VEC3(CatmullRomCentripetal(p0, p1, p2, p3, 1.0f), p2, 1e-5f);
+    ArcLengthTable<128> table;
+    table.Build([](float t) { return Vec3(t * 10.0f, 0.0f, 0.0f); });
+    XG_CHECK_NEAR(table.totalLength, 10.0f, 1e-4f);
+    XG_CHECK_NEAR(table.DistanceToT(2.5f), 0.25f, 1e-4f);
+
+    for (int type = 0; type < 4; ++type)
+    {
+        NoiseType nt = static_cast<NoiseType>(type);
+        float lo = 1e9f, hi = -1e9f;
+        Pcg32 rng(5u);
+        for (int i = 0; i < 2000; ++i)
+        {
+            float x = rng.Range(-50.0f, 50.0f), y = rng.Range(-50.0f, 50.0f), z = rng.Range(-50.0f, 50.0f);
+            float v = Noise(nt, x, y, z, 9u);
+            XG_CHECK(v == Noise(nt, x, y, z, 9u));
+            lo = Min(lo, Min(v, Noise(nt, x, y, 9u)));
+            hi = Max(hi, Max(v, Noise(nt, x, y, 9u)));
+        }
+        XG_CHECK(lo >= -1.05f && hi <= 1.05f && hi - lo > 0.3f);
+    }
+
+    XG_CHECK(FloatToHalf(1.0f) == 0x3c00u);
+    XG_CHECK(FloatToHalf(-2.0f) == 0xc000u);
+    XG_CHECK(FloatToHalf(65504.0f) == 0x7bffu);
+    XG_CHECK(FloatToHalf(1e6f) == 0x7c00u);
+    XG_CHECK_NEAR(HalfToFloat(0x3555u), 0.333251953f, 1e-9f);
+    for (int h = 0; h < 0x7c00; h += 3)
+        XG_CHECK(FloatToHalf(HalfToFloat(static_cast<uint16_t>(h))) == h);
+
+    Pcg32 rng(77u);
+    for (int i = 0; i < 300; ++i)
+    {
+        Vec3 n = rng.OnUnitSphere();
+        XG_CHECK_VEC3(UnpackOct32(PackOct32(n)), n, 1e-4f);
+        Quat q = rng.Rotation();
+        CheckQuatSame(UnpackQuatSmallest3(PackQuatSmallest3(q)), q, 2e-5f, __LINE__);
+        Vec3 rgb = rng.Range(Vec3(0.0f), Vec3(50.0f));
+        XG_CHECK_VEC3(UnpackR11G11B10F(PackR11G11B10F(rgb)), rgb, 50.0f * 0.035f);
+        XG_CHECK_VEC3(UnpackRGBE(PackRGBE(rgb)), rgb, Max(rgb.x, Max(rgb.y, rgb.z)) / 100.0f);
+    }
+}
+
+//============================================================
+// 2D, dual quaternions, doubles, statistics, fitting
+//============================================================
+static void TestMathExtras()
+{
+    Mat2x2 m2 = Mat2x2::Rotation(0.6f) * Mat2x2::Scaling(Vec2(2.0f, 3.0f));
+    XG_CHECK((m2 * m2.Inverse()).IsApproxEqual(Mat2x2::Identity(), 1e-5f));
+    XG_CHECK_NEAR(Mat2x2::Rotation(0.6f).ToAngle(), 0.6f, 1e-6f);
+
+    Sphere grown(Vec3::Zero(), 0.0f);
+    grown.Encapsulate(Vec3(4.0f, 0.0f, 0.0f));
+    XG_CHECK_NEAR(grown.radius, 2.0f, 1e-6f);
+    XG_CHECK(grown.Contains(Vec3::Zero()) && grown.Contains(Vec3(4.0f, 0.0f, 0.0f)));
+    Sphere empty = Sphere::Invalid();
+    empty.Encapsulate(Vec3(1.0f, 2.0f, 3.0f));
+    XG_CHECK(empty.radius == 0.0f && empty.center == Vec3(1.0f, 2.0f, 3.0f));
+
+    Pcg32 rng(4242u);
+    for (int i = 0; i < 50; ++i)
+    {
+        Quat q = rng.Rotation();
+        Vec3 t = rng.Range(Vec3(-5.0f), Vec3(5.0f));
+        Vec3 p = rng.Range(Vec3(-5.0f), Vec3(5.0f));
+        DualQuat dq = DualQuat::FromRotationTranslation(q, t);
+        XG_CHECK_VEC3(dq.Translation(), t, 1e-4f);
+        XG_CHECK_VEC3(dq.TransformPoint(p), Mat4x4::TRS(t, q, Vec3::One()).TransformPoint(p), 1e-3f);
+        XG_CHECK_VEC3(dq.Inverse().TransformPoint(dq.TransformPoint(p)), p, 1e-3f);
+    }
+
+    Vec3d far(1e7, -2e7, 3.5e6);
+    Vec3d origin = Vec3d::SnapOrigin(far, 1024.0);
+    Vec3 rel = (far + Vec3(0.125f, 0.25f, 0.5f)).ToRelative(origin);
+    XG_CHECK((Vec3d::FromRelative(origin, rel) - (far + Vec3(0.125f, 0.25f, 0.5f))).Length() < 1e-6);
+
+    RunningStats all, a, b;
+    KahanSum kahan;
+    MovingAverage<4> avg;
+    for (int i = 1; i <= 10; ++i)
+    {
+        all.Add(i);
+        (i <= 4 ? a : b).Add(i);
+        kahan.Add(0.1);
+        avg.Add(static_cast<float>(i));
+    }
+    a.Merge(b);
+    XG_CHECK_NEAR(all.mean, 5.5, 1e-12);
+    XG_CHECK_NEAR(all.Variance(), 8.25, 1e-12);
+    XG_CHECK_NEAR(a.Variance(), all.Variance(), 1e-12);
+    XG_CHECK_NEAR(kahan.Value(), 1.0, 1e-15);
+    XG_CHECK_NEAR(avg.Average(), 8.5f, 1e-6f);
+    float data[5] = { 9.0f, 1.0f, 5.0f, 3.0f, 7.0f };
+    XG_CHECK_NEAR(Median(data, 5), 5.0f, 0.0f);
+
+    Vec2 square[4] = { Vec2(0.0f, 0.0f), Vec2(2.0f, 0.0f), Vec2(2.0f, 2.0f), Vec2(0.0f, 2.0f) };
+    XG_CHECK_NEAR(PolygonSignedArea(square, 4), 4.0f, 1e-6f);
+    XG_CHECK(PolygonIsConvex(square, 4));
+    Vec2 cloud[100];
+    for (Vec2& c : cloud)
+        c = rng.InsideUnitCircle() * 5.0f;
+    Vec2 hull[101];
+    int hn = ConvexHull2D(cloud, 100, hull);
+    XG_CHECK(hn >= 3 && PolygonIsConvex(hull, hn) && PolygonIsCounterClockwise(hull, hn));
+
+    Plane pa(Vec3(1.0f, 0.0f, 0.0f), -1.0f), pb(Vec3(0.0f, 1.0f, 0.0f), -2.0f), pc(Vec3(0.0f, 0.0f, 1.0f), -3.0f);
+    Vec3 corner;
+    XG_CHECK(IntersectPlanes(pa, pb, pc, corner));
+    XG_CHECK_VEC3(corner, Vec3(1.0f, 2.0f, 3.0f), 1e-5f);
+    Vec3 linePoint, lineDir;
+    XG_CHECK(IntersectPlanes(pa, pb, linePoint, lineDir));
+    XG_CHECK_NEAR(pa.normal.Dot(linePoint) + pa.distance, 0.0f, 1e-5f);
+    XG_CHECK_NEAR(pb.normal.Dot(linePoint) + pb.distance, 0.0f, 1e-5f);
+
+    Vec3 pts[300];
+    Quat boxRot = Quat::FromEuler(Vec3(0.3f, 0.6f, 0.2f));
+    for (Vec3& p : pts)
+        p = boxRot.RotateVector(rng.Range(Vec3(-4.0f, -1.0f, -0.5f), Vec3(4.0f, 1.0f, 0.5f))) + Vec3(1.0f, 2.0f, 3.0f);
+    OBB obb = OBBFromPoints(pts, 300);
+    XG_CHECK(obb.halfExtents.x * obb.halfExtents.y * obb.halfExtents.z < 4.6f * 1.1f * 0.6f * 1.3f);
+    Sphere sphere = SphereFromPoints(pts, 300);
+    bool inside = true;
+    for (const Vec3& p : pts)
+        inside = inside && (p - sphere.center).Length() <= sphere.radius + 1e-3f;
+    XG_CHECK(inside);
+    XG_CHECK(Intersects(Capsule(Vec3(-5.0f, 0.0f, 0.0f), Vec3(5.0f, 0.0f, 0.0f), 0.5f), AABB(Vec3(-1.0f, 0.2f, -1.0f), Vec3(1.0f, 2.0f, 1.0f))));
+    XG_CHECK(!Intersects(Capsule(Vec3(-5.0f, 3.0f, 0.0f), Vec3(5.0f, 3.0f, 0.0f), 0.5f), AABB(Vec3(-1.0f, 0.2f, -1.0f), Vec3(1.0f, 2.0f, 1.0f))));
+
+    XG_CHECK(Vec3UInt::Unflatten(Vec3UInt::Flatten(Vec3UInt(3u, 2u, 5u), Vec3UInt(4u, 5u, 6u)), Vec3UInt(4u, 5u, 6u)) == Vec3UInt(3u, 2u, 5u));
+    XG_CHECK(AllLess(Vec3(0.0f), Vec3(1.0f)) && !AnyGreater(Vec3(0.0f), Vec3(1.0f)));
+    XG_CHECK_NEAR(Repeat(-0.5f, 2.0f), 1.5f, 1e-6f);
+    XG_CHECK_NEAR(PingPong(3.5f, 2.0f), 0.5f, 1e-6f);
+    XG_CHECK(Approximately(1.0f, 1.0f + 1e-7f));
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1 && strcmp(argv[1], "--golden") == 0)
@@ -591,6 +857,10 @@ int main(int argc, char** argv)
     TestValueTypes();
     TestMatrices();
     TestGeometry();
+    TestRotations();
+    TestCameraMath();
+    TestCurvesNoisePack();
+    TestMathExtras();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

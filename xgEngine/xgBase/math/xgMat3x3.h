@@ -241,6 +241,41 @@ namespace xg
                 v.y,  -v.x, 0.0f);
         }
 
+        // Basis with x, y, z as rows (row vectors: UnitX * M == x)
+        static constexpr Mat3x3 FromBasis(const Vec3& x, const Vec3& y, const Vec3& z) noexcept
+        {
+            return Mat3x3(x, y, z);
+        }
+
+        // Basis whose z row is the unit normal n (tangent, bitangent from Vec3::OrthonormalBasis)
+        static Mat3x3 FromNormal(const Vec3& n) noexcept
+        {
+            Vec3 t, b;
+            Vec3::OrthonormalBasis(n, t, b);
+            return Mat3x3(t, b, n);
+        }
+
+        // Gram-Schmidt: rows made orthonormal, row 0 keeps its direction
+        Mat3x3 Orthonormalized() const noexcept
+        {
+            Vec3 r0 = Row(0).Normalized();
+            Vec3 r1 = (Row(1) - r0 * r0.Dot(Row(1))).Normalized();
+            Vec3 r2 = Row(2) - r0 * r0.Dot(Row(2)) - r1 * r1.Dot(Row(2));
+            r2 = r2.LengthSq() > 1e-12f ? r2.Normalized() : r0.Cross(r1);
+            return Mat3x3(r0, r1, r2);
+        }
+
+        float Trace() const noexcept { return m[0][0] + m[1][1] + m[2][2]; }
+
+        Mat4x4 ToMat4x4() const noexcept
+        {
+            return Mat4x4(
+                m[0][0], m[0][1], m[0][2], 0.0f,
+                m[1][0], m[1][1], m[1][2], 0.0f,
+                m[2][0], m[2][1], m[2][2], 0.0f,
+                0.0f, 0.0f, 0.0f, 1.0f);
+        }
+
         // M[i][j] = a[i] * b[j]
         static constexpr Mat3x3 OuterProduct(const Vec3& a, const Vec3& b) noexcept
         {

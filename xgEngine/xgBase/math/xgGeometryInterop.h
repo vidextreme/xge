@@ -21,6 +21,8 @@ namespace xg
         Vec2Int, Vec3Int, Color, Color32, Rect, RectInt,
         AABB, Sphere, Ray, Plane, Segment, Triangle, OBB, Capsule, Cylinder, Circle,
         SweepHit, Frustum, Pcg32,
+        Vec4Int, Vec2UInt, Vec3UInt, Mat2x2, Vec3d, DualQuat, Transform, Viewport,
+        CurveKey, FractalSettings, RunningStats,
         Count
     };
 

@@ -10,7 +10,7 @@ namespace xg
     // Keeps a script module's actors and component values across a hot reload. Capture runs in the old scripts' copy of
     // this kit before they unload; Restore runs in the new copy after its Init. Values are the fields the Inspector
     // shows (public or [SerializeField], not [HideInInspector], not static or const): primitives, enums, strings and
-    // structs of those (Vector2/3 included). Components whose type is gone, and fields that were renamed or removed or
+    // structs of those (Vector2/3 included), and classes that implement ISerializedValue (FloatCurve). Components whose type is gone, and fields that were renamed or removed or
     // changed type, are skipped and reported.
     public static class ReloadState
     {
@@ -224,6 +224,8 @@ namespace xg
                 case TypeCode.Double: return JSONNumber.Write((double)value);
                 case TypeCode.Decimal: return JsonValue.Create((decimal)value);
             }
+            if (SerializedValues.Is(value.GetType()))
+                return SerializedValues.Write(value);
             if (type.IsValueType && !type.IsPrimitive && depth < 8)
             {
                 JsonObject fields = new();
@@ -294,6 +296,8 @@ namespace xg
                 case TypeCode.Double: return JSONNumber.ReadDouble(node);
                 case TypeCode.Decimal: return node.GetValue<decimal>();
             }
+            if (SerializedValues.Is(type))
+                return SerializedValues.Read(type, node);
             if (type.IsValueType && node is JsonObject saved && depth < 8)
             {
                 object boxed = current ?? Activator.CreateInstance(type)!;

@@ -95,6 +95,9 @@
     <ClCompile Include="interop\xgGeometryInterop.cpp">
       <Filter>interop</Filter>
     </ClCompile>
+    <ClCompile Include="interop\xgMathExtInterop.cpp">
+      <Filter>interop</Filter>
+    </ClCompile>
     <ClCompile Include="NativeSubsystem.cpp">
       <Filter>private\source</Filter>
     </ClCompile>

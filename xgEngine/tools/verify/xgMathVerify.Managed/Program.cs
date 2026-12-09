@@ -14,7 +14,7 @@ using xg;
 using xg.editor;
 using xg.math;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _checks;
     private static int _failures;
@@ -69,6 +69,15 @@ internal static class Program
         Run(nameof(TestManagedMirrors), TestManagedMirrors);
         Run(nameof(TestExistingInterop), TestExistingInterop);
         Run(nameof(TestGeometryInterop), TestGeometryInterop);
+        Run(nameof(TestMathParity), TestMathParity);
+        Run(nameof(TestCameraMath), TestCameraMath);
+        Run(nameof(TestCurves), TestCurves);
+        Run(nameof(TestNoise), TestNoise);
+        Run(nameof(TestPack), TestPack);
+        Run(nameof(TestMathExtras), TestMathExtras);
+        Run(nameof(TestShapeHelpers), TestShapeHelpers);
+        Run(nameof(TestColorParse), TestColorParse);
+        Run(nameof(TestFloatCurveSerialization), TestFloatCurveSerialization);
         Run(nameof(TestEventX), TestEventX);
         Run(nameof(TestAssetMeta), TestAssetMeta);
         Run(nameof(TestAssetItems), TestAssetItems);

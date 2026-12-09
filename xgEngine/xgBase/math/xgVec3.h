@@ -306,6 +306,99 @@ namespace xg
             return *this * c + u.Cross(*this) * s + u * (u.Dot(*this)) * (1.0f - c);
         }
 
+        static Vec3 ProjectOnPlane(const Vec3& v, const Vec3& planeNormal) noexcept
+        {
+            return Reject(v, planeNormal);
+        }
+
+        // Unsigned angle between a and b in [0, PI]
+        static float Angle(const Vec3& a, const Vec3& b) noexcept
+        {
+            float denom = sqrtf(a.LengthSq() * b.LengthSq());
+            if (denom < 1e-15f)
+                return 0.0f;
+            return acosf(xg::Clamp(a.Dot(b) / denom, -1.0f, 1.0f));
+        }
+
+        // Angle from a to b, positive when the rotation is counter-clockwise looking down axis
+        static float SignedAngle(const Vec3& from, const Vec3& to, const Vec3& axis) noexcept
+        {
+            float angle = Angle(from, to);
+            return (from.Cross(to).Dot(axis) < 0.0f) ? -angle : angle;
+        }
+
+        static Vec3 ClampMagnitude(const Vec3& v, float maxLength) noexcept
+        {
+            float lenSq = v.LengthSq();
+            if (lenSq > maxLength * maxLength && lenSq > 0.0f)
+                return v * (maxLength / sqrtf(lenSq));
+            return v;
+        }
+
+        static Vec3 MoveTowards(const Vec3& current, const Vec3& target, float maxDelta) noexcept
+        {
+            Vec3 delta = target - current;
+            float dist = delta.Length();
+            if (dist <= maxDelta || dist < 1e-12f)
+                return target;
+            return current + delta * (maxDelta / dist);
+        }
+
+        // Spherical interpolation of directions: rotates a towards b and interpolates the length
+        static Vec3 Slerp(const Vec3& a, const Vec3& b, float t) noexcept
+        {
+            float lenA = a.Length();
+            float lenB = b.Length();
+            if (lenA < 1e-12f || lenB < 1e-12f)
+                return Lerp(a, b, t);
+            Vec3 na = a / lenA;
+            Vec3 nb = b / lenB;
+            float d = xg::Clamp(na.Dot(nb), -1.0f, 1.0f);
+            float theta = acosf(d);
+            float len = xg::Lerp(lenA, lenB, t);
+            if (theta < 1e-5f)
+                return Lerp(na, nb, t).Normalized() * len;
+            Vec3 ortho;
+            if (theta > PI - 1e-5f)
+            {
+                Vec3 helper = (fabsf(na.x) < 0.9f) ? Vec3(1.0f, 0.0f, 0.0f) : Vec3(0.0f, 1.0f, 0.0f);
+                ortho = helper.Cross(na).Normalized();
+            }
+            else
+            {
+                ortho = (nb - na * d).Normalized();
+            }
+            float angle = theta * t;
+            return (na * cosf(angle) + ortho * sinf(angle)) * len;
+        }
+
+        // Makes normal unit length and tangent unit length and perpendicular to it
+        static void OrthoNormalize(Vec3& normal, Vec3& tangent) noexcept
+        {
+            normal.Normalize();
+            tangent = Reject(tangent, normal);
+            if (tangent.LengthSq() < 1e-12f)
+            {
+                Vec3 b;
+                OrthonormalBasis(normal, tangent, b);
+                return;
+            }
+            tangent.Normalize();
+        }
+
+        // Builds tangent and bitangent for a unit normal n, branchless and continuous
+        // except at n.z = -1 (Duff et al. 2017, "Building an Orthonormal Basis, Revisited")
+        static void OrthonormalBasis(const Vec3& n, Vec3& tangent, Vec3& bitangent) noexcept
+        {
+            float sign = copysignf(1.0f, n.z);
+            float a = -1.0f / (sign + n.z);
+            float b = n.x * n.y * a;
+            tangent = Vec3(1.0f + sign * n.x * n.x * a, sign * b, -sign * n.x);
+            bitangent = Vec3(b, sign + n.y * n.y * a, -n.y);
+        }
+
+        bool IsFinite() const noexcept { return xg::IsFinite(x) && xg::IsFinite(y) && xg::IsFinite(z); }
+
         bool IsEqual(const Vec3& b, float epsilon) const noexcept
         {
             auto va = this->ToXM();

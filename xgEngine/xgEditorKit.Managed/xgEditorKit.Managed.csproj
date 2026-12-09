@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="PropertyDrawer.cs" />
+    <Compile Include="CurveDrawer.cs" />
     <Compile Include="IconImage.cs" />
     <Compile Include="SceneGeometry.cs" />
     <Compile Include="SceneGizmos.cs" />

@@ -260,6 +260,32 @@ namespace xg
         //--------------------------------------------------------
         // Static constants
         //--------------------------------------------------------
+        static Vec4 Floor(const Vec4& v) noexcept { return Vec4(floorf(v.x), floorf(v.y), floorf(v.z), floorf(v.w)); }
+        static Vec4 Ceil(const Vec4& v) noexcept { return Vec4(ceilf(v.x), ceilf(v.y), ceilf(v.z), ceilf(v.w)); }
+        static Vec4 Round(const Vec4& v) noexcept { return Vec4(roundf(v.x), roundf(v.y), roundf(v.z), roundf(v.w)); }
+
+        static Vec4 MoveTowards(const Vec4& current, const Vec4& target, float maxDelta) noexcept
+        {
+            Vec4 delta = target - current;
+            float dist = delta.Length();
+            if (dist <= maxDelta || dist < 1e-12f)
+                return target;
+            return current + delta * (maxDelta / dist);
+        }
+
+        static Vec4 Project(const Vec4& v, const Vec4& on) noexcept
+        {
+            float lenSq = on.LengthSq();
+            if (lenSq > EPSILON_POS)
+                return on * (v.Dot(on) / lenSq);
+            return Zero();
+        }
+
+        bool IsFinite() const noexcept
+        {
+            return xg::IsFinite(x) && xg::IsFinite(y) && xg::IsFinite(z) && xg::IsFinite(w);
+        }
+
         static constexpr Vec4 Zero() noexcept { return Vec4(0.0f, 0.0f, 0.0f, 0.0f); }
         static constexpr Vec4 One() noexcept { return Vec4(1.0f, 1.0f, 1.0f, 1.0f); }
         static constexpr Vec4 UnitX() noexcept { return Vec4(1.0f, 0.0f, 0.0f, 0.0f); }

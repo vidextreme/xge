@@ -36,7 +36,7 @@ All three are added by [PostEffects.cs](Scripts/PostEffects.cs) when the scripts
 Runtime scripts are everything under Assets except Editor folders.
 
 - [Hello.cs](Scripts/Hello.cs): `[GameInit]`, `[GameUpdate]` and `[GameShutdown]` static hooks.
-- [Spinner.cs](Scripts/Spinner.cs): `IComponentUpdate<T>`, a per-object `OnUpdate`. See Spinning Cube and Sun.
+- [Spinner.cs](Scripts/Spinner.cs): `IComponentUpdate<T>`, a per-object `OnUpdate`, and a `FloatCurve` field (curve editor in the Inspector). See Spinning Cube and Sun.
 - [RingSpinner.cs](Scripts/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
 - [Orbiter.cs](Scripts/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
 - [Bobber.cs](Scripts/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.

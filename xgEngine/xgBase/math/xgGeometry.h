@@ -688,6 +688,23 @@ namespace xg
         return !(hasNeg && hasPos);
     }
 
+    // Intersection points of two circles; returns how many (0, 1 or 2; 0 for coincident circles)
+    inline int IntersectCircles(const Circle& a, const Circle& b, Vec2& p0, Vec2& p1) noexcept
+    {
+        Vec2 d = b.center - a.center;
+        float dist = d.Length();
+        if (dist < 1e-12f || dist > a.radius + b.radius || dist < Abs(a.radius - b.radius))
+            return 0;
+        float along = (a.radius * a.radius - b.radius * b.radius + dist * dist) / (2.0f * dist);
+        float h = sqrtf(Max(0.0f, a.radius * a.radius - along * along));
+        Vec2 dir = d / dist;
+        Vec2 mid = a.center + dir * along;
+        Vec2 off = dir.Perpendicular() * h;
+        p0 = mid + off;
+        p1 = mid - off;
+        return h < 1e-6f ? 1 : 2;
+    }
+
     // Winding-number test; handles concave and self-intersecting polygons
     inline bool PointInPolygon(const Vec2* points, int count, const Vec2& p) noexcept
     {
@@ -708,5 +725,322 @@ namespace xg
             }
         }
         return winding != 0;
+    }
+
+    //============================================================
+    // Lines and rays
+    //============================================================
+
+    // Closest point to p on the infinite line through origin along direction; outT in direction units
+    inline Vec3 ClosestPointOnLine(const Vec3& p, const Vec3& origin, const Vec3& direction, float* outT = nullptr) noexcept
+    {
+        float lenSq = direction.LengthSq();
+        float t = lenSq > 1e-12f ? (p - origin).Dot(direction) / lenSq : 0.0f;
+        if (outT) *outT = t;
+        return origin + direction * t;
+    }
+
+    // Closest point to p on the ray (t >= 0, distance along the unit direction)
+    inline Vec3 ClosestPointOnRay(const Vec3& p, const Ray& ray, float* outT = nullptr) noexcept
+    {
+        float t = Max(0.0f, (p - ray.origin).Dot(ray.direction));
+        if (outT) *outT = t;
+        return ray.GetPoint(t);
+    }
+
+    // Closest points between infinite lines p1 + s * d1 and p2 + t * d2.
+    // Returns false (and s = t = 0 projections) when the lines are parallel.
+    inline bool ClosestPointsLines(const Vec3& p1, const Vec3& d1, const Vec3& p2, const Vec3& d2, float& s, float& t) noexcept
+    {
+        Vec3 r = p1 - p2;
+        float a = d1.Dot(d1), b = d1.Dot(d2), c = d1.Dot(r), e = d2.Dot(d2), f = d2.Dot(r);
+        float denom = a * e - b * b;
+        if (Abs(denom) < 1e-12f * Max(1.0f, a * e))
+        {
+            s = 0.0f;
+            t = e > 1e-12f ? f / e : 0.0f;
+            return false;
+        }
+        s = (b * f - c * e) / denom;
+        t = (a * f - b * c) / denom;
+        return true;
+    }
+
+    // Closest points between two rays (both parameters clamped to >= 0); returns the squared distance
+    inline float ClosestPointsRays(const Ray& a, const Ray& b, float& ta, float& tb, Vec3& pa, Vec3& pb) noexcept
+    {
+        ClosestPointsLines(a.origin, a.direction, b.origin, b.direction, ta, tb);
+        if (ta < 0.0f)
+        {
+            ta = 0.0f;
+            tb = Max(0.0f, (a.origin - b.origin).Dot(b.direction));
+        }
+        if (tb < 0.0f)
+        {
+            tb = 0.0f;
+            ta = Max(0.0f, (b.origin - a.origin).Dot(a.direction));
+        }
+        pa = a.GetPoint(ta);
+        pb = b.GetPoint(tb);
+        return (pa - pb).LengthSq();
+    }
+
+    //============================================================
+    // Plane intersections
+    //============================================================
+
+    // Line where two planes meet (point on the line, unit direction); false if parallel
+    inline bool IntersectPlanes(const Plane& a, const Plane& b, Vec3& point, Vec3& direction) noexcept
+    {
+        Vec3 dir = a.normal.Cross(b.normal);
+        float lenSq = dir.LengthSq();
+        if (lenSq < 1e-12f)
+            return false;
+        point = (dir.Cross(b.normal) * a.distance + a.normal.Cross(dir) * b.distance) / lenSq;
+        direction = dir / sqrtf(lenSq);
+        return true;
+    }
+
+    // Point shared by three planes; false if any two are parallel
+    inline bool IntersectPlanes(const Plane& a, const Plane& b, const Plane& c, Vec3& point) noexcept
+    {
+        Vec3 bc = b.normal.Cross(c.normal);
+        float denom = a.normal.Dot(bc);
+        if (Abs(denom) < 1e-12f)
+            return false;
+        point = (bc * -a.distance + c.normal.Cross(a.normal) * -b.distance + a.normal.Cross(b.normal) * -c.distance) / denom;
+        return true;
+    }
+
+    //============================================================
+    // Segment / capsule vs AABB
+    //============================================================
+
+    // Squared distance between segment ab and box (0 when they touch); outT is the segment parameter
+    inline float DistanceSqSegmentAABB(const Vec3& a, const Vec3& b, const AABB& box, float* outT = nullptr) noexcept
+    {
+        float segLen = (b - a).Length();
+        if (box.Contains(a) || segLen < 1e-6f)
+        {
+            if (outT) *outT = 0.0f;
+            return (Vec3::Clamp(a, box.min, box.max) - a).LengthSq();
+        }
+        float t;
+        if (Raycast(Ray(a, b - a), OBB::FromAABB(box), t) && t <= segLen)
+        {
+            if (outT) *outT = t / segLen;
+            return 0.0f;
+        }
+        constexpr float invPhi = 0.6180339887f;
+        float lo = 0.0f, hi = 1.0f;
+        auto distSq = [&](float s) { Vec3 p = a + (b - a) * s; return (Vec3::Clamp(p, box.min, box.max) - p).LengthSq(); };
+        float x1 = hi - (hi - lo) * invPhi, x2 = lo + (hi - lo) * invPhi;
+        float f1 = distSq(x1), f2 = distSq(x2);
+        for (int i = 0; i < 40; ++i)
+        {
+            if (f1 < f2)
+            {
+                hi = x2; x2 = x1; f2 = f1;
+                x1 = hi - (hi - lo) * invPhi; f1 = distSq(x1);
+            }
+            else
+            {
+                lo = x1; x1 = x2; f1 = f2;
+                x2 = lo + (hi - lo) * invPhi; f2 = distSq(x2);
+            }
+        }
+        float s = (lo + hi) * 0.5f;
+        float best = distSq(s);
+        float d0 = distSq(0.0f), d1 = distSq(1.0f);
+        if (d0 < best) { best = d0; s = 0.0f; }
+        if (d1 < best) { best = d1; s = 1.0f; }
+        if (outT) *outT = s;
+        return best;
+    }
+
+    inline bool Intersects(const Capsule& cap, const AABB& box) noexcept
+    {
+        return DistanceSqSegmentAABB(cap.a, cap.b, box) <= cap.radius * cap.radius;
+    }
+
+    inline bool Intersects(const AABB& box, const Capsule& cap) noexcept
+    {
+        return Intersects(cap, box);
+    }
+
+    //============================================================
+    // Fitting
+    //============================================================
+
+    // Eigen decomposition of a symmetric 3x3 matrix (cyclic Jacobi). Eigenvectors are the rows of vectors.
+    inline void SymmetricEigen(const Mat3x3& matrix, Vec3& values, Mat3x3& vectors) noexcept
+    {
+        float a[3][3];
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                a[i][j] = matrix.m[i][j];
+        float v[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+        for (int sweep = 0; sweep < 32; ++sweep)
+        {
+            float off = a[0][1] * a[0][1] + a[0][2] * a[0][2] + a[1][2] * a[1][2];
+            if (off < 1e-20f)
+                break;
+            for (int p = 0; p < 2; ++p)
+                for (int q = p + 1; q < 3; ++q)
+                {
+                    if (Abs(a[p][q]) < 1e-20f)
+                        continue;
+                    float theta = (a[q][q] - a[p][p]) / (2.0f * a[p][q]);
+                    float t = (theta >= 0.0f ? 1.0f : -1.0f) / (Abs(theta) + sqrtf(theta * theta + 1.0f));
+                    float c = 1.0f / sqrtf(t * t + 1.0f);
+                    float s = t * c;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        float akp = a[k][p], akq = a[k][q];
+                        a[k][p] = c * akp - s * akq;
+                        a[k][q] = s * akp + c * akq;
+                    }
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        float apk = a[p][k], aqk = a[q][k];
+                        a[p][k] = c * apk - s * aqk;
+                        a[q][k] = s * apk + c * aqk;
+                    }
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        float vkp = v[k][p], vkq = v[k][q];
+                        v[k][p] = c * vkp - s * vkq;
+                        v[k][q] = s * vkp + c * vkq;
+                    }
+                }
+        }
+        values = Vec3(a[0][0], a[1][1], a[2][2]);
+        vectors = Mat3x3(v[0][0], v[1][0], v[2][0], v[0][1], v[1][1], v[2][1], v[0][2], v[1][2], v[2][2]);
+    }
+
+    // Covariance matrix of a point set (about its mean)
+    inline Mat3x3 Covariance(const Vec3* points, int count, Vec3* outMean = nullptr) noexcept
+    {
+        Vec3 mean = Vec3::Zero();
+        for (int i = 0; i < count; ++i)
+            mean += points[i];
+        if (count > 0)
+            mean = mean / static_cast<float>(count);
+        if (outMean) *outMean = mean;
+        float c[6] = {};
+        for (int i = 0; i < count; ++i)
+        {
+            Vec3 d = points[i] - mean;
+            c[0] += d.x * d.x; c[1] += d.x * d.y; c[2] += d.x * d.z;
+            c[3] += d.y * d.y; c[4] += d.y * d.z; c[5] += d.z * d.z;
+        }
+        float inv = count > 0 ? 1.0f / static_cast<float>(count) : 0.0f;
+        return Mat3x3(c[0] * inv, c[1] * inv, c[2] * inv, c[1] * inv, c[3] * inv, c[4] * inv, c[2] * inv, c[4] * inv, c[5] * inv);
+    }
+
+    // Oriented box from the principal axes of the points (PCA); tight for elongated sets, never smaller than needed
+    inline OBB OBBFromPoints(const Vec3* points, int count) noexcept
+    {
+        if (count <= 0)
+            return OBB();
+        Mat3x3 cov = Covariance(points, count);
+        Vec3 values;
+        Mat3x3 axes;
+        SymmetricEigen(cov, values, axes);
+        Vec3 r0 = axes.Row(0).Normalized();
+        Vec3 r1 = (axes.Row(1) - r0 * r0.Dot(axes.Row(1))).Normalized();
+        if (r1.LengthSq() < 0.5f)
+        {
+            Vec3 b;
+            Vec3::OrthonormalBasis(r0, r1, b);
+        }
+        Vec3 r2 = r0.Cross(r1);
+        Mat3x3 basis(r0, r1, r2);
+        Vec3 lo(INFINITY_F), hi(-INFINITY_F);
+        for (int i = 0; i < count; ++i)
+        {
+            Vec3 local(points[i].Dot(r0), points[i].Dot(r1), points[i].Dot(r2));
+            lo = Vec3::Min(lo, local);
+            hi = Vec3::Max(hi, local);
+        }
+        Vec3 localCenter = (lo + hi) * 0.5f;
+        Vec3 center = r0 * localCenter.x + r1 * localCenter.y + r2 * localCenter.z;
+        return OBB(center, (hi - lo) * 0.5f, basis.ToQuat());
+    }
+
+    // Bounding sphere (Ritter 1990): close to minimal, two passes
+    inline Sphere SphereFromPoints(const Vec3* points, int count) noexcept
+    {
+        if (count <= 0)
+            return Sphere();
+        const Vec3& start = points[0];
+        int far1 = 0;
+        float best = -1.0f;
+        for (int i = 0; i < count; ++i)
+        {
+            float d = (points[i] - start).LengthSq();
+            if (d > best) { best = d; far1 = i; }
+        }
+        int far2 = far1;
+        best = -1.0f;
+        for (int i = 0; i < count; ++i)
+        {
+            float d = (points[i] - points[far1]).LengthSq();
+            if (d > best) { best = d; far2 = i; }
+        }
+        Vec3 center = (points[far1] + points[far2]) * 0.5f;
+        float radius = sqrtf(best) * 0.5f;
+        for (int i = 0; i < count; ++i)
+        {
+            float d = (points[i] - center).Length();
+            if (d > radius)
+            {
+                float newRadius = (radius + d) * 0.5f;
+                center = center + (points[i] - center) * ((newRadius - radius) / d);
+                radius = newRadius;
+            }
+        }
+        return Sphere(center, radius);
+    }
+
+    //============================================================
+    // Batch operations
+    //============================================================
+
+    inline void TransformPoints(const Mat4x4& m, const Vec3* in, Vec3* out, int count) noexcept
+    {
+        for (int i = 0; i < count; ++i)
+            out[i] = m.TransformPoint(in[i]);
+    }
+
+    inline void TransformDirections(const Mat4x4& m, const Vec3* in, Vec3* out, int count) noexcept
+    {
+        for (int i = 0; i < count; ++i)
+            out[i] = m.TransformDirection(in[i]);
+    }
+
+    // outVisible[i] = 1 when boxes[i] is at least partially inside; returns the visible count
+    inline int FrustumCullAABBs(const Frustum& frustum, const AABB* boxes, int count, uint8_t* outVisible) noexcept
+    {
+        int visible = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            bool inside = frustum.Contains(boxes[i]) != Frustum::ContainmentType::Disjoint;
+            outVisible[i] = inside ? 1 : 0;
+            visible += inside ? 1 : 0;
+        }
+        return visible;
+    }
+
+    inline int FrustumCullSpheres(const Frustum& frustum, const Sphere* spheres, int count, uint8_t* outVisible) noexcept
+    {
+        int visible = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            bool inside = frustum.Intersects(spheres[i]);
+            outVisible[i] = inside ? 1 : 0;
+            visible += inside ? 1 : 0;
+        }
+        return visible;
     }
 } // namespace xg

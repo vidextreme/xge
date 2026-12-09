@@ -192,6 +192,77 @@ namespace xg.math
             return new Quaternion(a * MathF.Sin(u2), a * MathF.Cos(u2), b * MathF.Sin(u3), b * MathF.Cos(u3));
         }
 
+        public Vector2 Range(Vector2 min, Vector2 max)
+        {
+            float x = Range(min.x, max.x);
+            return new Vector2(x, Range(min.y, max.y));
+        }
+
+        public Vector3 Range(Vector3 min, Vector3 max)
+        {
+            float x = Range(min.x, max.x);
+            float y = Range(min.y, max.y);
+            return new Vector3(x, y, Range(min.z, max.z));
+        }
+
+        public Vector4 Range(Vector4 min, Vector4 max)
+        {
+            float x = Range(min.x, max.x);
+            float y = Range(min.y, max.y);
+            float z = Range(min.z, max.z);
+            return new Vector4(x, y, z, Range(min.w, max.w));
+        }
+
+        // Uniform point inside the box [min, max)
+        public Vector3 InBox(Vector3 min, Vector3 max) => Range(min, max);
+        public Vector3 InBox(AABB box) => Range(box.min, box.max);
+
+        // Uniform direction on the hemisphere around a unit normal
+        public Vector3 OnUnitHemisphere(Vector3 normal)
+        {
+            Vector3 d = OnUnitSphere();
+            return Vector3.Dot(d, normal) < 0.0f ? -d : d;
+        }
+
+        // Cosine-weighted direction around a unit normal (Malley's method)
+        public Vector3 CosineHemisphere(Vector3 normal)
+        {
+            float u = NextFloat();
+            float phi = NextFloat() * MathX.TwoPI;
+            float r = MathF.Sqrt(u);
+            Vector3.OrthonormalBasis(normal, out Vector3 t, out Vector3 b);
+            return t * (r * MathF.Cos(phi)) + b * (r * MathF.Sin(phi)) + normal * MathF.Sqrt(MathF.Max(0.0f, 1.0f - u));
+        }
+
+        // Uniform point in the ring between innerRadius and outerRadius
+        public Vector2 InAnnulus(float innerRadius, float outerRadius)
+        {
+            float r = MathF.Sqrt(MathX.Lerp(innerRadius * innerRadius, outerRadius * outerRadius, NextFloat()));
+            float a = NextFloat() * MathX.TwoPI;
+            return new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r);
+        }
+
+        // Color from uniform HSV ranges (hue in [0, 1))
+        public Color ColorHSV(float hueMin = 0.0f, float hueMax = 1.0f, float satMin = 0.0f, float satMax = 1.0f,
+            float valMin = 0.0f, float valMax = 1.0f, float alphaMin = 1.0f, float alphaMax = 1.0f)
+        {
+            float h = Range(hueMin, hueMax);
+            float s = Range(satMin, satMax);
+            float v = Range(valMin, valMax);
+            float a = Range(alphaMin, alphaMax);
+            return Color.FromHSV(h - MathF.Floor(h), s, v, a);
+        }
+
+        // Blue-noise points in [0, width) x [0, height) at least minDistance apart (Bridson); returns the count
+        public int PoissonDisk2D(float width, float height, float minDistance, Span<Vector2> points, int attempts = 30)
+        {
+            unsafe
+            {
+                fixed (Vector2* p = points)
+                    return NativeMathExt.PoissonDisk2D(ref this, width, height, minDistance, p, points.Length, attempts);
+            }
+        }
+
         // ------------------------------------------------------------
         // Collections
         // ------------------------------------------------------------
@@ -247,6 +318,9 @@ namespace xg.math
         public static uint Of(int x, uint seed = 0u) => Hash32(unchecked((uint)x) ^ Hash32(seed));
         public static uint Of(int x, int y, uint seed = 0u) => Hash32(unchecked((uint)y) ^ Of(x, seed));
         public static uint Of(int x, int y, int z, uint seed = 0u) => Hash32(unchecked((uint)z) ^ Of(x, y, seed));
+
+        // Stable hash of a 64-bit id (actor ids, asset GUID halves)
+        public static uint Of(ulong id, uint seed = 0u) => Hash32((uint)id ^ Hash32((uint)(id >> 32) ^ Hash32(seed)));
 
         public static float ToFloat(uint hash) => (hash >> 8) * (1.0f / 16777216.0f);
     }

@@ -16,6 +16,7 @@ set(XGE_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(XGE_OUTPUT_DIR "${XGE_ROOT}/../gameroot/bin" CACHE PATH "Folder that receives xge, the engine modules and the managed assemblies")
 option(XGE_BUILD_MANAGED "Build the managed projects (dotnet) with the native targets" ON)
 option(XGE_BUILD_RENDERERS "Build the renderer modules (Windows only for now)" ${WIN32})
+option(XGE_BUILD_VERIFY "Build the native verify suites (tools/verify) into <build>/verify" ON)
 
 get_filename_component(XGE_OUTPUT_DIR "${XGE_OUTPUT_DIR}" ABSOLUTE)
 list(APPEND CMAKE_MODULE_PATH "${XGE_ROOT}/cmake")
@@ -71,6 +72,10 @@ if(XGE_BUILD_RENDERERS)
     else()
         message(STATUS "XGE: renderer modules are Windows-only for now; set RendererModule to \"\" (SDL GPU fallback)")
     endif()
+endif()
+
+if(XGE_BUILD_VERIFY)
+    add_subdirectory(tools/verify/xgMathVerify)
 endif()
 
 include(XGEManaged)
