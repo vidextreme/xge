@@ -1,8 +1,8 @@
 # XGE Scenes
 
-> Status: current implementation (2026-11). Future design is listed at the end. See [Data and assets](xge-data.md) for the asset pipeline and compositions, and the [README](../README.md) for the overall status table.
+> Status: current implementation (2026-12). Future design is listed at the end. See [Data and assets](xge-data.md) for the asset pipeline and compositions, and the [README](../README.md) for the overall status table.
 
-A scene (`.xcs`) records the actors a user sets up in the editor: their names, hierarchy, transforms, components with their field values, and per-instance overrides of archetypes. The editor opens and saves scenes. Player builds will pack them with the rest of the data (planned).
+A scene (`.xcs`) records the actors a user sets up in the editor: their names, hierarchy, transforms, components with their field values, and per-instance overrides of archetypes. The editor opens and saves scenes, and builds them into runtime data that a game run loads without the editor.
 
 | Piece | State |
 |---|---|
@@ -11,7 +11,8 @@ A scene (`.xcs`) records the actors a user sets up in the editor: their names, h
 | Scene authoring in the Hierarchy (create, rename, delete, add an object) | Working |
 | Composition overrides (per instance, by node and component id) | Working (field overrides and added components) |
 | Several scenes loaded at once | Data model ready; one scene is opened at a time |
-| Runtime loading in a player | Planned |
+| Runtime data (`Library/Data/Scenes/<guid>.xdn`) and loading (`xg.SceneLoader.Load(guid)`) | Working (Play Standalone opens the start scene); composition overrides not applied yet |
+| Packing scenes into a player build | Planned |
 
 ---
 
@@ -130,12 +131,16 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 
 ---
 
+## Runtime loading
+
+Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. `xg.SceneLoader.Load(guid)` creates them in the calling module. The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
+
 ## Future design
 
 Not implemented yet:
 
 - **Additive scenes:** loading several scenes at once (`SceneManager.LoadAdditive` exists, with no UI), choosing the active scene, and moving actors between scenes.
-- **Player packing:** building `.xcs` into runtime data and loading it without the editor, including the pass that adds authored and saved components.
+- **Player packing:** packing the built scenes with the rest of the data, and applying composition overrides at load.
 - **Removing an authored component per instance.**
 - **Class renames:** a `[FormerlyNamed("Old.Name, Assembly")]` attribute checked on load.
 - **References between components or actors** stored as (actor id, component id).

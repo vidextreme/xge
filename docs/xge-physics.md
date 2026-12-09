@@ -136,4 +136,4 @@ Both run with the default gameconfig, which loads the Jolt backend.
 
 ## Planned
 
-Colliders and joints on archetype elements, several colliders of one kind per actor, a character controller, interpolation between fixed steps, `IComponentDataFixedUpdate` (data updates at the fixed rate), collider gizmos, and Scene view picking through physics.
+Colliders and joints on archetype elements, several colliders of one kind per actor, a character controller, interpolation between fixed steps, `IComponentDataFixedUpdate` (data updates at the fixed rate), and Scene view picking through physics.

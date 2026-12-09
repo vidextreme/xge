@@ -1,12 +1,13 @@
 # XGE Runtime Architecture
 
-> Status: current implementation (2026-11). Future design is listed at the end. See the [README](../README.md) for build steps and the overall status table.
+> Status: current implementation (2026-12). Future design is listed at the end. See the [README](../README.md) for build steps and the overall status table.
 
 This document covers the runtime backbone: the module tree (HSM), scoped subsystems, script hosts, the UI host, messaging, reflection and logging. How xge starts and reads its config is in [command line and config files](xge-command-line.md).
 
 | Piece | State |
 |---|---|
-| ScriptTree (HSM) | Working |
+| ScriptTree (HSM) | Working: pause, step, null nodes, start/shutdown/restart and removal at runtime |
+| Modules panel (editor) | Working |
 | Scoped subsystems | Working |
 | Messenger + routes | Working (native); the managed route API is incomplete |
 | Codec registry | Working for numbers and bools; string fields need work |
@@ -27,9 +28,10 @@ root                    (null host; owns the engine subsystems)
 └── editor.kernel       xgEditorKernel.dll     native
     └── game.kernel     xgGameKernel.dll       native
         ├── editor        xgEditor.CoreCLR.dll   CoreCLR
-        ├── game.demo     GameDemoModule.dll     NativeAOT
         └── game.project  <Name>.CoreCLR.dll     CoreCLR   (added at runtime when a project opens)
 ```
+
+The NativeAOT test module `game.demo` (`GameDemoModule.dll`) is no longer in the default config; a scratch config adds it under `game.kernel`.
 
 `hub.config` loads only `hub` (`xgHub.CoreCLR.dll`, CoreCLR) under the root.
 
@@ -37,8 +39,11 @@ root                    (null host; owns the engine subsystems)
 - Modules add modules at runtime through `XG_AddScriptModule(engine, callerModuleId, id, path, parentId, group)` (`xgScriptNative/interop/xgProjectInterop.cpp`, managed `ScriptRuntime.AddScriptModule`). A null parent means the caller's parent (`ScriptEngine::GetParentScriptModule`). This must not happen during a frame update, because `ScriptTree::Update` iterates the node list that adding appends to. The editor's `ProjectService` loads `game.project` this way during its `Init`.
 - The editor kernel reserves the id `editor`: it removes that module before shutting down the UI host.
 - Each module receives a module id that increases in load order. Shutdown runs in reverse load order, so children shut down before their parents.
-- `Engine::Run` updates the tree every frame, parents before children, then calls `ActorRegistry::UpdateActors(dt)`.
-- Known issue: `ScriptTree::Update` starts from every main-thread node, and each node also recurses into its children, so nested modules currently update more than once per frame.
+- `Engine::Run` updates the tree every frame from the root, each node once, parents before children; then actor updates per module, then the fixed steps (`FixedUpdateHz`, at most `MaxFixedSteps` a frame: fixed actor updates, then the physics step), then transforms and rendering.
+- **Null nodes:** a config entry without a `path` makes a code-less node (`ScriptModuleNull`). It groups children, scopes subsystems and pauses as a unit.
+- **Pause and step:** `ScriptEngine::SetModulePaused(id, paused)` makes a node skip its update and its whole subtree, including the actor updates of the modules under it (`ActorRegistry::UpdateActorsPerModule`). `StepModule(id)` runs a paused subtree once at 1/60 s. A config entry with `"paused": true` starts paused. Play mode uses this for `game.project`.
+- **Runtime lifecycle:** a node can be shut down (its module unloads, the node stays with status Stopped), started again, restarted, or removed with its subtree. Managed: `ScriptModules.Start`/`Shutdown`/`Restart`/`AddNullNode`, `ScriptRuntime.AddScriptModule`/`RemoveScriptModule`/`SetModulePaused`/`StepModule`. Tree changes must happen between frames (`ScriptRuntime.RunBetweenFrames`).
+- **Snapshot:** `ScriptModules.Snapshot()` lists every node with its parent, depth, host, path, group, status (running, paused, stopped, failed) and error, update count, last and average update time, subsystem count and load time. Module log lines carry the module id (`ScriptModules.AddLogCallback`), so a console can be scoped to one module.
 - Every module implements `ScriptModule` (`xgCore/public/xgScriptModule.h`):
 
 ```cpp
@@ -57,6 +62,18 @@ public:
 ```
 
 Modules talk to the engine only through `ScriptEngine*` (`xgCore/public/xgScriptEngine.h`), a pure-virtual, append-only interface.
+
+### Modules panel
+
+The editor's Modules panel (View > Tool Windows > Modules) controls and monitors the tree while xge runs:
+
+- **Game | Editor tabs.** Editor shows the system branch (root down to the editor module, locked: these can't be stopped, paused or removed, though nodes can be attached under them) and nodes tagged `"tab": "editor"`. Game shows root and everything else; `game.project` appears directly under root.
+- **Tree:** like the Hierarchy, with a host icon (root, null, CoreCLR, native), status dot (green running, amber paused, grey stopped, red failed), host chip and, with Live Stats on, the average update time. A filter searches ids, hosts and paths.
+- **Actions** (ribbon on the left and the row context menu): Start, Shutdown, Restart, Pause/Resume, Step, Run Module... (attach a DLL under a running node; the host is picked from the file name and a CoreCLR module needs its `.runtimeconfig.json`), Null Node..., Remove... and Save Config.... An action that doesn't apply is disabled, and its tooltip says why. `game.project` restarts by reloading the project's scripts; play mode owns its pause.
+- **Details:** properties and live numbers of the selected node, plus an embedded Console scoped to it ("Include Children" widens it to the subtree).
+- **Save Config** writes the current tree back as a config file (the loaded `EngineConfig`, a project path or none, renderer and window size), with a live JSON preview, and can add it to the Project Hub's recent configs.
+
+`emptytree.config` (the hub's Empty Tree button) opens the panel on its own, and `EngineConfig.FocusPanel` opens and focuses any panel after startup.
 
 ---
 

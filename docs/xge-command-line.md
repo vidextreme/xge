@@ -1,11 +1,11 @@
 # xge command line and config files
 
-> Status: current implementation (2026-11). See the [README](../README.md) for build steps and the [runtime architecture](xge-architecture.md) for how modules run once loaded.
+> Status: current implementation (2026-12). See the [README](../README.md) for build steps and the [runtime architecture](xge-architecture.md) for how modules run once loaded.
 
 `xge.exe` is the launcher. It reads a config file, creates the main window, starts the engine and loads the module tree the config describes. Everything that differs between the editor, the Project Hub or a game runtime comes from the config file and a few command-line options.
 
 ```
-xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-script-build]
+xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-script-build] [--no-splash]
 ```
 
 ---
@@ -18,6 +18,7 @@ xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-sc
 | `--project <folder>` | Game project folder, relative to the working directory or absolute. | Opens that project in the editor (overrides `EngineConfig.ProjectPath`). |
 | `--new-project <folder>` | Folder to create, relative to the working directory or absolute. | Creates a project there from the template, builds its scripts, then opens it. |
 | `--no-script-build` | None | Skips the automatic script build when a project opens (same as `"ProjectAutoBuild": false`). The last good build is loaded. |
+| `--no-splash` | None | Skips the startup splash (same as `"Splash": false`). |
 
 - Pass either `--project` or `--new-project`, not both. When both appear, the last one wins, but any `--new-project` makes the open a create.
 - Unknown arguments are ignored, and so is an option that is missing its value at the end of the line.
@@ -29,11 +30,12 @@ xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-sc
 
 1. **Config file:** `--config <file>` if given; otherwise `gameconfig.json` in xge.exe's own folder (found through `GetModuleFileNameW`, so the launch folder doesn't matter). A missing **default** file isn't an error: xge warns and continues with built-in settings, which load no modules.
 2. **Engine settings:** the `EngineConfig` table is read into the reflected `xg::EngineConfig` (`xgCore/public/xgEngineDef.h`).
-3. **Paths:** the command-line paths are made absolute against the current working directory. A relative `EngineConfig.ProjectPath` is resolved against the **config file's folder**. `--project` / `--new-project` override it, and `--no-script-build` turns `ProjectAutoBuild` off.
-4. **Working directory:** set to xge.exe's folder, because module DLLs and fonts (`../editor/fonts`) are found relative to it.
-5. **Window:** created from `WindowTitle`, `WindowWidth` and `WindowHeight`.
-6. **Engine:** `Engine::Initialize` runs (the renderer module, the engine subsystems). If it fails, xge exits with code -1.
-7. **Modules:** the `ScriptModules` table is loaded depth-first in file order, so each parent's `Init` runs before its children load. Then the frame loop runs until the main window closes.
+3. **Paths:** the command-line paths are made absolute against the current working directory. A relative `EngineConfig.ProjectPath` or `DataPath` is resolved against the **config file's folder**. `--project` / `--new-project` override the project, `--no-script-build` turns `ProjectAutoBuild` off and `--no-splash` turns `Splash` off.
+4. **Game settings:** when `DataPath` names a folder holding `GameSettings.xgs` (a built game, see [Game settings](#game-settings-gamesettingsxgs)), its window size and title, render tier, game pipeline, physics settings and start scene replace the config's.
+5. **Working directory:** set to xge.exe's folder, because module DLLs and fonts (`../editor/fonts`) are found relative to it.
+6. **Window:** created from `WindowTitle`, `WindowWidth` and `WindowHeight`.
+7. **Engine:** `Engine::Initialize` runs (the renderer module, the physics module, the engine subsystems). If it fails, xge exits with code -1.
+8. **Modules:** the `ScriptModules` table is loaded depth-first in file order, so each parent's `Init` runs before its children load. Then the frame loop runs until the main window closes.
 
 Useful log lines (stdout) to confirm what was loaded:
 
@@ -60,14 +62,27 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `RendererModule` | string | empty | Renderer DLL to load, for example `xgRendererDX12`. When it's empty, the UI draws through xgPlatform's SDL GPU fallback (D3D12, no 3D views). |
+| `RendererModule` | string | empty | Renderer DLL to load, for example `xgRendererDX12` or `xgRendererVulkan`. When it's empty, the UI draws through xgPlatform's SDL GPU fallback (D3D12, no 3D views). |
+| `PhysicsModule` | string | empty | Physics backend DLL, for example `xgPhysicsJolt`. Empty runs without simulation. See [Physics](xge-physics.md). |
+| `FixedUpdateHz` | int | `60` | Fixed steps per second (`OnFixedUpdate`, `[GameFixedUpdate]`, physics). |
+| `MaxFixedSteps` | int | `4` | The most fixed steps one frame runs; time beyond that is dropped. |
 | `EditorUI` | bool | `true` | `true` shows the editor shell (title bar, main menu, toolbar, status bar and the dock layout). `false` leaves an empty dockspace with the OS frame, where the registered panels (Console, Hierarchy, ...) still dock. |
 | `EditorMultiViewport` | bool | `true` | Panels dragged outside the main window become OS windows. |
 | `ProjectPath` | string | empty | Game project to open. A relative path is resolved against the config file's folder. `--project` overrides it. |
 | `ProjectAutoBuild` | bool | `true` | Build stale project scripts before loading them. `--no-script-build` sets it to false. |
+| `Splash` | bool | `true` | Show the startup splash while modules load. `--no-splash` sets it to false. |
+| `FocusPanel` | string | empty | An editor panel (by title, for example `Modules`) to open and focus after startup. |
+| `StandalonePanel` | string | empty | An editor panel shown alone: no editor shell, the hub's window frame and only that panel filling the window, and no saved editor layout. Only `Modules` uses it so far (`emptytree.config`). |
+| `DataPath` | string | empty | A folder of built data (a project's `Library/Data`), mounted as a resource source; relative to the config file. A built game gets its data this way, and its `GameSettings.xgs` is read from there. |
+| `RenderPipeline` | string | empty | The default render pipeline by asset GUID; empty runs the engine's `forward.xrp`. |
+| `RenderTier` | string | empty | `low`, `medium` or `high`; empty keeps the renderer's. |
 | `WindowTitle` | string | `xgEngine` | Main window title. |
 | `WindowWidth` | int | `1280` | Initial main window width. |
 | `WindowHeight` | int | `720` | Initial main window height. |
+
+xge also sets a few hidden fields itself (`ConfigPath`, `StartScene`, `PlayerView`); values for them in a file are ignored.
+
+An optional `PhysicsSettings` table (gravity, solver steps, sleeping, the default material, the layer matrix and the fixed clock, in the same form as `ProjectSettings/Physics.json`) sets the physics world. A `GameSettings.xgs` replaces it.
 
 A file without an `EngineConfig` table is still read as a flat list of these keys, with a deprecation warning.
 
@@ -82,13 +97,17 @@ The module tree, keyed by module id. Each member's value is either:
 | `path` | Module file, relative to xge.exe's folder. A file with `.CoreCLR.` in its name loads through the CoreCLR host. Other DLLs load through the native host, which handles both plain native DLLs and NativeAOT modules. |
 | `group` | Script host group; modules in one group share a host (for example one CoreCLR runtime). Defaults to the parent's group. |
 | `dispatchgroup` | Scheduling group. It's reserved and not used yet. Defaults to the parent's. |
+| `paused` | `true` pauses the node after it loads: it and its subtree skip their updates until resumed. |
+| `tab` | Editor only (xge ignores it): `"editor"` lists the node and its subtree in the Modules panel's Editor tab. |
 | `children` | Child modules, in the same form. |
+
+An entry without a `path` (`{}`, an object with only `children` or `group`, or `null`) is a **null node**: a code-less node that groups children, scopes subsystems and can be paused as a unit. The editor's Modules panel writes configs in this form (Save Config).
 
 Loading rules:
 - Members load in file order, depth-first, and each parent is initialized before its children.
 - A module that fails to load is logged, and its subtree is skipped.
 - Nothing is hard-coded in xge. The editor kernel does reserve the id `editor` for the managed editor module: it removes that module before shutting the UI host down.
-- Modules can add children at runtime with `ScriptRuntime.AddScriptModule` (outside a frame update). The editor uses it to load an open project's scripts as `game.project`.
+- Modules can add children at runtime with `ScriptRuntime.AddScriptModule` (outside a frame update). The editor uses it to load an open project's scripts as `game.project`. The editor's Modules panel starts, stops, restarts, pauses, adds and removes nodes while xge runs; see [runtime architecture](xge-architecture.md#modules-panel).
 
 ---
 
@@ -100,19 +119,21 @@ Loading rules:
 {
     "EngineConfig": {
         "RendererModule": "xgRendererDX12",
-        "EditorUI": false,
+        "PhysicsModule": "xgPhysicsJolt",
+        "EditorUI": true,
         "EditorMultiViewport": true
     },
     "ScriptModules": {
         "editor.kernel": { "path": "xgEditorKernel.dll", "group": "group.main", "dispatchgroup": "main", "children": {
             "game.kernel": { "path": "xgGameKernel.dll", "children": {
-                "editor": "xgEditor.CoreCLR.dll",
-                "game.demo": "GameDemoModule.dll"
+                "editor": "xgEditor.CoreCLR.dll"
             } }
         } }
     }
 }
 ```
+
+The NativeAOT test module (`GameDemoModule.dll`) isn't loaded by default; add `"game.demo": "GameDemoModule.dll"` under `game.kernel` in a copy of this file to run it.
 
 ### `gameroot/bin/hub.config` (the Project Hub)
 
@@ -122,9 +143,10 @@ Loading rules:
         "RendererModule": "xgRendererDX12",
         "EditorUI": false,
         "EditorMultiViewport": false,
-        "WindowTitle": "Project Hub",
+        "WindowTitle": "xge",
         "WindowWidth": 1100,
-        "WindowHeight": 680
+        "WindowHeight": 680,
+        "Splash": false
     },
     "ScriptModules": {
         "hub": { "path": "xgHub.CoreCLR.dll", "group": "group.main" }
@@ -132,7 +154,23 @@ Loading rules:
 }
 ```
 
-The hub module starts the UI host itself (no editor kernel). Its project list lives in `%USERPROFILE%\ExtremeFocusGames\XGE\hub.json`. Opening or creating a project starts a separate `xge.exe --project` / `--new-project` with the default config, then the hub closes.
+The hub module starts the UI host itself (no editor kernel). Its project list lives in `%USERPROFILE%\ExtremeFocusGames\XGE\hub.json`. Opening or creating a project starts a separate `xge.exe --project` / `--new-project` with the default config, then the hub closes. The hub's Run Config... runs any config file (with optional renderer and project overrides) and keeps a list of recent configs.
+
+### `gameroot/bin/emptytree.config` (the module tree on its own)
+
+The editor tree without a project, shown as the Modules panel alone (`"StandalonePanel": "Modules"`, title "xge - Modules", 1100x700). The hub's Empty Tree button runs it: a place to build a module tree by hand and save it as a config.
+
+### `standalone.config` (Play Standalone)
+
+Play Standalone copies the project's build to `Library/Play/Standalone/run-<time>/` and writes a config there with only `game.kernel` > `game.project`, `EditorUI` and `Splash` off, and `DataPath` pointing at the project's `Library/Data`. Everything else comes from the data folder's `GameSettings.xgs`.
+
+---
+
+## Game settings (`GameSettings.xgs`)
+
+The editor writes `Library/Data/GameSettings.xgs` from Project Settings > Game (`ProjectSettings/Game.json`: start scene, window title and size), Project Settings > Physics and the game's render pipeline and tier, whenever the Game page is applied and before every standalone launch. It's a chunk file (`XGS `: `GSHD` header, `GSTX` title, `GSPH` physics JSON; `xgBase/public/xgGameSettings.h`).
+
+When xge mounts a `DataPath` that holds one, it overrides the config's window, tier, pipeline and physics, and it sets the start scene: the game module (`game.project`) loads that scene's built data (`Library/Data/Scenes/<guid>.xdn`) at startup. Without `EditorUI`, the main window then shows the main scene camera full size (the player view). The editor has no `DataPath`, so it never reads the file.
 
 ---
 

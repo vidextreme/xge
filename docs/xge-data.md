@@ -1,6 +1,6 @@
 # XGE Data and Assets
 
-> Status: current implementation (2026-11). Future design is listed at the end. See the [README](../README.md) for the overall status table.
+> Status: current implementation (2026-12). Future design is listed at the end. See the [README](../README.md) for the overall status table.
 
 This document covers how content gets from a project's `Assets/` folder to the GPU: asset identity and metadata, the `Library/` build pipeline, the chunk file format, runtime resources, and each asset family built so far (textures, meshes, shaders, materials, archetypes, scenes). An **asset** is a source file the editor works with (`dog.fbx`, `Bear.xcm`); a **resource** is the runtime object built from it (a GPU texture, a model, a renderer material).
 
@@ -14,7 +14,10 @@ This document covers how content gets from a project's `Assets/` folder to the G
 | Meshes (FBX via ufbx, static meshes and hierarchy) | Working |
 | Shaders (project HLSL with annotations) and materials (`.xcm`) | Working, with a Material Editor |
 | Archetypes (`.xco`) | Working, with an Archetype Editor and Composition Actors |
-| Scenes (`.xcs`) | Working; see [Scenes](xge-scenes.md) |
+| Scenes (`.xcs`) | Working, and built to runtime data (`.xdn`) for standalone runs; see [Scenes](xge-scenes.md) |
+| Collision data (convex hulls, triangle meshes per model, mesh and submesh) | Working; see [Physics](xge-physics.md) |
+| Game settings (`GameSettings.xgs`) | Working |
+| Scripts, shaders and Markdown documents in the Inspector | Working (read-only previews) |
 | Animation, flipbooks, atlases, player packaging | Planned |
 
 ---
@@ -169,12 +172,20 @@ An archetype is an authored tree of **Objects** joined by **Jointers**, drawn by
 
 Scenes save the actors set up in the editor, with components, field values and per-instance composition overrides. See [Scenes](xge-scenes.md).
 
+## Collision data
+
+Models with Collision turned on in their import settings (the Model Editor's Collision tab, per model and per mesh) cook convex hulls and triangle meshes next to their mesh data, one item for the whole model, one per mesh and one per submesh of a mesh with several. `ColliderMesh` components pick an item through a drill-down picker. Details are in [Physics](xge-physics.md).
+
+## Game settings (`GameSettings.xgs`)
+
+`Library/Data/GameSettings.xgs` is the one file a built game reads for its settings: the start scene, window title and size (Project Settings > Game, `ProjectSettings/Game.json`), the physics settings (Project Settings > Physics) and the game's render pipeline and tier. The editor writes it when the Game page is applied and before every Play Standalone. xge reads it from the config's `DataPath`; see [command line](xge-command-line.md#game-settings-gamesettingsxgs). Scenes build to `Library/Data/Scenes/<guid>.xdn` (runtime actors without editor data), which `xg.SceneLoader.Load(guid)` instantiates in the calling module.
+
 ## Editor tools
 
 - **Navigator:** browses `Assets/` by folder, tags or search, with thumbnails, kind filters, bookmarks, Details view, rename and context menus. Meta files never show. Models expand to list their imported items (hierarchy, submeshes); selecting one selects the model with that item. Searching by a tag also lists the model items that carry it. Creating an asset or folder asks for its name first and writes nothing until Create.
-- **Inspectors** for textures (import settings), models (Model Import), materials and archetypes (summaries with an Open button).
+- **Inspectors** for textures (import settings), models (Model Import), materials and archetypes (summaries with an Open button), physics materials, render textures and profiles. Scripts (`.cs`) and shaders (`.hlsl`) show read-only with syntax colours and line numbers; double-clicking one opens it in the external script editor (Visual Studio, VS Code, Rider or the system default, Editor > Interface > External Tools). Markdown documents (`.md`) render as rich text with working links (web links open in the browser, relative links select that asset); a new project opens on its `Assets/Welcome.md`.
 - **Model Editor** (and the compact Model Import Inspector tool): what an FBX holds, per data type (side tabs only for the types present), with the import settings draft, Save/Revert, the shared Mesh and Material table (the tick imports the mesh, the material is the submesh's starting material; FBX materials not extracted yet show in amber and are assigned once extracted; Edit Here), a Materials and Textures tab (the FBX's materials and texture files as two flat lists to extract, each with its complete destination and a folder override, default folders, Extract on Save and Extract; embedded textures are written out, textures already in the project are linked, materials get the built-in lit shader with the FBX colour and colour texture), file and item tags, and a preview with view modes (Materials, Isolate Selection, Material Slots, UV Checker), overlays (wireframe, normals, grid and shadow, a 1.8 m reference) and Studio/Flat light.
-- **Scene > Assets** ribbon group and context menus: create material, shader, object, scene; "Archetype from model"; edit the selected material, archetype or model.
+- **Scene > Assets** ribbon group and context menus: create material, shader, script, object, scene; "Archetype from model"; edit the selected material, archetype or model. Create Script asks for the folder, name and namespace, offers the engine's and the project's base types and interfaces (component, data set, data struct, update interfaces, gizmos, lifecycle hooks), and shows the generated C# before writing it.
 - **Background task panel** in the status bar: import progress with cancel.
 
 ## Code map
@@ -199,9 +210,9 @@ Not implemented yet:
 
 - **Animation:** `.xda` data, skinned meshes, bone attachment and animated Jointers, a Timeline in the Archetype Editor.
 - **More compositions:** `.xcf` texture flipbooks and `.xca` texture atlases.
-- **Physics** data in archetypes (the format reserves a key).
+- **Physics** data in archetypes (colliders and joints on elements; the format reserves a key).
 - **Player packaging:** packing processed data and compositions by GUID, never shipping raw data, with a GUID → path manifest, copying only the built-in assets a project references.
 - **Built-in assets:** a sky shader for `CameraClear.Skybox`, thumbnails of built-in materials in pickers, and moving the renderers' test cube and grid to built-in assets.
 - **Eviction** of unused resources under a memory budget.
 - **Platform overrides** for texture settings.
-- **Renderer instancing** and per-asset static batching of archetypes.
+- **Static batching** of archetypes per asset (instancing of identical draws is done; see [Render graph](xge-rendergraph.md)).

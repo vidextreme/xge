@@ -104,6 +104,7 @@ The Inspector draws a component's visible fields (public, or `[SerializeField]`;
 | `[RequireComponent(typeof(T))]` | component class | `AddComponent` adds `T` first when the actor lacks it. |
 | `[ComponentDataKey("xg.Name")]` | data struct | A fixed pool name, shared by every module (see Data components). |
 | `[Description("...")]` (`System.ComponentModel`) | enum member | The label combos and option buttons show for that member. |
+| `[ScriptBase("...", Kind = ...)]` | class, interface, virtual method | Offers the type or method as a starting point in the Create Script dialog. |
 | Your own `PropertyAttribute` subclass | field | A marker that picks a custom drawer. |
 
 Native structs mirrored to C# get the same attributes from their `XG_FIELD` markers (`min`/`max` become `[Range]`, `hide` becomes `[HideInInspector]`, `former` becomes `[FormerlyNamed]`), so engine components such as `Light` and `Camera` are drawn by the same code as a project's.
@@ -135,6 +136,10 @@ public sealed class Spotlight : Component
 - `x/y/z/w` and `r/g/b/a` use the axis and channel colours. Other tags get a stable colour derived from their text, so `m` always looks the same; `name=#RRGGBB` picks one.
 - Tags are labels only: the value is never converted. A field without the attribute shows no tags, except colours (`r,g,b,a`) and the built-in cards that set their own (the Transform and the Archetype Editor's Jointer use `x,y,z`).
 - Material parameters use the same notches: a shader's `//@param` line takes `notchtags=<tags>` and `range=<min>,<max>`.
+
+### Curves
+
+A `FloatCurve` field (`xg.FloatCurve`, an `ISerializedValue` holding `CurveKey`s with time, value and in/out tangents, plus pre- and post-wrap modes) is drawn as a foldout with a curve preview, the wrap modes, a row per key and Add Key / Smooth / Linear. In the preview, keys are dragged with the left button (time and value); a right-click adds a key on empty space, or removes a key and picks its tangents. A null field offers Create Curve. `Curves` also has Bezier, Hermite, Catmull-Rom and B-spline helpers and an `ArcLengthTable` for constant-speed travel along a spline.
 
 ### Custom drawers
 
@@ -318,6 +323,10 @@ public class EnemyComponent : IComponentUpdate<EnemyComponent>
 5. A throwing group is reported once; the others keep running.
 
 `OnUpdate` runs on the main thread and may do anything: touch other actors, add components, destroy actors.
+
+### Fixed updates
+
+`IComponentFixedUpdate<T>` works the same way, at the fixed rate (`FixedUpdateHz`, default 60): `static void OnFixedUpdate(T self, float fixedDeltaTime)` runs 0, 1 or several times a frame, after the frame updates and before the physics step. Static methods marked `[GameFixedUpdate]` run first. Use it for forces and velocities; keep input and visuals in `OnUpdate`. See [Physics](xge-physics.md#fixed-updates).
 
 ---
 
