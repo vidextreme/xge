@@ -3,6 +3,13 @@
   "meta": {
     "guid": "5c0e0cb82d9d4f0f9a68461829bddb19",
     "tags": [],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "3a9c75529ffc445da653480dcd6a2828"
+      }
+    ],
     "names": {
       "08ce8486ed31463992a249a45dd184be": "Assets/Characters/Blocky/Blocky.xco",
       "0f8a1e50c1ab4655bc28d9db5ea2f983": "Assets/Archetypes/Tower.xco",

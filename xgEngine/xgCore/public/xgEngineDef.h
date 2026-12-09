@@ -83,6 +83,14 @@ namespace xg
 
         XG_FIELD()
         int MaxFixedSteps = 4;
+
+        // Set by xge.exe from the data folder's GameSettings.xgs: the scene asset (GUID text) the game module opens first.
+        XG_FIELD(hide)
+        const char* StartScene = nullptr;
+
+        // Set by xge.exe with a GameSettings.xgs (the player): the main window shows the main scene camera full size.
+        XG_FIELD(hide)
+        bool PlayerView = false;
     };
 
     // One entry of gameconfig.json "ScriptModules" (each entry may have nested "Children" loaded under it).

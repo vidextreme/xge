@@ -18,6 +18,12 @@ XG_MODULE_EXPORT const char* XG_GetProjectPath(xg::ScriptEngine* engine)
     return config && config->ProjectPath ? config->ProjectPath : "";
 }
 
+XG_MODULE_EXPORT const char* XG_GetStartScene(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->StartScene ? config->StartScene : "";
+}
+
 XG_MODULE_EXPORT bool XG_GetProjectAutoBuild(xg::ScriptEngine* engine)
 {
     const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;

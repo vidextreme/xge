@@ -75,6 +75,8 @@ namespace xg
             _renderFeatureTypes.Clear();
             foreach (Action init in IsReload ? _reload : _init)
                 Invoke(init);
+            if (!IsReload && ScriptRuntime.StartScene is { IsZero: false } startScene)
+                SceneLoader.Load(startScene);
             return true;
         }
 

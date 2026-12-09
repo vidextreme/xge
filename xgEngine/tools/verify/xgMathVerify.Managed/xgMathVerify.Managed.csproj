@@ -46,6 +46,8 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ProfileAssets.cs" Link="assets\ProfileAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneAssets.cs" Link="assets\SceneAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneDataAssets.cs" Link="assets\SceneDataAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\GameSettingsAssets.cs" Link="assets\GameSettingsAssets.cs" />
   </ItemGroup>
 
   <!-- Tool selections, drivers and view state, which have no UI dependency. -->

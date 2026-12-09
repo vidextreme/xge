@@ -8,8 +8,8 @@ using xg.imui;
 namespace xgEditor.CoreCLR
 {
     // Physics: gravity, the default physics material, the fixed update clock, solver steps and the 32 collision layers
-    // (ProjectSettings/Physics.json). PhysicsRuntime applies them to the engine; a standalone player gets them in its
-    // config.
+    // (ProjectSettings/Physics.json). PhysicsRuntime applies them to the engine; a standalone player gets them from
+    // GameSettings.xgs (GameSettingsBuilder).
     [ProjectSettingsPage("Physics", Icon = "Physics", Priority = 25, Id = PhysicsProjectSettings.Id, Tooltip = "Gravity, the fixed update rate, solver steps and collision layers")]
     internal sealed class PhysicsSettingsPage : ISettingsPage
     {

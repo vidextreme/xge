@@ -192,6 +192,16 @@ namespace xg
         // Absolute game project folder (xge.exe --project / gameconfig ProjectPath); empty when no project is open.
         public static string ProjectPath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetProjectPath(_enginePtr)) ?? string.Empty;
 
+        // The scene the game opens first, from the player's GameSettings.xgs; zero in the editor and without one.
+        public static ResourceGUID StartScene
+        {
+            get
+            {
+                string text = _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetStartScene(_enginePtr)) ?? string.Empty;
+                return ResourceID.TryParse(text, out ResourceID id) ? id.File : default;
+            }
+        }
+
         // Set when xge.exe was started with --new-project: the editor should create the project at ProjectPath.
         public static string NewProjectPath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetNewProjectPath(_enginePtr)) ?? string.Empty;
 
@@ -229,6 +239,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_GetEngineVersion")]
         private static partial nint XG_GetEngineVersion();
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetStartScene")]
+        private static partial nint XG_GetStartScene(nint enginePtr);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_GetProjectPath")]
         private static partial nint XG_GetProjectPath(nint enginePtr);

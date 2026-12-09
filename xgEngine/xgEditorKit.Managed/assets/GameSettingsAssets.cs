@@ -1,0 +1,118 @@
+﻿// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
+
+namespace xg.editor
+{
+    // The player-facing settings of a project, as the player reads them: the scene it opens, its window, the render tier
+    // and pipeline, and the physics settings (the same JSON table xge reads, PhysicsProjectSettings.ToConfigTable).
+    public sealed record GameSettingsData
+    {
+        public string StartScene { get; init; } = string.Empty;
+        public string WindowTitle { get; init; } = string.Empty;
+        public int WindowWidth { get; init; } = GameSettingsFile.DefaultWidth;
+        public int WindowHeight { get; init; } = GameSettingsFile.DefaultHeight;
+        public string RenderTier { get; init; } = string.Empty;
+        public string RenderPipeline { get; init; } = string.Empty;
+        public string PhysicsJSON { get; init; } = string.Empty;
+    }
+
+    // GameSettings.xgs: the encoded GameSettingsData the player reads from its data folder (xgBase/public/xgGameSettings.h),
+    // so its settings can't be changed outside the build. A chunk file of kind "XGS " with file-level chunks:
+    //   GSHD  48 bytes: layout version, window width, height, render tier (0 none, 1 low, 2 medium, 3 high),
+    //         start scene GUID (Hi, Lo), render pipeline GUID (Hi, Lo); zero GUIDs = none
+    //   GSTX  the window title (UTF-8)
+    //   GSPH  the physics settings table (JSON text)
+    public static class GameSettingsFile
+    {
+        public const string FileName = "GameSettings.xgs";
+        public const int LayoutVersion = 1;
+        public const int HeaderSize = 48;
+        public const int DefaultWidth = 1280;
+        public const int DefaultHeight = 720;
+
+        public static readonly uint Kind = ChunkTag.Make("XGS ");
+        public static readonly uint HeaderChunk = ChunkTag.Make("GSHD");
+        public static readonly uint TitleChunk = ChunkTag.Make("GSTX");
+        public static readonly uint PhysicsChunk = ChunkTag.Make("GSPH");
+
+        private static readonly string[] _tiers = { "", "low", "medium", "high" };
+
+        public static byte[] ToBytes(GameSettingsData settings)
+        {
+            byte[] header = new byte[HeaderSize];
+            Span<byte> span = header;
+            BinaryPrimitives.WriteInt32LittleEndian(span, LayoutVersion);
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], settings.WindowWidth);
+            BinaryPrimitives.WriteInt32LittleEndian(span[8..], settings.WindowHeight);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[12..], TierIndex(settings.RenderTier));
+            WriteGuid(span[16..], settings.StartScene);
+            WriteGuid(span[32..], settings.RenderPipeline);
+            ChunkFile file = new()
+            {
+                Kind = Kind,
+                FileGuid = new string('0', 32),
+                Chunks =
+                {
+                    new ChunkData(HeaderChunk, header),
+                    new ChunkData(TitleChunk, Encoding.UTF8.GetBytes(settings.WindowTitle)),
+                    new ChunkData(PhysicsChunk, Encoding.UTF8.GetBytes(settings.PhysicsJSON)),
+                },
+            };
+            return file.ToBytes();
+        }
+
+        // Throws InvalidDataException for anything that isn't a GameSettings.xgs of a supported layout.
+        public static GameSettingsData Parse(ReadOnlySpan<byte> data)
+        {
+            ChunkFile file = ChunkFile.Parse(data);
+            if (file.Kind != Kind)
+                throw new InvalidDataException($"Not a game settings file (kind {ChunkTag.Name(file.Kind)})");
+            ChunkData header = file.Chunks.FirstOrDefault(c => c.Type == HeaderChunk) ?? throw new InvalidDataException("The game settings have no GSHD chunk");
+            if (header.Data.Length < HeaderSize)
+                throw new InvalidDataException("The game settings header is truncated");
+            ReadOnlySpan<byte> span = header.Data;
+            int version = BinaryPrimitives.ReadInt32LittleEndian(span);
+            if (version < 1 || version > LayoutVersion)
+                throw new InvalidDataException($"Unsupported game settings layout {version}");
+            uint tier = BinaryPrimitives.ReadUInt32LittleEndian(span[12..]);
+            return new GameSettingsData
+            {
+                WindowWidth = BinaryPrimitives.ReadInt32LittleEndian(span[4..]),
+                WindowHeight = BinaryPrimitives.ReadInt32LittleEndian(span[8..]),
+                RenderTier = tier < _tiers.Length ? _tiers[tier] : string.Empty,
+                StartScene = ReadGuid(span[16..]),
+                RenderPipeline = ReadGuid(span[32..]),
+                WindowTitle = Text(file, TitleChunk),
+                PhysicsJSON = Text(file, PhysicsChunk),
+            };
+        }
+
+        private static string Text(ChunkFile file, uint type) =>
+            file.Chunks.FirstOrDefault(c => c.Type == type) is { } chunk ? Encoding.UTF8.GetString(chunk.Data) : string.Empty;
+
+        private static uint TierIndex(string tier)
+        {
+            int index = Array.IndexOf(_tiers, tier.Trim().ToLowerInvariant());
+            return index < 0 ? 0u : (uint)index;
+        }
+
+        private static void WriteGuid(Span<byte> target, string guid)
+        {
+            if (!AssetMeta.IsValidGuid(guid))
+                return;
+            BinaryPrimitives.WriteUInt64LittleEndian(target, ulong.Parse(guid.AsSpan(0, 16), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+            BinaryPrimitives.WriteUInt64LittleEndian(target[8..], ulong.Parse(guid.AsSpan(16, 16), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+        }
+
+        private static string ReadGuid(ReadOnlySpan<byte> data)
+        {
+            ulong hi = BinaryPrimitives.ReadUInt64LittleEndian(data);
+            ulong lo = BinaryPrimitives.ReadUInt64LittleEndian(data[8..]);
+            return hi == 0 && lo == 0 ? string.Empty : $"{hi:x16}{lo:x16}";
+        }
+    }
+}

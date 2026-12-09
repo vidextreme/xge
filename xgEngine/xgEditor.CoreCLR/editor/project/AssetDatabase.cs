@@ -199,6 +199,7 @@ namespace xgEditor.CoreCLR
             RenderTextureAssets.Register(Pipeline);
             ProfileAssets.Register(Pipeline);
             PhysicsMaterialAssets.Register(Pipeline);
+            SceneDataAssets.Register(Pipeline);
             PipelineAssets.Register(Pipeline);
             Sync();
             _startupScanned = true;

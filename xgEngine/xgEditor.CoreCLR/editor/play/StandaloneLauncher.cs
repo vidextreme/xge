@@ -12,7 +12,9 @@ namespace xgEditor.CoreCLR
 {
     // Play Standalone: runs the project's current script build in a separate xge process without the editor. Each
     // launch copies the build into its own folder under Library/Play/Standalone (so the running game never locks the
-    // editor's build output) and writes a config there that loads only game.kernel and the scripts.
+    // editor's build output) and writes a config there that loads only game.kernel and the scripts. The player's settings
+    // (Start Scene, window, rendering, physics) come from Library/Data/GameSettings.xgs, as in a deployed build, so the
+    // config only names the modules and the data folder.
     public static class StandaloneLauncher
     {
         private const string FolderPrefix = "run-";
@@ -39,6 +41,7 @@ namespace xgEditor.CoreCLR
                 Debug.LogWarning("[Play] No script build to run standalone (build the scripts first)");
                 return null;
             }
+            PrepareData();
             string root = Path.Combine(project.LibraryPath, "Play", "Standalone");
             RemoveOldRuns(root);
             string folder = Path.Combine(root, FolderPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
@@ -82,26 +85,41 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // Writes GameSettings.xgs and builds the Start Scene, so the player reads current data.
+        private static void PrepareData()
+        {
+            GameSettingsData? settings = GameSettingsBuilder.Write();
+            if (settings is null || ProjectService.Assets is not { } assets)
+                return;
+            if (settings.StartScene.Length == 0)
+            {
+                Debug.LogWarning("[Play] No Start Scene (Project Settings > Game); the standalone starts with an empty world");
+                return;
+            }
+            if (assets.PathOf(settings.StartScene) is not { } path || !SceneAsset.IsScene(path))
+            {
+                Debug.LogWarning($"[Play] The Start Scene {settings.StartScene} is missing (Project Settings > Game)");
+                return;
+            }
+            if (SceneManager.Scenes.FirstOrDefault(s => s.Guid == settings.StartScene) is { IsDirty: true })
+                Debug.LogWarning($"[Play] {path} has unsaved changes; the standalone plays the saved version");
+            assets.RequestBuild(path);
+            assets.BuildAll();
+            if (assets.Pipeline.FindFile(settings.StartScene, SceneDataAssets.ProcessedExtension) is null)
+                Debug.LogError($"[Play] {path} didn't build; the standalone starts with an empty world");
+        }
+
         private static JsonObject Config(ProjectInfo project, string scripts)
         {
-            PhysicsProjectSettings physics = PhysicsRuntime.Current;
             JsonObject engine = new()
             {
                 ["RendererModule"] = DefaultEngineValue("RendererModule", "xgRendererDX12"),
                 ["PhysicsModule"] = DefaultEngineValue("PhysicsModule", string.Empty),
-                ["FixedUpdateHz"] = physics.FixedUpdateHz,
-                ["MaxFixedSteps"] = physics.MaxFixedSteps,
                 ["EditorUI"] = false,
                 ["EditorMultiViewport"] = false,
-                ["WindowTitle"] = $"{project.Name} (standalone)",
-                ["WindowWidth"] = 1280,
-                ["WindowHeight"] = 720,
                 ["Splash"] = false,
                 ["DataPath"] = Path.Combine(project.LibraryPath, "Data"),
-                ["RenderTier"] = PipelineRuntime.ProjectTier.ToString().ToLowerInvariant(),
             };
-            if (PipelineRuntime.GamePipeline.Length > 0)
-                engine["RenderPipeline"] = PipelineRuntime.GamePipeline;
             JsonObject modules = new()
             {
                 ["game.kernel"] = new JsonObject
@@ -111,7 +129,7 @@ namespace xgEditor.CoreCLR
                     ["children"] = new JsonObject { [ProjectService.ProjectModuleId] = scripts },
                 },
             };
-            return new JsonObject { ["EngineConfig"] = engine, ["PhysicsSettings"] = physics.ToConfigTable(), ["ScriptModules"] = modules };
+            return new JsonObject { ["EngineConfig"] = engine, ["ScriptModules"] = modules };
         }
 
         // An EngineConfig value of the default gameconfig.json next to xge.exe (fallback without one).

@@ -300,6 +300,8 @@ namespace xg {
         // Renders through the scene camera marked SceneCameraFlags::Main (SetSceneCameras) while there is one: its pose,
         // projection, clipping, background and clear replace the view's own camera, projection and NoClear.
         UseMainCamera = 1u << 4,
+        // A player's window: no test cube or grid; the view kind still follows the other flags (Game with UseMainCamera).
+        PlayerView = 1u << 5,
     };
 
     enum class SceneCameraFlags : uint32_t

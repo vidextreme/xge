@@ -1,0 +1,159 @@
+﻿// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace xg.editor
+{
+    // The runtime form of a scene: what the player needs to re-create its actors, without the editor-only data (groups,
+    // hidden/locked flags, icons, scene-local ids, unknown keys). Actors are parents first; Parent is the index of an
+    // earlier actor or -1. Composition overrides aren't carried yet (SkippedOverrides counts them).
+    public sealed class SceneData
+    {
+        public List<JsonObject> Actors { get; } = new();
+        public int ComponentCount { get; private set; }
+        public int SkippedOverrides { get; private set; }
+
+        // Throws InvalidDataException when the scene can't load as is (SceneAsset.Ordered problems).
+        public static SceneData FromAsset(SceneAsset asset)
+        {
+            List<string> errors = new();
+            List<SceneActorAsset> ordered = asset.Ordered(errors);
+            if (errors.Count > 0)
+                throw new InvalidDataException(string.Join("; ", errors));
+            Dictionary<string, int> indices = new(StringComparer.OrdinalIgnoreCase);
+            SceneData data = new();
+            foreach (SceneActorAsset actor in ordered)
+            {
+                JsonObject json = new()
+                {
+                    ["name"] = actor.Name,
+                    ["parent"] = actor.Parent.Length > 0 ? indices[actor.Parent] : -1,
+                };
+                if (actor.HasTransform)
+                    json["transform"] = new JsonObject
+                    {
+                        ["position"] = Floats(actor.Position),
+                        ["rotation"] = Floats(actor.Rotation),
+                        ["scale"] = Floats(actor.Scale),
+                    };
+                JsonArray components = new();
+                foreach (SceneComponentAsset component in actor.Components)
+                {
+                    JsonObject entry = new() { ["type"] = ComponentTypeKeys.Current(component.Type), ["fields"] = component.Fields.DeepClone() };
+                    if (component.Data.Count > 0)
+                        entry["data"] = new JsonArray(component.Data.Select(d => (JsonNode)d.DeepClone()).ToArray());
+                    components.Add(entry);
+                    data.ComponentCount++;
+                }
+                json["components"] = components;
+                data.SkippedOverrides += actor.Compositions.Count;
+                indices[actor.Id] = data.Actors.Count;
+                data.Actors.Add(json);
+            }
+            return data;
+        }
+
+        public string ToJSON() => new JsonArray(Actors.Select(a => (JsonNode)a.DeepClone()).ToArray()).ToJsonString();
+
+        private static JsonArray Floats(float[] values) => new(values.Select(v => JSONNumber.Write(v)).ToArray());
+    }
+
+    // Builds .xcs scenes into Library/Data/Scenes/<guid>.xdn: one item with SCHD (layout version, actor count,
+    // component count, skipped composition overrides) and SCAC (the SceneData actors as UTF-8 JSON), read by the
+    // runtime SceneLoader (xgSharedKit.Managed).
+    public static class SceneDataAssets
+    {
+        public const string ItemKind = "scene";
+        public const string RawExtension = ".xrn";
+        public const string ProcessedExtension = ".xdn";
+        public const int LayoutVersion = 1;
+        public const int HeaderSize = 16;
+
+        public static readonly uint RawKind = ChunkTag.Make("XRN ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDN ");
+        public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
+        public static readonly uint HeaderChunk = ChunkTag.Make("SCHD");
+        public static readonly uint ActorsChunk = ChunkTag.Make("SCAC");
+
+        public static void Register(AssetPipeline pipeline)
+        {
+            pipeline.Register(new Importer());
+            pipeline.Register(new Processor());
+        }
+
+        public static List<ChunkData> Pack(SceneData data)
+        {
+            byte[] header = new byte[HeaderSize];
+            BitConverter.TryWriteBytes(header.AsSpan(0), LayoutVersion);
+            BitConverter.TryWriteBytes(header.AsSpan(4), data.Actors.Count);
+            BitConverter.TryWriteBytes(header.AsSpan(8), data.ComponentCount);
+            BitConverter.TryWriteBytes(header.AsSpan(12), data.SkippedOverrides);
+            return new List<ChunkData> { new(HeaderChunk, header), new(ActorsChunk, Encoding.UTF8.GetBytes(data.ToJSON())) };
+        }
+
+        private static SceneAsset ParseScene(string text)
+        {
+            try
+            {
+                return SceneAsset.Parse(text);
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidDataException($"Invalid scene JSON: {e.Message}");
+            }
+        }
+
+        private sealed class Importer : IAssetImporter
+        {
+            public string Id => "scene.xcs";
+            public int Version => 1;
+            public string DataFolder => "Scenes";
+            public string DataExtension => ProcessedExtension;
+
+            public bool Accepts(string extension) => extension.Equals(SceneAsset.Extension, StringComparison.OrdinalIgnoreCase);
+
+            public string? HashSource(string sourcePath)
+            {
+                try
+                {
+                    SceneAsset asset = SceneAsset.Read(sourcePath);
+                    return Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(asset.ContentJSON())));
+                }
+                catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
+                {
+                    return null;
+                }
+            }
+
+            public IReadOnlyList<AssetDataFile> Import(string sourcePath, JsonObject settings)
+            {
+                byte[] text = File.ReadAllBytes(sourcePath);
+                SceneData.FromAsset(ParseScene(Encoding.UTF8.GetString(text)));
+                AssetDataItem item = new(ItemKind, string.Empty, new List<ChunkData> { new(SourceChunk, text) });
+                return new[] { new AssetDataFile(RawExtension, RawKind, new List<AssetDataItem> { item }, Store: false) };
+            }
+        }
+
+        private sealed class Processor : IAssetProcessor
+        {
+            public string Id => "scene.pack";
+            public int Version => 1;
+
+            public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
+
+            public AssetDataFile Process(AssetDataFile raw, JsonObject settings)
+            {
+                List<AssetDataItem> items = new();
+                foreach (AssetDataItem item in raw.Items)
+                {
+                    SceneAsset asset = ParseScene(Encoding.UTF8.GetString(item.Chunks.First(c => c.Type == SourceChunk).Data));
+                    items.Add(new AssetDataItem(item.Kind, item.Path, Pack(SceneData.FromAsset(asset))));
+                }
+                return new AssetDataFile(ProcessedExtension, ProcessedKind, items);
+            }
+        }
+    }
+}

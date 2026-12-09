@@ -894,7 +894,7 @@ namespace xg {
             void SetupView(rg::ViewSetup& setup) override
             {
                 ViewData& view = *setup.View.Find<ViewData>();
-                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || !_resources.TexturedPipeline)
+                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || HasFlag(view.View->Flags, RenderViewFlags::PlayerView) || !_resources.TexturedPipeline)
                     return;
                 SceneTexturedConstants constants = {};
                 std::memcpy(constants.ViewProjection, view.ViewProjection, sizeof(constants.ViewProjection));
@@ -1184,7 +1184,7 @@ namespace xg {
             void SetupView(rg::ViewSetup& setup) override
             {
                 ViewData& view = *setup.View.Find<ViewData>();
-                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || !_resources.LinePipeline)
+                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || HasFlag(view.View->Flags, RenderViewFlags::PlayerView) || !_resources.LinePipeline)
                     return;
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;

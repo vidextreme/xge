@@ -135,6 +135,7 @@ namespace xg
         void DestroyModule(ScriptModule* module);
         void DrainBetweenFrames();
         void CloseSplash();
+        void UpdatePlayerView();
         void RunJobTest();
 
         uint32_t _textureType = 0;
@@ -151,6 +152,10 @@ namespace xg
         PhysicsSystemImpl* _physicsSystem = nullptr;
         float _fixedAccumulator = 0.0f;
         std::vector<SceneDraw> _sceneDraws;
+        uint64_t _playerView = 0;
+        int _playerWidth = 0;
+        int _playerHeight = 0;
+        bool _playerViewFailed = false;
 
         int _startupSteps = 0;
         int _startupStepLimit = -1;

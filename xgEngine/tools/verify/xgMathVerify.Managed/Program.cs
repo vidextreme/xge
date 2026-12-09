@@ -103,6 +103,8 @@ internal static partial class Program
         Run(nameof(TestProfileAsset), TestProfileAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
+        Run(nameof(TestSceneData), TestSceneData);
+        Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
         Run(nameof(TestJSONNumber), TestJSONNumber);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
@@ -2262,6 +2264,89 @@ internal static partial class Program
         {
             System.IO.File.Delete(path);
         }
+    }
+
+    private static void TestSceneData()
+    {
+        SceneAsset scene = new() { Meta = new JsonObject { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new JsonArray() } };
+        SceneActorAsset root = new() { Id = SceneAsset.NewActorId(), Name = "Gun", HasTransform = true, Position = new[] { 1.0f, 2.0f, 3.0f }, Locked = true, Icon = "Camera" };
+        SceneActorAsset child = new() { Id = SceneAsset.NewActorId(), Name = "Light", Parent = root.Id, Hidden = true };
+        child.Extra["future"] = 1;
+        root.Components.Add(new SceneComponentAsset { Id = SceneAsset.NewComponentId(), Type = "Game.Recoil, Game",
+            Fields = new JsonObject { ["Kick"] = new JsonObject { ["type"] = "System.Single", ["value"] = 0.5 } } });
+        SceneComponentAsset data = new() { Id = SceneAsset.NewComponentId(), Type = "Game.Spin, Game" };
+        data.Data.Add(new JsonObject { ["Speed"] = new JsonObject { ["type"] = "System.Single", ["value"] = 2.0 } });
+        child.Components.Add(data);
+        root.Compositions.Add(new SceneCompositionAsset { Node = AssetMeta.NewGuid(), Name = "Slide" });
+        SceneGroupAsset group = new() { Id = AssetMeta.NewGuid(), Name = "Props" };
+        scene.Groups.Add(group);
+        root.Group = group.Id;
+        scene.Actors.Add(child);
+        scene.Actors.Add(root);
+
+        SceneData built = SceneData.FromAsset(scene);
+        Check(built.Actors.Count == 2 && built.Actors[0]["name"]!.GetValue<string>() == "Gun" && built.Actors[1]["parent"]!.GetValue<int>() == 0
+            && built.Actors[0]["parent"]!.GetValue<int>() == -1, "actors are parents first with parent indices");
+        Check(built.Actors[0]["transform"]?["position"]?[2]?.GetValue<float>() == 3.0f && built.Actors[1]["transform"] is null, "transforms are kept, optional");
+        Check(built.ComponentCount == 2 && built.SkippedOverrides == 1, "components counted, composition overrides counted as skipped");
+        Check(built.Actors[1]["components"]![0]!["data"]![0]!["Speed"] is not null && built.Actors[0]["components"]![0]!["fields"]!["Kick"] is not null,
+            "fields and data elements are kept");
+        string json = built.ToJSON();
+        Check(!json.Contains("\"id\"") && !json.Contains("\"group") && !json.Contains("\"editor\"") && !json.Contains("future") && !json.Contains("Camera")
+            && !json.Contains("compositions"), "editor-only data is stripped");
+
+        List<ChunkData> chunks = SceneDataAssets.Pack(built);
+        Check(chunks.Count == 2 && chunks[0].Type == SceneDataAssets.HeaderChunk && BitConverter.ToInt32(chunks[0].Data, 0) == SceneDataAssets.LayoutVersion
+            && BitConverter.ToInt32(chunks[0].Data, 4) == 2 && BitConverter.ToInt32(chunks[0].Data, 12) == 1, "SCHD holds the layout, counts and skipped overrides");
+        Check(Encoding.UTF8.GetString(chunks[1].Data) == json, "SCAC holds the actors JSON");
+
+        SceneActorAsset orphan = new() { Id = SceneAsset.NewActorId(), Name = "Orphan", Parent = AssetMeta.NewGuid() };
+        scene.Actors.Add(orphan);
+        bool threw = false;
+        try
+        {
+            SceneData.FromAsset(scene);
+        }
+        catch (InvalidDataException)
+        {
+            threw = true;
+        }
+        Check(threw, "a scene that can't load fails the build");
+    }
+
+    private static void TestGameSettingsFile()
+    {
+        GameSettingsData settings = new()
+        {
+            StartScene = "5c0e0cb82d9d4f0f9a68461829bddb19",
+            WindowTitle = "Sample Game",
+            WindowWidth = 1600,
+            WindowHeight = 900,
+            RenderTier = "medium",
+            RenderPipeline = "787212615d8c4e49bbf0bf9a00000000",
+            PhysicsJSON = "{\"gravity\":[0,-9.81,0],\"fixedUpdateHz\":50}",
+        };
+        byte[] bytes = GameSettingsFile.ToBytes(settings);
+        Check(GameSettingsFile.Parse(bytes) == settings, "round trip");
+        ChunkFile file = ChunkFile.Parse(bytes);
+        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 3 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
+            "file-level GSHD, GSTX and GSPH chunks");
+        Check(BitConverter.ToUInt32(file.Chunks[0].Data, 12) == 2 && BitConverter.ToUInt64(file.Chunks[0].Data, 16) == 0x5c0e0cb82d9d4f0fUL, "tier index and GUID Hi first");
+        GameSettingsData empty = GameSettingsFile.Parse(GameSettingsFile.ToBytes(new GameSettingsData()));
+        Check(empty.StartScene.Length == 0 && empty.RenderPipeline.Length == 0 && empty.RenderTier.Length == 0 && empty.WindowWidth == GameSettingsFile.DefaultWidth,
+            "no start scene, pipeline or tier");
+        byte[] future = (byte[])bytes.Clone();
+        BitConverter.TryWriteBytes(future.AsSpan(32 + 24), GameSettingsFile.LayoutVersion + 1);
+        bool threw = false;
+        try
+        {
+            GameSettingsFile.Parse(future);
+        }
+        catch (InvalidDataException)
+        {
+            threw = true;
+        }
+        Check(threw, "a newer layout is refused");
     }
 
     private static void TestSceneAsset()

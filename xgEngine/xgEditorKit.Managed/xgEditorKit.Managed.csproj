@@ -52,6 +52,8 @@
     <Compile Include="assets\RenderTextureAssets.cs" />
     <Compile Include="assets\ProfileAssets.cs" />
     <Compile Include="assets\SceneAssets.cs" />
+    <Compile Include="assets\SceneDataAssets.cs" />
+    <Compile Include="assets\GameSettingsAssets.cs" />
     <Compile Include="settings\SettingsModel.cs" />
     <Compile Include="settings\SettingsPages.cs" />
     <Compile Include="settings\PhysicsProjectSettings.cs" />

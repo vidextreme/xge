@@ -243,7 +243,30 @@ namespace xg
                 return XG_ChunkFileFind(bytes, (ulong)data.Length, item, type, out offset, out size);
         }
 
+        // The bytes of <guid>.<extension> (no dot) from the mounted data sources (a project's Library/Data, the player's
+        // data folder), or null when no source has it.
+        public static byte[]? ReadFile(in ResourceGUID file, string extension)
+        {
+            if (ScriptRuntime._enginePtr == 0 || !XG_ResourceReadFile(ScriptRuntime._enginePtr, file, extension.TrimStart('.'), out nint data, out ulong size))
+                return null;
+            try
+            {
+                return new ReadOnlySpan<byte>((void*)data, checked((int)size)).ToArray();
+            }
+            finally
+            {
+                XG_ResourceFreeBlob(ScriptRuntime._enginePtr, data, size);
+            }
+        }
+
         internal static bool ParseID(string text, out ResourceID id) => XG_ResourceParseID(text, out id);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_ResourceReadFile", StringMarshalling = StringMarshalling.Utf8)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_ResourceReadFile(nint engine, in ResourceGUID file, string extension, out nint data, out ulong size);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_ResourceFreeBlob")]
+        private static partial void XG_ResourceFreeBlob(nint engine, nint data, ulong size);
 
         internal static string FormatID(in ResourceID id)
         {

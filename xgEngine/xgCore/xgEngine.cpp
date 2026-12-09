@@ -298,6 +298,7 @@ namespace xg
             _renderScene->SetRenderer(nullptr);
         if (_meshRenderSystem)
             _meshRenderSystem->SetRenderer(nullptr);
+        _playerView = 0;
         Renderer.reset();
 
         xg::RendererDLL = path;
@@ -1200,6 +1201,7 @@ namespace xg
             if (_renderScene)
                 _renderScene->Submit(Renderer.get(), _lightSystem);
 
+            UpdatePlayerView();
             if (Renderer)
                 Renderer->Render();
             if (_renderScene)
@@ -1217,6 +1219,53 @@ namespace xg
             }
         }
         CloseSplash();
+    }
+
+    void Engine::UpdatePlayerView()
+    {
+        if (!_config.PlayerView || _playerViewFailed || !Renderer || !MainWindow || MainWindow->IsMinimized())
+            return;
+        const int width = (std::max)(MainWindow->GetWidth(), 1);
+        const int height = (std::max)(MainWindow->GetHeight(), 1);
+        if (!_playerView)
+        {
+            _playerView = Renderer->CreateRenderView(width, height);
+            if (!_playerView)
+            {
+                _playerViewFailed = true;
+                xg::Log(xg::MessageType::Warning, "The player view can't be created; the window stays empty");
+                return;
+            }
+            Renderer->SetRenderViewFlags(_playerView, static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::UseMainCamera) | static_cast<uint32_t>(RenderViewFlags::PlayerView)));
+            xg::Log(xg::MessageType::Info, "Player view %dx%d", width, height);
+        }
+        else if (width != _playerWidth || height != _playerHeight)
+            Renderer->ResizeRenderView(_playerView, width, height);
+        _playerWidth = width;
+        _playerHeight = height;
+
+        const float w = static_cast<float>(width);
+        const float h = static_cast<float>(height);
+        const Color32 white(255, 255, 255, 255);
+        const UIVertex vertices[4] = {
+            { Vec2(0.0f, 0.0f), Vec2(0.0f, 0.0f), white },
+            { Vec2(w, 0.0f), Vec2(1.0f, 0.0f), white },
+            { Vec2(w, h), Vec2(1.0f, 1.0f), white },
+            { Vec2(0.0f, h), Vec2(0.0f, 1.0f), white },
+        };
+        const uint16_t indices[6] = { 0, 1, 2, 0, 2, 3 };
+        const UIDrawCommand command = { Rect(Vec2(0.0f, 0.0f), Vec2(w, h)), _playerView, 0, 0, 6 };
+        UIDrawList list = {};
+        list.Vertices = vertices;
+        list.VertexCount = 4;
+        list.Indices = indices;
+        list.IndexCount = 6;
+        list.Commands = &command;
+        list.CommandCount = 1;
+        list.DisplayPos = Vec2(0.0f, 0.0f);
+        list.DisplaySize = Vec2(w, h);
+        list.FramebufferScale = Vec2(1.0f, 1.0f);
+        Renderer->SubmitUI(&list);
     }
 
     void Engine::CloseSplash()
@@ -1322,6 +1371,7 @@ namespace xg
         hosts->Hosts.clear();
 
         // Renderer cleanup
+        _playerView = 0;
         Renderer.reset();        
 
         xg::RendererLib = nullptr;

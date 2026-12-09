@@ -100,6 +100,31 @@ XG_MODULE_EXPORT int32_t XG_ResourceWait(xg::ScriptEngine* engine, uint64_t hand
     return static_cast<int32_t>(resources ? resources->Wait(handle) : xg::ResourceState::Invalid);
 }
 
+// Reads <source>/<file guid>.<extension> from the mounted data sources into a blob freed with XG_ResourceFreeBlob.
+XG_MODULE_EXPORT bool XG_ResourceReadFile(xg::ScriptEngine* engine, const xg::ResourceGUID* file, const char* extension, void** outData, uint64_t* outSize)
+{
+    xg::ResourceSystem* resources = ResourcesOf(engine);
+    if (!resources || !file || !extension || !outData || !outSize)
+        return false;
+    xg::ResourceBlob blob = {};
+    if (!resources->ReadFile(file, extension, &blob))
+        return false;
+    *outData = blob.Data;
+    *outSize = blob.Size;
+    return true;
+}
+
+XG_MODULE_EXPORT void XG_ResourceFreeBlob(xg::ScriptEngine* engine, void* data, uint64_t size)
+{
+    xg::ResourceSystem* resources = ResourcesOf(engine);
+    if (!resources || !data)
+        return;
+    xg::ResourceBlob blob = {};
+    blob.Data = data;
+    blob.Size = size;
+    resources->FreeBlob(&blob);
+}
+
 XG_MODULE_EXPORT uint32_t XG_ResourceInvalidate(xg::ScriptEngine* engine, const char* fileGuid)
 {
     xg::ResourceSystem* resources = ResourcesOf(engine);

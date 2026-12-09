@@ -11,6 +11,7 @@
 #include "xgStream.h"
 #include "xgPathUtils.h"
 #include "xgEngine.h"
+#include "xgGameSettings.h"
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
@@ -91,6 +92,27 @@ namespace
         }
         return count;
     }
+
+    std::string FormatGUID(const xg::ResourceGUID& guid)
+    {
+        char text[xg::ResourceGUIDTextLength + 1] = {};
+        std::snprintf(text, sizeof(text), "%016llx%016llx", static_cast<unsigned long long>(guid.Hi), static_cast<unsigned long long>(guid.Lo));
+        return text;
+    }
+
+    bool LoadGameSettingsFile(const fs::path& path, xg::GameSettings& out)
+    {
+        std::error_code error;
+        if (!fs::is_regular_file(path, error))
+            return false;
+        xg::FileUnique file = xg::LoadFile(ToUtf8(path).c_str(), xg::FileAccessMode::Read);
+        if (!file)
+            return false;
+        std::vector<uint8_t> bytes(static_cast<size_t>((std::max)(file->Length(), 0L)));
+        const int read = bytes.empty() ? 0 : file->Read(bytes.data(), static_cast<int>(bytes.size()));
+        file->Close();
+        return read == static_cast<int>(bytes.size()) && xg::ReadGameSettings(bytes.data(), bytes.size(), out);
+    }
 }
 
 void _LogMsg(xg::MessageType _type, const char* _message)
@@ -99,13 +121,11 @@ void _LogMsg(xg::MessageType _type, const char* _message)
     fflush(stdout);
 }
 
-// The "PhysicsSettings" table (the editor writes it from ProjectSettings/Physics.json for a player build): gravity,
-// solver steps, sleeping, the default material, the layer matrix and the fixed update clock.
-static void ApplyPhysicsSettings(xg::Engine& engine, const xg::JSON& json)
+// A physics settings table (the editor writes it from ProjectSettings/Physics.json into GameSettings.xgs, or a config's
+// "PhysicsSettings" table): gravity, solver steps, sleeping, the default material, the layer matrix and the fixed
+// update clock.
+static void ApplyPhysicsTable(xg::Engine& engine, const xg::JSON& table, const char* source)
 {
-    xg::JSON table;
-    if (!json.GetTable("PhysicsSettings", table))
-        return;
     xg::PhysicsSettings settings = xg::DefaultPhysicsSettings();
     for (int i = 0; i < 3; ++i)
         settings.Gravity[i] = table.GetArrayFloat("gravity", i, settings.Gravity[i]);
@@ -120,8 +140,30 @@ static void ApplyPhysicsSettings(xg::Engine& engine, const xg::JSON& json)
     if (xg::PhysicsSystem* physics = engine.GetSubsystem<xg::PhysicsSystem>())
         physics->ApplySettings(&settings);
     engine.SetFixedUpdate(table.GetInt("fixedUpdateHz", 0), table.GetInt("maxFixedSteps", 0));
-    xg::Log(xg::MessageType::Info, "%s: physics settings: gravity (%.2f, %.2f, %.2f), %u/%u solver steps", _configName.c_str(),
+    xg::Log(xg::MessageType::Info, "%s: physics settings: gravity (%.2f, %.2f, %.2f), %u/%u solver steps", source,
         settings.Gravity[0], settings.Gravity[1], settings.Gravity[2], settings.VelocitySteps, settings.PositionSteps);
+}
+
+static void ApplyPhysicsSettings(xg::Engine& engine, const xg::JSON& json)
+{
+    xg::JSON table;
+    if (json.GetTable("PhysicsSettings", table))
+        ApplyPhysicsTable(engine, table, _configName.c_str());
+}
+
+static bool ApplyPhysicsJSON(xg::Engine& engine, std::string text, const char* source)
+{
+    if (text.empty())
+        return false;
+    xg::MemoryStreamUnique stream = xg::CreateMemoryStream(text.data(), text.size());
+    xg::JSON table;
+    if (!stream || !table.Load(*stream))
+    {
+        xg::Log(xg::MessageType::Warning, "%s: the physics settings can't be read", source);
+        return false;
+    }
+    ApplyPhysicsTable(engine, table, source);
+    return true;
 }
 
 static ConfigResult LoadGameConfig(xg::Engine& engine, const char* path, xg::JSON& json, xg::EngineConfig& config, xg::ReflectStringStore& strings)
@@ -281,6 +323,37 @@ int main(int argc, char** argv)
     if (!newProjectPath.empty())
         newProjectPath = projectPath;
 
+    xg::GameSettings gameSettings;
+    std::string startScene;
+    std::string renderPipeline;
+    config.StartScene = nullptr;
+    config.PlayerView = false;
+    const bool hasGameSettings = !dataPath.empty() && LoadGameSettingsFile(FromUtf8(dataPath.c_str()) / xg::GameSettingsFileName, gameSettings);
+    if (hasGameSettings)
+    {
+        config.PlayerView = !config.EditorUI;
+        const xg::GameSettingsHeader& header = gameSettings.Header;
+        if (!gameSettings.WindowTitle.empty())
+            config.WindowTitle = gameSettings.WindowTitle.c_str();
+        if (header.WindowWidth > 0 && header.WindowHeight > 0)
+        {
+            config.WindowWidth = header.WindowWidth;
+            config.WindowHeight = header.WindowHeight;
+        }
+        if (const char* tier = xg::GameSettingsTierName(header.RenderTier))
+            config.RenderTier = tier;
+        renderPipeline = xg::IsZero(header.RenderPipeline) ? std::string() : FormatGUID(header.RenderPipeline);
+        config.RenderPipeline = renderPipeline.empty() ? nullptr : renderPipeline.c_str();
+        startScene = xg::IsZero(header.StartScene) ? std::string() : FormatGUID(header.StartScene);
+        config.StartScene = startScene.empty() ? nullptr : startScene.c_str();
+        xg::Log(xg::MessageType::Info, "%s: start scene %s, window %dx%d, tier %s", xg::GameSettingsFileName,
+            startScene.empty() ? "none" : startScene.c_str(), config.WindowWidth, config.WindowHeight, config.RenderTier ? config.RenderTier : "default");
+    }
+    else if (!dataPath.empty())
+    {
+        xg::Log(xg::MessageType::Warning, "No readable %s in %s; using the config's settings", xg::GameSettingsFileName, dataPath.c_str());
+    }
+
     const fs::path exeDirectory = ExecutableDirectory();
     if (fs::current_path(pathError) != exeDirectory)
     {
@@ -324,7 +397,8 @@ int main(int argc, char** argv)
         hasRenderer ? (std::string(config.RendererModule) + ".dll").c_str() : "", 0.07f);
     if (!engine.Initialize(config))
         return -1;
-    ApplyPhysicsSettings(engine, gameConfig);
+    if (!hasGameSettings || !ApplyPhysicsJSON(engine, gameSettings.PhysicsJSON, xg::GameSettingsFileName))
+        ApplyPhysicsSettings(engine, gameConfig);
 
     if (LoadScriptModules(engine, gameConfig, "ScriptModules", nullptr, nullptr, nullptr, configStrings) == 0)
         xg::Log(xg::MessageType::Error, "%s: no script modules loaded (add a \"ScriptModules\" table)", _configName.c_str());

@@ -42,6 +42,7 @@
     <Compile Include="ScriptModuleLoader.cs" />
     <Compile Include="JSONNumber.cs" />
     <Compile Include="ReloadState.cs" />
+    <Compile Include="SceneLoader.cs" />
     <Compile Include="SerializedValue.cs" />
     <Compile Include="xfg\Core.EventX.cs" />
     <Compile Include="GameScript.cs" />
