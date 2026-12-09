@@ -80,6 +80,7 @@ namespace xgEditor.CoreCLR
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
             CreateDialog.OnGUI();
+            CreateScriptDialog.OnGUI();
             SaveAsDialog.OnGUI();
             ConfirmDialog.OnGUI();
             SceneDialogs.OnGUI();

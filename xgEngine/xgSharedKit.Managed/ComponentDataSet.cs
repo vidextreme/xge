@@ -7,6 +7,8 @@ namespace xg
     // when the component attaches and released when it detaches (one reference per component, so components declaring
     // the same struct share it). DataN returns a reference straight into the pool: no copies, nothing to commit.
     // Implement IComponentDataUpdate<TSelf, TData, ...> to update every element of a declared type ECS-style.
+    [ScriptBase("A component whose state lives in 1 to 4 unmanaged IComponentData structs in shared native pools, so data updates and native systems read it without managed calls.",
+        Label = "ComponentDataSet<T…>", Order = 10)]
     public abstract unsafe class ComponentDataSet : Component
     {
         // The (data type id, key) pairs this component holds; used by hot reload to keep elements across the unload.

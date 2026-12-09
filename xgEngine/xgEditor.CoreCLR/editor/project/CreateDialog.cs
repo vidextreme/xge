@@ -129,8 +129,9 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|scene|folder|model=<path>|group:<name>[:ok|:cancel]): opens
-        // the prompt at frame 60, types the name at 90, logs at 120 and answers at 150 (no answer = stays open).
+        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|scene|folder|model=<path>|group:<name>
+        // |script[=<option>+<option>...][:<name>[:ok|:cancel]]): opens the prompt at frame 60, types the name at 90, logs at 120 and answers at 150
+        // (no answer = stays open). Script options are [ScriptBase] labels or type names ("Component+IDrawGizmos+OnAttached").
         public static void Hook(string spec, int frame)
         {
             string[] parts = spec.Split(':');
@@ -149,14 +150,35 @@ namespace xgEditor.CoreCLR
                     case "folder": Folder(folder); break;
                     case "group" when SceneManager.Active is { } scene: VisibilityContextMenu.PromptGroup(scene, null); break;
                     case var model when model.StartsWith("model=", StringComparison.Ordinal): ArchetypeFromModel(model["model=".Length..]); break;
+                    case var script when script == "script" || script.StartsWith("script=", StringComparison.Ordinal):
+                        CreateScriptDialog.Open(folder);
+                        if (script.Length > "script=".Length)
+                            CreateScriptDialog.HookOptions = script["script=".Length..];
+                        break;
                 }
             }
-            else if (frame == 90 && parts.Length > 1 && parts[1].Length > 0)
-                CreateDialog.HookType(parts[1]);
+            bool isScript = parts[0] == "script" || parts[0].StartsWith("script=", StringComparison.Ordinal);
+            if (frame == 90 && parts.Length > 1 && parts[1].Length > 0)
+            {
+                if (isScript)
+                    CreateScriptDialog.HookName = parts[1];
+                else
+                    CreateDialog.HookType(parts[1]);
+            }
             else if (frame is 120 or 180)
-                CreateDialog.HookLog();
+            {
+                if (isScript)
+                    CreateScriptDialog.HookLog();
+                else
+                    CreateDialog.HookLog();
+            }
             else if (frame == 150 && parts.Length > 2)
-                CreateDialog.HookAnswer(parts[2] == "ok");
+            {
+                if (isScript)
+                    CreateScriptDialog.HookAnswer = parts[2] == "ok";
+                else
+                    CreateDialog.HookAnswer(parts[2] == "ok");
+            }
         }
     }
 }

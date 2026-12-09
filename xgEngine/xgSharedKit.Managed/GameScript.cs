@@ -7,6 +7,8 @@ namespace xg
 {
     // Marks a static, parameterless method in a game project's scripts to run once when the scripts load.
     [AttributeUsage(AttributeTargets.Method)]
+    [ScriptBase("No component: static methods marked [GameInit], [GameUpdate] and [GameShutdown] run when the game scripts load, every frame, and when they unload for good.",
+        Label = "Static class", Order = 40)]
     public sealed class GameInitAttribute : Attribute
     {
     }

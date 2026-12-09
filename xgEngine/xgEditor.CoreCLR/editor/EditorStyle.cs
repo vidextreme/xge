@@ -14,10 +14,33 @@ namespace xgEditor.CoreCLR
         public const float BarPadding = 6.0f;
         public const float BarGap = 4.0f;
         public const float BarEdge = BarPadding - BarGap;
+        // The alternate row background of striped lists (xgImUIKit's RowAltBg).
+        public static readonly Color32 RowAlt = new(33, 33, 33, 255);
 
         // Accent bar on the left edge of a selected list or tree row; x is the row's left edge in the row's draw space.
         public static void SelectionBar(Painter draw, float x, float height) =>
             draw.RectFilled(Rect.FromXYWH(x, 0.0f, SelectionBarWidth, height), Style.Color(StyleColor.Accent));
+
+        // The inset well of a text or picker field (xgImUIKit's FieldBg and field edges), for fields drawn by hand.
+        public static void FieldFrame(Painter draw, Rect rect, bool hovered, bool active = false)
+        {
+            draw.RectFilled(rect, new Color32(26, 26, 26, 255), 2.0f);
+            if (active)
+            {
+                draw.Rect(rect, Style.Color(StyleColor.Accent), 2.0f);
+                return;
+            }
+            draw.Rect(rect, hovered ? new Color32(52, 52, 52, 255) : new Color32(20, 20, 20, 255), 2.0f);
+            draw.Line(new Vector2(rect.min.x + 2.0f, rect.min.y + 0.5f), new Vector2(rect.max.x - 2.0f, rect.min.y + 0.5f), hovered ? new Color32(52, 52, 52, 255) : new Color32(16, 16, 16, 255));
+            draw.Line(new Vector2(rect.min.x + 1.0f, rect.min.y + 1.5f), new Vector2(rect.max.x - 1.0f, rect.min.y + 1.5f), new Color32(0, 0, 0, 55));
+        }
+
+        // A soft shadow falling down from y (a header's bottom edge) over width.
+        public static void ShadowBelow(Painter draw, float x, float y, float width)
+        {
+            for (int i = 0; i < 6; i++)
+                draw.RectFilled(Rect.FromXYWH(x, y + i, width, 1.0f), new Color32(0, 0, 0, (byte)(110 - i * 18)));
+        }
     }
 
     // Hierarchy state colours: lock is amber, hidden is violet; muted variants when a parent overrides the row's own flag.

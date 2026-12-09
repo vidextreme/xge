@@ -22,6 +22,7 @@ namespace xgEditor.CoreCLR
         Audio,
         Scene,
         Text,
+        Document,
         Other,
     }
 
@@ -74,6 +75,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 ProfileColor = new(127, 209, 168, 255);
         // The tag colour of shader files (.hlsl).
         public static readonly Color32 ShaderColor = new(224, 123, 90, 255);
+        // The tag colour of Markdown documents (.md).
+        public static readonly Color32 DocumentColor = new(167, 128, 224, 255);
 
         private static readonly Dictionary<string, AssetKind> _kinds = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -91,7 +94,7 @@ namespace xgEditor.CoreCLR
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
             ["scene"] = AssetKind.Scene, ["xgscene"] = AssetKind.Scene, ["xcs"] = AssetKind.Scene,
-            ["txt"] = AssetKind.Text, ["md"] = AssetKind.Text, ["json"] = AssetKind.Text, ["xml"] = AssetKind.Text,
+            ["txt"] = AssetKind.Text, ["md"] = AssetKind.Document, ["markdown"] = AssetKind.Document, ["json"] = AssetKind.Text, ["xml"] = AssetKind.Text,
             ["yaml"] = AssetKind.Text, ["yml"] = AssetKind.Text, ["csv"] = AssetKind.Text, ["ini"] = AssetKind.Text,
         };
 
@@ -160,6 +163,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => Icon.Lighting,
             AssetKind.Audio => Icon.Audio,
             AssetKind.Scene => Icon.Scene,
+            AssetKind.Document => Icon.MarkdownFile,
             _ => Icon.File,
         };
 
@@ -176,6 +180,7 @@ namespace xgEditor.CoreCLR
             AssetKind.RenderTexture => RenderTextureColor,
             AssetKind.Profile => ProfileColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
+            AssetKind.Document => DocumentColor,
             _ => Style.Color(StyleColor.Icon),
         };
 
@@ -195,6 +200,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scene",
             AssetKind.Text => "Text",
+            AssetKind.Document => "Document",
             _ => "File",
         };
 
@@ -213,6 +219,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scenes",
             AssetKind.Text => "Text",
+            AssetKind.Document => "Documents",
             _ => "Other",
         };
 

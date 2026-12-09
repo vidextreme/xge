@@ -14,6 +14,8 @@ namespace xg
     }
 
     // Optional convenience base for components: keeps the owning actor and reaches its transform and siblings.
+    [ScriptBase("Base for scripts attached to an actor. Gives Actor, Transform and GetComponent<T>(); override OnAttached and OnDetached for setup and cleanup.",
+        Order = 0)]
     public abstract class Component : IComponent
     {
         public Actor Actor { get; private set; } = null!;
@@ -41,7 +43,10 @@ namespace xg
         internal virtual void AttachInternal(Actor actor) { }
         internal virtual void DetachInternal(Actor actor) { }
 
+        [ScriptBase("Called when the component is added to its actor, in the editor and in play mode.", Kind = ScriptBaseKind.Lifecycle, Order = 0)]
         protected virtual void OnAttached() { }
+
+        [ScriptBase("Called when the component is removed from its actor or the actor is destroyed.", Kind = ScriptBaseKind.Lifecycle, Order = 1)]
         protected virtual void OnDetached() { }
     }
 
@@ -111,7 +116,12 @@ namespace xg
     }
 
     // A blittable struct stored natively in its own pool (see ComponentDataSet, ComponentData).
+    [ScriptBase("An unmanaged, blittable data struct stored in a native pool. Used as a ComponentDataSet slot and as the write or read type of IComponentDataUpdate.",
+        Label = "Struct", Order = 20)]
     public interface IComponentData { }
+
+    [ScriptBase("Calls static OnUpdate(component, deltaTime) on every instance each frame, in play mode only. Also lists the class in Add Component.",
+        Kind = ScriptBaseKind.Interface, Label = "IComponentUpdate<T>", Requires = typeof(Component), Order = 0)]
     public unsafe interface IComponentUpdate<T> : IComponentUpdate
         where T : IComponentUpdate<T>
     {

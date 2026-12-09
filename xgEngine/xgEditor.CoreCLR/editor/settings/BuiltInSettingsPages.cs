@@ -32,7 +32,11 @@ namespace xgEditor.CoreCLR
         // Reads the global Editor.json and applies it; ScriptEntry.Init calls it before the first frame.
         internal static void Load() => ApplyToEditor(new SettingsFile(Path.Combine(SettingsPageContext.GlobalFolder, "Editor.json")));
 
-        private static void ApplyToEditor(SettingsFile file) => ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
+        private static void ApplyToEditor(SettingsFile file)
+        {
+            ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
+            ScriptEditor.Kind = ScriptEditor.Parse(file.GetString(ScriptEditor.SettingKey, "auto"));
+        }
 
         public ISettingsDriver CreateDriver(SettingsPageContext context)
         {
@@ -49,7 +53,20 @@ namespace xgEditor.CoreCLR
                     on => file.Set(HideLonePanelTabsKey, on),
                     "A panel alone in its dock area hides its tab and shows a grip bar; hovering the grip shows the tab",
                     "tab grip dock panel lone single hide"));
-            return [panels];
+            SettingsCard tools = new SettingsCard("External Tools", SettingsScope.Global, driver.Label) { Icon = Icon.Code }
+                .Add(new Setting(ScriptEditor.SettingKey, "External Script Editor", () =>
+                {
+                    int index = (int)ScriptEditor.Parse(file.GetString(ScriptEditor.SettingKey, "auto"));
+                    string[] items = ScriptEditor.ChoiceLabels();
+                    if (Gui.Combo("External Script Editor", ref index, items))
+                        file.Set(ScriptEditor.SettingKey, ScriptEditor.KeyOf((ScriptEditorKind)index));
+                    Gui.Tooltip("Opens scripts and shaders (double-click, Open Script) in this editor with the project's solution");
+                })
+                {
+                    Tooltip = "Opens scripts and shaders (double-click, Open Script) in this editor with the project's solution",
+                    Keywords = "ide visual studio code rider script editor external open solution",
+                });
+            return [panels, tools];
         }
     }
 

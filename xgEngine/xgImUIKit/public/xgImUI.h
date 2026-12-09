@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 40;
+    inline constexpr uint32_t ApiVersion = 41;
 
     struct Context;
     struct PanelEntry;
@@ -131,6 +131,8 @@ namespace xg::imui
         Compact, Expand,
         // ApiVersion 40.
         Pin,
+        // ApiVersion 41.
+        MarkdownFile,
         Count
     };
 
@@ -139,6 +141,8 @@ namespace xg::imui
     {
         None = 0,
         Tab, Left, Right, Up, Down, PageUp, PageDown, Home, End, Delete, Backspace, Enter, Escape,
+        // ApiVersion 41.
+        A, C,
         Count
     };
 
@@ -567,6 +571,10 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUITakeRowRightClick(imui::Context* ctx);
     // True once after the header of the last begun card was right-clicked, then cleared (ApiVersion 26).
     XG_MODULE_EXPORT bool XG_ImUITakeCardRightClick(imui::Context* ctx);
+    // An icon button at the right end of the next card's header (ApiVersion 41): set before XG_ImUIBeginCard, read the
+    // click with XG_ImUITakeCardAction after it. A disabled action is drawn dim and still shows its tooltip.
+    XG_MODULE_EXPORT void XG_ImUISetCardAction(imui::Context* ctx, imui::Icon icon, const char* tooltip, bool enabled);
+    XG_MODULE_EXPORT bool XG_ImUITakeCardAction(imui::Context* ctx);
 
     // Layout. The panel body (and each modal) is a vertical layout; Begin/EndHorizontal make rows and
     // Begin/EndVertical columns, so items are placed without SameLine. A size of 0 on TextField, SearchField,

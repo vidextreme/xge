@@ -43,6 +43,12 @@ namespace xgEditor.CoreCLR
             Validate = nameof(HasProject), Tooltip = "Create a new shader.")]
         public static void CreateShader() => AssetCreate.Shader(NavigatorFolder);
 
+        [ToolButton("Create Script", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.CSharpFile), Priority = 12,
+            Validate = nameof(HasProject), Tooltip = "Create a C# script in the Navigator's folder: pick its base, interfaces and options")]
+        [ContextMenuButton("Create Script", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.CSharpFile), Priority = 12,
+            Validate = nameof(HasProject), Tooltip = "Create a C# script in the Navigator's folder: pick its base, interfaces and options")]
+        public static void CreateScript() => CreateScriptDialog.Open(NavigatorFolder);
+
         [MenuSeparator]
         [ToolButton("Create Scene", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Scene), Priority = 28,
             Validate = nameof(HasProject), Tooltip = "Create an empty scene (.xcs) in the Navigator's folder")]

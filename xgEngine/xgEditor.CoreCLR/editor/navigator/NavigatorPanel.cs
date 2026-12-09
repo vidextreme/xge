@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -710,6 +710,7 @@ namespace xgEditor.CoreCLR
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
                 case "scenes": kind = AssetKind.Scene; return true;
                 case "txt": kind = AssetKind.Text; return true;
+                case "md": case "markdown": case "docs": kind = AssetKind.Document; return true;
             }
             return AssetTags.TryParseType(name, out kind);
         }
@@ -1732,6 +1733,8 @@ namespace xgEditor.CoreCLR
                     string scenePath = entry.RelPath;
                     SceneDialogs.Guard(() => SceneManager.Open(scenePath));
                 }
+                else if (entry.Kind is AssetKind.Script or AssetKind.Shader)
+                    ScriptEditor.Open(entry.FullPath);
                 else
                     OpenFile(entry.FullPath);
             }

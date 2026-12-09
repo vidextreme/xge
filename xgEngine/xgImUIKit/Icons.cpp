@@ -34,6 +34,8 @@ namespace xg::imui::detail
             { 'H', 3, { 5, 5, 7, 5, 5 } },
             { 'L', 2, { 2, 2, 2, 2, 3 } },
             { 'S', 3, { 3, 4, 2, 1, 6 } },
+            { 'M', 5, { 17, 27, 21, 17, 17 } },
+            { 'D', 3, { 6, 5, 5, 5, 6 } },
         };
 
         struct PixelPage { int Size, Left, Right, Top, Bottom, Fold, TagTop, Pad, Line; };
@@ -625,6 +627,9 @@ namespace xg::imui::detail
             break;
         case Icon::ShaderFile:
             TaggedFile(dl, c, s, col, "HLSL");
+            break;
+        case Icon::MarkdownFile:
+            TaggedFile(dl, c, s, col, "MD");
             break;
         case Icon::Split:
         {

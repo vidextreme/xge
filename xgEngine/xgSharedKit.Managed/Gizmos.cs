@@ -29,6 +29,8 @@ namespace xg
     // A component that draws gizmos: the editor calls OnDrawGizmos every frame, in edit and play mode, for each such
     // component of an actor it shows (not hidden), from any module. Draw with Gizmos; the lines show in Scene views only.
     // A player build never calls it. Gizmos.Color, Overlay and the local space are reset before each call.
+    [ScriptBase("Calls OnDrawGizmos(context) every frame in Scene views to draw editor-only shapes. The context says whether the actor is selected.",
+        Kind = ScriptBaseKind.Interface, Requires = typeof(Component), Order = 20)]
     public interface IDrawGizmos
     {
         void OnDrawGizmos(in GizmoContext context);

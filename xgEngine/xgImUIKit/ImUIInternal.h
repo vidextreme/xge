@@ -150,6 +150,8 @@ namespace xg::imui::detail
         Compact, Expand,
         // ApiVersion 40.
         Pin,
+        // ApiVersion 41.
+        MarkdownFile,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

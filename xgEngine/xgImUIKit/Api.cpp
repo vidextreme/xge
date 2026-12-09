@@ -91,6 +91,10 @@ namespace xg::imui
         int ToolbarCount = 0;
         bool RowRightClicked = false;
         bool CardRightClicked = false;
+        imui::Icon CardActionIcon = imui::Icon::None;
+        std::string CardActionTooltip;
+        bool CardActionEnabled = true;
+        bool CardActionClicked = false;
 
         // Layout groups: rows and columns. Stretch items (FlexibleSpace, fill-size widgets) share the space left
         // after the fixed items, measured on the previous frame and kept in the window's state storage.
@@ -2813,6 +2817,8 @@ namespace xg
             case imui::Key::Backspace: return ImGuiKey_Backspace;
             case imui::Key::Enter: return ImGuiKey_Enter;
             case imui::Key::Escape: return ImGuiKey_Escape;
+            case imui::Key::A: return ImGuiKey_A;
+            case imui::Key::C: return ImGuiKey_C;
             default: return ImGuiKey_None;
             }
         }
@@ -3252,6 +3258,22 @@ namespace xg
         return std::exchange(ctx->CardRightClicked, false);
     }
 
+    XG_MODULE_EXPORT void XG_ImUISetCardAction(imui::Context* ctx, imui::Icon icon, const char* tooltip, bool enabled)
+    {
+        if (!ctx)
+            return;
+        ctx->CardActionIcon = icon;
+        ctx->CardActionTooltip = tooltip ? tooltip : "";
+        ctx->CardActionEnabled = enabled;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUITakeCardAction(imui::Context* ctx)
+    {
+        if (!ctx)
+            return false;
+        return std::exchange(ctx->CardActionClicked, false);
+    }
+
     // ------------------------------------------------------------
     // Layout
     // ------------------------------------------------------------
@@ -3656,19 +3678,47 @@ namespace xg
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
 
+        const imui::Icon actionIcon = std::exchange(ctx->CardActionIcon, imui::Icon::None);
+        const bool hasAction = actionIcon > imui::Icon::None && actionIcon < imui::Icon::Count;
+        constexpr float ActionWidth = 24.0f;
+        ctx->CardActionClicked = false;
+
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float headerWidth = (std::max)(ImGui::GetContentRegionAvail().x, 1.0f);
-        ImGui::InvisibleButton("##card_header", ImVec2(headerWidth, HeaderHeight));
+        const float toggleWidth = hasAction ? (std::max)(headerWidth - ActionWidth, 1.0f) : headerWidth;
+        ImGui::InvisibleButton("##card_header", ImVec2(toggleWidth, HeaderHeight));
         const bool hovered = open && ImGui::IsItemHovered();
-        ctx->CardRightClicked = ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right);
+        bool rightClicked = ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right);
         if (open && ImGui::IsItemClicked(ImGuiMouseButton_Left))
             *open = !*open;
+        bool actionHovered = false;
+        if (hasAction)
+        {
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::InvisibleButton("##card_action", ImVec2(headerWidth - toggleWidth, HeaderHeight));
+            actionHovered = ImGui::IsItemHovered();
+            rightClicked = rightClicked || (actionHovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right));
+            if (ctx->CardActionEnabled && ImGui::IsItemClicked(ImGuiMouseButton_Left))
+                ctx->CardActionClicked = true;
+            if (actionHovered && !ctx->CardActionTooltip.empty())
+                ImGui::SetTooltip("%s", ctx->CardActionTooltip.c_str());
+        }
+        ctx->CardRightClicked = rightClicked;
         const bool bodyOpen = !open || *open;
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 q(p.x + headerWidth, p.y + HeaderHeight);
         dl->AddRectFilled(p, q, hovered ? imui::detail::CardHeaderHov : imui::detail::CardHeaderBg, 4.0f,
             bodyOpen ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll);
+        if (hasAction)
+        {
+            const ImVec2 ac(q.x - ActionWidth * 0.5f - 2.0f, p.y + HeaderHeight * 0.5f);
+            const bool live = ctx->CardActionEnabled;
+            if (actionHovered && live)
+                dl->AddRectFilled(ImVec2(ac.x - 10.0f, ac.y - 9.0f), ImVec2(ac.x + 10.0f, ac.y + 9.0f), imui::detail::ButtonHover, 3.0f);
+            const ImU32 actionColor = !live ? IM_COL32(140, 140, 140, 90) : actionHovered ? imui::detail::TextColor : imui::detail::TextDim;
+            imui::detail::DrawIcon(dl, static_cast<imui::detail::Icon>(actionIcon), ac, 14.0f, actionColor);
+        }
         if (bodyOpen)
             dl->AddLine(ImVec2(p.x, q.y - 0.5f), ImVec2(q.x, q.y - 0.5f), imui::detail::SegmentBg);
         const float cy = p.y + HeaderHeight * 0.5f;

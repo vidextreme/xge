@@ -95,6 +95,8 @@ namespace xg.imui
         Compact, Expand,
         // ApiVersion 40.
         Pin,
+        // ApiVersion 41.
+        MarkdownFile,
     }
 
     // Mirrors xg::imui::Key. Order is part of the ABI: append only.
@@ -102,6 +104,8 @@ namespace xg.imui
     {
         None = 0,
         Tab, Left, Right, Up, Down, PageUp, PageDown, Home, End, Delete, Backspace, Enter, Escape,
+        // ApiVersion 41.
+        A, C,
     }
 
     // Mirrors xg::imui::KeyModifiers.

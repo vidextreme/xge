@@ -9,6 +9,8 @@ namespace xg
     // A class field value the Inspector, scenes, archetypes and hot reload can save: ReloadState writes WriteJSON() and
     // reads it back into a new instance (public parameterless constructor) through ReadJSON. Matched by interface name,
     // so it works across load contexts that each have their own copy of this kit.
+    [ScriptBase("A class used as a field value. Scenes, archetypes, play mode and hot reload save it through WriteJSON and restore it into a new instance through ReadJSON. Needs a public parameterless constructor.",
+        Label = "Value class", Order = 30)]
     public interface ISerializedValue
     {
         JsonNode WriteJSON();

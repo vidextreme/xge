@@ -28,6 +28,8 @@ namespace xg
     // ECS-style update of every element of TWrite (the whole pool, whichever component added it), possibly on several job
     // workers at once. The update may change only its own element; reads come in as `in` parameters (elements of the same
     // actor; elements whose actor lacks a read type are skipped). One module updates a data type: the first to claim it.
+    [ScriptBase("Calls static OnDataUpdate on every element of the write struct with up to 3 read-only inputs, each play frame, possibly on job workers. Other changes go through context.Commands.",
+        Kind = ScriptBaseKind.Interface, Label = "IComponentDataUpdate<…>", Requires = typeof(ComponentDataSet), Order = 10)]
     public interface IComponentDataUpdate<TSelf, TWrite> : IDataUpdateRegistrar<TWrite>
         where TSelf : IComponentDataUpdate<TSelf, TWrite>
         where TWrite : unmanaged, IComponentData

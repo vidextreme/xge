@@ -13,7 +13,7 @@ namespace xgEditor.CoreCLR
     // Shows the selected Markdown document (.md) read-only through RichText. The file's text is a MarkdownDriver (kept
     // while the asset stays selected, reloaded when the file changes on disk); each Inspector's RichText layout is a
     // MarkdownViewState. Links to web pages open in the browser, relative links select that asset.
-    [InspectorTool("Document", Icon = "File", Priority = 0, Tooltip = "Shows the selected Markdown document")]
+    [InspectorTool("Document", Icon = "MarkdownFile", Priority = 0, Tooltip = "Shows the selected Markdown document")]
     public sealed class MarkdownInspectorTool : IInspectorTool
     {
         public static bool IsMarkdown(string path)

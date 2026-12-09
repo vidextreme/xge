@@ -8,8 +8,8 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Inspector's component menu (right-click a component card header or its tab): Remove Component, after a Yes/No
-    // confirmation. Targets are the actor and the live component.
+    // The Inspector's component menu (right-click a component card header or its tab): Open Script (project components
+    // only) and Remove Component, after a Yes/No confirmation. Targets are the actor and the live component.
     public sealed class ComponentContextMenu : IContextMenuTool
     {
         public const string Source = "inspector.component";
@@ -26,6 +26,16 @@ namespace xgEditor.CoreCLR
             ActorID actor = (ActorID)context.Targets[0];
             object component = context.Targets[1];
             bool composed = ArchetypeDriver.IsCompositionActor(actor);
+            Type type = component.GetType();
+            ScriptLocator.ScriptFile? script = ScriptLocator.Find(type);
+            menu.Item("Open Script", Icon.Code, () =>
+            {
+                if (script is { } file)
+                    ScriptEditor.Open(file.FullPath, file.Line);
+            }, enabled: script is not null,
+                tooltip: script is { } found ? $"Opens {Path.GetFileName(found.FullPath)} in the script editor"
+                    : ScriptLocator.IsProjectType(type) ? $"No script under Assets declares {type.Name}" : "Engine components have no project script");
+            menu.Separator();
             menu.Item("Remove Component", Icon.Trash, () => ConfirmRemove(actor, component), enabled: !composed,
                 tooltip: composed ? "Composition Actors keep their object's components; edit the object (.xco)" : null);
         }

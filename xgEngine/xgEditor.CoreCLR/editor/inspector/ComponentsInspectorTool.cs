@@ -279,8 +279,10 @@ namespace xgEditor.CoreCLR
                     {
                         string key = $"{TypeBridge.KeyOf(type)}#{i}";
                         bool open = !view.Open.TryGetValue(key, out bool stored) || stored;
+                        SetScriptAction(component);
                         using (var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color, ref open))
                         {
+                            TakeScriptAction(component);
                             if (Gui.TakeCardRightClick())
                                 OpenComponentMenu(view, driver, component);
                             if (card.IsOpen)
@@ -292,7 +294,9 @@ namespace xgEditor.CoreCLR
                     }
                     else
                     {
+                        SetScriptAction(component);
                         using var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color);
+                        TakeScriptAction(component);
                         if (Gui.TakeCardRightClick())
                             OpenComponentMenu(view, driver, component);
                         DrawBody(view, driver, component, readOnly);
@@ -302,6 +306,23 @@ namespace xgEditor.CoreCLR
                 }
                 Gui.Space(2.0f);
             }
+        }
+
+        // The Open Script button on a component card's header: dim for engine components, which have no project script.
+        private static void SetScriptAction(object component)
+        {
+            Type type = component.GetType();
+            ScriptLocator.ScriptFile? script = ScriptLocator.Find(type);
+            string tooltip = script is { } file
+                ? $"Open {Path.GetFileName(file.FullPath)} in the script editor"
+                : ScriptLocator.IsProjectType(type) ? $"No script under Assets declares {type.Name}" : "Engine component: no project script";
+            Gui.CardAction(Icon.Code, tooltip, script is not null);
+        }
+
+        private static void TakeScriptAction(object component)
+        {
+            if (Gui.TakeCardAction() && ScriptLocator.Find(component.GetType()) is { } script)
+                ScriptEditor.Open(script.FullPath, script.Line);
         }
 
         // The optional preview card under a component's card (ComponentEditors.Preview). The component may come from

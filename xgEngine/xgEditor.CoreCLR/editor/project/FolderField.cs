@@ -142,13 +142,14 @@ namespace xgEditor.CoreCLR
                 if (list.IsOpen)
                 {
                     float width = MathF.Max(Gui.AvailableSize.x, 1.0f);
+                    int shown = 0;
                     foreach (string path in directories)
                     {
                         if (filter.Length > 0 ? !AssetNames.DisplayName(path, true).Contains(filter, StringComparison.OrdinalIgnoreCase) : !Visible(path))
                             continue;
                         int depth = filter.Length > 0 ? 0 : path.Count(c => c == '/');
                         bool hasChildren = directories.Any(d => d.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase));
-                        if (DrawRow(path, depth, hasChildren, width))
+                        if (DrawRow(path, depth, hasChildren, width, shown++ % 2 == 1))
                         {
                             folder = _selected;
                             changed = true;
@@ -207,7 +208,7 @@ namespace xgEditor.CoreCLR
         }
 
         // One folder row; returns true when it was double-clicked (choose it).
-        private bool DrawRow(string path, int depth, bool hasChildren, float width)
+        private bool DrawRow(string path, int depth, bool hasChildren, float width, bool alternate)
         {
             using var id = Gui.Id(path);
             using var canvas = Gui.Canvas("##folder_row", new Vector2(width, RowHeight));
@@ -227,6 +228,10 @@ namespace xgEditor.CoreCLR
             else if (hit.Hovered())
             {
                 draw.RectFilled(row, Style.Color(StyleColor.ButtonHover));
+            }
+            else if (alternate)
+            {
+                draw.RectFilled(row, EditorStyle.RowAlt);
             }
             float cy = RowHeight * 0.5f;
             if (hasChildren)

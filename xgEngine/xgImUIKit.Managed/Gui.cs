@@ -523,6 +523,12 @@ namespace xg.imui
         // True once after the header of the last begun card was right-clicked, then cleared.
         public static bool TakeCardRightClick() => Native.TakeCardRightClick(Context) != 0;
 
+        // An icon button at the right end of the next card's header; TakeCardAction() after Gui.Card reports its click.
+        public static void CardAction(Icon icon, string? tooltip, bool enabled = true) => Native.SetCardAction(Context, icon, tooltip, enabled);
+
+        // True once after the action button of the last begun card was clicked.
+        public static bool TakeCardAction() => Native.TakeCardAction(Context) != 0;
+
         // Toolbars are rows: items go left to right without SameLine.
         public static ToolbarScope Toolbar()
         {
