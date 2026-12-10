@@ -1350,6 +1350,7 @@ namespace xgEditor.CoreCLR
         {
             if (driver is null)
                 return;
+            using AssetPicker.ReferrerScope referrer = AssetPicker.Referrer(driver.Path);
             if (driver.Error is not null)
             {
                 Gui.Label(driver.Error);

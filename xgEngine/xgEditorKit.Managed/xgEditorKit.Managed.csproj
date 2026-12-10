@@ -90,6 +90,11 @@
     <Compile Include="BuiltinDrawers.cs" />
     <Compile Include="AssetPicker.cs" />
     <Compile Include="CollisionMeshPicker.cs" />
+    <Compile Include="AssetDrillPopup.cs" />
+    <Compile Include="assets\AssetScope.cs" />
+    <Compile Include="tags\TagQuery.cs" />
+    <Compile Include="tags\AutoCompleteField.cs" />
+    <Compile Include="tags\TagField.cs" />
   </ItemGroup>
 
   <ItemGroup>

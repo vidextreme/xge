@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Text.Json;
+using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
@@ -41,10 +42,7 @@ namespace xgEditor.CoreCLR
         public static bool IsEditorScript(string assetsPath, string file)
         {
             string relative = Path.GetRelativePath(assetsPath, Path.GetDirectoryName(file) ?? assetsPath);
-            foreach (string part in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-                if (string.Equals(part, "Editor", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            return false;
+            return relative != "." && AssetScope.HasEditorFolder(relative);
         }
 
         public bool HasEditorScripts =>

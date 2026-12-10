@@ -60,6 +60,8 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\ToolView.cs" Link="tools\ToolView.cs" />
     <Compile Include="..\..\..\xgImUIKit.Managed\Keys.cs" Link="imui\Keys.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\shortcuts\ShortcutModel.cs" Link="shortcuts\ShortcutModel.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetScope.cs" Link="assets\AssetScope.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\tags\TagQuery.cs" Link="tags\TagQuery.cs" />
   </ItemGroup>
 
 </Project>

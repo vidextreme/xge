@@ -318,7 +318,7 @@ namespace xgEditor.CoreCLR
                 Gui.Tooltip(item.Path);
                 if (!_materialPickers.TryGetValue(item.Guid, out AssetPicker? picker))
                 {
-                    picker = new AssetPicker { ThumbnailSize = AssetPicker.CompactThumbnail };
+                    picker = new AssetPicker { ThumbnailSize = AssetPicker.CompactThumbnail, InlineError = false };
                     _materialPickers[item.Guid] = picker;
                 }
                 string material = owner.MaterialOf(item.Guid);

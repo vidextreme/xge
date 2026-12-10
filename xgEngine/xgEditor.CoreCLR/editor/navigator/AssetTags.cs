@@ -1,107 +1,79 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using xg.editor;
+using xg.imui;
 using xg.math;
 using Debug = xg.Debug;
 
 namespace xgEditor.CoreCLR
 {
-    public readonly record struct TagCount(string Tag, int Count);
-
-    public readonly record struct TagChip(string Tag, bool Or, bool ReadOnly = false)
+    // TagQuery over the project's tag index and asset entries.
+    public static class TagQueryExtensions
     {
-        public bool IsAttribute => Tag.StartsWith('@');
-        public override string ToString() => Or ? "+" + Tag : Tag;
+        public static HashSet<string>? MatchingPaths(this TagQuery query, AssetTags tags) => query.MatchingPaths(tags.PathsWithTag);
+
+        public static bool Matches(this TagQuery query, AssetEntry entry, AssetTags tags) => query.Matches(tag => tags.HasTag(entry, tag));
     }
 
-    // A tag filter: plain chips must all match (AND); "+" chips match on their own (OR):
-    // "enemy forest +boss" = (enemy and forest) or boss.
-    public sealed class TagQuery
+    // The project's tags for a TagField: user tags, and the @type/@ext/import tags of an index.
+    public sealed class AssetTagSource : ITagSource
     {
-        public List<TagChip> Chips { get; } = new();
+        private static AssetTagSource? _last;
 
-        public bool IsEmpty => Chips.Count == 0;
-
-        public static TagQuery Parse(string text)
+        private AssetTagSource(AssetTags tags, AssetIndex? index)
         {
-            TagQuery query = new();
-            foreach (string part in text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                bool or = part.StartsWith('+');
-                string tag = AssetTags.NormalizeTag(or ? part[1..] : part);
-                if (tag.Length > 0)
-                    query.Chips.Add(new TagChip(tag, or));
-            }
-            return query;
+            Tags = tags;
+            Index = index;
         }
 
-        public override string ToString() => string.Join(' ', Chips);
+        public AssetTags Tags { get; }
+        public AssetIndex? Index { get; }
 
-        // Paths matching a query of user tags only, from the tag index: (all plain chips) or (any "+" chip). Null when the
-        // query has attribute chips (@type, @ext), which need Matches per entry.
-        public HashSet<string>? MatchingPaths(AssetTags tags)
+        public static AssetTagSource Of(AssetTags tags, AssetIndex? index)
         {
-            if (Chips.Count == 0 || Chips.Any(c => c.IsAttribute))
-                return null;
-            HashSet<string>? all = null;
-            HashSet<string> result = new(StringComparer.OrdinalIgnoreCase);
-            foreach (TagChip chip in Chips)
-            {
-                if (chip.Or)
-                    result.UnionWith(tags.PathsWithTag(chip.Tag));
-                else if (all is null)
-                    all = new HashSet<string>(tags.PathsWithTag(chip.Tag), StringComparer.OrdinalIgnoreCase);
-                else
-                    all.IntersectWith(tags.PathsWithTag(chip.Tag));
-            }
-            if (all is not null)
-                result.UnionWith(all);
-            return result;
+            if (_last is null || _last.Tags != tags || _last.Index != index)
+                _last = new AssetTagSource(tags, index);
+            return _last;
         }
 
-        public bool Matches(AssetEntry entry, AssetTags tags)
+        public IReadOnlyList<TagCount> UserTags() => Tags.UserTags();
+
+        public IReadOnlyList<TagCount> AttributeTags() => Index is null ? Array.Empty<TagCount>() : Tags.AttributeTags(Index);
+
+        public Icon IconOf(string tag)
         {
-            if (Chips.Count == 0)
-                return true;
-            bool anyAnd = false;
-            bool allAnd = true;
-            bool anyOr = false;
-            foreach (TagChip chip in Chips)
-            {
-                bool has = tags.HasTag(entry, chip.Tag);
-                if (chip.Or)
-                    anyOr |= has;
-                else
-                {
-                    anyAnd = true;
-                    allAnd &= has;
-                }
-            }
-            return (anyAnd && allAnd) || anyOr;
+            if (tag.StartsWith("@type:") && AssetTags.TryParseType(tag[6..], out AssetKind kind))
+                return AssetIndex.IconOf(kind);
+            if (tag.StartsWith("@ext:"))
+                return Icon.File;
+            if (tag.StartsWith("@texture:"))
+                return Icon.Image;
+            return Icon.Tag;
         }
 
-        // "Match tree and @type:mesh" / "or acorncity" lines for the hover tooltip.
-        public string Describe()
+        public Color32 ColorOf(string tag)
         {
-            StringBuilder text = new();
-            List<string> ands = Chips.Where(c => !c.Or).Select(c => c.Tag).ToList();
-            List<string> ors = Chips.Where(c => c.Or).Select(c => c.Tag).ToList();
-            if (ands.Count > 0)
-                text.Append("Match ").Append(string.Join(" and ", ands));
-            foreach (string tag in ors)
-            {
-                if (text.Length > 0)
-                    text.Append('\n').Append("or ");
-                else
-                    text.Append("Match ");
-                text.Append(tag);
-            }
-            return text.ToString();
+            if (tag.StartsWith("@type:") && AssetTags.TryParseType(tag[6..], out AssetKind kind))
+                return AssetIndex.IconColorOf(kind);
+            return tag.StartsWith('@') ? Style.Color(StyleColor.Icon) : Style.Color(StyleColor.IconComponent);
         }
+    }
+
+    // TagField over the project's tags: the Navigator's filter and the user tags of an asset or one of its items.
+    public static class TagFieldExtensions
+    {
+        public static bool OnGUI(this TagField field, AssetTags tags, AssetIndex index, string matchSummary) =>
+            field.OnGUI(AssetTagSource.Of(tags, index), matchSummary);
+
+        public static void OnAssetGUI(this TagField field, AssetTags tags, AssetIndex? index, string path) =>
+            field.OnListGUI(AssetTagSource.Of(tags, index), tags.Get(path), tags.ImportTags(path), "Add a tag", t => tags.Add(path, t), t => tags.Remove(path, t));
+
+        public static void OnItemGUI(this TagField field, AssetTags tags, AssetIndex? index, string path, string itemGuid) =>
+            field.OnListGUI(AssetTagSource.Of(tags, index), tags.GetItem(path, itemGuid), Array.Empty<string>(), "Add an item tag",
+                t => tags.AddItem(path, itemGuid, t), t => tags.RemoveItem(path, itemGuid, t));
     }
 
     // User tags of the project's assets, stored in each asset's meta file and indexed by the asset database, plus
@@ -179,7 +151,7 @@ namespace xgEditor.CoreCLR
             SaveSettings();
         }
 
-        public static string NormalizeTag(string tag) => tag.Trim().ToLowerInvariant().Replace(' ', '_');
+        public static string NormalizeTag(string tag) => TagQuery.Normalize(tag);
 
         public IReadOnlyList<string> Get(string relPath) => _db.TagsOf(relPath);
 

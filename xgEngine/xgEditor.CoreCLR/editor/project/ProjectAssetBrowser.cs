@@ -14,6 +14,8 @@ namespace xgEditor.CoreCLR
         private readonly AssetDatabase _assets;
         private readonly Dictionary<string, (int Version, List<AssetChoice> List)> _lists = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, (int Version, List<TagCount> Tags)> _tagCounts = new(StringComparer.OrdinalIgnoreCase);
+
         private readonly Dictionary<string, AssetEntry> _engineEntries = new(StringComparer.OrdinalIgnoreCase);
 
         private readonly Dictionary<string, CollisionCache> _collisions = new(StringComparer.OrdinalIgnoreCase);
@@ -103,6 +105,23 @@ namespace xgEditor.CoreCLR
             list.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
             _lists[kind] = (_assets.Version, list);
             return list;
+        }
+
+        public IReadOnlyList<string> TagsOf(string guid) =>
+            _assets.PathOf(guid) is string path && !EngineAssets.IsEnginePath(path) ? _assets.TagsOf(path) : Array.Empty<string>();
+
+        public IReadOnlyList<TagCount> TagCounts(string kind)
+        {
+            if (_tagCounts.TryGetValue(kind, out var cached) && cached.Version == _assets.Version)
+                return cached.Tags;
+            Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
+            foreach (AssetChoice choice in List(kind))
+                foreach (string tag in _assets.TagsOf(choice.Path))
+                    counts[tag] = counts.TryGetValue(tag, out int n) ? n + 1 : 1;
+            List<TagCount> tags = counts.Select(p => new TagCount(p.Key, p.Value))
+                .OrderByDescending(t => t.Count).ThenBy(t => t.Tag, StringComparer.OrdinalIgnoreCase).ToList();
+            _tagCounts[kind] = (_assets.Version, tags);
+            return tags;
         }
 
         public string? SelectedGuid(string kind)

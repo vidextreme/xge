@@ -13,11 +13,6 @@ namespace xg.editor
     public sealed class CollisionMeshPicker
     {
         private const float PopupWidth = 340.0f;
-        private const float RowHeight = 22.0f;
-        private const float LargeRowHeight = 56.0f;
-        private const float Thumbnail = 48.0f;
-        private const float DrillWidth = 26.0f;
-        private const float RowGap = 2.0f;
         private const float ListMaxHeight = 300.0f;
         private static readonly string? _testOpen = Environment.GetEnvironmentVariable("XG_UI_TEST_COLLISION_PICKER");
         private static long _testFirstDrawn;
@@ -35,9 +30,7 @@ namespace xg.editor
         private readonly record struct Row(RowKind Kind, string Label, Icon Icon, string? Chip, string Model, string Item, string? DrillModel, string? DrillMesh,
             string? Tooltip, bool Pick = true, bool Large = false, string? Sub = null);
 
-        private static float HeightOf(Row row) => row.Large ? LargeRowHeight : RowHeight;
-
-        // Whether a model or mesh has more than one part to pick from: several meshes, or submeshes.
+                // Whether a model or mesh has more than one part to pick from: several meshes, or submeshes.
         private static bool HasParts(IEnumerable<(string Mesh, string ItemGuid, CollisionAssets.Summary Summary)> items) =>
             items.Count(i => !i.Mesh.Contains('/')) > 1 || items.Any(i => i.Mesh.Contains('/'));
 
@@ -240,140 +233,42 @@ namespace xg.editor
             DrawBreadcrumb();
             BuildRows(browser, _search.Text.Trim());
 
-            float listHeight = 4.0f + _rows.Sum(r => HeightOf(r) + RowGap);
-            using var list = Gui.ScrollArea("##collision_list", new Vector2(PopupWidth, MathF.Min(listHeight, ListMaxHeight)));
-            if (!list.IsOpen)
-                return false;
-            if (_scrollToCurrent)
-            {
-                _scrollToCurrent = false;
-                float top = 2.0f;
-                foreach (Row row in _rows)
-                {
-                    if (row.Kind == RowKind.Choice && row.Model == model && (row.Pick && string.Equals(row.Item, item, StringComparison.OrdinalIgnoreCase) || row.DrillModel == model))
-                    {
-                        Gui.Scroll = new Vector2(0.0f, MathF.Max(top - ListMaxHeight * 0.35f, 0.0f));
-                        break;
-                    }
-                    top += HeightOf(row) + RowGap;
-                }
-            }
-            float width = MathF.Max(Gui.AvailableSize.x, 1.0f);
-            using var canvas = Gui.Canvas("##collision_rows", new Vector2(width, listHeight));
-            Painter draw = canvas.Draw;
-            bool changed = false;
-            string? drillModel = null, drillMesh = null;
-            bool back = false;
             string picked = item;
             string? pickedPath = picked.Length == 0 ? null : browser?.CollisionItemsOf(model)
                 .FirstOrDefault(c => string.Equals(c.ItemGuid, picked, StringComparison.OrdinalIgnoreCase)).Mesh;
-            float y = 2.0f;
-            for (int i = 0; i < _rows.Count; i++)
+            List<DrillRow> rows = new(_rows.Count);
+            foreach (Row row in _rows)
             {
-                Row row = _rows[i];
-                Rect rect = Rect.FromXYWH(4.0f, y, width - 8.0f, HeightOf(row));
-                y += rect.Height + RowGap;
-                if (!Gui.IsVisible(rect))
-                    continue;
-                float cy = rect.Center.y;
-                if (row.Kind == RowKind.Header)
+                if (row.Kind != RowKind.Choice)
                 {
-                    using (Gui.Font(FontStyle.Bold))
-                        draw.Text(new Vector2(rect.min.x + 4.0f, MathF.Round(rect.max.y - Gui.MeasureText(row.Label).y - 2.0f)), Style.Color(StyleColor.TextDim), Fit(row.Label, rect.Width - 8.0f));
+                    rows.Add(new DrillRow(row.Kind == RowKind.Header ? DrillRowKind.Header : DrillRowKind.Back, row.Label));
                     continue;
                 }
                 bool drills = row.DrillModel is not null || row.DrillMesh is not null;
-                bool split = drills && row.Pick;
-                Rect drillRect = Rect.FromXYWH(rect.max.x - DrillWidth, rect.min.y, DrillWidth, rect.Height);
-                Result hit, drillHit = default;
-                using (Gui.Id(i))
-                {
-                    hit = Gui.HitArea("##collision_row", split ? Rect.FromXYWH(rect.min.x, rect.min.y, rect.Width - DrillWidth, rect.Height) : rect);
-                    if (row.Tooltip is not null)
-                        Gui.Tooltip(row.Tooltip);
-                    if (split)
-                    {
-                        drillHit = Gui.HitArea("##collision_drill", drillRect);
-                        Gui.Tooltip(row.DrillMesh is not null ? $"Submeshes of {row.DrillMesh}" : $"Meshes of {row.Label}");
-                    }
-                }
-                bool current = row.Kind == RowKind.Choice && row.Pick && row.Model == model && string.Equals(row.Item, item, StringComparison.OrdinalIgnoreCase);
+                bool current = row.Pick && row.Model == model && string.Equals(row.Item, item, StringComparison.OrdinalIgnoreCase);
                 bool inPath = drills && row.Model == model && (row.DrillMesh is null ||
                     (pickedPath is string m && (m == row.DrillMesh || m.StartsWith(row.DrillMesh + "/", StringComparison.Ordinal))));
-                Color32 fill = Style.Color(current ? StyleColor.Accent : hit.Hovered() ? StyleColor.ButtonHover : StyleColor.Button);
-                draw.RectFilled(rect, row.Kind == RowKind.Back && !hit.Hovered() ? new Color32(0, 0, 0, 0) : fill, 3.0f);
-                if (split)
-                {
-                    draw.RectFilled(drillRect, drillHit.Hovered() ? new Color32(255, 255, 255, 30) : new Color32(0, 0, 0, 40), 3.0f);
-                    draw.Line(new Vector2(drillRect.min.x, drillRect.min.y + 4.0f), new Vector2(drillRect.min.x, drillRect.max.y - 4.0f), new Color32(0, 0, 0, 90), 1.0f);
-                }
-                if (inPath && !current)
-                    draw.RectFilled(Rect.FromXYWH(rect.min.x, rect.min.y, 3.0f, rect.Height), Style.Color(StyleColor.Accent), 1.0f);
-                Color32 text = Style.Color(current ? StyleColor.TextOnAccent : row.Kind == RowKind.Back ? StyleColor.TextDim : StyleColor.Text);
-                float x = rect.min.x + 8.0f;
-                if (row.Kind == RowKind.Back)
-                {
-                    draw.TriangleFilled(new Vector2(x + 6.0f, cy - 4.0f), new Vector2(x + 6.0f, cy + 4.0f), new Vector2(x + 1.0f, cy), text);
-                    x += 14.0f;
-                }
-                else if (row.Large)
-                {
-                    Rect box = Rect.FromXYWH(rect.min.x + 4.0f, rect.min.y + (rect.Height - Thumbnail) * 0.5f, Thumbnail, Thumbnail);
-                    draw.RectFilled(box, new Color32(0, 0, 0, 70), 2.0f);
-                    if (browser?.ThumbnailOf(row.Model) is { } thumbnail)
-                    {
-                        float scale = Thumbnail / Math.Max(Math.Max(thumbnail.Width, thumbnail.Height), 1);
-                        draw.Image(thumbnail, Rect.FromCenterSize(box.Center, new Vector2(thumbnail.Width * scale, thumbnail.Height * scale)));
-                    }
-                    else
-                        draw.Icon(browser?.IconOf("mesh") ?? Icon.Mesh, box.Center, 30.0f, browser?.IconColorOf("mesh") ?? text);
-                    x = box.max.x + 10.0f;
-                }
-                else if (row.Icon != Icon.None)
-                {
-                    draw.Icon(row.Icon, new Vector2(x + 4.0f, cy), 12.0f, text);
-                    x += 16.0f;
-                }
-                float right = rect.max.x - 6.0f;
-                if (drills)
-                {
-                    float ax = split ? drillRect.Center.x + 2.5f : right - 1.0f;
-                    Color32 arrow = Style.Color(current && !split ? StyleColor.TextOnAccent : drillHit.Hovered() ? StyleColor.Text : StyleColor.TextDim);
-                    draw.TriangleFilled(new Vector2(ax - 5.0f, cy - 4.0f), new Vector2(ax - 5.0f, cy + 4.0f), new Vector2(ax, cy), arrow);
-                    right = split ? drillRect.min.x - 6.0f : right - 14.0f;
-                }
-                if (row.Chip is { } chip)
-                {
-                    Vector2 size = Gui.MeasureText(chip);
-                    Rect chipRect = Rect.FromXYWH(right - size.x - 8.0f, MathF.Round(cy - size.y * 0.5f) - 1.0f, size.x + 8.0f, size.y + 2.0f);
-                    draw.RectFilled(chipRect, new Color32(0, 0, 0, 60), 2.0f);
-                    draw.Text(new Vector2(chipRect.min.x + 4.0f, chipRect.min.y + 1.0f), Style.Color(current ? StyleColor.TextOnAccent : StyleColor.TextDim), chip);
-                    right = chipRect.min.x - 6.0f;
-                }
-                float line = Gui.MeasureText("A").y;
-                if (row.Large && !string.IsNullOrEmpty(row.Sub))
-                {
-                    draw.Text(new Vector2(x, MathF.Round(cy - line - 1.0f)), text, Fit(row.Label, right - x));
-                    draw.Text(new Vector2(x, MathF.Round(cy + 2.0f)), current ? text : Style.Color(StyleColor.TextDim), Fit(row.Sub, right - x));
-                }
-                else
-                    draw.Text(new Vector2(x, MathF.Round(cy - line * 0.5f)), text, Fit(row.Label, right - x));
-                bool drillClicked = drillHit.Clicked() || (hit.Clicked() && drills && !row.Pick);
-                if (!hit.Clicked() && !drillClicked)
-                    continue;
-                if (row.Kind == RowKind.Back)
-                    back = true;
-                else if (drillClicked && row.DrillModel is not null)
-                    drillModel = row.DrillModel;
-                else if (drillClicked && row.DrillMesh is not null)
-                    drillMesh = row.DrillMesh;
-                else if (row.Pick)
-                {
-                    changed = row.Model != model || !string.Equals(row.Item, item, StringComparison.OrdinalIgnoreCase);
-                    model = row.Model;
-                    item = row.Item;
-                    Gui.ClosePopup();
-                }
+                rows.Add(new DrillRow(DrillRowKind.Choice, row.Label, row.Large ? browser?.IconOf("mesh") ?? Icon.Mesh : row.Icon,
+                    row.Large ? browser?.IconColorOf("mesh") ?? default : default, row.Chip, row.Tooltip, row.Pick, drills,
+                    row.DrillMesh is not null ? $"Submeshes of {row.DrillMesh}" : $"Meshes of {row.Label}", row.Large, row.Sub,
+                    row.Large ? row.Model : null, current, inPath));
+            }
+            DrillResult result = AssetDrillPopup.DrawList("##collision_list", rows, PopupWidth, ListMaxHeight, ref _scrollToCurrent);
+            bool changed = false;
+            string? drillModel = null, drillMesh = null;
+            bool back = result.Action == DrillAction.Back;
+            if (result.Action == DrillAction.Drill)
+            {
+                drillModel = _rows[result.Row].DrillModel;
+                drillMesh = drillModel is null ? _rows[result.Row].DrillMesh : null;
+            }
+            else if (result.Action == DrillAction.Pick)
+            {
+                Row row = _rows[result.Row];
+                changed = row.Model != model || !string.Equals(row.Item, item, StringComparison.OrdinalIgnoreCase);
+                model = row.Model;
+                item = row.Item;
+                Gui.ClosePopup();
             }
             if (back)
             {
@@ -403,50 +298,12 @@ namespace xg.editor
         // "Models > bear > Body": every crumb but the last jumps back to that level.
         private void DrawBreadcrumb()
         {
-            List<(string Label, int Level)> crumbs = new() { ("Models", 0) };
+            List<string> crumbs = new() { "Models" };
             if (_model is not null)
-                crumbs.Add((AssetBrowser.NameOf(_model), 1));
+                crumbs.Add(AssetBrowser.NameOf(_model));
             if (_mesh is not null)
-                crumbs.Add((_mesh, 2));
-            float width = PopupWidth - 8.0f;
-            using var canvas = Gui.Canvas("##collision_crumbs", new Vector2(width, RowHeight));
-            Painter draw = canvas.Draw;
-            draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), Style.Color(StyleColor.PanelHeaderBg), 3.0f);
-            float x = 6.0f;
-            float cy = RowHeight * 0.5f;
-            int jump = -1;
-            for (int i = 0; i < crumbs.Count; i++)
-            {
-                (string label, int level) = crumbs[i];
-                bool last = i == crumbs.Count - 1;
-                string text = Fit(label, MathF.Max(width - x - 8.0f, 20.0f));
-                Vector2 size = Gui.MeasureText(text);
-                Rect rect = Rect.FromXYWH(x - 2.0f, 2.0f, size.x + 4.0f, RowHeight - 4.0f);
-                Result hit = default;
-                if (!last)
-                {
-                    using (Gui.Id(i))
-                        hit = Gui.HitArea("##crumb", rect);
-                    Gui.Tooltip(level == 0 ? "Back to every model" : $"Back to {label}");
-                    if (hit.Hovered())
-                        draw.RectFilled(rect, new Color32(255, 255, 255, 18), 2.0f);
-                    if (hit.Clicked())
-                        jump = level;
-                }
-                Color32 color = last ? Style.Color(StyleColor.Text) : Style.Color(StyleColor.Accent);
-                if (last)
-                    using (Gui.Font(FontStyle.Bold))
-                        draw.Text(new Vector2(x, MathF.Round(cy - size.y * 0.5f)), color, text);
-                else
-                    draw.Text(new Vector2(x, MathF.Round(cy - size.y * 0.5f)), color, text);
-                x += size.x + 6.0f;
-                if (last)
-                    break;
-                Color32 sep = Style.Color(StyleColor.TextDim);
-                draw.Line(new Vector2(x, cy - 4.0f), new Vector2(x + 3.5f, cy), sep, 1.2f);
-                draw.Line(new Vector2(x + 3.5f, cy), new Vector2(x, cy + 4.0f), sep, 1.2f);
-                x += 10.0f;
-            }
+                crumbs.Add(_mesh);
+            int jump = AssetDrillPopup.DrawBreadcrumb("##collision_crumbs", PopupWidth - 8.0f, crumbs, i => i == 0 ? "Back to every model" : $"Back to {crumbs[i]}");
             if (jump == 0)
             {
                 _model = null;
@@ -460,16 +317,6 @@ namespace xg.editor
                 _search.Text = string.Empty;
                 _scrollToCurrent = true;
             }
-        }
-
-        private static string Fit(string text, float width)
-        {
-            if (Gui.MeasureText(text).x <= width)
-                return text;
-            for (int length = text.Length - 1; length > 0; length--)
-                if (Gui.MeasureText(text[..length] + "...").x <= width)
-                    return text[..length] + "...";
-            return string.Empty;
         }
     }
 }

@@ -982,6 +982,7 @@ namespace xgEditor.CoreCLR
         {
             if (driver is null || driver.Error is not null)
                 return;
+            using AssetPicker.ReferrerScope referrer = AssetPicker.Referrer(driver.Path);
             if (_compact)
                 Gui.Space(EditorStyle.BarGap);
             if (_control is null || driver.Entry(_control) is not ControlEntry entry || _binding < 0 || _binding >= entry.Bindings.Count)

@@ -15,7 +15,7 @@ namespace xg.editor
     // Scanned once from the committed metas.
     public static class EngineAssets
     {
-        public const string Prefix = "engine/";
+        public const string Prefix = AssetScope.BuiltInPrefix;
 
         private static readonly object _lock = new();
         private static List<EngineAsset>? _assets;
@@ -98,7 +98,7 @@ namespace xg.editor
                 kind = "image";
             bool any = kind.Length == 0 || kind.Equals("other", StringComparison.OrdinalIgnoreCase);
             return Load().Where(a => !IsInternalPath(a.Path) && (any || a.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)))
-                .Select(a => new AssetChoice(a.Guid, a.Path, a.Name)).ToList();
+                .Select(a => new AssetChoice(a.Guid, a.Path, a.Name, AssetSource.BuiltIn)).ToList();
         }
 
         // The Navigator kind name of a file extension, for the kinds built-ins use.

@@ -865,7 +865,20 @@ namespace xgEditor.CoreCLR
                     EditorStyle.SelectionBar(draw, -(TreeArrowOffset + row.Depth * TreeIndent), RowHeight);
                 draw.Icon(Icon.Folder, new Vector2(7.0f, RowHeight * 0.5f), 13.0f, folderColor);
                 draw.Text(new Vector2(18.0f, textY), selected ? textSelected : text, row.Name);
+                if (AssetScope.IsEditorOnly(row.Path, true) && AssetScope.IsEditorFolderName(row.Name))
+                    DrawEditorChip(draw, new Vector2(24.0f + Gui.MeasureText(row.Name).x, MathF.Round((RowHeight - EditorChipSize) * 0.5f)));
             }
+        }
+
+        private const float EditorChipSize = 14.0f;
+
+        // The amber E on Editor folders and the assets in them: editor-only, so runtime assets can't reference them.
+        private static void DrawEditorChip(Painter draw, Vector2 position)
+        {
+            Rect rect = Rect.FromXYWH(position.x, position.y, EditorChipSize, EditorChipSize);
+            draw.RectFilled(rect, AssetDrillPopup.EditorColor, 3.0f);
+            Vector2 size = Gui.MeasureText("E");
+            draw.Text(new Vector2(MathF.Round(rect.Center.x - size.x * 0.5f), MathF.Round(rect.Center.y - size.y * 0.5f)), new Color32(30, 22, 8, 255), "E");
         }
 
         private void AddTreeRows(AssetIndex index, string path, string name, int depth)
@@ -1507,7 +1520,8 @@ namespace xgEditor.CoreCLR
                     hit = Gui.HitArea("##tile", rect);
                 string name = item.Up ? ".." : item.IsItem ? ItemLabel(item.Item!) : item.Entry!.DisplayName;
                 Gui.Tooltip(item.Up ? "Up one folder" : item.IsItem ? $"{ItemLabel(item.Item!)}\n{ItemKindLabel(item.Item!)} from {item.Entry!.DisplayName}"
-                    : $"{AssetNames.DisplayPath(item.Entry!.RelPath, item.Entry.IsFolder)}\n{AssetIndex.LabelOf(item.Entry.Kind)}");
+                    : $"{AssetNames.DisplayPath(item.Entry!.RelPath, item.Entry.IsFolder)}\n{AssetIndex.LabelOf(item.Entry.Kind)}"
+                        + (AssetScope.IsEditorOnly(item.Entry.RelPath, item.Entry.IsFolder) ? " (editor-only)" : string.Empty));
                 bool selected = !item.Up && string.Equals(_selected, item.Key, StringComparison.OrdinalIgnoreCase);
                 if (item.IsItem)
                     draw.RectFilled(rect, new Color32(90, 140, 200, 22), 4.0f);
@@ -1525,6 +1539,8 @@ namespace xgEditor.CoreCLR
                 DrawAssetIcon(draw, item, iconRect, iconSize * (item.IsItem ? 0.7f : 1.0f));
                 if (!item.Up && !item.IsItem && HasItems(item.Entry!))
                     DrawFold(draw, item.Entry!, Rect.FromXYWH(rect.min.x + 2.0f, rect.min.y + 2.0f, 16.0f, 16.0f), i);
+                if (!item.Up && !item.IsItem && AssetScope.IsEditorOnly(item.Entry!.RelPath, item.Entry.IsFolder))
+                    DrawEditorChip(draw, new Vector2(rect.max.x - EditorChipSize - 3.0f, rect.min.y + 3.0f));
                 string label = Ellipsize(name, (int)(tile - 4.0f));
                 float labelWidth = Gui.MeasureText(label).x;
                 draw.Text(new Vector2(MathF.Round(rect.Center.x - labelWidth * 0.5f), rect.max.y - lineHeight * 2.0f - 1.0f),

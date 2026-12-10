@@ -611,7 +611,8 @@ namespace xgEditor.CoreCLR
                     Gui.Label("The file has no mesh.");
                     return;
                 }
-                view.Table.OnGUI(new ModelSubmeshRows(driver, view));
+                using (AssetPicker.Referrer(driver.Path))
+                    view.Table.OnGUI(new ModelSubmeshRows(driver, view));
                 Gui.Label("New Mesh Renderers and archetypes start with these materials.");
                 Gui.Tooltip("Each keeps its own materials afterwards; changing them here doesn't update existing ones");
             }

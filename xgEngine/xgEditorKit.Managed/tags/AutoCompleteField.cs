@@ -4,7 +4,7 @@
 using xg.imui;
 using xg.math;
 
-namespace xgEditor.CoreCLR
+namespace xg.editor
 {
     public readonly record struct Suggestion(string Value, string? Detail, Icon Icon, Color32 IconColor);
 
@@ -19,7 +19,8 @@ namespace xgEditor.CoreCLR
 
     // A text field with a suggestion list under it while typing. Up/Down move through the list, Tab or Enter commit the
     // selected suggestion (Enter commits the typed text when nothing is selected), Escape closes the list. The list is
-    // an overlay, so the field keeps editing while it shows.
+    // an overlay, so the field keeps editing while it shows; with Inline the host draws it in its own layout through
+    // DrawInline (inside a popup, where an overlay would close it).
     public sealed class AutoCompleteField
     {
         private const float RowHeight = 20.0f;
@@ -50,6 +51,9 @@ namespace xgEditor.CoreCLR
         public Func<string, IEnumerable<Suggestion>>? Source { get; set; }
 
         public bool Active { get; private set; }
+
+        // The host draws the list with DrawInline instead of an overlay.
+        public bool Inline { get; set; }
         public bool IsOpen => _open && _items.Count > 0;
 
         public void SetText(string text, bool focus)
@@ -159,13 +163,28 @@ namespace xgEditor.CoreCLR
                 return value.Length > 0 ? ev : AutoCompleteEvent.None;
             }
 
-            if (DrawList(out string clicked))
+            if (!Inline && DrawList(out string clicked))
             {
                 value = clicked;
                 _open = false;
                 return AutoCompleteEvent.Commit;
             }
             return ev;
+        }
+
+        // Inline mode: the suggestion list at the current layout position, at most maxRows tall. Returns true when a
+        // suggestion was clicked.
+        public bool DrawInline(float width, int maxRows, out string clicked)
+        {
+            clicked = string.Empty;
+            _overlayHovered = false;
+            if (!IsOpen)
+                return false;
+            Vector2 size = new(Math.Max(width, 60.0f), Math.Min(_items.Count, maxRows) * RowHeight + 2.0f);
+            if (!DrawRows(size, out clicked))
+                return false;
+            _open = false;
+            return true;
         }
 
         private void Requery()
@@ -188,7 +207,12 @@ namespace xgEditor.CoreCLR
             using var overlay = Gui.Overlay(_id + "_list", new Vector2(_fieldRect.min.x, _fieldRect.max.y + 1.0f), size);
             if (!overlay.IsOpen)
                 return false;
+            return DrawRows(size, out clicked);
+        }
 
+        private bool DrawRows(Vector2 size, out string clicked)
+        {
+            clicked = string.Empty;
             _list.Count = _items.Count;
             _list.RowHeight = RowHeight;
             _list.Flags = ListFlags.None;

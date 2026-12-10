@@ -302,6 +302,7 @@ namespace xgEditor.CoreCLR
 
         private void DrawProperties(MaterialDriver? driver)
         {
+            using AssetPicker.ReferrerScope referrer = AssetPicker.Referrer(driver?.Path);
             if (driver is null)
             {
                 Gui.Label("Open a material (.xcm) to edit it.");
