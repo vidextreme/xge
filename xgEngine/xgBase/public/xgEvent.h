@@ -2,6 +2,9 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 #include <cstdint>
+#ifndef XG_ENUM
+#define XG_ENUM(...) /* @xg:enum */
+#endif
 
 namespace xg {
 
@@ -46,6 +49,7 @@ namespace xg {
     //
     // Platform-neutral key codes (filled by the platform layer)
     //
+    XG_ENUM(name = InputKey)
     enum class xgKey : uint16_t
     {
         None = 0,
@@ -84,6 +88,7 @@ namespace xg {
     //
     // Mouse button enum
     //
+    XG_ENUM(name = InputMouseButton)
     enum class xgMouseButton : uint8_t
     {
         Left = 1,

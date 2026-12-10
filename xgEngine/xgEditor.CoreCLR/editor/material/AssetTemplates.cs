@@ -113,6 +113,17 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, material.ToJSON());
         }
 
+        // A control profile for a [Controls] enum: one entry per member, seeded from its [Bind] defaults. Returns its path.
+        public static string? CreateControlProfile(string folder, string name, ControlEnumInfo controls)
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            ControlProfileAsset profile = new() { Meta = NewMeta() };
+            profile.Data.EnumName = controls.FullName;
+            ControlProfileAsset.Sync(profile.Data, controls.Members);
+            return assets.CreateAsset(folder, name, profile.ToJSON());
+        }
+
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>
             new() { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new System.Text.Json.Nodes.JsonArray() };
 

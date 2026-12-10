@@ -58,6 +58,7 @@
     <Compile Include="settings\SettingsPages.cs" />
     <Compile Include="settings\PhysicsProjectSettings.cs" />
     <Compile Include="assets\PhysicsMaterialAssets.cs" />
+    <Compile Include="assets\ControlProfileAssets.cs" />
     <Compile Include="tools\ToolUsability.cs" />
     <Compile Include="tools\ITool.cs" />
     <Compile Include="tools\ContextMenus.cs" />

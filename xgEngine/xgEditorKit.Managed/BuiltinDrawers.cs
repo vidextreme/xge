@@ -140,14 +140,81 @@ namespace xg.editor
         }
     }
 
+    // Enums: a combo, or for [Flags] enums a field listing the set flags whose popup toggles each one.
     [CustomPropertyDrawer(typeof(Enum), true)]
     public sealed class EnumDrawer : PropertyDrawer
     {
+        private const float PopupWidth = 220.0f;
+        private const float RowHeight = 22.0f;
+        private bool _open;
+        private Vector2 _popupPosition;
+
         public override void OnGUI(SerializedProperty property, string label)
         {
+            if (property.FieldType.IsDefined(typeof(FlagsAttribute), false))
+            {
+                DrawFlags(property, label);
+                return;
+            }
             int index = property.EnumIndex;
             if (Gui.Combo(label, ref index, property.EnumNames))
                 property.EnumIndex = index;
+        }
+
+        private void DrawFlags(SerializedProperty property, string label)
+        {
+            Type type = property.FieldType;
+            ulong value = property.Value is null ? 0 : System.Convert.ToUInt64(property.Value);
+            List<(string Name, ulong Bit)> flags = new();
+            string? noneName = null;
+            foreach (string name in Enum.GetNames(type))
+            {
+                ulong bit = System.Convert.ToUInt64(Enum.Parse(type, name));
+                if (bit == 0)
+                    noneName ??= name;
+                else if ((bit & (bit - 1)) == 0)
+                    flags.Add((name, bit));
+            }
+            List<string> set = flags.Where(f => (value & f.Bit) != 0).Select(f => f.Name).ToList();
+            ulong known = flags.Aggregate(0UL, (all, f) => all | f.Bit);
+            if ((value & ~known) != 0)
+                set.Add($"0x{value & ~known:X}");
+            string text = set.Count == 0 ? noneName ?? "None" : string.Join(", ", set);
+            using (Gui.Id(property.Name))
+            {
+                Result row = Gui.PickerField(label, text, Icon.None, Style.Color(StyleColor.Icon), null, set.Count > 1 ? set.Count.ToString() : null, _open);
+                Gui.Tooltip(set.Count == 0 ? "No flags set; click to pick" : string.Join("\n", set));
+                if ((row & Result.Clicked) != 0)
+                {
+                    Rect item = Gui.ItemRect;
+                    _popupPosition = new Vector2(MathF.Max(item.max.x - PopupWidth, item.min.x), item.max.y + 2.0f);
+                    Gui.OpenPopup("##flags");
+                }
+                using var popup = Gui.Popup("##flags", _popupPosition, new Vector2(PopupWidth, 0.0f), 4.0f);
+                _open = popup.IsOpen;
+                if (!popup.IsOpen)
+                    return;
+                int rows = flags.Count + 1;
+                float width = MathF.Max(Gui.AvailableSize.x, 100.0f);
+                ulong next = value;
+                using (var canvas = Gui.Canvas("##flag_rows", new Vector2(width, rows * (RowHeight + 2.0f))))
+                {
+                    Painter draw = canvas.Draw;
+                    if (ToggleButton.Draw(draw, "##none", Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), Icon.None, null, noneName ?? "None", null,
+                            "Clear every flag", value == 0, value != 0, ToggleDot.Radio).Clicked())
+                        next = 0;
+                    for (int i = 0; i < flags.Count; i++)
+                    {
+                        (string name, ulong bit) = flags[i];
+                        bool on = (value & bit) != 0;
+                        if (ToggleButton.Draw(draw, "##flag" + i, Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight), Icon.None, null, name, null,
+                                on ? $"Clear {name}" : $"Set {name}", on, true, ToggleDot.Check).Clicked())
+                            next = value ^ bit;
+                    }
+                }
+                if (next != value)
+                    property.Value = Enum.ToObject(type, next);
+            }
         }
     }
 

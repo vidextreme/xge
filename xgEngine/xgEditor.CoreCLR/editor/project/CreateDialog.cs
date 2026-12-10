@@ -18,6 +18,8 @@ namespace xgEditor.CoreCLR
         public string Extension { get; init; } = string.Empty;
         public Action<Painter, Rect>? DrawPreview { get; init; }
         public Func<string, string?>? Validate { get; init; }
+        // Extra rows under the name (returns true when a value changed, which validates again).
+        public Func<bool>? DrawExtra { get; init; }
         public required Func<string, string?> Commit { get; init; }
     }
 
@@ -31,7 +33,7 @@ namespace xgEditor.CoreCLR
 
         // Opens after delayFrames frames (a context menu closing in the same frame would close a modal opened with it).
         public static void Open(CreateRequest request, int delayFrames = 2) => _dialog.Open(() => new NameDialogContent(request.Title, request.Context,
-            request.Name, request.Extension, request.DrawPreview, request.Validate, request.Commit), delayFrames);
+            request.Name, request.Extension, request.DrawPreview, request.Validate, request.Commit, request.DrawExtra), delayFrames);
 
         public static void OnGUI() => _dialog.OnGUI();
 
@@ -55,8 +57,9 @@ namespace xgEditor.CoreCLR
     {
         // Asks for a name in a project folder ("Assets/..."). create gets the folder and the file name with its extension
         // and returns the new asset's path (null = failed); created then runs after the asset is selected and shown.
+        // drawExtra adds rows under the name (true = changed) and validateExtra checks them.
         public static void Prompt(AssetKind kind, string title, string folder, string suggested, string extension,
-            Func<string, string, string?> create, Action<string>? created = null)
+            Func<string, string, string?> create, Action<string>? created = null, Func<bool>? drawExtra = null, Func<string?>? validateExtra = null)
         {
             if (ProjectService.Assets is not { } assets)
                 return;
@@ -69,7 +72,8 @@ namespace xgEditor.CoreCLR
                 Name = CreateDialog.FreeName(suggested, Taken),
                 Extension = extension,
                 DrawPreview = (draw, rect) => draw.Icon(AssetIndex.IconOf(kind), rect.Center, 28.0f, AssetIndex.IconColorOf(kind)),
-                Validate = name => AssetDatabase.ValidateName(name + extension) ?? (Taken(name) ? $"{name}{extension} already exists" : null),
+                Validate = name => AssetDatabase.ValidateName(name + extension) ?? (Taken(name) ? $"{name}{extension} already exists" : null) ?? validateExtra?.Invoke(),
+                DrawExtra = drawExtra,
                 Commit = name =>
                 {
                     if (create(folder, name + extension) is not string path)
@@ -112,6 +116,28 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.PhysicsMaterial, "Create Physics Material", folder, "New Physics Material", xg.editor.PhysicsMaterialAsset.Extension,
                 AssetTemplates.CreatePhysicsMaterial, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
 
+        // Asks for the name and the [Controls] enum (preset = an enum full name to pick first), then opens the profile.
+        public static void ControlProfile(string folder, string? preset = null)
+        {
+            IReadOnlyList<ControlEnumInfo> enums = ControlEnums.Marked;
+            int index = enums.Count == 0 ? -1 : Math.Max(0, enums.ToList().FindIndex(e => e.FullName == preset || e.Name == preset));
+            string[] labels = enums.Select(e => e.Type.Namespace is { Length: > 0 } ns ? $"{e.Name}  ({ns})" : e.Name).ToArray();
+            const string none = "Add [Controls] to an enum to make a profile for it";
+            bool DrawEnum()
+            {
+                if (enums.Count == 0)
+                {
+                    Gui.Label(none);
+                    return false;
+                }
+                return Gui.Combo("Enum", ref index, labels);
+            }
+            string suggested = index >= 0 ? ControlEnums.SuggestedName(enums[index].Name) : "New Control Profile";
+            Prompt(AssetKind.ControlProfile, "Create Control Profile", folder, suggested, xg.editor.ControlProfileAsset.Extension,
+                (target, name) => index >= 0 ? AssetTemplates.CreateControlProfile(target, name, enums[index]) : null,
+                path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)), DrawEnum, () => index < 0 ? none : null);
+        }
+
         public static void ArchetypeFromModel(string model)
         {
             int slash = model.LastIndexOf('/');
@@ -133,7 +159,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|physicsmaterial|scene|folder|model=<path>|group:<name>
+        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|physicsmaterial|controls[=<enum>]|scene|folder|model=<path>|group:<name>
         // |script[=<option>+<option>...][:<name>[:ok|:cancel]]): opens the prompt at frame 60, types the name at 90, logs at 120 and answers at 150
         // (no answer = stays open). Script options are [ScriptBase] labels or type names ("Component+IDrawGizmos+OnAttached").
         public static void Hook(string spec, int frame)
@@ -153,6 +179,9 @@ namespace xgEditor.CoreCLR
                     case "physicsmaterial": PhysicsMaterial(folder); break;
                     case "scene": Scene(folder); break;
                     case "folder": Folder(folder); break;
+                    case var controls when controls == "controls" || controls.StartsWith("controls=", StringComparison.Ordinal):
+                        ControlProfile(folder, controls.Length > "controls=".Length ? controls["controls=".Length..] : null);
+                        break;
                     case "group" when SceneManager.Active is { } scene: VisibilityContextMenu.PromptGroup(scene, null); break;
                     case var model when model.StartsWith("model=", StringComparison.Ordinal): ArchetypeFromModel(model["model=".Length..]); break;
                     case var script when script == "script" || script.StartsWith("script=", StringComparison.Ordinal):

@@ -337,7 +337,8 @@ namespace xg.editor
         public override void OnGUI(SerializedProperty property, string label)
         {
             AssetReference value = property.Value is AssetReference reference ? reference : default;
-            string kind = FieldInfo?.GetCustomAttribute<AssetTypeAttribute>()?.Kind ?? "other";
+            string kind = (FieldInfo is null ? null : TypeBridge.GetAttributeData(FieldInfo, typeof(AssetTypeAttribute)))?.ConstructorArguments
+                .FirstOrDefault().Value as string ?? "other";
             string guid = value.ToString();
             if (_picker.Field(property.Name, label, kind, ref guid))
                 property.Value = AssetReference.FromText(guid);

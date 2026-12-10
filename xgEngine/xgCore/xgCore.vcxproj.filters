@@ -155,6 +155,9 @@
     <ClCompile Include="EventQueueImpl.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
+    <ClCompile Include="InputSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
     <ClCompile Include="CodecRegistryImpl.cpp">
       <Filter>private\source</Filter>
     </ClCompile>

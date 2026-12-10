@@ -270,6 +270,11 @@ namespace xgEditor.CoreCLR
                 kind = AssetKind.Archetype;
                 return true;
             }
+            if (string.Equals(value, ControlProfileAssets.ItemKind, StringComparison.OrdinalIgnoreCase))
+            {
+                kind = AssetKind.ControlProfile;
+                return true;
+            }
             foreach (AssetKind candidate in Enum.GetValues<AssetKind>())
             {
                 if (candidate != AssetKind.Folder && string.Equals(TypeName(candidate), value, StringComparison.OrdinalIgnoreCase))

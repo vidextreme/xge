@@ -78,7 +78,7 @@ public static class SourceComments
 // default), the managed name (also the base of an expanded array) and [AssetType(kind)]. Array sizes may be the
 // header's constexpr integers. notch = "x,y,z" adds [NotchTags] (units like "m" or "kg" for a number), tooltip = "..."
 // adds [Tooltip], attr = Name adds [Name].
-// XG_ENUM(flags[, inherit = byte]): flags adds [Flags].
+// XG_ENUM(flags[, inherit = byte][, name = Managed]): flags adds [Flags]; name renames the managed enum.
 public static class ManagedGenerator
 {
     private static readonly Dictionary<string, string> _types = new()
@@ -193,7 +193,8 @@ public static class ManagedGenerator
         if (e.Flags)
             sb.AppendLine("    [System.Flags]");
         WriteFormer(sb, e.Meta, "    ");
-        sb.AppendLine($"    public enum {e.Name} : {e.UnderlyingType}");
+        string enumName = e.Meta.TryGetValue("name", out string? rename) ? rename : e.Name;
+        sb.AppendLine($"    public enum {enumName} : {e.UnderlyingType}");
         sb.AppendLine("    {");
         foreach (var value in e.Values)
         {

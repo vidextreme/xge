@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "7c6e57ba650b4537a125597d030aac01",
+    "tags": [],
+    "items": [
+      {
+        "kind": "controls",
+        "path": "",
+        "guid": "1218edb1276a4b8c87bb6ce1df862b00"
+      }
+    ]
+  },
+  "enum": "SampleGame.PlayerControlID",
+  "controls": {
+    "Move": {
+      "bindings": [
+        {
+          "type": "Composite2D",
+          "parts": {
+            "up": "Keyboard/W",
+            "down": "Keyboard/S",
+            "left": "Keyboard/A",
+            "right": "Keyboard/D"
+          },
+          "name": "WASD",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Axis2D",
+          "path": "Gamepad/LeftStick",
+          "scheme": "Gamepad"
+        },
+        {
+          "type": "Composite2D",
+          "parts": {
+            "up": "Gamepad/DpadUp",
+            "down": "Gamepad/DpadDown",
+            "left": "Gamepad/DpadLeft",
+            "right": "Gamepad/DpadRight"
+          },
+          "name": "DPad",
+          "scheme": "Gamepad"
+        }
+      ]
+    },
+    "Jump": {
+      "bindings": [
+        {
+          "type": "Button",
+          "path": "Keyboard/Space",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Button",
+          "path": "Gamepad/South",
+          "scheme": "Gamepad"
+        }
+      ]
+    },
+    "Sprint": {
+      "bindings": [
+        {
+          "type": "Button",
+          "path": "Keyboard/LeftShift",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Axis1D",
+          "path": "Gamepad/RightTrigger",
+          "scheme": "Gamepad"
+        }
+      ]
+    }
+  }
+}

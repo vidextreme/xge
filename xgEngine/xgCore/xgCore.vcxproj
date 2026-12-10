@@ -131,6 +131,7 @@
     <ClInclude Include="DynamicObjectImpl.h" />
     <ClInclude Include="EventDispatcherImpl.h" />
     <ClInclude Include="EventQueueImpl.h" />
+    <ClInclude Include="InputSystemImpl.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="LoggerImpl.h" />
     <ClInclude Include="MessengerImpl.h" />
@@ -189,6 +190,7 @@
     <ClCompile Include="xgEngine.cpp" />
     <ClCompile Include="EventDispatcherImpl.cpp" />
     <ClCompile Include="EventQueueImpl.cpp" />
+    <ClCompile Include="InputSystemImpl.cpp" />
     <ClCompile Include="xgModules.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>

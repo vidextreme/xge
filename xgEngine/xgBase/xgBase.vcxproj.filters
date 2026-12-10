@@ -50,6 +50,9 @@
     <ClInclude Include="public\xgEventQueue.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgInput.h">
+      <Filter>public</Filter>
+    </ClInclude>
     <ClInclude Include="public\xgEventDispatcher.h">
       <Filter>public</Filter>
     </ClInclude>

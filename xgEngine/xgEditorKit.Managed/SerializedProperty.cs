@@ -27,7 +27,7 @@ namespace xg.editor
 
         public object Target => _target;
         public FieldInfo FieldInfo => _editorPath[^1];
-        public Type FieldType => FieldInfo.FieldType;
+        public Type FieldType => TypeBridge.ToEditor(FieldInfo.FieldType);
         public string Name => FieldInfo.Name;
         public string DisplayName { get; }
         public string PropertyPath => string.Join(".", _editorPath.Select(f => f.Name));

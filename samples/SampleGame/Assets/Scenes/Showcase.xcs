@@ -1000,6 +1000,82 @@
       ]
     },
     {
+      "id": "9c48be6eef52428686c149584071ea13",
+      "name": "Player",
+      "parent": null,
+      "group": "58939970b9964e75a145c4657abbee71",
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          -6
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "88d4b8a1c35c4a1a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 2208214953975697225,
+                    "Lo": 11315962401331736577
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "2ad0ffa64c944361",
+          "type": "SampleGame.PlayerMover, SampleGame.CoreCLR",
+          "fields": {
+            "Controls": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 8966200366212007223,
+                  "Lo": 11611785607701507073
+                }
+              }
+            },
+            "Speed": {
+              "type": "System.Single",
+              "value": 3
+            },
+            "JumpHeight": {
+              "type": "System.Single",
+              "value": 1
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "98440006046d4b0e9fcc3c1b6233b7ed",
       "name": "Bobbers",
       "parent": null,

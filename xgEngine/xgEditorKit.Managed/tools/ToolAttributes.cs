@@ -33,6 +33,9 @@ namespace xg.editor
         public string? Shortcut { get; set; }
         // Where the shortcut works: "Global" or a panel tool name ("Scene"), whose focus makes it win over a Global one.
         public string ShortcutContext { get; set; } = ShortcutRules.GlobalContext;
+        // The shortcut also runs while play mode has the Game view focused, when other editor shortcuts leave the keys to
+        // the game (Play/Pause).
+        public bool ShortcutInPlay { get; set; }
     }
 
     // Registers a tool class (ITool with a parameterless constructor).

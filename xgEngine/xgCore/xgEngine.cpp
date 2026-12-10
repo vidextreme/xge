@@ -24,6 +24,7 @@
 #include "ComponentDataRegistryImpl.h"
 #include "TransformSystemImpl.h"
 #include "MeshRenderSystemImpl.h"
+#include "InputSystemImpl.h"
 #include "LightSystemImpl.h"
 #include "RenderSceneSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
@@ -163,6 +164,7 @@ namespace xg
 
 		auto queue = new EventQueueImpl();
         RegisterSubsystem(_rootModule, queue);
+        RegisterSubsystem(_rootModule, new InputSystemImpl());
 
         sceneGraphFactory->RegisterType("tree",
             [](ActorRegistry& reg) -> SceneGraph*
@@ -1152,6 +1154,7 @@ namespace xg
 
         using Clock = std::chrono::steady_clock;
         EventQueue* eventQueue = GetSubsystem<EventQueue>();
+        InputSystem* input = GetSubsystem<InputSystem>();
         Clock::time_point last = Clock::now();
 
         double splashHold = 0.0;
@@ -1175,6 +1178,8 @@ namespace xg
             if (eventQueue)
                 eventQueue->Clear();
             MainWindow->PollEvents();
+            if (input && eventQueue)
+                input->Update(eventQueue->Data(), eventQueue->Count());
 
             if (JobSystem* jobs = GetSubsystem<JobSystem>())
                 jobs->PumpMain(MainJobBudget);

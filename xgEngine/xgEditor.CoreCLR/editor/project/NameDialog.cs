@@ -9,7 +9,7 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     internal sealed record NameDialogContent(string Title, string Context, string Name, string Extension, Action<Painter, Rect>? DrawPreview,
-        Func<string, string?>? Validate, Func<string, string?> Commit);
+        Func<string, string?>? Validate, Func<string, string?> Commit, Func<bool>? DrawExtra = null);
 
     // The modal behind RenameDialog and CreateDialog: a preview, the context line, a name with a read-only extension,
     // inline errors, then Cancel (Escape) and the commit button (Enter), which is disabled while the name is invalid.
@@ -123,6 +123,8 @@ namespace xgEditor.CoreCLR
                 if (content.Extension.Length > 0)
                     DrawExtension(content.Extension);
             }
+            if (content.DrawExtra is not null && content.DrawExtra())
+                _error = Check(content, _text.Text.Trim());
             if (_error is not null)
             {
                 using var error = Gui.Canvas("##name_error", new Vector2(0.0f, 18.0f));

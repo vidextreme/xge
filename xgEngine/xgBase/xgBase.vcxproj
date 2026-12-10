@@ -161,6 +161,7 @@
     <ClInclude Include="public\xgEventDispatcher.h" />
     <ClInclude Include="public\xgEventHelpers.h" />
     <ClInclude Include="public\xgEventQueue.h" />
+    <ClInclude Include="public\xgInput.h" />
     <ClInclude Include="public\xgHandles.h" />
     <ClInclude Include="public\xgPointers.h" />
     <ClInclude Include="public\xgID.h" />

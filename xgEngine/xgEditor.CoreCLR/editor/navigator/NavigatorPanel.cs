@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -707,6 +707,7 @@ namespace xgEditor.CoreCLR
                 case "rendertextures": case "rt": case "xrt": kind = AssetKind.RenderTexture; return true;
                 case "profile": case "profiles": case "xpp": kind = AssetKind.Profile; return true;
                 case "physics": case "physicsmaterials": case "xpm": kind = AssetKind.PhysicsMaterial; return true;
+                case "controls": case "controlprofile": case "controlprofiles": case "xcc": kind = AssetKind.ControlProfile; return true;
                 case "shaders": case "hlsl": kind = AssetKind.Shader; return true;
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
                 case "scenes": kind = AssetKind.Scene; return true;
@@ -1727,6 +1728,8 @@ namespace xgEditor.CoreCLR
                     ArchetypeEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.PipelineAsset.IsPipeline(entry.RelPath))
                     PipelineEditorPanel.Open(entry.RelPath);
+                else if (xg.editor.ControlProfileAsset.IsControlProfile(entry.RelPath))
+                    ControlProfileEditorPanel.Open(entry.RelPath);
                 else if (ModelEditorPanel.IsModel(entry.RelPath))
                     ModelEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.SceneAsset.IsScene(entry.RelPath))

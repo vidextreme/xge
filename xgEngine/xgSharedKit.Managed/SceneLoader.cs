@@ -148,7 +148,7 @@ namespace xg
             return fallback;
         }
 
-        private static bool TryFirstItem(ReadOnlySpan<byte> data, out ResourceGUID item)
+        internal static bool TryFirstItem(ReadOnlySpan<byte> data, out ResourceGUID item)
         {
             const int fileHeader = 32;
             const int chunkHeader = 24;

@@ -159,6 +159,7 @@ namespace xgEditor.CoreCLR
             TypeBridge.Clear();
             ComponentIcons.Clear();
             ComponentCatalog.Invalidate();
+            ControlEnums.Invalidate();
             InspectorButtons.Clear();
             DataSetAccess.Clear();
             WeakReference? editorContext = UnloadEditorAssembly();
@@ -265,6 +266,7 @@ namespace xgEditor.CoreCLR
                 Debug.LogWarning($"[Project] {project.Name}: the latest script build failed; loading the last successful build.");
 
             _scripts = ScriptModuleLoader.Load(ProjectModuleId, project.ScriptAssemblyPath);
+            ControlEnums.Invalidate();
             if (_scripts is not null)
             {
                 PlayMode.ApplyToScripts();

@@ -40,6 +40,7 @@ Runtime scripts are everything under Assets except Editor folders.
 - [RingSpinner.cs](Scripts/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
 - [Orbiter.cs](Scripts/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
 - [Bobber.cs](Scripts/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.
+- [PlayerMover.cs](Scripts/PlayerMover.cs): game input. A `[Controls]` enum with `[Bind]` defaults and a component that reads [Controls/Player](Controls/Player.xcc) through `ControlProfile<T>` (polling plus a Jump callback). In play, WASD, the left stick or the D-pad move Player, Space or South jumps, Shift or Right Trigger sprints. Double-click the profile to open the Control Profile Editor. For local multiplayer, load the profile once per player and set `Gamepad` (0-3) on each, with `UseKeyboardMouse = false` for players without the keyboard; `Input.JoinPressed()` finds the pad that pressed a button.
 - [AngleAttribute.cs](Scripts/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
 - [Wave.cs](Scripts/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
 - [SceneLighting.cs](Scripts/SceneLighting.cs): creates the sun, two point lights and the environment at runtime.

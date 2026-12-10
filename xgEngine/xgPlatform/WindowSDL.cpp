@@ -36,7 +36,7 @@ namespace xg {
         , _height(h)
     {
         SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
-        SDL_Init(SDL_INIT_VIDEO);
+        SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
 
         _sdlWindow = SDL_CreateWindow(title, _width, _height,
             SDL_WINDOW_RESIZABLE | ((flags & WindowCreateFlagsHidden) ? SDL_WINDOW_HIDDEN : 0));
@@ -153,6 +153,13 @@ namespace xg {
 
             if (sdl.type == SDL_EVENT_QUIT)
                 _shouldClose = true;
+            else if (sdl.type == SDL_EVENT_GAMEPAD_ADDED)
+                SDL_OpenGamepad(sdl.gdevice.which);
+            else if (sdl.type == SDL_EVENT_GAMEPAD_REMOVED)
+            {
+                if (SDL_Gamepad* pad = SDL_GetGamepadFromID(sdl.gdevice.which))
+                    SDL_CloseGamepad(pad);
+            }
             if (owner)
                 owner->ApplyEvent(sdl);
 

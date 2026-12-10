@@ -50,6 +50,7 @@ namespace xg
 
         internal static void Update(float deltaTime)
         {
+            ControlSystem.Tick();
             Physics.DispatchContacts();
             int groupCount = _groups.Count;
             for (int i = 0; i < groupCount; i++)

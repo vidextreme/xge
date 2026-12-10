@@ -60,6 +60,15 @@ namespace xg
 
             try
             {
+                ControlSystem.Clear();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+
+            try
+            {
                 XFG.Core.EventX.ClearAllSystems();
             }
             catch (Exception e)

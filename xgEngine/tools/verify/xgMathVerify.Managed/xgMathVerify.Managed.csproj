@@ -45,6 +45,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\RenderTextureAssets.cs" Link="assets\RenderTextureAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ProfileAssets.cs" Link="assets\ProfileAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\ControlProfileAssets.cs" Link="assets\ControlProfileAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneAssets.cs" Link="assets\SceneAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneDataAssets.cs" Link="assets\SceneDataAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\GameSettingsAssets.cs" Link="assets\GameSettingsAssets.cs" />

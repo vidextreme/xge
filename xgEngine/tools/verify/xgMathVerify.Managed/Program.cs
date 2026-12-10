@@ -92,6 +92,11 @@ internal static partial class Program
         Run(nameof(TestResourceID), TestResourceID);
         Run(nameof(TestToolSelection), TestToolSelection);
         Run(nameof(TestShortcuts), TestShortcuts);
+        Run(nameof(TestControlPaths), TestControlPaths);
+        Run(nameof(TestControlProfileData), TestControlProfileData);
+        Run(nameof(TestControlProfile), TestControlProfile);
+        Run(nameof(TestControlProfileGamepads), TestControlProfileGamepads);
+        Run(nameof(TestControlProfileAsset), TestControlProfileAsset);
         Run(nameof(TestMeshAssets), TestMeshAssets);
         Run(nameof(TestMeshlets), TestMeshlets);
         Run(nameof(TestPrimitiveAssets), TestPrimitiveAssets);

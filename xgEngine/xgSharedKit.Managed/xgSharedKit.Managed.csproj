@@ -45,6 +45,12 @@
     <Compile Include="SceneLoader.cs" />
     <Compile Include="SerializedValue.cs" />
     <Compile Include="xfg\Core.EventX.cs" />
+    <Compile Include="input\Input.cs" />
+    <Compile Include="input\ControlPath.cs" />
+    <Compile Include="input\ControlAttributes.cs" />
+    <Compile Include="input\ControlProfileData.cs" />
+    <Compile Include="input\ControlEvaluator.cs" />
+    <Compile Include="input\ControlProfile.cs" />
     <Compile Include="GameScript.cs" />
     <Compile Include="InspectorAttributes.cs" />
     <Compile Include="ScriptBase.cs" />

@@ -1050,6 +1050,7 @@ namespace xg.editor
                     Kind = control.IsToggle ? ShortcutCommandKind.Toggle : ShortcutCommandKind.Button,
                     Context = ContextOf(control.Layout.ShortcutContext),
                     Default = DefaultShortcut(id, control.Layout.Shortcut, report),
+                    InPlay = control.Layout.ShortcutInPlay,
                     Run = () => TryRun(id, null, out string error) ? null : error,
                 });
             }

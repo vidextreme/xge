@@ -26,6 +26,8 @@ namespace xg.editor
         // "Global" or a panel tool name ("Scene"): where the shortcut works.
         public required string Context { get; init; }
         public Shortcut? Default { get; init; }
+        // Runs even while Shortcuts.Blocked holds the others back (ToolLayoutAttribute.ShortcutInPlay).
+        public bool InPlay { get; init; }
         // Runs it; returns why it couldn't run, or null.
         internal Func<string?> Run { get; init; } = () => null;
     }
@@ -163,9 +165,15 @@ namespace xg.editor
                 _pending = default;
                 _status = string.Empty;
             }
-            if (Recording || input.WantTextInput || input.PopupOpen || Gui.AnyItemActive || (Blocked?.Invoke(focused) ?? false))
+            if (Recording || input.WantTextInput || input.PopupOpen || Gui.AnyItemActive)
             {
                 _pending = default;
+                return;
+            }
+            if (Blocked?.Invoke(focused) ?? false)
+            {
+                _pending = default;
+                PollInPlay(focused);
                 return;
             }
             KeyModifiers modifiers = Gui.KeyModifiers;
@@ -174,6 +182,23 @@ namespace xg.editor
                 if (!Gui.KeyPressed(key, false))
                     continue;
                 Dispatch(new KeyChord(key, modifiers), focused);
+                return;
+            }
+        }
+
+        // While blocked: only single-chord shortcuts of InPlay commands.
+        private void PollInPlay(string? context)
+        {
+            Ensure();
+            KeyModifiers modifiers = Gui.KeyModifiers;
+            foreach (Key key in KeyNames.All)
+            {
+                if (!Gui.KeyPressed(key, false))
+                    continue;
+                Shortcut single = new(new KeyChord(key, modifiers));
+                if (ShortcutRules.Lookup(_bindings, single, context) is ShortcutBinding binding && _byId.TryGetValue(binding.Id, out ShortcutCommand? command)
+                    && command.InPlay)
+                    Run(binding, single);
                 return;
             }
         }

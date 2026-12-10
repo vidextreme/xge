@@ -1964,6 +1964,7 @@ namespace xgEditor.CoreCLR
         // and "Mirror Subject" (a built-in sphere at the origin); logs the render stats at 180, hides the Mirror's draw at 200
         // (nothing reads the render texture any more, so its camera is skipped; not with keep) and logs them again at 320.
         private static MeshRenderer? _mirrorRenderer;
+        private static Action? _controlsHookLater;
 
         private static void RenderTargetTest(int frame, string options)
         {
@@ -2574,6 +2575,40 @@ namespace xgEditor.CoreCLR
                 }
                 if (Environment.GetEnvironmentVariable("XG_UI_TEST_MATERIAL_PREVIEW_MENU") == "1")
                     panel?.View.Preview.OpenMenu(30);
+            }
+            if (frame == 120 && _controlsHookLater is { } controlsLater)
+            {
+                _controlsHookLater = null;
+                controlsLater();
+            }
+            if (frame == 20 && Environment.GetEnvironmentVariable("XG_UI_TEST_CONTROLS_EDIT") is { Length: > 0 } controlsEdit)
+            {
+                string[] parts = controlsEdit.Split(':');
+                ControlProfileEditorPanel panel = ControlProfileEditorPanel.Open(parts[0]);
+                foreach (string option in parts.Skip(1))
+                {
+                    string[] pair = option.Split('=', 2);
+                    if (pair[0] == "select" && pair.Length > 1)
+                        Debug.Log($"[Debug] Control profile editor select {pair[1]}: {panel.View.SelectControl(pair[1])}");
+                    else if (pair[0] == "binding" && pair.Length > 1 && int.TryParse(pair[1].Split('/')[0], out int binding))
+                        panel.View.SelectBinding(binding, pair[1].Contains('/') && int.TryParse(pair[1].Split('/')[1], out int part) ? part : -1);
+                    else if (pair[0] == "tab" && pair.Length > 1 && int.TryParse(pair[1], out int tab))
+                        panel.View.Tab = tab;
+                    else if (pair[0] == "listen" && panel.View.SelectedControl is string control)
+                        panel.View.StartListen(control, 0, -1);
+                    else if (pair[0] == "controlid")
+                        _controlsHookLater = () => panel.View.OpenControlIdList();
+                    else if (pair[0] == "menu" && pair.Length > 1)
+                    {
+                        string[] at = pair[1].Split('/');
+                        _controlsHookLater = () => panel.View.OpenBindingsMenu(at[0] == "list" ? -1 : int.Parse(at[0]), at.Length > 1 ? int.Parse(at[1]) : -1, new Vector2(300.0f, 120.0f));
+                    }
+                    else if (pair[0] == "save")
+                        panel.Driver?.Apply();
+                }
+                if (panel.Driver is { } controls)
+                    Debug.Log($"[Debug] Control profile editor: {controls.Path}, enum {controls.Enum?.FullName ?? "missing"}, {controls.ControlNames().Count} control(s), "
+                        + $"{controls.Problems().Count} problem(s), unsaved {controls.HasPendingChanges}");
             }
             if (frame == 20 && Environment.GetEnvironmentVariable("XG_UI_TEST_ARCHETYPE_EDIT") is { Length: > 0 } objectEdit)
             {

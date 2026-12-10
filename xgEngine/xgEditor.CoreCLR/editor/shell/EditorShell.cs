@@ -168,7 +168,7 @@ namespace xgEditor.CoreCLR
                 PlayState.Playing => "Pause",
                 PlayState.Paused => "Resume",
                 _ => "Play in editor",
-            });
+            } + PlayCommands.ShortcutSuffix(PlayCommands.PlayPauseId));
             bool hovered = canToggle && hit.Hovered();
             Vector2 center = new(round.min.x + RoundSize * 0.5f, round.min.y + RoundSize * 0.5f);
             Color32 fill;
@@ -196,7 +196,7 @@ namespace xgEditor.CoreCLR
             {
                 bool paused = state == PlayState.Paused;
                 Rect step = Rect.FromXYWH(x, pillTop, StepWidth, RoundSize);
-                if (Pill(draw, "##play_step", step, paused ? "Step one frame" : "Step one frame (pause first)", paused))
+                if (Pill(draw, "##play_step", step, (paused ? "Step one frame" : "Step one frame (pause first)") + PlayCommands.ShortcutSuffix(PlayCommands.StepId), paused))
                     PlayMode.Step();
                 Vector2 plusSize = Gui.MeasureText("+1");
                 draw.Text(new Vector2(MathF.Round(step.min.x + (StepWidth - plusSize.x) * 0.5f), MathF.Round(step.min.y + (RoundSize - plusSize.y) * 0.5f)),
@@ -204,7 +204,7 @@ namespace xgEditor.CoreCLR
                 x += StepWidth + PillGap;
 
                 Rect stop = Rect.FromXYWH(x, pillTop, IconPillWidth, RoundSize);
-                if (Pill(draw, "##play_stop", stop, "Stop", true))
+                if (Pill(draw, "##play_stop", stop, "Stop" + PlayCommands.ShortcutSuffix(PlayCommands.StopId), true))
                     PlayMode.Stop();
                 Vector2 stopCenter = new(stop.min.x + IconPillWidth * 0.5f, stop.min.y + RoundSize * 0.5f);
                 draw.RectFilled(Rect.FromXYWH(stopCenter.x - 5.0f, stopCenter.y - 5.0f, 10.0f, 10.0f), Style.Color(StyleColor.Text), 1.0f);
@@ -223,8 +223,8 @@ namespace xgEditor.CoreCLR
             Rect standalone = Rect.FromXYWH(x, pillTop, IconPillWidth, RoundSize);
             int running = StandaloneLauncher.RunningCount;
             string standaloneTip = running > 0
-                ? $"Play standalone (separate process)\n{running} running"
-                : "Play standalone (separate process)";
+                ? $"Play standalone (separate process){PlayCommands.ShortcutSuffix(PlayCommands.StandaloneId)}\n{running} running"
+                : $"Play standalone (separate process){PlayCommands.ShortcutSuffix(PlayCommands.StandaloneId)}";
             bool canLaunch = StandaloneLauncher.CanLaunch;
             string blocked = ProjectService.Current is null ? "Open a project to play standalone" : "Build the scripts to play standalone";
             if (Pill(draw, "##play_standalone", standalone, canLaunch ? standaloneTip : blocked, canLaunch))
