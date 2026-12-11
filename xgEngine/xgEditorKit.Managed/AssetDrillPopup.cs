@@ -175,7 +175,10 @@ namespace xg.editor
                 draw.Text(new Vector2(x, MathF.Round(top)), text, Fit(row.Label, right - x));
                 float subY = MathF.Round(top + line + 2.0f);
                 if (!string.IsNullOrEmpty(row.Sub))
-                    draw.Text(new Vector2(x, subY), current ? text : Style.Color(StyleColor.TextDim), Fit(row.Sub, rect.max.x - x - (row.Drill ? DrillWidth + 6.0f : 6.0f)));
+                {
+                    float subRight = hasTags ? rect.max.x - (row.Drill ? DrillWidth + 6.0f : 6.0f) : right;
+                    draw.Text(new Vector2(x, subY), current ? text : Style.Color(StyleColor.TextDim), Fit(row.Sub, subRight - x));
+                }
                 if (hasTags)
                 {
                     float tagX = x;

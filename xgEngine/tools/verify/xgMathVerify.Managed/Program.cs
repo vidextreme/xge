@@ -94,6 +94,9 @@ internal static partial class Program
         Run(nameof(TestShortcuts), TestShortcuts);
         Run(nameof(TestAssetScope), TestAssetScope);
         Run(nameof(TestTagQuery), TestTagQuery);
+        Run(nameof(TestKitModel), TestKitModel);
+        Run(nameof(TestKitBuild), TestKitBuild);
+        Run(nameof(TestKitAssets), TestKitAssets);
         Run(nameof(TestControlPaths), TestControlPaths);
         Run(nameof(TestControlProfileData), TestControlProfileData);
         Run(nameof(TestControlProfile), TestControlProfile);

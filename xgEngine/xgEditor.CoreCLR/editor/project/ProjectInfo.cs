@@ -45,7 +45,7 @@ namespace xgEditor.CoreCLR
             return relative != "." && AssetScope.HasEditorFolder(relative);
         }
 
-        public bool HasEditorScripts =>
+        public bool HasEditorScripts => KitService.HasEditorAssemblies ||
             Directory.Exists(AssetsPath) &&
             Directory.EnumerateFiles(AssetsPath, "*.cs", SearchOption.AllDirectories).Any(f => IsEditorScript(AssetsPath, f));
 
@@ -65,6 +65,8 @@ namespace xgEditor.CoreCLR
                 foreach (string generated in Directory.EnumerateFiles(GeneratedPath, "*.cs", SearchOption.AllDirectories))
                     yield return generated;
             }
+            foreach (string kitInput in KitService.ScriptInputs())
+                yield return kitInput;
             string lib = Path.Combine(ProjectFiles.SdkDirectory, "lib");
             if (Directory.Exists(lib))
             {

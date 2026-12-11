@@ -161,6 +161,7 @@ namespace xgEditor.CoreCLR
         private readonly Dictionary<string, BackgroundTask> _buildTasks = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _rebuildAfter = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, (long Size, long Modified, long MetaModified)> _buildStamps = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, AssetBuildResult> _buildResults = new(StringComparer.OrdinalIgnoreCase);
         // New or changed source files seen after startup, waiting until they stop being written.
         private readonly Dictionary<string, (long Size, long Modified, long Since)> _settling = new(StringComparer.OrdinalIgnoreCase);
         private long _lastSettleCheck;
@@ -208,6 +209,7 @@ namespace xgEditor.CoreCLR
             Bookmarks = Bookmarks.Load(projectRoot, this);
             Tags.Migrate();
             AssetRef.GuidResolver = path => GuidOf(path) ?? EngineAssets.GuidOf(path);
+            AssetRef.PathResolver = FullPath;
             SaveCache();
         }
 
@@ -300,8 +302,11 @@ namespace xgEditor.CoreCLR
         private Dictionary<string, IReadOnlyList<string>> ImportTagTable => _importTags ??= Pipeline.ReadAllTags();
 
         // The file of a project path, or of a built-in asset's "engine/..." path.
-        public string FullPath(string relPath) => EngineAssets.FullPathOf(relPath)
-            ?? Path.Combine(ProjectRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+        public string FullPath(string relPath) => EngineAssets.FullPathOf(relPath) ?? Index.FullPathOf(relPath);
+
+        // Null when the editor may change the asset, otherwise why not (DLL kit files are read-only).
+        public string? WriteBlocked(string path) =>
+            Index.RootOf(path) is AssetRoot root && root.ReadOnly ? $"{AssetIndex.Normalize(path)} belongs to the DLL kit {root.Kit} and is read-only" : null;
 
         public void Update()
         {
@@ -333,6 +338,9 @@ namespace xgEditor.CoreCLR
         public int PendingBuilds => _runningBuilds.Count + _buildQueue.Count;
 
         // Whether a build of the asset is queued or running.
+        // The result of the asset's last build this session, or null when it hasn't been built since the editor started.
+        public AssetBuildResult? LastBuildOf(string path) => _buildResults.TryGetValue(AssetIndex.Normalize(path), out AssetBuildResult? result) ? result : null;
+
         public bool IsBuilding(string path)
         {
             path = AssetIndex.Normalize(path);
@@ -392,6 +400,11 @@ namespace xgEditor.CoreCLR
         public string? CreateAsset(string folder, string name, string text)
         {
             folder = AssetIndex.Normalize(folder);
+            if (WriteBlocked(folder) is string blocked)
+            {
+                Debug.LogWarning($"[Assets] {blocked}");
+                return null;
+            }
             string stem = Path.GetFileNameWithoutExtension(name);
             string extension = Path.GetExtension(name);
             string candidate = name;
@@ -416,7 +429,7 @@ namespace xgEditor.CoreCLR
         public bool SetTags(string path, IEnumerable<string> tags)
         {
             path = AssetIndex.Normalize(path);
-            if (!_metas.ContainsKey(path))
+            if (!_metas.ContainsKey(path) || WriteBlocked(path) is not null)
                 return false;
             string metaPath = MetaFileOf(path);
             AssetMeta meta;
@@ -456,7 +469,7 @@ namespace xgEditor.CoreCLR
         public bool SetItemTags(string path, string itemGuid, IEnumerable<string> tags)
         {
             path = AssetIndex.Normalize(path);
-            if (!_metas.ContainsKey(path))
+            if (!_metas.ContainsKey(path) || WriteBlocked(path) is not null)
                 return false;
             string metaPath = MetaFileOf(path);
             try
@@ -488,7 +501,7 @@ namespace xgEditor.CoreCLR
         public bool SetImportSettings(string path, System.Text.Json.Nodes.JsonObject settings)
         {
             path = AssetIndex.Normalize(path);
-            if (!_metas.ContainsKey(path) || AssetMetaStore.IsEmbedded(path))
+            if (!_metas.ContainsKey(path) || AssetMetaStore.IsEmbedded(path) || WriteBlocked(path) is not null)
                 return false;
             string metaPath = MetaFileOf(path);
             try
@@ -517,7 +530,7 @@ namespace xgEditor.CoreCLR
         public bool SetProcessSettings(string path, System.Text.Json.Nodes.JsonObject settings)
         {
             path = AssetIndex.Normalize(path);
-            if (!_metas.ContainsKey(path) || AssetMetaStore.IsEmbedded(path))
+            if (!_metas.ContainsKey(path) || AssetMetaStore.IsEmbedded(path) || WriteBlocked(path) is not null)
                 return false;
             string metaPath = MetaFileOf(path);
             try
@@ -631,6 +644,8 @@ namespace xgEditor.CoreCLR
             parent = AssetIndex.Normalize(parent);
             name = name.Trim();
             path = parent + "/" + name;
+            if (WriteBlocked(parent) is string blocked)
+                return blocked;
             if (ValidateName(name) is string invalid)
                 return invalid;
             if (!Index.IsDirectory(parent))
@@ -658,6 +673,8 @@ namespace xgEditor.CoreCLR
             AssetEntry? entry = Index.Find(path);
             if (entry is null)
                 return $"'{path}' no longer exists";
+            if (WriteBlocked(path) is string blocked)
+                return blocked;
             newName = newName.Trim();
             if (string.Equals(newName, entry.Name, StringComparison.Ordinal))
                 return null;
@@ -752,10 +769,13 @@ namespace xgEditor.CoreCLR
                     }
         }
 
+        // Files that are settings rather than assets and never get a meta: a kit's .xam files.
+        private static bool IsMetaless(string path) => path.EndsWith(xg.editor.KitAssembly.Extension, StringComparison.OrdinalIgnoreCase);
+
         private void Sync()
         {
             _syncedIndexVersion = Index.Version;
-            List<AssetFileState> assets = Index.Entries.Where(e => !e.IsFolder)
+            List<AssetFileState> assets = Index.Entries.Where(e => !e.IsFolder && e.OverriddenBy is null && !IsMetaless(e.RelPath))
                 .Select(e => new AssetFileState(e.RelPath, e.Size, e.ModifiedTicksUtc, AssetMetaStore.IsEmbedded(e.RelPath))).ToList();
             List<AssetMetaState> metas = new();
             Dictionary<string, MetaInfo> infos = new(StringComparer.OrdinalIgnoreCase);
@@ -763,7 +783,7 @@ namespace xgEditor.CoreCLR
             foreach (string metaRel in Index.MetaFiles)
             {
                 string assetPath = AssetMeta.AssetPathOf(metaRel);
-                if (Index.IsDirectory(assetPath))
+                if (Index.IsDirectory(assetPath) || IsMetaless(assetPath))
                     continue;
                 string full = FullPath(metaRel);
                 MetaInfo? info = null;
@@ -1108,6 +1128,8 @@ namespace xgEditor.CoreCLR
                 RefreshImportTags(running.Guid);
             if (result.Status is AssetBuildStatus.Imported or AssetBuildStatus.Processed)
                 Resources.Invalidate(running.Guid);
+            if (result.Status != AssetBuildStatus.Canceled)
+                _buildResults[path] = result;
             if (result.Status != AssetBuildStatus.Canceled && _cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
                 _buildStamps[path] = (record.Size, record.Modified, record.MetaModified);
             BuildVersion++;

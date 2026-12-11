@@ -37,7 +37,9 @@ namespace xgEditor.CoreCLR
         private static LoadedScriptModule? _scripts;
         private static ScriptLoadContext? _editorContext;
         private static Assembly? _editorAssembly;
+        private static List<Assembly> _editorKitAssemblies = new();
         private static ScriptWatcher? _watcher;
+        private static int _watchedKits = -1;
         private static int _testReloads;
         private static int _testFrames;
         private static int _frames;
@@ -63,10 +65,12 @@ namespace xgEditor.CoreCLR
             }
 
             Startup.Report($"Opening {Current.Name}", Current.Root, Startup.Indeterminate);
+            KitService.Open(Current);
             ProjectFiles.Generate(Current);
             Menu.Add("Assets/Open C# Project", OpenCSharpProject);
             Menu.Add("Assets/Build Scripts", () => BuildScripts());
             Menu.Add("Assets/Refresh", () => Assets?.Refresh());
+            Menu.Add("Assets/Kits...", () => Subsystem.Get<Tools>()?.OpenPanel(typeof(KitsPanel))?.Focus());
             Debug.Log($"[Project] Opened {Current.Name} ({Current.Root})");
             Startup.Report("Indexing assets", Current.Root, Startup.Indeterminate);
             Assets = new AssetDatabase(Current.Root);
@@ -83,6 +87,7 @@ namespace xgEditor.CoreCLR
             }
             LoadScriptModule(Current);
             LoadEditorAssembly(Current);
+            KitService.StartModules();
             _watcher = new ScriptWatcher(Current);
             if (ScriptRuntime.NewProjectPath.Length > 0 && File.Exists(Path.Combine(Current.AssetsPath, WelcomeDocument)))
                 Selection.Set(new AssetRef("Assets/" + WelcomeDocument));
@@ -96,6 +101,11 @@ namespace xgEditor.CoreCLR
         {
             while (_mainThread.TryDequeue(out Action? action))
                 action();
+            if (_watcher is not null && KitService.Version != _watchedKits)
+            {
+                _watchedKits = KitService.Version;
+                _watcher.WatchKits(KitService.KitFolders());
+            }
             if (Current is not null && _watcher is not null && !IsBuilding && _watcher.TakeSettled(WatchQuiet))
             {
                 Debug.Log("[Scripts] Script files changed; rebuilding");
@@ -115,6 +125,7 @@ namespace xgEditor.CoreCLR
         {
             _watcher?.Dispose();
             _watcher = null;
+            _watchedKits = -1;
         }
 
         // Swaps in the current build of the project's scripts between frames. During play the build waits until play
@@ -182,7 +193,10 @@ namespace xgEditor.CoreCLR
                 _scripts = ScriptModuleLoader.Load(ProjectModuleId, Path.GetDirectoryName(project.ScriptAssemblyPath)!, previousImage, previousSymbols, state);
             }
             if (_scripts is not null)
+            {
+                KitService.LoadRuntime(_scripts.Context);
                 PlayMode.ApplyToScripts();
+            }
             LoadEditorAssembly(project);
             Selection.Refresh();
             ScriptReloadTest.AfterReload();
@@ -224,6 +238,13 @@ namespace xgEditor.CoreCLR
                 int drawers = DrawerRegistry.Register(assembly);
                 int editors = ComponentEditors.RegisterAssembly(assembly);
                 Subsystem.Get<Tools>()?.RegisterAssembly(assembly);
+                _editorKitAssemblies = KitService.LoadEditor(context);
+                foreach (Assembly kit in _editorKitAssemblies)
+                {
+                    drawers += DrawerRegistry.Register(kit);
+                    editors += ComponentEditors.RegisterAssembly(kit);
+                    Subsystem.Get<Tools>()?.RegisterAssembly(kit);
+                }
                 Debug.LogSuccess($"[Project] {project.Name}: loaded editor scripts ({drawers} property drawer(s), {editors} component editor(s)) from {project.EditorAssemblyPath}");
             }
             catch (Exception e)
@@ -240,6 +261,13 @@ namespace xgEditor.CoreCLR
             if (_editorContext is null || _editorAssembly is null)
                 return null;
             Subsystem.Get<Tools>()?.UnregisterAssembly(_editorAssembly);
+            foreach (Assembly kit in _editorKitAssemblies)
+            {
+                Subsystem.Get<Tools>()?.UnregisterAssembly(kit);
+                DrawerRegistry.Unregister(kit);
+                ComponentEditors.UnregisterAssembly(kit);
+            }
+            _editorKitAssemblies = new List<Assembly>();
             foreach (ToolsPanel panel in ImUI.RegisteredPanels.OfType<ToolsPanel>())
                 panel.EnsureRibbon(false);
             DrawerRegistry.Unregister(_editorAssembly);
@@ -269,6 +297,7 @@ namespace xgEditor.CoreCLR
             ControlEnums.Invalidate();
             if (_scripts is not null)
             {
+                KitService.LoadRuntime(_scripts.Context);
                 PlayMode.ApplyToScripts();
                 Debug.LogSuccess($"[Project] {project.Name}: loaded scripts from {project.ScriptAssemblyPath}");
             }
@@ -419,6 +448,7 @@ namespace xgEditor.CoreCLR
             int errors = 0;
             int warnings = 0;
             HashSet<string> reported = new();
+            Stopwatch clock = Stopwatch.StartNew();
             try
             {
                 string? lastLine = null;
@@ -454,6 +484,7 @@ namespace xgEditor.CoreCLR
                 }
                 process.WaitForExit();
 
+                KitService.RecordBuild(ErrorsOf(reported), process.ExitCode == 0, clock.Elapsed.TotalSeconds);
                 if (process.ExitCode == 0)
                 {
                     File.WriteAllLines(project.InputsStampPath, inputs);
@@ -538,6 +569,13 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        private static List<(string File, string Message)> ErrorsOf(HashSet<string> reported)
+        {
+            lock (reported)
+                return reported.Where(m => m.Contains("): error ", StringComparison.Ordinal))
+                    .Select(m => (m[..m.LastIndexOf('(', m.IndexOf("): ", StringComparison.Ordinal))], m)).ToList();
+        }
+
         private static void Report(string? line, HashSet<string> reported, ref int errors, ref int warnings)
         {
             if (string.IsNullOrWhiteSpace(line))
@@ -545,7 +583,7 @@ namespace xgEditor.CoreCLR
             Match match = Diagnostic().Match(line);
             if (!match.Success)
                 return;
-            string message = $"{match.Groups["file"].Value}({match.Groups["pos"].Value}): {match.Groups["code"].Value} {match.Groups["text"].Value}";
+            string message = $"{match.Groups["file"].Value}({match.Groups["pos"].Value}): {match.Groups["kind"].Value} {match.Groups["code"].Value}: {match.Groups["text"].Value}";
             lock (reported)
             {
                 if (!reported.Add(message))

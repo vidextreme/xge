@@ -73,7 +73,8 @@ namespace xgEditor.CoreCLR
                 draw.Image(texture, Rect.FromCenterSize(rect.Center, new Vector2(texture.Width * scale, texture.Height * scale)));
                 return;
             }
-            draw.Icon(AssetIndex.IconOf(entry.Kind), rect.Center, iconSize, AssetIndex.IconColorOf(entry.Kind));
+            Color32 color = entry.Kind == AssetKind.KitAssembly ? KitGui.AssemblyColorOf(entry.RelPath, entry.FullPath) ?? AssetIndex.IconColorOf(entry.Kind) : AssetIndex.IconColorOf(entry.Kind);
+            draw.Icon(AssetIndex.IconOf(entry.Kind), rect.Center, iconSize, color);
         }
 
         // Compositions show their rendered thumbnail (CompositionThumbnails), and their kind icon until one exists.

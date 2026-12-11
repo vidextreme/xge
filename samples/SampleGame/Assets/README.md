@@ -72,3 +72,10 @@ public sealed class Spinner : Component, IComponentUpdate<Spinner>
 ## Editor scripts
 
 Editor folders hold editor-only code that never ships in a game build: see [Editor/README.txt](Editor/README.txt).
+
+## Kits
+
+The project links two folder kits from `samples/SampleKits` (the Kits panel, Tools > View > Tool Windows > Kits, lists them; `ProjectSettings/Kits.json` records them). Each kit folder holds one `.xam`, which builds that folder into a DLL named after it.
+
+- `xg.SampleKits.EditorTools` (Editor): adds Tools > Sample Kits > Editor Kit > Count Selected, which logs how many items are selected.
+- `xg.SampleKits.Motion` (Runtime): the `Pulse` component. Add Component > Pulse on any actor, then press Play to see it grow and shrink.

@@ -26,7 +26,10 @@ namespace xg.editor
         // The name the editor shows: without the extension (AssetNames).
         public string DisplayName => AssetNames.DisplayName(Path);
 
-        public string FullPath => System.IO.Path.Combine(ScriptRuntime.ProjectPath, Path);
+        // Where an index path is on disk (kit files live outside the project); set by the asset database.
+        public static Func<string, string?>? PathResolver { get; set; }
+
+        public string FullPath => PathResolver?.Invoke(Path) ?? System.IO.Path.Combine(ScriptRuntime.ProjectPath, Path);
 
         public override string ToString() => Item is null ? Path : $"{Path}#{Item}";
     }

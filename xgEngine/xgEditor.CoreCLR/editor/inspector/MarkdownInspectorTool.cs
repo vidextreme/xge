@@ -1,4 +1,4 @@
-// Copyright (c) 2026 John David Uy
+﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Diagnostics;
@@ -30,7 +30,7 @@ namespace xgEditor.CoreCLR
         public object? DriverKey(ToolSelection selection) => selection.ActiveObject as AssetRef?;
 
         public IToolDriver? CreateDriver(ToolSelection selection) =>
-            selection.ActiveObject is AssetRef asset && ProjectService.Current is { } project ? new MarkdownDriver(project.Root, asset.Path) : null;
+            selection.ActiveObject is AssetRef asset && ProjectService.Current is { } project ? new MarkdownDriver(project.Root, asset.Path, ProjectService.Assets?.FullPath(asset.Path)) : null;
 
         public void OnInspectorGUI(InspectorToolContext context)
         {
@@ -110,15 +110,16 @@ namespace xgEditor.CoreCLR
         private DateTime _writeTime;
         private long _nextCheck;
 
-        public MarkdownDriver(string root, string path)
+        // fullPath: where the file is when it isn't under root (kit assets); null = root + path.
+        public MarkdownDriver(string root, string path, string? fullPath = null)
         {
             _root = root;
             Path = path;
-            FullPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, path));
+            FullPath = System.IO.Path.GetFullPath(fullPath ?? System.IO.Path.Combine(root, path));
             Load();
         }
 
-        // Project-relative path ("Assets/...").
+        // Index path ("Assets/..." or "Kits/<id>/...").
         public string Path { get; }
         public string FullPath { get; }
         public string? Text { get; private set; }

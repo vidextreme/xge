@@ -26,6 +26,7 @@ namespace xgEditor.CoreCLR
         Text,
         Document,
         Other,
+        KitAssembly,
     }
 
     public sealed class AssetEntry
@@ -43,7 +44,7 @@ namespace xgEditor.CoreCLR
             Extension = kind == AssetKind.Folder ? string.Empty : Path.GetExtension(Name).TrimStart('.').ToLowerInvariant();
         }
 
-        // Project-relative path with forward slashes, starting with "Assets".
+        // Project-relative path with forward slashes, starting with "Assets" (or "Kits" for kit files).
         public string RelPath { get; }
         public string FullPath { get; }
         public string Name { get; }
@@ -55,6 +56,13 @@ namespace xgEditor.CoreCLR
         // File size in bytes (0 for folders).
         public long Size { get; }
         public bool IsFolder => Kind == AssetKind.Folder;
+        // The kit this file or folder belongs to (null for Assets).
+        public string? Kit { get; internal set; }
+        // DLL kit files: extracted copies the editor never changes.
+        public bool ReadOnly { get; internal set; }
+        // A kit file an Assets file is used instead of (its copy, or a file at the kit's mount path): shown struck
+        // through, without a GUID in the asset database.
+        public string? OverriddenBy { get; internal set; }
         // The name the editor shows: without the extension (AssetNames).
         public string DisplayName => AssetNames.DisplayName(Name, IsFolder);
         // The extension with its dot (".png"), or empty for folders.
@@ -65,9 +73,18 @@ namespace xgEditor.CoreCLR
     // or on request. Version changes after every rescan so views can rebuild their caches. Meta files never become
     // entries (the Navigator never sees them); MetaFiles lists them for the asset database. Hidden names (".x") and
     // temporary files ("x~", "x.tmp") are skipped.
+    // A folder the index shows besides Assets: a kit's files under "Kits/<name>", read from FullPath. OverriddenBy names
+    // the Assets file used instead of a kit file (kit-relative path), or null.
+    public sealed record AssetRoot(string RelPath, string FullPath, string Kit, bool ReadOnly, Func<string, string?>? OverriddenBy = null);
+
     public sealed class AssetIndex
     {
         public const string RootFolder = "Assets";
+        // The virtual folder that holds every kit's root.
+        public const string KitsFolder = "Kits";
+
+        // The kit roots to index (KitService); read on every rescan.
+        public static Func<IReadOnlyList<AssetRoot>>? RootProvider { get; set; }
 
         // The icon colour of render pipelines (.xrp), also used by the Pipeline Editor.
         public static readonly Color32 PipelineColor = new(110, 196, 226, 255);
@@ -103,6 +120,7 @@ namespace xgEditor.CoreCLR
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
             ["scene"] = AssetKind.Scene, ["xgscene"] = AssetKind.Scene, ["xcs"] = AssetKind.Scene,
             ["txt"] = AssetKind.Text, ["md"] = AssetKind.Document, ["markdown"] = AssetKind.Document, ["json"] = AssetKind.Text, ["xml"] = AssetKind.Text,
+            ["xam"] = AssetKind.KitAssembly,
             ["yaml"] = AssetKind.Text, ["yml"] = AssetKind.Text, ["csv"] = AssetKind.Text, ["ini"] = AssetKind.Text,
         };
 
@@ -111,8 +129,10 @@ namespace xgEditor.CoreCLR
         private readonly Dictionary<string, List<AssetEntry>> _children = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _directories = new();
         private readonly List<string> _metaFiles = new();
+        private readonly List<AssetRoot> _roots = new();
         private DateTime _stamp;
         private long _lastCheck;
+        private AssetRoot? _scanRoot;
 
         public AssetIndex(string projectRoot)
         {
@@ -128,13 +148,43 @@ namespace xgEditor.CoreCLR
         public IReadOnlyList<string> Directories => _directories;
         // Project-relative paths of every meta file ("Assets/Sword.png.xmd").
         public IReadOnlyList<string> MetaFiles => _metaFiles;
+        public IReadOnlyList<AssetRoot> Roots => _roots;
+        public bool HasKits => _roots.Count > 0;
+
+        // The kit root a project-relative path is in, or null.
+        public AssetRoot? RootOf(string relPath)
+        {
+            string path = Normalize(relPath);
+            AssetRoot? best = null;
+            foreach (AssetRoot root in _roots)
+                if ((path.Length == root.RelPath.Length || (path.Length > root.RelPath.Length && path[root.RelPath.Length] == '/'))
+                    && path.StartsWith(root.RelPath, StringComparison.OrdinalIgnoreCase) && (best is null || root.RelPath.Length > best.RelPath.Length))
+                    best = root;
+            return best;
+        }
+
+        // The file on disk for a project-relative path (kit roots map to their own folders).
+        public string FullPathOf(string relPath)
+        {
+            string path = Normalize(relPath);
+            if (RootOf(path) is AssetRoot root)
+            {
+                string rest = path.Length > root.RelPath.Length ? path[(root.RelPath.Length + 1)..] : string.Empty;
+                return rest.Length == 0 ? root.FullPath : Path.Combine(root.FullPath, rest.Replace('/', Path.DirectorySeparatorChar));
+            }
+            return Path.Combine(ProjectRoot, path.Replace('/', Path.DirectorySeparatorChar));
+        }
+
+        // Whether the editor may change the file: false for DLL kit files.
+        public bool IsReadOnly(string relPath) => RootOf(relPath)?.ReadOnly ?? false;
 
         public AssetEntry? Find(string relPath) => _byPath.TryGetValue(Normalize(relPath), out AssetEntry? entry) ? entry : null;
 
         public bool IsDirectory(string relPath)
         {
             string path = Normalize(relPath);
-            return string.Equals(path, RootFolder, StringComparison.OrdinalIgnoreCase) || (Find(path)?.IsFolder ?? false);
+            return string.Equals(path, RootFolder, StringComparison.OrdinalIgnoreCase) || (HasKits && string.Equals(path, KitsFolder, StringComparison.OrdinalIgnoreCase))
+                || (Find(path)?.IsFolder ?? false);
         }
 
         public IReadOnlyList<AssetEntry> Children(string folder) =>
@@ -174,6 +224,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Audio => Icon.Audio,
             AssetKind.Scene => Icon.Scene,
             AssetKind.Document => Icon.MarkdownFile,
+            AssetKind.KitAssembly => Icon.Puzzle,
             _ => Icon.File,
         };
 
@@ -193,6 +244,7 @@ namespace xgEditor.CoreCLR
             AssetKind.ControlProfile => ControlProfileColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
             AssetKind.Document => DocumentColor,
+            AssetKind.KitAssembly => KitGui.FolderColor,
             _ => Style.Color(StyleColor.Icon),
         };
 
@@ -215,6 +267,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Scene => "Scene",
             AssetKind.Text => "Text",
             AssetKind.Document => "Document",
+            AssetKind.KitAssembly => "Kit Assembly",
             _ => "File",
         };
 
@@ -236,6 +289,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Scene => "Scenes",
             AssetKind.Text => "Text",
             AssetKind.Document => "Documents",
+            AssetKind.KitAssembly => "Kit Assemblies",
             _ => "Other",
         };
 
@@ -266,6 +320,17 @@ namespace xgEditor.CoreCLR
                     if (time > stamp)
                         stamp = time;
                 }
+                foreach (AssetRoot root in _roots)
+                {
+                    if (!Directory.Exists(root.FullPath))
+                        continue;
+                    foreach (string dir in Directory.EnumerateDirectories(root.FullPath, "*", SearchOption.AllDirectories).Append(root.FullPath))
+                    {
+                        DateTime time = Directory.GetLastWriteTimeUtc(dir);
+                        if (time > stamp)
+                            stamp = time;
+                    }
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -282,14 +347,58 @@ namespace xgEditor.CoreCLR
             _metaFiles.Clear();
             _directories.Add(RootFolder);
             _children[RootFolder] = new List<AssetEntry>();
+            _roots.Clear();
+            if (RootProvider?.Invoke() is { } roots)
+                _roots.AddRange(roots.Where(r => r.RelPath.StartsWith(KitsFolder + "/", StringComparison.OrdinalIgnoreCase)));
             _stamp = ComputeStamp();
             if (Directory.Exists(AssetsPath))
                 Scan(AssetsPath, RootFolder);
+            if (_roots.Count > 0)
+            {
+                _directories.Add(KitsFolder);
+                _children[KitsFolder] = new List<AssetEntry>();
+                foreach (AssetRoot root in _roots)
+                    ScanRoot(root);
+            }
             foreach (List<AssetEntry> list in _children.Values)
                 list.Sort(CompareEntries);
             _directories.Sort(StringComparer.OrdinalIgnoreCase);
             Version++;
         }
+
+        private void ScanRoot(AssetRoot root)
+        {
+            string[] parts = Normalize(root.RelPath).Split('/');
+            string rel = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string parent = rel;
+                rel += "/" + parts[i];
+                if (_byPath.ContainsKey(rel))
+                    continue;
+                bool last = i == parts.Length - 1;
+                string full = last ? root.FullPath : Path.Combine(ProjectRoot, rel.Replace('/', Path.DirectorySeparatorChar));
+                DateTime time = Directory.Exists(full) ? Directory.GetLastWriteTime(full) : DateTime.Now;
+                AssetEntry folder = new(rel, full, AssetKind.Folder, time) { Kit = last ? root.Kit : null, ReadOnly = last && root.ReadOnly };
+                Add(folder);
+                _directories.Add(rel);
+                _children[rel] = new List<AssetEntry>();
+            }
+            if (!Directory.Exists(root.FullPath))
+                return;
+            _scanRoot = root;
+            try
+            {
+                Scan(root.FullPath, root.RelPath);
+            }
+            finally
+            {
+                _scanRoot = null;
+            }
+        }
+
+        private string? OverriddenInRoot(string rel) =>
+            _scanRoot?.OverriddenBy is { } overridden && rel.Length > _scanRoot.RelPath.Length ? overridden(rel[(_scanRoot.RelPath.Length + 1)..]) : null;
 
         private void Scan(string fullDir, string relDir)
         {
@@ -324,18 +433,27 @@ namespace xgEditor.CoreCLR
                     continue;
                 if (AssetMeta.IsMetaPath(name))
                 {
-                    _metaFiles.Add(relDir + "/" + name);
+                    if (OverriddenInRoot(relDir + "/" + AssetMeta.AssetPathOf(name)) is null)
+                        _metaFiles.Add(relDir + "/" + name);
                     continue;
                 }
                 if (AssetMeta.IsLegacyMetaPath(name))
                     continue;
                 FileInfo info = new(file);
-                Add(new AssetEntry(relDir + "/" + name, file, KindOf(Path.GetExtension(name).TrimStart('.')), info.LastWriteTime, info.Length));
+                Add(new AssetEntry(relDir + "/" + name, file, KindOf(Path.GetExtension(name).TrimStart('.')), info.LastWriteTime, info.Length)
+                {
+                    OverriddenBy = OverriddenInRoot(relDir + "/" + name),
+                });
             }
         }
 
         private void Add(AssetEntry entry)
         {
+            if (_scanRoot is not null)
+            {
+                entry.Kit = _scanRoot.Kit;
+                entry.ReadOnly = _scanRoot.ReadOnly;
+            }
             _entries.Add(entry);
             _byPath[entry.RelPath] = entry;
             if (_children.TryGetValue(entry.Parent, out List<AssetEntry>? list))

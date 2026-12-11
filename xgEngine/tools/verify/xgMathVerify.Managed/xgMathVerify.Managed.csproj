@@ -62,6 +62,10 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\shortcuts\ShortcutModel.cs" Link="shortcuts\ShortcutModel.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetScope.cs" Link="assets\AssetScope.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\tags\TagQuery.cs" Link="tags\TagQuery.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitModel.cs" Link="kits\KitModel.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitProjects.cs" Link="kits\KitProjects.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitAssets.cs" Link="kits\KitAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitDetect.cs" Link="kits\KitDetect.cs" />
   </ItemGroup>
 
 </Project>

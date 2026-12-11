@@ -89,6 +89,8 @@ namespace xgEditor.CoreCLR
 
         public string? PathOf(string guid) => _assets.PathOf(guid);
 
+        public string? KitOf(string path) => _assets.Index.Find(path)?.Kit is string kit ? KitService.Find(kit)?.Name ?? kit : null;
+
         public IReadOnlyList<AssetChoice> List(string kind)
         {
             if (_lists.TryGetValue(kind, out var cached) && cached.Version == _assets.Version)
@@ -100,7 +102,9 @@ namespace xgEditor.CoreCLR
                     continue;
                 string? guid = _assets.GuidOf(entry.RelPath);
                 if (guid is not null)
-                    list.Add(new AssetChoice(guid, entry.RelPath, entry.Name));
+                    list.Add(entry.Kit is string kit
+                        ? new AssetChoice(guid, entry.RelPath, entry.Name, AssetSource.Kit, KitService.Find(kit)?.Name ?? kit)
+                        : new AssetChoice(guid, entry.RelPath, entry.Name));
             }
             list.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
             _lists[kind] = (_assets.Version, list);

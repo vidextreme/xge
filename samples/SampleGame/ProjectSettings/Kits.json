@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "kits": [
+    {
+      "id": "xg.SampleKits.EditorTools",
+      "type": "folder",
+      "source": "../SampleKits/xg.SampleKits.EditorTools",
+      "version": "0.1.0",
+      "enabled": true,
+      "platform": "editor",
+      "files": [],
+      "copies": {}
+    },
+    {
+      "id": "xg.SampleKits.Motion",
+      "type": "folder",
+      "source": "../SampleKits/xg.SampleKits.Motion",
+      "version": "0.1.0",
+      "enabled": true,
+      "platform": "runtime",
+      "files": [],
+      "copies": {}
+    }
+  ]
+}

@@ -56,6 +56,10 @@ namespace xgEditor.CoreCLR
                         continue;
                     File.Copy(file, Path.Combine(folder, name), true);
                 }
+                foreach (string kitFile in KitService.RuntimeFiles())
+                    File.Copy(kitFile, Path.Combine(folder, Path.GetFileName(kitFile)), true);
+                foreach ((string _, string moduleFile, string _) in KitService.StandaloneModules())
+                    File.Copy(moduleFile, Path.Combine(folder, Path.GetFileName(moduleFile)), true);
                 string config = Path.Combine(folder, "standalone.config");
                 JSONFile.Write(config, Config(project, Path.Combine(folder, Path.GetFileName(project.ScriptAssemblyPath))));
 
@@ -120,13 +124,21 @@ namespace xgEditor.CoreCLR
                 ["Splash"] = false,
                 ["DataPath"] = Path.Combine(project.LibraryPath, "Data"),
             };
+            JsonObject children = new() { [ProjectService.ProjectModuleId] = scripts };
+            foreach ((string id, string file, string parent) in KitService.StandaloneModules())
+            {
+                if (parent == "game.kernel")
+                    children[id] = Path.GetFileName(file);
+                else
+                    Debug.LogWarning($"[Play] The kit module {id} attaches under {parent}, which a standalone run doesn't have; it is left out");
+            }
             JsonObject modules = new()
             {
                 ["game.kernel"] = new JsonObject
                 {
                     ["path"] = "xgGameKernel.dll",
                     ["group"] = "group.main",
-                    ["children"] = new JsonObject { [ProjectService.ProjectModuleId] = scripts },
+                    ["children"] = children,
                 },
             };
             return new JsonObject { ["EngineConfig"] = engine, ["ScriptModules"] = modules };

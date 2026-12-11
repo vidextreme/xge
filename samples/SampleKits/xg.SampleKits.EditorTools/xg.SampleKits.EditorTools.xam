@@ -1,0 +1,15 @@
+{
+  "name": "xg.SampleKits.EditorTools",
+  "version": "0.1.0",
+  "description": "Sample editor kit: a ribbon button",
+  "platform": "editor",
+  "autoReferenced": false,
+  "allowUnsafe": false,
+  "embedAssets": false,
+  "references": [
+    "xgEditorKit.Managed"
+  ],
+  "defines": [
+    "XG_EDITOR"
+  ]
+}

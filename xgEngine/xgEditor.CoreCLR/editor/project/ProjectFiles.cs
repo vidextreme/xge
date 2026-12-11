@@ -59,7 +59,7 @@ namespace xgEditor.CoreCLR
         public static void Generate(ProjectInfo project)
         {
             Directory.CreateDirectory(project.GeneratedPath);
-            int written = 0;
+            int written = KitService.GenerateProjects(project);
             written += WriteIfChanged(project.CsprojPath, Csproj(project));
             written += WriteIfChanged(project.EditorCsprojPath, EditorCsproj(project));
             written += WriteIfChanged(project.SlnxPath, Slnx(project));
@@ -88,7 +88,7 @@ namespace xgEditor.CoreCLR
               <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
               <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
               <Import Project="$(XgeSdkDir)xge.Game.targets" />
-            </Project>
+            {KitService.CsprojItems(false)}</Project>
 
             """;
 
@@ -103,7 +103,7 @@ namespace xgEditor.CoreCLR
               <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
               <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
               <Import Project="$(XgeSdkDir)xge.Editor.targets" />
-            </Project>
+            {KitService.CsprojItems(true)}</Project>
 
             """;
 
@@ -111,7 +111,7 @@ namespace xgEditor.CoreCLR
             <Solution>
               <Project Path="{project.Name}.csproj" />
               <Project Path="{project.Name}.Editor.csproj" />
-            </Solution>
+            {string.Concat(KitService.Kits.Where(k => k.Active && k.IsFolder).SelectMany(k => k.Assemblies).Select(a => $"  <Project Path=\"{Path.GetRelativePath(project.Root, KitService.ProjectPathOf(a.Assembly)).Replace('\\', '/')}\" />\n"))}</Solution>
 
             """;
 

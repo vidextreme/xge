@@ -28,7 +28,7 @@ namespace xgEditor.CoreCLR
         public object? DriverKey(ToolSelection selection) => selection.ActiveObject as AssetRef?;
 
         public IToolDriver? CreateDriver(ToolSelection selection) =>
-            selection.ActiveObject is AssetRef asset && ProjectService.Current is { } project ? new MarkdownDriver(project.Root, asset.Path) : null;
+            selection.ActiveObject is AssetRef asset && ProjectService.Current is { } project ? new MarkdownDriver(project.Root, asset.Path, ProjectService.Assets?.FullPath(asset.Path)) : null;
 
         public void OnInspectorGUI(InspectorToolContext context)
         {

@@ -97,6 +97,8 @@ namespace xg.imui
         Pin,
         // ApiVersion 41.
         MarkdownFile,
+        // ApiVersion 43.
+        Puzzle, PuzzleUpright,
     }
 
     // Mirrors xg::imui::TextFieldFlags.

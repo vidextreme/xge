@@ -54,6 +54,8 @@ namespace xg.editor
         IReadOnlyList<string> TagsOf(string guid) => Array.Empty<string>();
         // The user tags of the assets of a kind, with how many carry each, most used first.
         IReadOnlyList<TagCount> TagCounts(string kind) => Array.Empty<TagCount>();
+        // The name of the kit an asset path belongs to, or null for project and built-in assets.
+        string? KitOf(string path) => null;
     }
 
     public static class AssetBrowser
@@ -183,7 +185,8 @@ namespace xg.editor
                 string? path = empty || pending ? null : browser?.PathOf(guid) ?? EngineAssets.PathOf(guid);
                 bool editorOnly = AssetScope.IsEditorOnly(path);
                 bool blocked = path is not null && !AssetScope.CanReference(CurrentReferrer, path);
-                string? fieldChip = pending ? ExtraChip : JoinChips(chip, path is null ? null : AssetScope.IsBuiltIn(path) ? "Built-in" : "Project", editorOnly ? "Editor" : null);
+                string? source = path is null ? null : AssetScope.IsBuiltIn(path) ? "Built-in" : browser?.KitOf(path) ?? "Project";
+                string? fieldChip = pending ? ExtraChip : JoinChips(chip, source, editorOnly ? "Editor" : null);
                 Result row = Gui.PickerField(label, text, icon, iconColor, thumbnail, fieldChip, _open, large ? ThumbnailSize : 14.0f);
                 Rect fieldRect = Gui.ItemRect;
                 if (pending)
@@ -252,7 +255,7 @@ namespace xg.editor
                         continue;
                     string root = RootOf(source);
                     string folder = string.Join('/', new[] { root }.Concat(parts.Skip(1)).Where(p => p.Length > 0));
-                    _level = new Level(source.Key, folder);
+                    _level = Collapse(source, new Level(source.Key, folder));
                 }
             }
             if (TestOption("search") is string search)
@@ -334,16 +337,11 @@ namespace xg.editor
                 AssetDrillPopup.DrawLogicLine("##asset_logic", width, $"Results ({_results})", _search.Query.Logic(text));
             else if (_level is { } at && sources.FirstOrDefault(s => s.Key == at.Source) is { } browsed)
             {
-                string root = RootOf(browsed);
-                List<string> crumbs = new() { "Sources", browsed.First().SourceLabel };
-                string relative = RelativeFolder(root, at.Folder);
-                if (relative.Length > 0)
-                    crumbs.AddRange(relative.Split('/'));
+                List<(string Label, Level? Level)> stops = Stops(browsed, at);
+                List<string> crumbs = stops.Select(s => s.Label).ToList();
                 int jump = AssetDrillPopup.DrawBreadcrumb("##asset_crumbs", width, crumbs, i => i == 0 ? "Back to every source" : $"Back to {crumbs[i]}");
-                if (jump == 0)
-                    SetLevel(null);
-                else if (jump > 0)
-                    SetLevel(new Level(at.Source, string.Join('/', new[] { root }.Concat(crumbs.Skip(2).Take(jump - 1)).Where(p => p.Length > 0))));
+                if (jump >= 0 && jump < stops.Count)
+                    SetLevel(stops[jump].Level);
             }
 
             DrillResult result = AssetDrillPopup.DrawList("##asset_list", _rows, popupWidth, large ? LargeListMaxHeight : ListMaxHeight, ref _scrollToCurrent);
@@ -358,19 +356,15 @@ namespace xg.editor
                         Gui.ClosePopup();
                         break;
                     case TargetKind.Source:
-                        SetLevel(new Level(target.Source, target.Value));
-                        break;
                     case TargetKind.Folder:
-                        _search.Clear(false);
-                        SetLevel(new Level(target.Source, target.Value));
+                        if (target.Kind == TargetKind.Folder)
+                            _search.Clear(false);
+                        Level next = new(target.Source, target.Value);
+                        SetLevel(sources.FirstOrDefault(s => s.Key == target.Source) is { } into ? Collapse(into, next) : next);
                         break;
                     case TargetKind.Back:
-                        if (_level is { } back && sources.FirstOrDefault(s => s.Key == back.Source) is { } from)
-                        {
-                            string root = RootOf(from);
-                            int slash = back.Folder.LastIndexOf('/');
-                            SetLevel(back.Folder == root || back.Folder.Length <= root.Length || slash < 0 ? null : new Level(back.Source, back.Folder[..slash]));
-                        }
+                        if (_level is { } back && sources.FirstOrDefault(s => s.Key == back.Source) is { } from && Stops(from, back) is { Count: > 1 } path)
+                            SetLevel(path[^2].Level);
                         else
                             SetLevel(null);
                         break;
@@ -408,13 +402,72 @@ namespace xg.editor
                 .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        // The first folder every choice of a source shares ("Assets", "engine"), or "".
+        // The only subfolder of a folder with no assets of its own (pickable or hidden), or null: drilling into the
+        // folder goes straight on into it.
+        private string? SoleFolder(IGrouping<string, AssetChoice> source, string folder)
+        {
+            string? only = null;
+            foreach (AssetChoice choice in source)
+            {
+                if (!IsUnder(choice.Path, folder))
+                    continue;
+                string rest = folder.Length == 0 ? choice.Path : choice.Path[(folder.Length + 1)..];
+                int slash = rest.IndexOf('/');
+                if (slash < 0)
+                    return null;
+                if (!CanPick(choice))
+                    continue;
+                string sub = folder.Length == 0 ? rest[..slash] : folder + "/" + rest[..slash];
+                if (only is null)
+                    only = sub;
+                else if (!string.Equals(only, sub, StringComparison.OrdinalIgnoreCase))
+                    return null;
+            }
+            return only;
+        }
+
+        private Level Collapse(IGrouping<string, AssetChoice> source, Level level)
+        {
+            while (SoleFolder(source, level.Folder) is string sub)
+                level = level with { Folder = sub };
+            return level;
+        }
+
+        // The levels Back and the breadcrumb stop at on the way to a folder: Sources, then every folder that doesn't
+        // lead straight on, each labelled with the folders it covers ("xg.SampleKits.Motion/Materials").
+        private List<(string Label, Level? Level)> Stops(IGrouping<string, AssetChoice> source, Level at)
+        {
+            string root = RootOf(source);
+            string relative = RelativeFolder(root, at.Folder);
+            string[] parts = relative.Length == 0 ? Array.Empty<string>() : relative.Split('/');
+            List<(string Label, Level? Level)> stops = new() { ("Sources", null) };
+            string label = source.First().SourceLabel;
+            string path = root;
+            for (int i = 0; ; i++)
+            {
+                bool last = i == parts.Length;
+                if (last || SoleFolder(source, path) is null)
+                {
+                    stops.Add((label, new Level(at.Source, path)));
+                    label = string.Empty;
+                }
+                if (last)
+                    break;
+                path = path.Length == 0 ? parts[i] : path + "/" + parts[i];
+                label = label.Length == 0 ? parts[i] : label + "/" + parts[i];
+            }
+            return stops;
+        }
+
+        // The first folder every choice of a source shares ("Assets", "engine", "Kits/<kit>"), or "".
         private static string RootOf(IEnumerable<AssetChoice> source)
         {
             string? root = null;
             foreach (AssetChoice choice in source)
             {
                 int slash = choice.Path.IndexOf('/');
+                if (choice.Source == AssetSource.Kit && slash > 0 && choice.Path.IndexOf('/', slash + 1) is int second && second > 0)
+                    slash = second;
                 string first = slash > 0 ? choice.Path[..slash] : string.Empty;
                 if (root is null)
                     root = first;
@@ -450,7 +503,9 @@ namespace xg.editor
             if (currentPath is not null)
             {
                 AddHeader("Current");
-                AddChoice(browser, kind, new AssetChoice(guid, currentPath, AssetNames.DisplayName(currentPath), AssetScope.IsBuiltIn(currentPath) ? AssetSource.BuiltIn : AssetSource.Project),
+                string? currentKit = browser?.KitOf(currentPath);
+                AssetSource currentSource = AssetScope.IsBuiltIn(currentPath) ? AssetSource.BuiltIn : currentKit is not null ? AssetSource.Kit : AssetSource.Project;
+                AddChoice(browser, kind, new AssetChoice(guid, currentPath, AssetNames.DisplayName(currentPath), currentSource, currentKit),
                     guid, large, FolderOf(currentPath), true);
             }
             bool header = false;
@@ -465,9 +520,11 @@ namespace xg.editor
                 header = true;
                 AssetChoice first = source.First();
                 bool builtIn = first.Source == AssetSource.BuiltIn;
-                _rows.Add(new DrillRow(DrillRowKind.Choice, first.SourceLabel, builtIn ? Icon.Data : Icon.Folder,
+                Level opens = Collapse(source, new Level(source.Key, RootOf(source)));
+                string tip = builtIn ? "The engine's built-in assets (read-only)" : first.Source == AssetSource.Kit ? $"The assets of the kit {first.SourceLabel}" : "The project's Assets folder";
+                _rows.Add(new DrillRow(DrillRowKind.Choice, Stops(source, opens)[^1].Label, builtIn ? Icon.Data : Icon.Folder,
                     builtIn ? Style.Color(StyleColor.Icon) : Style.Color(StyleColor.IconObject), allowed.ToString(),
-                    builtIn ? "The engine's built-in assets (read-only)" : "The project's Assets folder", Pick: false, Drill: true,
+                    tip, Pick: false, Drill: true,
                     InPath: currentPath is not null && source.Any(c => c.Guid == guid)));
                 _targets.Add(new Target(TargetKind.Source, RootOf(source), source.Key));
             }
@@ -477,9 +534,8 @@ namespace xg.editor
         {
             string root = RootOf(source);
             string relative = RelativeFolder(root, folder);
-            string parent = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : string.Empty;
-            _rows.Add(new DrillRow(DrillRowKind.Back, relative.Length == 0 ? "Back to Sources"
-                : $"Back to {(parent.Length == 0 ? source.First().SourceLabel : parent[(parent.LastIndexOf('/') + 1)..])}"));
+            List<(string Label, Level? Level)> stops = Stops(source, new Level(source.Key, folder));
+            _rows.Add(new DrillRow(DrillRowKind.Back, $"Back to {(stops.Count > 1 ? stops[^2].Label : "Sources")}"));
             _targets.Add(new Target(TargetKind.Back));
             _hidden = 0;
             SortedDictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
@@ -508,12 +564,14 @@ namespace xg.editor
             foreach ((string name, int count) in folders)
             {
                 string path = folder.Length == 0 ? name : folder + "/" + name;
-                _rows.Add(new DrillRow(DrillRowKind.Choice, name, Icon.Folder, Style.Color(StyleColor.IconObject), count.ToString(), path, Pick: false, Drill: true,
+                string opens = Collapse(source, new Level(source.Key, path)).Folder;
+                string label = opens.Length > path.Length ? name + opens[path.Length..] : name;
+                _rows.Add(new DrillRow(DrillRowKind.Choice, label, Icon.Folder, Style.Color(StyleColor.IconObject), count.ToString(), path, Pick: false, Drill: true,
                     InPath: currentPath is not null && IsUnder(currentPath, path), EditorOnly: AssetScope.IsEditorOnly(path, true)));
                 _targets.Add(new Target(TargetKind.Folder, path, source.Key));
             }
             if (here.Count > 0)
-                AddHeader(relative.Length == 0 ? source.First().SourceLabel : relative[(relative.LastIndexOf('/') + 1)..]);
+                AddHeader(relative.Length == 0 ? source.First().SourceLabel : source.First().SourceLabel + "/" + relative);
             foreach (AssetChoice choice in here)
                 AddChoice(browser, kind, choice, guid, large, null, false);
         }

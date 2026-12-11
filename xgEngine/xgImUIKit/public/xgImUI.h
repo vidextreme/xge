@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 42;
+    inline constexpr uint32_t ApiVersion = 43;
 
     struct Context;
     struct PanelEntry;
@@ -133,6 +133,8 @@ namespace xg::imui
         Pin,
         // ApiVersion 41.
         MarkdownFile,
+        // ApiVersion 43.
+        Puzzle, PuzzleUpright,
         Count
     };
 

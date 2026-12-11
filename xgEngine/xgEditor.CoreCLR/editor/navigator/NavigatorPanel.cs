@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -137,7 +137,7 @@ namespace xgEditor.CoreCLR
         private readonly TagField _editTags = new("##nav_edit_tag", TagFieldMode.Asset);
         private readonly TextBuffer _searchText = new(256);
         private readonly TextBuffer _gridSearch = new(256);
-        private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase) { AssetIndex.RootFolder };
+        private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase) { AssetIndex.RootFolder, AssetIndex.KitsFolder };
         private readonly List<TreeRow> _treeRows = new();
         private readonly List<Section> _sections = new();
         private readonly List<AssetEntry> _base = new();
@@ -830,6 +830,8 @@ namespace xgEditor.CoreCLR
             AssetIndex index = _index!;
             _treeRows.Clear();
             AddTreeRows(index, AssetIndex.RootFolder, AssetIndex.RootFolder, 0);
+            if (index.HasKits)
+                AddTreeRows(index, AssetIndex.KitsFolder, AssetIndex.KitsFolder, 0);
 
             _treeList.Count = _treeRows.Count;
             _treeList.RowHeight = RowHeight;
@@ -863,14 +865,52 @@ namespace xgEditor.CoreCLR
                 Painter draw = scope.Draw;
                 if (selected)
                     EditorStyle.SelectionBar(draw, -(TreeArrowOffset + row.Depth * TreeIndent), RowHeight);
-                draw.Icon(Icon.Folder, new Vector2(7.0f, RowHeight * 0.5f), 13.0f, folderColor);
+                Kit? kitRoot = index.HasKits ? KitRootOf(index, row.Path) : null;
+                if (kitRoot is not null)
+                    KitGui.KitIcon(draw, kitRoot, new Vector2(7.0f, RowHeight * 0.5f), 13.0f, kitRoot.State == KitState.Error ? KitGui.ErrorColor : null);
+                else if (row.Depth == 0 && row.Path == AssetIndex.KitsFolder)
+                    draw.Icon(Icon.Puzzle, new Vector2(7.0f, RowHeight * 0.5f), 13.0f, KitGui.FolderColor);
+                else
+                    draw.Icon(Icon.Folder, new Vector2(7.0f, RowHeight * 0.5f), 13.0f, folderColor);
                 draw.Text(new Vector2(18.0f, textY), selected ? textSelected : text, row.Name);
-                if (AssetScope.IsEditorOnly(row.Path, true) && AssetScope.IsEditorFolderName(row.Name))
-                    DrawEditorChip(draw, new Vector2(24.0f + Gui.MeasureText(row.Name).x, MathF.Round((RowHeight - EditorChipSize) * 0.5f)));
+                float chipX = 24.0f + Gui.MeasureText(row.Name).x;
+                if (kitRoot is not null)
+                {
+                    chipX += KitGui.Chip(draw, KitGui.SourceTag(kitRoot.Entry.Type), chipX, RowHeight * 0.5f, false, KitGui.SourceColor(kitRoot.Entry.Type)) + 4.0f;
+                    float pillsWidth = kitRoot.Platform == KitPlatform.Both ? 33.0f : 15.0f;
+                    KitGui.Pills(draw, kitRoot.Platform, chipX + pillsWidth, RowHeight * 0.5f);
+                    chipX += pillsWidth + 4.0f;
+                    if (kitRoot.State == KitState.Error)
+                        draw.Icon(Icon.Error, new Vector2(chipX + 6.0f, RowHeight * 0.5f), 11.0f, KitGui.ErrorColor);
+                    else if (kitRoot.IsDll)
+                        draw.Icon(Icon.Lock, new Vector2(chipX + 6.0f, RowHeight * 0.5f), 11.0f, Style.Color(StyleColor.TextDim));
+                    if (scope.Interaction.Hovered())
+                        Gui.Tooltip($"{kitRoot.Name} · {kitRoot.TypeLabel} kit · {KitGui.PlatformText(kitRoot.Platform)} · {kitRoot.StateText}{(kitRoot.IsDll ? " · Read-only" : string.Empty)}");
+                }
+                else if (index.HasKits && AssemblyRootOf(row.Path) is KitAssemblyInfo assemblyRoot)
+                {
+                    draw.CircleFilled(new Vector2(11.0f, RowHeight * 0.5f + 3.0f), 4.5f, new Color32(30, 30, 30, 255));
+                    draw.Icon(Icon.Puzzle, new Vector2(11.0f, RowHeight * 0.5f + 3.0f), 6.5f, assemblyRoot.Assembly.IsEditor ? KitGui.EditorColor : KitGui.RuntimeColor);
+                    KitGui.Pill(draw, assemblyRoot.Assembly.IsEditor ? KitPlatform.Editor : KitPlatform.Runtime, chipX + 15.0f, RowHeight * 0.5f);
+                    if (scope.Interaction.Hovered())
+                        Gui.Tooltip($"{assemblyRoot.Assembly.Name}.xam · {(assemblyRoot.Assembly.IsEditor ? "Editor" : "Runtime")} assembly");
+                }
+                else if (AssetScope.IsEditorOnly(row.Path, true) && AssetScope.IsEditorFolderName(row.Name))
+                    DrawEditorChip(draw, new Vector2(chipX, MathF.Round((RowHeight - EditorChipSize) * 0.5f)));
             }
         }
 
         private const float EditorChipSize = 14.0f;
+
+        private static Kit? KitRootOf(AssetIndex index, string path) =>
+            index.Roots.FirstOrDefault(r => string.Equals(r.RelPath, path, StringComparison.OrdinalIgnoreCase)) is AssetRoot root ? KitService.Find(root.Kit) : null;
+
+        private static KitAssemblyInfo? AssemblyRootOf(string path) =>
+            KitService.KitOf(path) is Kit kit && !string.Equals(kit.RelRoot, path, StringComparison.OrdinalIgnoreCase)
+                ? kit.Assemblies.FirstOrDefault(a => string.Equals(a.IncludeRel, path, StringComparison.OrdinalIgnoreCase)) : null;
+
+        private static bool IsEditorAssemblyRoot(string path) =>
+            KitService.KitOf(path) is Kit kit && kit.Assemblies.Any(a => a.Assembly.IsEditor && string.Equals(a.IncludeRel, path, StringComparison.OrdinalIgnoreCase));
 
         // The amber E on Editor folders and the assets in them: editor-only, so runtime assets can't reference them.
         private static void DrawEditorChip(Painter draw, Vector2 position)
@@ -1160,6 +1200,9 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // Shows the item's folder and highlights it (folders open themselves).
+        public void Reveal(string relPath) => RevealItem(relPath);
+
         private void RevealItem(string relPath)
         {
             AssetEntry? entry = _index!.Find(relPath);
@@ -1216,6 +1259,16 @@ namespace xgEditor.CoreCLR
                 {
                     DrawChevronRight(draw, new Vector2(x + 3.0f, 11.0f), dim);
                     x += 12.0f;
+                }
+            }
+            if (_index?.RootOf(_folder) is AssetRoot kitRoot)
+            {
+                KitType type = KitService.Find(kitRoot.Kit)?.Entry.Type ?? (kitRoot.ReadOnly ? KitType.Dll : KitType.Folder);
+                float w = KitGui.Chip(draw, type == KitType.Dll ? "DLL Kit" : type == KitType.Git ? "Git Kit" : "Folder Kit", x + 6.0f, 11.0f, false, KitGui.SourceColor(type));
+                if (kitRoot.ReadOnly)
+                {
+                    draw.Icon(Icon.Lock, new Vector2(x + 16.0f + w, 11.0f), 11.0f, dim);
+                    draw.Text(new Vector2(x + 24.0f + w, textY), dim, "Read-only");
                 }
             }
         }
@@ -1539,15 +1592,26 @@ namespace xgEditor.CoreCLR
                 DrawAssetIcon(draw, item, iconRect, iconSize * (item.IsItem ? 0.7f : 1.0f));
                 if (!item.Up && !item.IsItem && HasItems(item.Entry!))
                     DrawFold(draw, item.Entry!, Rect.FromXYWH(rect.min.x + 2.0f, rect.min.y + 2.0f, 16.0f, 16.0f), i);
-                if (!item.Up && !item.IsItem && AssetScope.IsEditorOnly(item.Entry!.RelPath, item.Entry.IsFolder))
+                Kit? tileKit = !item.Up && !item.IsItem && item.Entry!.IsFolder && _index is { HasKits: true } kitIndex ? KitRootOf(kitIndex, item.Entry.RelPath) : null;
+                KitAssemblyInfo? tileAssembly = !item.Up && !item.IsItem && item.Entry!.IsFolder && _index?.HasKits == true ? AssemblyRootOf(item.Entry.RelPath) : null;
+                if (tileAssembly is not null)
+                {
+                    Vector2 badge = new(MathF.Round(iconRect.max.x - iconSize * 0.16f), MathF.Round(iconRect.max.y - iconSize * 0.2f));
+                    draw.CircleFilled(badge, iconSize * 0.2f, new Color32(30, 30, 30, 255));
+                    draw.Icon(Icon.Puzzle, badge, iconSize * 0.26f, tileAssembly.Assembly.IsEditor ? KitGui.EditorColor : KitGui.RuntimeColor);
+                    KitGui.Pill(draw, tileAssembly.Assembly.IsEditor ? KitPlatform.Editor : KitPlatform.Runtime, rect.max.x - 3.0f, rect.min.y + 10.0f);
+                }
+                else if (!item.Up && !item.IsItem && AssetScope.IsEditorOnly(item.Entry!.RelPath, item.Entry.IsFolder))
                     DrawEditorChip(draw, new Vector2(rect.max.x - EditorChipSize - 3.0f, rect.min.y + 3.0f));
+                if (!item.Up && !item.IsItem && item.Entry!.ReadOnly && tileKit is null)
+                    draw.Icon(Icon.Lock, new Vector2(rect.min.x + 10.0f, rect.max.y - lineHeight * 2.0f - 10.0f), 11.0f, Style.Color(StyleColor.TextDim));
                 string label = Ellipsize(name, (int)(tile - 4.0f));
                 float labelWidth = Gui.MeasureText(label).x;
                 draw.Text(new Vector2(MathF.Round(rect.Center.x - labelWidth * 0.5f), rect.max.y - lineHeight * 2.0f - 1.0f),
                     selected ? Style.Color(StyleColor.TextSelected) : Style.Color(StyleColor.Text), label);
                 if (!item.Up)
                 {
-                    string kind = item.IsItem ? ItemKindLabel(item.Item!) : AssetIndex.LabelOf(item.Entry!.Kind);
+                    string kind = item.IsItem ? ItemKindLabel(item.Item!) : tileAssembly is not null ? "Assembly" : tileKit is not null ? $"{tileKit.TypeLabel} Kit" : AssetIndex.LabelOf(item.Entry!.Kind);
                     float kindWidth = Gui.MeasureText(kind).x;
                     draw.Text(new Vector2(MathF.Round(rect.Center.x - kindWidth * 0.5f), rect.max.y - lineHeight - 2.0f), Style.Color(StyleColor.TextDim), kind);
                 }
@@ -1912,6 +1976,11 @@ namespace xgEditor.CoreCLR
             {
                 draw.Icon(Icon.Folder, rect.Center, size, Style.Color(StyleColor.TextDim));
                 DrawLeftArrow(draw, new Vector2(rect.Center.x, rect.Center.y + size * 0.08f), Style.Color(StyleColor.ToolbarBg));
+                return;
+            }
+            if (item.Entry!.IsFolder && _index is { HasKits: true } index && KitRootOf(index, item.Entry.RelPath) is Kit kit)
+            {
+                KitGui.KitIcon(draw, kit, rect.Center, size, kit.State == KitState.Error ? KitGui.ErrorColor : null);
                 return;
             }
             AssetThumbnails.Draw(draw, rect, item.Entry!, size);

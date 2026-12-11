@@ -2327,6 +2327,11 @@ namespace xgEditor.CoreCLR
                 navigator.OpenContextMenu(navContext, 30);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_FOCUS") == "navigator")
                 navigator.Focus();
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XG_UI_TEST_KITS")))
+            {
+                KitsPanel kits = xg.imui.Panel.Open<KitsPanel>();
+                kits.Focus();
+            }
 
             ToolsPanel ribbon = xg.imui.Panel.Open<ToolsPanel>();
             if (Enum.TryParse(Environment.GetEnvironmentVariable("XG_UI_TEST_RIBBON_SIDE"), true, out xg.imui.RibbonSide ribbonSide))

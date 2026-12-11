@@ -91,6 +91,10 @@
     <Compile Include="AssetPicker.cs" />
     <Compile Include="CollisionMeshPicker.cs" />
     <Compile Include="AssetDrillPopup.cs" />
+    <Compile Include="kits\KitModel.cs" />
+    <Compile Include="kits\KitProjects.cs" />
+    <Compile Include="kits\KitAssets.cs" />
+    <Compile Include="kits\KitDetect.cs" />
     <Compile Include="assets\AssetScope.cs" />
     <Compile Include="tags\TagQuery.cs" />
     <Compile Include="tags\AutoCompleteField.cs" />

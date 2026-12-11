@@ -24,6 +24,9 @@ namespace xg
 
         public string Folder => _folder;
 
+        // Finds an assembly outside the build folder by name (the editor points it at Library/Kits), or null.
+        public static Func<string, string?>? Probe { get; set; }
+
         public Assembly LoadFile(string path)
         {
             byte[] assembly = File.ReadAllBytes(path);
@@ -46,7 +49,9 @@ namespace xg
             if (supplied is not null)
                 return supplied;
             string candidate = Path.Combine(_folder, name.Name + ".dll");
-            return File.Exists(candidate) ? LoadFile(candidate) : null;
+            if (File.Exists(candidate))
+                return LoadFile(candidate);
+            return name.Name is string simple && Probe?.Invoke(simple) is string probed && File.Exists(probed) ? LoadFile(probed) : null;
         }
     }
 }

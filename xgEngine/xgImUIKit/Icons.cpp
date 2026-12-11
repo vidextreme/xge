@@ -239,6 +239,65 @@ namespace xg::imui::detail
         return ImVec2(c.x + (x - 12.0f) / 12.0f * h, c.y + (y - 12.0f) / 12.0f * h);
     }
 
+    // A filled jigsaw piece on the 24 x 24 grid: knobs out on the top and right, in on the bottom and left. Turned 15
+    // degrees, or upright and scaled so the piece with its top knob fills the grid's height.
+    void PuzzlePiece(ImDrawList* dl, ImVec2 c, float h, ImU32 col, bool upright)
+    {
+        const float turn = upright ? 0.0f : -15.0f * IM_PI / 180.0f;
+        const float cs = ImCos(turn);
+        const float sn = ImSin(turn);
+        const float scale = upright ? 23.0f / 18.9f : 1.0f;
+        const ImVec2 origin = upright ? ImVec2(12.5f, 10.55f) : ImVec2(12.5f, 10.5f);
+        ImVec2 points[160];
+        int count = 0;
+        auto add = [&](float x, float y)
+        {
+            const float dx = (x - origin.x) * scale;
+            const float dy = (y - origin.y) * scale;
+            if (count < IM_ARRAYSIZE(points))
+                points[count++] = OnGrid(c, h, 12.0f + dx * cs - dy * sn, 12.0f + dx * sn + dy * cs);
+        };
+        auto cubic = [&](ImVec2 p0, ImVec2 p1, ImVec2 p2, ImVec2 p3)
+        {
+            for (int i = 1; i <= 4; ++i)
+            {
+                const float t = i / 4.0f;
+                const float u = 1.0f - t;
+                add(u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+                    u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y);
+            }
+        };
+        auto knob = [&](ImVec2 m, ImVec2 t, ImVec2 b)
+        {
+            auto at = [&](float u, float v) { return ImVec2(m.x + t.x * u + b.x * v, m.y + t.y * u + b.y * v); };
+            constexpr float radius = 2.3f;
+            constexpr float neck = 1.3f;
+            constexpr float rise = 0.7f;
+            const float centre = rise + ImSqrt(radius * radius - neck * neck);
+            const ImVec2 start = at(-1.6f, 0.0f);
+            add(start.x, start.y);
+            cubic(start, at(-1.1f, 0.0f), at(-1.0f, 0.3f), at(-neck, rise));
+            const float from = ImAtan2(rise - centre, -neck);
+            const float to = ImAtan2(rise - centre, neck) - 2.0f * IM_PI;
+            for (int i = 1; i < 16; ++i)
+            {
+                const float a = from + (to - from) * (i / 16.0f);
+                const ImVec2 p = at(radius * ImCos(a), centre + radius * ImSin(a));
+                add(p.x, p.y);
+            }
+            cubic(at(neck, rise), at(1.0f, 0.3f), at(1.1f, 0.0f), at(1.6f, 0.0f));
+        };
+        add(4.0f, 6.0f);
+        knob(ImVec2(11.0f, 6.0f), ImVec2(1.0f, 0.0f), ImVec2(0.0f, -1.0f));
+        add(18.0f, 6.0f);
+        knob(ImVec2(18.0f, 13.0f), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+        add(18.0f, 20.0f);
+        knob(ImVec2(11.0f, 20.0f), ImVec2(-1.0f, 0.0f), ImVec2(0.0f, -1.0f));
+        add(4.0f, 20.0f);
+        knob(ImVec2(4.0f, 13.0f), ImVec2(0.0f, -1.0f), ImVec2(1.0f, 0.0f));
+        dl->AddConcavePolyFilled(points, count, col);
+    }
+
     void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col)
     {
         const float h = s * 0.5f;
@@ -630,6 +689,10 @@ namespace xg::imui::detail
             break;
         case Icon::MarkdownFile:
             TaggedFile(dl, c, s, col, "MD");
+            break;
+        case Icon::Puzzle:
+        case Icon::PuzzleUpright:
+            PuzzlePiece(dl, c, h, col, icon == Icon::PuzzleUpright);
             break;
         case Icon::Split:
         {

@@ -14,11 +14,17 @@
       "08ce8486ed31463992a249a45dd184be": "Assets/Characters/Blocky/Blocky.xco",
       "0f8a1e50c1ab4655bc28d9db5ea2f983": "Assets/Archetypes/Tower.xco",
       "1ea527cd0f6d4f499d0a5fd9770df001": "Assets/Materials/Tinted.xcm",
+      "1f05c589d0774461aa70f0661c2a3163": "engine/meshes/quad.xcp",
+      "27d1157c83f54e6798ac3c7d1289ccfc": "Assets/Profiles/Warm.xpp",
+      "32ffbca5df2b480594cf4342df6a02e6": "Assets/Profiles/Noir.xpp",
       "3f07a05f8ea24328899d85e525f8f845": "Assets/Materials/Blue.xcm",
       "68af8e69df214755a615683604cae430": "engine/meshes/plane.xcp",
       "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
-      "8bf14d2e274d44d9a81e4533a613f5de": "Assets/Materials/Red.xcm",
-      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp"
+      "75a365950aaf495dbf7467a839580424": "Assets/Materials/Mirror.xcm",
+      "7c6e57ba650b4537a125597d030aac01": "Assets/Controls/Player.xcc",
+      "8bf14d2e274d44d9a81e4533a613f5de": "Kits/xg.SampleKits.Motion/Materials/Red.xcm",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
+      "975750a9e47d4db4b96df95ab5a15408": "Assets/RenderTextures/Mirror.xrt"
     }
   },
   "groups": [
@@ -87,7 +93,75 @@
           "type": "xg.Camera, xgSharedKit.Managed",
           "fields": {},
           "data": [
-            {}
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "Main, ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Perspective"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 5
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.16,
+                  "g": 0.24,
+                  "b": 0.32,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "GameView"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              }
+            }
           ]
         }
       ]
@@ -137,6 +211,166 @@
                     "Hi": 0,
                     "Lo": 0
                   }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
                 }
               }
             }
@@ -191,6 +425,166 @@
                     "Lo": 9916229173770778693
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -244,6 +638,166 @@
                     "Lo": 12114196135805187550
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 1
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 5053392011886216961,
+                    "Lo": 9319915831685348185
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -255,6 +809,33 @@
             "Speed": {
               "type": "System.Single",
               "value": 20
+            },
+            "SpeedCurve": {
+              "type": "xg.math.FloatCurve",
+              "value": {
+                "preWrap": "Clamp",
+                "postWrap": "Loop",
+                "keys": [
+                  [
+                    0,
+                    1,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2,
+                    0,
+                    0
+                  ],
+                  [
+                    2,
+                    1,
+                    -1,
+                    -1
+                  ]
+                ]
+              }
             }
           }
         }
@@ -305,6 +886,166 @@
                     "Hi": 2208214953975697225,
                     "Lo": 11315962401331736577
                   }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
                 }
               }
             }
@@ -380,6 +1121,166 @@
                     "Lo": 0
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -454,15 +1355,15 @@
       "parent": "839d99e1341240c9bf4f3a109b4466e7",
       "transform": {
         "position": [
-          0.0,
           0,
-          3.0
+          0,
+          3
         ],
         "rotation": [
           0,
-          0.0,
           0,
-          1.0
+          0,
+          1
         ],
         "scale": [
           1,
@@ -485,6 +1386,10 @@
                     "Lo": 13558326214407682435
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
               }
             }
           ]
@@ -528,6 +1433,10 @@
                     "Lo": 13558326214407682435
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
               }
             }
           ]
@@ -571,6 +1480,10 @@
                     "Lo": 13558326214407682435
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
               }
             }
           ]
@@ -614,6 +1527,10 @@
                     "Lo": 13558326214407682435
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
               }
             }
           ]
@@ -657,6 +1574,10 @@
                     "Lo": 13558326214407682435
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
               }
             }
           ]
@@ -676,9 +1597,9 @@
         ],
         "rotation": [
           0,
-          1.0,
+          1,
           0,
-          0.0
+          0
         ],
         "scale": [
           1,
@@ -701,6 +1622,10 @@
                     "Lo": 10566088646062081214
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
               }
             }
           ]
@@ -718,6 +1643,18 @@
                   "Frequency": 0.8,
                   "Phase": 0
                 }
+              },
+              "Time": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "RestY": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Started": {
+                "type": "System.Int32",
+                "value": 0
               }
             }
           ]
@@ -770,6 +1707,166 @@
                     "Hi": 0,
                     "Lo": 0
                   }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
                 }
               }
             }
@@ -824,6 +1921,166 @@
                     "Lo": 12114196135805187550
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -876,6 +2133,166 @@
                     "Hi": 4541775081501770536,
                     "Lo": 9916229173770778693
                   }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
                 }
               }
             }
@@ -930,6 +2347,166 @@
                     "Lo": 11315962401331736577
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -983,6 +2560,166 @@
                     "Lo": 11315962401331736577
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -994,6 +2731,33 @@
             "Speed": {
               "type": "System.Single",
               "value": 90
+            },
+            "SpeedCurve": {
+              "type": "xg.math.FloatCurve",
+              "value": {
+                "preWrap": "Clamp",
+                "postWrap": "Loop",
+                "keys": [
+                  [
+                    0,
+                    1,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2,
+                    0,
+                    0
+                  ],
+                  [
+                    2,
+                    1,
+                    -1,
+                    -1
+                  ]
+                ]
+              }
             }
           }
         }
@@ -1045,6 +2809,166 @@
                     "Hi": 2208214953975697225,
                     "Lo": 11315962401331736577
                   }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
                 }
               }
             }
@@ -1146,6 +3070,166 @@
                     "Lo": 12114196135805187550
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -1163,6 +3247,18 @@
                   "Frequency": 0.5,
                   "Phase": 0
                 }
+              },
+              "Time": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "RestY": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Started": {
+                "type": "System.Int32",
+                "value": 0
               }
             }
           ]
@@ -1215,6 +3311,166 @@
                     "Lo": 9916229173770778693
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -1232,6 +3488,18 @@
                   "Frequency": 0.5,
                   "Phase": 72
                 }
+              },
+              "Time": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "RestY": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Started": {
+                "type": "System.Int32",
+                "value": 0
               }
             }
           ]
@@ -1244,7 +3512,7 @@
       "parent": "98440006046d4b0e9fcc3c1b6233b7ed",
       "transform": {
         "position": [
-          0.0,
+          0,
           0.6,
           0
         ],
@@ -1284,6 +3552,166 @@
                     "Lo": 12114196135805187550
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -1301,6 +3729,18 @@
                   "Frequency": 0.5,
                   "Phase": 144
                 }
+              },
+              "Time": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "RestY": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Started": {
+                "type": "System.Int32",
+                "value": 0
               }
             }
           ]
@@ -1353,6 +3793,166 @@
                     "Lo": 9916229173770778693
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -1370,6 +3970,18 @@
                   "Frequency": 0.5,
                   "Phase": 216
                 }
+              },
+              "Time": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "RestY": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Started": {
+                "type": "System.Int32",
+                "value": 0
               }
             }
           ]
@@ -1422,6 +4034,166 @@
                     "Lo": 12114196135805187550
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -1439,6 +4211,18 @@
                   "Frequency": 0.5,
                   "Phase": 288
                 }
+              },
+              "Time": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "RestY": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Started": {
+                "type": "System.Int32",
+                "value": 0
               }
             }
           ]
@@ -1452,7 +4236,7 @@
       "group": "55d919090bc2404cab75c581ecacc3d3",
       "transform": {
         "position": [
-          8.0,
+          8,
           2.3,
           7.5
         ],
@@ -1492,6 +4276,166 @@
                     "Lo": 13795765530756908068
                   }
                 }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
               }
             }
           ]
@@ -1517,7 +4461,7 @@
         ],
         "scale": [
           6.4,
-          4.0,
+          4,
           0.16
         ]
       },
@@ -1544,6 +4488,166 @@
                     "Hi": 4541775081501770536,
                     "Lo": 9916229173770778693
                   }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Submesh0": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh1": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh2": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh3": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh4": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh5": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh6": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
+                }
+              },
+              "Submesh7": {
+                "type": "xg.MeshRendererSubmesh",
+                "value": {
+                  "Submesh": {
+                    "Hi": 0,
+                    "Lo": 0
+                  },
+                  "Material": {
+                    "Guid": {
+                      "Hi": 0,
+                      "Lo": 0
+                    }
+                  },
+                  "Flags": "None",
+                  "Reserved0": 0,
+                  "Reserved1": 0,
+                  "Reserved2": 0
                 }
               }
             }
@@ -1584,6 +4688,56 @@
               "Flags": {
                 "type": "xg.CameraFlags",
                 "value": "ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Perspective"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 5
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.16,
+                  "g": 0.24,
+                  "b": 0.32,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
               },
               "Target": {
                 "type": "xg.CameraTarget",
@@ -1641,6 +4795,30 @@
                     "Lo": 11001234497638878460
                   }
                 }
+              },
+              "Shape": {
+                "type": "xg.VolumeShape",
+                "value": "Global"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Weight": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "BlendDistance": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
               }
             }
           ]
@@ -1692,6 +4870,14 @@
               },
               "Priority": {
                 "type": "System.Int32",
+                "value": 1
+              },
+              "Weight": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "BlendDistance": {
+                "type": "System.Single",
                 "value": 1
               },
               "Size": {
