@@ -30,22 +30,22 @@ void _SetActorName(HierarchyNode* hNode, const char* newName)
     hNode->OwnsName = true;
 }
 
-ActorID XG_CreateActor(ScriptEngine* engine)
+ActorID XG_CreateActor(ScriptEngine* engine, uint32_t moduleId)
 {
-    return XG_CreateActorWithName(engine, DEFAULT_ACTOR_NAME);
+    return XG_CreateActorWithName(engine, DEFAULT_ACTOR_NAME, moduleId);
 }
 
-ActorID XG_CreateActorWithName(ScriptEngine* engine, const char* actorName)
+ActorID XG_CreateActorWithName(ScriptEngine* engine, const char* actorName, uint32_t moduleId)
 {
-    SceneGraph* sceneGraph = engine->GetSubsystem<SceneGraph>();
+    SceneGraph* sceneGraph = engine->GetSubsystem<SceneGraph>(moduleId);
     HierarchyNode* node = CreateNode<HierarchyNode>(*sceneGraph);
     _SetActorName(node, actorName);
     return node->Id;
 }
 
-const char* XG_GetActorName(ScriptEngine* engine, ActorID id)
+const char* XG_GetActorName(ScriptEngine* engine, ActorID id, uint32_t moduleId)
 {
-	SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>() : nullptr;
+	SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
 	SceneNode* node = sceneGraph ? sceneGraph->GetNode(id) : nullptr;
 	HierarchyNode* hNode = node ? node->Get<HierarchyNode>() : nullptr;
 	return hNode ? hNode->Name : nullptr;
@@ -60,15 +60,15 @@ namespace
     }
 }
 
-int XG_ActorGetRoots(ScriptEngine* engine, ActorID* out, int capacity)
+int XG_ActorGetRoots(ScriptEngine* engine, ActorID* out, int capacity, uint32_t moduleId)
 {
-    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>() : nullptr;
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
     return sceneGraph ? sceneGraph->CopyRootIds(out, capacity) : 0;
 }
 
-int XG_ActorGetChildren(ScriptEngine* engine, ActorID id, ActorID* out, int capacity)
+int XG_ActorGetChildren(ScriptEngine* engine, ActorID id, ActorID* out, int capacity, uint32_t moduleId)
 {
-    SceneNodeHierarchy* node = HierarchyOf(engine ? engine->GetSubsystem<SceneGraph>() : nullptr, id);
+    SceneNodeHierarchy* node = HierarchyOf(engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr, id);
     if (!node)
         return 0;
     int count = 0;
@@ -81,20 +81,20 @@ int XG_ActorGetChildren(ScriptEngine* engine, ActorID id, ActorID* out, int capa
     return count;
 }
 
-ActorID XG_ActorGetParent(ScriptEngine* engine, ActorID id)
+ActorID XG_ActorGetParent(ScriptEngine* engine, ActorID id, uint32_t moduleId)
 {
-    SceneNodeHierarchy* node = HierarchyOf(engine ? engine->GetSubsystem<SceneGraph>() : nullptr, id);
+    SceneNodeHierarchy* node = HierarchyOf(engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr, id);
     return node && node->Parent ? node->Parent->Owner->Id : 0;
 }
 
-bool XG_ActorSetParent(ScriptEngine* engine, ActorID child, ActorID parent)
+bool XG_ActorSetParent(ScriptEngine* engine, ActorID child, ActorID parent, uint32_t moduleId)
 {
-    return XG_ActorSetParentEx(engine, child, parent, true);
+    return XG_ActorSetParentEx(engine, child, parent, true, moduleId);
 }
 
-bool XG_ActorSetParentEx(ScriptEngine* engine, ActorID child, ActorID parent, bool keepWorld)
+bool XG_ActorSetParentEx(ScriptEngine* engine, ActorID child, ActorID parent, bool keepWorld, uint32_t moduleId)
 {
-    TransformSystem* transforms = engine ? engine->GetSubsystem<TransformSystem>() : nullptr;
+    TransformSystem* transforms = engine ? engine->GetSubsystem<TransformSystem>(moduleId) : nullptr;
     if (transforms)
         return transforms->SetParent(child, parent, keepWorld);
     SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>() : nullptr;
@@ -118,147 +118,147 @@ bool XG_ActorSetParentEx(ScriptEngine* engine, ActorID child, ActorID parent, bo
     return true;
 }
 
-void XG_SetActorName(xg::ScriptEngine* engine, xg::ActorID id, const char* newName)
+void XG_SetActorName(xg::ScriptEngine* engine, xg::ActorID id, const char* newName, uint32_t moduleId)
 {
-    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>() : nullptr;
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
     SceneNode* node = sceneGraph ? sceneGraph->GetNode(id) : nullptr;
     if (HierarchyNode* hNode = node ? node->Get<HierarchyNode>() : nullptr)
         _SetActorName(hNode, newName);
 }
 
-void XG_DestroyActor(xg::ScriptEngine* engine, xg::ActorID id)
+void XG_DestroyActor(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
 {
-    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>() : nullptr;
-    SceneNode* node = sceneGraph ? sceneGraph->GetNode(id) : nullptr;
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    SceneNode* node = sceneGraph ? sceneGraph->GetNode(id) : nullptr;   
     if (node)
         sceneGraph->DestroyNode(node);
 }
 
 void XG_ActorRegisterDestroyListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorDestroyedFn fn, void* user)
 {
-    if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>() : nullptr)
+    if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>(moduleId) : nullptr)
         actors->AddDestroyListener(moduleId, fn, user);
 }
 
 void XG_ActorUnregisterDestroyListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorDestroyedFn fn, void* user)
 {
-    if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>() : nullptr)
+    if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>(moduleId) : nullptr)
         actors->RemoveDestroyListener(moduleId, fn, user);
 }
 
 namespace
 {
-    TransformSystem* TransformsOf(ScriptEngine* engine)
+    TransformSystem* TransformsOf(ScriptEngine* engine, uint32_t moduleId)
     {
-        return engine ? engine->GetSubsystem<TransformSystem>() : nullptr;
+        return engine ? engine->GetSubsystem<TransformSystem>(moduleId) : nullptr;
     }
 }
 
-bool XG_TransformAdd(xg::ScriptEngine* engine, xg::ActorID id)
+bool XG_TransformAdd(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->Add(id);
 }
 
-bool XG_TransformRemove(xg::ScriptEngine* engine, xg::ActorID id)
+bool XG_TransformRemove(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->Remove(id);
 }
 
-bool XG_TransformHas(xg::ScriptEngine* engine, xg::ActorID id)
+bool XG_TransformHas(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->Has(id);
 }
 
-bool XG_TransformGetLocal(xg::ScriptEngine* engine, xg::ActorID id, xg::TransformData* out)
+bool XG_TransformGetLocal(xg::ScriptEngine* engine, xg::ActorID id, xg::TransformData* out, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->GetLocal(id, out);
 }
 
-bool XG_TransformSetLocal(xg::ScriptEngine* engine, xg::ActorID id, const xg::TransformData* value)
+bool XG_TransformSetLocal(xg::ScriptEngine* engine, xg::ActorID id, const xg::TransformData* value, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->SetLocal(id, value);
 }
 
-bool XG_TransformGetWorld(xg::ScriptEngine* engine, xg::ActorID id, xg::TransformData* out)
+bool XG_TransformGetWorld(xg::ScriptEngine* engine, xg::ActorID id, xg::TransformData* out, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->GetWorld(id, out);
 }
 
-bool XG_TransformSetWorld(xg::ScriptEngine* engine, xg::ActorID id, const xg::TransformData* value)
+bool XG_TransformSetWorld(xg::ScriptEngine* engine, xg::ActorID id, const xg::TransformData* value, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->SetWorld(id, value);
 }
 
-bool XG_TransformGetWorldMatrix(xg::ScriptEngine* engine, xg::ActorID id, float* out16)
+bool XG_TransformGetWorldMatrix(xg::ScriptEngine* engine, xg::ActorID id, float* out16, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t && t->GetWorldMatrix(id, out16);
 }
 
-int XG_TransformGetLocals(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, xg::TransformData* out)
+int XG_TransformGetLocals(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, xg::TransformData* out, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->GetLocals(ids, count, out) : 0;
 }
 
-int XG_TransformSetLocals(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, const xg::TransformData* values)
+int XG_TransformSetLocals(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, const xg::TransformData* values, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->SetLocals(ids, count, values) : 0;
 }
 
-int XG_TransformGetWorlds(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, xg::TransformData* out)
+int XG_TransformGetWorlds(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, xg::TransformData* out, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->GetWorlds(ids, count, out) : 0;
 }
 
-int XG_TransformSetWorlds(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, const xg::TransformData* values)
+int XG_TransformSetWorlds(xg::ScriptEngine* engine, const xg::ActorID* ids, int count, const xg::TransformData* values, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->SetWorlds(ids, count, values) : 0;
 }
 
-uint64_t XG_TransformGetVersion(xg::ScriptEngine* engine)
+uint64_t XG_TransformGetVersion(xg::ScriptEngine* engine, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->GetCurrentVersion() : 0;
 }
 
-int XG_TransformCollectChanged(xg::ScriptEngine* engine, uint64_t since, xg::ActorID* out, int capacity)
+int XG_TransformCollectChanged(xg::ScriptEngine* engine, uint64_t since, xg::ActorID* out, int capacity, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->CollectChanged(since, out, capacity) : 0;
 }
 
-int XG_TransformGetActors(xg::ScriptEngine* engine, xg::ActorID* out, int capacity)
+int XG_TransformGetActors(xg::ScriptEngine* engine, xg::ActorID* out, int capacity, uint32_t moduleId)
 {
-    TransformSystem* t = TransformsOf(engine);
+    TransformSystem* t = TransformsOf(engine, moduleId);
     return t ? t->CopyActors(out, capacity) : 0;
 }
 
 void XG_RegisterActorUpdate(xg::ScriptEngine* engine, uint32_t moduleId, void (*update)(float dt))
 {
-    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>())
+    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>(moduleId))
         actors->AddUpdateCallback(moduleId, update);
 }
 
 void XG_UnregisterActorUpdate(xg::ScriptEngine* engine, uint32_t moduleId)
 {
-    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>())
+    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>(moduleId))
         actors->RemoveUpdateCallback(moduleId);
 }
 
 void XG_RegisterActorFixedUpdate(xg::ScriptEngine* engine, uint32_t moduleId, void (*update)(float dt))
 {
-    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>())
+    if (ActorRegistry* actors = engine->GetSubsystem<ActorRegistry>(moduleId))
         actors->AddFixedUpdateCallback(moduleId, update);
 }
 

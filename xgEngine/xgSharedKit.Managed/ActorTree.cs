@@ -76,7 +76,7 @@ namespace xg
         public static string GetName(ActorID id)
         {
             nint engine = ScriptRuntime._enginePtr;
-            nint name = engine == 0 ? 0 : Actor.ActorUtils.XG_GetActorName(engine, id);
+            nint name = engine == 0 ? 0 : Actor.ActorUtils.XG_GetActorName(engine, id, ScriptRuntime.ModuleID);
             return Marshal.PtrToStringUTF8(name) ?? string.Empty;
         }
 

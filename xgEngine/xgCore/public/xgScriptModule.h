@@ -9,6 +9,8 @@
 
 namespace xg
 {
+    constexpr uint32_t INVALID_ID = ~uint32_t{ 0 };
+
     class ScriptEngine;   // forward declare
     class ScriptHost;
 	class SceneGraph;
@@ -17,6 +19,7 @@ namespace xg
     using UpdateFunc = void (*)(float);
     using ShutdownFunc = void (*)();
     using OnMessageFunc = void (*)(const char* typeName, void* payload, int payloadSize);
+
 
     class ScriptModule
     {
@@ -55,7 +58,7 @@ namespace xg
         ScriptHost* _host;
         ScriptEngine* _engine = nullptr;
         
-        uint32_t _moduleId = 0;
+        uint32_t _moduleId = INVALID_ID;
     private:
         const char* _id;
         const char* _group;

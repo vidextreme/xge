@@ -116,19 +116,17 @@ namespace xg
         if (xg::GetEnv("XG_UI_TEST_SPLASH_STEP", stepLimit, sizeof(stepLimit)))
             _startupStepLimit = std::atoi(stepLimit);
 
-        //MainWindow = NewWindow("xgEngine", 1280, 720);
         _moduleStorage = new ModuleStorage();
         _hostStorage = new HostStorage();
 
         _scriptTree = new ScriptTree();
-        //_codec = new JSONMessageCodec();
-        //_messenger = new MessengerImpl(_scriptTree);
         _rootModule = AddScriptModule("root", nullptr, nullptr, "core");
 		_rootNode = _scriptTree->FindNode(_rootModule);
         //auto ha = MessengerImpl::SuperTypeID;
 		RegisterSubsystem(_rootModule, new MessengerImpl(_scriptTree));
         auto* actorRegistry = new ActorRegistryImpl();
         RegisterSubsystem(_rootModule, actorRegistry);
+
         auto* componentData = new ComponentDataRegistryImpl();
         RegisterSubsystem(_rootModule, componentData);
         actorRegistry->AddDestroyListener(_rootModule->GetModuleId(), [](void* user, ActorID id)
@@ -470,6 +468,7 @@ namespace xg
         ScriptNode* node = _scriptTree->FindNode(module);
         if (node)
         {
+			uint32_t moduleId = module->GetModuleId();
             system = node->GetSubsystem(id);
             if(system == nullptr)
                 system = node->GetParent()->GetSubsystem(id);
@@ -481,6 +480,12 @@ namespace xg
     {
 		ScriptModule* module = GetScriptModule(moduleID);       
 
+        return GetSubsystemImpl(id, module);
+    }
+
+    Subsystem* Engine::GetSubsystemImpl(TypeID id, uint32_t moduleId)
+    {
+        ScriptModule* module = _scriptTree->FindModuleById(moduleId);
         return GetSubsystemImpl(id, module);
     }
 

@@ -112,6 +112,11 @@ namespace xg
         }
 
         template<typename T>
+        T* GetSubsystem(uint32_t moduleId) {
+            return static_cast<T*>(GetSubsystemImpl(T::SuperTypeID, moduleId));
+        }
+
+        template<typename T>
         T* GetSubsystemWithAlias(ScriptModule* module, const char* subsystemAlias) {
             return static_cast<T*>(GetSubsystemImpl(fnv1a(subsystemAlias), module));
         }
@@ -148,6 +153,7 @@ namespace xg
     protected:
         virtual Subsystem* GetSubsystemImpl(TypeID id, ScriptModule* module) = 0;
         virtual Subsystem* GetSubsystemImpl(TypeID id, const char* moduleID) = 0;
+        virtual Subsystem* GetSubsystemImpl(TypeID id, uint32_t moduleId) = 0;
         virtual void RegisterSubsystemImpl(ScriptModule* module, TypeID id, Subsystem* system) = 0;
 
     public:

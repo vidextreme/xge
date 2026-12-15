@@ -24,14 +24,14 @@ namespace xg
 
         public static Actor Create()
         {
-            Actor actor = new() { ID = ActorUtils.XG_CreateActor(ScriptRuntime._enginePtr) };
+            Actor actor = new() { ID = ActorUtils.XG_CreateActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) };
             ActorRegistry.Register(actor);
             return actor;
         }
 
         public static Actor Create(string actorName)
         {
-            Actor actor = new() { ID = ActorUtils.XG_CreateActorWithName(ScriptRuntime._enginePtr, actorName) };
+            Actor actor = new() { ID = ActorUtils.XG_CreateActorWithName(ScriptRuntime._enginePtr, actorName, ScriptRuntime.ModuleID) };
             ActorRegistry.Register(actor);
             return actor;
         }
@@ -190,7 +190,7 @@ namespace xg
             Release();
             ActorRegistry.Unregister(this);
             if (!_adopted)
-                ActorUtils.XG_DestroyActor(ScriptRuntime._enginePtr, ID);
+                ActorUtils.XG_DestroyActor(ScriptRuntime._enginePtr, ID, ScriptRuntime.ModuleID);
         }
 
         public string Name
@@ -252,30 +252,30 @@ namespace xg
         internal partial class ActorUtils
         {
             [LibraryImport("xgGameKernel", EntryPoint = "XG_CreateActor")]
-            internal static partial ulong XG_CreateActor(nint engine);
+            internal static partial ulong XG_CreateActor(nint engine, uint moduleId);
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_CreateActorWithName", StringMarshalling = StringMarshalling.Utf8)]
-            internal static partial ulong XG_CreateActorWithName(nint engine, string actorName);
+            internal static partial ulong XG_CreateActorWithName(nint engine, string actorName, uint moduleId);
 
             internal static string GetActorName(ActorID id)
             {
-                nint ptr = XG_GetActorName(ScriptRuntime._enginePtr, id);
+                nint ptr = XG_GetActorName(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID);
                 return Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
             }
 
             internal static void SetActorName(ActorID id, string newName)
             {
-                XG_SetActorName(ScriptRuntime._enginePtr, id, newName);
+                XG_SetActorName(ScriptRuntime._enginePtr, id, newName, ScriptRuntime.ModuleID);
             }
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_GetActorName")]
-            internal static partial nint XG_GetActorName(nint engine, ulong actorID);
+            internal static partial nint XG_GetActorName(nint engine, ulong actorID, uint moduleId);
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_SetActorName", StringMarshalling = StringMarshalling.Utf8)]
-            internal static partial nint XG_SetActorName(nint engine, ulong actorID, string newName);
+            internal static partial nint XG_SetActorName(nint engine, ulong actorID, string newName, uint moduleId);
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_DestroyActor")]
-            internal static partial void XG_DestroyActor(nint engine, ulong actorID);
+            internal static partial void XG_DestroyActor(nint engine, ulong actorID, uint moduleId);
         }
     }
 }

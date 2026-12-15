@@ -41,15 +41,16 @@ namespace xg
        
         void ForEachSubsystem(const std::function<void(Subsystem*)>& callback);
 
-		Subsystem* GetSubsystem(TypeID typeID)
-		{
-			auto it = _subsystems.find(typeID);
-			if (it != _subsystems.end())
-				return static_cast<Subsystem*>(it->second);
-			if (_parent)
-				return _parent->GetSubsystem(typeID);
-			return nullptr;
-		}
+        Subsystem* GetSubsystem(TypeID typeID)
+        {
+            auto it = _subsystems.find(typeID);
+            if (it != _subsystems.end())
+                return static_cast<Subsystem*>(it->second);
+
+            if (_parent)
+                return _parent->GetSubsystem(typeID);
+            return nullptr;
+        }
 
         template<typename T>
         T* GetSubsystem()
@@ -128,6 +129,7 @@ namespace xg
         ScriptNode* FindNode(ScriptModule* module) const;
         ScriptNode* FindNodeForCallback(Callback* cb) const;
         ScriptModule* FindModuleById(const char* id);
+        ScriptModule* FindModuleById(uint32_t moduleId);
 
         void ForEachNodeRecursive(ScriptNode* node, const std::function<void(ScriptNode*)>& callback);
         void ForEachModule(const std::function<void(ScriptModule*)>& callback);
@@ -152,6 +154,7 @@ namespace xg
         void DebugPrintNode(const ScriptNode* node, int depth) const;
 
         ScriptNode* _root;
+		void* _moduleStorage = nullptr;
     };
 
 }

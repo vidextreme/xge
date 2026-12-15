@@ -91,6 +91,7 @@ namespace xg
 	protected:
 		Subsystem* GetSubsystemImpl(TypeID id, ScriptModule* module) override;
 		Subsystem* GetSubsystemImpl(TypeID id, const char* moduleID) override;
+        Subsystem* GetSubsystemImpl(TypeID id, uint32_t moduleId) override;
 		void RegisterSubsystemImpl(ScriptModule* module, TypeID id, Subsystem* system) override;
 		bool UnregisterSubsystemImpl(ScriptModule* module, TypeID id) override;
     public:

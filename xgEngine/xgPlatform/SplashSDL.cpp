@@ -421,7 +421,7 @@ namespace xg
             {
                 const float x = (LogoPanelWidth - LogoSize) * 0.5f;
                 const float y = (SplashHeight - LogoSize) * 0.5f;
-                const SDL_FRect rect = { std::round(Px(x)), std::round(Px(y)), std::round(Px(LogoSize)), std::round(Px(LogoSize)) };
+                const SDL_FRect rect = { 0, 0, std::round(Px(LogoPanelWidth)), std::round(Px(SplashHeight)) };
                 SDL_RenderTexture(_renderer, _logo, nullptr, &rect);
             }
             Text(_copyrightText, _regular, 11.0f, _copyright, 10.0f, SplashHeight - 9.0f, TextCorner, LogoPanelWidth - 20.0f);

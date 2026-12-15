@@ -190,7 +190,7 @@ namespace xg
                     if (ActorRegistry.TryGet(e.Actor, out Actor? actor))
                         actor.Destroy();
                     else
-                        Actor.ActorUtils.XG_DestroyActor(engine, e.Actor);
+                        Actor.ActorUtils.XG_DestroyActor(engine, e.Actor, ScriptRuntime.ModuleID);
                     return;
                 case Op.Invoke:
                     e.Action?.Invoke();

@@ -9,6 +9,15 @@
 #include "xgSubsystem.h"
 namespace xg
 {
+    struct ScriptModuleStorage
+    {
+		static std::unordered_map<uint32_t, ScriptModule*>* GetModules(void* storage)
+		{
+			return static_cast<std::unordered_map<uint32_t, ScriptModule*>*>(storage);
+		}
+		std::unordered_map<uint32_t, ScriptModule*> Modules;
+    };
+
     ScriptNode::ScriptNode(ScriptModule* module)
         : _module(module), _parent(nullptr)
     {}
@@ -126,13 +135,25 @@ namespace xg
         }
     }
 
-    ScriptTree::ScriptTree() : _root(nullptr) {}
-    ScriptTree::~ScriptTree() { delete _root; }
+    ScriptTree::ScriptTree() : 
+        _root(nullptr),
+        _moduleStorage(new ScriptModuleStorage())
+    {
+    }
+
+    ScriptTree::~ScriptTree() 
+    { 
+        XG_DELETE(_root);
+        XG_DELETE(_moduleStorage);
+    }
 
     ScriptNode* ScriptTree::AddModule(ScriptModule* module, ScriptModule* parent)
     {
         if (!module)
             return nullptr;
+
+		ScriptModuleStorage* storage = static_cast<ScriptModuleStorage*>(_moduleStorage);
+		storage->Modules[module->GetModuleId()] = module;
 
         if (!parent)
         {
@@ -152,13 +173,16 @@ namespace xg
             return nullptr;
         }
 
-        return parentNode->AddChild(new ScriptNode(module));
+        auto child = new ScriptNode(module);
+        return parentNode->AddChild(child);
     }
 
     void ScriptTree::RemoveModule(ScriptModule* module)
     {
         if (!_root || !module)
             return;
+        ScriptModuleStorage* storage = static_cast<ScriptModuleStorage*>(_moduleStorage);
+		storage->Modules.erase(module->GetModuleId());
 
         if (_root->GetModule() == module)
         {
@@ -284,6 +308,13 @@ namespace xg
             return nullptr;
 
         return FindModuleByIdRecursive(_root, id);
+    }
+
+    ScriptModule* ScriptTree::FindModuleById(uint32_t moduleId)
+    {
+        ScriptModuleStorage* storage = static_cast<ScriptModuleStorage*>(_moduleStorage);
+        auto it = storage->Modules.find(moduleId);
+        return (it != storage->Modules.end()) ? it->second : nullptr;
     }
 
     ScriptModule* ScriptTree::FindModuleByIdRecursive(ScriptNode* node, const char* id)
