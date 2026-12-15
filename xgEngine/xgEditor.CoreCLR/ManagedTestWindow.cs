@@ -7,7 +7,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Test hook: exercises the managed xg.imui API (widgets + immediate drawing). Mirrors the native "Native Test".
+    // Test hook: exercises the managed xg.imui API (widgets + immediate drawing).
     // XG_UI_TEST_FOCUS=managed brings it to the front after startup; XG_UI_TEST_THROW=1 throws from OnGUI every frame.
     internal sealed class ManagedTestWindow : Panel
     {

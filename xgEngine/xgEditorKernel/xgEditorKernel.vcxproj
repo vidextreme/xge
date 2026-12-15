@@ -105,16 +105,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="EditorKernel.h" />
-    <ClInclude Include="NativeTestWindow.h" />
-    <ClInclude Include="SceneViewWindow.h" />
     <ClInclude Include="EditorSceneViewExports.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="pch.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="EditorKernel.cpp" />
-    <ClCompile Include="NativeTestWindow.cpp" />
-    <ClCompile Include="SceneViewWindow.cpp" />
     <ClCompile Include="EditorSceneViewExports.cpp" />
     <ClCompile Include="EditorTextureExports.cpp" />
     <ClCompile Include="EditorMeshExports.cpp" />

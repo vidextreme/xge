@@ -2,29 +2,12 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 #include "xgScriptModule.h"
-#include "xgEvent.h"
-#include "xgUIDraw.h"
-
 #include "xgPointers.h"
 
 namespace xg
 {
     class ScriptEngine;
     class UIHostSession;
-    class NativeTestWindow;
-    class NativeFloatingWindow;
-    class SceneViewWindow;
-
-    XG_SERIALIZABLE()
-        struct PlayerState
-    {
-        XG_FIELD()
-            int health;
-        XG_FIELD()
-            float x;
-        XG_FIELD()
-            float y;
-    };
 
     class EditorKernelModule : public ScriptModule
     {
@@ -42,13 +25,13 @@ namespace xg
         bool IsValid() const override { return _isValid; }
 
         SceneGraph* GetSceneGraph() override;
+
     private:
-        // Editor UI lifecycle (xgImUIKit host)
         void InitUI();
         void ShutdownUI();
 
         void OnMessage(const ScriptMessage& msg) override;
-    private:
+
         ScriptEngine* _engine = nullptr;
 
         bool _isValid = true;
@@ -57,8 +40,5 @@ namespace xg
         bool _standalone = false;
 
         xgUniquePtr<UIHostSession> _uiHost;
-        xgUniquePtr<NativeTestWindow> _nativeTestWindow;
-        xgUniquePtr<NativeFloatingWindow> _nativeFloatingWindow;
-        xgUniquePtr<SceneViewWindow> _sceneViewWindows[2];
     };
 }
