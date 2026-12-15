@@ -65,7 +65,7 @@ namespace xg
 
     SceneGraph* TransformSystemImpl::Graph() const
     {
-        return _engine ? _engine->GetSubsystem<SceneGraph>() : nullptr;
+        return _engine ? _engine->GetSubsystem<SceneGraph>(_ownerModuleId) : nullptr;
     }
 
     HierarchyNode* TransformSystemImpl::NodeOf(ActorID actor) const

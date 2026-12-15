@@ -141,6 +141,9 @@
     <ClInclude Include="public\xgActorRegistry.h" />
     <ClInclude Include="public\xgHierarchyNode.h" />
     <ClInclude Include="public\xgComponentData.h" />
+    <ClInclude Include="public\xgSubsystemFactory.h" />
+    <ClInclude Include="public\xgSceneDriver.h" />
+    <ClInclude Include="public\xgFrameEvents.h" />
     <ClInclude Include="public\xgTransforms.h" />
     <ClInclude Include="public\xgMeshRenderer.h" />
     <ClInclude Include="public\xgLights.h" />

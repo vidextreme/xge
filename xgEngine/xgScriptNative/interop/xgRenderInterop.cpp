@@ -13,11 +13,11 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 17;
+    constexpr int32_t RenderApiVersion = 18;
 
-    xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine)
+    xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine, uint32_t moduleId)
     {
-        return engine ? engine->GetSubsystem<xg::RenderSceneSystem>() : nullptr;
+        return engine ? engine->GetSubsystem<xg::RenderSceneSystem>(moduleId) : nullptr;
     }
 }
 
@@ -56,211 +56,211 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
 }
 
 // Adds debug lines to this frame (main thread). Returns 0 past the per-frame limit or without an engine.
-XG_MODULE_EXPORT uint32_t XG_RenderDrawLines(xg::ScriptEngine* engine, const xg::DebugLine* lines, uint32_t count)
+XG_MODULE_EXPORT uint32_t XG_RenderDrawLines(xg::ScriptEngine* engine, uint32_t moduleId, const xg::DebugLine* lines, uint32_t count)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->AddDebugLines(lines, count) ? 1u : 0u;
 }
 
 // Copies the renderer's last frame into stats (stats->Size set by the caller). Returns 0 before the first frame.
-XG_MODULE_EXPORT uint32_t XG_RenderGetStats(xg::ScriptEngine* engine, xg::RenderStats* stats)
+XG_MODULE_EXPORT uint32_t XG_RenderGetStats(xg::ScriptEngine* engine, uint32_t moduleId, xg::RenderStats* stats)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->GetRenderStats(stats) ? 1u : 0u;
 }
 
 // Registers a render feature type of moduleId (xgRenderPass.h); 0 for an invalid desc or without a renderer.
 XG_MODULE_EXPORT uint64_t XG_RenderRegisterFeatureType(xg::ScriptEngine* engine, uint32_t moduleId, const XG_RenderFeatureTypeDesc* desc)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->RegisterRenderFeatureType(moduleId, desc) : 0;
 }
 
 // Unregisters a type and removes its instances.
-XG_MODULE_EXPORT void XG_RenderUnregisterFeatureType(xg::ScriptEngine* engine, uint64_t type)
+XG_MODULE_EXPORT void XG_RenderUnregisterFeatureType(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type)
 {
-    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->UnregisterRenderFeatureType(type);
 }
 
 // The registered type with this id (UTF-8), or 0.
-XG_MODULE_EXPORT uint64_t XG_RenderFindFeatureType(xg::ScriptEngine* engine, const char* id)
+XG_MODULE_EXPORT uint64_t XG_RenderFindFeatureType(xg::ScriptEngine* engine, uint32_t moduleId, const char* id)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->FindRenderFeatureType(id) : 0;
 }
 
 // Fills up to capacity infos (each with Size set) and returns the number of registered types.
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypes(xg::ScriptEngine* engine, XG_RenderFeatureTypeInfo* infos, uint32_t capacity)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypes(xg::ScriptEngine* engine, uint32_t moduleId, XG_RenderFeatureTypeInfo* infos, uint32_t capacity)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderFeatureTypes(infos, capacity) : 0;
 }
 
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeSlot(xg::ScriptEngine* engine, uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeSlot(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type, uint32_t slot, XG_RenderSlotDesc* desc)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->GetRenderFeatureTypeSlot(type, slot, desc) ? 1u : 0u;
 }
 
 // Adds an instance of a type for moduleId; 0 for an invalid desc or without a renderer.
 XG_MODULE_EXPORT uint64_t XG_RenderAddFeature(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type, const XG_RenderFeatureDesc* desc)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->AddRenderFeature(moduleId, type, desc) : 0;
 }
 
-XG_MODULE_EXPORT void XG_RenderRemoveFeature(xg::ScriptEngine* engine, uint64_t feature)
+XG_MODULE_EXPORT void XG_RenderRemoveFeature(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature)
 {
-    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->RemoveRenderFeature(feature);
 }
 
-XG_MODULE_EXPORT void XG_RenderSetFeatureEnabled(xg::ScriptEngine* engine, uint64_t feature, uint32_t enabled)
+XG_MODULE_EXPORT void XG_RenderSetFeatureEnabled(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature, uint32_t enabled)
 {
-    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->SetRenderFeatureEnabled(feature, enabled != 0);
 }
 
 // XG_RenderFeatureState.
-XG_MODULE_EXPORT int32_t XG_RenderGetFeatureState(xg::ScriptEngine* engine, uint64_t feature)
+XG_MODULE_EXPORT int32_t XG_RenderGetFeatureState(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderFeatureState(feature) : XG_RenderFeatureUnknown;
 }
 
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeSetting(xg::ScriptEngine* engine, uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeSetting(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type, uint32_t setting, XG_RenderSettingDesc* desc)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->GetRenderFeatureTypeSetting(type, setting, desc) ? 1u : 0u;
 }
 
 // The type of an instance, or 0.
-XG_MODULE_EXPORT uint64_t XG_RenderGetFeatureType(xg::ScriptEngine* engine, uint64_t feature)
+XG_MODULE_EXPORT uint64_t XG_RenderGetFeatureType(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderFeatureType(feature) : 0;
 }
 
 // Copies up to size bytes of an instance's settings into data; returns the block's size.
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettings(xg::ScriptEngine* engine, uint64_t feature, void* data, uint32_t size)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettings(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature, void* data, uint32_t size)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderFeatureSettings(feature, data, size) : 0;
 }
 
 // Writes size bytes at offset into an instance's settings (clamped to each setting's range).
-XG_MODULE_EXPORT uint32_t XG_RenderSetFeatureSettings(xg::ScriptEngine* engine, uint64_t feature, uint32_t offset, const void* data, uint32_t size)
+XG_MODULE_EXPORT uint32_t XG_RenderSetFeatureSettings(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature, uint32_t offset, const void* data, uint32_t size)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->SetRenderFeatureSettings(feature, offset, data, size) ? 1u : 0u;
 }
 
 // Fills up to capacity entries (each with Size set) with the base pipeline's features in order; returns the count.
-XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineLayout(xg::ScriptEngine* engine, XG_RenderPipelineEntry* entries, uint32_t capacity)
+XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineLayout(xg::ScriptEngine* engine, uint32_t moduleId, XG_RenderPipelineEntry* entries, uint32_t capacity)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderPipelineLayout(entries, capacity) : 0;
 }
 
 // GetRenderPipelineLayout for one base pipeline ("xg.Forward", "xg.Deferred"; null = xg.Forward).
-XG_MODULE_EXPORT uint32_t XG_RenderGetBasePipelineLayout(xg::ScriptEngine* engine, const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity)
+XG_MODULE_EXPORT uint32_t XG_RenderGetBasePipelineLayout(xg::ScriptEngine* engine, uint32_t moduleId, const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderBasePipelineLayout(base, entries, capacity) : 0;
 }
 
 // The base pipelines by index (null past the last, or without a renderer).
-XG_MODULE_EXPORT const char* XG_RenderGetBasePipeline(xg::ScriptEngine* engine, uint32_t index)
+XG_MODULE_EXPORT const char* XG_RenderGetBasePipeline(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t index)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderBasePipeline(index) : nullptr;
 }
 
 // The base pipeline the views of one kind (a single XG_RenderView* bit) run.
-XG_MODULE_EXPORT const char* XG_RenderGetBasePipelineOf(xg::ScriptEngine* engine, uint32_t viewKind)
+XG_MODULE_EXPORT const char* XG_RenderGetBasePipelineOf(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t viewKind)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderBasePipelineOf(viewKind) : nullptr;
 }
 
 // Fills up to capacity infos (each with Size set) with the added instances of every module; returns the count.
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatures(xg::ScriptEngine* engine, XG_RenderFeatureInfo* infos, uint32_t capacity)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatures(xg::ScriptEngine* engine, uint32_t moduleId, XG_RenderFeatureInfo* infos, uint32_t capacity)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderFeatures(infos, capacity) : 0;
 }
 
 // XG_RenderQualityTier.
-XG_MODULE_EXPORT uint32_t XG_RenderGetQualityTier(xg::ScriptEngine* engine)
+XG_MODULE_EXPORT uint32_t XG_RenderGetQualityTier(xg::ScriptEngine* engine, uint32_t moduleId)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderQualityTier() : XG_RenderQualityHigh;
 }
 
-XG_MODULE_EXPORT void XG_RenderSetQualityTier(xg::ScriptEngine* engine, uint32_t tier)
+XG_MODULE_EXPORT void XG_RenderSetQualityTier(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t tier)
 {
-    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->SetRenderQualityTier(tier);
 }
 
 // The project's pipeline variant budget (0 = none).
-XG_MODULE_EXPORT void XG_RenderSetPipelineBudget(xg::ScriptEngine* engine, uint32_t budget)
+XG_MODULE_EXPORT void XG_RenderSetPipelineBudget(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t budget)
 {
-    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->SetPipelineBudget(budget);
 }
 
 // Copies up to size bytes of a type's default settings into data; returns the block's size.
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeDefaults(xg::ScriptEngine* engine, uint64_t type, void* data, uint32_t size)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeDefaults(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type, void* data, uint32_t size)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderFeatureTypeDefaults(type, data, size) : 0;
 }
 
 // An instance's settings as a camera at position (3 floats) sees them through the settings volumes.
-XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettingsAt(xg::ScriptEngine* engine, uint64_t feature, const float* position, void* data, uint32_t size)
+XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettingsAt(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature, const float* position, void* data, uint32_t size)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && position ? scene->GetRenderFeatureSettingsAt(feature, position, data, size) : 0;
 }
 
 // Assigns a render pipeline (asset GUID, null to unassign) to a xg::RenderPipelineSlot.
-XG_MODULE_EXPORT int32_t XG_RenderSetPipeline(xg::ScriptEngine* engine, uint32_t slot, const xg::ResourceGUID* pipeline)
+XG_MODULE_EXPORT int32_t XG_RenderSetPipeline(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t slot, const xg::ResourceGUID* pipeline)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->SetRenderPipeline(slot, pipeline) ? 1 : 0;
 }
 
 // Runs a whole .xdr file in place of a pipeline's data; null data drops the draft.
-XG_MODULE_EXPORT int32_t XG_RenderSetPipelineDraft(xg::ScriptEngine* engine, const xg::ResourceGUID* pipeline, const void* data, uint64_t size)
+XG_MODULE_EXPORT int32_t XG_RenderSetPipelineDraft(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* pipeline, const void* data, uint64_t size)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->SetRenderPipelineDraft(pipeline, data, size) ? 1 : 0;
 }
 
 // The instance a pipeline feature (by id) runs as, 0 when it isn't running.
-XG_MODULE_EXPORT uint64_t XG_RenderGetPipelineFeature(xg::ScriptEngine* engine, const xg::ResourceGUID* pipeline, const char* featureId)
+XG_MODULE_EXPORT uint64_t XG_RenderGetPipelineFeature(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* pipeline, const char* featureId)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderPipelineFeature(pipeline, featureId) : 0;
 }
 
-XG_MODULE_EXPORT int32_t XG_RenderIsPipelineFeature(xg::ScriptEngine* engine, uint64_t feature)
+XG_MODULE_EXPORT int32_t XG_RenderIsPipelineFeature(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene && scene->IsRenderPipelineFeature(feature) ? 1 : 0;
 }
 
-XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineVersion(xg::ScriptEngine* engine)
+XG_MODULE_EXPORT uint32_t XG_RenderGetPipelineVersion(xg::ScriptEngine* engine, uint32_t moduleId)
 {
-    xg::RenderSceneSystem* scene = RenderSceneOf(engine);
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     return scene ? scene->GetRenderPipelineVersion() : 0;
 }
 
 // Undoes run-time changes to the pipelines' instances (their values and Enabled) on the next update.
-XG_MODULE_EXPORT void XG_RenderRestorePipelines(xg::ScriptEngine* engine)
+XG_MODULE_EXPORT void XG_RenderRestorePipelines(xg::ScriptEngine* engine, uint32_t moduleId)
 {
-    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine))
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->RestoreRenderPipelines();
 }

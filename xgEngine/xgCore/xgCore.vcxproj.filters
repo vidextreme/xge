@@ -117,6 +117,66 @@
     <ClInclude Include="SceneGraphFactoryImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="TextureResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="ModelResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="ShaderResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="ProfileResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="RenderPipelines.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="NoCodeFeatures.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="EngineAssets.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="MaterialResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="MeshRenderSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="LightSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PhysicsSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PhysicsMaterialResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="CollisionResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="RenderSceneSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="ArchetypeDriveSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="ArchetypeResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="InputSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="LoggerImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SubsystemFactoryImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SceneDriverImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -189,6 +249,60 @@
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="SceneGraphFactoryImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="TextureResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="ModelResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="ProfileResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="RenderPipelines.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="NoCodeFeatures.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="MaterialResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="MeshRenderSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="LightSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="PhysicsSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="PhysicsMaterialResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="CollisionResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="RenderSceneSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="ArchetypeDriveSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="ArchetypeResources.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="LoggerImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="SubsystemFactoryImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneDriverImpl.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
   </ItemGroup>

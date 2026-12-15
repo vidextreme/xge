@@ -3,9 +3,15 @@
 #include "xgSceneNode.h"
 #include "xgRenderPass.h"
 #include "xgResources.h"
+#include "xgFrameEvents.h"
+#include <vector>
 
 namespace xg
 {
+	class ActorRegistry;
+	class SceneDriver;
+	class SubsystemFactory;
+
 	class GameKernelModule : public ScriptModule
 	{
 	public:
@@ -28,6 +34,12 @@ namespace xg
 			bool Fail = false;
 		};
 	private:
+		Subsystem* CreateSubsystem(SubsystemFactory* factory, ActorRegistry* actorRegistry, const char* typeKey);
+		static void OnFrame(void* user, const FrameEvent* event);
+
+		// Interface ids of the subsystems this module registered, in registration order (torn down in reverse)
+		std::vector<TypeID> _subsystems;
+		SceneDriver* _sceneDriver = nullptr;
 
 
 		ScriptEngine* _engine = nullptr;

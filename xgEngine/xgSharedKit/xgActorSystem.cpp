@@ -97,7 +97,7 @@ bool XG_ActorSetParentEx(ScriptEngine* engine, ActorID child, ActorID parent, bo
     TransformSystem* transforms = engine ? engine->GetSubsystem<TransformSystem>(moduleId) : nullptr;
     if (transforms)
         return transforms->SetParent(child, parent, keepWorld);
-    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>() : nullptr;
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
     SceneNodeHierarchy* childNode = HierarchyOf(sceneGraph, child);
     if (!childNode)
         return false;

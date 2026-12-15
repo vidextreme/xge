@@ -7,6 +7,7 @@
 #include "xgScriptMessage.h"
 #include "xgDynamicObject.h"
 #include "xgBase.h"
+#include "xgFrameEvents.h"
 
 namespace xg
 {
@@ -132,6 +133,12 @@ namespace xg
 			return RegisterSubsystemImpl(module, T::SuperTypeID, system);
         }
 
+        // Registers under an interface id known only at runtime (e.g. from SubsystemFactory::Create)
+        void RegisterSubsystemByTypeID(ScriptModule* module, TypeID id, Subsystem* system)
+        {
+            RegisterSubsystemImpl(module, id, system);
+        }
+
         template<typename T>
         void RegisterSubsystemWithAlias(ScriptModule* module, T* system, const char* subsystemAlias)
         {
@@ -143,6 +150,11 @@ namespace xg
         bool UnregisterSubsystem(ScriptModule* module)
         {
             return UnregisterSubsystemImpl(module, T::SuperTypeID);
+        }
+
+        bool UnregisterSubsystemByTypeID(ScriptModule* module, TypeID id)
+        {
+            return UnregisterSubsystemImpl(module, id);
         }
 
         bool UnregisterSubsystemWithAlias(ScriptModule* module, const char* subsystemAlias)
@@ -218,5 +230,11 @@ namespace xg
 
         // The fixed update clock (EngineConfig.FixedUpdateHz/MaxFixedSteps at start); values <= 0 keep the current one.
         virtual void SetFixedUpdate(int hz, int maxSteps) = 0;
+
+        // Frame events for a module's own systems. Remove them in the module's Shutdown; the engine also drops them
+        // when the module is destroyed.
+        virtual void AddFrameCallback(uint32_t moduleId, FrameCallback fn, void* user) = 0;
+        virtual void RemoveFrameCallbacks(uint32_t moduleId) = 0;
+        virtual Renderer* GetRenderer() const = 0;
     };
 }

@@ -23,7 +23,7 @@ namespace xg
         internal override void AttachInternal(Actor actor)
         {
             foreach ((uint type, _) in DataTypes)
-                if (type == 0 || ComponentData.Native.Add(ScriptRuntime._enginePtr, type, actor.ID) == null)
+                if (type == 0 || ComponentData.Native.Add(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, actor.ID) == null)
                     Debug.LogError($"[ComponentData] {GetType().Name}: could not add data to actor {(ulong)actor.ID}.");
             RegisterUpdates();
         }
@@ -33,7 +33,7 @@ namespace xg
             if (GameScriptHost.IsUnloading)
                 return;
             foreach ((uint type, _) in DataTypes)
-                ComponentData.Native.Release(ScriptRuntime._enginePtr, type, actor.ID);
+                ComponentData.Native.Release(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, actor.ID);
         }
 
         private protected abstract void RegisterUpdates();

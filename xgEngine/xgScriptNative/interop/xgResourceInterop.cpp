@@ -135,120 +135,120 @@ XG_MODULE_EXPORT uint32_t XG_ResourceInvalidate(xg::ScriptEngine* engine, const 
 }
 
 // Draws the mesh render system handed to the renderer last frame, and how many had their material resolved.
-XG_MODULE_EXPORT int32_t XG_MeshRenderStats(xg::ScriptEngine* engine, int32_t* outMaterialDraws)
+XG_MODULE_EXPORT int32_t XG_MeshRenderStats(xg::ScriptEngine* engine, uint32_t moduleId, int32_t* outMaterialDraws)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(moduleId) : nullptr;
     if (outMaterialDraws)
         *outMaterialDraws = system ? system->GetMaterialDrawCount() : 0;
     return system ? system->GetDrawCount() : 0;
 }
 
 // Lights the light system handed to the renderer last frame (ambient lights included).
-XG_MODULE_EXPORT int32_t XG_LightStats(xg::ScriptEngine* engine)
+XG_MODULE_EXPORT int32_t XG_LightStats(xg::ScriptEngine* engine, uint32_t moduleId)
 {
-    xg::LightSystem* system = engine ? engine->GetSubsystem<xg::LightSystem>() : nullptr;
+    xg::LightSystem* system = engine ? engine->GetSubsystem<xg::LightSystem>(moduleId) : nullptr;
     return system ? system->GetLightCount() : 0;
 }
 
 // Replaces the actors hidden in the editor (their scene draws are skipped by the Scene view).
-XG_MODULE_EXPORT void XG_MeshRenderSetEditorHidden(xg::ScriptEngine* engine, const uint64_t* actors, uint32_t count)
+XG_MODULE_EXPORT void XG_MeshRenderSetEditorHidden(xg::ScriptEngine* engine, uint32_t moduleId, const uint64_t* actors, uint32_t count)
 {
-    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr)
+    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(moduleId) : nullptr)
         system->SetEditorHidden(actors, actors ? count : 0);
 }
 
 // Replaces the actors selected in the editor (their scene draws are what the selection outline draws).
-XG_MODULE_EXPORT void XG_MeshRenderSetEditorSelected(xg::ScriptEngine* engine, const uint64_t* actors, uint32_t count)
+XG_MODULE_EXPORT void XG_MeshRenderSetEditorSelected(xg::ScriptEngine* engine, uint32_t moduleId, const uint64_t* actors, uint32_t count)
 {
-    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr)
+    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(moduleId) : nullptr)
         system->SetEditorSelected(actors, actors ? count : 0);
 }
 
 // Editor preview of an unsaved material on one actor's mesh renderer (null material or 0 removes it).
-XG_MODULE_EXPORT void XG_MeshRenderSetEditorOverride(xg::ScriptEngine* engine, uint64_t actor, const xg::ResourceGUID* material, uint64_t rendererMaterial)
+XG_MODULE_EXPORT void XG_MeshRenderSetEditorOverride(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, const xg::ResourceGUID* material, uint64_t rendererMaterial)
 {
-    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr)
+    if (xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(moduleId) : nullptr)
         system->SetEditorMaterialOverride(actor, material, rendererMaterial);
 }
 
 // Runtime meshes, textures and materials made from data (xg::MeshRenderSystem): owned by the calling module.
 XG_MODULE_EXPORT uint64_t XG_RuntimeMeshCreate(xg::ScriptEngine* engine, uint32_t module, const xg::RuntimeMeshDesc* desc)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(module) : nullptr;
     return system ? system->CreateRuntimeMesh(module, desc) : 0;
 }
 
 XG_MODULE_EXPORT uint64_t XG_RuntimeTextureCreate(xg::ScriptEngine* engine, uint32_t module, const xg::RuntimeTextureDesc* desc)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(module) : nullptr;
     return system ? system->CreateRuntimeTexture(module, desc) : 0;
 }
 
 XG_MODULE_EXPORT uint64_t XG_RuntimeMaterialCreate(xg::ScriptEngine* engine, uint32_t module, const xg::RuntimeMaterialDesc* desc)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(module) : nullptr;
     return system ? system->CreateRuntimeMaterial(module, desc) : 0;
 }
 
 XG_MODULE_EXPORT int32_t XG_RuntimeMaterialUpdate(xg::ScriptEngine* engine, uint32_t module, uint64_t material, const xg::RuntimeMaterialDesc* desc)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(module) : nullptr;
     return system && system->UpdateRuntimeMaterial(module, material, desc) ? 1 : 0;
 }
 
 XG_MODULE_EXPORT int32_t XG_RuntimeObjectDestroy(xg::ScriptEngine* engine, uint32_t module, uint32_t kind, uint64_t id)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(module) : nullptr;
     return system && system->DestroyRuntimeObject(module, static_cast<xg::RuntimeObjectKind>(kind), id) ? 1 : 0;
 }
 
 XG_MODULE_EXPORT uint32_t XG_RuntimeObjectCount(xg::ScriptEngine* engine, uint32_t module)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(module) : nullptr;
     return system ? system->GetRuntimeObjectCount(module) : 0;
 }
 
 // Draws a runtime mesh this frame; world is 16 floats, row-major for row vectors.
-XG_MODULE_EXPORT int32_t XG_RuntimeMeshDraw(xg::ScriptEngine* engine, uint64_t mesh, uint64_t material, const float* world)
+XG_MODULE_EXPORT int32_t XG_RuntimeMeshDraw(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t mesh, uint64_t material, const float* world)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(moduleId) : nullptr;
     return system && system->DrawRuntimeMesh(mesh, material, world) ? 1 : 0;
 }
 
 // Draws the archetype drive system added last frame, and how many object instances were ready.
-XG_MODULE_EXPORT int32_t XG_ArchetypeDriveStats(xg::ScriptEngine* engine, int32_t* outReady)
+XG_MODULE_EXPORT int32_t XG_ArchetypeDriveStats(xg::ScriptEngine* engine, uint32_t moduleId, int32_t* outReady)
 {
-    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>() : nullptr;
+    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>(moduleId) : nullptr;
     if (outReady)
         *outReady = system ? system->GetReadyCount() : 0;
     return system ? system->GetDrawCount() : 0;
 }
 
 // World matrix (16 floats) of the named node of an actor's object (exposed proxies first).
-XG_MODULE_EXPORT bool XG_ArchetypeDriverGetNodeWorld(xg::ScriptEngine* engine, uint64_t actor, const char* name, float* outWorld)
+XG_MODULE_EXPORT bool XG_ArchetypeDriverGetNodeWorld(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, const char* name, float* outWorld)
 {
-    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>() : nullptr;
+    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>(moduleId) : nullptr;
     return system && system->GetNodeWorld(static_cast<xg::ActorID>(actor), name, outWorld);
 }
 
 // The Composition Actor of a driver actor by Object name (0 when none).
-XG_MODULE_EXPORT uint64_t XG_ArchetypeDriverGetActor(xg::ScriptEngine* engine, uint64_t driver, const char* name)
+XG_MODULE_EXPORT uint64_t XG_ArchetypeDriverGetActor(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t driver, const char* name)
 {
-    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>() : nullptr;
+    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>(moduleId) : nullptr;
     return system ? system->GetCompositionActor(static_cast<xg::ActorID>(driver), name) : 0;
 }
 
 // The driver actor owning a Composition Actor (0 when the actor isn't one).
-XG_MODULE_EXPORT uint64_t XG_ArchetypeDriverGetOwner(xg::ScriptEngine* engine, uint64_t actor)
+XG_MODULE_EXPORT uint64_t XG_ArchetypeDriverGetOwner(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor)
 {
-    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>() : nullptr;
+    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>(moduleId) : nullptr;
     return system ? system->GetCompositionOwner(static_cast<xg::ActorID>(actor)) : 0;
 }
 
 // Takes the next spawned Composition Actor waiting for its authored components (see ArchetypeDriveSystem::TakeSpawned).
-XG_MODULE_EXPORT int32_t XG_ArchetypeDriverTakeSpawned(xg::ScriptEngine* engine, uint64_t* outActor, char* json, int32_t capacity)
+XG_MODULE_EXPORT int32_t XG_ArchetypeDriverTakeSpawned(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t* outActor, char* json, int32_t capacity)
 {
-    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>() : nullptr;
+    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>(moduleId) : nullptr;
     xg::ActorID actor = 0;
     const int32_t length = system ? system->TakeSpawned(&actor, json, capacity) : -1;
     if (outActor)
@@ -257,9 +257,9 @@ XG_MODULE_EXPORT int32_t XG_ArchetypeDriverTakeSpawned(xg::ScriptEngine* engine,
 }
 
 // The submesh item GUID of a part of a Ready "model" resource.
-XG_MODULE_EXPORT bool XG_ResourceGetModelPartItem(xg::ScriptEngine* engine, uint64_t handle, int32_t index, xg::ResourceGUID* outItem)
+XG_MODULE_EXPORT bool XG_ResourceGetModelPartItem(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t handle, int32_t index, xg::ResourceGUID* outItem)
 {
-    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>() : nullptr;
+    xg::ArchetypeDriveSystem* system = engine ? engine->GetSubsystem<xg::ArchetypeDriveSystem>(moduleId) : nullptr;
     return system && system->GetModelPartItem(static_cast<xg::ResourceHandle>(handle), index, outItem);
 }
 
@@ -274,9 +274,9 @@ XG_MODULE_EXPORT uint64_t XG_ResourceGetShader(xg::ScriptEngine* engine, uint64_
 }
 
 // The renderer material of a Ready "material" resource (0 until its shader and textures are loaded).
-XG_MODULE_EXPORT uint64_t XG_ResourceResolveMaterial(xg::ScriptEngine* engine, uint64_t handle)
+XG_MODULE_EXPORT uint64_t XG_ResourceResolveMaterial(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t handle)
 {
-    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>() : nullptr;
+    xg::MeshRenderSystem* system = engine ? engine->GetSubsystem<xg::MeshRenderSystem>(moduleId) : nullptr;
     return system ? system->ResolveMaterial(handle) : 0;
 }
 

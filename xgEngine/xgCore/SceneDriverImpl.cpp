@@ -1,0 +1,164 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+#include "pch.h"
+#include "SceneDriverImpl.h"
+#include "public/xgEngine.h"
+#include "xgTransforms.h"
+#include "xgResources.h"
+#include "MeshRenderSystemImpl.h"
+#include "LightSystemImpl.h"
+#include "RenderSceneSystemImpl.h"
+#include "ArchetypeDriveSystemImpl.h"
+#include "PhysicsSystemImpl.h"
+#include <cstring>
+#include <string>
+
+namespace xg
+{
+    SceneDriverImpl::SceneDriverImpl(Engine* engine, uint32_t moduleId)
+        : _engine(engine)
+        , _moduleId(moduleId)
+    {}
+
+    void SceneDriverImpl::Bind()
+    {
+        if (_bound || !_engine)
+            return;
+        _bound = true;
+        _transforms = _engine->GetSubsystem<TransformSystem>(_moduleId);
+        _meshes = static_cast<MeshRenderSystemImpl*>(_engine->GetSubsystem<MeshRenderSystem>(_moduleId));
+        _lights = static_cast<LightSystemImpl*>(_engine->GetSubsystem<LightSystem>(_moduleId));
+        _renderScene = static_cast<RenderSceneSystemImpl*>(_engine->GetSubsystem<RenderSceneSystem>(_moduleId));
+        _archetypes = static_cast<ArchetypeDriveSystemImpl*>(_engine->GetSubsystem<ArchetypeDriveSystem>(_moduleId));
+        _physics = static_cast<PhysicsSystemImpl*>(_engine->GetSubsystem<PhysicsSystem>(_moduleId));
+        ApplyConfig();
+    }
+
+    void SceneDriverImpl::ApplyConfig()
+    {
+        const EngineConfig* config = _engine->GetEngineConfig();
+        if (!_renderScene || !config || !config->RenderPipeline || !*config->RenderPipeline)
+            return;
+        ResourceGUID pipeline = {};
+        if (ParseResourceGUID(config->RenderPipeline, std::strlen(config->RenderPipeline), &pipeline) && !IsZero(pipeline))
+            _renderScene->SetRenderPipeline(static_cast<uint32_t>(RenderPipelineSlot::Default), &pipeline);
+        else
+            xg::Log(xg::MessageType::Warning, "RenderPipeline \"%s\" isn't an asset GUID", config->RenderPipeline);
+    }
+
+    void SceneDriverImpl::AttachRenderer(Renderer* renderer)
+    {
+        if (_renderScene)
+            _renderScene->SetRenderer(renderer);
+        if (_meshes)
+            _meshes->SetRenderer(renderer);
+
+        ResourceSystem* resources = _engine->GetSubsystem<ResourceSystem>(_moduleId);
+        const Engine::RenderResourceTypes types = _engine->GetRenderResourceTypes();
+        if (_renderScene && resources)
+        {
+            if (types.Texture != 0)
+                _renderScene->SetTextureResources(resources, types.Texture);
+            if (types.Shader != 0 && types.Material != 0)
+                _renderScene->SetPassResources(resources, types.Shader, types.Material);
+            if (types.Profile != 0)
+                _renderScene->SetProfileResources(resources, types.Profile);
+        }
+
+        const EngineConfig* config = _engine->GetEngineConfig();
+        if (_tierApplied || !_renderScene || !config || !config->RenderTier || !*config->RenderTier)
+            return;
+        _tierApplied = true;
+        const std::string tier = config->RenderTier;
+        if (tier == "low" || tier == "Low")
+            _renderScene->SetRenderQualityTier(XG_RenderQualityLow);
+        else if (tier == "medium" || tier == "Medium")
+            _renderScene->SetRenderQualityTier(XG_RenderQualityMedium);
+        else if (tier == "high" || tier == "High")
+            _renderScene->SetRenderQualityTier(XG_RenderQualityHigh);
+        else
+            xg::Log(xg::MessageType::Warning, "RenderTier \"%s\" isn't low, medium or high", config->RenderTier);
+    }
+
+    void SceneDriverImpl::DetachRenderer()
+    {
+        if (_renderScene)
+        {
+            _renderScene->SetPassResources(nullptr, 0, 0);
+            _renderScene->SetTextureResources(nullptr, 0);
+            _renderScene->SetProfileResources(nullptr, 0);
+            _renderScene->SetRenderer(nullptr);
+        }
+        if (_meshes)
+            _meshes->SetRenderer(nullptr);
+    }
+
+    void SceneDriverImpl::OnFrame(const FrameEvent* event)
+    {
+        if (!event)
+            return;
+        Bind();
+        Renderer* renderer = event->ActiveRenderer;
+        switch (event->Phase)
+        {
+        case FramePhase::FixedBegin:
+            if (_physics)
+                _physics->BeginFrame();
+            break;
+        case FramePhase::FixedStep:
+            if (_physics)
+                _physics->Step(event->Dt, event->Simulate != 0);
+            break;
+        case FramePhase::PreRender:
+            if (_transforms)
+                _transforms->Update();
+            _sceneDraws.clear();
+            if (_archetypes)
+                _archetypes->Update(renderer, _sceneDraws, _meshes);
+            if (_meshes)
+                _meshes->Update(renderer, _sceneDraws);
+            if (_lights)
+                _lights->Update(renderer);
+            if (_renderScene)
+                _renderScene->Submit(renderer, _lights);
+            break;
+        case FramePhase::PostRender:
+            if (_renderScene)
+                _renderScene->ReadStats(renderer);
+            break;
+        case FramePhase::RendererChanged:
+            if (renderer)
+                AttachRenderer(renderer);
+            else
+                DetachRenderer();
+            break;
+        default:
+            break;
+        }
+    }
+
+    bool SceneDriverImpl::SetPhysicsBackend(const char* path)
+    {
+        Bind();
+        return _physics && _physics->SetBackendModule(path);
+    }
+
+    void SceneDriverImpl::Shutdown()
+    {
+        if (_archetypes)
+            _archetypes->Detach();
+        if (_meshes)
+            _meshes->Detach();
+        if (_lights)
+            _lights->Detach();
+        if (_renderScene)
+            _renderScene->Detach();
+        _transforms = nullptr;
+        _meshes = nullptr;
+        _lights = nullptr;
+        _renderScene = nullptr;
+        _archetypes = nullptr;
+        _physics = nullptr;
+        _sceneDraws.clear();
+    }
+}

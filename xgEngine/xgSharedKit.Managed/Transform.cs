@@ -41,20 +41,20 @@ namespace xg
         // A proxy for any actor (including other modules' actors); check IsValid before use.
         public static Transform Of(ActorID id) => new(id);
 
-        public static bool Exists(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformHas(ScriptRuntime._enginePtr, id) != 0;
+        public static bool Exists(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformHas(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID) != 0;
 
         public bool IsValid => Exists(ActorID);
 
         public TransformData Local
         {
-            get { TransformData t; Check(XG_TransformGetLocal(ScriptRuntime._enginePtr, ActorID, &t)); return t; }
-            set { ScriptThread.CheckMain("Transform.Local"); Check(XG_TransformSetLocal(ScriptRuntime._enginePtr, ActorID, &value)); }
+            get { TransformData t; Check(XG_TransformGetLocal(ScriptRuntime._enginePtr, ActorID, &t, ScriptRuntime.ModuleID)); return t; }
+            set { ScriptThread.CheckMain("Transform.Local"); Check(XG_TransformSetLocal(ScriptRuntime._enginePtr, ActorID, &value, ScriptRuntime.ModuleID)); }
         }
 
         public TransformData World
         {
-            get { ScriptThread.CheckMain("Transform.World"); TransformData t; Check(XG_TransformGetWorld(ScriptRuntime._enginePtr, ActorID, &t)); return t; }
-            set { ScriptThread.CheckMain("Transform.World"); Check(XG_TransformSetWorld(ScriptRuntime._enginePtr, ActorID, &value)); }
+            get { ScriptThread.CheckMain("Transform.World"); TransformData t; Check(XG_TransformGetWorld(ScriptRuntime._enginePtr, ActorID, &t, ScriptRuntime.ModuleID)); return t; }
+            set { ScriptThread.CheckMain("Transform.World"); Check(XG_TransformSetWorld(ScriptRuntime._enginePtr, ActorID, &value, ScriptRuntime.ModuleID)); }
         }
 
         public Vector3 LocalPosition
@@ -97,7 +97,7 @@ namespace xg
         // Row-major for row vectors (v * M).
         public Matrix4x4 LocalToWorld
         {
-            get { Matrix4x4 m; Check(XG_TransformGetWorldMatrix(ScriptRuntime._enginePtr, ActorID, (float*)&m)); return m; }
+            get { Matrix4x4 m; Check(XG_TransformGetWorldMatrix(ScriptRuntime._enginePtr, ActorID, (float*)&m, ScriptRuntime.ModuleID)); return m; }
         }
 
         public void GetLocal(out Vector3 position, out Quaternion rotation, out Vector3 scale)
@@ -136,7 +136,7 @@ namespace xg
                 throw new ArgumentException("output is shorter than actors", nameof(output));
             fixed (ActorID* ids = actors)
             fixed (TransformData* o = output)
-                return XG_TransformGetLocals(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, o);
+                return XG_TransformGetLocals(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, o, ScriptRuntime.ModuleID);
         }
 
         public static int SetLocals(ReadOnlySpan<ActorID> actors, ReadOnlySpan<TransformData> values)
@@ -145,7 +145,7 @@ namespace xg
                 throw new ArgumentException("values is shorter than actors", nameof(values));
             fixed (ActorID* ids = actors)
             fixed (TransformData* v = values)
-                return XG_TransformSetLocals(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, v);
+                return XG_TransformSetLocals(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, v, ScriptRuntime.ModuleID);
         }
 
         public static int GetWorlds(ReadOnlySpan<ActorID> actors, Span<TransformData> output)
@@ -154,7 +154,7 @@ namespace xg
                 throw new ArgumentException("output is shorter than actors", nameof(output));
             fixed (ActorID* ids = actors)
             fixed (TransformData* o = output)
-                return XG_TransformGetWorlds(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, o);
+                return XG_TransformGetWorlds(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, o, ScriptRuntime.ModuleID);
         }
 
         public static int SetWorlds(ReadOnlySpan<ActorID> actors, ReadOnlySpan<TransformData> values)
@@ -163,10 +163,10 @@ namespace xg
                 throw new ArgumentException("values is shorter than actors", nameof(values));
             fixed (ActorID* ids = actors)
             fixed (TransformData* v = values)
-                return XG_TransformSetWorlds(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, v);
+                return XG_TransformSetWorlds(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, v, ScriptRuntime.ModuleID);
         }
 
-        public static ulong CurrentVersion => ScriptRuntime._enginePtr == 0 ? 0 : XG_TransformGetVersion(ScriptRuntime._enginePtr);
+        public static ulong CurrentVersion => ScriptRuntime._enginePtr == 0 ? 0 : XG_TransformGetVersion(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
 
         // Actors whose transform changed after since (see CurrentVersion).
         public static void CollectChanged(ulong since, List<ActorID> result)
@@ -175,12 +175,12 @@ namespace xg
             nint engine = ScriptRuntime._enginePtr;
             if (engine == 0)
                 return;
-            int count = XG_TransformCollectChanged(engine, since, null, 0);
+            int count = XG_TransformCollectChanged(engine, since, null, 0, ScriptRuntime.ModuleID);
             if (count == 0)
                 return;
             ulong[] ids = new ulong[count];
             fixed (ulong* p = ids)
-                count = Math.Min(XG_TransformCollectChanged(engine, since, p, count), count);
+                count = Math.Min(XG_TransformCollectChanged(engine, since, p, count, ScriptRuntime.ModuleID), count);
             for (int i = 0; i < count; i++)
                 result.Add(new ActorID(ids[i]));
         }
@@ -192,12 +192,12 @@ namespace xg
             nint engine = ScriptRuntime._enginePtr;
             if (engine == 0)
                 return;
-            int count = XG_TransformGetActors(engine, null, 0);
+            int count = XG_TransformGetActors(engine, null, 0, ScriptRuntime.ModuleID);
             if (count == 0)
                 return;
             ulong[] ids = new ulong[count];
             fixed (ulong* p = ids)
-                count = Math.Min(XG_TransformGetActors(engine, p, count), count);
+                count = Math.Min(XG_TransformGetActors(engine, p, count, ScriptRuntime.ModuleID), count);
             for (int i = 0; i < count; i++)
                 result.Add(new ActorID(ids[i]));
         }
@@ -259,8 +259,8 @@ namespace xg
             }
         }
 
-        internal static bool Add(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformAdd(ScriptRuntime._enginePtr, id) != 0;
-        internal static bool Remove(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformRemove(ScriptRuntime._enginePtr, id) != 0;
+        internal static bool Add(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformAdd(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID) != 0;
+        internal static bool Remove(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformRemove(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID) != 0;
 
         public bool Equals(Transform? other) => other is not null && (ulong)other.ActorID == (ulong)ActorID;
         public override bool Equals(object? obj) => obj is Transform other && Equals(other);
@@ -274,48 +274,48 @@ namespace xg
         }
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformAdd")]
-        private static partial byte XG_TransformAdd(nint engine, ulong id);
+        private static partial byte XG_TransformAdd(nint engine, ulong id, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformRemove")]
-        private static partial byte XG_TransformRemove(nint engine, ulong id);
+        private static partial byte XG_TransformRemove(nint engine, ulong id, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformHas")]
-        private static partial byte XG_TransformHas(nint engine, ulong id);
+        private static partial byte XG_TransformHas(nint engine, ulong id, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetLocal")]
-        private static partial byte XG_TransformGetLocal(nint engine, ulong id, TransformData* output);
+        private static partial byte XG_TransformGetLocal(nint engine, ulong id, TransformData* output, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformSetLocal")]
-        private static partial byte XG_TransformSetLocal(nint engine, ulong id, TransformData* value);
+        private static partial byte XG_TransformSetLocal(nint engine, ulong id, TransformData* value, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetWorld")]
-        private static partial byte XG_TransformGetWorld(nint engine, ulong id, TransformData* output);
+        private static partial byte XG_TransformGetWorld(nint engine, ulong id, TransformData* output, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformSetWorld")]
-        private static partial byte XG_TransformSetWorld(nint engine, ulong id, TransformData* value);
+        private static partial byte XG_TransformSetWorld(nint engine, ulong id, TransformData* value, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetWorldMatrix")]
-        private static partial byte XG_TransformGetWorldMatrix(nint engine, ulong id, float* output);
+        private static partial byte XG_TransformGetWorldMatrix(nint engine, ulong id, float* output, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetLocals")]
-        private static partial int XG_TransformGetLocals(nint engine, ulong* ids, int count, TransformData* output);
+        private static partial int XG_TransformGetLocals(nint engine, ulong* ids, int count, TransformData* output, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformSetLocals")]
-        private static partial int XG_TransformSetLocals(nint engine, ulong* ids, int count, TransformData* values);
+        private static partial int XG_TransformSetLocals(nint engine, ulong* ids, int count, TransformData* values, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetWorlds")]
-        private static partial int XG_TransformGetWorlds(nint engine, ulong* ids, int count, TransformData* output);
+        private static partial int XG_TransformGetWorlds(nint engine, ulong* ids, int count, TransformData* output, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformSetWorlds")]
-        private static partial int XG_TransformSetWorlds(nint engine, ulong* ids, int count, TransformData* values);
+        private static partial int XG_TransformSetWorlds(nint engine, ulong* ids, int count, TransformData* values, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetVersion")]
-        private static partial ulong XG_TransformGetVersion(nint engine);
+        private static partial ulong XG_TransformGetVersion(nint engine, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformGetActors")]
-        private static partial int XG_TransformGetActors(nint engine, ulong* output, int capacity);
+        private static partial int XG_TransformGetActors(nint engine, ulong* output, int capacity, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_TransformCollectChanged")]
-        private static partial int XG_TransformCollectChanged(nint engine, ulong since, ulong* output, int capacity);
+        private static partial int XG_TransformCollectChanged(nint engine, ulong since, ulong* output, int capacity, uint moduleId);
     }
 }

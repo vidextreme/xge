@@ -127,6 +127,9 @@ namespace xg
         void CollectDescendants(ScriptModule* module, std::vector<ScriptModule*>& out);
 
         ScriptNode* FindNode(ScriptModule* module) const;
+        ScriptNode* FindNodeById(uint32_t moduleId) const;
+        // Puts another module on the node (stopped placeholders, restarts) and keeps the id lookups in step.
+        void SetNodeModule(ScriptNode* node, ScriptModule* module);
         ScriptNode* FindNodeForCallback(Callback* cb) const;
         ScriptModule* FindModuleById(const char* id);
         ScriptModule* FindModuleById(uint32_t moduleId);

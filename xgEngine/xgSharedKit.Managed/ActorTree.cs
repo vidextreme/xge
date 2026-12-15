@@ -20,12 +20,12 @@ namespace xg
             ulong[] buffer = Buffer(64);
             int count;
             fixed (ulong* p = buffer)
-                count = XG_ActorGetRoots(engine, p, buffer.Length);
+                count = XG_ActorGetRoots(engine, p, buffer.Length, ScriptRuntime.ModuleID);
             if (count > buffer.Length)
             {
                 buffer = Buffer(count);
                 fixed (ulong* p = buffer)
-                    count = Math.Min(XG_ActorGetRoots(engine, p, buffer.Length), buffer.Length);
+                    count = Math.Min(XG_ActorGetRoots(engine, p, buffer.Length, ScriptRuntime.ModuleID), buffer.Length);
             }
             Append(result, buffer, count);
         }
@@ -39,12 +39,12 @@ namespace xg
             ulong[] buffer = Buffer(16);
             int count;
             fixed (ulong* p = buffer)
-                count = XG_ActorGetChildren(engine, id, p, buffer.Length);
+                count = XG_ActorGetChildren(engine, id, p, buffer.Length, ScriptRuntime.ModuleID);
             if (count > buffer.Length)
             {
                 buffer = Buffer(count);
                 fixed (ulong* p = buffer)
-                    count = Math.Min(XG_ActorGetChildren(engine, id, p, buffer.Length), buffer.Length);
+                    count = Math.Min(XG_ActorGetChildren(engine, id, p, buffer.Length, ScriptRuntime.ModuleID), buffer.Length);
             }
             Append(result, buffer, count);
         }
@@ -52,14 +52,14 @@ namespace xg
         public static int ChildCount(ActorID id)
         {
             nint engine = ScriptRuntime._enginePtr;
-            return engine == 0 ? 0 : XG_ActorGetChildren(engine, id, null, 0);
+            return engine == 0 ? 0 : XG_ActorGetChildren(engine, id, null, 0, ScriptRuntime.ModuleID);
         }
 
         // Returns null when the actor has no parent or does not exist.
         public static ActorID? GetParent(ActorID id)
         {
             nint engine = ScriptRuntime._enginePtr;
-            ulong parent = engine == 0 ? 0 : XG_ActorGetParent(engine, id);
+            ulong parent = engine == 0 ? 0 : XG_ActorGetParent(engine, id, ScriptRuntime.ModuleID);
             return parent == 0 ? null : new ActorID(parent);
         }
 
@@ -70,7 +70,7 @@ namespace xg
         public static bool SetParent(ActorID child, ActorID? parent, bool keepWorld)
         {
             nint engine = ScriptRuntime._enginePtr;
-            return engine != 0 && XG_ActorSetParentEx(engine, child, parent?.Value ?? 0, keepWorld ? (byte)1 : (byte)0) != 0;
+            return engine != 0 && XG_ActorSetParentEx(engine, child, parent?.Value ?? 0, keepWorld ? (byte)1 : (byte)0, ScriptRuntime.ModuleID) != 0;
         }
 
         public static string GetName(ActorID id)
@@ -156,13 +156,13 @@ namespace xg
         }
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetRoots")]
-        private static partial int XG_ActorGetRoots(nint engine, ulong* output, int capacity);
+        private static partial int XG_ActorGetRoots(nint engine, ulong* output, int capacity, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetChildren")]
-        private static partial int XG_ActorGetChildren(nint engine, ulong id, ulong* output, int capacity);
+        private static partial int XG_ActorGetChildren(nint engine, ulong id, ulong* output, int capacity, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetParent")]
-        private static partial ulong XG_ActorGetParent(nint engine, ulong id);
+        private static partial ulong XG_ActorGetParent(nint engine, ulong id, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorAddComponent", StringMarshalling = StringMarshalling.Utf8)]
         private static partial int XG_ActorAddComponent(nint engine, ulong id, string typeKey, int runtimeKind);
@@ -171,6 +171,6 @@ namespace xg
         private static partial int XG_ActorGetComponentHandles(nint engine, ulong id, int runtimeKind, nint* output, int capacity);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetParentEx")]
-        private static partial byte XG_ActorSetParentEx(nint engine, ulong child, ulong parent, byte keepWorld);
+        private static partial byte XG_ActorSetParentEx(nint engine, ulong child, ulong parent, byte keepWorld, uint moduleId);
     }
 }

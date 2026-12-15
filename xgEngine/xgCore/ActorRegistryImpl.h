@@ -7,7 +7,7 @@ namespace xg
     {
         XG_DECLARE_SUBSYSTEM(ActorRegistryImpl, ActorRegistry)
     public:
-        ActorRegistryImpl(uint16_t machineID = 1);
+        ActorRegistryImpl(ScriptEngine* engine, uint16_t machineID = 1);
         ~ActorRegistryImpl() override;
 
         ActorID GenerateID() override;
@@ -44,6 +44,7 @@ namespace xg
         void RemoveFixedUpdateCallback(uint32_t moduleId) override;
         void UpdateActorsFixedPerModule(float fixedDt, ActorDeltaFn delta, void* user) override;
 
+        ScriptEngine* GetEngine() const override;
     private:
         struct ActorRecord
         {
@@ -63,5 +64,6 @@ namespace xg
             void* User;
         };
         std::vector<DestroyListener> _destroyListeners;
+		ScriptEngine* _engine = nullptr;
     };
 }

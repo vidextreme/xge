@@ -272,6 +272,18 @@
     <ClInclude Include="public\xgID.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgMeshRenderer.h" />
+    <ClInclude Include="public\xgArchetypeDriver.h" />
+    <ClInclude Include="public\xgJobs.h" />
+    <ClInclude Include="public\xgSubsystemFactory.h">
+      <Filter>public</Filter>
+    </ClInclude>
+    <ClInclude Include="public\xgSceneDriver.h">
+      <Filter>public</Filter>
+    </ClInclude>
+    <ClInclude Include="public\xgFrameEvents.h">
+      <Filter>public</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">

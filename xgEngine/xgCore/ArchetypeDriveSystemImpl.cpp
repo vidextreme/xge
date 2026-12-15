@@ -81,7 +81,7 @@ namespace xg
 
     SceneGraph* ArchetypeDriveSystemImpl::Graph() const
     {
-        return _engine ? _engine->GetSubsystem<SceneGraph>() : nullptr;
+        return _engine ? _engine->GetSubsystem<SceneGraph>(_ownerModuleId) : nullptr;
     }
 
     void ArchetypeDriveSystemImpl::DespawnActors(SlotState& state)

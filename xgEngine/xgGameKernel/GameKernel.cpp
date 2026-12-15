@@ -4,6 +4,8 @@
 #include "xgScriptEngine.h"
 #include "xgSceneGraph.h"
 #include "xgSceneGraphFactory.h"
+#include "xgSubsystemFactory.h"
+#include "xgSceneDriver.h"
 #include "xgActorRegistry.h"
 #include "xgHierarchyNode.h"
 #include "xgActorSystem.h"
@@ -66,14 +68,60 @@ namespace xg
 	{}
 	GameKernelModule::~GameKernelModule()
 	{}
+
+	Subsystem* GameKernelModule::CreateSubsystem(SubsystemFactory* factory, ActorRegistry* actorRegistry, const char* typeKey)
+	{
+		TypeID type = 0;
+		Subsystem* subsystem = factory ? factory->Create(typeKey, *actorRegistry, GetModuleId(), &type) : nullptr;
+		if (!subsystem)
+		{
+			xg::Log(xg::MessageType::Error, "GameKernel: subsystem factory could not create %s", typeKey);
+			return nullptr;
+		}
+		_engine->RegisterSubsystemByTypeID(this, type, subsystem);
+		_subsystems.push_back(type);
+		return subsystem;
+	}
+
+	void GameKernelModule::OnFrame(void* user, const FrameEvent* event)
+	{
+		static_cast<SceneDriver*>(user)->OnFrame(event);
+	}
+
 	bool GameKernelModule::Init(ScriptEngine * engine)
 	{
+		_engine = engine;
 		auto sceneGraphFactory = engine->GetSubsystem<SceneGraphFactory>(this);
 		auto actorRegistry = engine->GetSubsystem<ActorRegistry>(this);
-		auto sceneGraph = sceneGraphFactory->Create("tree", *actorRegistry);
-		engine->RegisterSubsystem<SceneGraph>(this, sceneGraph);
-		_engine = engine;
+		auto subsystemFactory = engine->GetSubsystem<SubsystemFactory>(this);
+		if (!sceneGraphFactory || !actorRegistry || !subsystemFactory)
+		{
+			xg::Log(xg::MessageType::Error, "GameKernel: the root has no scene graph factory, actor registry or subsystem factory");
+			return false;
+		}
 
+		CreateSubsystem(subsystemFactory, actorRegistry, "system.component");
+		CreateSubsystem(subsystemFactory, actorRegistry, "data.transform");
+		CreateSubsystem(subsystemFactory, actorRegistry, "data.light");
+		CreateSubsystem(subsystemFactory, actorRegistry, "render.mesh");
+		CreateSubsystem(subsystemFactory, actorRegistry, "render.scene");
+		CreateSubsystem(subsystemFactory, actorRegistry, "render.archetype");
+		CreateSubsystem(subsystemFactory, actorRegistry, "sim.physics");
+
+		engine->RegisterSubsystem<SceneGraph>(this, sceneGraphFactory->Create("tree", *actorRegistry));
+		_subsystems.push_back(SceneGraph::SuperTypeID);
+
+		_sceneDriver = static_cast<SceneDriver*>(CreateSubsystem(subsystemFactory, actorRegistry, "scene.driver"));
+		if (_sceneDriver)
+		{
+			engine->AddFrameCallback(GetModuleId(), &GameKernelModule::OnFrame, _sceneDriver);
+			const FrameEvent attach = { FramePhase::RendererChanged, 0.0f, 0u, 0u, engine->GetRenderer() };
+			if (attach.ActiveRenderer)
+				_sceneDriver->OnFrame(&attach);
+			const EngineConfig* config = engine->GetEngineConfig();
+			if (config && config->PhysicsModule && *config->PhysicsModule)
+				_sceneDriver->SetPhysicsBackend(config->PhysicsModule);
+		}
 		return true;
 	}
 	void GameKernelModule::Update(float dt)
@@ -83,7 +131,15 @@ namespace xg
 
 
 	void GameKernelModule::Shutdown()
-	{}
+	{
+		if (!_engine)
+			return;
+		_engine->RemoveFrameCallbacks(GetModuleId());
+		_sceneDriver = nullptr;
+		for (auto it = _subsystems.rbegin(); it != _subsystems.rend(); ++it)
+			_engine->UnregisterSubsystemByTypeID(this, *it);
+		_subsystems.clear();
+	}
 	SceneGraph* GameKernelModule::GetSceneGraph()
 	{
 		return nullptr;

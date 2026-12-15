@@ -99,9 +99,9 @@ namespace xg
             foreach (JsonNode? entry in root?["data"]?.AsArray() ?? new JsonArray())
             {
                 string key = entry?["type"]?.GetValue<string>() ?? string.Empty;
-                uint type = key.Length == 0 ? 0 : ComponentData.Native.FindType(engine, key);
+                uint type = key.Length == 0 ? 0 : ComponentData.Native.FindType(engine, ScriptRuntime.ModuleID, key);
                 if (type != 0 && entry?["actor"] is JsonNode actor)
-                    ComponentData.Native.Release(engine, type, actor.GetValue<ulong>());
+                    ComponentData.Native.Release(engine, ScriptRuntime.ModuleID, type, actor.GetValue<ulong>());
             }
         }
 

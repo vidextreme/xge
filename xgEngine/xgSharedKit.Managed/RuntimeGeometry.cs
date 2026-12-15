@@ -277,7 +277,7 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0 || !mesh.IsValid)
                 return false;
             fixed (Matrix4x4* matrix = &world)
-                return RuntimeObjects.XG_RuntimeMeshDraw(ScriptRuntime._enginePtr, mesh.Id, material, (float*)matrix) != 0;
+                return RuntimeObjects.XG_RuntimeMeshDraw(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, mesh.Id, material, (float*)matrix) != 0;
         }
 
         public static bool DrawMesh(Mesh mesh, in Matrix4x4 world, RuntimeMaterial? material) => DrawMesh(mesh, world, material?.Id ?? 0);
@@ -315,6 +315,6 @@ namespace xg
         internal static partial uint XG_RuntimeObjectCount(nint engine, uint module);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RuntimeMeshDraw")]
-        internal static partial int XG_RuntimeMeshDraw(nint engine, ulong mesh, ulong material, float* world);
+        internal static partial int XG_RuntimeMeshDraw(nint engine, uint moduleId, ulong mesh, ulong material, float* world);
     }
 }

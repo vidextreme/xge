@@ -82,12 +82,12 @@ namespace xg
         }
 
         // Lights the engine handed to the renderer last frame, from every module (ambient lights included).
-        public static int Count => ScriptRuntime._enginePtr != 0 ? Native.Stats(ScriptRuntime._enginePtr) : 0;
+        public static int Count => ScriptRuntime._enginePtr != 0 ? Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) : 0;
 
         private static partial class Native
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_LightStats")]
-            public static partial int Stats(nint engine);
+            public static partial int Stats(nint engine, uint moduleId);
         }
     }
 }

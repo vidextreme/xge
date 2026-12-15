@@ -3,8 +3,8 @@
 
 namespace xg
 {
-    ActorRegistryImpl::ActorRegistryImpl(uint16_t machineID)
-        : _idGen(machineID)
+    ActorRegistryImpl::ActorRegistryImpl(ScriptEngine* engine, uint16_t machineID)
+        : _idGen(machineID), _engine(engine)
     {}
 
     ActorRegistryImpl::~ActorRegistryImpl()
@@ -187,6 +187,11 @@ namespace xg
             if (!delta || delta(user, entry.first, fixedDt) >= 0.0f)
                 entry.second(fixedDt);
         }
+    }
+
+    ScriptEngine* ActorRegistryImpl::GetEngine() const
+    {
+        return _engine;
     }
 
     void ActorRegistryImpl::NotifyDestroyed(ActorID id)

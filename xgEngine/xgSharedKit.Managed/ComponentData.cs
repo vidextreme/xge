@@ -42,10 +42,10 @@ namespace xg
             if (engine == 0)
                 return 0;
             string? fixedKey = typeof(T).GetCustomAttribute<ComponentDataKeyAttribute>()?.Key;
-            uint id = fixedKey is not null ? ComponentData.Native.FindType(engine, fixedKey) : 0;
+            uint id = fixedKey is not null ? ComponentData.Native.FindType(engine, ScriptRuntime.ModuleID, fixedKey) : 0;
             if (id != 0)
             {
-                if (!ComponentData.Native.GetTypeInfo(engine, id, out _, out uint size, out _, out uint flags) || size != (uint)sizeof(T))
+                if (!ComponentData.Native.GetTypeInfo(engine, ScriptRuntime.ModuleID, id, out _, out uint size, out _, out uint flags) || size != (uint)sizeof(T))
                 {
                     Debug.LogError($"[ComponentData] {typeof(T).Name} is {sizeof(T)} bytes but '{fixedKey}' is {size}.");
                     id = 0;
@@ -108,7 +108,7 @@ namespace xg
             ScriptThread.CheckMain("ComponentData.Add");
             if (ComponentDataType<T>.IsEngineOwned)
                 throw new InvalidOperationException($"{typeof(T).Name} is owned by the engine; use its own API.");
-            T* p = (T*)Native.Add(ScriptRuntime._enginePtr, ComponentDataType<T>.Id, actor);
+            T* p = (T*)Native.Add(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
             if (p == null)
                 throw new InvalidOperationException($"Cannot add {typeof(T).Name} to actor {(ulong)actor}.");
             return ref *p;
@@ -118,14 +118,14 @@ namespace xg
         public static bool Release<T>(ActorID actor) where T : unmanaged, IComponentData
         {
             ScriptThread.CheckMain("ComponentData.Release");
-            return Native.Release(ScriptRuntime._enginePtr, ComponentDataType<T>.Id, actor);
+            return Native.Release(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
         }
 
         // Removes the element whatever its reference count.
         public static bool Remove<T>(ActorID actor) where T : unmanaged, IComponentData
         {
             ScriptThread.CheckMain("ComponentData.Remove");
-            return Native.Remove(ScriptRuntime._enginePtr, ComponentDataType<T>.Id, actor);
+            return Native.Remove(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
         }
 
         // Every element of the type and its owner, slot order. Valid until the next add or remove of that type.
@@ -133,7 +133,7 @@ namespace xg
         {
             ActorID* o = null;
             uint count = 0;
-            void* dense = Native.GetDense(ScriptRuntime._enginePtr, ComponentDataType<T>.Id, (ulong**)&o, &count);
+            void* dense = Native.GetDense(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, (ulong**)&o, &count);
             owners = new ReadOnlySpan<ActorID>(o, (int)count);
             return new Span<T>(dense, (int)count);
         }
@@ -142,7 +142,7 @@ namespace xg
         {
             nint engine = ScriptRuntime._enginePtr;
             uint id = engine == 0 ? 0 : ComponentDataType<T>.Id;
-            return id == 0 ? null : (T*)Native.Get(engine, id, actor);
+            return id == 0 ? null : (T*)Native.Get(engine, ScriptRuntime.ModuleID, id, actor);
         }
 
         // Element bytes of every script (non-engine) data type; Restore writes them back, removes elements created since
@@ -161,11 +161,11 @@ namespace xg
                     return snapshot;
                 foreach (uint type in Types())
                 {
-                    if (!Native.GetTypeInfo(engine, type, out _, out uint size, out uint align, out uint flags) || (flags & (uint)ComponentDataFlags.EngineOwned) != 0)
+                    if (!Native.GetTypeInfo(engine, ScriptRuntime.ModuleID, type, out _, out uint size, out uint align, out uint flags) || (flags & (uint)ComponentDataFlags.EngineOwned) != 0)
                         continue;
                     ulong* owners = null;
                     uint count = 0;
-                    byte* dense = (byte*)Native.GetDense(engine, type, &owners, &count);
+                    byte* dense = (byte*)Native.GetDense(engine, ScriptRuntime.ModuleID, type, &owners, &count);
                     uint stride = Stride(size, align);
                     ulong[] ids = new ReadOnlySpan<ulong>(owners, (int)count).ToArray();
                     byte[] bytes = new ReadOnlySpan<byte>(dense, (int)(count * stride)).ToArray();
@@ -186,7 +186,7 @@ namespace xg
                     HashSet<ulong> captured = new(owners);
                     for (int i = 0; i < owners.Length; i++)
                     {
-                        byte* element = (byte*)Native.Get(engine, type, owners[i]);
+                        byte* element = (byte*)Native.Get(engine, ScriptRuntime.ModuleID, type, owners[i]);
                         if (element == null)
                             continue;
                         bytes.AsSpan(i * (int)stride, (int)stride).CopyTo(new Span<byte>(element, (int)stride));
@@ -194,15 +194,15 @@ namespace xg
                     }
                     ulong* current = null;
                     uint count = 0;
-                    Native.GetDense(engine, type, &current, &count);
+                    Native.GetDense(engine, ScriptRuntime.ModuleID, type, &current, &count);
                     List<ulong> extra = new();
                     for (uint i = 0; i < count; i++)
                         if (!captured.Contains(current[i]))
                             extra.Add(current[i]);
                     foreach (ulong id in extra)
-                        if (Native.Remove(engine, type, id))
+                        if (Native.Remove(engine, ScriptRuntime.ModuleID, type, id))
                             removed++;
-                    Native.MarkAllChanged(engine, type);
+                    Native.MarkAllChanged(engine, ScriptRuntime.ModuleID, type);
                 }
                 return (restored, removed);
             }
@@ -216,10 +216,10 @@ namespace xg
             nint engine = ScriptRuntime._enginePtr;
             if (engine == 0)
                 return result;
-            int count = Native.GetTypes(engine, null, 0);
+            int count = Native.GetTypes(engine, ScriptRuntime.ModuleID, null, 0);
             uint[] ids = new uint[count];
             fixed (uint* p = ids)
-                count = Math.Min(Native.GetTypes(engine, p, count), count);
+                count = Math.Min(Native.GetTypes(engine, ScriptRuntime.ModuleID, p, count), count);
             for (int i = 0; i < count; i++)
                 result.Add(ids[i]);
             return result;
@@ -231,16 +231,16 @@ namespace xg
             public static partial uint RegisterType(nint engine, uint moduleId, string key, uint size, uint align, ulong layoutHash, uint flags, string layout);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataFindType", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial uint FindType(nint engine, string key);
+            public static partial uint FindType(nint engine, uint moduleId, string key);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGetTypeInfo")]
-            private static partial byte GetTypeInfo(nint engine, uint type, nint* key, uint* size, uint* align, uint* flags);
+            private static partial byte GetTypeInfo(nint engine, uint moduleId, uint type, nint* key, uint* size, uint* align, uint* flags);
 
-            public static bool GetTypeInfo(nint engine, uint type, out string key, out uint size, out uint align, out uint flags)
+            public static bool GetTypeInfo(nint engine, uint moduleId, uint type, out string key, out uint size, out uint align, out uint flags)
             {
                 nint k = 0;
                 uint s = 0, a = 0, f = 0;
-                bool ok = GetTypeInfo(engine, type, &k, &s, &a, &f) != 0;
+                bool ok = GetTypeInfo(engine, moduleId, type, &k, &s, &a, &f) != 0;
                 key = Marshal.PtrToStringUTF8(k) ?? string.Empty;
                 size = s;
                 align = a;
@@ -249,31 +249,31 @@ namespace xg
             }
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGetTypes")]
-            public static partial int GetTypes(nint engine, uint* output, int capacity);
+            public static partial int GetTypes(nint engine, uint moduleId, uint* output, int capacity);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataAdd")]
-            public static partial void* Add(nint engine, uint type, ulong actor);
+            public static partial void* Add(nint engine, uint moduleId, uint type, ulong actor);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataRelease")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool Release(nint engine, uint type, ulong actor);
+            public static partial bool Release(nint engine, uint moduleId, uint type, ulong actor);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataRemove")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool Remove(nint engine, uint type, ulong actor);
+            public static partial bool Remove(nint engine, uint moduleId, uint type, ulong actor);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGet")]
             [SuppressGCTransition]
-            public static partial void* Get(nint engine, uint type, ulong actor);
+            public static partial void* Get(nint engine, uint moduleId, uint type, ulong actor);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGetDense")]
-            public static partial void* GetDense(nint engine, uint type, ulong** owners, uint* count);
+            public static partial void* GetDense(nint engine, uint moduleId, uint type, ulong** owners, uint* count);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataMarkAllChanged")]
-            public static partial void MarkAllChanged(nint engine, uint type);
+            public static partial void MarkAllChanged(nint engine, uint moduleId, uint type);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataJoin")]
-            public static partial int Join(nint engine, uint type, uint other, int* slots, int capacity);
+            public static partial int Join(nint engine, uint moduleId, uint type, uint other, int* slots, int capacity);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataClaimUpdater")]
             [return: MarshalAs(UnmanagedType.U1)]

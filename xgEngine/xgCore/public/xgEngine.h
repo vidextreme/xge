@@ -26,11 +26,6 @@ namespace xg
     class ScriptNode;
     struct Subsystem;
     class LoggerImpl;
-    class MeshRenderSystemImpl;
-    class LightSystemImpl;
-    class RenderSceneSystemImpl;
-    class ArchetypeDriveSystemImpl;
-    class PhysicsSystemImpl;
 
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -44,8 +39,16 @@ namespace xg
 
         bool Initialize(const EngineConfig& config);
         bool SetRendererModule(const char* path);
-        // Loads the physics backend module (empty or null unloads it).
-        bool SetPhysicsModule(const char* path);
+
+        // The resource types registered against the current renderer (0 without one).
+        struct RenderResourceTypes
+        {
+            uint32_t Texture = 0;
+            uint32_t Shader = 0;
+            uint32_t Material = 0;
+            uint32_t Profile = 0;
+        };
+        RenderResourceTypes GetRenderResourceTypes() const;
 
         void Run();
         void Shutdown();
@@ -88,6 +91,7 @@ namespace xg
             ScriptBackendType backend,
             ScriptHost* host);
 
+        void RegisterCommonSubsystems();
 	protected:
 		Subsystem* GetSubsystemImpl(TypeID id, ScriptModule* module) override;
 		Subsystem* GetSubsystemImpl(TypeID id, const char* moduleID) override;
@@ -114,6 +118,9 @@ namespace xg
         void AddModuleLogCallback(ModuleLogCallback cb) override;
         void RemoveModuleLogCallback(ModuleLogCallback cb) override;
         void SetFixedUpdate(int hz, int maxSteps) override;
+        void AddFrameCallback(uint32_t moduleId, FrameCallback fn, void* user) override;
+        void RemoveFrameCallbacks(uint32_t moduleId) override;
+        xg::Renderer* GetRenderer() const override;
     private:
         struct FailedModule
         {
@@ -132,6 +139,7 @@ namespace xg
         static float ActorFrameDelta(void* user, uint32_t moduleId, float dt);
         static float FixedFrameDelta(void* user, uint32_t moduleId, float fixedDt);
         void RunFixedSteps(float dt);
+        void FireFrame(FramePhase phase, float dt, bool simulate);
         bool AttachModule(ScriptModule* module, ScriptModule* parent);
         void DestroyModule(ScriptModule* module);
         void DrainBetweenFrames();
@@ -145,14 +153,14 @@ namespace xg
         uint32_t _materialType = 0;
         uint32_t _archetypeType = 0;
         uint32_t _profileType = 0;
-        uint32_t _pipelineType = 0;
-        MeshRenderSystemImpl* _meshRenderSystem = nullptr;
-        LightSystemImpl* _lightSystem = nullptr;
-        RenderSceneSystemImpl* _renderScene = nullptr;
-        ArchetypeDriveSystemImpl* _archetypeDriveSystem = nullptr;
-        PhysicsSystemImpl* _physicsSystem = nullptr;
+        struct FrameCallbackEntry
+        {
+            uint32_t ModuleId = 0;
+            FrameCallback Fn = nullptr;
+            void* User = nullptr;
+        };
+        std::vector<FrameCallbackEntry> _frameCallbacks;
         float _fixedAccumulator = 0.0f;
-        std::vector<SceneDraw> _sceneDraws;
         uint64_t _playerView = 0;
         int _playerWidth = 0;
         int _playerHeight = 0;

@@ -93,7 +93,7 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0 || lines.IsEmpty)
                 return lines.IsEmpty;
             fixed (DebugLine* p = lines)
-                return Native.DrawLines(ScriptRuntime._enginePtr, p, (uint)lines.Length) != 0;
+                return Native.DrawLines(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)lines.Length) != 0;
         }
 
         private static DebugLineFlags FlagsOf(bool overlay) => overlay ? DebugLineFlags.NoDepthTest : DebugLineFlags.None;
@@ -103,7 +103,7 @@ namespace xg
         private static unsafe partial class Native
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_RenderDrawLines")]
-            public static partial uint DrawLines(nint engine, DebugLine* lines, uint count);
+            public static partial uint DrawLines(nint engine, uint moduleId, DebugLine* lines, uint count);
         }
     }
 
@@ -118,7 +118,7 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0)
                 return false;
             fixed (RenderStats* p = &stats)
-                return Native.GetStats(ScriptRuntime._enginePtr, p) != 0;
+                return Native.GetStats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p) != 0;
         }
 
         public override readonly string ToString() =>
@@ -130,7 +130,7 @@ namespace xg
         private static unsafe partial class Native
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_RenderGetStats")]
-            public static partial uint GetStats(nint engine, RenderStats* stats);
+            public static partial uint GetStats(nint engine, uint moduleId, RenderStats* stats);
         }
     }
 
@@ -138,7 +138,7 @@ namespace xg
     public static partial class RenderLayout
     {
         // The XG_Render* exports this assembly was written against.
-        public const int ApiVersion = 17;
+        public const int ApiVersion = 18;
 
         public static (RenderTypeId Id, string Name, int ManagedSize)[] ManagedSizes() =>
         [

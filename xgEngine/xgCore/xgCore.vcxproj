@@ -107,6 +107,8 @@
     <ClInclude Include="ActorRegistryImpl.h" />
     <ClInclude Include="ComponentPool.h" />
     <ClInclude Include="ComponentDataRegistryImpl.h" />
+    <ClInclude Include="SubsystemFactoryImpl.h" />
+    <ClInclude Include="SceneDriverImpl.h" />
     <ClInclude Include="TransformSystemImpl.h" />
     <ClInclude Include="ResourceSystemImpl.h" />
     <ClInclude Include="CallbackDispatcher.h" />
@@ -159,6 +161,8 @@
     <ClCompile Include="ActorRegistryImpl.cpp" />
     <ClCompile Include="ComponentPool.cpp" />
     <ClCompile Include="ComponentDataRegistryImpl.cpp" />
+    <ClCompile Include="SubsystemFactoryImpl.cpp" />
+    <ClCompile Include="SceneDriverImpl.cpp" />
     <ClCompile Include="TransformSystemImpl.cpp" />
     <ClCompile Include="ResourceSystemImpl.cpp" />
     <ClCompile Include="JobSystemImpl.cpp" />

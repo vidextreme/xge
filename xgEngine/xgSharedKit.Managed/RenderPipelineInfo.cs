@@ -69,8 +69,8 @@ namespace xg
         }
 
         private static uint ReadLayout(string? basePipeline, PipelineEntryAbi* entries, uint capacity) => basePipeline == null
-            ? XG_RenderGetPipelineLayout(ScriptRuntime._enginePtr, entries, capacity)
-            : XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, basePipeline, entries, capacity);
+            ? XG_RenderGetPipelineLayout(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, entries, capacity)
+            : XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, basePipeline, entries, capacity);
 
         // The base pipelines the renderer has, in order (empty without a renderer).
         public static List<string> GetBasePipelines()
@@ -80,7 +80,7 @@ namespace xg
                 return result;
             for (uint i = 0; ; i++)
             {
-                byte* name = XG_RenderGetBasePipeline(ScriptRuntime._enginePtr, i);
+                byte* name = XG_RenderGetBasePipeline(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, i);
                 if (name is null)
                     return result;
                 result.Add(Text(name));
@@ -92,7 +92,7 @@ namespace xg
         {
             if (ScriptRuntime._enginePtr == 0)
                 return null;
-            byte* name = XG_RenderGetBasePipelineOf(ScriptRuntime._enginePtr, (uint)kind);
+            byte* name = XG_RenderGetBasePipelineOf(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)kind);
             return name is null ? null : Text(name);
         }
 
@@ -102,14 +102,14 @@ namespace xg
             List<RenderFeatureInstanceInfo> result = new();
             if (ScriptRuntime._enginePtr == 0)
                 return result;
-            uint count = XG_RenderGetFeatures(ScriptRuntime._enginePtr, null, 0);
+            uint count = XG_RenderGetFeatures(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, null, 0);
             if (count == 0)
                 return result;
             FeatureInfoAbi[] infos = new FeatureInfoAbi[count];
             for (int i = 0; i < infos.Length; i++)
                 infos[i].Size = (uint)sizeof(FeatureInfoAbi);
             fixed (FeatureInfoAbi* data = infos)
-                count = Math.Min(count, XG_RenderGetFeatures(ScriptRuntime._enginePtr, data, count));
+                count = Math.Min(count, XG_RenderGetFeatures(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, data, count));
             for (int i = 0; i < count; i++)
             {
                 FeatureInfoAbi info = infos[i];
@@ -122,11 +122,11 @@ namespace xg
         // The renderer's quality tier (High without a renderer).
         public static RenderQualityTier QualityTier
         {
-            get => ScriptRuntime._enginePtr == 0 ? RenderQualityTier.High : (RenderQualityTier)XG_RenderGetQualityTier(ScriptRuntime._enginePtr);
+            get => ScriptRuntime._enginePtr == 0 ? RenderQualityTier.High : (RenderQualityTier)XG_RenderGetQualityTier(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
             set
             {
                 if (ScriptRuntime._enginePtr != 0)
-                    XG_RenderSetQualityTier(ScriptRuntime._enginePtr, (uint)value);
+                    XG_RenderSetQualityTier(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)value);
             }
         }
 
@@ -135,7 +135,7 @@ namespace xg
         public static void SetPipelineBudget(uint budget)
         {
             if (ScriptRuntime._enginePtr != 0)
-                XG_RenderSetPipelineBudget(ScriptRuntime._enginePtr, budget);
+                XG_RenderSetPipelineBudget(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, budget);
         }
 
         // A type's default value of a setting as floats (Int and Bool as one value), or null for none.
@@ -144,7 +144,7 @@ namespace xg
             if (type == 0 || ScriptRuntime._enginePtr == 0)
                 return null;
             byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
-            uint size = XG_RenderGetFeatureTypeDefaults(ScriptRuntime._enginePtr, type, buffer, RenderSettingsLayout.MaxSize);
+            uint size = XG_RenderGetFeatureTypeDefaults(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, buffer, RenderSettingsLayout.MaxSize);
             if (size < setting.Offset + setting.Size || size > RenderSettingsLayout.MaxSize)
                 return null;
             ReadOnlySpan<byte> value = new(buffer + setting.Offset, (int)setting.Size);
@@ -186,31 +186,31 @@ namespace xg
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineLayout")]
-        private static partial uint XG_RenderGetPipelineLayout(nint engine, PipelineEntryAbi* entries, uint capacity);
+        private static partial uint XG_RenderGetPipelineLayout(nint engine, uint moduleId, PipelineEntryAbi* entries, uint capacity);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipelineLayout", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial uint XG_RenderGetBasePipelineLayout(nint engine, string? basePipeline, PipelineEntryAbi* entries, uint capacity);
+        private static partial uint XG_RenderGetBasePipelineLayout(nint engine, uint moduleId, string? basePipeline, PipelineEntryAbi* entries, uint capacity);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipeline")]
-        private static partial byte* XG_RenderGetBasePipeline(nint engine, uint index);
+        private static partial byte* XG_RenderGetBasePipeline(nint engine, uint moduleId, uint index);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetBasePipelineOf")]
-        private static partial byte* XG_RenderGetBasePipelineOf(nint engine, uint viewKind);
+        private static partial byte* XG_RenderGetBasePipelineOf(nint engine, uint moduleId, uint viewKind);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatures")]
-        private static partial uint XG_RenderGetFeatures(nint engine, FeatureInfoAbi* infos, uint capacity);
+        private static partial uint XG_RenderGetFeatures(nint engine, uint moduleId, FeatureInfoAbi* infos, uint capacity);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureTypeDefaults")]
-        private static partial uint XG_RenderGetFeatureTypeDefaults(nint engine, ulong type, void* data, uint size);
+        private static partial uint XG_RenderGetFeatureTypeDefaults(nint engine, uint moduleId, ulong type, void* data, uint size);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetQualityTier")]
-        private static partial uint XG_RenderGetQualityTier(nint engine);
+        private static partial uint XG_RenderGetQualityTier(nint engine, uint moduleId);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetQualityTier")]
-        private static partial void XG_RenderSetQualityTier(nint engine, uint tier);
+        private static partial void XG_RenderSetQualityTier(nint engine, uint moduleId, uint tier);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipelineBudget")]
-        private static partial void XG_RenderSetPipelineBudget(nint engine, uint budget);
+        private static partial void XG_RenderSetPipelineBudget(nint engine, uint moduleId, uint budget);
     }
 
     // Which views an assigned pipeline runs for (xg::RenderPipelineSlot): Default covers every view kind without its own
@@ -322,8 +322,8 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0)
                 return false;
             if (pipeline is not ResourceGUID guid)
-                return XG_RenderSetPipeline(ScriptRuntime._enginePtr, (uint)slot, null) != 0;
-            return XG_RenderSetPipeline(ScriptRuntime._enginePtr, (uint)slot, &guid) != 0;
+                return XG_RenderSetPipeline(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)slot, null) != 0;
+            return XG_RenderSetPipeline(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)slot, &guid) != 0;
         }
 
         // Runs a whole generated pipeline file in place of the pipeline's data; empty drops the draft.
@@ -332,42 +332,42 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0)
                 return false;
             fixed (byte* bytes = data)
-                return XG_RenderSetPipelineDraft(ScriptRuntime._enginePtr, &pipeline, data.IsEmpty ? null : bytes, (ulong)data.Length) != 0;
+                return XG_RenderSetPipelineDraft(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &pipeline, data.IsEmpty ? null : bytes, (ulong)data.Length) != 0;
         }
 
         // The instance a pipeline feature (by id) runs as; 0 when it isn't running.
         public static ulong FeatureOf(ResourceGUID pipeline, string featureId) =>
-            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(featureId) ? 0 : XG_RenderGetPipelineFeature(ScriptRuntime._enginePtr, &pipeline, featureId);
+            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(featureId) ? 0 : XG_RenderGetPipelineFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &pipeline, featureId);
 
         // Whether an instance was added by a pipeline (otherwise it was added from code).
-        public static bool IsApplied(ulong feature) => feature != 0 && ScriptRuntime._enginePtr != 0 && XG_RenderIsPipelineFeature(ScriptRuntime._enginePtr, feature) != 0;
+        public static bool IsApplied(ulong feature) => feature != 0 && ScriptRuntime._enginePtr != 0 && XG_RenderIsPipelineFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature) != 0;
 
         // Changes whenever the pipelines' instances are rebuilt.
-        public static uint Version => ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetPipelineVersion(ScriptRuntime._enginePtr);
+        public static uint Version => ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetPipelineVersion(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
 
         // Undoes what code changed on the pipelines' instances at run time (values and Enabled) on the next frame.
         public static void Restore()
         {
             if (ScriptRuntime._enginePtr != 0)
-                XG_RenderRestorePipelines(ScriptRuntime._enginePtr);
+                XG_RenderRestorePipelines(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderRestorePipelines")]
-        private static partial void XG_RenderRestorePipelines(nint engine);
+        private static partial void XG_RenderRestorePipelines(nint engine, uint moduleId);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipeline")]
-        private static partial int XG_RenderSetPipeline(nint engine, uint slot, ResourceGUID* pipeline);
+        private static partial int XG_RenderSetPipeline(nint engine, uint moduleId, uint slot, ResourceGUID* pipeline);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipelineDraft")]
-        private static partial int XG_RenderSetPipelineDraft(nint engine, ResourceGUID* pipeline, byte* data, ulong size);
+        private static partial int XG_RenderSetPipelineDraft(nint engine, uint moduleId, ResourceGUID* pipeline, byte* data, ulong size);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineFeature", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial ulong XG_RenderGetPipelineFeature(nint engine, ResourceGUID* pipeline, string featureId);
+        private static partial ulong XG_RenderGetPipelineFeature(nint engine, uint moduleId, ResourceGUID* pipeline, string featureId);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderIsPipelineFeature")]
-        private static partial int XG_RenderIsPipelineFeature(nint engine, ulong feature);
+        private static partial int XG_RenderIsPipelineFeature(nint engine, uint moduleId, ulong feature);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetPipelineVersion")]
-        private static partial uint XG_RenderGetPipelineVersion(nint engine);
+        private static partial uint XG_RenderGetPipelineVersion(nint engine, uint moduleId);
     }
 }

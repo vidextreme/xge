@@ -134,7 +134,7 @@ namespace xg
         public static int DrawCount(out int materialDraws)
         {
             materialDraws = 0;
-            return ScriptRuntime._enginePtr == 0 ? 0 : Native.Stats(ScriptRuntime._enginePtr, out materialDraws);
+            return ScriptRuntime._enginePtr == 0 ? 0 : Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, out materialDraws);
         }
 
         // Replaces the actors hidden in the editor: their mesh and object draws are skipped by the Scene view only.
@@ -143,7 +143,7 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0)
                 return;
             fixed (ulong* p = actors)
-                Native.SetEditorHidden(ScriptRuntime._enginePtr, p, (uint)actors.Length);
+                Native.SetEditorHidden(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
         }
 
         // Replaces the actors selected in the editor: their mesh and object draws are what the selection outline draws.
@@ -152,7 +152,7 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0)
                 return;
             fixed (ulong* p = actors)
-                Native.SetEditorSelected(ScriptRuntime._enginePtr, p, (uint)actors.Length);
+                Native.SetEditorSelected(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
         }
 
         // Editor preview of an unsaved material: the actor's parts drawing this material draw rendererMaterial instead
@@ -160,22 +160,22 @@ namespace xg
         public static unsafe void SetEditorMaterialOverride(ActorID actor, ResourceGUID material, ulong rendererMaterial)
         {
             if (ScriptRuntime._enginePtr != 0)
-                Native.SetEditorOverride(ScriptRuntime._enginePtr, actor, &material, rendererMaterial);
+                Native.SetEditorOverride(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, actor, &material, rendererMaterial);
         }
 
         private static partial class Native
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderSetEditorOverride")]
-            public static unsafe partial void SetEditorOverride(nint engine, ulong actor, ResourceGUID* material, ulong rendererMaterial);
+            public static unsafe partial void SetEditorOverride(nint engine, uint moduleId, ulong actor, ResourceGUID* material, ulong rendererMaterial);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderStats")]
-            public static partial int Stats(nint engine, out int materialDraws);
+            public static partial int Stats(nint engine, uint moduleId, out int materialDraws);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderSetEditorHidden")]
-            public static unsafe partial void SetEditorHidden(nint engine, ulong* actors, uint count);
+            public static unsafe partial void SetEditorHidden(nint engine, uint moduleId, ulong* actors, uint count);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderSetEditorSelected")]
-            public static unsafe partial void SetEditorSelected(nint engine, ulong* actors, uint count);
+            public static unsafe partial void SetEditorSelected(nint engine, uint moduleId, ulong* actors, uint count);
         }
     }
 }

@@ -192,7 +192,7 @@ namespace xg
         // The renderer material of a Ready "material" resource (MaterialType), as the scene draws it; 0 until its shader
         // and textures are loaded.
         public static ulong ResolveMaterial(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceResolveMaterial(ScriptRuntime._enginePtr, handle.Value);
+            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceResolveMaterial(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, handle.Value);
 
         public static bool IsStale(ResourceHandle handle) =>
             ScriptRuntime._enginePtr == 0 || XG_ResourceIsStale(ScriptRuntime._enginePtr, handle.Value);
@@ -215,7 +215,7 @@ namespace xg
         public static bool GetModelPartItem(ResourceHandle handle, int index, out ResourceGUID item)
         {
             item = default;
-            return ScriptRuntime._enginePtr != 0 && XG_ResourceGetModelPartItem(ScriptRuntime._enginePtr, handle.Value, index, out item) != 0;
+            return ScriptRuntime._enginePtr != 0 && XG_ResourceGetModelPartItem(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, handle.Value, index, out item) != 0;
         }
 
         // Drawn part index of a Ready "model" resource: its GPU mesh and model-space placement.
@@ -310,7 +310,7 @@ namespace xg
         private static partial uint XG_ResourceInvalidate(nint engine, string fileGuid);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_ResourceResolveMaterial")]
-        private static partial ulong XG_ResourceResolveMaterial(nint engine, ulong handle);
+        private static partial ulong XG_ResourceResolveMaterial(nint engine, uint moduleId, ulong handle);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_ResourceGetShader")]
         private static partial ulong XG_ResourceGetShader(nint engine, ulong handle);
@@ -334,7 +334,7 @@ namespace xg
         private static partial bool XG_ResourceGetModel(nint engine, ulong handle, out ModelInfo info);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_ResourceGetModelPartItem")]
-        private static partial byte XG_ResourceGetModelPartItem(nint engine, ulong handle, int index, out ResourceGUID item);
+        private static partial byte XG_ResourceGetModelPartItem(nint engine, uint moduleId, ulong handle, int index, out ResourceGUID item);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_ResourceGetModelPart")]
         [return: MarshalAs(UnmanagedType.U1)]

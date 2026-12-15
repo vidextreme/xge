@@ -513,9 +513,9 @@ namespace xg
     {
         public const uint AllLayers = ~0u;
 
-        public static bool IsAvailable => Engine != 0 && Native.IsAvailable(Engine) != 0;
+        public static bool IsAvailable => Engine != 0 && Native.IsAvailable(Engine, ScriptRuntime.ModuleID) != 0;
 
-        public static string BackendName => Engine != 0 ? Marshal.PtrToStringUTF8(Native.BackendName(Engine)) ?? string.Empty : string.Empty;
+        public static string BackendName => Engine != 0 ? Marshal.PtrToStringUTF8(Native.BackendName(Engine, ScriptRuntime.ModuleID)) ?? string.Empty : string.Empty;
 
         // The fixed step of OnFixedUpdate and the simulation (1 / EngineConfig.FixedUpdateHz).
         public static float FixedDeltaTime => Engine != 0 ? Native.FixedDeltaTime(Engine) : 1.0f / 60.0f;
@@ -526,14 +526,14 @@ namespace xg
             {
                 float* xyz = stackalloc float[3];
                 if (Engine != 0)
-                    Native.GetGravity(Engine, xyz);
+                    Native.GetGravity(Engine, ScriptRuntime.ModuleID, xyz);
                 return new Vector3(xyz[0], xyz[1], xyz[2]);
             }
             set
             {
                 float* xyz = stackalloc float[3] { value.x, value.y, value.z };
                 if (Engine != 0)
-                    Native.SetGravity(Engine, xyz);
+                    Native.SetGravity(Engine, ScriptRuntime.ModuleID, xyz);
             }
         }
 
@@ -552,14 +552,14 @@ namespace xg
             if (Engine == 0)
                 return;
             fixed (PhysicsSettings* p = &settings)
-                Native.ApplySettings(Engine, p);
+                Native.ApplySettings(Engine, ScriptRuntime.ModuleID, p);
         }
 
         public static PhysicsSettings GetSettings()
         {
             PhysicsSettings settings = default;
             if (Engine != 0)
-                Native.GetSettings(Engine, &settings);
+                Native.GetSettings(Engine, ScriptRuntime.ModuleID, &settings);
             return settings;
         }
 
@@ -571,7 +571,7 @@ namespace xg
             if (Engine == 0 || model.IsZero)
                 return false;
             fixed (CollisionInfo* p = &info)
-                return Native.GetCollision(Engine, &model, &item, p) != 0;
+                return Native.GetCollision(Engine, ScriptRuntime.ModuleID, &model, &item, p) != 0;
         }
 
         // The gravity a body on layer feels at position: the world's, blended with the physics zones.
@@ -579,17 +579,17 @@ namespace xg
         {
             Vector3 gravity = Gravity;
             if (Engine != 0)
-                Native.GetGravityAt(Engine, &position, layer, &gravity);
+                Native.GetGravityAt(Engine, ScriptRuntime.ModuleID, &position, layer, &gravity);
             return gravity;
         }
 
         public static void SetLayerCollision(uint a, uint b, bool collide)
         {
             if (Engine != 0)
-                Native.SetLayerCollision(Engine, a, b, collide ? 1 : 0);
+                Native.SetLayerCollision(Engine, ScriptRuntime.ModuleID, a, b, collide ? 1 : 0);
         }
 
-        public static bool GetLayerCollision(uint a, uint b) => Engine != 0 && Native.GetLayerCollision(Engine, a, b) != 0;
+        public static bool GetLayerCollision(uint a, uint b) => Engine != 0 && Native.GetLayerCollision(Engine, ScriptRuntime.ModuleID, a, b) != 0;
 
         // The first non-trigger body along the ray within maxDistance.
         public static bool Raycast(Vector3 origin, Vector3 direction, out PhysicsHit hit, float maxDistance = 1000.0f, uint layerMask = AllLayers)
@@ -600,7 +600,7 @@ namespace xg
             float* o = stackalloc float[3] { origin.x, origin.y, origin.z };
             float* d = stackalloc float[3] { direction.x, direction.y, direction.z };
             HitAbi abi;
-            if (Native.RayCast(Engine, o, d, maxDistance, layerMask, &abi) == 0)
+            if (Native.RayCast(Engine, ScriptRuntime.ModuleID, o, d, maxDistance, layerMask, &abi) == 0)
                 return false;
             hit = new PhysicsHit
             {
@@ -622,12 +622,12 @@ namespace xg
             if (Engine == 0)
                 return 0;
             float* c = stackalloc float[3] { center.x, center.y, center.z };
-            int total = Native.OverlapSphere(Engine, c, radius, layerMask, null, 0);
+            int total = Native.OverlapSphere(Engine, ScriptRuntime.ModuleID, c, radius, layerMask, null, 0);
             if (total <= 0)
                 return 0;
             ulong[] ids = new ulong[total];
             fixed (ulong* p = ids)
-                total = Math.Min(total, Native.OverlapSphere(Engine, c, radius, layerMask, p, ids.Length));
+                total = Math.Min(total, Native.OverlapSphere(Engine, ScriptRuntime.ModuleID, c, radius, layerMask, p, ids.Length));
             for (int i = 0; i < total; i++)
                 results.Add(new ActorID(ids[i]));
             return total;
@@ -636,46 +636,46 @@ namespace xg
         public static bool AddForce(ActorID actor, Vector3 force, PhysicsForceMode mode = PhysicsForceMode.Force)
         {
             float* v = stackalloc float[3] { force.x, force.y, force.z };
-            return Engine != 0 && Native.AddForce(Engine, actor.Value, v, (uint)mode) != 0;
+            return Engine != 0 && Native.AddForce(Engine, ScriptRuntime.ModuleID, actor.Value, v, (uint)mode) != 0;
         }
 
         public static bool AddTorque(ActorID actor, Vector3 torque, PhysicsForceMode mode = PhysicsForceMode.Force)
         {
             float* v = stackalloc float[3] { torque.x, torque.y, torque.z };
-            return Engine != 0 && Native.AddTorque(Engine, actor.Value, v, (uint)mode) != 0;
+            return Engine != 0 && Native.AddTorque(Engine, ScriptRuntime.ModuleID, actor.Value, v, (uint)mode) != 0;
         }
 
         public static bool SetLinearVelocity(ActorID actor, Vector3 velocity)
         {
             float* v = stackalloc float[3] { velocity.x, velocity.y, velocity.z };
-            return Engine != 0 && Native.SetLinearVelocity(Engine, actor.Value, v) != 0;
+            return Engine != 0 && Native.SetLinearVelocity(Engine, ScriptRuntime.ModuleID, actor.Value, v) != 0;
         }
 
         public static Vector3 GetLinearVelocity(ActorID actor)
         {
             float* v = stackalloc float[3];
-            return Engine != 0 && Native.GetLinearVelocity(Engine, actor.Value, v) != 0 ? new Vector3(v[0], v[1], v[2]) : default;
+            return Engine != 0 && Native.GetLinearVelocity(Engine, ScriptRuntime.ModuleID, actor.Value, v) != 0 ? new Vector3(v[0], v[1], v[2]) : default;
         }
 
         public static bool SetAngularVelocity(ActorID actor, Vector3 velocity)
         {
             float* v = stackalloc float[3] { velocity.x, velocity.y, velocity.z };
-            return Engine != 0 && Native.SetAngularVelocity(Engine, actor.Value, v) != 0;
+            return Engine != 0 && Native.SetAngularVelocity(Engine, ScriptRuntime.ModuleID, actor.Value, v) != 0;
         }
 
         public static Vector3 GetAngularVelocity(ActorID actor)
         {
             float* v = stackalloc float[3];
-            return Engine != 0 && Native.GetAngularVelocity(Engine, actor.Value, v) != 0 ? new Vector3(v[0], v[1], v[2]) : default;
+            return Engine != 0 && Native.GetAngularVelocity(Engine, ScriptRuntime.ModuleID, actor.Value, v) != 0 ? new Vector3(v[0], v[1], v[2]) : default;
         }
 
-        public static bool Teleport(ActorID actor) => Engine != 0 && Native.Teleport(Engine, actor.Value) != 0;
+        public static bool Teleport(ActorID actor) => Engine != 0 && Native.Teleport(Engine, ScriptRuntime.ModuleID, actor.Value) != 0;
 
         // Destroys every body; they're made again from the components before the next step, at rest.
         public static void ResetWorld()
         {
             if (Engine != 0)
-                Native.ResetWorld(Engine);
+                Native.ResetWorld(Engine, ScriptRuntime.ModuleID);
         }
 
         // Clears results and adds last frame's contact and trigger events; returns how many.
@@ -684,12 +684,12 @@ namespace xg
             results.Clear();
             if (Engine == 0)
                 return 0;
-            int total = Native.ReadContacts(Engine, null, 0);
+            int total = Native.ReadContacts(Engine, ScriptRuntime.ModuleID, null, 0);
             if (total <= 0)
                 return 0;
             ContactAbi[] buffer = new ContactAbi[total];
             fixed (ContactAbi* p = buffer)
-                total = Math.Min(total, Native.ReadContacts(Engine, p, buffer.Length));
+                total = Math.Min(total, Native.ReadContacts(Engine, ScriptRuntime.ModuleID, p, buffer.Length));
             for (int i = 0; i < total; i++)
             {
                 ref ContactAbi c = ref buffer[i];
@@ -713,7 +713,7 @@ namespace xg
                 int bodies = 0, active = 0, steps = 0;
                 float ms = 0.0f;
                 if (Engine != 0)
-                    Native.Stats(Engine, &bodies, &active, &steps, &ms);
+                    Native.Stats(Engine, ScriptRuntime.ModuleID, &bodies, &active, &steps, &ms);
                 return (bodies, active, steps, ms);
             }
         }
@@ -724,7 +724,7 @@ namespace xg
         // Hands last frame's events to the IPhysicsContacts components of this module's actors.
         internal static void DispatchContacts()
         {
-            if (Engine == 0 || Native.ReadContacts(Engine, null, 0) <= 0)
+            if (Engine == 0 || Native.ReadContacts(Engine, ScriptRuntime.ModuleID, null, 0) <= 0)
                 return;
             ReadContacts(_dispatch);
             foreach (PhysicsContact contact in _dispatch)
@@ -792,10 +792,10 @@ namespace xg
         private static partial class Native
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsIsAvailable")]
-            public static partial int IsAvailable(nint engine);
+            public static partial int IsAvailable(nint engine, uint moduleId);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsBackendName")]
-            public static partial nint BackendName(nint engine);
+            public static partial nint BackendName(nint engine, uint moduleId);
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_GetFixedDeltaTime")]
             public static partial float FixedDeltaTime(nint engine);
@@ -807,64 +807,64 @@ namespace xg
             public static partial int MaxFixedSteps(nint engine);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsApplySettings")]
-            public static partial void ApplySettings(nint engine, PhysicsSettings* settings);
+            public static partial void ApplySettings(nint engine, uint moduleId, PhysicsSettings* settings);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetSettings")]
-            public static partial void GetSettings(nint engine, PhysicsSettings* settings);
+            public static partial void GetSettings(nint engine, uint moduleId, PhysicsSettings* settings);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetCollision")]
-            public static partial int GetCollision(nint engine, ResourceGUID* model, ResourceGUID* item, CollisionInfo* info);
+            public static partial int GetCollision(nint engine, uint moduleId, ResourceGUID* model, ResourceGUID* item, CollisionInfo* info);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetGravityAt")]
-            public static partial void GetGravityAt(nint engine, Vector3* position, uint layer, Vector3* gravity);
+            public static partial void GetGravityAt(nint engine, uint moduleId, Vector3* position, uint layer, Vector3* gravity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsSetGravity")]
-            public static partial void SetGravity(nint engine, float* xyz);
+            public static partial void SetGravity(nint engine, uint moduleId, float* xyz);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetGravity")]
-            public static partial void GetGravity(nint engine, float* xyz);
+            public static partial void GetGravity(nint engine, uint moduleId, float* xyz);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsSetLayerCollision")]
-            public static partial void SetLayerCollision(nint engine, uint a, uint b, int collide);
+            public static partial void SetLayerCollision(nint engine, uint moduleId, uint a, uint b, int collide);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetLayerCollision")]
-            public static partial int GetLayerCollision(nint engine, uint a, uint b);
+            public static partial int GetLayerCollision(nint engine, uint moduleId, uint a, uint b);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsRayCast")]
-            public static partial int RayCast(nint engine, float* origin, float* direction, float maxDistance, uint layerMask, HitAbi* hit);
+            public static partial int RayCast(nint engine, uint moduleId, float* origin, float* direction, float maxDistance, uint layerMask, HitAbi* hit);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsOverlapSphere")]
-            public static partial int OverlapSphere(nint engine, float* center, float radius, uint layerMask, ulong* output, int capacity);
+            public static partial int OverlapSphere(nint engine, uint moduleId, float* center, float radius, uint layerMask, ulong* output, int capacity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsAddForce")]
-            public static partial int AddForce(nint engine, ulong actor, float* force, uint mode);
+            public static partial int AddForce(nint engine, uint moduleId, ulong actor, float* force, uint mode);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsAddTorque")]
-            public static partial int AddTorque(nint engine, ulong actor, float* torque, uint mode);
+            public static partial int AddTorque(nint engine, uint moduleId, ulong actor, float* torque, uint mode);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsSetLinearVelocity")]
-            public static partial int SetLinearVelocity(nint engine, ulong actor, float* velocity);
+            public static partial int SetLinearVelocity(nint engine, uint moduleId, ulong actor, float* velocity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetLinearVelocity")]
-            public static partial int GetLinearVelocity(nint engine, ulong actor, float* velocity);
+            public static partial int GetLinearVelocity(nint engine, uint moduleId, ulong actor, float* velocity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsSetAngularVelocity")]
-            public static partial int SetAngularVelocity(nint engine, ulong actor, float* velocity);
+            public static partial int SetAngularVelocity(nint engine, uint moduleId, ulong actor, float* velocity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetAngularVelocity")]
-            public static partial int GetAngularVelocity(nint engine, ulong actor, float* velocity);
+            public static partial int GetAngularVelocity(nint engine, uint moduleId, ulong actor, float* velocity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsTeleport")]
-            public static partial int Teleport(nint engine, ulong actor);
+            public static partial int Teleport(nint engine, uint moduleId, ulong actor);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsReadContacts")]
-            public static partial int ReadContacts(nint engine, ContactAbi* output, int capacity);
+            public static partial int ReadContacts(nint engine, uint moduleId, ContactAbi* output, int capacity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsResetWorld")]
-            public static partial void ResetWorld(nint engine);
+            public static partial void ResetWorld(nint engine, uint moduleId);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsStats")]
-            public static partial void Stats(nint engine, int* bodies, int* active, int* steps, float* stepMs);
+            public static partial void Stats(nint engine, uint moduleId, int* bodies, int* active, int* steps, float* stepMs);
         }
     }
 }

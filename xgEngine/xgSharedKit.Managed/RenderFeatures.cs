@@ -746,7 +746,7 @@ namespace xg
                 if (_features[i].GetType() == type)
                     Forget(_features[i]);
             if (ScriptRuntime._enginePtr != 0)
-                XG_RenderUnregisterFeatureType(ScriptRuntime._enginePtr, entry.Handle);
+                XG_RenderUnregisterFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, entry.Handle);
             entry.Self.Free();
         }
 
@@ -796,7 +796,7 @@ namespace xg
                 return 0;
             Span<byte> bytes = stackalloc byte[Utf8Capacity(typeId)];
             fixed (byte* text = Utf8(typeId, bytes))
-                return XG_RenderFindFeatureType(ScriptRuntime._enginePtr, text);
+                return XG_RenderFindFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, text);
         }
 
         public static void Remove(RenderFeature feature)
@@ -804,7 +804,7 @@ namespace xg
             if (feature.Handle == 0)
                 return;
             if (ScriptRuntime._enginePtr != 0)
-                XG_RenderRemoveFeature(ScriptRuntime._enginePtr, feature.Handle);
+                XG_RenderRemoveFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature.Handle);
             Forget(feature);
         }
 
@@ -814,7 +814,7 @@ namespace xg
             if (owned is not null)
                 Remove(owned);
             else if (feature != 0 && ScriptRuntime._enginePtr != 0)
-                XG_RenderRemoveFeature(ScriptRuntime._enginePtr, feature);
+                XG_RenderRemoveFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature);
         }
 
         public static void UnregisterAll()
@@ -829,14 +829,14 @@ namespace xg
         public static void SetEnabled(ulong feature, bool enabled)
         {
             if (feature != 0 && ScriptRuntime._enginePtr != 0)
-                XG_RenderSetFeatureEnabled(ScriptRuntime._enginePtr, feature, enabled ? 1u : 0u);
+                XG_RenderSetFeatureEnabled(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, enabled ? 1u : 0u);
         }
 
         public static RenderFeatureState GetState(ulong feature)
         {
             if (feature == 0 || ScriptRuntime._enginePtr == 0)
                 return RenderFeatureState.Unknown;
-            return (RenderFeatureState)XG_RenderGetFeatureState(ScriptRuntime._enginePtr, feature);
+            return (RenderFeatureState)XG_RenderGetFeatureState(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature);
         }
 
         // Every registered type of every module, in registration order.
@@ -845,14 +845,14 @@ namespace xg
             List<RenderFeatureTypeInfo> result = new();
             if (ScriptRuntime._enginePtr == 0)
                 return result;
-            uint count = XG_RenderGetFeatureTypes(ScriptRuntime._enginePtr, null, 0);
+            uint count = XG_RenderGetFeatureTypes(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, null, 0);
             if (count == 0)
                 return result;
             TypeInfoAbi[] infos = new TypeInfoAbi[count];
             for (int i = 0; i < infos.Length; i++)
                 infos[i].Size = (uint)sizeof(TypeInfoAbi);
             fixed (TypeInfoAbi* data = infos)
-                count = Math.Min(count, XG_RenderGetFeatureTypes(ScriptRuntime._enginePtr, data, count));
+                count = Math.Min(count, XG_RenderGetFeatureTypes(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, data, count));
             for (int i = 0; i < count; i++)
             {
                 TypeInfoAbi info = infos[i];
@@ -869,7 +869,7 @@ namespace xg
             for (uint i = 0; i < count; i++)
             {
                 SettingDescAbi desc = new() { Size = (uint)sizeof(SettingDescAbi) };
-                if (XG_RenderGetFeatureTypeSetting(ScriptRuntime._enginePtr, type, i, &desc) == 0)
+                if (XG_RenderGetFeatureTypeSetting(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, i, &desc) == 0)
                     break;
                 settings.Add(new RenderFeatureSettingInfo(Text(desc.Name), Text(desc.DisplayName), (RenderSettingType)desc.Type, desc.Offset, desc.Min, desc.Max, desc.Flags));
             }
@@ -878,7 +878,7 @@ namespace xg
 
         // The type of an added instance of any module (0 when there is none).
         public static ulong GetFeatureType(ulong feature) =>
-            feature == 0 || ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetFeatureType(ScriptRuntime._enginePtr, feature);
+            feature == 0 || ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature);
 
         // The settings an instance's type declares (empty for none or an unknown instance).
         public static List<RenderFeatureSettingInfo> GetSettingsOf(ulong feature)
@@ -893,7 +893,7 @@ namespace xg
             if (feature == 0 || ScriptRuntime._enginePtr == 0)
                 return Array.Empty<byte>();
             byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
-            uint size = XG_RenderGetFeatureSettings(ScriptRuntime._enginePtr, feature, buffer, RenderSettingsLayout.MaxSize);
+            uint size = XG_RenderGetFeatureSettings(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, buffer, RenderSettingsLayout.MaxSize);
             return new ReadOnlySpan<byte>(buffer, (int)Math.Min(size, (uint)RenderSettingsLayout.MaxSize)).ToArray();
         }
 
@@ -903,7 +903,7 @@ namespace xg
             if (feature == 0 || ScriptRuntime._enginePtr == 0 || data.IsEmpty)
                 return false;
             fixed (byte* bytes = data)
-                return XG_RenderSetFeatureSettings(ScriptRuntime._enginePtr, feature, offset, bytes, (uint)data.Length) != 0;
+                return XG_RenderSetFeatureSettings(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, offset, bytes, (uint)data.Length) != 0;
         }
 
         // Sets one setting of any instance by name from its components (one for Float, Int and Bool; missing components
@@ -941,7 +941,7 @@ namespace xg
                 return Array.Empty<byte>();
             byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
             float* at = stackalloc float[3] { position.x, position.y, position.z };
-            uint size = XG_RenderGetFeatureSettingsAt(ScriptRuntime._enginePtr, feature, at, buffer, RenderSettingsLayout.MaxSize);
+            uint size = XG_RenderGetFeatureSettingsAt(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, at, buffer, RenderSettingsLayout.MaxSize);
             return new ReadOnlySpan<byte>(buffer, (int)Math.Min(size, (uint)RenderSettingsLayout.MaxSize)).ToArray();
         }
 
@@ -971,7 +971,7 @@ namespace xg
             for (uint i = 0; i < count; i++)
             {
                 SlotDescAbi desc = new() { Size = (uint)sizeof(SlotDescAbi) };
-                if (XG_RenderGetFeatureTypeSlot(ScriptRuntime._enginePtr, type, i, &desc) == 0)
+                if (XG_RenderGetFeatureTypeSlot(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, i, &desc) == 0)
                     break;
                 slots.Add(new RenderFeatureSlotInfo(Text(desc.Name), (RenderSlotAccess)desc.Access, (RenderFormatClass)desc.Format, Text(desc.Default),
                     (desc.Flags & 1u) != 0));
@@ -1329,42 +1329,42 @@ namespace xg
         private static partial ulong XG_RenderRegisterFeatureType(nint engine, uint moduleId, FeatureTypeDescAbi* desc);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderUnregisterFeatureType")]
-        private static partial void XG_RenderUnregisterFeatureType(nint engine, ulong type);
+        private static partial void XG_RenderUnregisterFeatureType(nint engine, uint moduleId, ulong type);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderFindFeatureType")]
-        private static partial ulong XG_RenderFindFeatureType(nint engine, byte* id);
+        private static partial ulong XG_RenderFindFeatureType(nint engine, uint moduleId, byte* id);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureTypes")]
-        private static partial uint XG_RenderGetFeatureTypes(nint engine, TypeInfoAbi* infos, uint capacity);
+        private static partial uint XG_RenderGetFeatureTypes(nint engine, uint moduleId, TypeInfoAbi* infos, uint capacity);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureTypeSlot")]
-        private static partial uint XG_RenderGetFeatureTypeSlot(nint engine, ulong type, uint slot, SlotDescAbi* desc);
+        private static partial uint XG_RenderGetFeatureTypeSlot(nint engine, uint moduleId, ulong type, uint slot, SlotDescAbi* desc);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderAddFeature")]
         private static partial ulong XG_RenderAddFeature(nint engine, uint moduleId, ulong type, FeatureDescAbi* desc);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderRemoveFeature")]
-        private static partial void XG_RenderRemoveFeature(nint engine, ulong feature);
+        private static partial void XG_RenderRemoveFeature(nint engine, uint moduleId, ulong feature);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetFeatureEnabled")]
-        private static partial void XG_RenderSetFeatureEnabled(nint engine, ulong feature, uint enabled);
+        private static partial void XG_RenderSetFeatureEnabled(nint engine, uint moduleId, ulong feature, uint enabled);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureState")]
-        private static partial int XG_RenderGetFeatureState(nint engine, ulong feature);
+        private static partial int XG_RenderGetFeatureState(nint engine, uint moduleId, ulong feature);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureTypeSetting")]
-        private static partial uint XG_RenderGetFeatureTypeSetting(nint engine, ulong type, uint setting, SettingDescAbi* desc);
+        private static partial uint XG_RenderGetFeatureTypeSetting(nint engine, uint moduleId, ulong type, uint setting, SettingDescAbi* desc);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureType")]
-        private static partial ulong XG_RenderGetFeatureType(nint engine, ulong feature);
+        private static partial ulong XG_RenderGetFeatureType(nint engine, uint moduleId, ulong feature);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureSettings")]
-        private static partial uint XG_RenderGetFeatureSettings(nint engine, ulong feature, void* data, uint size);
+        private static partial uint XG_RenderGetFeatureSettings(nint engine, uint moduleId, ulong feature, void* data, uint size);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetFeatureSettingsAt")]
-        private static partial uint XG_RenderGetFeatureSettingsAt(nint engine, ulong feature, float* position, void* data, uint size);
+        private static partial uint XG_RenderGetFeatureSettingsAt(nint engine, uint moduleId, ulong feature, float* position, void* data, uint size);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetFeatureSettings")]
-        private static partial uint XG_RenderSetFeatureSettings(nint engine, ulong feature, uint offset, void* data, uint size);
+        private static partial uint XG_RenderSetFeatureSettings(nint engine, uint moduleId, ulong feature, uint offset, void* data, uint size);
     }
 }

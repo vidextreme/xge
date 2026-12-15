@@ -155,21 +155,21 @@ namespace xg
                         return;
                     if (e.Op == Op.AddData)
                     {
-                        ComponentData.Native.GetTypeInfo(engine, e.Type, out _, out _, out _, out uint flags);
+                        ComponentData.Native.GetTypeInfo(engine, ScriptRuntime.ModuleID, e.Type, out _, out _, out _, out uint flags);
                         if ((flags & (uint)ComponentDataFlags.EngineOwned) != 0)
                         {
                             Debug.LogError($"[ComponentData] CommandBuffer.AddData: {e.Name} is owned by the engine.");
                             return;
                         }
                     }
-                    void* element = e.Op == Op.AddData ? ComponentData.Native.Add(engine, e.Type, e.Actor) : ComponentData.Native.Get(engine, e.Type, e.Actor);
+                    void* element = e.Op == Op.AddData ? ComponentData.Native.Add(engine, ScriptRuntime.ModuleID, e.Type, e.Actor) : ComponentData.Native.Get(engine, ScriptRuntime.ModuleID, e.Type, e.Actor);
                     if (element != null)
                         _bytes.AsSpan(e.Offset, e.Size).CopyTo(new Span<byte>(element, e.Size));
                     return;
                 }
                 case Op.RemoveData:
                     if (e.Type != 0)
-                        ComponentData.Native.Remove(engine, e.Type, e.Actor);
+                        ComponentData.Native.Remove(engine, ScriptRuntime.ModuleID, e.Type, e.Actor);
                     return;
                 case Op.SetLocalTransform:
                 case Op.SetWorldTransform:
@@ -294,7 +294,7 @@ namespace xg
 
             ulong* owners = null;
             uint count = 0;
-            void* dense = ComponentData.Native.GetDense(engine, _writeType, &owners, &count);
+            void* dense = ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count);
             if (count == 0 || dense == null)
                 return;
             int n = (int)count;
@@ -306,9 +306,9 @@ namespace xg
                     ReadSlots[r] = new int[Math.Max(n, ReadSlots[r].Length * 2)];
                 ulong* readOwners = null;
                 uint readCount = 0;
-                ReadDense[r] = (nint)ComponentData.Native.GetDense(engine, _readTypes[r], &readOwners, &readCount);
+                ReadDense[r] = (nint)ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, _readTypes[r], &readOwners, &readCount);
                 fixed (int* slots = ReadSlots[r])
-                    ComponentData.Native.Join(engine, _writeType, _readTypes[r], slots, n);
+                    ComponentData.Native.Join(engine, ScriptRuntime.ModuleID, _writeType, _readTypes[r], slots, n);
                 if (_readTypes[r] == 0 || ReadDense[r] == 0)
                     ReadSlots[r].AsSpan(0, n).Fill(-1);
             }
@@ -342,7 +342,7 @@ namespace xg
             }
             for (int i = 0; i < rangeCount; i++)
                 _ranges[i].Commands.Playback();
-            ComponentData.Native.MarkAllChanged(engine, _writeType);
+            ComponentData.Native.MarkAllChanged(engine, ScriptRuntime.ModuleID, _writeType);
         }
 
         private void Report(Exception e)

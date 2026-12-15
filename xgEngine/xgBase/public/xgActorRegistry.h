@@ -7,6 +7,7 @@
 namespace xg
 {
     class SceneGraph;
+	class ScriptEngine;
 
     struct GraphMembership
     {
@@ -72,5 +73,7 @@ namespace xg
         virtual void AddFixedUpdateCallback(uint32_t moduleId, ActorUpdateFn fn) = 0;
         virtual void RemoveFixedUpdateCallback(uint32_t moduleId) = 0;
         virtual void UpdateActorsFixedPerModule(float fixedDt, ActorDeltaFn delta, void* user) = 0;
+
+		virtual ScriptEngine* GetEngine() const = 0;
     };
 }

@@ -33,7 +33,7 @@ namespace xg
             if (world.Length < 16 || ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name))
                 return false;
             fixed (float* destination = world)
-                return Native.GetNodeWorld(ScriptRuntime._enginePtr, ActorID.Value, name, destination) != 0;
+                return Native.GetNodeWorld(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ActorID.Value, name, destination) != 0;
         }
 
         // World pose of a Composition Proxy (or any Object) by name, e.g. the barrel point of a gun.
@@ -108,16 +108,16 @@ namespace xg
 
         // The Composition Actor spawned for an Object exposed as an actor (ActorID.InvalidID until the object loads).
         public ActorID GetCompositionActor(string name) =>
-            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime._enginePtr, ActorID.Value, name));
+            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ActorID.Value, name));
 
         // The Composition Actor of any driver actor by Object name (works for drivers of every module).
         public static ActorID GetCompositionActor(ActorID driver, string name) =>
-            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime._enginePtr, driver.Value, name));
+            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, driver.Value, name));
 
         // The driver actor that owns a Composition Actor (ActorID.InvalidID when the actor isn't one). Composition Actors
         // are added and removed only by their composition, and their transforms follow its Jointers.
         public static ActorID CompositionOwner(ActorID actor) =>
-            ScriptRuntime._enginePtr == 0 ? ActorID.InvalidID : new ActorID(Native.GetOwner(ScriptRuntime._enginePtr, actor.Value));
+            ScriptRuntime._enginePtr == 0 ? ActorID.InvalidID : new ActorID(Native.GetOwner(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, actor.Value));
 
         public static bool IsCompositionActor(ActorID actor) => CompositionOwner(actor).Value != 0;
 
@@ -130,12 +130,12 @@ namespace xg
             if (ScriptRuntime._enginePtr == 0)
                 return false;
             ulong id;
-            int length = Native.TakeSpawned(ScriptRuntime._enginePtr, &id, null, 0);
+            int length = Native.TakeSpawned(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &id, null, 0);
             if (length < 0)
                 return false;
             byte[] buffer = new byte[length + 1];
             fixed (byte* p = buffer)
-                length = Native.TakeSpawned(ScriptRuntime._enginePtr, &id, p, buffer.Length);
+                length = Native.TakeSpawned(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &id, p, buffer.Length);
             if (length < 0)
                 return false;
             actor = new ActorID(id);
@@ -147,25 +147,25 @@ namespace xg
         public static int DrawCount(out int readyObjects)
         {
             readyObjects = 0;
-            return ScriptRuntime._enginePtr == 0 ? 0 : Native.Stats(ScriptRuntime._enginePtr, out readyObjects);
+            return ScriptRuntime._enginePtr == 0 ? 0 : Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, out readyObjects);
         }
 
         private static unsafe partial class Native
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_ArchetypeDriveStats")]
-            public static partial int Stats(nint engine, out int readyObjects);
+            public static partial int Stats(nint engine, uint moduleId, out int readyObjects);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_ArchetypeDriverGetNodeWorld", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial byte GetNodeWorld(nint engine, ulong actor, string name, float* world);
+            public static partial byte GetNodeWorld(nint engine, uint moduleId, ulong actor, string name, float* world);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_ArchetypeDriverGetActor", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial ulong GetActor(nint engine, ulong driver, string name);
+            public static partial ulong GetActor(nint engine, uint moduleId, ulong driver, string name);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_ArchetypeDriverGetOwner")]
-            public static partial ulong GetOwner(nint engine, ulong actor);
+            public static partial ulong GetOwner(nint engine, uint moduleId, ulong actor);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_ArchetypeDriverTakeSpawned")]
-            public static partial int TakeSpawned(nint engine, ulong* actor, byte* json, int capacity);
+            public static partial int TakeSpawned(nint engine, uint moduleId, ulong* actor, byte* json, int capacity);
         }
     }
 }

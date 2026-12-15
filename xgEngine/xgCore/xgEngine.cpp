@@ -41,6 +41,8 @@
 #include "MaterialResources.h"
 #include "LoggerImpl.h"
 #include "SceneGraphFactoryImpl.h"
+#include "SubsystemFactoryImpl.h"
+#include "SceneDriverImpl.h"
 
 #include "TreeSceneGraph.h"
 
@@ -122,54 +124,34 @@ namespace xg
         _scriptTree = new ScriptTree();
         _rootModule = AddScriptModule("root", nullptr, nullptr, "core");
 		_rootNode = _scriptTree->FindNode(_rootModule);
-        //auto ha = MessengerImpl::SuperTypeID;
+        
 		RegisterSubsystem(_rootModule, new MessengerImpl(_scriptTree));
-        auto* actorRegistry = new ActorRegistryImpl();
+        auto* actorRegistry = new ActorRegistryImpl(this);
         RegisterSubsystem(_rootModule, actorRegistry);
 
-        auto* componentData = new ComponentDataRegistryImpl();
-        RegisterSubsystem(_rootModule, componentData);
-        actorRegistry->AddDestroyListener(_rootModule->GetModuleId(), [](void* user, ActorID id)
-            {
-                static_cast<ComponentDataRegistry*>(user)->RemoveActor(id);
-            }, componentData);
-        RegisterSubsystem(_rootModule, new TransformSystemImpl(this, componentData, _rootModule->GetModuleId()));
         auto* jobs = new JobSystemImpl();
         RegisterSubsystem(_rootModule, jobs);
         auto* resources = new ResourceSystemImpl(jobs);
         RegisterSubsystem(_rootModule, resources);
         AddEngineDataSource(*resources, _rootModule->GetModuleId());
-        _meshRenderSystem = new MeshRenderSystemImpl(componentData, resources, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
-        RegisterSubsystem(_rootModule, _meshRenderSystem);
-        _lightSystem = new LightSystemImpl(componentData, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
-        RegisterSubsystem(_rootModule, _lightSystem);
-        _renderScene = new RenderSceneSystemImpl(componentData, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
-        RegisterSubsystem(_rootModule, _renderScene);
-        _pipelineType = RegisterPipelineResources(*resources, _rootModule->GetModuleId());
-        _renderScene->SetPipelineResources(resources, _pipelineType);
-        _archetypeDriveSystem = new ArchetypeDriveSystemImpl(this, componentData, resources, GetSubsystem<TransformSystem>(), _rootModule->GetModuleId());
-        RegisterSubsystem(_rootModule, _archetypeDriveSystem);
-        _physicsSystem = new PhysicsSystemImpl(componentData, GetSubsystem<TransformSystem>(), jobs, _rootModule->GetModuleId());
-        RegisterSubsystem<PhysicsSystem>(_rootModule, _physicsSystem);
-        _physicsSystem->SetResources(resources, RegisterPhysicsMaterialResources(*resources, _rootModule->GetModuleId()),
-            RegisterCollisionResources(*resources, _rootModule->GetModuleId()));
-        
+
         auto eventDispatcher = new EventDispatcherImpl();
         RegisterSubsystem(_rootModule, eventDispatcher);
-
-		auto sceneGraphFactory = new SceneGraphFactoryImpl();
-        RegisterSubsystem(_rootModule, sceneGraphFactory);
 
 		auto queue = new EventQueueImpl();
         RegisterSubsystem(_rootModule, queue);
         RegisterSubsystem(_rootModule, new InputSystemImpl());
 
+		auto sceneGraphFactory = new SceneGraphFactoryImpl();
+        RegisterSubsystem(_rootModule, sceneGraphFactory);
         sceneGraphFactory->RegisterType("tree",
             [](ActorRegistry& reg) -> SceneGraph*
             {
                 return new TreeSceneGraph(reg);
             });
+        
 
+        RegisterCommonSubsystems();
 
 		_typeRegistry = CreateTypeRegistry();
 
@@ -234,31 +216,8 @@ namespace xg
             else
                 xg::Log(xg::MessageType::Warning, "Data folder %s can't be mounted", config.DataPath);
         }
-        if (_renderScene && config.RenderPipeline && *config.RenderPipeline)
-        {
-            ResourceGUID pipeline = {};
-            if (ParseResourceGUID(config.RenderPipeline, std::strlen(config.RenderPipeline), &pipeline) && !IsZero(pipeline))
-                _renderScene->SetRenderPipeline(static_cast<uint32_t>(RenderPipelineSlot::Default), &pipeline);
-            else
-                xg::Log(xg::MessageType::Warning, "RenderPipeline \"%s\" isn't an asset GUID", config.RenderPipeline);
-        }
-
         if (config.RendererModule && !SetRendererModule(config.RendererModule))
             return false;
-        if (config.PhysicsModule && *config.PhysicsModule)
-            SetPhysicsModule(config.PhysicsModule);
-        if (_renderScene && config.RenderTier && *config.RenderTier)
-        {
-            const std::string tier = config.RenderTier;
-            if (tier == "low" || tier == "Low")
-                _renderScene->SetRenderQualityTier(XG_RenderQualityLow);
-            else if (tier == "medium" || tier == "Medium")
-                _renderScene->SetRenderQualityTier(XG_RenderQualityMedium);
-            else if (tier == "high" || tier == "High")
-                _renderScene->SetRenderQualityTier(XG_RenderQualityHigh);
-            else
-                xg::Log(xg::MessageType::Warning, "RenderTier \"%s\" isn't low, medium or high", config.RenderTier);
-        }
 
         if (xg::EnvEquals("XG_JOB_TEST", "1"))
             RunJobTest();
@@ -269,11 +228,10 @@ namespace xg
     bool Engine::SetRendererModule(const char* path)
     {
         ResourceSystem* resources = GetSubsystem<ResourceSystem>();
+        FireFrame(FramePhase::RendererChanged, 0.0f, false);
         if (resources && _archetypeType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _archetypeType);
         _archetypeType = 0;
-        if (_renderScene)
-            _renderScene->SetPassResources(nullptr, 0, 0);
         if (resources && _materialType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _materialType);
         if (resources && _shaderType != 0)
@@ -282,11 +240,6 @@ namespace xg
         _shaderType = 0;
         if (resources && _modelType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _modelType);
-        if (_renderScene)
-        {
-            _renderScene->SetTextureResources(nullptr, 0);
-            _renderScene->SetProfileResources(nullptr, 0);
-        }
         if (resources && _profileType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _profileType);
         _profileType = 0;
@@ -294,10 +247,6 @@ namespace xg
             resources->UnregisterType(_rootModule->GetModuleId(), _textureType);
         _textureType = 0;
         _modelType = 0;
-        if (_renderScene)
-            _renderScene->SetRenderer(nullptr);
-        if (_meshRenderSystem)
-            _meshRenderSystem->SetRenderer(nullptr);
         _playerView = 0;
         Renderer.reset();
 
@@ -307,31 +256,48 @@ namespace xg
         Renderer = CreateRenderer(*MainWindow, GetSubsystem<JobSystem>());
         if (!Renderer.valid())
             return false;
-        if (_renderScene)
-            _renderScene->SetRenderer(Renderer.get());
-        if (_meshRenderSystem)
-            _meshRenderSystem->SetRenderer(Renderer.get());
         if (resources)
         {
             _textureType = RegisterTextureResources(*resources, _rootModule->GetModuleId(), Renderer.get());
-            if (_renderScene)
-                _renderScene->SetTextureResources(resources, _textureType);
             _modelType = RegisterModelResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _shaderType = RegisterShaderResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _materialType = RegisterMaterialResources(*resources, _rootModule->GetModuleId(), Renderer.get(), _shaderType, _textureType);
-            if (_renderScene)
-                _renderScene->SetPassResources(resources, _shaderType, _materialType);
             _archetypeType = RegisterArchetypeResources(*resources, _rootModule->GetModuleId());
             _profileType = RegisterProfileResources(*resources, _rootModule->GetModuleId(), Renderer.get());
-            if (_renderScene)
-                _renderScene->SetProfileResources(resources, _profileType);
         }
+        FireFrame(FramePhase::RendererChanged, 0.0f, false);
         return true;
     }
 
-    bool Engine::SetPhysicsModule(const char* path)
+    Engine::RenderResourceTypes Engine::GetRenderResourceTypes() const
     {
-        return _physicsSystem && _physicsSystem->SetBackendModule(path);
+        return { _textureType, _shaderType, _materialType, _profileType };
+    }
+
+    xg::Renderer* Engine::GetRenderer() const
+    {
+        return Renderer.valid() ? Renderer.get() : nullptr;
+    }
+
+    void Engine::AddFrameCallback(uint32_t moduleId, FrameCallback fn, void* user)
+    {
+        if (fn)
+            _frameCallbacks.push_back({ moduleId, fn, user });
+    }
+
+    void Engine::RemoveFrameCallbacks(uint32_t moduleId)
+    {
+        std::erase_if(_frameCallbacks, [moduleId](const FrameCallbackEntry& entry) { return entry.ModuleId == moduleId; });
+    }
+
+    void Engine::FireFrame(FramePhase phase, float dt, bool simulate)
+    {
+        if (_frameCallbacks.empty())
+            return;
+        const FrameEvent event = { phase, dt, simulate ? 1u : 0u, 0u, GetRenderer() };
+        const std::vector<FrameCallbackEntry> callbacks = _frameCallbacks;
+        for (const FrameCallbackEntry& entry : callbacks)
+            entry.Fn(entry.User, &event);
     }
 
     namespace
@@ -459,6 +425,93 @@ namespace xg
         hosts->Hosts.push_back(std::move(entry));
     }
 
+    void Engine::RegisterCommonSubsystems()
+    {
+        auto subsystemFactory = new SubsystemFactoryImpl();
+        RegisterSubsystem(_rootModule, subsystemFactory);
+
+        subsystemFactory->Register<ComponentDataRegistry>("system.component",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* componentData = new ComponentDataRegistryImpl();
+                reg.AddDestroyListener(moduleID, [](void* user, ActorID id)
+                    {
+                        static_cast<ComponentDataRegistry*>(user)->RemoveActor(id);
+                    }, componentData);
+                return componentData;
+            });
+
+        subsystemFactory->Register<TransformSystem>("data.transform",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
+                return new TransformSystemImpl(engine, componentData, moduleID);
+            });
+
+        subsystemFactory->Register<LightSystem>("data.light",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
+                auto* transformSystem = engine->GetSubsystem<TransformSystem>(moduleID);
+                return new LightSystemImpl(componentData, transformSystem, moduleID);
+            });
+
+        subsystemFactory->Register<MeshRenderSystem>("render.mesh",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+				auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
+                auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
+				auto* transformSystem = engine->GetSubsystem<TransformSystem>(moduleID);
+                return new MeshRenderSystemImpl(componentData, resources, transformSystem, moduleID);
+            });
+
+        subsystemFactory->Register<RenderSceneSystem>("render.scene",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
+                auto* transformSystem = engine->GetSubsystem<TransformSystem>(moduleID);
+                auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
+                auto* renderScene = new RenderSceneSystemImpl(componentData, transformSystem, moduleID);
+                auto pipelineType = RegisterPipelineResources(*resources, moduleID);
+                renderScene->SetPipelineResources(resources, pipelineType);
+                return renderScene;
+            });
+
+        subsystemFactory->Register<ArchetypeDriveSystem>("render.archetype",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
+                auto* transformSystem = engine->GetSubsystem<TransformSystem>(moduleID);
+                auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
+                return new ArchetypeDriveSystemImpl(engine, componentData, resources, transformSystem, moduleID);
+            });
+
+        subsystemFactory->Register<PhysicsSystem>("sim.physics",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
+                auto* transformSystem = engine->GetSubsystem<TransformSystem>(moduleID);
+				auto* jobs = engine->GetSubsystem<JobSystem>(moduleID);
+                auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
+                auto* physicsSystem = new PhysicsSystemImpl(componentData, transformSystem, jobs, moduleID);
+                physicsSystem->SetResources(resources, RegisterPhysicsMaterialResources(*resources, moduleID),
+                                                RegisterCollisionResources(*resources, moduleID));
+                return physicsSystem;
+            });
+
+        subsystemFactory->Register<SceneDriver>("scene.driver",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                return new SceneDriverImpl(static_cast<Engine*>(reg.GetEngine()), moduleID);
+            });
+    }
+
     Subsystem* Engine::GetSubsystemImpl(TypeID id, ScriptModule* module)
     {
         if (module == nullptr)
@@ -468,10 +521,7 @@ namespace xg
         ScriptNode* node = _scriptTree->FindNode(module);
         if (node)
         {
-			uint32_t moduleId = module->GetModuleId();
             system = node->GetSubsystem(id);
-            if(system == nullptr)
-                system = node->GetParent()->GetSubsystem(id);
         }
         return system;
     }
@@ -485,8 +535,9 @@ namespace xg
 
     Subsystem* Engine::GetSubsystemImpl(TypeID id, uint32_t moduleId)
     {
-        ScriptModule* module = _scriptTree->FindModuleById(moduleId);
-        return GetSubsystemImpl(id, module);
+        if (ScriptNode* node = _scriptTree->FindNodeById(moduleId))
+            return node->GetSubsystem(id);
+        return _rootNode->GetSubsystem(id);
     }
 
     void Engine::RegisterSubsystemImpl(ScriptModule* module, TypeID id, Subsystem* system)
@@ -683,6 +734,7 @@ namespace xg
         {
             storage->Modules.erase(id);
             module->Shutdown();
+            RemoveFrameCallbacks(module->GetModuleId());
             node->ShutdownAllSubsystems();
             _scriptTree->RemoveModule(module);
             delete module;
@@ -706,15 +758,16 @@ namespace xg
     {
         ScriptHost* host = module->GetHost();
         module->Shutdown();
+        RemoveFrameCallbacks(module->GetModuleId());
         if (Renderer.valid())
             Renderer->UnregisterRenderFeatures(module->GetModuleId());
         if (JobSystem* jobs = GetSubsystem<JobSystem>())
             jobs->WaitModule(module->GetModuleId());
         if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
             resources->ReleaseModule(module->GetModuleId());
-        if (_meshRenderSystem)
-            _meshRenderSystem->ReleaseRuntimeObjects(module->GetModuleId());
-        if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>())
+        if (MeshRenderSystem* meshes = GetSubsystem<MeshRenderSystem>(module))
+            meshes->ReleaseRuntimeObjects(module->GetModuleId());
+        if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>(module))
             componentData->ReleaseModule(module->GetModuleId());
         if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
             actors->RemoveDestroyListeners(module->GetModuleId());
@@ -806,8 +859,7 @@ namespace xg
     {
         const float fixedDt = 1.0f / static_cast<float>(_config.FixedUpdateHz > 0 ? _config.FixedUpdateHz : 60);
         const int maxSteps = _config.MaxFixedSteps > 0 ? _config.MaxFixedSteps : 4;
-        if (_physicsSystem)
-            _physicsSystem->BeginFrame();
+        FireFrame(FramePhase::FixedBegin, dt, false);
 
         int steps = 0;
         if (_actorsPaused)
@@ -824,8 +876,8 @@ namespace xg
 
         if (steps == 0)
         {
-            if (_physicsSystem && _actorsPaused)
-                _physicsSystem->Step(fixedDt, false);
+            if (_actorsPaused)
+                FireFrame(FramePhase::FixedStep, fixedDt, false);
             return;
         }
         ActorRegistry* actors = GetSubsystem<ActorRegistry>();
@@ -833,8 +885,7 @@ namespace xg
         {
             if (actors)
                 actors->UpdateActorsFixedPerModule(fixedDt, &Engine::FixedFrameDelta, this);
-            if (_physicsSystem)
-                _physicsSystem->Step(fixedDt, true);
+            FireFrame(FramePhase::FixedStep, fixedDt, true);
         }
     }
 
@@ -916,7 +967,7 @@ namespace xg
         auto* placeholder = new ScriptModuleNull(id, ++_nextModuleId, group);
         placeholder->Initialize(this);
         storage->Modules[id] = placeholder;
-        node->_module = placeholder;
+        _scriptTree->SetNodeModule(node, placeholder);
         node->_stopped = true;
         node->_lastUpdateMs = 0.0;
     }
@@ -946,7 +997,7 @@ namespace xg
 
         ScriptHost* host = module->GetHost();
         storage->Modules[id] = module;
-        node->_module = module;
+        _scriptTree->SetNodeModule(node, module);
         node->_stopped = false;
         delete placeholder;
 
@@ -959,7 +1010,7 @@ namespace xg
             auto* stopped = new ScriptModuleNull(id, ++_nextModuleId, group);
             stopped->Initialize(this);
             storage->Modules[id] = stopped;
-            node->_module = stopped;
+            _scriptTree->SetNodeModule(node, stopped);
             node->_stopped = true;
             node->SetError("The module's Init failed");
             xg::Log(xg::MessageType::Error, "[Modules] %s failed to initialize", id);
@@ -1199,23 +1250,12 @@ namespace xg
 
             DrainBetweenFrames();
 
-            if (TransformSystem* transforms = GetSubsystem<TransformSystem>())
-                transforms->Update();
-            _sceneDraws.clear();
-            if (_archetypeDriveSystem)
-                _archetypeDriveSystem->Update(Renderer.get(), _sceneDraws, _meshRenderSystem);
-            if (_meshRenderSystem)
-                _meshRenderSystem->Update(Renderer.get(), _sceneDraws);
-            if (_lightSystem)
-                _lightSystem->Update(Renderer.get());
-            if (_renderScene)
-                _renderScene->Submit(Renderer.get(), _lightSystem);
+            FireFrame(FramePhase::PreRender, dt, false);
 
             UpdatePlayerView();
             if (Renderer)
                 Renderer->Render();
-            if (_renderScene)
-                _renderScene->ReadStats(Renderer.get());
+            FireFrame(FramePhase::PostRender, dt, false);
 
             if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
                 resources->Collect();
@@ -1312,26 +1352,6 @@ namespace xg
     void Engine::Shutdown()
     {
         auto* storage = static_cast<ModuleStorage*>(_moduleStorage);
-        if (_archetypeDriveSystem)
-        {
-            _archetypeDriveSystem->Detach();
-            _archetypeDriveSystem = nullptr;
-        }
-        if (_meshRenderSystem)
-        {
-            _meshRenderSystem->Detach();
-            _meshRenderSystem = nullptr;
-        }
-        if (_lightSystem)
-        {
-            _lightSystem->Detach();
-            _lightSystem = nullptr;
-        }
-        if (_renderScene)
-        {
-            _renderScene->Detach();
-            _renderScene = nullptr;
-        }
 
         std::vector<ScriptModule*> modules;
         modules.reserve(storage->Modules.size());
@@ -1354,13 +1374,14 @@ namespace xg
 
             ScriptHost* host = module->GetHost();
             module->Shutdown();
+            RemoveFrameCallbacks(module->GetModuleId());
             if (Renderer.valid())
                 Renderer->UnregisterRenderFeatures(module->GetModuleId());
             if (JobSystem* jobs = GetSubsystem<JobSystem>())
                 jobs->WaitModule(module->GetModuleId());
             if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
                 resources->ReleaseModule(module->GetModuleId());
-            if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>())
+            if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>(module))
                 componentData->ReleaseModule(module->GetModuleId());
             if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
                 actors->RemoveDestroyListeners(module->GetModuleId());

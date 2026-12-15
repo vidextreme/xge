@@ -1,0 +1,50 @@
+#pragma once
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+#include "xgSceneDriver.h"
+#include "xgRenderer.h"
+#include <vector>
+
+namespace xg
+{
+    class Engine;
+    class TransformSystem;
+    class MeshRenderSystemImpl;
+    class LightSystemImpl;
+    class RenderSceneSystemImpl;
+    class ArchetypeDriveSystemImpl;
+    class PhysicsSystemImpl;
+
+    class SceneDriverImpl : public SceneDriver
+    {
+        XG_DECLARE_SUBSYSTEM(SceneDriverImpl, SceneDriver)
+    public:
+        SceneDriverImpl(Engine* engine, uint32_t moduleId);
+        ~SceneDriverImpl() override = default;
+
+        void Shutdown() override;
+
+        void OnFrame(const FrameEvent* event) override;
+        bool SetPhysicsBackend(const char* path) override;
+
+    private:
+        void Bind();
+        void ApplyConfig();
+        void AttachRenderer(Renderer* renderer);
+        void DetachRenderer();
+
+        Engine* _engine = nullptr;
+        uint32_t _moduleId = 0;
+        bool _bound = false;
+        bool _tierApplied = false;
+
+        TransformSystem* _transforms = nullptr;
+        MeshRenderSystemImpl* _meshes = nullptr;
+        LightSystemImpl* _lights = nullptr;
+        RenderSceneSystemImpl* _renderScene = nullptr;
+        ArchetypeDriveSystemImpl* _archetypes = nullptr;
+        PhysicsSystemImpl* _physics = nullptr;
+
+        std::vector<SceneDraw> _sceneDraws;
+    };
+}

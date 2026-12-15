@@ -4,6 +4,7 @@
 #include <string>
 #include <memory>
 #include <unordered_map>
+#include <algorithm>
 #include <vector>
 #include "xgJSON.h"
 #include "xgReflectJSON.h"
@@ -137,7 +138,21 @@ static void ApplyPhysicsTable(xg::Engine& engine, const xg::JSON& table, const c
         xg::ParseResourceGUID(material, std::strlen(material), &settings.DefaultMaterial);
     for (uint32_t i = 0; i < xg::PhysicsLayerCount; ++i)
         settings.CollisionMatrix[i] = table.GetArrayUInt("collisionMatrix", static_cast<int>(i), settings.CollisionMatrix[i]);
-    if (xg::PhysicsSystem* physics = engine.GetSubsystem<xg::PhysicsSystem>())
+    struct PhysicsTargets
+    {
+        xg::Engine* Engine;
+        std::vector<xg::PhysicsSystem*> Systems;
+    } targets = { &engine, {} };
+    engine.VisitScriptModules([](void* user, const xg::ScriptModuleInfo* info)
+        {
+            auto* targets = static_cast<PhysicsTargets*>(user);
+            if (!info || info->ModuleId == 0)
+                return;
+            xg::PhysicsSystem* physics = targets->Engine->GetSubsystem<xg::PhysicsSystem>(info->ModuleId);
+            if (physics && std::find(targets->Systems.begin(), targets->Systems.end(), physics) == targets->Systems.end())
+                targets->Systems.push_back(physics);
+        }, &targets);
+    for (xg::PhysicsSystem* physics : targets.Systems)
         physics->ApplySettings(&settings);
     engine.SetFixedUpdate(table.GetInt("fixedUpdateHz", 0), table.GetInt("maxFixedSteps", 0));
     xg::Log(xg::MessageType::Info, "%s: physics settings: gravity (%.2f, %.2f, %.2f), %u/%u solver steps", source,
@@ -397,11 +412,11 @@ int main(int argc, char** argv)
         hasRenderer ? (std::string(config.RendererModule) + ".dll").c_str() : "", 0.07f);
     if (!engine.Initialize(config))
         return -1;
-    if (!hasGameSettings || !ApplyPhysicsJSON(engine, gameSettings.PhysicsJSON, xg::GameSettingsFileName))
-        ApplyPhysicsSettings(engine, gameConfig);
 
     if (LoadScriptModules(engine, gameConfig, "ScriptModules", nullptr, nullptr, nullptr, configStrings) == 0)
         xg::Log(xg::MessageType::Error, "%s: no script modules loaded (add a \"ScriptModules\" table)", _configName.c_str());
+    if (!hasGameSettings || !ApplyPhysicsJSON(engine, gameSettings.PhysicsJSON, xg::GameSettingsFileName))
+        ApplyPhysicsSettings(engine, gameConfig);
 
 	xg::Log(xg::MessageType::Info, "Initialization complete. Entering main loop.");
 

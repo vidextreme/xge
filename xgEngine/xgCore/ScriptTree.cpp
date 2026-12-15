@@ -16,6 +16,7 @@ namespace xg
 			return static_cast<std::unordered_map<uint32_t, ScriptModule*>*>(storage);
 		}
 		std::unordered_map<uint32_t, ScriptModule*> Modules;
+		std::unordered_map<uint32_t, ScriptNode*> Nodes;
     };
 
     ScriptNode::ScriptNode(ScriptModule* module)
@@ -160,6 +161,7 @@ namespace xg
             if (!_root)
             {
                 _root = new ScriptNode(module);
+                storage->Nodes[module->GetModuleId()] = _root;
                 return _root;
             }
             parent = _root->GetModule();
@@ -174,7 +176,34 @@ namespace xg
         }
 
         auto child = new ScriptNode(module);
-        return parentNode->AddChild(child);
+        ScriptNode* node = parentNode->AddChild(child);
+        if (node)
+            storage->Nodes[module->GetModuleId()] = node;
+        return node;
+    }
+
+    void ScriptTree::SetNodeModule(ScriptNode* node, ScriptModule* module)
+    {
+        if (!node)
+            return;
+        ScriptModuleStorage* storage = static_cast<ScriptModuleStorage*>(_moduleStorage);
+        ScriptModule* old = node->_module;
+        std::erase_if(storage->Nodes, [node](const auto& entry) { return entry.second == node; });
+        if (old)
+            std::erase_if(storage->Modules, [old](const auto& entry) { return entry.second == old; });
+        node->_module = module;
+        if (module)
+        {
+            storage->Modules[module->GetModuleId()] = module;
+            storage->Nodes[module->GetModuleId()] = node;
+        }
+    }
+
+    ScriptNode* ScriptTree::FindNodeById(uint32_t moduleId) const
+    {
+        const ScriptModuleStorage* storage = static_cast<const ScriptModuleStorage*>(_moduleStorage);
+        auto it = storage->Nodes.find(moduleId);
+        return it != storage->Nodes.end() ? it->second : nullptr;
     }
 
     void ScriptTree::RemoveModule(ScriptModule* module)
@@ -183,6 +212,18 @@ namespace xg
             return;
         ScriptModuleStorage* storage = static_cast<ScriptModuleStorage*>(_moduleStorage);
 		storage->Modules.erase(module->GetModuleId());
+        if (ScriptNode* node = FindNode(module))
+        {
+            ForEachNodeRecursive(node, [storage](ScriptNode* n)
+                {
+                    if (ScriptModule* m = n->GetModule())
+                    {
+                        auto it = storage->Nodes.find(m->GetModuleId());
+                        if (it != storage->Nodes.end() && it->second == n)
+                            storage->Nodes.erase(it);
+                    }
+                });
+        }
 
         if (_root->GetModule() == module)
         {
@@ -227,8 +268,11 @@ namespace xg
 
     ScriptNode* ScriptTree::FindNode(ScriptModule* module) const
     {
-        if (!_root)
+        if (!_root || !module)
             return nullptr;
+
+        if (ScriptNode* indexed = FindNodeById(module->GetModuleId()); indexed && indexed->GetModule() == module)
+            return indexed;
 
         std::vector<ScriptNode*> stack{ _root };
 
