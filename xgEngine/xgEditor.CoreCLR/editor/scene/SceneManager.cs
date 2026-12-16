@@ -803,6 +803,7 @@ namespace xgEditor.CoreCLR
         {
             _components.Clear();
             ActorTree.GetComponents(actor, _components);
+            ComponentOrder.Sort(actor, _components);
             return _components.Where(c => c.GetType().FullName != typeof(Transform).FullName).ToList();
         }
 

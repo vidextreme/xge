@@ -113,10 +113,10 @@ namespace xgEditor.CoreCLR
             using (Gui.Card("##tags", "Tags", Icon.Tag, null, iconColor))
             {
                 if (ProjectService.Assets is { } assets)
-                    view.Tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                    view.Tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
             }
 
-            if (!draft.IsDirty)
+            if (!driver.HasPendingChanges)
                 return;
             Gui.Space(2.0f);
             using (Gui.Card("##pending", "Unapplied changes", Icon.Warning, null, Style.Color(StyleColor.IconWarning)))

@@ -85,6 +85,10 @@
     <Compile Include="TypeBridge.cs" />
     <Compile Include="ComponentIcons.cs" />
     <Compile Include="ComponentCatalog.cs" />
+    <Compile Include="ComponentOrderModel.cs" />
+    <Compile Include="picker\PickerModel.cs" />
+    <Compile Include="picker\PickerHistory.cs" />
+    <Compile Include="picker\ItemPicker.cs" />
     <Compile Include="DrawerRegistry.cs" />
     <Compile Include="EditorGUI.cs" />
     <Compile Include="BuiltinDrawers.cs" />

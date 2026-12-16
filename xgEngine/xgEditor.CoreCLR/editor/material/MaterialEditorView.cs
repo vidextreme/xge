@@ -233,7 +233,7 @@ namespace xgEditor.CoreCLR
                 using (Gui.Card("##material_tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
                 {
                     if (ProjectService.Assets is { } assets)
-                        _tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                        _tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
                 }
             }
         }
@@ -326,7 +326,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Card("##material_tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
             {
                 if (ProjectService.Assets is { } assets)
-                    _tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                    _tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
             }
         }
 

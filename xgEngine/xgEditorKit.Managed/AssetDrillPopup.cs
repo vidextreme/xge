@@ -21,14 +21,19 @@ namespace xg.editor
         // The row's drill arrow (or the whole row when it can't be picked) was clicked.
         Drill,
         Back,
+        // The row's star was clicked (favourite on or off).
+        Star,
     }
 
     // One row of a drill-down list. Pick: clicking the row picks it; Drill: an arrow at its right end opens a level
     // (split from the row when it can also be picked). Large: a thumbnail row (Thumbnail = the asset GUID, or the icon)
     // with Sub (the folder) and Tags under the name. Chip: dim text at the right; EditorOnly adds the amber E chip.
+    // TwoLine: a 34 px row with Sub dim under the name and Tags at the right of the name line. Star: a favourite cell at
+    // the right end (null = none). DrawIcon replaces Icon (centre, size).
     public readonly record struct DrillRow(DrillRowKind Kind, string Label, Icon Icon = Icon.None, Color32 IconColor = default, string? Chip = null,
         string? Tooltip = null, bool Pick = true, bool Drill = false, string? DrillTooltip = null, bool Large = false, string? Sub = null,
-        string? Thumbnail = null, bool Current = false, bool InPath = false, bool EditorOnly = false, IReadOnlyList<string>? Tags = null);
+        string? Thumbnail = null, bool Current = false, bool InPath = false, bool EditorOnly = false, IReadOnlyList<string>? Tags = null,
+        bool TwoLine = false, bool? Star = null, Action<Painter, Vector2, float>? DrawIcon = null);
 
     public readonly record struct DrillResult(DrillAction Action, int Row);
 
@@ -39,12 +44,15 @@ namespace xg.editor
     {
         public const float RowHeight = 22.0f;
         public const float LargeRowHeight = 56.0f;
+        public const float TwoLineRowHeight = 34.0f;
+        public const float StarWidth = 22.0f;
+        public static readonly Color32 StarColor = new(240, 196, 80, 255);
         public const float Thumbnail = 48.0f;
         public const float DrillWidth = 26.0f;
         public const float RowGap = 2.0f;
         public static readonly Color32 EditorColor = new(222, 164, 72, 255);
 
-        public static float HeightOf(in DrillRow row) => row.Large ? LargeRowHeight : RowHeight;
+        public static float HeightOf(in DrillRow row) => row.Large ? LargeRowHeight : row.TwoLine ? TwoLineRowHeight : RowHeight;
 
         // The rows in a scroll area at most maxHeight tall. scrollToCurrent scrolls the first Current or InPath row into
         // view (and is cleared).
@@ -103,12 +111,20 @@ namespace xg.editor
             float cy = rect.Center.y;
             bool split = row.Drill && row.Pick;
             Rect drillRect = Rect.FromXYWH(rect.max.x - DrillWidth, rect.min.y, DrillWidth, rect.Height);
-            Result hit, drillHit = default;
+            float starRight = split ? drillRect.min.x : row.Drill ? rect.max.x - 14.0f : rect.max.x;
+            Rect starRect = Rect.FromXYWH(starRight - StarWidth, rect.min.y, StarWidth, rect.Height);
+            float hitRight = row.Star.HasValue ? starRect.min.x : split ? drillRect.min.x : rect.max.x;
+            Result hit, drillHit = default, starHit = default;
             using (Gui.Id(index))
             {
-                hit = Gui.HitArea("##drill_row", split ? Rect.FromXYWH(rect.min.x, rect.min.y, rect.Width - DrillWidth, rect.Height) : rect);
+                hit = Gui.HitArea("##drill_row", Rect.FromXYWH(rect.min.x, rect.min.y, hitRight - rect.min.x, rect.Height));
                 if (row.Tooltip is not null)
                     Gui.Tooltip(row.Tooltip);
+                if (row.Star.HasValue)
+                {
+                    starHit = Gui.HitArea("##drill_star", starRect);
+                    Gui.Tooltip(row.Star.Value ? "Remove from Favorites" : "Add to Favorites");
+                }
                 if (split)
                 {
                     drillHit = Gui.HitArea("##drill_arrow", drillRect);
@@ -149,10 +165,17 @@ namespace xg.editor
                     draw.Icon(row.Icon, box.Center, 30.0f, iconColor);
                 x = box.max.x + 10.0f;
             }
+            else if (row.DrawIcon is not null)
+            {
+                float size = row.TwoLine ? 16.0f : 12.0f;
+                row.DrawIcon(draw, new Vector2(x + size * 0.5f - 2.0f, cy), size);
+                x += size + 6.0f;
+            }
             else if (row.Icon != Icon.None)
             {
-                draw.Icon(row.Icon, new Vector2(x + 4.0f, cy), 12.0f, iconColor);
-                x += 16.0f;
+                float size = row.TwoLine ? 16.0f : 12.0f;
+                draw.Icon(row.Icon, new Vector2(x + size * 0.5f - 2.0f, cy), size, iconColor);
+                x += size + 6.0f;
             }
             float right = rect.max.x - 6.0f;
             if (row.Drill)
@@ -162,12 +185,40 @@ namespace xg.editor
                 draw.TriangleFilled(new Vector2(ax - 5.0f, cy - 4.0f), new Vector2(ax - 5.0f, cy + 4.0f), new Vector2(ax, cy), arrow);
                 right = split ? drillRect.min.x - 6.0f : right - 14.0f;
             }
+            if (row.Star is bool starred)
+            {
+                Color32 star = starred ? StarColor : starHit.Hovered() ? Style.Color(StyleColor.Text) : new Color32(255, 255, 255, hit.Hovered() ? (byte)70 : (byte)35);
+                draw.Icon(Icon.Star, starRect.Center, 13.0f, current && !starred ? text : star);
+                right = starRect.min.x - 2.0f;
+            }
             float chipY = row.Large && row.Tags is { Count: > 0 } ? rect.min.y + 6.0f : cy;
             if (row.Chip is { } chip)
                 right = DrawChip(draw, chip, right, chipY, Style.Color(current ? StyleColor.TextOnAccent : StyleColor.TextDim), new Color32(0, 0, 0, 60)) - 4.0f;
             if (row.EditorOnly)
                 right = DrawChip(draw, "E", right, chipY, new Color32(30, 22, 8, 255), EditorColor) - 4.0f;
             float line = Gui.MeasureText("A").y;
+            if (row.TwoLine)
+            {
+                float tagsLeft = right;
+                if (row.Tags is { Count: > 0 } tags)
+                {
+                    float tagRight = right;
+                    for (int t = tags.Count - 1; t >= 0; t--)
+                    {
+                        float w = Gui.MeasureText(tags[t]).x + 10.0f;
+                        if (tagRight - w < x + 80.0f)
+                            break;
+                        tagRight -= w;
+                        TagField.DrawTag(draw, new Vector2(tagRight, MathF.Round(rect.min.y + 4.0f)), tags[t], current ? Style.Color(StyleColor.TextOnAccent) : null);
+                        tagRight -= 3.0f;
+                    }
+                    tagsLeft = tagRight;
+                }
+                float top = MathF.Round(rect.min.y + (rect.Height - line * 2.0f - 1.0f) * 0.5f);
+                draw.Text(new Vector2(x, top), text, Fit(row.Label, tagsLeft - x - 4.0f));
+                if (!string.IsNullOrEmpty(row.Sub))
+                    draw.Text(new Vector2(x, top + line + 1.0f), current ? text : Style.Color(StyleColor.TextDim), Fit(row.Sub, right - x));
+            }
             bool hasTags = row.Large && row.Tags is { Count: > 0 };
             if (row.Large && (!string.IsNullOrEmpty(row.Sub) || hasTags))
             {
@@ -193,8 +244,10 @@ namespace xg.editor
                     }
                 }
             }
-            else
+            else if (!row.TwoLine)
                 draw.Text(new Vector2(x, MathF.Round(cy - line * 0.5f)), text, Fit(row.Label, right - x));
+            if (starHit.Clicked())
+                return DrillAction.Star;
             bool drillClicked = drillHit.Clicked() || (hit.Clicked() && row.Drill && !row.Pick);
             if (!hit.Clicked() && !drillClicked)
                 return DrillAction.None;

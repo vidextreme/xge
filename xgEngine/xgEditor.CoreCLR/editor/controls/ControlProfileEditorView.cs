@@ -565,7 +565,7 @@ namespace xgEditor.CoreCLR
                 return;
             Gui.Space(EditorStyle.BarGap);
             using (Gui.Card("##cc_tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
-                _tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                _tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
         }
 
         // ------------------------------------------------------------

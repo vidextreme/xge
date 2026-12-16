@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 43;
+        public const uint ApiVersion = 44;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -288,6 +288,21 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUITakeCardAction")]
         public static partial byte TakeCardAction(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetCardDrag")]
+        public static partial void SetCardDrag(nint ctx, [MarshalAs(UnmanagedType.U1)] bool enabled);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUITakeCardDrag")]
+        public static partial byte TakeCardDrag(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetCardMenu", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial void SetCardMenu(nint ctx, string? tooltip);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUITakeCardMenu")]
+        public static partial byte TakeCardMenu(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsMouseDown")]
+        public static partial byte IsMouseDown(nint ctx, int button);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginToolbar")]
         public static partial void BeginToolbar(nint ctx);

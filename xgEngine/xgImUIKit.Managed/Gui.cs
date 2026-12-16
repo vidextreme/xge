@@ -558,6 +558,19 @@ namespace xg.imui
         // True once after the action button of the last begun card was clicked.
         public static bool TakeCardAction() => Native.TakeCardAction(Context) != 0;
 
+        // Makes the next card's header a drag handle; TakeCardDrag() after Gui.Card is true once when a drag starts.
+        public static void CardDrag(bool enabled) => Native.SetCardDrag(Context, enabled);
+
+        public static bool TakeCardDrag() => Native.TakeCardDrag(Context) != 0;
+
+        // A menu button at the right end of the next card's header; TakeCardMenu() after Gui.Card reports its click.
+        public static void CardMenu(string? tooltip) => Native.SetCardMenu(Context, tooltip);
+
+        public static bool TakeCardMenu() => Native.TakeCardMenu(Context) != 0;
+
+        // True while the button (0 left, 1 right, 2 middle) is held.
+        public static bool MouseDown(int button = 0) => Native.IsMouseDown(Context, button) != 0;
+
         // Toolbars are rows: items go left to right without SameLine.
         public static ToolbarScope Toolbar()
         {

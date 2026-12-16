@@ -95,6 +95,11 @@ namespace xg::imui
         std::string CardActionTooltip;
         bool CardActionEnabled = true;
         bool CardActionClicked = false;
+        bool CardDragEnabled = false;
+        bool CardDragStarted = false;
+        bool CardMenuSet = false;
+        std::string CardMenuTooltip;
+        bool CardMenuClicked = false;
 
         // Layout groups: rows and columns. Stretch items (FlexibleSpace, fill-size widgets) share the space left
         // after the fixed items, measured on the previous frame and kept in the window's state storage.
@@ -3331,6 +3336,42 @@ namespace xg
         return std::exchange(ctx->CardActionClicked, false);
     }
 
+    XG_MODULE_EXPORT void XG_ImUISetCardDrag(imui::Context* ctx, bool enabled)
+    {
+        if (!ctx)
+            return;
+        ctx->CardDragEnabled = enabled;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUITakeCardDrag(imui::Context* ctx)
+    {
+        if (!ctx)
+            return false;
+        return std::exchange(ctx->CardDragStarted, false);
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetCardMenu(imui::Context* ctx, const char* tooltip)
+    {
+        if (!ctx)
+            return;
+        ctx->CardMenuSet = true;
+        ctx->CardMenuTooltip = tooltip ? tooltip : "";
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUITakeCardMenu(imui::Context* ctx)
+    {
+        if (!ctx)
+            return false;
+        return std::exchange(ctx->CardMenuClicked, false);
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIIsMouseDown(imui::Context* ctx, int button)
+    {
+        if (!ctx || button < 0 || button >= ImGuiMouseButton_COUNT)
+            return false;
+        return ImGui::IsMouseDown(button);
+    }
+
     // ------------------------------------------------------------
     // Layout
     // ------------------------------------------------------------
@@ -3737,28 +3778,64 @@ namespace xg
 
         const imui::Icon actionIcon = std::exchange(ctx->CardActionIcon, imui::Icon::None);
         const bool hasAction = actionIcon > imui::Icon::None && actionIcon < imui::Icon::Count;
+        const bool dragEnabled = std::exchange(ctx->CardDragEnabled, false);
+        const bool hasMenu = std::exchange(ctx->CardMenuSet, false);
         constexpr float ActionWidth = 24.0f;
+        constexpr float MenuWidth = 22.0f;
         ctx->CardActionClicked = false;
+        ctx->CardDragStarted = false;
+        ctx->CardMenuClicked = false;
 
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float headerWidth = (std::max)(ImGui::GetContentRegionAvail().x, 1.0f);
-        const float toggleWidth = hasAction ? (std::max)(headerWidth - ActionWidth, 1.0f) : headerWidth;
-        ImGui::InvisibleButton("##card_header", ImVec2(toggleWidth, HeaderHeight));
-        const bool hovered = open && ImGui::IsItemHovered();
-        bool rightClicked = ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right);
-        if (open && ImGui::IsItemClicked(ImGuiMouseButton_Left))
+        const float menuWidth = hasMenu ? MenuWidth : 0.0f;
+        const float actionWidth = hasAction ? ActionWidth : 0.0f;
+        const float toggleWidth = (std::max)(headerWidth - menuWidth - actionWidth, 1.0f);
+        const bool released = ImGui::InvisibleButton("##card_header", ImVec2(toggleWidth, HeaderHeight));
+        const ImGuiID headerId = ImGui::GetItemID();
+        const bool headerHovered = ImGui::IsItemHovered();
+        const bool hovered = (open || dragEnabled) && headerHovered;
+        bool rightClicked = headerHovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right);
+        if (dragEnabled)
+        {
+            ImGuiStorage* storage = ImGui::GetStateStorage();
+            if (ImGui::IsItemActivated())
+                storage->SetBool(headerId, false);
+            const bool dragged = storage->GetBool(headerId, false);
+            if (ImGui::IsItemActive() && !dragged && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+            {
+                storage->SetBool(headerId, true);
+                ctx->CardDragStarted = true;
+            }
+            if (headerHovered)
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (open && released && !storage->GetBool(headerId, false))
+                *open = !*open;
+        }
+        else if (open && ImGui::IsItemClicked(ImGuiMouseButton_Left))
             *open = !*open;
         bool actionHovered = false;
         if (hasAction)
         {
             ImGui::SameLine(0.0f, 0.0f);
-            ImGui::InvisibleButton("##card_action", ImVec2(headerWidth - toggleWidth, HeaderHeight));
+            ImGui::InvisibleButton("##card_action", ImVec2(actionWidth, HeaderHeight));
             actionHovered = ImGui::IsItemHovered();
             rightClicked = rightClicked || (actionHovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right));
             if (ctx->CardActionEnabled && ImGui::IsItemClicked(ImGuiMouseButton_Left))
                 ctx->CardActionClicked = true;
             if (actionHovered && !ctx->CardActionTooltip.empty())
                 ImGui::SetTooltip("%s", ctx->CardActionTooltip.c_str());
+        }
+        bool menuHovered = false;
+        if (hasMenu)
+        {
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::InvisibleButton("##card_menu", ImVec2(menuWidth, HeaderHeight));
+            menuHovered = ImGui::IsItemHovered();
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+                ctx->CardMenuClicked = true;
+            if (menuHovered && !ctx->CardMenuTooltip.empty())
+                ImGui::SetTooltip("%s", ctx->CardMenuTooltip.c_str());
         }
         ctx->CardRightClicked = rightClicked;
         const bool bodyOpen = !open || *open;
@@ -3767,9 +3844,16 @@ namespace xg
         const ImVec2 q(p.x + headerWidth, p.y + HeaderHeight);
         dl->AddRectFilled(p, q, hovered ? imui::detail::CardHeaderHov : imui::detail::CardHeaderBg, 4.0f,
             bodyOpen ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll);
+        if (hasMenu)
+        {
+            const ImVec2 mc(q.x - MenuWidth * 0.5f - 2.0f, p.y + HeaderHeight * 0.5f);
+            if (menuHovered)
+                dl->AddRectFilled(ImVec2(mc.x - 9.0f, mc.y - 9.0f), ImVec2(mc.x + 9.0f, mc.y + 9.0f), imui::detail::ButtonHover, 3.0f);
+            imui::detail::DrawIcon(dl, imui::detail::Icon::Kebab, mc, 14.0f, menuHovered ? imui::detail::TextColor : imui::detail::TextDim);
+        }
         if (hasAction)
         {
-            const ImVec2 ac(q.x - ActionWidth * 0.5f - 2.0f, p.y + HeaderHeight * 0.5f);
+            const ImVec2 ac(q.x - menuWidth - ActionWidth * 0.5f - 2.0f, p.y + HeaderHeight * 0.5f);
             const bool live = ctx->CardActionEnabled;
             if (actionHovered && live)
                 dl->AddRectFilled(ImVec2(ac.x - 10.0f, ac.y - 9.0f), ImVec2(ac.x + 10.0f, ac.y + 9.0f), imui::detail::ButtonHover, 3.0f);
@@ -3780,6 +3864,14 @@ namespace xg
             dl->AddLine(ImVec2(p.x, q.y - 0.5f), ImVec2(q.x, q.y - 0.5f), imui::detail::SegmentBg);
         const float cy = p.y + HeaderHeight * 0.5f;
         float x = p.x + 8.0f;
+        if (dragEnabled)
+        {
+            const ImU32 dot = hovered ? imui::detail::TextColor : imui::detail::TextDim;
+            for (int row = -1; row <= 1; ++row)
+                for (int col = 0; col < 2; ++col)
+                    dl->AddRectFilled(ImVec2(p.x + 5.0f + col * 3.0f, cy + row * 3.0f - 0.5f), ImVec2(p.x + 6.5f + col * 3.0f, cy + row * 3.0f + 1.0f), dot);
+            x += 5.0f;
+        }
         if (open)
         {
             const ImU32 arrow = imui::detail::TextDim;

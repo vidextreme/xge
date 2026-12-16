@@ -461,7 +461,7 @@ namespace xgEditor.CoreCLR
             if (ProjectService.Assets is not { } assets)
                 return;
             using (Gui.Card("##model_tags_card", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
-                view.Tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                view.Tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
             Gui.Space(EditorStyle.BarGap);
         }
 
@@ -657,7 +657,7 @@ namespace xgEditor.CoreCLR
                     Gui.Label("Build the model to tag this submesh.");
                 else
                 {
-                    view.ItemTags.OnItemGUI(assets.Tags, assets.Index, driver.Path, item.Guid);
+                    view.ItemTags.OnDraftItemGUI(assets.Tags, assets.Index, driver.Tags, item.Guid);
                     if (item.Missing)
                         Gui.Label("Not imported now; the item keeps its GUID and tags.");
                 }
@@ -1213,10 +1213,10 @@ namespace xgEditor.CoreCLR
                         case "itemtag" when view.SelectedMesh is string mesh && view.SelectedSlot is string slot &&
                             driver.ItemOf(mesh, slot) is AssetItem item && ProjectService.Assets is { } assets:
                             if (value.StartsWith('-'))
-                                assets.Tags.RemoveItem(driver.Path, item.Guid, value[1..]);
+                                driver.Tags.Remove(value[1..], item.Guid);
                             else
-                                assets.Tags.AddItem(driver.Path, item.Guid, value);
-                            Debug.Log($"[Models] Item tags of {item.Path}: {string.Join(" ", assets.ItemTagsOf(driver.Path, item.Guid))}");
+                                driver.Tags.Add(value, item.Guid);
+                            Debug.Log($"[Models] Item tags of {item.Path}: {string.Join(" ", driver.Tags.Get(item.Guid))}");
                             break;
                         case "editor":
                             break;

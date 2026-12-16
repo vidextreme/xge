@@ -22,6 +22,8 @@ namespace xg.imui
         public Action<Painter, Vector2>? DrawIcon;
         public bool Enabled = true;
         public bool DividerBefore;
+        // The icon strip lets this tab be dragged (SideTabsResult.DragStarted); it then selects on release, not on press.
+        public bool Draggable;
 
         public SideTab(string tooltip, Icon icon, Color32? color = null)
         {
@@ -42,6 +44,12 @@ namespace xg.imui
         public bool TrailingClicked;
         // The trailing tab's rect in screen space (anchor for its flyout).
         public Rect TrailingRect;
+        // Index of the draggable tab whose drag started this frame, or -1.
+        public int DragStarted;
+        // The insertion index (0..tabs.Count) nearest the mouse's height, for a drop line.
+        public int HoverSlot;
+        // The mouse is over the strip.
+        public bool Hovered;
     }
 
     // The vertical icon tab strip of the Inspector, the Archetype Editor and the Model Editor: tabs rounded on the side
@@ -57,13 +65,23 @@ namespace xg.imui
         public const float HeadingHeight = 24.0f;
         // Below this width DrawLabelled falls back to the icon-only strip.
         public const float MinLabelledWidth = 110.0f;
+        private const float DragThreshold = 4.0f;
+
+        private static string? _pressId;
+        private static int _pressTab = -1;
+        private static Vector2 _pressPosition;
+        private static bool _dragged;
 
         // Draws the strip in a canvas StripSize wide (height 0 = fill). The content sits on the side opposite edge.
-        public static SideTabsResult Draw(string id, float height, TabEdge edge, IReadOnlyList<SideTab> tabs, ref int selected, SideTab? trailing = null)
+        // dropLine >= 0 draws an accent insertion line before that tab (tabs.Count = after the last).
+        public static SideTabsResult Draw(string id, float height, TabEdge edge, IReadOnlyList<SideTab> tabs, ref int selected, SideTab? trailing = null, int dropLine = -1)
         {
-            SideTabsResult result = new() { RightClicked = -1 };
+            SideTabsResult result = new() { RightClicked = -1, DragStarted = -1, HoverSlot = -1 };
             using var canvas = Gui.Canvas(id, new Vector2(StripSize, height));
             Painter draw = canvas.Draw;
+            Vector2 mouse = Gui.MousePosition;
+            result.Hovered = mouse.x >= 0.0f && mouse.x < StripSize && mouse.y >= 0.0f && mouse.y < canvas.Size.y;
+            float bestDistance = float.MaxValue;
             draw.RectFilled(new Rect(new Vector2(0.0f, 0.0f), canvas.Size), Style.Color(StyleColor.TopBarBg));
             float iconX = edge == TabEdge.Left
                 ? TabStrip.AccentWidth + (StripSize - TabStrip.AccentWidth) * 0.5f
@@ -80,11 +98,40 @@ namespace xg.imui
                     y += 3.0f;
                 }
                 Rect rect = Rect.FromXYWH(0.0f, y, StripSize, TabSize);
+                float edgeDistance = MathF.Abs(mouse.y - (y - TabGap * 0.5f));
+                if (edgeDistance < bestDistance)
+                {
+                    bestDistance = edgeDistance;
+                    result.HoverSlot = i;
+                }
+                if (dropLine == i)
+                    DrawDropLine(draw, y - TabGap * 0.5f - 1.0f);
                 Result hit;
                 using (Gui.Id(i))
                     hit = Gui.HitArea("##tab", rect);
                 Gui.Tooltip(tab.Tooltip);
-                if (tab.Enabled && hit.Clicked())
+                if (tab.Enabled && tab.Draggable)
+                {
+                    if (hit.Clicked())
+                    {
+                        _pressId = id;
+                        _pressTab = i;
+                        _pressPosition = mouse;
+                        _dragged = false;
+                    }
+                    else if (_pressId == id && _pressTab == i && !_dragged && MathF.Abs(mouse.x - _pressPosition.x) + MathF.Abs(mouse.y - _pressPosition.y) > DragThreshold)
+                    {
+                        _dragged = true;
+                        result.DragStarted = i;
+                    }
+                    if (_pressId == id && _pressTab == i && !_dragged && hit.Hovered() && (hit & Result.Active) == 0)
+                    {
+                        selected = i;
+                        _pressId = null;
+                        _pressTab = -1;
+                    }
+                }
+                else if (tab.Enabled && hit.Clicked())
                     selected = i;
                 if ((hit & Result.RightClicked) != 0)
                     result.RightClicked = i;
@@ -98,6 +145,15 @@ namespace xg.imui
                     draw.CircleFilled(new Vector2(center.x + IconSize * 0.5f, center.y - IconSize * 0.5f), 3.5f, dot);
                 y += TabSize + TabGap;
             }
+            if (_pressId == id && !Gui.MouseDown(0))
+            {
+                _pressId = null;
+                _pressTab = -1;
+            }
+            if (Math.Abs(mouse.y - (y - TabGap * 0.5f)) < bestDistance)
+                result.HoverSlot = tabs.Count;
+            if (dropLine == tabs.Count)
+                DrawDropLine(draw, y - TabGap * 0.5f - 1.0f);
 
             if (trailing is not null)
             {
@@ -117,6 +173,13 @@ namespace xg.imui
                 result.TrailingClicked = trailing.Enabled && hit.Clicked();
             }
             return result;
+        }
+
+        private static void DrawDropLine(Painter draw, float y)
+        {
+            Color32 accent = Style.Color(StyleColor.Accent);
+            draw.RectFilled(Rect.FromXYWH(3.0f, y, StripSize - 6.0f, 2.0f), accent, 1.0f);
+            draw.CircleFilled(new Vector2(4.0f, y + 1.0f), 2.5f, accent);
         }
 
         // The labelled mode: rows RowHeight tall with the icon and the name, optional group headings, a badge and a dot.

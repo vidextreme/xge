@@ -19,6 +19,7 @@ namespace xgEditor.CoreCLR
         public TextureImportDriver(string path)
         {
             Path = path;
+            Tags = new TagDraft(() => Path);
             Load();
             AssetDrafts.Add(this);
             TestLog("created");
@@ -37,10 +38,14 @@ namespace xgEditor.CoreCLR
         public string? BuildError { get; private set; }
         public long GeneratedSize { get; private set; }
 
-        public bool HasPendingChanges => Draft?.IsDirty == true;
+        public bool HasPendingChanges => Draft?.IsDirty == true || Tags.IsDirty;
+
+        // Unsaved edits to the asset's user tags.
+        public TagDraft Tags { get; }
 
         public void Apply()
         {
+            Tags.Apply();
             if (Draft is not { IsDirty: true } || ProjectService.Assets is not { } assets)
                 return;
             try
@@ -59,7 +64,11 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        public void Revert() => Draft?.Revert();
+        public void Revert()
+        {
+            Tags.Revert();
+            Draft?.Revert();
+        }
 
         public void Reload()
         {
@@ -154,10 +163,12 @@ namespace xgEditor.CoreCLR
             foreach (string tag in (Environment.GetEnvironmentVariable("XG_UI_TEST_TEXTURE_TAGS") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
                 if (tag.StartsWith('-'))
-                    assets.Tags.Remove(Path, tag[1..]);
+                    Tags.Remove(tag[1..]);
                 else
-                    assets.Tags.Add(Path, tag);
+                    Tags.Add(tag);
             }
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_TEXTURE_TAGS") is not null)
+                Debug.Log($"[Debug] Texture tags draft: {string.Join(" ", Tags.Get())}, pending {HasPendingChanges}, saved {string.Join(" ", assets.TagsOf(Path))}");
         }
     }
 }

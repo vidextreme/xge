@@ -366,7 +366,7 @@ namespace xgEditor.CoreCLR
 
         // Test hook (XG_UI_TEST_HIERARCHY_STATE=hide:<actor>,lock:<actor>,select:<actor>,showhidden,group:<group>=<actor>,
         // hidegroup:<group>,lockgroup:<group>,selectgroup:<group>,lockscene,hidescene,create:<name>,removeactor:<actor>,
-        // removegroup:<group>,removecomponent:<actor>=<type name>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
+        // removegroup:<group>,removecomponent:<actor>=<type name>,movecomponent:<actor>=<type name>:<index>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
         // after start (SceneManager.Update); save writes the active scene, so restore it.
         public static void StateHook(string spec)
         {
@@ -463,6 +463,17 @@ namespace xgEditor.CoreCLR
                         ActorTree.GetComponents(owner, components);
                         if (components.FirstOrDefault(c => c.GetType().Name == typeName) is { } component)
                             ComponentContextMenu.ConfirmRemove(owner, component);
+                        break;
+                    }
+                    case "movecomponent" when arg.Split('=') is [var moveOwner, var moveSpec] && moveSpec.Split(':') is [var moveType, var moveIndex]
+                        && FindActor(moveOwner) is { } mover && int.TryParse(moveIndex, out int moveTo):
+                    {
+                        List<object> components = new();
+                        ActorTree.GetComponents(mover, components);
+                        ComponentOrder.Sort(mover, components);
+                        int from = components.FindIndex(c => c.GetType().Name == moveType);
+                        if (from >= 0)
+                            ComponentOrder.Move(mover, components, from, moveTo);
                         break;
                     }
                     case "createsibling" when FindActor(arg) is { } sibling:

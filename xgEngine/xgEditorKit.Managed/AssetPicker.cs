@@ -73,9 +73,9 @@ namespace xg.editor
 
     // An asset field: the value column shows the asset's name and source (click to pick). The popup drills from the
     // sources (Project, Built-in, then kits) through their folders to the assets of one kind, with None, the current
-    // value and "Use Selected". Its search field takes text (name or folder) and tag chips: "@tag" must be on the asset,
-    // "+tag" is one of several that may be, "@type:", "@ext:" and "@source:" are attributes; any search lists every
-    // source's matches as one Results list. Assets in an Editor folder are editor-only: a runtime referrer (the
+    // value and "Use Selected", through the shared ItemPicker (Recent and Favorites tabs, a star per row). Its search
+    // field takes text (name or folder) and tag chips: "@tag" must be on the asset, "+tag" is one of several that may
+    // be, "@type:", "@ext:" and "@source:" are attributes; any search lists every source's matches as one Results list. Assets in an Editor folder are editor-only: a runtime referrer (the
     // default; see Referrer) never lists them, and a field whose value is one shows an error. One instance per drawn
     // field (it keeps the search and the browsed folder).
     public sealed class AssetPicker
@@ -83,8 +83,8 @@ namespace xg.editor
         // Thumbnail sizes of fields (kinds with thumbnails), compact fields (submesh table rows) and drop-down rows.
         public const float FieldThumbnail = 40.0f;
         public const float CompactThumbnail = 32.0f;
-        private const float PopupWidth = 300.0f;
-        private const float LargePopupWidth = 340.0f;
+        private const float PopupWidth = 330.0f;
+        private const float LargePopupWidth = 370.0f;
         private const float ListMaxHeight = 300.0f;
         private const float LargeListMaxHeight = 400.0f;
         private const string EditorOnlyError = "Editor-only asset. A runtime asset can't reference it.";
@@ -93,32 +93,13 @@ namespace xg.editor
         private static long _testFirstDrawn;
         private static bool _testOpened;
 
-        private enum TargetKind
-        {
-            None,
-            Pick,
-            Source,
-            Folder,
-            Back,
-        }
-
-        private readonly record struct Target(TargetKind Kind, string Value = "", string Source = "");
-
-        private readonly record struct Level(string Source, string Folder);
-
-        private readonly TagField _search = new("##asset_search", TagFieldMode.Search);
-        private readonly List<DrillRow> _rows = new();
-        private readonly List<Target> _targets = new();
-        private readonly PickerTags _tagSource = new();
+        private readonly ItemPicker _picker = new("##asset");
+        private readonly AssetPickerSource _source;
         private Vector2 _popupPosition;
         private bool _open;
-        private Level? _level;
         private string? _browsedFor;
-        private Level? _browsedLevel;
-        private bool _scrollToCurrent;
-        private int _hidden;
-        private int _results;
-        private int _testLogFrames;
+
+        public AssetPicker() => _source = new AssetPickerSource(this);
 
         // Extra choices listed first under ExtraHeader (the Model Editor's FBX materials not extracted yet). Their Guid is
         // a token the owner understands (PendingPrefix + name); while the value is one, the field shows its name in amber
@@ -201,23 +182,24 @@ namespace xg.editor
                     _testFirstDrawn = Environment.TickCount64;
                 bool testOpen = testField && Environment.TickCount64 - _testFirstDrawn > 1500;
                 _testOpened |= testOpen;
-                if ((row & Result.Clicked) != 0 || testOpen)
+                bool opening = (row & Result.Clicked) != 0 || testOpen;
+                _source.Prepare(browser, kind, opening);
+                if (opening)
                 {
-                    _popupPosition = new Vector2(MathF.Max(fieldRect.max.x - (large ? LargePopupWidth : PopupWidth), fieldRect.min.x), fieldRect.max.y + 2.0f);
-                    _search.Clear(true);
-                    _level = _browsedFor == guid ? _browsedLevel : null;
-                    _scrollToCurrent = true;
+                    _popupPosition = new Vector2(MathF.Max(fieldRect.max.x - _source.Width, fieldRect.min.x), fieldRect.max.y + 2.0f);
+                    _picker.Open(popupId, _browsedFor != guid);
                     if (testOpen)
-                        ApplyTest(browser, kind);
-                    Gui.OpenPopup(popupId);
+                        _picker.ApplyTest(_source, TestOption);
                 }
                 bool wasOpen = _open;
-                changed = DrawPopup(popupId, kind, ref guid);
-                if (wasOpen && !_open)
+                if (_picker.DrawPopup(popupId, _popupPosition, _source, guid) is string picked)
                 {
-                    _browsedFor = guid;
-                    _browsedLevel = _level;
+                    changed = picked != guid;
+                    guid = picked;
                 }
+                _open = _picker.IsOpen;
+                if (wasOpen && !_open)
+                    _browsedFor = guid;
                 if (blocked && InlineError)
                     Gui.PropertyLabel(" ", EditorOnlyError);
             }
@@ -232,402 +214,9 @@ namespace xg.editor
 
         private static string? TestKind => _testOpen?.Split(':')[0];
 
-        private static string? TestOption(string name)
-        {
-            if (_testOpen is null)
-                return null;
-            foreach (string part in _testOpen.Split(':').Skip(1))
-                if (part.StartsWith(name + "=", StringComparison.Ordinal))
-                    return part[(name.Length + 1)..];
-            return null;
-        }
-
-        // XG_UI_TEST_ASSET_PICKER=<kind>[:drill=<Source>/<folder>/...][:search=<text, @tag, +tag>]: opens at that folder
-        // or with that search, and logs the rows a few frames later.
-        private void ApplyTest(IAssetBrowser? browser, string kind)
-        {
-            if (TestOption("drill") is string drill)
-            {
-                string[] parts = drill.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                foreach (IGrouping<string, AssetChoice> source in Sources(browser, kind))
-                {
-                    if (parts.Length == 0 || !string.Equals(source.First().SourceLabel, parts[0], StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    string root = RootOf(source);
-                    string folder = string.Join('/', new[] { root }.Concat(parts.Skip(1)).Where(p => p.Length > 0));
-                    _level = Collapse(source, new Level(source.Key, folder));
-                }
-            }
-            if (TestOption("search") is string search)
-            {
-                List<string> free = new();
-                foreach (string word in search.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (word.StartsWith('+'))
-                        _search.AddChip(word[1..], true);
-                    else if (word.StartsWith('@'))
-                        _search.AddChip(word.Contains(':') ? word : word[1..], false);
-                    else
-                        free.Add(word);
-                }
-                if (free.Count > 0)
-                    _search.Type(string.Join(' ', free), 2);
-            }
-            _testLogFrames = 12;
-        }
-
-        private bool DrawPopup(string popupId, string kind, ref string guid)
-        {
-            IAssetBrowser? browser = AssetBrowser.Current;
-            bool large = browser?.HasThumbnails(kind) ?? false;
-            float popupWidth = large ? LargePopupWidth : PopupWidth;
-            using var popup = Gui.Popup(popupId, _popupPosition, new Vector2(popupWidth, 0.0f));
-            _open = popup.IsOpen;
-            if (!popup.IsOpen)
-                return false;
-            bool changed = false;
-            List<IGrouping<string, AssetChoice>> sources = Sources(browser, kind);
-            _tagSource.Update(browser, kind, sources);
-            Gui.Space(4.0f);
-            using (Gui.Horizontal())
-            {
-                Gui.Space(2.0f);
-                using (Gui.Vertical())
-                    _search.OnSearchGUI(_tagSource, "Search, @tag, +tag");
-            }
-            string? selected = browser?.SelectedGuid(kind);
-            if (selected is not null)
-            {
-                AssetChoice choice = new(selected, browser!.PathOf(selected) ?? string.Empty, string.Empty);
-                if ((Filter is { } accept && !accept(choice)) || !CanPick(choice))
-                    selected = null;
-            }
-            if (selected is not null)
-            {
-                using (Gui.Horizontal())
-                {
-                    Gui.Space(2.0f);
-                    if (Gui.Button("Use Selected"))
-                    {
-                        changed = selected != guid;
-                        guid = selected;
-                        Gui.ClosePopup();
-                    }
-                    Gui.Tooltip(AssetBrowser.NameOf(selected));
-                }
-            }
-
-            string text = _search.SearchText;
-            bool searching = !_search.Query.IsEmpty || text.Length > 0;
-            string? currentPath = string.IsNullOrEmpty(guid) || guid.StartsWith(PendingPrefix, StringComparison.Ordinal) ? null : browser?.PathOf(guid) ?? EngineAssets.PathOf(guid);
-            _rows.Clear();
-            _targets.Clear();
-            if (searching)
-                BuildResults(browser, kind, sources, text, guid, large);
-            else if (_level is { } level && sources.FirstOrDefault(s => s.Key == level.Source) is { } source)
-                BuildFolder(browser, kind, source, level.Folder, guid, currentPath, large);
-            else
-            {
-                _level = null;
-                BuildTop(browser, kind, sources, guid, currentPath, large);
-            }
-
-            float width = popupWidth - 8.0f;
-            if (searching)
-                AssetDrillPopup.DrawLogicLine("##asset_logic", width, $"Results ({_results})", _search.Query.Logic(text));
-            else if (_level is { } at && sources.FirstOrDefault(s => s.Key == at.Source) is { } browsed)
-            {
-                List<(string Label, Level? Level)> stops = Stops(browsed, at);
-                List<string> crumbs = stops.Select(s => s.Label).ToList();
-                int jump = AssetDrillPopup.DrawBreadcrumb("##asset_crumbs", width, crumbs, i => i == 0 ? "Back to every source" : $"Back to {crumbs[i]}");
-                if (jump >= 0 && jump < stops.Count)
-                    SetLevel(stops[jump].Level);
-            }
-
-            DrillResult result = AssetDrillPopup.DrawList("##asset_list", _rows, popupWidth, large ? LargeListMaxHeight : ListMaxHeight, ref _scrollToCurrent);
-            if (result.Action != DrillAction.None)
-            {
-                Target target = _targets[result.Row];
-                switch (target.Kind)
-                {
-                    case TargetKind.Pick:
-                        changed = target.Value != guid;
-                        guid = target.Value;
-                        Gui.ClosePopup();
-                        break;
-                    case TargetKind.Source:
-                    case TargetKind.Folder:
-                        if (target.Kind == TargetKind.Folder)
-                            _search.Clear(false);
-                        Level next = new(target.Source, target.Value);
-                        SetLevel(sources.FirstOrDefault(s => s.Key == target.Source) is { } into ? Collapse(into, next) : next);
-                        break;
-                    case TargetKind.Back:
-                        if (_level is { } back && sources.FirstOrDefault(s => s.Key == back.Source) is { } from && Stops(from, back) is { Count: > 1 } path)
-                            SetLevel(path[^2].Level);
-                        else
-                            SetLevel(null);
-                        break;
-                }
-            }
-            if (_hidden > 0)
-            {
-                string note = _hidden == 1 ? "1 editor-only asset hidden" : $"{_hidden} editor-only assets hidden";
-                using var canvas = Gui.Canvas("##asset_hidden", new Vector2(width, AssetDrillPopup.RowHeight));
-                canvas.Draw.Text(new Vector2(8.0f, MathF.Round((AssetDrillPopup.RowHeight - Gui.MeasureText(note).y) * 0.5f)), Style.Color(StyleColor.TextDim), note);
-                Gui.HitArea("##asset_hidden_hit", Rect.FromXYWH(0.0f, 0.0f, width, AssetDrillPopup.RowHeight));
-                Gui.Tooltip("Assets in a folder named Editor are editor-only, and runtime assets can't reference them. Editor assets may reference anything.");
-            }
-            if (_testLogFrames > 0 && --_testLogFrames == 0)
-                Debug.Log($"[AssetPicker] {kind}: {(searching ? $"results {_results} for '{_search.Query.Logic(text)}'" : _level is { } l ? $"folder {l.Source}:{l.Folder}" : "sources")}, "
-                    + $"{_rows.Count} rows ({string.Join(", ", _rows.Where(r => r.Kind == DrillRowKind.Choice).Take(12).Select(r => r.Label + (r.EditorOnly ? " [E]" : string.Empty)))}), {_hidden} editor-only hidden"
-                    + $", referrer {CurrentReferrer ?? "runtime"}");
-            return changed;
-        }
-
-        private void SetLevel(Level? level)
-        {
-            _level = level;
-            _scrollToCurrent = true;
-        }
-
-        // The choices of a kind grouped by source, in order: project, built-in, then kits by name. Filter applies.
-        private List<IGrouping<string, AssetChoice>> Sources(IAssetBrowser? browser, string kind)
-        {
-            IEnumerable<AssetChoice> all = (browser?.List(kind) ?? Array.Empty<AssetChoice>()).Concat(browser?.ListBuiltIn(kind) ?? EngineAssets.List(kind));
-            if (Filter is { } accept)
-                all = all.Where(c => accept(c));
-            return all.GroupBy(c => c.SourceKey)
-                .OrderBy(g => g.First().Source switch { AssetSource.Project => 0, AssetSource.BuiltIn => 1, _ => 2 })
-                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        // The only subfolder of a folder with no assets of its own (pickable or hidden), or null: drilling into the
-        // folder goes straight on into it.
-        private string? SoleFolder(IGrouping<string, AssetChoice> source, string folder)
-        {
-            string? only = null;
-            foreach (AssetChoice choice in source)
-            {
-                if (!IsUnder(choice.Path, folder))
-                    continue;
-                string rest = folder.Length == 0 ? choice.Path : choice.Path[(folder.Length + 1)..];
-                int slash = rest.IndexOf('/');
-                if (slash < 0)
-                    return null;
-                if (!CanPick(choice))
-                    continue;
-                string sub = folder.Length == 0 ? rest[..slash] : folder + "/" + rest[..slash];
-                if (only is null)
-                    only = sub;
-                else if (!string.Equals(only, sub, StringComparison.OrdinalIgnoreCase))
-                    return null;
-            }
-            return only;
-        }
-
-        private Level Collapse(IGrouping<string, AssetChoice> source, Level level)
-        {
-            while (SoleFolder(source, level.Folder) is string sub)
-                level = level with { Folder = sub };
-            return level;
-        }
-
-        // The levels Back and the breadcrumb stop at on the way to a folder: Sources, then every folder that doesn't
-        // lead straight on, each labelled with the folders it covers ("xg.SampleKits.Motion/Materials").
-        private List<(string Label, Level? Level)> Stops(IGrouping<string, AssetChoice> source, Level at)
-        {
-            string root = RootOf(source);
-            string relative = RelativeFolder(root, at.Folder);
-            string[] parts = relative.Length == 0 ? Array.Empty<string>() : relative.Split('/');
-            List<(string Label, Level? Level)> stops = new() { ("Sources", null) };
-            string label = source.First().SourceLabel;
-            string path = root;
-            for (int i = 0; ; i++)
-            {
-                bool last = i == parts.Length;
-                if (last || SoleFolder(source, path) is null)
-                {
-                    stops.Add((label, new Level(at.Source, path)));
-                    label = string.Empty;
-                }
-                if (last)
-                    break;
-                path = path.Length == 0 ? parts[i] : path + "/" + parts[i];
-                label = label.Length == 0 ? parts[i] : label + "/" + parts[i];
-            }
-            return stops;
-        }
-
-        // The first folder every choice of a source shares ("Assets", "engine", "Kits/<kit>"), or "".
-        private static string RootOf(IEnumerable<AssetChoice> source)
-        {
-            string? root = null;
-            foreach (AssetChoice choice in source)
-            {
-                int slash = choice.Path.IndexOf('/');
-                if (choice.Source == AssetSource.Kit && slash > 0 && choice.Path.IndexOf('/', slash + 1) is int second && second > 0)
-                    slash = second;
-                string first = slash > 0 ? choice.Path[..slash] : string.Empty;
-                if (root is null)
-                    root = first;
-                else if (!string.Equals(root, first, StringComparison.OrdinalIgnoreCase))
-                    return string.Empty;
-            }
-            return root ?? string.Empty;
-        }
-
-        private static string FolderOf(string path)
-        {
-            int slash = path.LastIndexOf('/');
-            return slash > 0 ? path[..slash] : string.Empty;
-        }
-
-        private static string RelativeFolder(string root, string folder) =>
-            root.Length == 0 ? folder : folder.Length > root.Length ? folder[(root.Length + 1)..] : string.Empty;
-
-        private static bool IsUnder(string path, string folder) =>
-            folder.Length == 0 || path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-
-        private void BuildTop(IAssetBrowser? browser, string kind, List<IGrouping<string, AssetChoice>> sources, string guid, string? currentPath, bool large)
-        {
-            _hidden = 0;
-            if (Extra is { Count: > 0 } extra)
-            {
-                AddHeader(ExtraHeader);
-                foreach (AssetChoice choice in extra)
-                    AddChoice(browser, kind, choice, guid, false, null, false);
-            }
-            _rows.Add(new DrillRow(DrillRowKind.Choice, "None", Current: guid.Length == 0));
-            _targets.Add(new Target(TargetKind.Pick, string.Empty));
-            if (currentPath is not null)
-            {
-                AddHeader("Current");
-                string? currentKit = browser?.KitOf(currentPath);
-                AssetSource currentSource = AssetScope.IsBuiltIn(currentPath) ? AssetSource.BuiltIn : currentKit is not null ? AssetSource.Kit : AssetSource.Project;
-                AddChoice(browser, kind, new AssetChoice(guid, currentPath, AssetNames.DisplayName(currentPath), currentSource, currentKit),
-                    guid, large, FolderOf(currentPath), true);
-            }
-            bool header = false;
-            foreach (IGrouping<string, AssetChoice> source in sources)
-            {
-                int allowed = source.Count(c => CanPick(c));
-                _hidden += source.Count() - allowed;
-                if (allowed == 0)
-                    continue;
-                if (!header)
-                    AddHeader("Sources");
-                header = true;
-                AssetChoice first = source.First();
-                bool builtIn = first.Source == AssetSource.BuiltIn;
-                Level opens = Collapse(source, new Level(source.Key, RootOf(source)));
-                string tip = builtIn ? "The engine's built-in assets (read-only)" : first.Source == AssetSource.Kit ? $"The assets of the kit {first.SourceLabel}" : "The project's Assets folder";
-                _rows.Add(new DrillRow(DrillRowKind.Choice, Stops(source, opens)[^1].Label, builtIn ? Icon.Data : Icon.Folder,
-                    builtIn ? Style.Color(StyleColor.Icon) : Style.Color(StyleColor.IconObject), allowed.ToString(),
-                    tip, Pick: false, Drill: true,
-                    InPath: currentPath is not null && source.Any(c => c.Guid == guid)));
-                _targets.Add(new Target(TargetKind.Source, RootOf(source), source.Key));
-            }
-        }
-
-        private void BuildFolder(IAssetBrowser? browser, string kind, IGrouping<string, AssetChoice> source, string folder, string guid, string? currentPath, bool large)
-        {
-            string root = RootOf(source);
-            string relative = RelativeFolder(root, folder);
-            List<(string Label, Level? Level)> stops = Stops(source, new Level(source.Key, folder));
-            _rows.Add(new DrillRow(DrillRowKind.Back, $"Back to {(stops.Count > 1 ? stops[^2].Label : "Sources")}"));
-            _targets.Add(new Target(TargetKind.Back));
-            _hidden = 0;
-            SortedDictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
-            List<AssetChoice> here = new();
-            foreach (AssetChoice choice in source)
-            {
-                if (!IsUnder(choice.Path, folder))
-                    continue;
-                if (!CanPick(choice))
-                {
-                    _hidden++;
-                    continue;
-                }
-                string rest = folder.Length == 0 ? choice.Path : choice.Path[(folder.Length + 1)..];
-                int slash = rest.IndexOf('/');
-                if (slash < 0)
-                    here.Add(choice);
-                else
-                {
-                    string name = rest[..slash];
-                    folders[name] = folders.TryGetValue(name, out int n) ? n + 1 : 1;
-                }
-            }
-            if (folders.Count > 0)
-                AddHeader("Folders");
-            foreach ((string name, int count) in folders)
-            {
-                string path = folder.Length == 0 ? name : folder + "/" + name;
-                string opens = Collapse(source, new Level(source.Key, path)).Folder;
-                string label = opens.Length > path.Length ? name + opens[path.Length..] : name;
-                _rows.Add(new DrillRow(DrillRowKind.Choice, label, Icon.Folder, Style.Color(StyleColor.IconObject), count.ToString(), path, Pick: false, Drill: true,
-                    InPath: currentPath is not null && IsUnder(currentPath, path), EditorOnly: AssetScope.IsEditorOnly(path, true)));
-                _targets.Add(new Target(TargetKind.Folder, path, source.Key));
-            }
-            if (here.Count > 0)
-                AddHeader(relative.Length == 0 ? source.First().SourceLabel : source.First().SourceLabel + "/" + relative);
-            foreach (AssetChoice choice in here)
-                AddChoice(browser, kind, choice, guid, large, null, false);
-        }
-
-        private void BuildResults(IAssetBrowser? browser, string kind, List<IGrouping<string, AssetChoice>> sources, string text, string guid, bool large)
-        {
-            _hidden = 0;
-            _results = 0;
-            TagQuery query = _search.Query;
-            bool Matches(in AssetChoice choice)
-            {
-                AssetChoice c = choice;
-                if (text.Length > 0 && !c.Path.Contains(text, StringComparison.OrdinalIgnoreCase) && !c.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
-                    return false;
-                return query.MatchesAll(tag => HasTag(browser, kind, c, tag));
-            }
-            if (Extra is { Count: > 0 } extra && query.IsEmpty)
-                foreach (AssetChoice choice in extra)
-                    if (Matches(choice))
-                    {
-                        AddChoice(browser, kind, choice, guid, false, null, false);
-                        _results++;
-                    }
-            foreach (IGrouping<string, AssetChoice> source in sources)
-            {
-                foreach (AssetChoice choice in source.OrderBy(c => c.Path, StringComparer.OrdinalIgnoreCase))
-                {
-                    if (!Matches(choice))
-                        continue;
-                    if (!CanPick(choice))
-                    {
-                        _hidden++;
-                        continue;
-                    }
-                    AddChoice(browser, kind, choice, guid, large, FolderOf(choice.Path), true);
-                    _results++;
-                }
-            }
-        }
-
-        private void AddHeader(string label)
-        {
-            _rows.Add(new DrillRow(DrillRowKind.Header, label));
-            _targets.Add(default);
-        }
-
-        private void AddChoice(IAssetBrowser? browser, string kind, in AssetChoice choice, string guid, bool large, string? sub, bool showSource)
-        {
-            bool pending = choice.Guid.StartsWith(PendingPrefix, StringComparison.Ordinal);
-            IReadOnlyList<string>? tags = pending || browser is null ? null : browser.TagsOf(choice.Guid);
-            _rows.Add(new DrillRow(DrillRowKind.Choice, pending || choice.Path.Length == 0 ? choice.Name : AssetNames.DisplayName(choice.Path), pending ? Icon.File : browser?.IconOf(kind) ?? Icon.File,
-                pending ? new Color32(240, 196, 106, 255) : browser?.IconColorOf(kind) ?? default, showSource ? choice.SourceLabel : null,
-                choice.Path.Length > 0 && !pending ? choice.Path : null, Large: large && !pending, Sub: sub, Thumbnail: pending ? null : choice.Guid,
-                Current: choice.Guid == guid, EditorOnly: AssetScope.IsEditorOnly(choice.Path), Tags: tags is { Count: > 0 } ? tags : null));
-            _targets.Add(new Target(TargetKind.Pick, choice.Guid));
-        }
+        // XG_UI_TEST_ASSET_PICKER=<kind>[:tab=recent|fav|dir][:drill=<Source>/<folder>/...][:search=<text, @tag, +tag>][:star=<name>][:pick=<name>]:
+        // opens with that tab, folder or search, and logs the rows a few frames later.
+        private static string? TestOption(string name) => _testOpen is null ? null : ItemPicker.HookOptions(_testOpen.Split(':').Skip(1))(name);
 
         private static bool HasTag(IAssetBrowser? browser, string kind, in AssetChoice choice, string tag)
         {
@@ -654,6 +243,130 @@ namespace xg.editor
             };
         }
 
+        // The assets of one kind as picker items: the project, the engine's built-ins and kits, with None, the current
+        // value and the field's Extra choices as fixed rows.
+        private sealed class AssetPickerSource : IPickerSource
+        {
+            private static readonly IReadOnlyList<PickerTab> _tabs = new[] { PickerTab.Recent, PickerTab.Favorites, PickerTab.Directory };
+            private readonly AssetPicker _owner;
+            private readonly PickerTags _tags = new();
+            private readonly List<PickerItem> _items = new();
+            private IAssetBrowser? _browser;
+            private string _kind = string.Empty;
+            private bool _large;
+
+            public AssetPickerSource(AssetPicker owner) => _owner = owner;
+
+            public string HistoryKey => "asset:" + _kind;
+            public IReadOnlyList<PickerItem> Items => _items;
+            public IReadOnlyList<PickerTab> Tabs => _tabs;
+            public ITagSource TagSource => _tags;
+            public float Width => _large ? LargePopupWidth : PopupWidth;
+            public float ListMaxHeight => _large ? LargeListMaxHeight : AssetPicker.ListMaxHeight;
+            public string LogLabel => $"[AssetPicker] {_kind}";
+            public string LogSuffix(int hidden) => $", {hidden} editor-only hidden, referrer {CurrentReferrer ?? "runtime"}";
+
+            public string? SelectedKey
+            {
+                get
+                {
+                    string? selected = _browser?.SelectedGuid(_kind);
+                    if (selected is null)
+                        return null;
+                    AssetChoice choice = new(selected, _browser!.PathOf(selected) ?? string.Empty, string.Empty);
+                    return (_owner.Filter is { } accept && !accept(choice)) || !CanPick(choice) ? null : selected;
+                }
+            }
+
+            public string SelectedTooltip => AssetBrowser.NameOf(_browser?.SelectedGuid(_kind));
+
+            public string? HiddenNote(int hidden) => hidden == 1 ? "1 editor-only asset hidden" : $"{hidden} editor-only assets hidden";
+
+            public string HiddenTooltip => "Assets in a folder named Editor are editor-only, and runtime assets can't reference them. Editor assets may reference anything.";
+
+            // Rebuilt every frame the field draws (the asset list can change any frame).
+            public void Prepare(IAssetBrowser? browser, string kind, bool force)
+            {
+                _browser = browser;
+                _kind = kind;
+                _large = browser?.HasThumbnails(kind) ?? false;
+                if (!force && !_owner._open && !_owner._picker.IsOpen)
+                    return;
+                _items.Clear();
+                IEnumerable<AssetChoice> all = (browser?.List(kind) ?? Array.Empty<AssetChoice>()).Concat(browser?.ListBuiltIn(kind) ?? EngineAssets.List(kind));
+                if (_owner.Filter is { } accept)
+                    all = all.Where(c => accept(c));
+                foreach (AssetChoice choice in all)
+                    _items.Add(new PickerItem
+                    {
+                        Key = choice.Guid,
+                        Path = choice.Path,
+                        Name = choice.Name,
+                        SourceKey = choice.SourceKey,
+                        SourceLabel = choice.SourceLabel,
+                        SourceOrder = choice.Source switch { AssetSource.Project => 0, AssetSource.BuiltIn => 1, _ => 2 },
+                        RootDepth = choice.Source == AssetSource.Kit ? 2 : 1,
+                        EditorOnly = AssetScope.IsEditorOnly(choice.Path),
+                        Pickable = CanPick(choice),
+                        Data = choice,
+                    });
+                _tags.Update(browser, kind, _items);
+            }
+
+            public bool HasTag(PickerItem item, string tag) => item.Data is AssetChoice choice && AssetPicker.HasTag(_browser, _kind, choice, tag);
+
+            public DrillRow RowOf(PickerItem item, string? sub, bool showSource) =>
+                ChoiceRow(item.Data is AssetChoice choice ? choice : new AssetChoice(item.Key, item.Path, item.Name), sub, showSource, _large);
+
+            private DrillRow ChoiceRow(in AssetChoice choice, string? sub, bool showSource, bool large)
+            {
+                bool pending = choice.Guid.StartsWith(PendingPrefix, StringComparison.Ordinal);
+                IReadOnlyList<string>? tags = pending || _browser is null ? null : _browser.TagsOf(choice.Guid);
+                return new DrillRow(DrillRowKind.Choice, pending || choice.Path.Length == 0 ? choice.Name : AssetNames.DisplayName(choice.Path), pending ? Icon.File : _browser?.IconOf(_kind) ?? Icon.File,
+                    pending ? new Color32(240, 196, 106, 255) : _browser?.IconColorOf(_kind) ?? default, showSource ? choice.SourceLabel : null,
+                    choice.Path.Length > 0 && !pending ? choice.Path : null, Large: large && !pending, Sub: sub, Thumbnail: pending ? null : choice.Guid,
+                    EditorOnly: AssetScope.IsEditorOnly(choice.Path), Tags: tags is { Count: > 0 } ? tags : null);
+            }
+
+            public DrillRow SourceRow(IGrouping<string, PickerItem> source, string label, int count, string current)
+            {
+                AssetChoice first = source.First().Data is AssetChoice c ? c : default;
+                bool builtIn = first.Source == AssetSource.BuiltIn;
+                string tip = builtIn ? "The engine's built-in assets (read-only)" : first.Source == AssetSource.Kit ? $"The assets of the kit {first.SourceLabel}" : "The project's Assets folder";
+                return new DrillRow(DrillRowKind.Choice, label, builtIn ? Icon.Data : Icon.Folder,
+                    builtIn ? Style.Color(StyleColor.Icon) : Style.Color(StyleColor.IconObject), count.ToString(), tip, Pick: false, Drill: true,
+                    InPath: current.Length > 0 && source.Any(i => i.Key == current));
+            }
+
+            public void PinnedRows(List<PinnedRow> rows, string current)
+            {
+                if (_owner.Extra is { Count: > 0 } extra)
+                {
+                    rows.Add(new PinnedRow(new DrillRow(DrillRowKind.Header, _owner.ExtraHeader), null));
+                    foreach (AssetChoice choice in extra)
+                        rows.Add(new PinnedRow(ChoiceRow(choice, null, false, false) with { Current = choice.Guid == current }, choice.Guid));
+                }
+                rows.Add(new PinnedRow(new DrillRow(DrillRowKind.Choice, "None", Current: current.Length == 0), string.Empty));
+                string? currentPath = string.IsNullOrEmpty(current) || current.StartsWith(PendingPrefix, StringComparison.Ordinal) ? null : _browser?.PathOf(current) ?? EngineAssets.PathOf(current);
+                if (currentPath is null)
+                    return;
+                rows.Add(new PinnedRow(new DrillRow(DrillRowKind.Header, "Current"), null));
+                string? currentKit = _browser?.KitOf(currentPath);
+                AssetSource currentSource = AssetScope.IsBuiltIn(currentPath) ? AssetSource.BuiltIn : currentKit is not null ? AssetSource.Kit : AssetSource.Project;
+                rows.Add(new PinnedRow(ChoiceRow(new AssetChoice(current, currentPath, AssetNames.DisplayName(currentPath), currentSource, currentKit),
+                    PickerModel.FolderOf(currentPath), true, _large) with { Current = true }, current));
+            }
+
+            public void SearchExtras(List<PinnedRow> rows, string text, TagQuery query, string current)
+            {
+                if (_owner.Extra is not { Count: > 0 } extra || !query.IsEmpty)
+                    return;
+                foreach (AssetChoice choice in extra)
+                    if (text.Length == 0 || choice.Path.Contains(text, StringComparison.OrdinalIgnoreCase) || choice.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                        rows.Add(new PinnedRow(ChoiceRow(choice, null, false, false) with { Current = choice.Guid == current }, choice.Guid));
+            }
+        }
+
         // The picker's tags: the user tags of the kind, and @type, @ext and @source over the listed choices.
         private sealed class PickerTags : ITagSource
         {
@@ -662,7 +375,7 @@ namespace xg.editor
             private Icon _kindIcon = Icon.File;
             private Color32 _kindColor;
 
-            public void Update(IAssetBrowser? browser, string kind, List<IGrouping<string, AssetChoice>> sources)
+            public void Update(IAssetBrowser? browser, string kind, IReadOnlyList<PickerItem> items)
             {
                 _user = browser?.TagCounts(kind) ?? Array.Empty<TagCount>();
                 _kindIcon = browser?.IconOf(kind) ?? Icon.File;
@@ -670,16 +383,16 @@ namespace xg.editor
                 _attributes.Clear();
                 int total = 0;
                 Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
-                foreach (IGrouping<string, AssetChoice> source in sources)
+                foreach (IGrouping<string, PickerItem> source in PickerModel.Sources(items))
                 {
-                    int count = source.Count(c => CanPick(c));
+                    int count = source.Count(c => c.Pickable);
                     total += count;
                     if (count > 0)
                         _attributes.Add(new TagCount("@source:" + source.Key.Split(':')[0], count));
-                    foreach (AssetChoice choice in source)
+                    foreach (PickerItem item in source)
                     {
-                        string ext = AssetNames.Extension(choice.Path).TrimStart('.');
-                        if (ext.Length > 0 && CanPick(choice))
+                        string ext = AssetNames.Extension(item.Path).TrimStart('.');
+                        if (ext.Length > 0 && item.Pickable)
                             exts[ext] = exts.TryGetValue(ext, out int n) ? n + 1 : 1;
                     }
                 }

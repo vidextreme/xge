@@ -9,11 +9,15 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     // Shows the selected script (.cs) or shader (.hlsl) read-only, coloured and selectable through the CodePreview the
-    // Create Script dialog uses, with line numbers. The text comes from a MarkdownDriver (any text file: kept while the
-    // asset stays selected, reloaded when the file changes on disk); each Inspector keeps its own CodePreview.
+    // Create Script dialog uses, with line numbers, plus a Tags card (a draft, written on Apply; Add Component searches
+    // components by their script's tags). The text comes from a MarkdownDriver (any text file: kept while the asset stays
+    // selected, reloaded when the file changes on disk); each Inspector keeps its own CodePreview.
     [InspectorTool("Script", Icon = "CSharpFile", Priority = 0, Tooltip = "Shows the selected script or shader")]
     public sealed class ScriptInspectorTool : IInspectorTool
     {
+        private const float ActionRowHeight = 22.0f;
+        private static readonly bool _applyHook = Environment.GetEnvironmentVariable("XG_UI_TEST_SCRIPT_TAGS_APPLY") == "1";
+
         public static bool IsScript(string path)
         {
             string extension = Path.GetExtension(path);
@@ -28,13 +32,15 @@ namespace xgEditor.CoreCLR
         public object? DriverKey(ToolSelection selection) => selection.ActiveObject as AssetRef?;
 
         public IToolDriver? CreateDriver(ToolSelection selection) =>
-            selection.ActiveObject is AssetRef asset && ProjectService.Current is { } project ? new MarkdownDriver(project.Root, asset.Path, ProjectService.Assets?.FullPath(asset.Path)) : null;
+            selection.ActiveObject is AssetRef asset && ProjectService.Current is { } project ? new ScriptDriver(project.Root, asset.Path, ProjectService.Assets?.FullPath(asset.Path)) : null;
 
         public void OnInspectorGUI(InspectorToolContext context)
         {
-            MarkdownDriver? driver = context.Driver as MarkdownDriver;
+            ScriptDriver? script = context.Driver as ScriptDriver;
+            MarkdownDriver? driver = script?.File;
             driver?.Refresh();
             ScriptViewState view = context.View.State<ScriptViewState>();
+            view.Show(script);
             using var area = Gui.ScrollArea("##script", default, ScrollAreaFlags.Padded | ScrollAreaFlags.NoScrollbars);
             if (!area.IsOpen)
                 return;
@@ -67,7 +73,37 @@ namespace xgEditor.CoreCLR
                 meta.Draw.Text(new Vector2(0.0f, 0.0f), Style.Color(StyleColor.TextDim), details);
             Gui.Tooltip(details);
             Gui.Space(2.0f);
+            if (script is not null && ProjectService.Assets is { } assets)
+            {
+                using (Gui.Card("##tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
+                    view.Tags.OnDraftGUI(assets.Tags, assets.Index, script.Tags);
+                if (script.HasPendingChanges)
+                    DrawPending(script, view);
+                Gui.Space(2.0f);
+            }
             view.Code.Draw("##code", text, new Vector2(0.0f, 0.0f));
+        }
+
+        private static void DrawPending(ScriptDriver script, ScriptViewState view)
+        {
+            Gui.Space(2.0f);
+            using (Gui.Card("##pending", "Unapplied changes", Icon.Warning, null, Style.Color(StyleColor.IconWarning)))
+            {
+                float width = MathF.Max(Gui.AvailableSize.x, 90.0f);
+                float cell = width * 0.5f;
+                using var canvas = Gui.Canvas("##pending_actions", new Vector2(width, ActionRowHeight));
+                bool revert = ToggleButton.Draw(canvas.Draw, "##revert", Rect.FromXYWH(1.0f, 0.0f, cell - 2.0f, ActionRowHeight), Icon.None, null, "Revert", null, null, false, true, ToggleDot.None).Clicked();
+                bool apply = ToggleButton.Draw(canvas.Draw, "##apply", Rect.FromXYWH(cell + 1.0f, 0.0f, cell - 2.0f, ActionRowHeight), Icon.None, null, "Apply", null, null, false, true, ToggleDot.None).Clicked();
+                if (_applyHook && ++view.HookFrames == 60)
+                {
+                    apply = true;
+                    Debug.Log($"[Debug] Script tags apply hook: {script.File.Path}");
+                }
+                if (revert)
+                    script.Revert();
+                else if (apply)
+                    script.Apply();
+            }
         }
 
         private static string Size(string path)
@@ -77,9 +113,44 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // Per-Inspector UI state of the Script tool: the code view and its selection.
+    // The selected script: its text (MarkdownDriver) and a draft of its user tags, written on Apply.
+    public sealed class ScriptDriver : IToolDriver
+    {
+        public ScriptDriver(string root, string path, string? fullPath)
+        {
+            File = new MarkdownDriver(root, path, fullPath);
+            Tags = new TagDraft(() => File.Path);
+        }
+
+        public MarkdownDriver File { get; }
+        public TagDraft Tags { get; }
+
+        public bool HasPendingChanges => Tags.IsDirty;
+
+        public void Apply() => Tags.Apply();
+
+        public void Revert() => Tags.Revert();
+
+        public void Dispose()
+        {
+        }
+    }
+
+    // Per-Inspector UI state of the Script tool: the code view and its selection, and the tag field.
     public sealed class ScriptViewState
     {
+        private ScriptDriver? _shown;
+
         public CodePreview Code { get; } = new(true) { LineNumbers = true, TopShadow = true };
+        public TagField Tags { get; } = new("##script_tags", TagFieldMode.Asset);
+        public int HookFrames;
+
+        public void Show(ScriptDriver? driver)
+        {
+            if (ReferenceEquals(driver, _shown))
+                return;
+            _shown = driver;
+            Tags.Reset(false);
+        }
     }
 }

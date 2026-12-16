@@ -16,6 +16,7 @@ namespace xgEditor.CoreCLR
         public PhysicsMaterialDriver(string path)
         {
             Path = path;
+            Tags = new TagDraft(() => Path);
             Load();
         }
 
@@ -24,11 +25,17 @@ namespace xgEditor.CoreCLR
         public PhysicsMaterialAsset Draft { get; set; } = new();
         public string? Error { get; private set; }
 
-        public bool HasPendingChanges => Error is null && !Draft.SameAs(Saved);
+        public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
+
+        // Unsaved edits to the asset's user tags.
+        public TagDraft Tags { get; }
 
         public void Apply()
         {
             if (Error is not null || ProjectService.Assets is not { } assets)
+                return;
+            Tags.Apply();
+            if (Draft.SameAs(Saved))
                 return;
             if (Draft.Problem() is { } problem)
             {
@@ -54,7 +61,11 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Physics] Saved {Path} (friction {written.Friction:0.###}, restitution {written.Restitution:0.###}, density {written.Density:0.#})");
         }
 
-        public void Revert() => Draft = Saved.Clone();
+        public void Revert()
+        {
+            Tags.Revert();
+            Draft = Saved.Clone();
+        }
 
         public void Dispose()
         {
@@ -168,7 +179,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Card("##tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
             {
                 if (ProjectService.Assets is { } assets)
-                    view.Tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                    view.Tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
             }
 
             if (!driver.HasPendingChanges)

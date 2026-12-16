@@ -92,6 +92,8 @@ internal static partial class Program
         Run(nameof(TestResourceID), TestResourceID);
         Run(nameof(TestToolSelection), TestToolSelection);
         Run(nameof(TestShortcuts), TestShortcuts);
+        Run(nameof(TestComponentOrder), TestComponentOrder);
+        Run(nameof(TestPickerModel), TestPickerModel);
         Run(nameof(TestAssetScope), TestAssetScope);
         Run(nameof(TestTagQuery), TestTagQuery);
         Run(nameof(TestKitModel), TestKitModel);

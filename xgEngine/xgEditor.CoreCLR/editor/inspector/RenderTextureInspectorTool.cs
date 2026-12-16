@@ -18,6 +18,7 @@ namespace xgEditor.CoreCLR
         public RenderTextureDriver(string path)
         {
             Path = path;
+            Tags = new TagDraft(() => Path);
             Load();
         }
 
@@ -26,11 +27,17 @@ namespace xgEditor.CoreCLR
         public RenderTextureAsset Draft { get; set; } = new();
         public string? Error { get; private set; }
 
-        public bool HasPendingChanges => Error is null && !Draft.SameAs(Saved);
+        public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
+
+        // Unsaved edits to the asset's user tags.
+        public TagDraft Tags { get; }
 
         public void Apply()
         {
             if (Error is not null || ProjectService.Assets is not { } assets)
+                return;
+            Tags.Apply();
+            if (Draft.SameAs(Saved))
                 return;
             string full = assets.FullPath(Path);
             RenderTextureAsset written = Draft.Clone();
@@ -51,7 +58,11 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[RenderTextures] Saved {Path} ({written.Width} x {written.Height}, {RenderTextureAsset.UpdateLabel(written.Update)})");
         }
 
-        public void Revert() => Draft = Saved.Clone();
+        public void Revert()
+        {
+            Tags.Revert();
+            Draft = Saved.Clone();
+        }
 
         // The render texture's GPU texture once the asset is built and loaded (Ready), else false.
         public bool TryGetTexture(out TextureInfo info)
@@ -203,7 +214,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Card("##tags", "Tags", Icon.Tag, null, iconColor))
             {
                 if (ProjectService.Assets is { } assets)
-                    view.Tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                    view.Tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
             }
 
             if (!driver.HasPendingChanges)

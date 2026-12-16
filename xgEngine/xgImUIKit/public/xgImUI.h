@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 43;
+    inline constexpr uint32_t ApiVersion = 44;
 
     struct Context;
     struct PanelEntry;
@@ -596,6 +596,17 @@ namespace xg
     // click with XG_ImUITakeCardAction after it. A disabled action is drawn dim and still shows its tooltip.
     XG_MODULE_EXPORT void XG_ImUISetCardAction(imui::Context* ctx, imui::Icon icon, const char* tooltip, bool enabled);
     XG_MODULE_EXPORT bool XG_ImUITakeCardAction(imui::Context* ctx);
+    // Makes the next card's header a drag handle (ApiVersion 44): a grip at its left and a hand cursor; pressing the
+    // header and moving past the drag threshold reports once through XG_ImUITakeCardDrag after XG_ImUIBeginCard. A
+    // release after a drag doesn't fold the card.
+    XG_MODULE_EXPORT void XG_ImUISetCardDrag(imui::Context* ctx, bool enabled);
+    XG_MODULE_EXPORT bool XG_ImUITakeCardDrag(imui::Context* ctx);
+    // A menu (kebab) button at the right end of the next card's header (ApiVersion 44), right of the action button;
+    // XG_ImUITakeCardMenu after XG_ImUIBeginCard reports its click.
+    XG_MODULE_EXPORT void XG_ImUISetCardMenu(imui::Context* ctx, const char* tooltip);
+    XG_MODULE_EXPORT bool XG_ImUITakeCardMenu(imui::Context* ctx);
+    // True while the mouse button (0 left, 1 right, 2 middle) is held (ApiVersion 44).
+    XG_MODULE_EXPORT bool XG_ImUIIsMouseDown(imui::Context* ctx, int button);
 
     // Layout. The panel body (and each modal) is a vertical layout; Begin/EndHorizontal make rows and
     // Begin/EndVertical columns, so items are placed without SameLine. A size of 0 on TextField, SearchField,

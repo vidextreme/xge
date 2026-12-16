@@ -16,10 +16,6 @@ namespace xgEditor.CoreCLR
     [InspectorTool("Components", Icon = "Inspector", Priority = 1000, Tooltip = "Components of the selected actor")]
     public sealed class ComponentsInspectorTool : IInspectorTool
     {
-        private const float AddPopupWidth = 240.0f;
-        private const float AddRowHeight = 22.0f;
-        private const float AddListMaxHeight = 300.0f;
-        private const string AddPopupId = "inspector_add";
         private const float ActorIconBox = 40.0f;
         private const float ActorIconSize = 28.0f;
 
@@ -75,7 +71,7 @@ namespace xgEditor.CoreCLR
             IReadOnlyList<object> components = driver?.Components ?? _none;
             if (driver is not null && view.Tab > components.Count)
                 view.Tab = 0;
-            if (view.OpenAddDelay >= 0 && view.OpenAddDelay-- == 0 && hasActor)
+            if (hasActor && view.OpenAddDelay >= 0 && view.OpenAddDelay-- == 0)
                 view.OpenAdd = true;
 
             bool stripRight = TabStrip.Detect(Gui.PanelPlacement) == PanelSide.Left;
@@ -193,6 +189,8 @@ namespace xgEditor.CoreCLR
                     DrawIcon = (draw, center) => new ComponentIcon(Icon.Cards, null, Style.Color(StyleColor.Icon)).Draw(draw, center, SideTabs.IconSize),
                 },
             };
+            bool reorder = driver is { CanReorder: true } && !readOnly;
+            bool pinned = components.Count > 0 && ComponentOrder.IsTransform(components[0]);
             for (int i = 0; i < components.Count; i++)
             {
                 Type type = TypeBridge.ToEditor(components[i].GetType());
@@ -201,14 +199,19 @@ namespace xgEditor.CoreCLR
                 {
                     DrawIcon = (draw, center) => icon.Draw(draw, center, SideTabs.IconSize),
                     DividerBefore = i == 0,
+                    Draggable = reorder && !(pinned && i == 0) && components.Count > 1,
                 });
             }
             bool canAdd = hasActor && !readOnly;
             SideTab add = new(canAdd ? "Add Component" : readOnly ? "The actor is locked" : "Select an actor to add components", Icon.Plus) { Enabled = canAdd };
             int selected = view.Tab;
-            SideTabsResult result = SideTabs.Draw("##inspector_tabs", 0.0f, edge, tabs, ref selected, add);
+            SideTabsResult result = SideTabs.Draw("##inspector_tabs", 0.0f, edge, tabs, ref selected, add, view.Drag?.TabSlot ?? -1);
             view.Tab = selected;
             view.AddTab = result.TrailingRect;
+            if (result.DragStarted > 0 && view.Drag is null && driver is not null)
+                view.Drag = ComponentDrag.Start(components, view.Units, result.DragStarted - 1, true, Gui.MousePosition);
+            else if (view.Drag is { FromTab: true, HoldFrames: < 0 } drag && result.Hovered && result.HoverSlot >= 1)
+                drag.TrackTabs(result.HoverSlot);
             if (result.RightClicked > 0 && driver is not null)
                 OpenComponentMenu(view, driver, components[result.RightClicked - 1]);
             if (result.TrailingClicked)
@@ -265,39 +268,70 @@ namespace xgEditor.CoreCLR
             }
 
             EditorGUI.RowContext = readOnly ? (label, text) => RequestCopy(view, label, text) : null;
+            bool reorder = driver.CanReorder && !readOnly && components.Count > 1;
+            bool pinned = ComponentOrder.IsTransform(components[0]);
+            ComponentDrag? live = UpdateDrag(view, driver, reorder);
+            ComponentDrag? drag = view.Tab == 0 ? live : null;
+            while (view.Units.Count < components.Count)
+                view.Units.Add(default);
+            if (view.Units.Count > components.Count)
+                view.Units.RemoveRange(components.Count, view.Units.Count - components.Count);
+            Dictionary<string, int> seen = new();
+            int startDrag = -1;
+            int placed = 0;
             for (int i = 0; i < components.Count; i++)
             {
                 if (view.Tab != 0 && view.Tab != i + 1)
                     continue;
                 object component = components[i];
                 Type type = TypeBridge.ToEditor(component.GetType());
+                string typeKey = TypeBridge.KeyOf(type);
+                int occurrence = seen.TryGetValue(typeKey, out int count) ? count : 0;
+                seen[typeKey] = occurrence + 1;
+                if (drag is not null)
+                {
+                    if (i == drag.From)
+                        continue;
+                    if (placed++ == drag.To)
+                    {
+                        ComponentDrag.DrawSlot(drag.Height);
+                        Gui.Space(2.0f);
+                    }
+                }
                 ComponentIcon icon = ComponentIcons.Get(type);
                 string title = SerializedProperty.Nicify(type.Name);
                 using (Gui.Id(i))
                 {
                     if (view.Tab == 0)
                     {
-                        string key = $"{TypeBridge.KeyOf(type)}#{i}";
+                        string key = occurrence == 0 ? typeKey : $"{typeKey}#{occurrence}";
                         bool open = !view.Open.TryGetValue(key, out bool stored) || stored;
                         SetScriptAction(component);
+                        Gui.CardDrag(reorder && drag is null && !(pinned && i == 0));
+                        Gui.CardMenu("Component options");
                         using (var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color, ref open))
                         {
                             TakeScriptAction(component);
-                            if (Gui.TakeCardRightClick())
+                            if (Gui.TakeCardRightClick() || Gui.TakeCardMenu())
                                 OpenComponentMenu(view, driver, component);
+                            if (Gui.TakeCardDrag())
+                                startDrag = i;
                             if (card.IsOpen)
                                 DrawBody(view, driver, component, readOnly);
                         }
+                        Rect cardRect = Gui.ItemRect;
                         view.Open[key] = open;
                         if (open)
                             DrawPreview(type, component, driver.Actor);
+                        view.Units[i] = new Rect(cardRect.min, new Vector2(cardRect.max.x, MathF.Max(cardRect.max.y, Gui.ItemRect.max.y)));
                     }
                     else
                     {
                         SetScriptAction(component);
+                        Gui.CardMenu("Component options");
                         using var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color);
                         TakeScriptAction(component);
-                        if (Gui.TakeCardRightClick())
+                        if (Gui.TakeCardRightClick() || Gui.TakeCardMenu())
                             OpenComponentMenu(view, driver, component);
                         DrawBody(view, driver, component, readOnly);
                     }
@@ -306,6 +340,71 @@ namespace xgEditor.CoreCLR
                 }
                 Gui.Space(2.0f);
             }
+            if (drag is not null)
+            {
+                if (placed == drag.To)
+                    ComponentDrag.DrawSlot(drag.Height);
+                drag.DrawGhost(drag.HoldFrames >= 0 ? new Vector2(0.0f, drag.SlotTop + drag.GrabY + 16.0f) : Gui.MousePosition);
+            }
+            if (startDrag >= 0 && view.Drag is null)
+                view.Drag = ComponentDrag.Start(components, view.Units, startDrag, false, Gui.MousePosition);
+            UpdateDragHook(view, driver, components);
+        }
+
+        // Follows the mouse, drops on release (Escape cancels). Called in the content's draw space before the cards.
+        private static ComponentDrag? UpdateDrag(ComponentsViewState view, ComponentsDriver driver, bool reorder)
+        {
+            if (view.Drag is not ComponentDrag drag)
+                return null;
+            IReadOnlyList<object> components = driver.Components;
+            if (!reorder || drag.From >= components.Count || !ReferenceEquals(components[drag.From], drag.Component) || Gui.KeyPressed(Key.Escape, false))
+            {
+                view.Drag = null;
+                return null;
+            }
+            if (drag.HoldFrames >= 0)
+            {
+                if (drag.HoldFrames-- > 0)
+                    return drag;
+            }
+            else if (Gui.MouseDown(0))
+            {
+                if (!drag.FromTab || Gui.MousePosition.x >= 0.0f)
+                    drag.TrackCards(Gui.MousePosition);
+                return drag;
+            }
+            view.Drag = null;
+            if (drag.To != drag.From)
+            {
+                object? shown = view.Tab > 0 && view.Tab <= components.Count ? components[view.Tab - 1] : null;
+                if (driver.MoveComponent(drag.From, drag.To) && shown is not null)
+                    view.Tab = IndexOf(driver.Components, shown) + 1;
+            }
+            return null;
+        }
+
+        private static int IndexOf(IReadOnlyList<object> components, object component)
+        {
+            for (int i = 0; i < components.Count; i++)
+                if (ReferenceEquals(components[i], component))
+                    return i;
+            return -1;
+        }
+
+        // XG_UI_TEST_COMPONENT_DRAG=<from>:<to>[:hold]: shows a drag at that drop index (held for a screenshot), then drops it.
+        private static void UpdateDragHook(ComponentsViewState view, ComponentsDriver driver, IReadOnlyList<object> components)
+        {
+            if (view.DragHookFrames < 0 || ++view.DragHookFrames != 200)
+                return;
+            view.DragHookFrames = -1;
+            string[] parts = (Environment.GetEnvironmentVariable("XG_UI_TEST_COMPONENT_DRAG") ?? string.Empty).Split(':');
+            if (parts.Length < 2 || !int.TryParse(parts[0], out int from) || !int.TryParse(parts[1], out int to) || from < 0 || from >= components.Count)
+                return;
+            ComponentDrag drag = ComponentDrag.Start(components, view.Units, from, false, view.Units.Count > from ? view.Units[from].min + new Vector2(20.0f, 11.0f) : default);
+            drag.To = Math.Clamp(to, drag.First, components.Count - 1);
+            drag.HoldFrames = parts.Length > 2 && parts[2] == "hold" ? 100000 : 120;
+            view.Drag = drag;
+            Debug.Log($"[Debug] Inspector drag hook: {drag.Title} from {from} to {drag.To} (tab slot {drag.TabSlot})");
         }
 
         // The Open Script button on a component card's header: dim for engine components, which have no project script.
@@ -485,85 +584,24 @@ namespace xgEditor.CoreCLR
             if (view.OpenAdd)
             {
                 view.OpenAdd = false;
-                ComponentCatalog.Invalidate();
-                view.Search.Text = string.Empty;
-                Gui.OpenPopup(AddPopupId);
+                view.Picker.Open();
             }
             Rect addTab = view.AddTab;
             Vector2 position = stripRight
-                ? new Vector2(addTab.min.x - AddPopupWidth - 2.0f, addTab.min.y)
+                ? new Vector2(addTab.min.x - ComponentPicker.Width - 2.0f, addTab.min.y)
                 : new Vector2(addTab.max.x + 2.0f, addTab.min.y);
-            using var popup = Gui.Popup(AddPopupId, position, new Vector2(AddPopupWidth, 0.0f));
-            if (!popup.IsOpen)
+            ComponentType? picked = view.Picker.Draw(position, driver?.Components ?? _none);
+            if (picked is null || driver is null)
                 return;
-
-            Gui.Space(4.0f);
-            using (Gui.Horizontal())
+            if (driver.AddComponent(picked.Type))
             {
-                Gui.Space(2.0f);
-                Gui.SearchField("##add_search", view.Search, 0.0f);
-                Gui.Space(2.0f);
-            }
-
-            string filter = view.Search.Text.Trim();
-            List<ComponentType> filtered = view.Filtered;
-            filtered.Clear();
-            bool hasTransform = driver is not null && Transform.Exists(driver.Actor);
-            foreach (ComponentType type in ComponentCatalog.Types)
-            {
-                if (hasTransform && type.Type == typeof(Transform))
-                    continue;
-                if (filter.Length == 0 || type.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
-                    filtered.Add(type);
-            }
-
-            if (filtered.Count == 0)
-            {
-                Gui.Label(" No matching components.");
-                Gui.Space(4.0f);
-                return;
-            }
-
-            float listHeight = filtered.Count * (AddRowHeight + 3.0f) + 6.0f;
-            using var list = Gui.ScrollArea("##add_list", new Vector2(AddPopupWidth, MathF.Min(listHeight, AddListMaxHeight)));
-            if (!list.IsOpen)
-                return;
-            float width = MathF.Max(Gui.AvailableSize.x, 1.0f);
-            using var canvas = Gui.Canvas("##add_items", new Vector2(width, listHeight));
-            Painter draw = canvas.Draw;
-            ComponentType? picked = null;
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                ComponentType type = filtered[i];
-                Rect row = Rect.FromXYWH(4.0f, 3.0f + i * (AddRowHeight + 3.0f), width - 8.0f, AddRowHeight);
-                Result hit;
-                using (Gui.Id(i))
-                    hit = Gui.HitArea("##add_item", row);
-                Gui.Tooltip(type.Key);
-                Color32 fill = Style.Color(hit.Hovered() ? StyleColor.ButtonHover : StyleColor.Button);
-                draw.RectFilled(row, Style.Color(StyleColor.SegmentBg), 3.0f);
-                draw.RectFilled(new Rect(row.min, new Vector2(row.max.x, row.max.y - 1.0f)), fill, 3.0f);
-                float cy = row.min.y + row.Height * 0.5f;
-                ComponentIcons.Get(type.Type).Draw(draw, new Vector2(row.min.x + 15.0f, cy), 14.0f);
-                draw.Text(new Vector2(row.min.x + 30.0f, MathF.Round(cy - Gui.MeasureText(type.Name).y * 0.5f)), Style.Color(StyleColor.Text), type.Name);
-                if (hit.Clicked())
-                    picked = type;
-            }
-            if (picked != null && driver is not null)
-            {
-                if (driver.AddComponent(picked.Type))
-                {
-                    if (picked.Type == typeof(Transform))
-                        view.SelectTab(1);
-                    else
-                        view.SelectLast = true;
-                    Gui.ClosePopup();
-                }
+                if (picked.Type == typeof(Transform))
+                    view.SelectTab(1);
                 else
-                {
-                    Debug.LogError($"[Inspector] Could not add {picked.Name} to {driver.Name}.");
-                }
+                    view.SelectLast = true;
             }
+            else
+                Debug.LogError($"[Inspector] Could not add {picked.Name} to {driver.Name}.");
         }
     }
 }

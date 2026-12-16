@@ -310,11 +310,11 @@ namespace xgEditor.CoreCLR
         private static string? FirstExisting(params string[] paths) => paths.FirstOrDefault(File.Exists);
     }
 
-    // Finds the project script that declares a component type: only types from the project's own assemblies have one.
-    // Results are cached per asset index version.
+    // Finds the script that declares a component type: types from the project's own assemblies (searched in the whole
+    // index) and from active kits' assemblies (searched under the kit's root). Results are cached per asset index version.
     public static class ScriptLocator
     {
-        public readonly record struct ScriptFile(string FullPath, int Line);
+        public readonly record struct ScriptFile(string FullPath, int Line, string RelPath = "");
 
         private static readonly Dictionary<string, ScriptFile?> _cache = new();
         private static int _version = -1;
@@ -327,10 +327,29 @@ namespace xgEditor.CoreCLR
                 (assembly == project.ScriptAssemblyName || assembly == project.Name + ".Editor");
         }
 
+        // The active kit whose assembly defines the type, or null.
+        public static Kit? KitOf(Type type)
+        {
+            string? name = type.Assembly.GetName().Name;
+            if (name is null)
+                return null;
+            foreach (Kit kit in KitService.Kits)
+                if (kit.Active && kit.Assemblies.Any(a => string.Equals(Path.GetFileNameWithoutExtension(a.Output), name, StringComparison.OrdinalIgnoreCase)))
+                    return kit;
+            return null;
+        }
+
         public static ScriptFile? Find(Type type)
         {
-            if (!IsProjectType(type) || ProjectService.Assets is not { } assets)
+            if (ProjectService.Assets is not { } assets)
                 return null;
+            string? scope = null;
+            if (!IsProjectType(type))
+            {
+                if (KitOf(type) is not { } kit)
+                    return null;
+                scope = kit.RelRoot;
+            }
             if (assets.Index.Version != _version)
             {
                 _cache.Clear();
@@ -339,18 +358,18 @@ namespace xgEditor.CoreCLR
             string key = type.FullName ?? type.Name;
             if (_cache.TryGetValue(key, out ScriptFile? cached) && (cached is null || File.Exists(cached.Value.FullPath)))
                 return cached;
-            ScriptFile? found = Search(assets.Index, PlainName(type.Name));
+            ScriptFile? found = Search(assets.Index, PlainName(type.Name), scope);
             _cache[key] = found;
             return found;
         }
 
-        private static ScriptFile? Search(AssetIndex index, string name)
+        private static ScriptFile? Search(AssetIndex index, string name, string? scope)
         {
             Regex declaration = new($@"\b(class|struct|record|interface)\s+{Regex.Escape(name)}\b");
             ScriptFile? fallback = null;
             foreach (AssetEntry entry in index.Entries)
             {
-                if (entry.Kind != AssetKind.Script)
+                if (entry.Kind != AssetKind.Script || (scope is not null && !entry.RelPath.StartsWith(scope + "/", StringComparison.OrdinalIgnoreCase)))
                     continue;
                 bool named = Path.GetFileNameWithoutExtension(entry.FullPath).Equals(name, StringComparison.OrdinalIgnoreCase);
                 if (!named && fallback is not null)
@@ -359,8 +378,8 @@ namespace xgEditor.CoreCLR
                 if (line <= 0)
                     continue;
                 if (named)
-                    return new ScriptFile(entry.FullPath, line);
-                fallback = new ScriptFile(entry.FullPath, line);
+                    return new ScriptFile(entry.FullPath, line, entry.RelPath);
+                fallback = new ScriptFile(entry.FullPath, line, entry.RelPath);
             }
             return fallback;
         }

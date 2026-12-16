@@ -8,8 +8,10 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Inspector's component menu (right-click a component card header or its tab): Open Script (project components
-    // only) and Remove Component, after a Yes/No confirmation. Targets are the actor and the live component.
+    // The Inspector's component menu (right-click a component card header or its tab, or the card's menu button): Move
+    // to Top/Up/Down/Bottom (display and saved order; Transform stays first), Open Script (project components only) and
+    // Remove Component, after a Yes/No confirmation. Targets are the actor and the live component; the owner is the
+    // Inspector's ComponentsDriver when there is one.
     public sealed class ComponentContextMenu : IContextMenuTool
     {
         public const string Source = "inspector.component";
@@ -28,6 +30,8 @@ namespace xgEditor.CoreCLR
             bool composed = ArchetypeDriver.IsCompositionActor(actor);
             Type type = component.GetType();
             ScriptLocator.ScriptFile? script = ScriptLocator.Find(type);
+            DrawMoves(menu, actor, component, context.Owner as ComponentsDriver);
+            menu.Separator();
             menu.Item("Open Script", Icon.Code, () =>
             {
                 if (script is { } file)
@@ -38,6 +42,29 @@ namespace xgEditor.CoreCLR
             menu.Separator();
             menu.Item("Remove Component", Icon.Trash, () => ConfirmRemove(actor, component), enabled: !composed,
                 tooltip: composed ? "Composition Actors keep their object's components; edit the object (.xco)" : null);
+        }
+
+        private static void DrawMoves(ContextMenu menu, ActorID actor, object component, ComponentsDriver? driver)
+        {
+            IReadOnlyList<object> components = driver is { Exists: true } && driver.Actor == actor ? driver.Components : Array.Empty<object>();
+            int index = -1;
+            for (int i = 0; i < components.Count; i++)
+                if (ReferenceEquals(components[i], component))
+                    index = i;
+            bool pinned = components.Count > 0 && ComponentOrder.IsTransform(components[0]);
+            int first = ComponentOrderModel.First(pinned);
+            int last = components.Count - 1;
+            string? blocked = index < 0 ? "Open the actor in the Inspector to reorder" : ComponentOrder.IsTransform(component) ? "Transform stays first"
+                : ComponentOrder.BlockedReason(actor) ?? (last - first < 1 ? "No other component to move past" : null);
+            void Move(string label, Icon icon, int to, string atEdge)
+            {
+                bool atLimit = blocked is null && Math.Clamp(to, first, last) == index;
+                menu.Item(label, icon, () => driver!.MoveComponent(index, to), enabled: blocked is null && !atLimit, tooltip: blocked ?? (atLimit ? atEdge : null));
+            }
+            Move("Move to Top", Icon.Sort, first, "Already at the top");
+            Move("Move Up", Icon.Sort, index - 1, "Already at the top");
+            Move("Move Down", Icon.Sort, index + 1, "Already at the bottom");
+            Move("Move to Bottom", Icon.Sort, last, "Already at the bottom");
         }
 
         public static void ConfirmRemove(ActorID actor, object component)

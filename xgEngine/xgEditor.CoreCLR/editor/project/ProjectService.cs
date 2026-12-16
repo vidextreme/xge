@@ -75,6 +75,7 @@ namespace xgEditor.CoreCLR
             Startup.Report("Indexing assets", Current.Root, Startup.Indeterminate);
             Assets = new AssetDatabase(Current.Root);
             AssetBrowser.Current = new ProjectAssetBrowser(Assets);
+            PickerHistory.Folder = System.IO.Path.Combine(Current.Root, "UserSettings");
             AddResourceSource(Current);
 
             if (ScriptRuntime.ProjectAutoBuild)

@@ -477,7 +477,7 @@ namespace xgEditor.CoreCLR
                 return;
             Gui.Space(EditorStyle.BarGap);
             using (Gui.Card("##object_tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
-                _tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                _tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
         }
 
         private void DrawPreview(ArchetypeToolDriver? driver, float height) =>

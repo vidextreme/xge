@@ -25,7 +25,10 @@ namespace xgEditor.CoreCLR
         public void Refresh()
         {
             if (Exists)
+            {
                 ActorTree.GetComponents(Actor, _components);
+                ComponentOrder.Sort(Actor, _components);
+            }
             else
                 _components.Clear();
         }
@@ -41,6 +44,16 @@ namespace xgEditor.CoreCLR
         }
 
         public bool AddComponent(Type type) => Exists && ActorTree.AddComponent(Actor, type);
+
+        public bool CanReorder => Exists && ComponentOrder.CanReorder(Actor);
+
+        public bool MoveComponent(int from, int to)
+        {
+            if (!Exists || !ComponentOrder.Move(Actor, _components, from, to))
+                return false;
+            Refresh();
+            return true;
+        }
 
         // Removes a listed component through the shared kit copy of the module (load context) that owns it.
         public bool RemoveComponent(object component)
@@ -107,12 +120,15 @@ namespace xgEditor.CoreCLR
         public string? PendingAddType;
         public bool LockWhenShowing;
         public readonly Dictionary<string, bool> Open = new();
+        // The card being dragged, and each card's rect (with its preview) from the last All-tab frame, in content space.
+        public ComponentDrag? Drag;
+        public readonly List<Rect> Units = new();
+        public int DragHookFrames;
         public readonly ContextMenuHost Menu = new("inspector_component_menu");
         public int MenuHookFrames;
         public readonly IconPicker IconPicker = new("inspector_icons");
         public int IconHookFrames;
-        public readonly List<ComponentType> Filtered = new();
-        public readonly xg.imui.TextBuffer Search = new(64);
+        public readonly ComponentPicker Picker = new();
         // Rotation shown as Euler angles, kept while the transform's rotation stays the one they produced.
         public Vector3 Euler;
         public Quaternion EulerSource;

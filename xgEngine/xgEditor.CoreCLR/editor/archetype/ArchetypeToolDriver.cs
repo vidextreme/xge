@@ -17,6 +17,7 @@ namespace xgEditor.CoreCLR
         public ArchetypeToolDriver(string path)
         {
             Path = path;
+            Tags = new TagDraft(() => Path);
             Load();
             AssetDrafts.Add(this);
         }
@@ -29,7 +30,10 @@ namespace xgEditor.CoreCLR
 
         public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
         public string? Guid => ProjectService.Assets?.GuidOf(Path);
-        public bool HasPendingChanges => !Draft.SameAs(Saved);
+        public bool HasPendingChanges => !Draft.SameAs(Saved) || Tags.IsDirty;
+
+        // Unsaved edits to the asset's user tags.
+        public TagDraft Tags { get; }
 
         public void Load()
         {
@@ -184,10 +188,16 @@ namespace xgEditor.CoreCLR
             return errors;
         }
 
-        public void Apply() => SaveTo(Path);
+        public void Apply()
+        {
+            Tags.Apply();
+            if (!Draft.SameAs(Saved))
+                SaveTo(Path);
+        }
 
         public void Revert()
         {
+            Tags.Revert();
             Draft = Saved.Clone();
             Changed();
         }
@@ -198,6 +208,7 @@ namespace xgEditor.CoreCLR
             if (!SaveTo(path, true))
                 return false;
             Path = path;
+            Tags.Apply();
             return true;
         }
 

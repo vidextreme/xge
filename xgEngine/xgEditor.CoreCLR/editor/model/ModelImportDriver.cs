@@ -35,6 +35,7 @@ namespace xgEditor.CoreCLR
         public ModelImportDriver(string path)
         {
             Path = path;
+            Tags = new TagDraft(() => Path);
             Name = AssetNames.DisplayName(path);
             Load();
             AssetDrafts.Add(this);
@@ -52,7 +53,10 @@ namespace xgEditor.CoreCLR
         // Changes on every draft edit (views rebuild what depends on the settings).
         public int DraftVersion { get; private set; }
 
-        public bool HasPendingChanges => !Draft.SameAs(Saved);
+        public bool HasPendingChanges => !Draft.SameAs(Saved) || Tags.IsDirty;
+
+        // Unsaved edits to the user tags of the model and its items.
+        public TagDraft Tags { get; }
 
         public IEnumerable<string> MeshNames => Contents.MeshNames;
         public IEnumerable<FbxContents.Part> PartsOf(string mesh) => Contents.Parts.Where(p => p.Mesh == mesh);
@@ -305,6 +309,7 @@ namespace xgEditor.CoreCLR
 
         public void Apply()
         {
+            Tags.Apply();
             if (Draft.ExtractOnSave && ExtractCount > 0)
                 Extract();
             SaveSettings();
@@ -313,7 +318,7 @@ namespace xgEditor.CoreCLR
         // Writes the draft without extracting anything.
         public void SaveSettings()
         {
-            if (!HasPendingChanges || ProjectService.Assets is not { } assets)
+            if (Draft.SameAs(Saved) || ProjectService.Assets is not { } assets)
                 return;
             try
             {
@@ -338,6 +343,7 @@ namespace xgEditor.CoreCLR
 
         public void Revert()
         {
+            Tags.Revert();
             Draft = Saved.Clone();
             Changed();
         }

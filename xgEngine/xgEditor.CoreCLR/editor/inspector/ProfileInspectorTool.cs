@@ -16,6 +16,7 @@ namespace xgEditor.CoreCLR
         public ProfileDriver(string path)
         {
             Path = path;
+            Tags = new TagDraft(() => Path);
             Load();
         }
 
@@ -24,11 +25,17 @@ namespace xgEditor.CoreCLR
         public ProfileAsset Draft { get; set; } = new();
         public string? Error { get; private set; }
 
-        public bool HasPendingChanges => Error is null && !Draft.SameAs(Saved);
+        public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
+
+        // Unsaved edits to the asset's user tags.
+        public TagDraft Tags { get; }
 
         public void Apply()
         {
             if (Error is not null || ProjectService.Assets is not { } assets)
+                return;
+            Tags.Apply();
+            if (Draft.SameAs(Saved))
                 return;
             string full = assets.FullPath(Path);
             ProfileAsset written = Draft.Clone();
@@ -49,7 +56,11 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Profiles] Saved {Path} ({written.OverrideCount} override(s) of {written.Features.Count} feature type(s))");
         }
 
-        public void Revert() => Draft = Saved.Clone();
+        public void Revert()
+        {
+            Tags.Revert();
+            Draft = Saved.Clone();
+        }
 
         public void Dispose()
         {
@@ -159,7 +170,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Card("##tags", "Tags", Icon.Tag, null, iconColor))
             {
                 if (ProjectService.Assets is { } assets)
-                    view.Tags.OnAssetGUI(assets.Tags, assets.Index, driver.Path);
+                    view.Tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
             }
 
             if (!driver.HasPendingChanges)

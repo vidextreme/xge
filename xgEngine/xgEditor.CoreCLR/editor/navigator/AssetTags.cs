@@ -74,6 +74,96 @@ namespace xgEditor.CoreCLR
         public static void OnItemGUI(this TagField field, AssetTags tags, AssetIndex? index, string path, string itemGuid) =>
             field.OnListGUI(AssetTagSource.Of(tags, index), tags.GetItem(path, itemGuid), Array.Empty<string>(), "Add an item tag",
                 t => tags.AddItem(path, itemGuid, t), t => tags.RemoveItem(path, itemGuid, t));
+
+        // An editor's tag field: edits go to the driver's draft and are written by its Apply.
+        public static void OnDraftGUI(this TagField field, AssetTags tags, AssetIndex? index, TagDraft draft) =>
+            field.OnListGUI(AssetTagSource.Of(tags, index), draft.Get(), tags.ImportTags(draft.Path), "Add a tag", t => draft.Add(t), t => draft.Remove(t));
+
+        public static void OnDraftItemGUI(this TagField field, AssetTags tags, AssetIndex? index, TagDraft draft, string itemGuid) =>
+            field.OnListGUI(AssetTagSource.Of(tags, index), draft.Get(itemGuid), Array.Empty<string>(), "Add an item tag",
+                t => draft.Add(t, itemGuid), t => draft.Remove(t, itemGuid));
+    }
+
+    // Unsaved edits to the user tags of an asset and its items, owned by an editor's driver: they count as pending
+    // changes, Apply writes them to the meta file and Revert drops them. Tags nobody edited follow the meta file.
+    public sealed class TagDraft
+    {
+        private readonly Func<string> _path;
+        private readonly Dictionary<string, List<string>> _edits = new(StringComparer.OrdinalIgnoreCase);
+
+        public TagDraft(Func<string> path)
+        {
+            _path = path;
+            ApplyTestEdits();
+        }
+
+        public string Path => _path();
+
+        public bool IsDirty => _edits.Any(e => !e.Value.SequenceEqual(Saved(ItemOf(e.Key)), StringComparer.OrdinalIgnoreCase));
+
+        // The asset's tags (itemGuid null) or an item's, with the edits.
+        public IReadOnlyList<string> Get(string? itemGuid = null) => _edits.TryGetValue(itemGuid ?? string.Empty, out List<string>? edited) ? edited : Saved(itemGuid);
+
+        public void Add(string tag, string? itemGuid = null)
+        {
+            tag = AssetTags.NormalizeTag(tag);
+            if (tag.Length == 0 || tag.StartsWith('@'))
+                return;
+            List<string> tags = Edit(itemGuid);
+            if (!tags.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                tags.Add(tag);
+        }
+
+        public void Remove(string tag, string? itemGuid = null) =>
+            Edit(itemGuid).RemoveAll(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase));
+
+        public void Revert() => _edits.Clear();
+
+        public void Apply()
+        {
+            if (ProjectService.Assets is { } assets)
+            {
+                foreach ((string key, List<string> tags) in _edits)
+                {
+                    if (tags.SequenceEqual(Saved(ItemOf(key)), StringComparer.OrdinalIgnoreCase))
+                        continue;
+                    if (key.Length == 0)
+                        assets.SetTags(Path, tags);
+                    else
+                        assets.SetItemTags(Path, key, tags);
+                }
+            }
+            _edits.Clear();
+        }
+
+        // XG_UI_TEST_TAG_DRAFT=<asset path>:<tag,-tag,...>: edits the draft of that asset's driver when it is made.
+        private void ApplyTestEdits()
+        {
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_TAG_DRAFT") is not string test || test.LastIndexOf(':') is not (> 0 and int colon)
+                || !string.Equals(test[..colon], Path, StringComparison.OrdinalIgnoreCase))
+                return;
+            foreach (string tag in test[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (tag.StartsWith('-'))
+                    Remove(tag[1..]);
+                else
+                    Add(tag);
+            }
+            Debug.Log($"[Debug] Tag draft of {Path}: {string.Join(" ", Get())} (saved: {string.Join(" ", Saved(null))}), dirty {IsDirty}");
+        }
+
+        private static string? ItemOf(string key) => key.Length == 0 ? null : key;
+
+        private IReadOnlyList<string> Saved(string? itemGuid) => ProjectService.Assets is not { } assets ? Array.Empty<string>()
+            : itemGuid is null ? assets.TagsOf(Path) : assets.ItemTagsOf(Path, itemGuid);
+
+        private List<string> Edit(string? itemGuid)
+        {
+            string key = itemGuid ?? string.Empty;
+            if (!_edits.TryGetValue(key, out List<string>? tags))
+                _edits[key] = tags = Saved(itemGuid).ToList();
+            return tags;
+        }
     }
 
     // User tags of the project's assets, stored in each asset's meta file and indexed by the asset database, plus

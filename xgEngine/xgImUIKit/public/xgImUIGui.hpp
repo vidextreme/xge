@@ -472,6 +472,13 @@ namespace xg::imui
         [[nodiscard]] DisabledScope Disabled(bool disabled) const { return DisabledScope(_ctx, disabled); }
         bool TakeRowRightClick() const { return XG_ImUITakeRowRightClick(_ctx); }
         bool TakeCardRightClick() const { return XG_ImUITakeCardRightClick(_ctx); }
+        void CardAction(Icon icon, const char* tooltip, bool enabled = true) const { XG_ImUISetCardAction(_ctx, icon, tooltip, enabled); }
+        bool TakeCardAction() const { return XG_ImUITakeCardAction(_ctx); }
+        void CardDrag(bool enabled) const { XG_ImUISetCardDrag(_ctx, enabled); }
+        bool TakeCardDrag() const { return XG_ImUITakeCardDrag(_ctx); }
+        void CardMenu(const char* tooltip) const { XG_ImUISetCardMenu(_ctx, tooltip); }
+        bool TakeCardMenu() const { return XG_ImUITakeCardMenu(_ctx); }
+        bool MouseDown(int button) const { return XG_ImUIIsMouseDown(_ctx, button); }
         [[nodiscard]] ListScope List(const char* id, ListState& state, const Vec2& size = Vec2(0.0f, 0.0f)) const { return ListScope(_ctx, id, size, state); }
 
     private:
