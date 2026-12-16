@@ -10,6 +10,8 @@ namespace SampleGame
     // - [Angle] on Phase picks the custom drawer in Editor/AngleDrawer.cs.
     // - Editor/OrbiterPreview.cs adds a card under this component (IComponentPreview). Game code never references it.
     // - IDrawGizmos draws its orbit in the Scene view (OnDrawGizmos below); a player build never calls it.
+    // - Face is a ComponentRef<Transform>: drag an actor from the Hierarchy onto the field, and the orbiter turns
+    //   to face it (around the vertical axis) while it moves.
     [ComponentIcon("Globe", Color = "#4FA3E0")]
     [ComponentDescription("Moves its actor on a circle around its parent during play. Radius and Height are in the parent's space; Speed is in degrees per second.")]
     [RequireComponent(typeof(Transform))]
@@ -30,6 +32,9 @@ namespace SampleGame
         [Angle]
         [Tooltip("Current angle on the orbit")]
         public float Phase = 0.0f;
+
+        [Tooltip("Optional: the actor this one keeps facing (drag one here from the Hierarchy)")]
+        public ComponentRef<Transform> Face = new();
 
         public Vector3 OrbitPosition
         {
@@ -77,8 +82,15 @@ namespace SampleGame
         [InspectorButton("Snap to Orbit", Tooltip = "Move the actor to its place on the orbit now")]
         public void SnapToOrbit()
         {
-            if (Transform is Transform transform)
-                transform.LocalPosition = OrbitPosition;
+            if (Transform is not Transform transform)
+                return;
+            transform.LocalPosition = OrbitPosition;
+            if (Face.Value is Transform target && target.IsValid)
+            {
+                Vector3 to = target.Position - transform.Position;
+                if (MathF.Abs(to.x) + MathF.Abs(to.z) > 1e-4f)
+                    transform.Rotation = Transform.FromEuler(new Vector3(0.0f, MathF.Atan2(to.x, to.z) * 180.0f / MathF.PI, 0.0f));
+            }
         }
     }
 }

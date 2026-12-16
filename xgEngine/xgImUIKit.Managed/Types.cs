@@ -280,6 +280,8 @@ namespace xg.imui
         AtBottom = 1 << 1,
         // Rows draw no alternating background (the caller tints rows itself).
         NoStripes = 1 << 2,
+        // First is an input: scrolls so that row sits in the middle of the list (applied next frame).
+        ScrollToFirst = 1 << 3,
     }
 
     // Mirrors xg::imui::ListState. Set Count and RowHeight (and ScrollToBottom) before Gui.List; read First, Last and AtBottom after.

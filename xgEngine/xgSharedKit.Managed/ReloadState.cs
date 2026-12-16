@@ -75,6 +75,7 @@ namespace xg
                     {
                         object component = actor.AddComponent(type);
                         ReadFields(component, type, entry?["fields"] as JsonObject, skipped);
+                        ActorRef.BindSelf(component, actor.ID);
                         componentCount++;
                     }
                     catch (Exception e)
@@ -136,6 +137,7 @@ namespace xg
                         component ??= actor.AddComponent(type);
                         matched.Add(component);
                         ReadFields(component, type, entry?["fields"] as JsonObject, skipped);
+                        ActorRef.BindSelf(component, actor.ID);
                         componentCount++;
                     }
                     catch (Exception e)
@@ -178,6 +180,7 @@ namespace xg
         {
             List<string> skipped = new();
             ReadFields(component, component.GetType(), fields, skipped);
+            ActorRef.BindSelfAnyContext(component);
             return skipped;
         }
 

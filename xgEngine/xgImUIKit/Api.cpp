@@ -90,6 +90,7 @@ namespace xg::imui
         DrawLayer Layer = DrawLayer::Panel;
         int ToolbarCount = 0;
         bool RowRightClicked = false;
+        uint32_t MixedMask = 0;
         bool CardRightClicked = false;
         imui::Icon CardActionIcon = imui::Icon::None;
         std::string CardActionTooltip;
@@ -1867,7 +1868,7 @@ namespace xg
 
         // The tag, value and range decorations of one number element whose frame is rect.
         void DrawNumberDecor(const ImRect& rect, float value, const imui::NumberFieldStyle& style, const NotchTag* tag, float tagWidth,
-            bool hovered, bool active, bool editing)
+            bool hovered, bool active, bool editing, bool mixed = false)
         {
             using namespace imui::detail;
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1881,7 +1882,7 @@ namespace xg
                 DrawNotchCell(dl, a, b, tagWidth, tag->Text.c_str(), NotchColor(*tag), hovered, active || editing);
             if (!editing)
             {
-                const std::string text = FormatNumber(value, integer, b.x - 6.0f - (a.x + tagWidth + 4.0f));
+                const std::string text = mixed ? std::string("\xE2\x80\x94") : FormatNumber(value, integer, b.x - 6.0f - (a.x + tagWidth + 4.0f));
                 const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
                 const float x = ImFloor(b.x - 6.0f - textSize.x);
                 const float y = ImFloor(a.y + (b.y - a.y - textSize.y) * 0.5f) - (ranged && hot ? 1.0f : 0.0f);
@@ -1889,7 +1890,7 @@ namespace xg
                 dl->AddText(ImVec2(x, y), active ? IM_COL32_WHITE : TextColor, text.c_str());
                 dl->PopClipRect();
             }
-            if (!ranged)
+            if (!ranged || mixed)
                 return;
             const float t = ImClamp((value - style.Min) / (style.Max - style.Min), 0.0f, 1.0f);
             const float x0 = a.x + (tagWidth > 0.0f ? tagWidth + 1.0f : 1.0f);
@@ -2415,7 +2416,8 @@ namespace xg
                 const bool active = ImGui::IsItemActive();
                 if (hovered && !editing)
                     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-                DrawNumberDecor(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), values[i], style, tag, tagWidth, hovered, active && !editing, editing);
+                DrawNumberDecor(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), values[i], style, tag, tagWidth, hovered, active && !editing, editing,
+                    !edited && (imui::detail::_mixedMask & (1u << i)) != 0);
                 ImGui::PopID();
             }
             return changed;
@@ -2440,8 +2442,10 @@ namespace xg
             }
             const bool wasActive = imui::detail::_fieldActive;
             imui::detail::_fieldActive = false;
+            imui::detail::_mixedMask = std::exchange(ctx->MixedMask, 0u);
             InspectorLabel(text, rowHeight);
             const bool changed = body();
+            imui::detail::_mixedMask = 0;
             imui::Result result = ItemResult(changed);
             const bool focused = imui::detail::_fieldActive;
             imui::detail::_fieldActive = wasActive;
@@ -2528,7 +2532,9 @@ namespace xg
             return imui::Result::None;
         return PropertyRow(ctx, label, [&]
         {
-            const bool changed = ImGui::InputText("##value", buffer, static_cast<size_t>(capacity));
+            const bool changed = imui::detail::_mixedMask != 0 && buffer[0] == '\0'
+                ? ImGui::InputTextWithHint("##value", "\xE2\x80\x94", buffer, static_cast<size_t>(capacity))
+                : ImGui::InputText("##value", buffer, static_cast<size_t>(capacity));
             imui::detail::DrawFieldFrame(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::IsItemHovered(), ImGui::IsItemActive());
             return changed;
         });
@@ -2575,7 +2581,9 @@ namespace xg
             const ImVec2 padding = ImGui::GetStyle().FramePadding;
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padding.x, padding.y - 2.0f));
+            ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, imui::detail::_mixedMask != 0);
             const bool changed = ImGui::Checkbox("##value", value);
+            ImGui::PopItemFlag();
             ImGui::PopStyleVar();
             imui::detail::DrawFieldFrame(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::IsItemHovered(), false);
             return changed;
@@ -2588,7 +2596,7 @@ namespace xg
             return imui::Result::None;
         return PropertyRow(ctx, label, [&]
         {
-            const char* preview = *index >= 0 && *index < count && items[*index] ? items[*index] : "";
+            const char* preview = imui::detail::_mixedMask != 0 ? "\xE2\x80\x94" : *index >= 0 && *index < count && items[*index] ? items[*index] : "";
             bool changed = false;
             ImGui::PushStyleColor(ImGuiCol_Button, imui::detail::NotchTagBg);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, imui::detail::NotchTagHover);
@@ -3365,6 +3373,12 @@ namespace xg
         return std::exchange(ctx->CardMenuClicked, false);
     }
 
+    XG_MODULE_EXPORT void XG_ImUISetMixedValue(imui::Context* ctx, uint32_t mask)
+    {
+        if (ctx)
+            ctx->MixedMask = mask;
+    }
+
     XG_MODULE_EXPORT bool XG_ImUIIsMouseDown(imui::Context* ctx, int button)
     {
         if (!ctx || button < 0 || button >= ImGuiMouseButton_COUNT)
@@ -3531,8 +3545,14 @@ namespace xg
 
         const int count = (std::max)(state->Count, 0);
         const float rowHeight = (std::max)(state->RowHeight, 1.0f);
-        const float scrollY = ImGui::GetScrollY();
         const float viewHeight = ImGui::GetWindowHeight();
+        if (HasFlag(state->Flags, imui::ListFlags::ScrollToFirst) && count > 0)
+        {
+            const int target = (std::clamp)(state->First, 0, count - 1);
+            const float maxScroll = (std::max)(count * rowHeight - viewHeight, 0.0f);
+            ImGui::SetScrollY((std::clamp)(target * rowHeight - (viewHeight - rowHeight) * 0.5f, 0.0f, maxScroll));
+        }
+        const float scrollY = ImGui::GetScrollY();
         const int first = (std::clamp)(static_cast<int>(scrollY / rowHeight), 0, count);
         const int last = (std::clamp)(static_cast<int>((scrollY + viewHeight) / rowHeight) + 1, first, count);
         const bool atBottom = ImGui::GetScrollMaxY() <= 0.0f || scrollY >= ImGui::GetScrollMaxY() - 1.0f;

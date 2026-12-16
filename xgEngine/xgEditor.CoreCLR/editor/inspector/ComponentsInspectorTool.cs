@@ -21,7 +21,8 @@ namespace xgEditor.CoreCLR
 
         private static readonly IReadOnlyList<object> _none = Array.Empty<object>();
 
-        public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
+        public ToolUsability OnSelectItems(object[] selection) =>
+            selection.OfType<ActorID>().Count() >= 2 ? ToolUsability.NotApplicable : ToolUsability.Usable;
 
         public object? DriverKey(ToolSelection selection) => selection.Last<ActorID>();
 

@@ -9,7 +9,8 @@ namespace xg.editor
 
     // Editor-only per-actor state: hidden (skipped by the Scene view only) and locked (selectable and browsable, but tools,
     // context menu tools and the Inspector won't edit it). Both are inherited: an actor is effectively hidden or locked
-    // when it, an ancestor, or the container of its root (a Hierarchy group or the scene, supplied by Containers) is.
+    // when it, an ancestor, or the container of it or an ancestor (a Hierarchy group or the scene, supplied by Containers)
+    // is.
     // Children keep their own flags. Scenes save the flags of their members; runtime actors keep them for the session.
     public static class ActorEditorState
     {
@@ -18,7 +19,7 @@ namespace xg.editor
         private static readonly Dictionary<ulong, EditorIcon> _icons = new();
         private static bool _showHidden;
 
-        // Effective state of the container a root actor sits in (its group chain and scene), or (false, false).
+        // Effective state of the container an actor sits in (its group chain, plus the scene for a root), or (false, false).
         public static Func<ActorID, (bool Hidden, bool Locked)>? Containers { get; set; }
 
         // Bumped on every change (flags, containers, the override).
@@ -141,12 +142,12 @@ namespace xg.editor
         {
             List<ActorID> children = new();
             foreach (ActorID root in roots)
-                Collect(root, Containers?.Invoke(root).Hidden ?? false, result, children);
+                Collect(root, false, result, children);
         }
 
         private static void Collect(ActorID actor, bool inherited, List<ulong> result, List<ActorID> scratch)
         {
-            bool hidden = inherited || _hidden.Contains(actor.Value);
+            bool hidden = inherited || _hidden.Contains(actor.Value) || (Containers?.Invoke(actor).Hidden ?? false);
             if (hidden)
                 result.Add(actor.Value);
             scratch.Clear();
@@ -183,6 +184,12 @@ namespace xg.editor
             ActorID current = actor;
             for (int guard = 0; guard < 256; guard++)
             {
+                if (Containers is not null)
+                {
+                    (bool containerHidden, bool containerLocked) = Containers(current);
+                    if (hidden ? containerHidden : containerLocked)
+                        return true;
+                }
                 ActorID? parent = ActorTree.GetParent(current);
                 if (parent is not { } p || p.Value == 0)
                     break;
@@ -190,10 +197,7 @@ namespace xg.editor
                     return true;
                 current = p;
             }
-            if (Containers is null)
-                return false;
-            (bool containerHidden, bool containerLocked) = Containers(current);
-            return hidden ? containerHidden : containerLocked;
+            return false;
         }
     }
 }

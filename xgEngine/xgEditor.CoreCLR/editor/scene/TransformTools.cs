@@ -107,12 +107,14 @@ namespace xgEditor.CoreCLR
         private static bool CanEdit(ActorID actor) =>
             !ActorEditorState.IsLockedInHierarchy(actor) && !ArchetypeDriver.IsCompositionActor(actor);
 
-        // The selected actors with a transform, without those below another selected actor (they follow it).
+        // The selected actors and the actors of the selected groups with a transform, without those below another target
+        // (they follow it).
         private static List<ActorID> SelectedActors()
         {
-            HashSet<ulong> selected = Selection.Actors.Select(a => (ulong)a.Value).ToHashSet();
+            List<ActorID> candidates = SceneManager.SelectedActorsAndGroupMembers();
+            HashSet<ulong> selected = candidates.Select(a => (ulong)a.Value).ToHashSet();
             List<ActorID> result = new();
-            foreach (ActorID actor in Selection.Actors)
+            foreach (ActorID actor in candidates)
             {
                 bool follows = false;
                 for (ActorID? id = ActorTree.GetParent(actor); id is ActorID parent && !follows; id = ActorTree.GetParent(parent))
@@ -137,9 +139,14 @@ namespace xgEditor.CoreCLR
                 return false;
             Matrix active = WorldOf(Transform.Of(editable.Count > 0 ? editable[^1] : actors[^1]));
             pivot = active.Translation;
+            bool group = SceneManager.SelectedGroup is not null;
+            if (group && GroupOwnerWorld() is { } owner)
+                active = owner;
+            else if (group)
+                active = Matrix.Identity;
             if (_local || AlwaysLocal)
                 axes = GizmoMath.Axes(active);
-            if (_center)
+            if (_center || group)
             {
                 if (SelectionBoxes.TryGetCenter(out Vector3 center))
                     pivot = GizmoMath.V(center);
@@ -152,6 +159,15 @@ namespace xgEditor.CoreCLR
                 axes = drag.Axes;
             }
             return float.IsFinite(pivot.X + pivot.Y + pivot.Z);
+        }
+
+        // The world matrix of the actor the active group is attached to (null for a group at the scene root).
+        private static Matrix? GroupOwnerWorld()
+        {
+            if (SceneManager.SelectedGroup is not { } selected || selected.Scene.OwnerOf(selected.Group) is var owner && owner == 0)
+                return null;
+            ActorID actor = new(owner);
+            return Transform.Exists(actor) ? WorldOf(Transform.Of(actor)) : null;
         }
 
         private static ViewProjector Projector(SceneViewContext view) => view.Projector(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height));
@@ -260,7 +276,9 @@ namespace xgEditor.CoreCLR
             End();
             if (drag is not { Changed: true } || Context is null)
                 return;
-            string label = $"{Title} {(drag.Targets.Count == 1 ? ActorTree.GetName(drag.Targets[0].Actor) : $"{drag.Targets.Count} actors")}";
+            string label = Selection.Count == 1 && SceneManager.SelectedGroup is { } group
+                ? $"{Title} {group.Group.Name} ({drag.Targets.Count} actor{(drag.Targets.Count == 1 ? "" : "s")})"
+                : $"{Title} {(drag.Targets.Count == 1 ? ActorTree.GetName(drag.Targets[0].Actor) : $"{drag.Targets.Count} actors")}";
             using (Context.Undo.Group(label))
                 foreach (Target target in drag.Targets)
                 {

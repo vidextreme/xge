@@ -73,5 +73,8 @@ namespace xgEditor.CoreCLR
         // Hierarchy tree lines, and the selected row's path (brighter, neutral).
         public static readonly Color32 TreeLine = new(255, 255, 255, 40);
         public static readonly Color32 TreeLineBranch = new(255, 255, 255, 115);
+        // Hierarchy drag and drop: the drop mark where the items can go, or can't.
+        public static readonly Color32 DropValid = new(92, 200, 120, 255);
+        public static readonly Color32 DropRefused = new(232, 92, 92, 255);
     }
 }

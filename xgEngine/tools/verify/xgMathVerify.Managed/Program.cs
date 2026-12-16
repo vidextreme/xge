@@ -79,6 +79,7 @@ internal static partial class Program
         Run(nameof(TestShapeHelpers), TestShapeHelpers);
         Run(nameof(TestColorParse), TestColorParse);
         Run(nameof(TestFloatCurveSerialization), TestFloatCurveSerialization);
+        Run(nameof(TestReferenceSerialization), TestReferenceSerialization);
         Run(nameof(TestEventX), TestEventX);
         Run(nameof(TestAssetMeta), TestAssetMeta);
         Run(nameof(TestAssetItems), TestAssetItems);
@@ -2429,6 +2430,18 @@ internal static partial class Program
         Check(reparsed.Find(child.Id)!.Extra["future"]?["x"]?.GetValue<int>() == 1, "unknown actor keys are kept");
         Check(reparsed.Find(root.Id)!.Compositions[0].Hidden, "a Composition Actor's hidden flag round trips");
         Check(!flaggedJSON.Contains("\"hidden\": false") && !flaggedJSON.Contains("\"locked\": false"), "only set flags are written");
+
+        SceneAsset attached = scene.Clone();
+        SceneGroupAsset lights = new() { Id = AssetMeta.NewGuid(), Name = "Lights", Owner = root.Id, Order = 2, Note = "# Lights\n- **one** `lamp`" };
+        attached.Groups.Add(lights);
+        attached.Find(child.Id)!.Group = lights.Id;
+        attached.Find(child.Id)!.Order = 1;
+        string attachedJSON = attached.ToJSON();
+        SceneAsset attachedBack = SceneAsset.Parse(attachedJSON);
+        Check(attachedBack.SameAs(attached) && attachedBack.Groups[0].Owner == root.Id && attachedBack.Groups[0].Order == 2 && attachedBack.Find(child.Id)!.Order == 1,
+            "group owners and display order round trip");
+        Check(attachedBack.Groups[0].Note == lights.Note && attachedJSON.Contains("\"note\"") && attachedBack.Clone().Groups[0].Note == lights.Note, "group notes round trip");
+        Check(!json.Contains("\"order\"") && !json.Contains("\"owner\"") && !json.Contains("\"note\""), "owner, order and note are written only when set");
 
         SceneAsset iconed = scene.Clone();
         iconed.Find(child.Id)!.Icon = "Camera";

@@ -128,6 +128,7 @@ namespace xgEditor.CoreCLR
                 draw.PushClip(_context.ViewRect);
                 DrawSelection(draw);
                 tools.DrawScene(_context);
+                ActorPing.DrawScene(draw, _context.Projector(_context.ViewRect), _context.ViewRect);
                 DrawFlyChip(draw);
                 draw.PopClip();
             }
@@ -275,19 +276,35 @@ namespace xgEditor.CoreCLR
             WorldBounds? all = null;
             foreach (WorldBox box in SelectionBoxes.Current)
                 all = all?.Union(box.Bounds) ?? box.Bounds;
+            if (all is null)
+                foreach (ActorID actor in SceneManager.SelectedActorsAndGroupMembers())
+                    if (Transform.Exists(actor))
+                    {
+                        Vector3 position = Transform.Of(actor).Position;
+                        all = all?.Union(new WorldBounds(position, position)) ?? new WorldBounds(position, position);
+                    }
             if (all is not WorldBounds bounds)
-            {
-                if (Selection.ActiveActor is ActorID actor && actor != ActorID.InvalidID && Transform.Exists(actor))
-                    bounds = new WorldBounds(Transform.Of(actor).Position, Transform.Of(actor).Position);
-                else
-                    return false;
-            }
+                return false;
+            FrameBounds(bounds, "Frame Selected");
+            return true;
+        }
+
+        // Moves the view to actors (with their children) without selecting them. False when they have no bounds or position.
+        public bool FrameActors(IReadOnlyList<ActorID> actors, string label)
+        {
+            if (ActorPing.BoundsOf(actors) is not WorldBounds bounds)
+                return false;
+            FrameBounds(bounds, $"Focus {label}");
+            return true;
+        }
+
+        private void FrameBounds(WorldBounds bounds, string what)
+        {
             Vector3 size = bounds.Size;
             float radius = MathF.Max(0.5f * MathF.Sqrt(size.x * size.x + size.y * size.y + size.z * size.z), 0.25f);
             float distance = Math.Clamp(radius / MathF.Sin(CameraFovY * 0.5f) * 1.1f, 0.5f, 200.0f);
             AnimateTo(bounds.Center, _yaw, _pitch, distance);
-            Debug.Log($"[Scene] Frame Selected at {bounds.Center.x:0.###}, {bounds.Center.y:0.###}, {bounds.Center.z:0.###} distance {distance:0.###}");
-            return true;
+            Debug.Log($"[Scene] {what} at {bounds.Center.x:0.###}, {bounds.Center.y:0.###}, {bounds.Center.z:0.###} distance {distance:0.###}");
         }
 
         private void AnimateTo(Vector3 pivot, float yaw, float pitch, float distance)

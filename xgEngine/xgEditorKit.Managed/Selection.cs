@@ -3,7 +3,11 @@
 
 namespace xg.editor
 {
-    // The editor selection: actors (ActorID) and assets (AssetRef), set by the Hierarchy, the Navigator and tools. It
+    // A Hierarchy group of a loaded scene, as a selection item: the scene's GUID and the group's id.
+    public readonly record struct GroupRef(string Scene, string Group);
+
+    // The editor selection: actors (ActorID), Hierarchy groups (GroupRef) and assets (AssetRef), set by the Hierarchy,
+    // the Navigator and tools. It
     // only keeps valid items (Validate drops destroyed actors and deleted assets). There are no selection events: every
     // change is sent straight to the Tools subsystem, which updates which tools are usable. Current is the selection as
     // a ToolSelection, which holds the tool drivers: each change builds the next one (drivers of items still selected
@@ -14,6 +18,7 @@ namespace xg.editor
         private static ToolSelection _current = new(Array.Empty<object>());
         private static ActorID[] _actors = Array.Empty<ActorID>();
         private static AssetRef[] _assets = Array.Empty<AssetRef>();
+        private static GroupRef[] _groups = Array.Empty<GroupRef>();
         private static int _validateFrame;
 
         // Current items in selection order (the last one is the active item). Never modify the returned array.
@@ -26,6 +31,10 @@ namespace xg.editor
         public static ActorID ActiveActor => _actors.Length == 0 ? ActorID.InvalidID : _actors[^1];
         public static IReadOnlyList<ActorID> Actors => _actors;
         public static IReadOnlyList<AssetRef> Assets => _assets;
+        public static IReadOnlyList<GroupRef> Groups => _groups;
+
+        // Whether a group still exists (installed by the scene code; without one every group is kept).
+        public static Func<GroupRef, bool>? GroupExists { get; set; }
 
         public static bool Contains(object item) => Array.IndexOf(_objects, item) >= 0;
 
@@ -88,7 +97,7 @@ namespace xg.editor
                 Apply(next);
         }
 
-        // Drops actors that no longer exist (every call) and assets whose file is gone (every 30th call).
+        // Drops actors and groups that no longer exist (every call) and assets whose file is gone (every 30th call).
         public static void Validate()
         {
             if (_objects.Length == 0)
@@ -101,6 +110,7 @@ namespace xg.editor
                 bool valid = item switch
                 {
                     ActorID actor => ActorTree.GetName(actor).Length > 0,
+                    GroupRef group => GroupExists?.Invoke(group) ?? true,
                     AssetRef asset => !checkAssets || ScriptRuntime.ProjectPath.Length == 0 || File.Exists(asset.FullPath) || Directory.Exists(asset.FullPath),
                     _ => true,
                 };
@@ -128,6 +138,7 @@ namespace xg.editor
             null => false,
             ActorID actor => actor != ActorID.InvalidID && ActorTree.GetName(actor).Length > 0,
             AssetRef asset => !string.IsNullOrEmpty(asset.Path),
+            GroupRef group => group.Group.Length > 0 && (GroupExists?.Invoke(group) ?? true),
             _ => true,
         };
 
@@ -138,6 +149,7 @@ namespace xg.editor
             _objects = next;
             _actors = next.OfType<ActorID>().ToArray();
             _assets = next.OfType<AssetRef>().ToArray();
+            _groups = next.OfType<GroupRef>().ToArray();
             Version++;
             ToolSelection previous = _current;
             _current = previous.Next(next);

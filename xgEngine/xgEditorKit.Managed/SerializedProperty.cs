@@ -9,25 +9,104 @@ namespace xg.editor
 {
     // One field of a live object (a component), possibly inside nested structs. Reads and writes go to the live object,
     // and struct fields are written back up the path. FieldType and FieldInfo are the editor's copies, so drawers can
-    // compare them with typeof(...) and cast attributes to their own types.
+    // compare them with typeof(...) and cast attributes to their own types. With other targets (a multi-selection) the
+    // value is Target's, MixedMask tells which parts differ, and writes go to every target.
     public sealed class SerializedProperty
     {
         private readonly object _target;
+        private readonly object[] _others;
         private readonly FieldInfo[] _livePath;
         private readonly FieldInfo[] _editorPath;
         private List<SerializedProperty>? _children;
 
-        internal SerializedProperty(object target, FieldInfo[] livePath, FieldInfo[] editorPath)
+        internal SerializedProperty(object target, IReadOnlyList<object> others, FieldInfo[] livePath, FieldInfo[] editorPath)
         {
             _target = target;
+            _others = others as object[] ?? others.ToArray();
             _livePath = livePath;
             _editorPath = editorPath;
             DisplayName = Nicify(Name);
         }
 
         public object Target => _target;
+        // Every object this property edits: Target first.
+        public IEnumerable<object> Targets => _others.Prepend(_target);
+        public bool HasMultipleTargets => _others.Length > 0;
+
+        // Which parts differ between the targets: bit i = element i of a vector or colour, bit 0 for anything else.
+        public uint MixedMask
+        {
+            get
+            {
+                if (_others.Length == 0)
+                    return 0;
+                object? first = LiveValueOf(_target);
+                float[]? elements = Elements(TypeBridge.Convert(first, FieldType));
+                uint mask = 0;
+                foreach (object other in _others)
+                {
+                    object? value = LiveValueOf(other);
+                    if (elements is not null && Elements(TypeBridge.Convert(value, FieldType)) is float[] theirs && theirs.Length == elements.Length)
+                    {
+                        for (int i = 0; i < elements.Length; i++)
+                            if (!elements[i].Equals(theirs[i]))
+                                mask |= 1u << i;
+                    }
+                    else if (!SameValue(first, value))
+                        mask |= 1;
+                }
+                return mask;
+            }
+        }
+
+        public bool HasMixedValue => MixedMask != 0;
+
+        private static float[]? Elements(object? value) => value switch
+        {
+            Vector2 v => [v.x, v.y],
+            Vector3 v => [v.x, v.y, v.z],
+            Vector4 v => [v.x, v.y, v.z, v.w],
+            Color c => [c.r, c.g, c.b, c.a],
+            _ => null,
+        };
+
+        private static bool SameValue(object? a, object? b)
+        {
+            if (a is null || b is null)
+                return a is null && b is null;
+            if (SerializedValues.Is(a.GetType()) && SerializedValues.Is(b.GetType()))
+                return SerializedValues.Write(a)?.ToJsonString() == SerializedValues.Write(b)?.ToJsonString();
+            return a.Equals(b);
+        }
+
+        // Writes the given elements (bit i of mask = element i) of a vector or colour field into every target, keeping
+        // each target's other elements.
+        public void SetElements(ReadOnlySpan<float> values, uint mask)
+        {
+            foreach (object target in Targets)
+            {
+                object? current = TypeBridge.Convert(LiveValueOf(target), FieldType);
+                if (Elements(current) is not float[] elements)
+                    continue;
+                for (int i = 0; i < elements.Length && i < values.Length; i++)
+                    if ((mask & (1u << i)) != 0)
+                        elements[i] = values[i];
+                object? updated = current switch
+                {
+                    Vector2 => new Vector2(elements[0], elements[1]),
+                    Vector3 => new Vector3(elements[0], elements[1], elements[2]),
+                    Vector4 => new Vector4(elements[0], elements[1], elements[2], elements[3]),
+                    Color => new Color(elements[0], elements[1], elements[2], elements[3]),
+                    _ => null,
+                };
+                if (updated is not null)
+                    Write(target, 0, TypeBridge.Convert(updated, _livePath[^1].FieldType));
+            }
+        }
         public FieldInfo FieldInfo => _editorPath[^1];
         public Type FieldType => TypeBridge.ToEditor(FieldInfo.FieldType);
+        // The field's type in the target's own load context.
+        public Type LiveFieldType => _livePath[^1].FieldType;
         public string Name => FieldInfo.Name;
         public string DisplayName { get; }
         public string PropertyPath => string.Join(".", _editorPath.Select(f => f.Name));
@@ -37,7 +116,14 @@ namespace xg.editor
         public object? Value
         {
             get => TypeBridge.Convert(LiveValue, FieldType);
-            set => LiveValue = TypeBridge.Convert(value, _livePath[^1].FieldType);
+            set
+            {
+                Type liveType = _livePath[^1].FieldType;
+                object? live = TypeBridge.Convert(value, liveType);
+                Write(_target, 0, live);
+                foreach (object other in _others)
+                    Write(other, 0, live is not null && SerializedValues.Is(live.GetType()) ? SerializedValues.Copy(live, liveType) : TypeBridge.Convert(value, liveType));
+            }
         }
 
         public float FloatValue { get => System.Convert.ToSingle(LiveValue); set => Value = value; }
@@ -71,7 +157,7 @@ namespace xg.editor
                     Type liveType = _livePath[^1].FieldType;
                     if (liveType.IsValueType && !liveType.IsPrimitive && !liveType.IsEnum)
                         foreach ((FieldInfo live, FieldInfo editor) in SerializedObject.VisibleFields(liveType))
-                            _children.Add(new SerializedProperty(_target, [.. _livePath, live], [.. _editorPath, editor]));
+                            _children.Add(new SerializedProperty(_target, _others, [.. _livePath, live], [.. _editorPath, editor]));
                 }
                 return _children;
             }
@@ -87,30 +173,32 @@ namespace xg.editor
             Type editorOwner = _editorPath.Length > 1 ? _editorPath[^2].FieldType : TypeBridge.ToEditor(_target.GetType());
             if (liveOwner.GetField(name, flags) is not FieldInfo live || editorOwner.GetField(name, flags) is not FieldInfo editor)
                 return null;
-            return new SerializedProperty(_target, [.. _livePath[..^1], live], [.. _editorPath[..^1], editor]);
+            return new SerializedProperty(_target, _others, [.. _livePath[..^1], live], [.. _editorPath[..^1], editor]);
         }
 
         public T? GetAttribute<T>() where T : Attribute => FieldInfo.GetCustomAttribute<T>();
 
-        private object? LiveValue
+        private object? LiveValue => LiveValueOf(_target);
+
+        private object? LiveValueOf(object target)
         {
-            get
+            object? current = target;
+            foreach (FieldInfo step in _livePath)
             {
-                object? current = _target;
-                foreach (FieldInfo step in _livePath)
-                {
-                    if (current is null)
-                        return null;
-                    current = step.GetValue(current);
-                }
-                return current;
+                if (current is null)
+                    return null;
+                if (!step.DeclaringType!.IsInstanceOfType(current))
+                    return null;
+                current = step.GetValue(current);
             }
-            set => Write(_target, 0, value);
+            return current;
         }
 
         private object Write(object container, int depth, object? value)
         {
             FieldInfo field = _livePath[depth];
+            if (!field.DeclaringType!.IsInstanceOfType(container))
+                return container;
             if (depth == _livePath.Length - 1)
             {
                 field.SetValue(container, value);

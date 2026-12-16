@@ -43,9 +43,53 @@ namespace xgEditor.CoreCLR
         public bool Hidden { get; internal set; }
         public bool Locked { get; internal set; }
 
-        // Hierarchy groups in tree order, and the group of each root member (absent = the scene root).
+        // Hierarchy groups in tree order, and the group of each member (absent = loose under its parent or at the scene
+        // root). A member's group always has the member's parent as its owner.
         public List<SceneGroup> Groups { get; } = new();
         public Dictionary<ulong, string> GroupOf { get; } = new();
+        // Hierarchy display order of members among their siblings (saved as "order"; groups keep theirs in SceneGroup.Order).
+        public Dictionary<ulong, int> Order { get; } = new();
+
+        // A container's groups and actors in display order: numbered items by their number, then the others (groups
+        // first, then actors in runtime child order).
+        public List<object> Sorted(IEnumerable<SceneGroup> groups, IEnumerable<ActorID> actors)
+        {
+            List<(object Item, long Key)> items = new();
+            long next = 1L << 32;
+            foreach (SceneGroup group in groups)
+                items.Add((group, group.Order is int order ? order : next++));
+            foreach (ActorID actor in actors)
+                items.Add((actor, Order.TryGetValue(actor.Value, out int order) ? order : next++));
+            return items.OrderBy(i => i.Key).Select(i => i.Item).ToList();
+        }
+
+        // The actor a group is attached to (0 = the scene root); nested groups use their top group's owner.
+        public ulong OwnerOf(SceneGroup? group)
+        {
+            for (int guard = 0; group is not null && guard < 256; guard++)
+            {
+                if (group.Parent.Length == 0)
+                    return group.Owner;
+                group = FindGroup(group.Parent);
+            }
+            return 0;
+        }
+
+        public ulong OwnerOf(string? groupId) => OwnerOf(FindGroup(groupId));
+
+        // The actors in a group; recursive adds those of its nested groups.
+        public List<ActorID> MembersOf(string groupId, bool recursive)
+        {
+            List<ActorID> members = new();
+            foreach ((ulong actor, string id) in GroupOf)
+                if (string.Equals(id, groupId, StringComparison.OrdinalIgnoreCase) || (recursive && IsInGroup(id, groupId)))
+                    members.Add(new ActorID(actor));
+            return members;
+        }
+
+        // The groups directly in a container: a parent group, or the top groups of an owner (parentId empty).
+        public IEnumerable<SceneGroup> GroupsIn(string parentId, ulong owner) =>
+            Groups.Where(g => string.Equals(g.Parent, parentId, StringComparison.OrdinalIgnoreCase) && (parentId.Length > 0 || g.Owner == owner));
 
         public SceneGroup? FindGroup(string? id) =>
             string.IsNullOrEmpty(id) ? null : Groups.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -81,13 +125,21 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // A Hierarchy group of a scene: editor-only (no actor). It holds root actors and other groups.
+    // A Hierarchy group of a scene: editor-only (no actor). It holds actors of one owner (the scene root or an actor) and
+    // other groups.
     public sealed class SceneGroup
     {
         public string Id { get; init; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        // The parent group id, empty for the scene root.
+        // The parent group id, empty for a top group.
         public string Parent { get; set; } = string.Empty;
+        // The actor a top group is attached to (0 = the scene root). The runtime never sees it: grouped actors stay the
+        // owner's children.
+        public ulong Owner { get; set; }
+        // Hierarchy display order among its siblings; null = not set.
+        public int? Order { get; set; }
+        // Editor-only notes (Markdown), saved in the scene.
+        public string Note { get; set; } = string.Empty;
         public bool Hidden { get; set; }
         public bool Locked { get; set; }
         // The chosen icon, or null for the default group icon.

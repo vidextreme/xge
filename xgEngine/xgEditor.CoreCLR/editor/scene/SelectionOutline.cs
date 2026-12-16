@@ -142,7 +142,7 @@ namespace xgEditor.CoreCLR
         private static void SyncSelection()
         {
             _selected.Clear();
-            foreach (ActorID actor in Selection.Actors)
+            foreach (ActorID actor in SceneManager.SelectedActorsAndGroupMembers())
                 AddWithChildren(actor);
             if (_selected.Count == _sent.Count && _selected.SequenceEqual(_sent))
                 return;

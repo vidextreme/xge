@@ -42,7 +42,7 @@ namespace xgMCP.CoreCLR
             "transform {actor, position?, rotation?, scale?, space?: local|world} adds a Transform when the actor has none; scale is always local.\n" +
             "drop {actor} moves it straight up or down until it rests on what is below it.\n" +
             "parent {actor, parent: actor or \"\" for the scene root, keepWorld?: true}\n" +
-            "group {actor, group: name, created when missing, or \"\" for none} for actors without a parent.\n" +
+            "group {actor, group: name, created when missing, or \"\" for none}: groups sit under the actor's parent (or the scene root).\n" +
             "component_add {actor, component: type name, fields?}\n" +
             "component_remove {actor, component}\n" +
             "set {actor, component, fields: {name: value}} where a name can be a path (Recoil.Kick) and asset references take a path, a GUID or null.\n" +
@@ -399,15 +399,15 @@ namespace xgMCP.CoreCLR
         private static void Group(ActorID actor, string? name)
         {
             EditorScene scene = SceneManager.SceneOf(actor)!;
-            if (ActorTree.GetParent(actor) is { } parent && parent.Value != 0)
-                throw new MCPException("only actors without a parent can be in a group.");
+            ulong owner = ActorTree.GetParent(actor) is { } parent ? parent.Value : 0;
             SceneGroup? group = null;
             if (name is not null)
             {
-                SceneGroup[] matches = scene.Groups.Where(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                SceneGroup[] matches = scene.Groups.Where(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase) && scene.OwnerOf(f) == owner).ToArray();
                 if (matches.Length > 1)
-                    throw new MCPException($"several groups are named {name}.");
-                group = matches.FirstOrDefault() ?? SceneManager.CreateGroup(scene, null, name) ?? throw new MCPException($"the group {name} can't be created.");
+                    throw new MCPException($"several groups under the actor's parent are named {name}.");
+                group = matches.FirstOrDefault() ?? SceneManager.CreateGroup(scene, null, name, owner != 0 ? new ActorID(owner) : null)
+                    ?? throw new MCPException($"the group {name} can't be created.");
             }
             if (string.Equals(scene.FindGroup(scene.GroupIdOf(actor))?.Id, group?.Id, StringComparison.OrdinalIgnoreCase))
                 return;

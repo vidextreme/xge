@@ -130,14 +130,13 @@ namespace xgEditor.CoreCLR
             {
                 Title = "Remove Group",
                 Message = $"Remove the group {group.Name}?",
-                Detail = $"Its actors and groups move up to {parent?.Name ?? scene.Name}.",
+                Detail = $"Its actors and groups move up to {parent?.Name ?? (scene.OwnerOf(group) is var owner && owner != 0 ? ActorTree.GetName(new ActorID(owner)) : scene.Name)}.",
                 DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.GroupIcon),
                 Confirm = () =>
                 {
                     if (SceneManager.DeleteGroup(scene, group))
                     {
-                        if (SceneManager.SelectedGroup is { } target && target.Group == group)
-                            SceneManager.SelectedGroup = null;
+                        Selection.Remove(SceneManager.RefOf(scene, group));
                         Debug.Log($"[Debug] Removed group {group.Name}");
                     }
                 },

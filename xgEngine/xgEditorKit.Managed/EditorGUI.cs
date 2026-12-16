@@ -31,7 +31,11 @@ namespace xg.editor
                 try
                 {
                     Gui.TakeRowRightClick();
+                    if (property.HasMultipleTargets)
+                        Gui.MixedValue(property.MixedMask);
                     DrawerRegistry.GetDrawer(property).OnGUI(property, text);
+                    if (property.HasMultipleTargets)
+                        Gui.MixedValue(0);
                     if (Gui.TakeRowRightClick() && RowContext is { } context)
                         context(text, ValueText(property.Value));
                 }

@@ -29,7 +29,8 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // The model boxes of the selected actors and their children. Models still loading have no box yet.
+    // The model boxes of the selected actors (and the actors of the selected groups) and their children. Models still
+    // loading have no box yet.
     internal static class SelectionBoxes
     {
         private const long RefreshMilliseconds = 1000;
@@ -47,18 +48,20 @@ namespace xgEditor.CoreCLR
                 long now = Environment.TickCount64;
                 bool stale = now - _createdAt >= RefreshMilliseconds && !TransformTool.IsDragging;
                 ulong transforms = Transform.CurrentVersion;
-                if (!stale && _selection == Selection.Version && _transforms == transforms)
+                int version = SceneManager.TargetsVersion;
+                if (!stale && _selection == version && _transforms == transforms)
                     return _boxes;
                 if (stale)
                 {
                     _query = new SceneQuery(Array.Empty<ActorID>());
                     _createdAt = now;
                 }
-                _query.Refresh(Selection.Actors);
+                List<ActorID> targets = SceneManager.SelectedActorsAndGroupMembers();
+                _query.Refresh(targets);
                 _boxes.Clear();
-                foreach (ActorID actor in Selection.Actors)
+                foreach (ActorID actor in targets)
                     _boxes.AddRange(_query.Boxes(actor, true));
-                (_selection, _transforms) = (Selection.Version, transforms);
+                (_selection, _transforms) = (version, transforms);
                 return _boxes;
             }
         }

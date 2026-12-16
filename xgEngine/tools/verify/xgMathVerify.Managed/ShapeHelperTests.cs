@@ -134,6 +134,61 @@ internal static partial class Program
         public float Scale = 1f;
     }
 
+    private sealed class ReferenceHolder
+    {
+        public ActorRef Target = new();
+        public ComponentRef<Transform> Follow = new();
+        public ComponentRef<Transform> Unset = new();
+    }
+
+    private static void TestReferenceSerialization()
+    {
+        ReferenceHolder source = new();
+        source.Target.ID = 0x1234UL;
+        source.Follow.ID = 0x5678UL;
+        System.Text.Json.Nodes.JsonObject captured = ReloadState.CaptureFields(source);
+        string text = captured.ToJsonString();
+        Check(text.Contains($"\"{ActorRef.Key}\":4660") && text.Contains($"\"{ActorRef.Key}\":22136"), "references capture their actor ids");
+
+        ReferenceHolder read = new();
+        List<string> skipped = ReloadState.ApplyFields(read, System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject());
+        Check(skipped.Count == 0 && (ulong)read.Target.ID == 0x1234UL && (ulong)read.Follow.ID == 0x5678UL && read.Unset.ID.Value == 0, "references apply back");
+
+        Dictionary<ulong, string> local = new() { [0x1234UL] = "aa", [0x5678UL] = "bb" };
+        ActorRef.MapIds(captured, value => value.TryGetValue(out ulong id) && local.TryGetValue(id, out string? name) ? System.Text.Json.Nodes.JsonValue.Create(name) : null);
+        string saved = captured.ToJsonString();
+        Check(saved.Contains("\"aa\"") && saved.Contains("\"bb\"") && saved.Contains($"\"{ActorRef.Key}\":0"), "MapIds rewrites ids, unknown ones become 0");
+        ActorRef.MapIds(captured, value => value.TryGetValue(out string? name) ? System.Text.Json.Nodes.JsonValue.Create(name == "aa" ? 7UL : 9UL) : null);
+        ReferenceHolder mapped = new();
+        ReloadState.ApplyFields(mapped, captured);
+        Check((ulong)mapped.Target.ID == 7UL && (ulong)mapped.Follow.ID == 9UL, "MapIds maps saved ids back");
+
+        ReferenceHolder fromString = new();
+        ReloadState.ApplyFields(fromString, System.Text.Json.Nodes.JsonNode.Parse(saved)!.AsObject());
+        Check(fromString.Target.ID.Value == 0, "an unmapped scene id reads as unset");
+        ActorRef copy = (ActorRef)SerializedValues.Copy(source.Follow, typeof(ComponentRef<Transform>))!;
+        Check(copy is ComponentRef<Transform> && (ulong)copy.ID == 0x5678UL, "SerializedValues.Copy keeps the id");
+
+        ReferenceHolder selfSource = new();
+        selfSource.Target.SetSelf();
+        selfSource.Follow.SetSelf();
+        Check(selfSource.Target.IsSelf && !selfSource.Target.IsSet, "a new self reference is unbound");
+        ActorRef.BindSelf(selfSource, new ActorID(0x42UL));
+        Check((ulong)selfSource.Target.ID == 0x42UL && (ulong)selfSource.Follow.ID == 0x42UL && selfSource.Unset.ID.Value == 0, "BindSelf points self references at the owner only");
+        string selfText = ReloadState.CaptureFields(selfSource).ToJsonString();
+        Check(selfText.Contains("\"$actorRef\":\"self\"") && !selfText.Contains("66"), "a bound self reference still saves as self");
+        System.Text.Json.Nodes.JsonObject selfCaptured = ReloadState.CaptureFields(selfSource);
+        ActorRef.MapIds(selfCaptured, _ => System.Text.Json.Nodes.JsonValue.Create(99UL));
+        Check(selfCaptured.ToJsonString().Split("\"self\"").Length == 3, "MapIds leaves self alone");
+        ReferenceHolder selfRead = new();
+        ReloadState.ApplyFields(selfRead, selfCaptured);
+        Check(selfRead.Target.IsSelf && selfRead.Follow.IsSelf && selfRead.Target.ID.Value == 0 && selfRead.Unset.ID.Value == 99, "self applies back unbound without an owner, other refs mapped");
+        ActorRef selfCopy = (ActorRef)SerializedValues.Copy(selfSource.Target, typeof(ActorRef))!;
+        Check(selfCopy.IsSelf && !ReferenceEquals(selfCopy, selfSource.Target), "SerializedValues.Copy keeps self mode");
+        selfCopy.ID = new ActorID(5UL);
+        Check(!selfCopy.IsSelf && (ulong)selfCopy.ID == 5UL, "setting an id leaves self mode");
+    }
+
     private static void TestFloatCurveSerialization()
     {
         CurveHolder source = new();

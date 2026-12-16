@@ -88,45 +88,63 @@ namespace xgEditor.CoreCLR
                 menu.Item("Change Icon...", Icon.Image, () => hierarchy.OpenIconPicker(actor), enabled: EditorIcons.CanEdit(actor),
                     tooltip: composed ? "Composition Actors keep their archetype icon" : ActorEditorState.IsLockedInHierarchy(actor) ? "The actor is locked" : null);
 
-            if (SceneManager.SceneOf(actor) is not { } scene || !IsRoot(actor))
+            if (SceneManager.SceneOf(actor) is not { } scene)
                 return;
-            bool movable = !ActorEditorState.IsLockedInHierarchy(actor) && !scene.Locked;
-            string? why = movable ? null : "Unlock the actor, its group and the scene first";
+            string? why = SceneManager.MoveBlockedReason(scene, actor);
+            bool movable = why is null;
             menu.Separator();
-            ActorID[] roots = targets.Where(a => SceneManager.SceneOf(a) == scene && IsRoot(a)).ToArray();
-            menu.Item("Group Selected", Icon.Group, () => PromptGroup(scene, scene.FindGroup(scene.GroupIdOf(actor)), created =>
-            {
-                foreach (ActorID root in roots)
-                    SceneManager.MoveToGroup(root, created.Id);
-            }), enabled: movable, tooltip: why);
+            (_, List<object> items) = HierarchyPanel.Payload(Selection.Contains(actor) ? Selection.Objects : new object[] { actor }, actor);
+            object[] actors = items.Where(i => i is ActorID).ToArray();
+            ulong parent = ActorTree.GetParent(actor) is { } p ? p.Value : 0;
             string? current = scene.GroupIdOf(actor);
-            if (current is not null)
-                menu.Item("Remove from Group", Icon.Group, () =>
-                {
-                    foreach (ActorID root in roots)
-                        SceneManager.MoveToGroup(root, null);
-                }, enabled: movable, tooltip: why);
+            bool shared = actors.Cast<ActorID>().All(a => (ActorTree.GetParent(a) is { } ap ? ap.Value : 0) == parent
+                && string.Equals(scene.GroupIdOf(a), current, StringComparison.OrdinalIgnoreCase));
+            menu.Item("New Group Inside", Icon.Group, () => PromptGroup(scene, null, owner: actor),
+                enabled: SceneManager.CanOwnGroups(scene, actor) && movable, tooltip: why ?? (SceneManager.CanOwnGroups(scene, actor) ? $"Adds a group attached to {ActorTree.GetName(actor)}" : "Composition Actors can't hold groups"));
+            menu.Item("Group Selected", Icon.Group, () => PromptGroup(scene, scene.FindGroup(current), created => SceneManager.MoveItems(scene, actors, 0, created.Id, null, false),
+                owner: parent != 0 ? new ActorID(parent) : null), enabled: movable && shared, tooltip: why ?? (shared ? null : "The selected actors need the same parent and group"));
+            OrderEntries(menu, scene, actor, items, why);
             List<ContextMenu.ListItem> groups = new();
-            if (roots.Any(root => scene.GroupIdOf(root) is not null))
-                groups.Add(new ContextMenu.ListItem($"{scene.Name} (scene root)", Icon.Globe, () =>
-                {
-                    foreach (ActorID root in roots)
-                        SceneManager.MoveToGroup(root, null);
-                }, movable, why));
+            if (actors.Cast<ActorID>().Any(a => scene.GroupIdOf(a) is not null || (ActorTree.GetParent(a) is { } ap && ap.Value != 0)))
+                groups.Add(new ContextMenu.ListItem($"{scene.Name} (scene root)", Icon.Globe, () => SceneManager.MoveItems(scene, actors, 0, string.Empty, null, false), movable, why));
             foreach (SceneGroup group in scene.Groups)
             {
-                bool inside = roots.All(root => string.Equals(scene.GroupIdOf(root), group.Id, StringComparison.OrdinalIgnoreCase));
-                bool open = movable && !inside && !SceneManager.IsGroupLocked(scene, group.Id);
-                groups.Add(new ContextMenu.ListItem(GroupPath(scene, group), Icon.Group, () =>
-                {
-                    foreach (ActorID root in roots)
-                        SceneManager.MoveToGroup(root, group.Id);
-                }, open, open ? null : why ?? (inside ? "Already in this group" : "The group is locked"), HierarchyStyle.GroupIcon));
+                bool inside = actors.Cast<ActorID>().All(a => string.Equals(scene.GroupIdOf(a), group.Id, StringComparison.OrdinalIgnoreCase));
+                string? refused = why ?? (inside ? "Already in this group" : HierarchyPanel.CheckDrop(scene, actors, group, HierarchyDropPlace.Into));
+                ulong owner = scene.OwnerOf(group);
+                string label = owner != 0 ? $"{ActorTree.GetName(new ActorID(owner))} / {GroupPath(scene, group)}" : GroupPath(scene, group);
+                groups.Add(new ContextMenu.ListItem(label, Icon.Group, () => SceneManager.MoveItems(scene, actors, 0, group.Id, null, false), refused is null, refused, HierarchyStyle.GroupIcon));
             }
             menu.List("Move to", groups);
         }
 
-        private static bool IsRoot(ActorID actor) => ActorTree.GetParent(actor) is not { } parent || parent.Value == 0;
+        // Move Up / Move Down among the siblings, and the ways out of a group or a parent actor (placed right after it).
+        private static void OrderEntries(ContextMenu menu, EditorScene scene, object item, List<object> items, string? why)
+        {
+            (ulong owner, string groupId) = SceneManager.ContainerOf(scene, item);
+            List<object> siblings = SceneManager.Siblings(scene, owner, groupId);
+            int index = siblings.IndexOf(item);
+            bool single = items.Count <= 1;
+            string? orderWhy = why ?? (single ? null : "Select one item to reorder; drag to move several");
+            menu.Item("Move Up", Icon.Sort, () => SceneManager.MoveOrder(scene, item, -1), enabled: orderWhy is null && index > 0, tooltip: orderWhy ?? (index > 0 ? null : "Already first"));
+            menu.Item("Move Down", Icon.Sort, () => SceneManager.MoveOrder(scene, item, 1), enabled: orderWhy is null && index >= 0 && index < siblings.Count - 1,
+                tooltip: orderWhy ?? (index < siblings.Count - 1 ? null : "Already last"));
+            if (scene.FindGroup(groupId) is { } group)
+            {
+                (ulong outOwner, string outGroup) = SceneManager.ContainerOf(scene, group);
+                string? refused = why ?? HierarchyPanel.CheckDrop(scene, items, group, HierarchyDropPlace.After);
+                menu.Item($"Move out of {group.Name}", Icon.Group, () => SceneManager.MoveItems(scene, items, outOwner, outGroup, group, true),
+                    enabled: refused is null, tooltip: refused ?? $"Places it after {group.Name}, in its container");
+            }
+            else if (owner != 0)
+            {
+                ActorID parent = new(owner);
+                (ulong outOwner, string outGroup) = SceneManager.ContainerOf(scene, parent);
+                string? refused = why ?? HierarchyPanel.CheckDrop(scene, items, parent, HierarchyDropPlace.After);
+                menu.Item($"Move out of {ActorTree.GetName(parent)}", Icon.Hierarchy, () => SceneManager.MoveItems(scene, items, outOwner, outGroup, parent, true),
+                    enabled: refused is null, tooltip: refused ?? "Unparents it (keeps its world pose) and places it after its parent");
+            }
+        }
 
         private static void GroupEntries(ContextMenu menu, EditorScene scene, SceneGroup group, HierarchyPanel? hierarchy)
         {
@@ -137,6 +155,10 @@ namespace xgEditor.CoreCLR
             if (hierarchy is not null)
                 menu.Item("Change Icon...", Icon.Image, () => hierarchy.OpenIconPicker(scene, group), enabled: !locked, tooltip: why);
             menu.Item("Remove Group", Icon.Trash, () => SceneCommands.ConfirmRemoveGroup(scene, group), enabled: !locked, tooltip: why ?? "Its actors and groups move up");
+            menu.Separator();
+            GroupRef self = SceneManager.RefOf(scene, group);
+            (_, List<object> items) = HierarchyPanel.Payload(Selection.Contains(self) ? Selection.Objects : new object[] { self }, self);
+            OrderEntries(menu, scene, group, items, SceneManager.MoveBlockedReason(scene, group));
             menu.Separator();
             menu.Item(group.Locked ? "Unlock" : "Lock", group.Locked ? Icon.Unlock : Icon.Lock, () => SceneManager.SetGroupLocked(scene, group, !group.Locked));
             menu.Item(group.Hidden ? "Show" : "Hide", group.Hidden ? Icon.Eye : Icon.EyeOff, () => SceneManager.SetGroupHidden(scene, group, !group.Hidden));
@@ -162,14 +184,15 @@ namespace xgEditor.CoreCLR
 
         // Asks for a new group's name, then creates it under parent (null = the scene root); created runs on the new
         // group. Cancelling creates nothing.
-        public static void PromptGroup(EditorScene scene, SceneGroup? parent, Action<SceneGroup>? created = null)
+        public static void PromptGroup(EditorScene scene, SceneGroup? parent, Action<SceneGroup>? created = null, ActorID? owner = null)
         {
-            bool Taken(string name) => scene.Groups.Any(f => string.Equals(f.Parent, parent?.Id ?? string.Empty, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+            ulong attached = parent is null && owner is { } o ? o.Value : 0;
+            bool Taken(string name) => scene.GroupsIn(parent?.Id ?? string.Empty, attached).Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+            string ownerPath = attached != 0 ? " / " + ActorTree.GetName(new ActorID(attached)) : string.Empty;
             CreateDialog.Open(new CreateRequest
             {
                 Title = "Create Group",
-                Context = parent is null ? scene.Name : scene.Name + " / " + GroupPath(scene, parent),
+                Context = parent is null ? scene.Name + ownerPath : scene.Name + " / " + GroupPath(scene, parent),
                 Name = CreateDialog.FreeName("New Group", Taken),
                 DrawPreview = (draw, rect) => draw.Icon(Icon.Group, rect.Center, 28.0f, HierarchyStyle.GroupIcon),
                 Validate = name => Taken(name) ? $"A group named {name} is already here" : null,
@@ -177,7 +200,9 @@ namespace xgEditor.CoreCLR
                 {
                     if (!SceneManager.Scenes.Contains(scene) || (parent is not null && scene.FindGroup(parent.Id) is null))
                         return "The scene or the parent group no longer exists";
-                    if (SceneManager.CreateGroup(scene, parent?.Id, name) is not { } group)
+                    if (attached != 0 && !scene.Contains(new ActorID(attached)))
+                        return "The actor no longer exists";
+                    if (SceneManager.CreateGroup(scene, parent?.Id, name, attached != 0 ? new ActorID(attached) : null) is not { } group)
                         return "Groups can't be added now (locked, or playing)";
                     created?.Invoke(group);
                     return null;

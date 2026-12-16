@@ -65,6 +65,7 @@ namespace xg
         private static (int Actors, int Components) Create(JsonArray actors)
         {
             List<ActorID?> created = new();
+            List<(Actor Actor, string Name, JsonObject Json)> actorsMade = new();
             List<string> skipped = new();
             int components = 0;
             foreach (JsonNode? node in actors)
@@ -82,10 +83,19 @@ namespace xg
                     ActorTree.SetParent(actor.ID, parentId, false);
                 if (json["transform"] is JsonObject transform)
                     actor.AddTransform().Local = ReadTransform(transform);
-                foreach (JsonNode? entry in json["components"] as JsonArray ?? new JsonArray())
-                    if (entry is JsonObject component && AddComponent(actor, name, component, skipped))
-                        components++;
+                actorsMade.Add((actor, name, json));
             }
+            foreach ((Actor actor, string name, JsonObject json) in actorsMade)
+                foreach (JsonNode? entry in json["components"] as JsonArray ?? new JsonArray())
+                {
+                    if (entry is not JsonObject component)
+                        continue;
+                    ActorRef.MapIds(component["fields"], value => value.TryGetValue(out string? text) && text.StartsWith('#')
+                        && int.TryParse(text.AsSpan(1), out int index) && index >= 0 && index < created.Count && created[index] is ActorID target
+                        ? JsonValue.Create((ulong)target) : null);
+                    if (AddComponent(actor, name, component, skipped))
+                        components++;
+                }
             foreach (string item in skipped)
                 Debug.LogWarning($"[Scenes] Not loaded: {item}");
             return (created.Count(c => c is not null), components);

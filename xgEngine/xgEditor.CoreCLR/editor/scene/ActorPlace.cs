@@ -6,18 +6,20 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // Where a new actor goes: under Parent, or at the root of Scene, inside Group when there is one. A null Scene is the
-    // active one (an Untitled scene is made when none is open).
+    // Where a new actor goes: under Parent, or at the root of Scene, inside Group when there is one (Parent is then the
+    // group's owner). A null Scene is the active one (an Untitled scene is made when none is open).
     public readonly record struct ActorPlace(EditorScene? Scene, SceneGroup? Group, ActorID? Parent)
     {
         public static ActorPlace Root(EditorScene? scene) => new(scene, null, null);
 
-        public static ActorPlace In(EditorScene scene, SceneGroup group) => new(scene, group, null);
+        public static ActorPlace In(EditorScene scene, SceneGroup group) => new(scene, group, OwnerActor(scene.OwnerOf(group)));
 
         public static ActorPlace Under(ActorID parent) => new(SceneManager.SceneOf(parent), null, parent);
 
-        // Next to a group: in its parent group, or at the scene's root.
-        public static ActorPlace Beside(EditorScene scene, SceneGroup group) => new(scene, scene.FindGroup(group.Parent), null);
+        // Next to a group: in its parent group, or loose under its owner (the scene's root when it has none).
+        public static ActorPlace Beside(EditorScene scene, SceneGroup group) => new(scene, scene.FindGroup(group.Parent), OwnerActor(scene.OwnerOf(group)));
+
+        private static ActorID? OwnerActor(ulong owner) => owner != 0 ? new ActorID(owner) : null;
 
         // Next to a scene actor: under its parent, or in its scene and group. Actors no scene owns and Composition Actors
         // give the root of the active scene.
@@ -26,7 +28,7 @@ namespace xgEditor.CoreCLR
             if (actor.Value == 0 || ArchetypeDriver.IsCompositionActor(actor) || SceneManager.SceneOf(actor) is not { } scene)
                 return Root(SceneManager.Active);
             if (ActorTree.GetParent(actor) is { } parent && parent.Value != 0)
-                return new(SceneManager.SceneOf(parent) ?? scene, null, parent);
+                return new(SceneManager.SceneOf(parent) ?? scene, scene.FindGroup(scene.GroupIdOf(actor)), parent);
             return new(scene, scene.FindGroup(scene.GroupIdOf(actor)), null);
         }
 
@@ -40,7 +42,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // "Forest / Enemies", "Forest / Player": the scene, then the group or the parent actors.
+        // "Forest / Enemies", "Forest / Player / Weapons": the scene, the parent actors, then the group.
         public string Path
         {
             get
@@ -50,7 +52,7 @@ namespace xgEditor.CoreCLR
                 for (ActorID? parent = Parent; parent is { } p && p.Value != 0 && names.Count < 64; parent = ActorTree.GetParent(p))
                     names.Insert(0, ActorTree.GetName(p));
                 if (scene is not null && Group is { } group)
-                    names.Insert(0, VisibilityContextMenu.GroupPath(scene, group));
+                    names.Add(VisibilityContextMenu.GroupPath(scene, group));
                 names.Insert(0, scene?.Name ?? "Untitled");
                 return string.Join(" / ", names);
             }

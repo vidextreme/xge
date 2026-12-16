@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 44;
+    inline constexpr uint32_t ApiVersion = 46;
 
     struct Context;
     struct PanelEntry;
@@ -337,6 +337,8 @@ namespace xg::imui
         AtBottom       = 1 << 1,
         // Rows draw no alternating background (the caller tints rows itself). ApiVersion 16.
         NoStripes      = 1 << 2,
+        // ListState::First is an input: scrolls so that row sits in the middle of the list (applied next frame). ApiVersion 46.
+        ScrollToFirst  = 1 << 3,
     };
     XG_ENABLE_FLAGS(ListFlags)
 
@@ -607,6 +609,10 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUITakeCardMenu(imui::Context* ctx);
     // True while the mouse button (0 left, 1 right, 2 middle) is held (ApiVersion 44).
     XG_MODULE_EXPORT bool XG_ImUIIsMouseDown(imui::Context* ctx, int button);
+    // Marks the next property field as showing several objects that differ (ApiVersion 45): bit i set = element i is
+    // mixed. Number fields show a dash in those elements, a checkbox its mixed mark, a combo and an empty text field a
+    // dash. Editing writes the shown value as usual. Applies to one field.
+    XG_MODULE_EXPORT void XG_ImUISetMixedValue(imui::Context* ctx, uint32_t mask);
 
     // Layout. The panel body (and each modal) is a vertical layout; Begin/EndHorizontal make rows and
     // Begin/EndVertical columns, so items are placed without SameLine. A size of 0 on TextField, SearchField,

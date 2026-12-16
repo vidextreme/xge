@@ -24,6 +24,8 @@ namespace xg.editor
             if (errors.Count > 0)
                 throw new InvalidDataException(string.Join("; ", errors));
             Dictionary<string, int> indices = new(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < ordered.Count; i++)
+                indices[ordered[i].Id] = i;
             SceneData data = new();
             foreach (SceneActorAsset actor in ordered)
             {
@@ -42,7 +44,9 @@ namespace xg.editor
                 JsonArray components = new();
                 foreach (SceneComponentAsset component in actor.Components)
                 {
-                    JsonObject entry = new() { ["type"] = ComponentTypeKeys.Current(component.Type), ["fields"] = component.Fields.DeepClone() };
+                    JsonNode fields = component.Fields.DeepClone();
+                    ActorRef.MapIds(fields, value => value.TryGetValue(out string? local) && indices.TryGetValue(local, out int index) ? JsonValue.Create($"#{index}") : null);
+                    JsonObject entry = new() { ["type"] = ComponentTypeKeys.Current(component.Type), ["fields"] = fields };
                     if (component.Data.Count > 0)
                         entry["data"] = new JsonArray(component.Data.Select(d => (JsonNode)d.DeepClone()).ToArray());
                     components.Add(entry);
@@ -50,7 +54,6 @@ namespace xg.editor
                 }
                 json["components"] = components;
                 data.SkippedOverrides += actor.Compositions.Count;
-                indices[actor.Id] = data.Actors.Count;
                 data.Actors.Add(json);
             }
             return data;

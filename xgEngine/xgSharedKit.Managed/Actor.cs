@@ -66,6 +66,7 @@ namespace xg
             AddRequired(component.GetType());
             _components.Add(component);
             ActorRegistry.SetOwner(component, this);
+            ActorRef.BindSelf(component, ID);
             if (component is IComponent attachable)
                 attachable.OnAttached(this);
             if (component is IComponentUpdate updatable)

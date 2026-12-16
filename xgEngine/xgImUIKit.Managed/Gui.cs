@@ -571,6 +571,9 @@ namespace xg.imui
         // True while the button (0 left, 1 right, 2 middle) is held.
         public static bool MouseDown(int button = 0) => Native.IsMouseDown(Context, button) != 0;
 
+        // The next property field shows several objects that differ: bit i = element i is mixed (a dash). ApiVersion 45.
+        public static void MixedValue(uint mask) => Native.SetMixedValue(Context, mask);
+
         // Toolbars are rows: items go left to right without SameLine.
         public static ToolbarScope Toolbar()
         {

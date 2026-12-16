@@ -9,7 +9,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Test hook (XG_UI_TEST_GIZMO=<actor>[+<actor>]:move|rotate|scale|select[:local][:center][:snap][:hover=<handle>]
+    // Test hook (XG_UI_TEST_GIZMO=<actor>|group=<group>[+...]:move|rotate|scale|select[:local][:center][:snap][:hover=<handle>]
     // [:drag=<handle>,dx,dy][:hold][:cancel][:pick=x,y]): selects, activates the tool and feeds the Scene view's pointer
     // path (handles x, y, z, px, py, pz, center, view). hold keeps the button down, pick clicks at a part of the view (0..1).
     internal sealed class GizmoTest
@@ -106,6 +106,10 @@ namespace xgEditor.CoreCLR
                 ActorTree.GetChildren(pending[i], children);
                 pending.AddRange(children);
             }
+            foreach (string name in _names.Where(n => n.StartsWith("group=", StringComparison.Ordinal)))
+                foreach (EditorScene scene in SceneManager.Scenes)
+                    if (scene.Groups.FirstOrDefault(g => g.Name == name[6..]) is { } group)
+                        actors.Add(SceneManager.RefOf(scene, group));
             Selection.Set(actors.ToArray());
             TransformTool? tool = Has("move") ? tools.GetTool<MoveTool>() : Has("rotate") ? tools.GetTool<RotateTool>() : Has("scale") ? tools.GetTool<ScaleTool>() : null;
             TransformTool.SetOptions(Has("local"), Has("center"));
@@ -114,7 +118,7 @@ namespace xgEditor.CoreCLR
                 tool.Snap = Has("snap");
                 tools.Activate(tool);
             }
-            Debug.Log($"[Gizmo] {actors.Count} actor(s), tool {tools.ActiveTool?.GetType().Name ?? "none"}");
+            Debug.Log($"[Gizmo] {actors.Count} item(s), tool {tools.ActiveTool?.GetType().Name ?? "none"}");
             Log("before");
         }
 
@@ -135,7 +139,7 @@ namespace xgEditor.CoreCLR
 
         private static void Log(string when)
         {
-            foreach (ActorID actor in Selection.Actors)
+            foreach (ActorID actor in SceneManager.SelectedActorsAndGroupMembers())
             {
                 if (!Transform.Exists(actor))
                 {

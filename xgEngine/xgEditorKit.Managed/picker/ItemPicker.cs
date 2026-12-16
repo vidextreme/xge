@@ -43,6 +43,12 @@ namespace xg.editor
         // The dim note under the list when items were hidden (editor-only assets), or null.
         string? HiddenNote(int hidden) => null;
         string? HiddenTooltip => null;
+        // The Directory tab's tooltip and icon, when the source's folders aren't directories (null: "By Directory").
+        (string Label, Icon Icon)? DirectoryTab => null;
+        // The header over a level's folder rows (null: "Folders"); paths are the folders' full paths.
+        string? FoldersHeader(IReadOnlyList<string> paths) => null;
+        // A folder row as the source wants it drawn (its own label, icon or tooltip); the default row otherwise.
+        DrillRow FolderRow(string path, DrillRow row) => row;
     }
 
     // The standard picker popup: a TagField search (text plus @tag / +tag chips, any search lists every match as one
@@ -380,7 +386,7 @@ namespace xg.editor
                     PickerTab.Recent => ("Recent", Icon.Clock),
                     PickerTab.Favorites => ("Favorites", Icon.Star),
                     PickerTab.Namespace => ("By Namespace", Icon.Code),
-                    _ => ("By Directory", Icon.Folder),
+                    _ => source.DirectoryTab ?? ("By Directory", Icon.Folder),
                 };
                 strip.Add(new SideTab(tip, icon) { DividerBefore = tabs[i] is PickerTab.Directory or PickerTab.Namespace && i > 0 && tabs[i - 1] is PickerTab.Recent or PickerTab.Favorites });
                 if (tabs[i] == _tab)
@@ -491,7 +497,7 @@ namespace xg.editor
             _hidden = listed.Hidden;
             PickerItem? currentItem = group.FirstOrDefault(i => string.Equals(i.Key, current, StringComparison.OrdinalIgnoreCase));
             if (listed.Folders.Count > 0)
-                AddHeader(directory ? "Folders" : "Namespaces");
+                AddHeader(directory ? source.FoldersHeader(listed.Folders.Keys.Select(n => folder.Length == 0 ? n : folder + "/" + n).ToList()) ?? "Folders" : "Namespaces");
             foreach ((string name, int count) in listed.Folders)
             {
                 string path = folder.Length == 0 ? name : folder + "/" + name;
@@ -499,9 +505,10 @@ namespace xg.editor
                 string label = opens.Length > path.Length ? name + opens[path.Length..] : name;
                 if (!directory)
                     label = label.Replace('/', '.');
-                _rows.Add(new DrillRow(DrillRowKind.Choice, label, directory ? Icon.Folder : Icon.Code, Style.Color(directory ? StyleColor.IconObject : StyleColor.Icon), count.ToString(),
+                DrillRow folderRow = new(DrillRowKind.Choice, label, directory ? Icon.Folder : Icon.Code, Style.Color(directory ? StyleColor.IconObject : StyleColor.Icon), count.ToString(),
                     directory ? path : path.Replace('/', '.'), Pick: false, Drill: true,
-                    InPath: currentItem is not null && PickerModel.IsUnder(currentItem.Path, path), EditorOnly: directory && AssetScope.IsEditorOnly(path, true)));
+                    InPath: currentItem is not null && PickerModel.IsUnder(currentItem.Path, path), EditorOnly: directory && AssetScope.IsEditorOnly(path, true));
+                _rows.Add(directory ? source.FolderRow(path, folderRow) : folderRow);
                 _targets.Add(new Target(TargetKind.Folder, path, first.SourceKey));
             }
             if (listed.Here.Count > 0)

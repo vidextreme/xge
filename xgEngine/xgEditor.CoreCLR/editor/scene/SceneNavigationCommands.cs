@@ -59,6 +59,6 @@ namespace xgEditor.CoreCLR
         public static ToolUsability HasScene() => Scene is null ? ToolUsability.Unusable : ToolUsability.Usable;
 
         [ToolValidator]
-        public static ToolUsability CanFrame() => Scene is not null && Selection.Actors.Count > 0 ? ToolUsability.Usable : ToolUsability.Unusable;
+        public static ToolUsability CanFrame() => Scene is not null && (Selection.Actors.Count > 0 || Selection.Groups.Count > 0) ? ToolUsability.Usable : ToolUsability.Unusable;
     }
 }

@@ -46,7 +46,7 @@ namespace xg.editor
             {
                 v[0] = v2.x; v[1] = v2.y;
                 if (Gui.Field(label, v[..2], StyleOf(property)))
-                    property.Value = new Vector2(v[0], v[1]);
+                    Set(property, v[..2], new Vector2(v[0], v[1]), [v2.x, v2.y]);
                 return true;
             }
             if (value is Vector3 v3)
@@ -54,7 +54,7 @@ namespace xg.editor
                 bool color = property.GetAttribute<ColorFieldAttribute>() is not null;
                 v[0] = v3.x; v[1] = v3.y; v[2] = v3.z;
                 if (Gui.Field(label, v[..3], color ? ColorStyle(property, "r,g,b") : StyleOf(property)))
-                    property.Value = new Vector3(v[0], v[1], v[2]);
+                    Set(property, v[..3], new Vector3(v[0], v[1], v[2]), [v3.x, v3.y, v3.z]);
                 return true;
             }
             if (value is Vector4 v4)
@@ -62,17 +62,32 @@ namespace xg.editor
                 bool color = property.GetAttribute<ColorFieldAttribute>() is not null;
                 v[0] = v4.x; v[1] = v4.y; v[2] = v4.z; v[3] = v4.w;
                 if (Gui.Field(label, v, color ? ColorStyle(property, "r,g,b,a") : StyleOf(property)))
-                    property.Value = new Vector4(v[0], v[1], v[2], v[3]);
+                    Set(property, v, new Vector4(v[0], v[1], v[2], v[3]), [v4.x, v4.y, v4.z, v4.w]);
                 return true;
             }
             if (value is Color c)
             {
                 v[0] = c.r; v[1] = c.g; v[2] = c.b; v[3] = c.a;
                 if (Gui.Field(label, v, ColorStyle(property, "r,g,b,a")))
-                    property.Value = new Color(v[0], v[1], v[2], v[3]);
+                    Set(property, v, new Color(v[0], v[1], v[2], v[3]), [c.r, c.g, c.b, c.a]);
                 return true;
             }
             return false;
+        }
+
+        // A vector or colour edit: one target gets the whole value, several get only the elements that changed.
+        private static void Set(SerializedProperty property, ReadOnlySpan<float> values, object whole, float[] before)
+        {
+            if (!property.HasMultipleTargets)
+            {
+                property.Value = whole;
+                return;
+            }
+            uint mask = 0;
+            for (int i = 0; i < values.Length; i++)
+                if (!values[i].Equals(before[i]))
+                    mask |= 1u << i;
+            property.SetElements(values, mask);
         }
 
         private static NumberFieldStyle ColorStyle(SerializedProperty property, string tags)
@@ -126,7 +141,7 @@ namespace xg.editor
 
         public override void OnGUI(SerializedProperty property, string label)
         {
-            string value = property.StringValue;
+            string value = property.HasMultipleTargets && property.HasMixedValue ? string.Empty : property.StringValue;
             if (value != _shown)
             {
                 _text.Text = value;

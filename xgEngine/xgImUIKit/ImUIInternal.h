@@ -109,6 +109,8 @@ namespace xg::imui::detail
     inline ImU32 _dockOutline = 0;
     // Set by DrawFieldFrame when a field it draws is active, so a property row can tell it holds the focused field.
     inline bool _fieldActive = false;
+    // The mixed-value mask of the property row being drawn (XG_ImUISetMixedValue): bit i = element i differs.
+    inline uint32_t _mixedMask = 0;
     // True for the frame the dock layout was rebuilt in; panel focus requests wait until it has settled.
     inline bool _layoutJustReset = false;
     inline ImTextureData* _appIcon = nullptr;

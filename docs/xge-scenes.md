@@ -98,6 +98,42 @@ On load, the overrides wait until the driver's object has loaded and its Composi
 - The last opened scene is stored in `Library/EditorState.json` (per user, not in source control) and reopened with the project. Without one, the editor starts with an Untitled scene.
 - **Unsaved changes** are found by comparing a fresh capture of the scene with the last saved or loaded content, at most once a second.
 
+## Groups, order and selection
+
+Hierarchy groups organize actors in the editor only. They have no actor, no transform and nothing at runtime: the game, play mode and player builds see only the actors.
+
+- **Attached groups:** a group sits at the scene root or under an actor (its owner; "New Group Inside" on an actor row). It holds some of that actor's children, and nested groups inherit the owner. A grouped actor's real parent is always the owner, so moving an actor into a group under another actor reparents it, keeping its world pose.
+- **Transforming a group:** select the group and use Move, Rotate or Scale: the gizmo drives its member actors (nested groups included) around their shared center. Locked members and Composition Actors are skipped.
+- **Show and focus:** double-click an actor row to move the Scene view to it, or Alt+click to blink it in the Scene view without selecting it (also Show in Scene / Focus in Scene in the row's menu). On a group row both act on all its actors together. The fold arrow still folds.
+- **Multi-select:** Ctrl+click adds or removes a row, Shift+click selects the range from the last clicked row. Actors and groups can be mixed. With two or more actors the Inspector shows the components they all have; a field whose values differ shows a dash (per element for vectors and colours), and an edit writes every actor. Add Component adds to every actor that lacks the type; removing asks first.
+- **Drag and drop:** drag one row, or the whole selection, onto another row. The top quarter drops before it, the bottom quarter after it, the middle inside (an actor becomes the parent, a group takes the items). A green line or outline shows a valid drop; a red outline and the reason show a refused one (play mode, locked items, Composition Actors, another scene, an item into itself).
+- **Menus:** Move Up and Move Down (order among siblings), "Move out of <group>", "Move out of <actor>", "Group Selected" (actors that share a parent) and the "Move to" list of every group.
+- **Order:** actors and groups interleave in a saved display order, an `order` number on the actor or group entry (written only when set). It's display only: the runtime keeps its own child order.
+- **Notes:** a selected group shows its name, owner and members in the Inspector, plus a Notes card: Markdown (`**bold**`, `` `code` ``, headings, lists) with Edit and Preview. Notes are saved as `note` in the group's `editor` block. A note icon marks the row, and its tooltip shows the first lines.
+
+```json
+"groups": [
+  { "id": "<guid>", "name": "Lights", "owner": "<actor id>", "order": 2, "editor": { "note": "# Lights\n- **one** lamp" } }
+]
+```
+
+## Actor references
+
+`ActorRef` and `ComponentRef<T>` (`xgSharedKit.Managed/ActorRef.cs`) are fields that point at another actor, or at its first component of type T (`Value`, resolved on use and cached). The Inspector field shows the target's icon and name and the component type.
+
+- **Arrow:** opens the actor picker (the same picker as Add Component and asset fields): Recent, Favorites and By hierarchy (scene, groups and parent actors), None, the current actor and Use Selected. Actors without T are left out, with a note saying how many. The search takes text and `@scene:<name>` / `@has:<component>`.
+- **Click** anywhere else on the field: blinks the target's row in the Hierarchy (opening its parents and scrolling to it) and draws a blinking bracket around it in the Scene view, or an arrow at the view's edge when it's out of view. The selection doesn't change.
+- **Double-click:** also moves the Scene view to the target.
+- **Drag** an actor from the Hierarchy onto the field: outlined green when the actor qualifies, red when it lacks T. Pressing a Hierarchy row selects it only on release, so dragging keeps the Inspector on the current actor.
+- **Self:** the picker's Self row (or picking or dropping the field's own actor) points the field at the actor that holds it. The field reads "Self (<name>)".
+
+Self is a mode, not an id: it saves as `{"$actorRef": "self"}` everywhere, so a copied actor or an archetype spawn points at itself. `IsSelf`/`SetSelf()` in code; setting `ID` leaves the mode. The id is filled in when the component is attached (`Actor.AddComponent`) or has its fields applied (`ReloadState`), through `ActorRef.BindSelf`; until then the reference is unset.
+
+- At runtime and in captures they hold the target's `ActorID`, as `{"$actorRef": <id>}`. Play, Stop and hot reload keep them.
+- A scene saves the target's scene-local actor id (`{"$actorRef": "<actor id>"}`) and maps it back to the new runtime id when it loads, after every actor exists. A target outside the scene saves as 0 (none).
+- Scene data built for the player stores `"#<index>"` (the actor's place in the data), which `SceneLoader` maps the same way.
+- Archetypes don't keep references yet.
+
 ## Actor and group icons
 
 Actors and Hierarchy groups can show a custom icon instead of the defaults: an orange shaded cube for actors (green for Composition Actors) and the group brackets. It's editor-only, like the hidden and locked flags: the game, play mode and player builds never see it.
@@ -125,7 +161,11 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 | Loaded scenes, capture, load, save, authoring | `xgEditor.CoreCLR/editor/scene/SceneManager.cs`, `EditorScene.cs` |
 | Component ids | `xgEditor.CoreCLR/editor/scene/ComponentIds.cs` |
 | Actor and group icons | `xgEditor.CoreCLR/editor/scene/EditorIcons.cs`, `IconPicker.cs`, `editor/project/IconLibrary.cs`; state in `ActorEditorState` |
-| Menus, ribbon, Hierarchy menu | `xgEditor.CoreCLR/editor/scene/SceneCommands.cs` |
+| Menus, ribbon, Hierarchy menu | `xgEditor.CoreCLR/editor/scene/SceneCommands.cs`, `VisibilityCommands.cs` |
+| Groups, order, moves | `SceneManager` ("Hierarchy order and moves"), `EditorScene` (`OwnerOf`, `MembersOf`, `Sorted`) |
+| Hierarchy drag and drop | `xgEditor.CoreCLR/editor/HierarchyDrop.cs` |
+| Multi-actor and group Inspector | `xgEditor.CoreCLR/editor/inspector/MultiActorInspectorTool.cs`, `GroupInspectorTool.cs`; mixed values in `SerializedProperty` |
+| References | `xgSharedKit.Managed/ActorRef.cs`, `xgEditorKit.Managed/ReferenceDrawer.cs` (`ReferenceDrawer`, `DragPayload`), `ActorPicker.cs` (`ActorPicker`, `IActorBrowser`); blink and focus in `xgEditor.CoreCLR/editor/scene/ActorPing.cs` |
 | Modals (save as, open, unsaved) | `xgEditor.CoreCLR/editor/scene/SceneDialogs.cs`; actors rename through the shared `RenameDialog` |
 | Composition Actor spawn hook | `CompositionComponents.Spawned` (`xgEditor.CoreCLR/editor/archetype/`) |
 

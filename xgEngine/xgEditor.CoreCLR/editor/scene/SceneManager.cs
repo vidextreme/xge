@@ -45,6 +45,8 @@ namespace xgEditor.CoreCLR
                 _hooked = true;
                 CompositionComponents.Spawned += OnCompositionSpawned;
                 ActorEditorState.Containers = ContainerState;
+                ActorBrowser.Current = new EditorActorBrowser();
+                Selection.GroupExists = group => Resolve(group) is not null;
                 ActorEditorState.Changed += OnEditorStateChanged;
             }
             New();
@@ -64,8 +66,9 @@ namespace xgEditor.CoreCLR
             SyncSelection();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_HIERARCHY_STATE") is { Length: > 0 } stateHook)
             {
-                if (_frames == 120)
-                    HierarchyPanel.StateHook(stateHook);
+                string[] stages = stateHook.Split('|');
+                if (_frames % 120 == 0 && _frames / 120 - 1 < stages.Length)
+                    HierarchyPanel.StateHook(stages[_frames / 120 - 1]);
                 else if (_frames == 140)
                     Debug.Log($"[Debug] Editor hidden: {HiddenCount} actor(s)");
             }
@@ -174,6 +177,7 @@ namespace xgEditor.CoreCLR
             if (!additive)
                 UnloadAll();
             EditorScene scene = new(path, guid) { Meta = asset.Meta, Extra = asset.Extra.DeepClone().AsObject(), Hidden = asset.Hidden, Locked = asset.Locked };
+            Dictionary<string, string> owners = new(StringComparer.OrdinalIgnoreCase);
             foreach (SceneGroupAsset saved in asset.Groups)
             {
                 if (!AssetMeta.IsValidGuid(saved.Id) || scene.FindGroup(saved.Id) is not null)
@@ -181,7 +185,9 @@ namespace xgEditor.CoreCLR
                     Debug.LogWarning($"[Scenes] {path}: group \"{saved.Name}\" has no valid id; dropped");
                     continue;
                 }
-                scene.Groups.Add(new SceneGroup { Id = saved.Id, Name = saved.Name, Parent = saved.Parent, Hidden = saved.Hidden, Locked = saved.Locked, Icon = IconOf(saved.Icon, saved.IconColor) });
+                scene.Groups.Add(new SceneGroup { Id = saved.Id, Name = saved.Name, Parent = saved.Parent, Order = saved.Order, Note = saved.Note, Hidden = saved.Hidden, Locked = saved.Locked, Icon = IconOf(saved.Icon, saved.IconColor) });
+                if (saved.Owner.Length > 0)
+                    owners[saved.Id] = saved.Owner;
             }
             foreach (SceneGroup group in scene.Groups)
                 if (group.Parent.Length > 0 && (scene.FindGroup(group.Parent) is null || scene.IsInGroup(group.Parent, group.Id)))
@@ -194,25 +200,26 @@ namespace xgEditor.CoreCLR
                 Active = scene;
 
             Dictionary<string, ActorID> created = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, Actor> made = new(StringComparer.OrdinalIgnoreCase);
             int components = 0;
             foreach (SceneActorAsset saved in ordered)
             {
                 Actor actor = Actor.Create(saved.Name.Length > 0 ? saved.Name : "Actor");
                 created[saved.Id] = actor.ID;
+                made[saved.Id] = actor;
                 scene.Members[actor.ID.Value] = saved.Id;
+                if (saved.Order is int order)
+                    scene.Order[actor.ID.Value] = order;
                 ActorEditorState.Restore(actor.ID, saved.Hidden, saved.Locked);
                 ActorEditorState.RestoreIcon(actor.ID, IconOf(saved.Icon, saved.IconColor));
                 if (saved.Extra.Count > 0)
                     scene.ActorExtra[actor.ID.Value] = saved.Extra.DeepClone().AsObject();
-                if (saved.Parent.Length == 0 && saved.Group.Length > 0)
-                {
-                    if (scene.FindGroup(saved.Group) is not null)
-                        scene.GroupOf[actor.ID.Value] = saved.Group;
-                    else
-                        Debug.LogWarning($"[Scenes] {path}: {saved.Name} names a missing group; kept at the scene root");
-                }
                 if (saved.Parent.Length > 0 && created.TryGetValue(saved.Parent, out ActorID parent))
                     ActorTree.SetParent(actor.ID, parent, false);
+            }
+            foreach (SceneActorAsset saved in ordered)
+            {
+                Actor actor = made[saved.Id];
                 if (saved.HasTransform)
                 {
                     Transform transform = actor.AddTransform();
@@ -228,7 +235,11 @@ namespace xgEditor.CoreCLR
                     transform.Local = local;
                 }
                 foreach (SceneComponentAsset component in saved.Components)
+                {
                     component.Type = ComponentTypeKeys.Current(component.Type);
+                    ActorRef.MapIds(component.Fields, value => value.TryGetValue(out string? local) && created.TryGetValue(local, out ActorID target)
+                        ? JsonValue.Create((ulong)target) : null);
+                }
                 foreach (SceneComponentAsset component in saved.Components)
                     if (AddComponent(actor.ID, component) is not null)
                         components++;
@@ -236,6 +247,7 @@ namespace xgEditor.CoreCLR
                 foreach (SceneCompositionAsset composition in saved.Compositions)
                     _pendingOverrides[(actor.ID.Value, composition.Name)] = composition;
             }
+            RestoreGroups(scene, path, ordered, created, owners);
             scene.Snapshot = asset.ContentJSON();
             scene.SettleFrames = 1;
             if (!additive)
@@ -243,6 +255,30 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Scenes] Opened {path}: {ordered.Count} actor(s), {components} component(s)");
             Changed?.Invoke(scene);
             return true;
+        }
+
+        // Attaches groups to their owner actors, then puts each member in its group when the group's owner is its parent.
+        private static void RestoreGroups(EditorScene scene, string path, List<SceneActorAsset> ordered, Dictionary<string, ActorID> created, Dictionary<string, string> owners)
+        {
+            foreach (SceneGroup group in scene.Groups)
+                if (group.Parent.Length == 0 && owners.TryGetValue(group.Id, out string? ownerId))
+                {
+                    if (created.TryGetValue(ownerId, out ActorID owner))
+                        group.Owner = owner.Value;
+                    else
+                        Debug.LogWarning($"[Scenes] {path}: group \"{group.Name}\" is attached to a missing actor; moved to the scene root");
+                }
+            foreach (SceneActorAsset saved in ordered)
+            {
+                if (saved.Group.Length == 0 || !created.TryGetValue(saved.Id, out ActorID actor))
+                    continue;
+                SceneGroup? group = scene.FindGroup(saved.Group);
+                ulong parent = saved.Parent.Length > 0 && created.TryGetValue(saved.Parent, out ActorID p) ? p.Value : 0;
+                if (group is not null && scene.OwnerOf(group) == parent)
+                    scene.GroupOf[actor.Value] = group.Id;
+                else
+                    Debug.LogWarning($"[Scenes] {path}: {saved.Name} names a missing group or one attached elsewhere; kept out of groups");
+            }
         }
 
         public static bool Save(EditorScene? scene = null)
@@ -356,8 +392,18 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Authoring
         // ------------------------------------------------------------
-        // The Hierarchy's selected group (Hierarchy-only, not in Selection); the panel keeps it current.
-        public static (EditorScene Scene, SceneGroup Group)? SelectedGroup { get; set; }
+        // The active selected group: the last selected item, when it's a group of an open scene.
+        public static (EditorScene Scene, SceneGroup Group)? SelectedGroup =>
+            Selection.ActiveObject is GroupRef group ? Resolve(group) : null;
+
+        public static (EditorScene Scene, SceneGroup Group)? Resolve(GroupRef group) =>
+            _scenes.FirstOrDefault(s => s.Guid == group.Scene) is { } scene && scene.FindGroup(group.Group) is { } found ? (scene, found) : null;
+
+        public static GroupRef RefOf(EditorScene scene, SceneGroup group) => new(scene.Guid, group.Id);
+
+        // The selected groups of open scenes, in selection order.
+        public static List<(EditorScene Scene, SceneGroup Group)> SelectedGroups() =>
+            Selection.Groups.Select(Resolve).OfType<(EditorScene, SceneGroup)>().ToList();
 
         // Makes an open scene the one new actors go to when nothing more specific is selected.
         public static void SetActive(EditorScene scene)
@@ -368,14 +414,19 @@ namespace xgEditor.CoreCLR
             Subsystem.Get<Tools>()?.Invalidate();
         }
 
-        // A selected actor replaces the selected group and makes its scene the active one, also while the Hierarchy is
-        // closed or behind another tab.
+        // The active selected actor or group makes its scene the active one, also while the Hierarchy is closed or behind
+        // another tab.
         public static void SyncSelection()
         {
+            if (Selection.ActiveObject is GroupRef group)
+            {
+                if (Resolve(group) is { } resolved)
+                    SetActive(resolved.Scene);
+                return;
+            }
             ActorID selected = Selection.ActiveActor;
             if (selected.Value == 0)
                 return;
-            SelectedGroup = null;
             if (SceneOf(selected) is { } scene)
                 SetActive(scene);
         }
@@ -384,22 +435,21 @@ namespace xgEditor.CoreCLR
         // else the root of the active scene.
         public static ActorPlace CurrentPlace()
         {
-            if (Selection.ActiveActor.Value != 0)
-                return ActorPlace.Beside(Selection.ActiveActor);
-            return OpenSelectedGroup() is { } group ? ActorPlace.Beside(group.Scene, group.Group) : ActorPlace.Root(Active);
+            if (OpenSelectedGroup() is { } group)
+                return ActorPlace.Beside(group.Scene, group.Group);
+            return Selection.ActiveActor.Value != 0 ? ActorPlace.Beside(Selection.ActiveActor) : ActorPlace.Root(Active);
         }
 
         // Inside the selection: under the selected scene actor, or in the selected group; null for anything else.
         public static ActorPlace? CurrentInside()
         {
+            if (OpenSelectedGroup() is { } group)
+                return ActorPlace.In(group.Scene, group.Group);
             ActorID selected = Selection.ActiveActor;
-            if (selected.Value != 0)
-                return IsMember(selected) ? ActorPlace.Under(selected) : null;
-            return OpenSelectedGroup() is { } group ? ActorPlace.In(group.Scene, group.Group) : null;
+            return selected.Value != 0 && IsMember(selected) ? ActorPlace.Under(selected) : null;
         }
 
-        private static (EditorScene Scene, SceneGroup Group)? OpenSelectedGroup() =>
-            SelectedGroup is { } group && _scenes.Contains(group.Scene) && group.Scene.FindGroup(group.Group.Id) is not null ? group : null;
+        private static (EditorScene Scene, SceneGroup Group)? OpenSelectedGroup() => SelectedGroup;
 
         // Under parent, else at the root of the active scene.
         public static Actor? CreateActor(string name, ActorID? parent = null) =>
@@ -515,7 +565,7 @@ namespace xgEditor.CoreCLR
             }
             if (!ActorTree.SetParent(actor, hasParent ? parent : null, keepWorld))
                 return false;
-            if (hasParent)
+            if (scene.GroupIdOf(actor) is string groupId && scene.OwnerOf(groupId) != (hasParent ? parent!.Value.Value : 0))
                 scene.GroupOf.Remove(actor.Value);
             ContainerEdited(scene);
             return true;
@@ -549,7 +599,38 @@ namespace xgEditor.CoreCLR
                     scene.ComponentOrder.Remove(id);
                     scene.ActorExtra.Remove(id);
                     scene.GroupOf.Remove(id);
+                    scene.Order.Remove(id);
                 }
+            bool edited = false;
+            foreach (SceneGroup group in scene.Groups.ToArray())
+                if (group.Parent.Length == 0 && group.Owner != 0 && !scene.Members.ContainsKey(group.Owner))
+                {
+                    RemoveGroupTree(scene, group);
+                    edited = true;
+                }
+            foreach ((ulong id, string groupId) in scene.GroupOf.ToArray())
+            {
+                ulong parent = ActorTree.GetParent(new ActorID(id)) is { } p ? p.Value : 0;
+                if (scene.FindGroup(groupId) is null || scene.OwnerOf(groupId) != parent)
+                {
+                    scene.GroupOf.Remove(id);
+                    edited = true;
+                }
+            }
+            if (edited)
+                ActorEditorState.ContainersChanged();
+        }
+
+        // Drops a group with its nested groups and their memberships (the actors stay).
+        private static void RemoveGroupTree(EditorScene scene, SceneGroup group)
+        {
+            foreach (SceneGroup nested in scene.Groups.Where(g => scene.IsInGroup(g.Id, group.Id)).ToArray())
+            {
+                foreach ((ulong actor, string id) in scene.GroupOf.ToArray())
+                    if (string.Equals(id, nested.Id, StringComparison.OrdinalIgnoreCase))
+                        scene.GroupOf.Remove(actor);
+                scene.Groups.Remove(nested);
+            }
         }
 
         // ------------------------------------------------------------
@@ -570,8 +651,15 @@ namespace xgEditor.CoreCLR
             return null;
         }
 
-        private static (bool Hidden, bool Locked) ContainerState(ActorID root) =>
-            SceneOf(root) is { } scene ? scene.GroupState(scene.GroupIdOf(root)) : (false, false);
+        private static (bool Hidden, bool Locked) ContainerState(ActorID actor)
+        {
+            if (SceneOf(actor) is not { } scene)
+                return (false, false);
+            if (scene.GroupIdOf(actor) is string groupId)
+                return scene.GroupState(groupId);
+            bool root = ActorTree.GetParent(actor) is not { } parent || parent.Value == 0;
+            return root ? (scene.Hidden, scene.Locked) : (false, false);
+        }
 
         private static void OnEditorStateChanged(IReadOnlyList<ActorID> actors)
         {
@@ -650,23 +738,52 @@ namespace xgEditor.CoreCLR
         private static EditorIcon? IconOf(string name, string color) =>
             name.Length > 0 ? new EditorIcon(name, color.Length > 0 ? color : null) : null;
 
-        // Locked by itself, a parent group or the scene: no rename, delete or moves in or out.
-        public static bool IsGroupLocked(EditorScene scene, string? groupId) => scene.GroupState(groupId).Locked;
+        // Locked by itself, a parent group, the scene or the actor it's attached to: no rename, delete or moves in or out.
+        public static bool IsGroupLocked(EditorScene scene, string? groupId)
+        {
+            if (scene.GroupState(groupId).Locked)
+                return true;
+            ulong owner = scene.OwnerOf(groupId);
+            return owner != 0 && ActorEditorState.IsLockedInHierarchy(new ActorID(owner));
+        }
 
-        public static SceneGroup? CreateGroup(EditorScene scene, string? parentId, string name = "New Group")
+        // Whether an actor can have groups attached: a member of the scene that isn't a Composition Actor.
+        public static bool CanOwnGroups(EditorScene scene, ActorID actor) =>
+            actor.Value != 0 && scene.Contains(actor) && !ArchetypeDriver.IsCompositionActor(actor);
+
+        // A group inside parentId, else a top group attached to owner (null = the scene root).
+        public static SceneGroup? CreateGroup(EditorScene scene, string? parentId, string name = "New Group", ActorID? owner = null)
         {
             if (Blocked("add groups"))
                 return null;
-            if (IsGroupLocked(scene, parentId))
+            SceneGroup? parent = scene.FindGroup(parentId);
+            ulong attached = parent is null && owner is { } o ? o.Value : 0;
+            if (attached != 0 && !CanOwnGroups(scene, new ActorID(attached)))
             {
-                Debug.LogWarning($"[Scenes] {scene.Name} or the group is locked; unlock it to add groups");
+                Debug.LogWarning($"[Scenes] {ActorTree.GetName(new ActorID(attached))} can't hold groups");
                 return null;
             }
-            SceneGroup group = new() { Id = AssetMeta.NewGuid(), Name = name, Parent = scene.FindGroup(parentId)?.Id ?? string.Empty };
+            if (IsGroupLocked(scene, parentId) || (attached != 0 && ActorEditorState.IsLockedInHierarchy(new ActorID(attached))))
+            {
+                Debug.LogWarning($"[Scenes] {scene.Name}, the group or the actor is locked; unlock it to add groups");
+                return null;
+            }
+            SceneGroup group = new() { Id = AssetMeta.NewGuid(), Name = name, Parent = parent?.Id ?? string.Empty, Owner = attached };
             scene.Groups.Add(group);
             ContainerEdited(scene);
-            Debug.Log($"[Scenes] Created group {name} in {scene.Name}");
+            Debug.Log($"[Scenes] Created group {name} in {(attached != 0 ? ActorTree.GetName(new ActorID(attached)) : scene.Name)}");
             return group;
+        }
+
+        public static bool SetGroupNote(EditorScene scene, SceneGroup group, string note)
+        {
+            if (Blocked("edit group notes") || IsGroupLocked(scene, group.Id))
+                return false;
+            if (group.Note == note)
+                return true;
+            group.Note = note;
+            Touch(scene);
+            return true;
         }
 
         public static bool RenameGroup(EditorScene scene, SceneGroup group, string name)
@@ -683,8 +800,12 @@ namespace xgEditor.CoreCLR
         {
             if (Blocked("delete groups") || IsGroupLocked(scene, group.Id))
                 return false;
+            ulong owner = scene.OwnerOf(group);
             foreach (SceneGroup child in scene.Groups.Where(f => string.Equals(f.Parent, group.Id, StringComparison.OrdinalIgnoreCase)))
+            {
                 child.Parent = group.Parent;
+                child.Owner = group.Parent.Length == 0 ? owner : 0;
+            }
             foreach ((ulong actor, string id) in scene.GroupOf.ToArray())
                 if (string.Equals(id, group.Id, StringComparison.OrdinalIgnoreCase))
                 {
@@ -698,12 +819,11 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
-        // Moves a root member into a group of its scene (null or empty = the scene root).
+        // Moves a member into a group of its scene (null or empty = out of groups, under the same parent). An actor whose
+        // parent isn't the group's owner is reparented to the owner first, keeping its world pose.
         public static bool MoveToGroup(ActorID actor, string? groupId)
         {
             if (Blocked("move actors") || SceneOf(actor) is not { } scene)
-                return false;
-            if (ActorTree.GetParent(actor) is { } parent && parent.Value != 0)
                 return false;
             string? from = scene.GroupIdOf(actor);
             SceneGroup? target = scene.FindGroup(groupId);
@@ -717,21 +837,220 @@ namespace xgEditor.CoreCLR
             if (target is null)
                 scene.GroupOf.Remove(actor.Value);
             else
+            {
+                ulong owner = scene.OwnerOf(target);
+                ulong parent = ActorTree.GetParent(actor) is { } p ? p.Value : 0;
+                if (parent != owner && !Reparent(actor, owner != 0 ? new ActorID(owner) : null))
+                    return false;
                 scene.GroupOf[actor.Value] = target.Id;
+            }
             ContainerEdited(scene);
             return true;
         }
 
-        // Moves a group under another group of the same scene (null = the scene root).
-        public static bool MoveGroup(EditorScene scene, SceneGroup group, string? parentId)
+        // Moves a group into another group of the same scene, else to the top of owner (null = the scene root). Its actors
+        // follow: when the owner changes they're reparented to the new owner, keeping their world poses.
+        public static bool MoveGroup(EditorScene scene, SceneGroup group, string? parentId, ActorID? owner = null)
         {
             SceneGroup? target = scene.FindGroup(parentId);
             if (Blocked("move groups") || IsGroupLocked(scene, group.Id) || (target is not null && (IsGroupLocked(scene, target.Id) || scene.IsInGroup(target.Id, group.Id))))
                 return false;
+            ulong newOwner = target is not null ? scene.OwnerOf(target) : owner is { } o ? o.Value : 0;
+            ulong oldOwner = scene.OwnerOf(group);
+            List<ActorID> members = scene.MembersOf(group.Id, true);
+            if (newOwner != oldOwner)
+            {
+                ActorID attach = new(newOwner);
+                if (newOwner != 0 && (!CanOwnGroups(scene, attach) || ActorEditorState.IsLockedInHierarchy(attach)))
+                    return false;
+                for (ActorID? ancestor = newOwner != 0 ? attach : null; ancestor is { } a && a.Value != 0; ancestor = ActorTree.GetParent(a))
+                    if (members.Any(m => m.Value == a.Value))
+                        return false;
+                if (members.Any(m => ActorEditorState.IsLockedInHierarchy(m) || ArchetypeDriver.IsCompositionActor(m)))
+                    return false;
+                foreach (ActorID member in members)
+                    ActorTree.SetParent(member, newOwner != 0 ? attach : null, true);
+            }
             group.Parent = target?.Id ?? string.Empty;
+            group.Owner = target is null ? newOwner : 0;
             ContainerEdited(scene);
             return true;
         }
+
+        // ------------------------------------------------------------
+        // Hierarchy order and moves
+        // ------------------------------------------------------------
+
+        // The container an item (ActorID or SceneGroup) sits in: its owner actor (0 = the scene root) and its group ("" = none).
+        public static (ulong Owner, string Group) ContainerOf(EditorScene scene, object item) => item switch
+        {
+            ActorID actor => (ActorTree.GetParent(actor) is { } p ? p.Value : 0, scene.GroupIdOf(actor) ?? string.Empty),
+            SceneGroup group => (scene.OwnerOf(group), group.Parent),
+            _ => (0, string.Empty),
+        };
+
+        // A container's items (SceneGroup or ActorID) in Hierarchy order.
+        public static List<object> Siblings(EditorScene scene, ulong owner, string group)
+        {
+            List<ActorID> actors = new();
+            if (owner == 0)
+                ActorTree.GetRoots(actors);
+            else
+                ActorTree.GetChildren(new ActorID(owner), actors);
+            return scene.Sorted(scene.GroupsIn(group, owner),
+                actors.Where(a => scene.Contains(a) && string.Equals(scene.GroupIdOf(a) ?? string.Empty, group, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        // Numbers a container's items in the given order.
+        private static void Renumber(EditorScene scene, List<object> items)
+        {
+            for (int i = 0; i < items.Count; i++)
+                if (items[i] is SceneGroup group)
+                    group.Order = i;
+                else if (items[i] is ActorID actor)
+                    scene.Order[actor.Value] = i;
+        }
+
+        private static string NameOf(object item) => item switch
+        {
+            ActorID actor => ActorTree.GetName(actor),
+            SceneGroup group => group.Name,
+            _ => "?",
+        };
+
+        // Why an item can't move (null = it can): play mode, a locked scene, actor or group, or a Composition Actor.
+        public static string? MoveBlockedReason(EditorScene scene, object item)
+        {
+            if (PlayMode.IsActive)
+                return "Stop play mode first";
+            if (scene.Locked)
+                return "The scene is locked";
+            return item switch
+            {
+                ActorID actor when ArchetypeDriver.IsCompositionActor(actor) => "Composition Actors are driven by their object",
+                ActorID actor when ActorEditorState.IsLockedInHierarchy(actor) => $"{ActorTree.GetName(actor)} is locked",
+                SceneGroup group when IsGroupLocked(scene, group.Id) => $"{group.Name} is locked",
+                _ => null,
+            };
+        }
+
+        // Shifts an item among its siblings (delta -1 = up, +1 = down).
+        public static bool MoveOrder(EditorScene scene, object item, int delta)
+        {
+            if (MoveBlockedReason(scene, item) is not null)
+                return false;
+            (ulong owner, string group) = ContainerOf(scene, item);
+            List<object> items = Siblings(scene, owner, group);
+            int index = items.IndexOf(item);
+            int to = index + delta;
+            if (index < 0 || to < 0 || to >= items.Count)
+                return false;
+            items.RemoveAt(index);
+            items.Insert(to, item);
+            Renumber(scene, items);
+            ContainerEdited(scene);
+            return true;
+        }
+
+        // Moves items (ActorIDs and SceneGroups of one scene) into a container: an actor (owner, group ""), a group, or the
+        // scene root; then places them before index in that container (-1 = at the end). Actors are reparented with their
+        // world poses kept. Returns how many moved, with the first refusal.
+        public static (int Moved, string? Refused) MoveItems(EditorScene scene, IReadOnlyList<object> items, ulong owner, string group, object? before, bool after)
+        {
+            if (PlayMode.IsActive)
+                return (0, "Stop play mode first");
+            SceneGroup? target = scene.FindGroup(group);
+            if (target is not null)
+                owner = scene.OwnerOf(target);
+            if (target is not null && IsGroupLocked(scene, target.Id))
+                return (0, $"{target.Name} is locked");
+            if (owner != 0 && (!CanOwnGroups(scene, new ActorID(owner)) || ActorEditorState.IsLockedInHierarchy(new ActorID(owner))))
+                return (0, $"{ActorTree.GetName(new ActorID(owner))} can't take children");
+            string? refused = null;
+            List<object> moved = new();
+            foreach (object item in items)
+            {
+                string? why = MoveBlockedReason(scene, item) ?? item switch
+                {
+                    ActorID actor when owner != 0 && IsSelfOrAncestor(actor, new ActorID(owner)) => $"{ActorTree.GetName(actor)} can't go inside itself",
+                    SceneGroup g when target is not null && scene.IsInGroup(target.Id, g.Id) => $"{g.Name} can't go inside itself",
+                    _ => null,
+                };
+                if (why is null && !MoveInto(scene, item, owner, target))
+                    why = $"{NameOf(item)} can't move there";
+                if (why is not null)
+                    refused ??= why;
+                else
+                    moved.Add(item);
+            }
+            if (moved.Count > 0)
+            {
+                List<object> siblings = Siblings(scene, owner, target?.Id ?? string.Empty);
+                siblings.RemoveAll(moved.Contains);
+                int index = before is not null ? siblings.IndexOf(before) : -1;
+                if (index >= 0 && after)
+                    index++;
+                siblings.InsertRange(index < 0 ? siblings.Count : index, moved);
+                Renumber(scene, siblings);
+                ContainerEdited(scene);
+            }
+            return (moved.Count, refused);
+        }
+
+        private static bool IsSelfOrAncestor(ActorID actor, ActorID of)
+        {
+            for (ActorID? current = of; current is { } a && a.Value != 0; current = ActorTree.GetParent(a))
+                if (a.Value == actor.Value)
+                    return true;
+            return false;
+        }
+
+        private static bool MoveInto(EditorScene scene, object item, ulong owner, SceneGroup? target)
+        {
+            switch (item)
+            {
+                case ActorID actor:
+                {
+                    ulong parent = ActorTree.GetParent(actor) is { } p ? p.Value : 0;
+                    if (parent != owner && !Reparent(actor, owner != 0 ? new ActorID(owner) : null))
+                        return false;
+                    if (target is null)
+                        scene.GroupOf.Remove(actor.Value);
+                    else
+                        scene.GroupOf[actor.Value] = target.Id;
+                    return true;
+                }
+                case SceneGroup group:
+                    if (target is not null && string.Equals(group.Parent, target.Id, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    if (target is null && group.Parent.Length == 0 && scene.OwnerOf(group) == owner)
+                        return true;
+                    return MoveGroup(scene, group, target?.Id, owner != 0 ? new ActorID(owner) : null);
+                default:
+                    return false;
+            }
+        }
+
+        // What Move, Rotate and Scale (and the outline and Frame Selected) drive: the selected actors plus the actors of the
+        // selected groups (with their nested groups), in selection order. The active item comes last.
+        public static List<ActorID> SelectedActorsAndGroupMembers()
+        {
+            List<ActorID> result = new();
+            HashSet<ulong> seen = new();
+            foreach (object item in Selection.Objects)
+            {
+                if (item is ActorID actor && seen.Add(actor.Value))
+                    result.Add(actor);
+                else if (item is GroupRef group && Resolve(group) is { } resolved)
+                    foreach (ActorID member in resolved.Scene.MembersOf(resolved.Group.Id, true))
+                        if (seen.Add(member.Value))
+                            result.Add(member);
+            }
+            return result;
+        }
+
+        // The version of what SelectedActorsAndGroupMembers returns: changes with the selection and with group edits.
+        public static int TargetsVersion => Selection.Version * 397 ^ ActorEditorState.Version;
 
         // ------------------------------------------------------------
         // Capture
@@ -743,7 +1062,8 @@ namespace xgEditor.CoreCLR
             foreach (SceneGroup group in scene.Groups)
                 asset.Groups.Add(new SceneGroupAsset
                 {
-                    Id = group.Id, Name = group.Name, Parent = group.Parent, Hidden = group.Hidden, Locked = group.Locked,
+                    Id = group.Id, Name = group.Name, Parent = group.Parent, Order = group.Order, Note = group.Note, Hidden = group.Hidden, Locked = group.Locked,
+                    Owner = group.Parent.Length == 0 && group.Owner != 0 ? scene.IdOf(new ActorID(group.Owner)) ?? string.Empty : string.Empty,
                     Icon = group.Icon?.Name ?? string.Empty, IconColor = group.Icon?.Color ?? string.Empty,
                 });
             List<ActorID> roots = new();
@@ -772,7 +1092,8 @@ namespace xgEditor.CoreCLR
             SceneActorAsset saved = new()
             {
                 Id = id, Name = ActorTree.GetName(actor), Parent = parentId,
-                Group = parentId.Length == 0 ? scene.GroupIdOf(actor) ?? string.Empty : string.Empty,
+                Group = scene.GroupIdOf(actor) ?? string.Empty,
+                Order = scene.Order.TryGetValue(actor.Value, out int order) ? order : null,
                 Hidden = ActorEditorState.IsHidden(actor), Locked = ActorEditorState.IsLocked(actor),
                 Icon = ActorEditorState.GetIcon(actor)?.Name ?? string.Empty, IconColor = ActorEditorState.GetIcon(actor)?.Color ?? string.Empty,
             };
@@ -792,6 +1113,8 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < components.Count; i++)
             {
                 saved.Components.Add(CaptureComponent(components[i], ids[i]));
+                ActorRef.MapIds(saved.Components[^1].Fields, value => value.TryGetValue(out ulong runtime) && runtime != 0
+                    && scene.IdOf(new ActorID(runtime)) is string local ? JsonValue.Create(local) : null);
                 if (components[i].GetType().FullName == "xg.ArchetypeDriver")
                     CaptureCompositions(actor, components[i], saved);
             }

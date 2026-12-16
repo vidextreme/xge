@@ -44,8 +44,9 @@ namespace xg.editor
         }
     }
 
-    // A Hierarchy group (editor-only, no actor): a scene-local id (32 hex digits), a name, the parent group id (empty =
-    // the scene root) and its editor flags. Groups hold root actors (SceneActorAsset.Group) and other groups.
+    // A Hierarchy group (editor-only, no actor): a scene-local id (32 hex digits), a name, the parent group id (empty = a
+    // top group), the actor a top group is attached to (Owner, a scene actor id; empty = the scene root) and its editor
+    // flags. Groups hold actors whose parent is the owner (SceneActorAsset.Group) and other groups.
     public sealed class SceneGroupAsset
     {
         public string Id { get; set; } = string.Empty;
@@ -57,11 +58,17 @@ namespace xg.editor
         public string Icon { get; set; } = string.Empty;
         public string IconColor { get; set; } = string.Empty;
 
-        public SceneGroupAsset Clone() => new() { Id = Id, Name = Name, Parent = Parent, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor };
+        public string Owner { get; set; } = string.Empty;
+        // Hierarchy display order among the group's siblings (actors and groups of one container); null = not set.
+        public int? Order { get; set; }
+        // Editor-only notes (Markdown), saved in the group's "editor" block.
+        public string Note { get; set; } = string.Empty;
+
+        public SceneGroupAsset Clone() => new() { Id = Id, Name = Name, Parent = Parent, Owner = Owner, Order = Order, Note = Note, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor };
     }
 
     // One saved actor: a scene-local id (32 hex digits, stable across saves; runtime ActorIDs are fresh on every load),
-    // a name, a parent id, the group of a root actor, the editor flags (hidden in the Scene view, locked), an optional
+    // a name, a parent id, its group, the editor flags (hidden in the Scene view, locked), an optional
     // transform, components and composition overrides. Unknown keys are kept on rewrite.
     public sealed class SceneActorAsset
     {
@@ -69,6 +76,8 @@ namespace xg.editor
         public string Name { get; set; } = string.Empty;
         public string Parent { get; set; } = string.Empty;
         public string Group { get; set; } = string.Empty;
+        // Hierarchy display order among the actor's siblings (editor-only; runtime child order is unchanged); null = not set.
+        public int? Order { get; set; }
         public bool Hidden { get; set; }
         public bool Locked { get; set; }
         // Editor icon (built-in Icon name or project image path) and its tint; empty = the default.
@@ -86,7 +95,7 @@ namespace xg.editor
         {
             SceneActorAsset copy = new()
             {
-                Id = Id, Name = Name, Parent = Parent, Group = Group, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
+                Id = Id, Name = Name, Parent = Parent, Group = Group, Order = Order, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
                 HasTransform = HasTransform,
                 Position = (float[])Position.Clone(), Rotation = (float[])Rotation.Clone(), Scale = (float[])Scale.Clone(),
             };
@@ -108,7 +117,7 @@ namespace xg.editor
         public const string Extension = ".xcs";
 
         private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "groups", "folders", "actors" };
-        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "editor", "transform", "components", "compositions" };
+        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "order", "editor", "transform", "components", "compositions" };
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -182,7 +191,7 @@ namespace xg.editor
                     {
                         (bool hidden, bool locked) = EditorFlags(group["editor"]);
                         (string icon, string iconColor) = EditorIcon(group["editor"]);
-                        scene.Groups.Add(new SceneGroupAsset { Id = Text(group["id"]), Name = Text(group["name"]), Parent = Text(group["parent"]), Hidden = hidden, Locked = locked, Icon = icon, IconColor = iconColor });
+                        scene.Groups.Add(new SceneGroupAsset { Id = Text(group["id"]), Name = Text(group["name"]), Parent = Text(group["parent"]), Owner = Text(group["owner"]), Order = Int(group["order"]), Note = Text(group["editor"]?["note"]), Hidden = hidden, Locked = locked, Icon = icon, IconColor = iconColor });
                     }
             if (document["actors"] is JsonArray actors)
                 foreach (JsonNode? item in actors)
@@ -193,7 +202,7 @@ namespace xg.editor
 
         private static SceneActorAsset ParseActor(JsonObject json)
         {
-            SceneActorAsset actor = new() { Id = Text(json["id"]), Name = Text(json["name"]), Parent = Text(json["parent"]), Group = Text(json["group"] ?? json["folder"]) };
+            SceneActorAsset actor = new() { Id = Text(json["id"]), Name = Text(json["name"]), Parent = Text(json["parent"]), Group = Text(json["group"] ?? json["folder"]), Order = Int(json["order"]) };
             (actor.Hidden, actor.Locked) = EditorFlags(json["editor"]);
             (actor.Icon, actor.IconColor) = EditorIcon(json["editor"]);
             foreach ((string key, JsonNode? value) in json)
@@ -252,6 +261,8 @@ namespace xg.editor
         private static string Text(JsonNode? node) =>
             node is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
 
+        private static int? Int(JsonNode? node) => node is JsonValue value && value.TryGetValue(out int number) ? number : null;
+
         private static bool Flag(JsonNode? node) => node is JsonValue value && value.TryGetValue(out bool on) && on;
 
         private static (bool Hidden, bool Locked) EditorFlags(JsonNode? node) =>
@@ -304,6 +315,8 @@ namespace xg.editor
                 };
                 if (actor.Group.Length > 0)
                     json["group"] = actor.Group;
+                if (actor.Order is int order)
+                    json["order"] = order;
                 if (EditorJSON(actor.Hidden, actor.Locked, actor.Icon, actor.IconColor) is JsonObject flags)
                     json["editor"] = flags;
                 if (actor.HasTransform)
@@ -337,7 +350,14 @@ namespace xg.editor
                 foreach (SceneGroupAsset group in Groups)
                 {
                     JsonObject entry = new() { ["id"] = group.Id, ["name"] = group.Name, ["parent"] = group.Parent.Length > 0 ? group.Parent : null };
-                    if (EditorJSON(group.Hidden, group.Locked, group.Icon, group.IconColor) is JsonObject groupFlags)
+                    if (group.Owner.Length > 0)
+                        entry["owner"] = group.Owner;
+                    if (group.Order is int order)
+                        entry["order"] = order;
+                    JsonObject? groupFlags = EditorJSON(group.Hidden, group.Locked, group.Icon, group.IconColor);
+                    if (group.Note.Length > 0)
+                        (groupFlags ??= new JsonObject())["note"] = group.Note;
+                    if (groupFlags is not null)
                         entry["editor"] = groupFlags;
                     groups.Add(entry);
                 }

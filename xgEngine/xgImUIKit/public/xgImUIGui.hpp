@@ -479,6 +479,7 @@ namespace xg::imui
         void CardMenu(const char* tooltip) const { XG_ImUISetCardMenu(_ctx, tooltip); }
         bool TakeCardMenu() const { return XG_ImUITakeCardMenu(_ctx); }
         bool MouseDown(int button) const { return XG_ImUIIsMouseDown(_ctx, button); }
+        void MixedValue(uint32_t mask) const { XG_ImUISetMixedValue(_ctx, mask); }
         [[nodiscard]] ListScope List(const char* id, ListState& state, const Vec2& size = Vec2(0.0f, 0.0f)) const { return ListScope(_ctx, id, size, state); }
 
     private:
