@@ -886,34 +886,6 @@ namespace xg {
             RenderResources& _resources;
         };
 
-        class TestCubeFeature final : public rg::RenderFeature
-        {
-        public:
-            explicit TestCubeFeature(RenderResources& resources) : RenderFeature("View.TestCube", rg::FeatureScope::View), _resources(resources) {}
-
-            void SetupView(rg::ViewSetup& setup) override
-            {
-                ViewData& view = *setup.View.Find<ViewData>();
-                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || HasFlag(view.View->Flags, RenderViewFlags::PlayerView) || !_resources.TexturedPipeline)
-                    return;
-                SceneTexturedConstants constants = {};
-                std::memcpy(constants.ViewProjection, view.ViewProjection, sizeof(constants.ViewProjection));
-                constants.Mode = static_cast<uint32_t>(view.View->Mode);
-                constants.Padding[0] = _resources.TextureIndex(view.View->Texture);
-                RenderResources* resources = &_resources;
-                AddViewPass(setup, "View.TestCube", [resources, constants](rg::PassContext& context) {
-                    rhi::CommandList& commands = context.Commands();
-                    commands.BindPipeline(resources->TexturedPipeline);
-                    commands.PushConstants(&constants, sizeof(constants));
-                    commands.BindVertexBuffer(resources->CubeVertices, 0);
-                    commands.Draw(resources->CubeVertexCount);
-                });
-            }
-
-        private:
-            RenderResources& _resources;
-        };
-
         class ViewDrawsFeature final : public rg::RenderFeature
         {
         public:
@@ -1512,7 +1484,6 @@ namespace xg {
     {
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
-        pipeline.Add(xgMakeUnique<TestCubeFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
         pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::Forward));
         pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::Forward));
@@ -1523,7 +1494,6 @@ namespace xg {
     {
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
-        pipeline.Add(xgMakeUnique<TestCubeFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
         pipeline.Add(xgMakeUnique<GBufferFeature>(resources));
         pipeline.Add(xgMakeUnique<DeferredLightingFeature>(resources));

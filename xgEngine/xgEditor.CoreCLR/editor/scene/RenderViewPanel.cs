@@ -86,7 +86,7 @@ namespace xgEditor.CoreCLR
         {
         }
 
-        // Meshes drawn in the view after the test cube (empty clears).
+        // Meshes drawn in the view (empty clears).
         internal void SetDraws(SceneViews.Draw[] draws)
         {
             _draws = draws;
@@ -94,7 +94,7 @@ namespace xgEditor.CoreCLR
             _splitDirty = true;
         }
 
-        // Shows a renderer texture on the view's test cube (0 = none). mode: 0 color, 1 normal, 2 luminance.
+        // Binds a renderer texture to the view (0 = none; nothing draws it since the test cube is gone). mode: 0 color, 1 normal, 2 luminance.
         public void SetTexture(ulong textureId, int mode)
         {
             _texture = textureId;

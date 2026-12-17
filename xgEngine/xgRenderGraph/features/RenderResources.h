@@ -250,8 +250,6 @@ namespace xg {
         rhi::PipelineHandle DeferredLightingPipeline;
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
-        rhi::BufferHandle CubeVertices;
-        uint32_t CubeVertexCount = 0;
 
         RenderTextureSlot* FindTexture(uint64_t id)
         {
@@ -377,12 +375,12 @@ namespace xg {
     void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,
         uint32_t tags, uint64_t material, uint32_t flags = 0);
 
-    // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.TestCube, View.Lit, View.Materials, View.Scene,
+    // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
     // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay and the frame-scoped UI.
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
-    // The deferred pipeline (xg.Deferred): View.Shadow, View.Clear, View.TestCube, View.Lit, View.GBuffer (surface
+    // The deferred pipeline (xg.Deferred): View.Shadow, View.Clear, View.Lit, View.GBuffer (surface
     // shaders with a G-buffer stage), View.DeferredLighting, then View.Materials and View.Scene for the draws the
     // G-buffer can't take, and the same gaps, output transform, overlays and UI as the forward pipeline.
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);

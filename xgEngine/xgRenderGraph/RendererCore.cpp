@@ -105,34 +105,6 @@ namespace xg {
             std::memcpy(out, &viewProjection, sizeof(float) * 16);
         }
 
-        // The cube's faces: corners in order bottom-left, top-left, top-right, bottom-right as seen from outside, so every
-        // face shows the texture upright. Each face keeps its own gray shade (multiplied with the texture).
-        void BuildTestCube(std::vector<SceneTexturedVertex>& vertices)
-        {
-            static const float corners[8][3] =
-            {
-                { -0.5f, 0.0f, -0.5f }, { 0.5f, 0.0f, -0.5f }, { 0.5f, 1.0f, -0.5f }, { -0.5f, 1.0f, -0.5f },
-                { -0.5f, 0.0f,  0.5f }, { 0.5f, 0.0f,  0.5f }, { 0.5f, 1.0f,  0.5f }, { -0.5f, 1.0f,  0.5f },
-            };
-            static const int faces[6][4] = { { 0, 3, 2, 1 }, { 5, 6, 7, 4 }, { 4, 7, 3, 0 }, { 1, 2, 6, 5 }, { 3, 7, 6, 2 }, { 4, 0, 1, 5 } };
-            static const float uvs[4][2] = { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f } };
-            static const Color32 shades[6] =
-            {
-                Rgba(150, 150, 156), Rgba(120, 120, 126), Rgba(135, 135, 141), Rgba(165, 165, 171), Rgba(200, 200, 206), Rgba(90, 90, 96),
-            };
-
-            vertices.clear();
-            for (int f = 0; f < 6; ++f)
-            {
-                const int order[6] = { 0, 1, 2, 0, 2, 3 };
-                for (int i : order)
-                {
-                    const float* c = corners[faces[f][i]];
-                    vertices.push_back({ c[0], c[1], c[2], uvs[i][0], uvs[i][1], shades[f] });
-                }
-            }
-        }
-
         void BuildTestLines(std::vector<SceneVertex>& vertices)
         {
             vertices.clear();
@@ -453,13 +425,8 @@ namespace xg {
         std::vector<SceneVertex> lineVertices;
         BuildTestLines(lineVertices);
         _resources.LineVertexCount = static_cast<uint32_t>(lineVertices.size());
-        std::vector<SceneTexturedVertex> cube;
-        BuildTestCube(cube);
-        _resources.CubeVertexCount = static_cast<uint32_t>(cube.size());
         if (!CreateStaticBuffer(lineVertices.data(), lineVertices.size() * sizeof(SceneVertex), rhi::BufferUsage::Vertex, rhi::BufferState::Vertex,
-                "Grid Vertices", _resources.LineVertices)
-            || !CreateStaticBuffer(cube.data(), cube.size() * sizeof(SceneTexturedVertex), rhi::BufferUsage::Vertex, rhi::BufferState::Vertex,
-                "Test Cube Vertices", _resources.CubeVertices))
+                "Grid Vertices", _resources.LineVertices))
             return false;
 
         const uint8_t white[4] = { 255, 255, 255, 255 };

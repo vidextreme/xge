@@ -365,10 +365,69 @@ namespace xgEditor.CoreCLR
         }
 
         // ------------------------------------------------------------
+        // Asset drag (to the Scene view, the Hierarchy and asset fields)
+        // ------------------------------------------------------------
+        private const float DragThreshold = 5.0f;
+
+        private sealed class AssetPress
+        {
+            public AssetPress(AssetRef asset, AssetEntry entry, string label) => (Asset, Entry, Label) = (asset, entry, label);
+
+            public AssetRef Asset { get; }
+            public string Label { get; }
+            public AssetEntry Entry { get; }
+            public Vector2? Start { get; set; }
+            public bool Moving { get; set; }
+        }
+
+        private AssetPress? _press;
+
+        // Turns a press on a file tile or row into a drag once it moves; releases it when the button comes up (the
+        // target under the mouse takes it) and cancels it on Escape.
+        private void UpdateAssetDrag()
+        {
+            if (_press is not { } press)
+                return;
+            if (!press.Moving)
+            {
+                if (!Gui.MouseDown(0))
+                {
+                    _press = null;
+                    return;
+                }
+                Vector2 mouse = Gui.MousePosition;
+                press.Start ??= mouse;
+                Vector2 delta = mouse - press.Start.Value;
+                if (MathF.Abs(delta.x) + MathF.Abs(delta.y) < DragThreshold)
+                    return;
+                press.Moving = true;
+                DragPayload.Begin("navigator", new object[] { press.Asset }, press.Label, AssetIndex.IconOf(press.Entry.Kind), AssetIndex.IconColorOf(press.Entry.Kind),
+                    AssetThumbnails.Get(press.Entry));
+                return;
+            }
+            if (!DragPayload.IsDragging || DragPayload.Source != "navigator")
+            {
+                _press = null;
+                return;
+            }
+            if (Gui.KeyPressed(Key.Escape, false))
+            {
+                DragPayload.Cancel();
+                _press = null;
+                return;
+            }
+            if (Gui.MouseDown(0))
+                return;
+            DragPayload.Release();
+            _press = null;
+        }
+
+        // ------------------------------------------------------------
         // Frame
         // ------------------------------------------------------------
         protected override void OnGUI()
         {
+            UpdateAssetDrag();
             if (!EnsureProject())
             {
                 Gui.Space(8.0f);
@@ -1771,6 +1830,12 @@ namespace xgEditor.CoreCLR
 
         private void HandleItemInput(Result hit, GridItem item, int sectionIndex, Rect rect, Rect canvasBounds)
         {
+            if (!item.Up && !item.Entry!.IsFolder && (hit & Result.Active) != 0 && _press is null && !DragPayload.IsDragging)
+                _press = item.IsItem
+                    ? new AssetPress(new AssetRef(item.Entry.RelPath, item.Item!.Guid), item.Entry, $"{item.Entry.DisplayName} / {item.Item.Path}")
+                    : new AssetPress(new AssetRef(item.Entry.RelPath), item.Entry, item.Entry.DisplayName);
+            if (_press is { Moving: true })
+                return;
             if (item.Up)
             {
                 if ((hit & Result.DoubleClicked) != 0)

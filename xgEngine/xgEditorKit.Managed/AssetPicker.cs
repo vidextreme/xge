@@ -170,6 +170,11 @@ namespace xg.editor
                 string? fieldChip = pending ? ExtraChip : JoinChips(chip, source, editorOnly ? "Editor" : null);
                 Result row = Gui.PickerField(label, text, icon, iconColor, thumbnail, fieldChip, _open, large ? ThumbnailSize : 14.0f);
                 Rect fieldRect = Gui.ItemRect;
+                if (DropTarget(browser, label, kind, fieldRect) is string dropped)
+                {
+                    changed = dropped != guid;
+                    guid = dropped;
+                }
                 if (pending)
                     Gui.Draw.Rect(fieldRect, pendingColor, 2.0f, 1.0f);
                 else if (blocked)
@@ -205,6 +210,54 @@ namespace xg.editor
             }
             return changed;
         }
+
+        private static readonly Color32 _dropValid = new(92, 200, 120, 255);
+        private static readonly Color32 _dropRefused = new(232, 92, 92, 255);
+        private static int _testDropFrame = -1;
+
+        // A Navigator asset dragged over the field: outlined green when it is of the field's kind and may be referenced
+        // here, red with the reason otherwise; releasing sets it. Returns the dropped GUID. A model item drops as its
+        // model. Hook drags aimed at "field" land on the first field per frame that takes them.
+        internal static string? DropTarget(IAssetBrowser? browser, string label, string kind, Rect rect)
+        {
+            if (DragPayload.Asset is not { } asset || (!DragPayload.IsDragging && !DragPayload.IsDropping))
+                return null;
+            bool test = DragPayload.TestTarget == "field";
+            if (DragPayload.TestTarget is not null && !test)
+                return null;
+            Vector2 mouse = Gui.MousePosition;
+            if (!test && !(mouse.x >= rect.min.x && mouse.x <= rect.max.x && mouse.y >= rect.min.y && mouse.y <= rect.max.y))
+                return null;
+            AssetChoice? match = null;
+            if (browser is not null)
+                foreach (AssetChoice choice in browser.List(kind).Concat(browser.ListBuiltIn(kind)))
+                    if (string.Equals(choice.Path, asset.Path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = choice;
+                        break;
+                    }
+            if (test)
+            {
+                if (match is null || _testDropFrame == DragPayload.Frame)
+                    return null;
+                _testDropFrame = DragPayload.Frame;
+            }
+            string shown = label.Split("##")[0].Trim();
+            string name = shown.Length > 0 ? shown : char.ToUpperInvariant(kind[0]) + kind[1..];
+            string? why = Gui.IsDisabled ? "This field is read only"
+                : match is null ? $"{asset.DisplayName} isn't {Article(kind)}"
+                : !CanPick(match.Value) ? EditorOnlyError
+                : null;
+            Gui.Draw.Rect(rect, why is null ? _dropValid : _dropRefused, 2.0f, 2.0f);
+            DragPayload.Hover(rect, why ?? $"Set {name}", why is null);
+            if (!DragPayload.IsDropping)
+                return null;
+            DragPayload.Take();
+            Debug.Log($"[Debug] Asset field {name} drop {asset.DisplayName}: {why ?? "set"}");
+            return why is null ? match!.Value.Guid : null;
+        }
+
+        private static string Article(string kind) => kind is "other" ? "an asset" : $"{("aeiou".Contains(kind[0]) ? "an" : "a")} {kind}";
 
         private static string? JoinChips(params string?[] parts)
         {

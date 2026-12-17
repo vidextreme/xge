@@ -136,6 +136,18 @@ Self is a mode, not an id: it saves as `{"$actorRef": "self"}` everywhere, so a 
 - Scene data built for the player stores `"#<index>"` (the actor's place in the data), which `SceneLoader` maps the same way.
 - Archetypes don't keep references yet.
 
+## Drag and drop assets
+
+Drag an asset from the Navigator (a file tile, a Details row or a model's item) into the Scene view, onto a Hierarchy row or onto an asset field in the Inspector. A chip follows the mouse with the asset's thumbnail, its name and what a release would do there. Its edge is green when the drop is allowed and red with the reason when it isn't, and the cursor turns into a "not allowed" sign. Escape cancels.
+
+- **Prefabs, archetypes and models** (`.fbx`, `.xcp`) are placeable. A model becomes an actor with a Transform and a Mesh Renderer, with its submesh materials filled in from the model's import settings.
+- **Scene view:** a preview of the actor follows the mouse, resting upright with the bottom of its bounds on the surface under the cursor. It looks for, in order: a physics collider, an actor's bounds, the ground plane (y = 0), and finally a point 10 units along the ray. Hold Alt to turn the actor so its up axis follows the surface normal. A ring and a short tick mark the hit point and the normal. Releasing keeps and selects the actor; leaving the view removes the preview.
+- **Materials in the Scene view** show on the submesh under the cursor while you hover, and Shift puts them on the whole actor. Moving away puts the old material back. Only a release changes the scene, so hovering never marks it unsaved. Archetype parts take materials in the Archetype Editor instead.
+- **Hierarchy:** drop above or below a row to place the actor beside it, or onto a row to place it under that actor, in that group or at the scene's root. A material dropped onto a row with a Mesh Renderer goes on the whole actor; it previews while you hover.
+- **Inspector fields:** an asset field takes an asset of its kind. The Collider Mesh field takes a model, as the whole model. Disabled fields, the wrong kind of asset and editor-only assets in runtime fields are refused. Actor reference fields still take only Hierarchy actors.
+
+Placing is refused while playing, into a locked scene, group or actor, under a Composition Actor, for a prefab that would contain itself, and for internal engine assets.
+
 ## Actor and group icons
 
 Actors and Hierarchy groups can show a custom icon instead of the defaults: an orange shaded cube for actors (green for Composition Actors) and the group brackets. It's editor-only, like the hidden and locked flags: the game, play mode and player builds never see it.

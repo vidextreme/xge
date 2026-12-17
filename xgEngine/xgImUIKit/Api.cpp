@@ -3035,6 +3035,24 @@ namespace xg
         ImGui::SetCursorScreenPos(ImVec2(origin.x + x, ImGui::GetCursorScreenPos().y));
     }
 
+    XG_MODULE_EXPORT void XG_ImUISetMouseCursor(imui::Context* ctx, imui::MouseCursor cursor)
+    {
+        if (!ctx)
+            return;
+        switch (cursor)
+        {
+        case imui::MouseCursor::Hand:
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            break;
+        case imui::MouseCursor::NotAllowed:
+            ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+            break;
+        default:
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+            break;
+        }
+    }
+
     XG_MODULE_EXPORT bool XG_ImUIGetMousePosition(imui::Context* ctx, Vec2* out)
     {
         if (!ctx || !out)

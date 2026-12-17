@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 49;
+    inline constexpr uint32_t ApiVersion = 50;
 
     struct Context;
     struct PanelEntry;
@@ -163,6 +163,14 @@ namespace xg::imui
         uint8_t WantTextInput = 0;          // a text field is being edited
         uint8_t PopupOpen = 0;              // a popup, flyout or modal is open
         uint8_t Reserved[6] = {};
+    };
+
+    // OS mouse cursor shapes for XG_ImUISetMouseCursor (ApiVersion 50).
+    enum class MouseCursor : int32_t
+    {
+        Arrow = 0,
+        Hand = 1,
+        NotAllowed = 2,
     };
 
     // Modifier keys held down (XG_ImUIGetKeyModifiers, ApiVersion 32).
@@ -557,6 +565,8 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUIGetCursorPosition(imui::Context* ctx, Vec2* out);
     // Moves the next item to x in the current draw space, same line (ApiVersion 49), e.g. to indent one property row's label.
     XG_MODULE_EXPORT void XG_ImUISetCursorX(imui::Context* ctx, float x);
+    // The OS mouse cursor shape for this frame (ApiVersion 50), e.g. "not allowed" while a drag would be refused.
+    XG_MODULE_EXPORT void XG_ImUISetMouseCursor(imui::Context* ctx, imui::MouseCursor cursor);
 
     // Modals: OpenPopup(id) once, then each frame if (BeginModal(id, title, size)) { ...; EndModal(); }.
     // The modal is centered on the main window and dims it; size.y <= 0 fits the content. Escape closes it.

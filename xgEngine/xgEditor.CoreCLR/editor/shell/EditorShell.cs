@@ -86,6 +86,7 @@ namespace xgEditor.CoreCLR
             SaveAsDialog.OnGUI();
             ConfirmDialog.OnGUI();
             SceneDialogs.OnGUI();
+            DragGhost.OnGUI();
             Gui.FlexibleSpace();
 
             float buildWidth = ToggleButton.Measure("Build Scripts", null, false);

@@ -98,7 +98,7 @@ namespace xgEditor.CoreCLR
                     }
                     continue;
                 }
-                if (now - scene.CheckedAt < DirtyCheckMilliseconds || PlayMode.IsActive)
+                if (now - scene.CheckedAt < DirtyCheckMilliseconds || PlayMode.IsActive || HoldDirtyCheck)
                     continue;
                 scene.CheckedAt = now;
                 scene.IsDirty = Capture(scene).ContentJSON() != scene.Snapshot;
@@ -110,6 +110,10 @@ namespace xgEditor.CoreCLR
         public static bool IsMember(ActorID actor) => SceneOf(actor) is not null;
 
         public static bool AnyDirty => _scenes.Any(s => s.IsDirty);
+
+        // Set while a drag previews an edit (a placed asset, a material on hover), so the dirty check waits for the
+        // drop or the cancel instead of flagging the scene for a moment.
+        public static bool HoldDirtyCheck { get; set; }
 
         // Forces a dirty check now (after an edit made through the editor).
         public static void Touch(EditorScene? scene)
@@ -510,6 +514,25 @@ namespace xgEditor.CoreCLR
             actor.AddTransform();
             ArchetypeDriver driver = actor.AddComponent<ArchetypeDriver>();
             driver.Archetype = AssetReference.FromText(guid);
+            Touch(SceneOf(actor.ID));
+            return actor;
+        }
+
+        // An actor drawing a model: Transform + MeshRenderer, named after the model, with the starting submesh materials
+        // that the model's import settings map (as a new renderer's Model picker gives them).
+        public static Actor? CreateFromModel(string modelPath, ActorPlace place)
+        {
+            if ((ProjectService.Assets?.GuidOf(modelPath) ?? EngineAssets.GuidOf(modelPath)) is not string model)
+                return null;
+            Actor? actor = CreateActor(AssetNames.DisplayName(modelPath), place);
+            if (actor is null)
+                return null;
+            actor.AddTransform();
+            MeshRenderer renderer = actor.AddComponent<MeshRenderer>();
+            renderer.Model = AssetReference.FromText(model);
+            foreach (AssetItem item in ModelSubmeshes.Of(model))
+                if (ModelSubmeshes.MappedMaterial(model, item) is { Length: > 0 } mapped && ResourceID.TryParse(item.Guid, out ResourceID id))
+                    renderer.SetSubmeshMaterial(id.File, AssetReference.FromText(mapped));
             Touch(SceneOf(actor.ID));
             return actor;
         }

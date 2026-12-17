@@ -207,6 +207,7 @@ namespace xgEditor.CoreCLR
             UpdateDrag();
             DrawHeader();
             DrawTree();
+            UpdateAssetDrop();
             DrawDragGhost();
             float listBottom = Gui.ItemRect.max.y;
             DrawScrollBar();

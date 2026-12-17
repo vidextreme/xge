@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 49;
+        public const uint ApiVersion = 50;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -258,6 +258,9 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetCursorX")]
         public static partial void SetCursorX(nint ctx, float x);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetMouseCursor")]
+        public static partial void SetMouseCursor(nint ctx, MouseCursor cursor);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetMousePosition")]
         public static partial byte GetMousePosition(nint ctx, Vector2* position);

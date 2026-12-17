@@ -18,6 +18,14 @@ namespace xg.imui
         Keypad0, Keypad1, Keypad2, Keypad3, Keypad4, Keypad5, Keypad6, Keypad7, Keypad8, Keypad9,
     }
 
+    // Mirrors xg::imui::MouseCursor (Gui.SetMouseCursor).
+    public enum MouseCursor : int
+    {
+        Arrow = 0,
+        Hand = 1,
+        NotAllowed = 2,
+    }
+
     // Mirrors xg::imui::KeyModifiers.
     [Flags]
     public enum KeyModifiers : byte

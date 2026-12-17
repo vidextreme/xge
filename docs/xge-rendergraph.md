@@ -79,7 +79,6 @@ A base pipeline is the fixed topology written in code. The current bases are `xg
 xg.Forward                                xg.Deferred
   View.Shadow       sun shadow map          View.Shadow
   View.Clear                                View.Clear
-  View.TestCube                             View.TestCube
   View.Lit                                  View.Lit
   View.Materials                            View.GBuffer          up to 4 targets
   View.Scene        lit surface draws       View.DeferredLighting

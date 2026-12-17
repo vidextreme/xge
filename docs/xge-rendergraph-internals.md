@@ -249,7 +249,7 @@ A forward walk over `Order`, tracking each resource's current state. Start state
 - the pass loads every attachment it writes (`LoadsEverything`: no clear, no don't-care);
 - every barrier planned before it is a write-after-write texture barrier without discard (`OnlyWriteAfterWrite`).
 
-Merged passes record no barriers of their own and don't begin a new render pass. In practice `View.Scene`, `View.Materials`, `View.TestCube`, `View.Lit` and the like collapse into one render pass on the view's colour and depth.
+Merged passes record no barriers of their own and don't begin a new render pass. In practice `View.Scene`, `View.Materials`, `View.Lit` and the like collapse into one render pass on the view's colour and depth.
 
 **Transients without aliasing (pool).** `Acquire(texture)` looks for a free pool entry with the same width, height, format, target format, mips and usage; otherwise creates one. Entries are released when the pass that's a texture's `LastPass` has been prepared, so a later transient of the same description in the same frame reuses it. The pool survives frames; `EndFrame` destroys entries unused for `PoolKeepFrames = 120` frames. A pooled texture's real state is remembered per entry: when the plan says `Undefined → X`, the executor substitutes the entry's last state as `Before` and sets `Discard`.
 
@@ -373,7 +373,6 @@ xg.Forward                         xg.Deferred
 -----------                        -----------
 View.Shadow                        View.Shadow
 View.Clear                         View.Clear
-View.TestCube                      View.TestCube
 View.Lit                           View.Lit
 View.Materials   (Forward)         View.GBuffer
 View.Scene       (Forward)         View.DeferredLighting
@@ -477,7 +476,7 @@ All in `features/ForwardFeatures.cpp`.
 
 **View.Clear.** Imports the view's persistent colour texture as `Output` (`ShaderRead → ShaderRead`), creates the transient `View HDR Color` (RGBA16F) and `View Depth` (D32), and clears both (colour with the camera's clear colour converted to linear; transparent for views that keep their contents; black for debug modes that skip features). Publishes `ViewResources`.
 
-**View.TestCube, View.Lit.** The editor test scene and per-view draws (`SetRenderViewDraws`); both use `AddViewPass`.
+**View.Lit.** Per-view draws (`SetRenderViewDraws`) through `AddViewPass`.
 
 **View.Materials, View.Scene.** Material draws (previews) and the world's scene draws through `AddViewPass(..., readsShadow = true)`: read the shadow map and sampled render textures, write colour and depth with `Load`. At record time `RecordSceneDraws`:
 

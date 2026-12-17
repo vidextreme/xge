@@ -416,6 +416,9 @@ namespace xg.imui
         // Moves the next item to x in the current draw space, on the same line (ApiVersion 49).
         public static void SetCursorX(float x) => Native.SetCursorX(Context, x);
 
+        // The OS mouse cursor shape for this frame (ApiVersion 50).
+        public static void SetMouseCursor(MouseCursor cursor) => Native.SetMouseCursor(Context, cursor);
+
         // Mouse cursor in the current draw space (to open a context menu at the cursor).
         public static Vector2 MousePosition
         {
@@ -557,7 +560,20 @@ namespace xg.imui
         {
             nint ctx = Context;
             Native.BeginDisabled(ctx, disabled ? (byte)1 : (byte)0);
-            return new DisabledScope(ctx);
+            if (disabled)
+                _disabledDepth++;
+            return new DisabledScope(ctx, disabled);
+        }
+
+        // Whether the items drawn now are inside a disabled Gui.Disabled scope (drop targets refuse then).
+        public static bool IsDisabled => _disabledDepth > 0;
+
+        private static int _disabledDepth;
+
+        internal static void EndDisabledScope(bool disabled)
+        {
+            if (disabled && _disabledDepth > 0)
+                _disabledDepth--;
         }
 
         // True once after a property row was right-clicked (disabled rows too), then cleared.
@@ -804,13 +820,15 @@ namespace xg.imui
     public readonly ref struct DisabledScope
     {
         private readonly nint _ctx;
+        private readonly bool _disabled;
 
-        internal DisabledScope(nint ctx) => _ctx = ctx;
+        internal DisabledScope(nint ctx, bool disabled) => (_ctx, _disabled) = (ctx, disabled);
 
         public void Dispose()
         {
             if (_ctx != 0)
                 Native.EndDisabled(_ctx);
+            Gui.EndDisabledScope(_disabled);
         }
     }
 

@@ -74,6 +74,12 @@ namespace xg.editor
                 Icon icon = empty ? Icon.None : browser?.IconOf("mesh") ?? Icon.Mesh;
                 Color32 iconColor = browser?.IconColorOf("mesh") ?? Style.Color(StyleColor.Icon);
                 Result field = Gui.PickerField(label, text, icon, iconColor, thumbnail, null, _open, AssetPicker.FieldThumbnail);
+                if (AssetPicker.DropTarget(browser, label, "mesh", Gui.ItemRect) is string dropped)
+                {
+                    changed = dropped != model || item.Length > 0;
+                    model = dropped;
+                    item = string.Empty;
+                }
                 string? path = empty ? null : browser?.PathOf(model) ?? EngineAssets.PathOf(model);
                 Gui.Tooltip(empty ? (Triangles ? "Click to pick a model, mesh or submesh with a triangle mesh" : "Click to pick a model, mesh or submesh with a hull")
                     : $"{path ?? model}{(itemPath is null ? " (whole model)" : $" > {itemPath}")}");
@@ -109,7 +115,7 @@ namespace xg.editor
                     Gui.OpenPopup(popupId);
                 }
                 bool wasOpen = _open;
-                changed = DrawPopup(popupId, ref model, ref item);
+                changed |= DrawPopup(popupId, ref model, ref item);
                 if (wasOpen && !_open)
                 {
                     _browsedFor = model + "/" + item;

@@ -37,6 +37,19 @@ namespace xgEditor.CoreCLR
         }
 
         private RowDrag? _drag;
+
+        // A Navigator asset dragged over the rows: the row under the mouse and the place, what a release would do there
+        // (or why it's refused), and whether a material preview is showing on that row's actor.
+        private sealed class AssetRowDrop
+        {
+            public int TargetRow = -1;
+            public HierarchyDropPlace Place;
+            public string Text = string.Empty;
+            public bool Valid;
+            public bool MaterialShown;
+        }
+
+        private readonly AssetRowDrop _assetDrop = new();
         // A plain click selects its row on release, unless it became a drag: dragging a row keeps the selection (and the
         // Inspector showing it), so the row can be dropped on the Inspector's reference fields.
         private object? _pendingPlain;
@@ -66,6 +79,7 @@ namespace xgEditor.CoreCLR
         // Per visible row while drawing: follows the mouse (in list space) and draws the drop mark on the target row.
         private void TrackDrag(Painter draw, int index, float left)
         {
+            TrackAssetDrop(draw, index, left);
             if (_drag is not RowDrag drag)
                 return;
             if (drag.HoldFrames < 0)
@@ -250,7 +264,6 @@ namespace xgEditor.CoreCLR
         // Before the rows: drops on release, cancels on Escape or when the press ends without a drag.
         private void UpdateDrag()
         {
-            DragPayload.Tick();
             if (_hookDrag is { } hook)
             {
                 _hookDrag = null;
@@ -286,6 +299,179 @@ namespace xgEditor.CoreCLR
             DragPayload.Cancel();
             if (drag.Scene is { } scene && drag.TargetRow < _rows.Count && drag.Refused is null && TargetOf(_rows[drag.TargetRow]) is { } target)
                 Drop(scene, drag.Items, target, drag.Place);
+        }
+
+        private static bool AssetDragActive(out AssetRef asset)
+        {
+            asset = default;
+            if ((!DragPayload.IsDragging && !DragPayload.IsDropping) || DragPayload.Source == "hierarchy" || DragPayload.Asset is not { } dragged)
+                return false;
+            asset = dragged;
+            return AssetPlacement.KindOf(asset.Path) != AssetDropKind.None && (DragPayload.TestTarget is null || DragPayload.TestTarget == "hierarchy");
+        }
+
+        // Per visible row: finds the row under the mouse for an asset drag and draws its drop mark.
+        private void TrackAssetDrop(Painter draw, int index, float left)
+        {
+            if (!AssetDragActive(out AssetRef asset))
+                return;
+            if (index == _list.First)
+            {
+                if (AssetDropTest.HierarchyTarget is { } test)
+                {
+                    _assetDrop.TargetRow = _rows.FindIndex(r => RowName(r) == test.Row);
+                    _assetDrop.Place = test.Place switch { "before" => HierarchyDropPlace.Before, "after" => HierarchyDropPlace.After, _ => HierarchyDropPlace.Into };
+                }
+                else
+                {
+                    Vector2 mouse = ToList(Gui.MousePosition, left, index);
+                    int row = mouse.y >= 0.0f && mouse.x >= 0.0f && mouse.x < _listWidth ? (int)MathF.Floor(mouse.y / RowHeight) : -1;
+                    _assetDrop.TargetRow = row >= _list.First && row < _list.Last && row < _rows.Count ? row : -1;
+                    if (_assetDrop.TargetRow >= 0)
+                    {
+                        float within = mouse.y - _assetDrop.TargetRow * RowHeight;
+                        _assetDrop.Place = _rows[_assetDrop.TargetRow].Kind == RowKind.Scene ? HierarchyDropPlace.Into
+                            : within < RowHeight * 0.25f ? HierarchyDropPlace.Before
+                            : within > RowHeight * 0.75f ? HierarchyDropPlace.After
+                            : HierarchyDropPlace.Into;
+                    }
+                }
+                if (_assetDrop.TargetRow >= 0)
+                {
+                    string? refused = CheckAssetDrop(asset, _rows[_assetDrop.TargetRow], _assetDrop.Place, out _, out string text);
+                    (_assetDrop.Valid, _assetDrop.Text) = (refused is null, refused ?? text);
+                }
+            }
+            if (index != _assetDrop.TargetRow)
+                return;
+            Color32 color = _assetDrop.Valid ? HierarchyStyle.DropValid : HierarchyStyle.DropRefused;
+            switch (_assetDrop.Place)
+            {
+                case HierarchyDropPlace.Before:
+                    draw.RectFilled(Rect.FromXYWH(left + (_rows[index].Depth + 1) * TreeIndent, 0.0f, _listWidth, 2.0f), color);
+                    break;
+                case HierarchyDropPlace.After:
+                    draw.RectFilled(Rect.FromXYWH(left + (_rows[index].Depth + 1) * TreeIndent, RowHeight - 2.0f, _listWidth, 2.0f), color);
+                    break;
+                default:
+                    draw.RectFilled(Rect.FromXYWH(left, 0.0f, _listWidth, RowHeight), new Color32(color.r, color.g, color.b, 40));
+                    draw.Rect(Rect.FromXYWH(left + 0.5f, 0.5f, _listWidth - 1.0f, RowHeight - 1.0f), color, 2.0f);
+                    break;
+            }
+        }
+
+        private static string RowName(Row row) => row.Kind switch
+        {
+            RowKind.Actor => ActorTree.GetName(new ActorID(row.Id)),
+            RowKind.Group => row.Group!.Name,
+            RowKind.Scene => row.Scene?.Name ?? string.Empty,
+            _ => string.Empty,
+        };
+
+        // After the rows: claims the hover, keeps the material preview on the target actor, drops on release.
+        private void UpdateAssetDrop()
+        {
+            bool active = AssetDragActive(out AssetRef asset);
+            int target = active && _assetDrop.TargetRow < _rows.Count ? _assetDrop.TargetRow : -1;
+            bool material = active && AssetPlacement.KindOf(asset.Path) == AssetDropKind.Material;
+            if (_assetDrop.MaterialShown && (!material || target < 0 || !_assetDrop.Valid || _rows[target].Kind != RowKind.Actor))
+            {
+                MaterialDropPreview.Restore();
+                _assetDrop.MaterialShown = false;
+            }
+            if (target < 0)
+            {
+                _assetDrop.TargetRow = -1;
+                return;
+            }
+            Row row = _rows[target];
+            if (material && _assetDrop.Valid && AssetPlacement.GuidOf(asset.Path) is string guid)
+            {
+                MaterialDropPreview.Show(new ActorID(row.Id), null, guid);
+                _assetDrop.MaterialShown = true;
+            }
+            DragPayload.Hover(this, _assetDrop.Text, _assetDrop.Valid);
+            if (!DragPayload.IsDropping)
+                return;
+            DragPayload.Take();
+            _assetDrop.TargetRow = -1;
+            string where = $"{_assetDrop.Place.ToString().ToLowerInvariant()} {RowName(row)}";
+            if (!_assetDrop.Valid)
+            {
+                Debug.Log($"[Debug] Hierarchy drop of {asset.DisplayName} {where} refused: {_assetDrop.Text}");
+                return;
+            }
+            if (material)
+            {
+                MaterialDropPreview.Commit();
+                _assetDrop.MaterialShown = false;
+                Debug.Log($"[Debug] Hierarchy material {asset.DisplayName} on {RowName(row)} (all)");
+                return;
+            }
+            DropAsset(asset, row, _assetDrop.Place);
+        }
+
+        // Why the asset can't go there (null = it can), where it would go and what the ghost says.
+        private static string? CheckAssetDrop(AssetRef asset, Row row, HierarchyDropPlace place, out ActorPlace where, out string text)
+        {
+            where = default;
+            text = string.Empty;
+            if (PlayMode.IsActive)
+                return "Stop play mode first";
+            object? target = TargetOf(row);
+            if (AssetPlacement.KindOf(asset.Path) == AssetDropKind.Material)
+            {
+                if (target is not ActorID actor || place != HierarchyDropPlace.Into)
+                    return "Drop a material onto a mesh actor's row";
+                if (!ComponentData.Has<MeshRendererData>(actor))
+                    return ArchetypeDriver.IsCompositionActor(actor) || ComponentData.Has<ArchetypeDriverData>(actor)
+                        ? "Archetype parts take materials in the Archetype Editor" : $"{ActorTree.GetName(actor)} has no Mesh Renderer";
+                if (ActorEditorState.IsLockedInHierarchy(actor))
+                    return $"{ActorTree.GetName(actor)} is locked";
+                if (AssetPlacement.GuidOf(asset.Path) is null)
+                    return $"{asset.DisplayName} isn't imported yet";
+                text = $"Material -> {ActorTree.GetName(actor)} (all)";
+                return null;
+            }
+            switch (target)
+            {
+                case ActorID actor when ArchetypeDriver.IsCompositionActor(actor):
+                    return "Composition Actors don't take children here";
+                case ActorID actor when SceneManager.SceneOf(actor) is null:
+                    return $"{ActorTree.GetName(actor)} isn't a scene actor";
+                case ActorID actor:
+                    where = place == HierarchyDropPlace.Into ? ActorPlace.Under(actor) : ActorPlace.Beside(actor);
+                    break;
+                case SceneGroup group when SceneManager.Scenes.FirstOrDefault(s => s.Groups.Contains(group)) is { } scene:
+                    where = place == HierarchyDropPlace.Into ? ActorPlace.In(scene, group) : ActorPlace.Beside(scene, group);
+                    break;
+                case EditorScene scene:
+                    where = ActorPlace.Root(scene);
+                    break;
+                default:
+                    return "Drop on a scene, a group or an actor";
+            }
+            if (AssetPlacement.BlockedReason(asset.Path, where) is string why)
+                return why;
+            text = place == HierarchyDropPlace.Into ? $"Place in {where.Path}" : $"Place {place.ToString().ToLowerInvariant()} {RowName(row)}";
+            return null;
+        }
+
+        private static void DropAsset(AssetRef asset, Row row, HierarchyDropPlace place)
+        {
+            if (CheckAssetDrop(asset, row, place, out ActorPlace where, out _) is string refused)
+            {
+                Debug.Log($"[Debug] Hierarchy drop of {asset.DisplayName} refused: {refused}");
+                return;
+            }
+            Actor? created = AssetPlacement.Create(asset.Path, where);
+            if (created is null)
+                return;
+            object? target = TargetOf(row);
+            if (place != HierarchyDropPlace.Into && target is not null && SceneManager.SceneOf(created.ID) is { } scene)
+                MoveBeside(scene, new object[] { created.ID }, target, place == HierarchyDropPlace.After);
+            Selection.Set(created.ID);
+            Debug.Log($"[Debug] Hierarchy placed {asset.DisplayName} {place.ToString().ToLowerInvariant()} {RowName(row)} as {ActorTree.GetName(created.ID)}");
         }
 
         // The ghost under the mouse while dragging: the item count and, when refused, why.

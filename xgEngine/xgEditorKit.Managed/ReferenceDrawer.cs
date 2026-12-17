@@ -7,54 +7,6 @@ using xg.math;
 
 namespace xg.editor
 {
-    // Items being dragged between panels (Hierarchy rows onto Inspector fields). The source sets them when a drag
-    // starts and releases them when the mouse button comes up over nothing of its own; a target that sees a released
-    // payload under the mouse takes it. A released payload no one takes is dropped two frames later.
-    public static class DragPayload
-    {
-        private static int _frame;
-        private static int _releasedAt = -1;
-
-        public static object[]? Items { get; private set; }
-        public static string Source { get; private set; } = string.Empty;
-        public static bool IsDragging => Items is not null && _releasedAt < 0;
-        public static bool IsDropping => Items is not null && _releasedAt >= 0;
-
-        public static void Begin(string source, object[] items)
-        {
-            Source = source;
-            Items = items;
-            _releasedAt = -1;
-        }
-
-        public static void Release()
-        {
-            if (Items is not null)
-                _releasedAt = _frame;
-        }
-
-        public static void Cancel()
-        {
-            Items = null;
-            _releasedAt = -1;
-        }
-
-        public static object[]? Take()
-        {
-            object[]? items = Items;
-            Cancel();
-            return items;
-        }
-
-        // Once a frame (from the source panel).
-        public static void Tick()
-        {
-            _frame++;
-            if (_releasedAt >= 0 && _frame - _releasedAt > 2)
-                Cancel();
-        }
-    }
-
     // ActorRef and ComponentRef<T> fields: the target's icon and name, the component type as a chip and a drop-down
     // arrow. The arrow opens the actor picker (ActorPicker); a click anywhere else blinks the target in the Hierarchy and
     // the Scene view, and a double-click also moves the Scene view to it. Dragging a Hierarchy actor over the field

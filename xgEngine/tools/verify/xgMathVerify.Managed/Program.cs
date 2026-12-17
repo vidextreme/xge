@@ -127,6 +127,7 @@ internal static partial class Program
         Run(nameof(TestJSONNumber), TestJSONNumber);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
+        Run(nameof(TestPlacementMath), TestPlacementMath);
         Run(nameof(TestIconImage), TestIconImage);
         Run(nameof(TestRichText), TestRichText);
         Run(nameof(TestSettingsModel), TestSettingsModel);
@@ -1936,6 +1937,36 @@ internal static partial class Program
         public double D = double.NegativeInfinity;
         public float Plain = 0.1f;
         public xg.math.Vector3 V = new(float.PositiveInfinity, 1.5f, float.NaN);
+    }
+
+    private static void TestPlacementMath()
+    {
+        bool Close(Vector3 a, Vector3 b) => (a - b).Length() < 1e-4f;
+        Quaternion yaw = Quaternion.FromAxisAngle(new Vector3(0, 1, 0), 0.7f);
+
+        var (upright, keep) = PlacementMath.RestOn(new Vector3(2, 1, -3), new Vector3(0, 0, 1), yaw, 0.5f, false);
+        Check(Close(upright, new Vector3(2, 1.5f, -3)), "upright lifts the pivot by bottom along +Y");
+        Check(keep == yaw, "upright keeps the source rotation");
+
+        Vector3 slope = new Vector3(1, 1, 0).Normalized();
+        var (aligned, turned) = PlacementMath.RestOn(new Vector3(0, 0, 0), slope, Quaternion.Identity, 2.0f, true);
+        Check(Close(aligned, slope * 2.0f), "aligned lifts along the normal");
+        Check(Close(turned * new Vector3(0, 1, 0), slope), "aligned turns +Y onto the normal");
+
+        var (wall, wallTurn) = PlacementMath.RestOn(new Vector3(5, 1, 0), new Vector3(-1, 0, 0), yaw, 1.0f, true);
+        Check(Close(wall, new Vector3(4, 1, 0)), "wall placement lifts out of the wall");
+        Check(Close(wallTurn * (yaw.Inverse() * new Vector3(0, 1, 0)), new Vector3(-1, 0, 0)), "aligned keeps the source turn on top of the tilt");
+
+        var (zero, _) = PlacementMath.RestOn(new Vector3(1, 2, 3), default, yaw, 1.0f, true);
+        Check(Close(zero, new Vector3(1, 3, 3)), "a zero normal falls back to upright");
+
+        Vector3 a = new(-1, 0, -1), b = new(1, 0, -1), c = new(0, 0, 1);
+        float? down = PlacementMath.RayTriangle(new Vector3(0, 5, 0), new Vector3(0, -2, 0), a, b, c);
+        Check(down is float t && MathF.Abs(t - 2.5f) < 1e-5f, "ray hits the triangle at t in direction units");
+        Check(PlacementMath.RayTriangle(new Vector3(0, -5, 0), new Vector3(0, 1, 0), a, b, c) is float back && MathF.Abs(back - 5) < 1e-5f, "back face hits too");
+        Check(PlacementMath.RayTriangle(new Vector3(3, 5, 0), new Vector3(0, -1, 0), a, b, c) is null, "ray beside the triangle misses");
+        Check(PlacementMath.RayTriangle(new Vector3(0, 5, 0), new Vector3(0, 1, 0), a, b, c) is null, "triangle behind the ray misses");
+        Check(PlacementMath.RayTriangle(new Vector3(0, 5, 0), new Vector3(1, 0, 0), a, b, c) is null, "parallel ray misses");
     }
 
     private static void TestSceneGizmos()

@@ -20,8 +20,8 @@ namespace xgEditor.CoreCLR
     }
 
     // Test hook (XG_RESOURCE_TEST_TEXTURE=<asset path>): builds the image asset, acquires its texture through the resource
-    // system by breadcrumb <asset guid>/<texture item guid> (loaded on a job worker, uploaded on the main thread) and puts
-    // it on the Scene panel's test cube.
+    // system by breadcrumb <asset guid>/<texture item guid> (loaded on a job worker, uploaded on the main thread) and binds
+    // it to the Scene panel's view.
     internal static class TextureSmoke
     {
         static ResourceHandle _handle;
@@ -2767,6 +2767,8 @@ namespace xgEditor.CoreCLR
             PipelineRuntime.Update();
             PhysicsRuntime.Update();
             AssetThumbnails.NewFrame();
+            xg.editor.DragPayload.Tick();
+            AssetDropTest.Update();
             PlayMode.Update(dt);
             UpdateSelectionHooks();
             long frames = ++_updateFrames;

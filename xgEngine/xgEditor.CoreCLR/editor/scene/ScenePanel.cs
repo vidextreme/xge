@@ -122,12 +122,14 @@ namespace xgEditor.CoreCLR
             if (tools is not null)
             {
                 FillContext(view);
-                if (DispatchPointer(tools, view, _altLeft))
+                bool assetDrop = SceneAssetDrop.Update(this, _context);
+                if (!assetDrop && DispatchPointer(tools, view, _altLeft))
                     wheel = 0.0f;
                 Painter draw = Gui.Draw;
                 draw.PushClip(_context.ViewRect);
                 DrawSelection(draw);
                 tools.DrawScene(_context);
+                SceneAssetDrop.Draw(this, draw, _context);
                 ActorPing.DrawScene(draw, _context.Projector(_context.ViewRect), _context.ViewRect);
                 DrawFlyChip(draw);
                 draw.PopClip();

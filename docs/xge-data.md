@@ -212,7 +212,7 @@ Not implemented yet:
 - **More compositions:** `.xcf` texture flipbooks and `.xca` texture atlases.
 - **Physics** data in archetypes (colliders and joints on elements; the format reserves a key).
 - **Player packaging:** packing processed data and compositions by GUID, never shipping raw data, with a GUID → path manifest, copying only the built-in assets a project references.
-- **Built-in assets:** a sky shader for `CameraClear.Skybox`, thumbnails of built-in materials in pickers, and moving the renderers' test cube and grid to built-in assets.
+- **Built-in assets:** a sky shader for `CameraClear.Skybox`, thumbnails of built-in materials in pickers, and moving the renderers' grid to built-in assets.
 - **Eviction** of unused resources under a memory budget.
 - **Platform overrides** for texture settings.
 - **Static batching** of archetypes per asset (instancing of identical draws is done; see [Render graph](xge-rendergraph.md)).
