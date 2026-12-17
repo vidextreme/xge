@@ -33,9 +33,14 @@ namespace xg
 
     // Submesh0..7 (the first SubmeshCount are used) set a material per submesh or hide it; other submeshes draw with
     // Material.
-    public partial struct MeshRendererData
+    public partial struct MeshRendererData : ISerializedFieldFilter
     {
         public const int MaxSubmeshes = 8;
+
+        // Saves only the used submesh slots (Submesh0 up to SubmeshCount).
+        public readonly bool WritesField(string name) =>
+            !(name.Length == 8 && name.StartsWith("Submesh", StringComparison.Ordinal) && name[7] - '0' is int index && index >= 0 && index < MaxSubmeshes
+                && index >= SubmeshCount);
 
         public MeshRendererSubmesh GetSubmesh(int index) => Entry(ref this, index);
 

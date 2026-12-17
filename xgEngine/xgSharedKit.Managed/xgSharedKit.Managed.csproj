@@ -32,6 +32,11 @@
   <ItemGroup>
     <Compile Include="ActorID.cs" />
     <Compile Include="Actor.cs" />
+    <Compile Include="ActorComponents.cs" />
+    <Compile Include="ActorHierarchy.cs" />
+    <Compile Include="Prefab.cs" />
+    <Compile Include="PrefabSpawn.cs" />
+    <Compile Include="Operation.cs" />
     <Compile Include="ActorTree.cs" />
     <Compile Include="ScriptModules.cs" />
     <Compile Include="HubRecents.cs" />

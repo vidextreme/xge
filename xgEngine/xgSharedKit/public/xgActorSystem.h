@@ -4,6 +4,9 @@
 
 XG_MODULE_EXPORT xg::ActorID XG_CreateActor(xg::ScriptEngine* engine, uint32_t moduleId);
 XG_MODULE_EXPORT xg::ActorID XG_CreateActorWithName(xg::ScriptEngine* engine, const char* actorName, uint32_t moduleId);
+// One call for spawning: a named actor under parent (0 = a root; local pose kept), with its own active flag and, when local
+// isn't null, a transform with that local pose.
+XG_MODULE_EXPORT xg::ActorID XG_ActorCreateEx(xg::ScriptEngine* engine, const char* actorName, xg::ActorID parent, const xg::TransformData* local, bool active, uint32_t moduleId);
 XG_MODULE_EXPORT const char* XG_GetActorName(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
 XG_MODULE_EXPORT void XG_SetActorName(xg::ScriptEngine* engine, xg::ActorID id, const char* newName, uint32_t moduleId);
 XG_MODULE_EXPORT void XG_DestroyActor(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
@@ -22,6 +25,13 @@ XG_MODULE_EXPORT bool XG_ActorSetParentEx(xg::ScriptEngine* engine, xg::ActorID 
 typedef void (*XG_ActorDestroyedFn)(void* user, xg::ActorID id);
 XG_MODULE_EXPORT void XG_ActorRegisterDestroyListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorDestroyedFn fn, void* user);
 XG_MODULE_EXPORT void XG_ActorUnregisterDestroyListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorDestroyedFn fn, void* user);
+// Active actors: set an actor's own flag; active in hierarchy = it and every ancestor are active.
+XG_MODULE_EXPORT bool XG_ActorSetActive(xg::ScriptEngine* engine, xg::ActorID id, bool active, uint32_t moduleId);
+XG_MODULE_EXPORT bool XG_ActorIsActiveSelf(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
+XG_MODULE_EXPORT bool XG_ActorIsActiveInHierarchy(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
+typedef void (*XG_ActorActiveFn)(void* user, xg::ActorID id, bool active);
+XG_MODULE_EXPORT void XG_ActorRegisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user);
+XG_MODULE_EXPORT void XG_ActorUnregisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user);
 
 // Transforms (xg::TransformSystem). Calls return false / 0 for actors without a transform.
 XG_MODULE_EXPORT bool XG_TransformAdd(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);

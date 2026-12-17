@@ -2780,6 +2780,10 @@ namespace xgEditor.CoreCLR
             CompositionThumbnails.Update();
             CompositionComponents.Update();
             SceneManager.Update();
+            PrefabInstances.Update();
+            PrefabSmoke.Update();
+            PrefabRuntimeSmoke.Update();
+            PrefabBenchmark.Update();
             ComponentGizmos.Update();
             SelectionOutlines.Update();
             SceneSmoke.Update();

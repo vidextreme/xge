@@ -118,6 +118,11 @@ internal static partial class Program
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestSceneData), TestSceneData);
+        Run(nameof(TestPrefabAsset), TestPrefabAsset);
+        Run(nameof(TestPrefabCycles), TestPrefabCycles);
+        Run(nameof(TestPrefabData), TestPrefabData);
+        Run(nameof(TestHiddenFields), TestHiddenFields);
+        Run(nameof(TestOperations), TestOperations);
         Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
         Run(nameof(TestJSONNumber), TestJSONNumber);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);

@@ -39,6 +39,9 @@ namespace xg
         void RemoveDestroyListener(uint32_t moduleId, ActorDestroyedFn fn, void* user) override;
         void RemoveDestroyListeners(uint32_t moduleId) override;
         void NotifyDestroyed(ActorID id) override;
+        void AddActiveListener(uint32_t moduleId, ActorActiveFn fn, void* user) override;
+        void RemoveActiveListener(uint32_t moduleId, ActorActiveFn fn, void* user) override;
+        void NotifyActiveChanged(ActorID id, bool active) override;
 
         void AddFixedUpdateCallback(uint32_t moduleId, ActorUpdateFn fn) override;
         void RemoveFixedUpdateCallback(uint32_t moduleId) override;
@@ -64,6 +67,14 @@ namespace xg
             void* User;
         };
         std::vector<DestroyListener> _destroyListeners;
+
+        struct ActiveListener
+        {
+            uint32_t ModuleId;
+            ActorActiveFn Fn;
+            void* User;
+        };
+        std::vector<ActiveListener> _activeListeners;
 		ScriptEngine* _engine = nullptr;
     };
 }

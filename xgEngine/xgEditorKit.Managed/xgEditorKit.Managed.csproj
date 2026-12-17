@@ -55,6 +55,11 @@
     <Compile Include="assets\ProfileAssets.cs" />
     <Compile Include="assets\SceneAssets.cs" />
     <Compile Include="assets\SceneDataAssets.cs" />
+    <Compile Include="assets\PrefabAssets.cs" />
+    <Compile Include="assets\PrefabResolver.cs" />
+    <Compile Include="assets\PrefabDiff.cs" />
+    <Compile Include="assets\PrefabApply.cs" />
+    <Compile Include="assets\PrefabDataAssets.cs" />
     <Compile Include="assets\GameSettingsAssets.cs" />
     <Compile Include="settings\SettingsModel.cs" />
     <Compile Include="settings\SettingsPages.cs" />

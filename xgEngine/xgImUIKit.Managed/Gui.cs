@@ -402,6 +402,17 @@ namespace xg.imui
             }
         }
 
+        // Where the next item goes, in the current draw space (ApiVersion 48).
+        public static Vector2 CursorPosition
+        {
+            get
+            {
+                Vector2 position;
+                Native.GetCursorPosition(Context, &position);
+                return position;
+            }
+        }
+
         // Mouse cursor in the current draw space (to open a context menu at the cursor).
         public static Vector2 MousePosition
         {

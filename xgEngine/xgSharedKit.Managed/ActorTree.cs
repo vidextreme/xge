@@ -73,6 +73,27 @@ namespace xg
             return engine != 0 && XG_ActorSetParentEx(engine, child, parent?.Value ?? 0, keepWorld ? (byte)1 : (byte)0, ScriptRuntime.ModuleID) != 0;
         }
 
+        // An actor's own active flag; an actor is active in the hierarchy when it and every ancestor are active. Inactive
+        // actors' components don't update, draw or simulate. Returns false for unknown ids.
+        public static bool SetActive(ActorID id, bool active)
+        {
+            ScriptThread.CheckMain("ActorTree.SetActive");
+            nint engine = ScriptRuntime._enginePtr;
+            return engine != 0 && XG_ActorSetActive(engine, id, active ? (byte)1 : (byte)0, ScriptRuntime.ModuleID) != 0;
+        }
+
+        public static bool IsActiveSelf(ActorID id)
+        {
+            nint engine = ScriptRuntime._enginePtr;
+            return engine == 0 || XG_ActorIsActiveSelf(engine, id, ScriptRuntime.ModuleID) != 0;
+        }
+
+        public static bool IsActiveInHierarchy(ActorID id)
+        {
+            nint engine = ScriptRuntime._enginePtr;
+            return engine == 0 || XG_ActorIsActiveInHierarchy(engine, id, ScriptRuntime.ModuleID) != 0;
+        }
+
         public static string GetName(ActorID id)
         {
             nint engine = ScriptRuntime._enginePtr;
@@ -172,5 +193,14 @@ namespace xg
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetParentEx")]
         private static partial byte XG_ActorSetParentEx(nint engine, ulong child, ulong parent, byte keepWorld, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetActive")]
+        private static partial byte XG_ActorSetActive(nint engine, ulong id, byte active, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorIsActiveSelf")]
+        private static partial byte XG_ActorIsActiveSelf(nint engine, ulong id, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorIsActiveInHierarchy")]
+        private static partial byte XG_ActorIsActiveInHierarchy(nint engine, ulong id, uint moduleId);
     }
 }

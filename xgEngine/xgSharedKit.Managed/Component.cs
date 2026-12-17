@@ -11,6 +11,9 @@ namespace xg
     {
         void OnAttached(Actor actor) { }
         void OnDetached() { }
+        // The actor turned active or inactive in the hierarchy (its own flag or an ancestor's). Not called on attach.
+        void OnActivated() { }
+        void OnDeactivated() { }
     }
 
     // Optional convenience base for components: keeps the owning actor and reaches its transform and siblings.
@@ -40,6 +43,10 @@ namespace xg
             Actor = null!;
         }
 
+        void IComponent.OnActivated() => OnActivated();
+
+        void IComponent.OnDeactivated() => OnDeactivated();
+
         internal virtual void AttachInternal(Actor actor) { }
         internal virtual void DetachInternal(Actor actor) { }
 
@@ -48,6 +55,12 @@ namespace xg
 
         [ScriptBase("Called when the component is removed from its actor or the actor is destroyed.", Kind = ScriptBaseKind.Lifecycle, Order = 1)]
         protected virtual void OnDetached() { }
+
+        [ScriptBase("Called when the actor becomes active in the hierarchy again (SetActive on it or an ancestor). Updates resume after it.", Kind = ScriptBaseKind.Lifecycle, Order = 2)]
+        protected virtual void OnActivated() { }
+
+        [ScriptBase("Called when the actor becomes inactive in the hierarchy. Its updates stop and its data components leave the active pools.", Kind = ScriptBaseKind.Lifecycle, Order = 3)]
+        protected virtual void OnDeactivated() { }
     }
 
     // Actor.AddComponent adds these component types first (Transform is added through the TransformSystem).

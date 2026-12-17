@@ -48,7 +48,8 @@ namespace xg
         , _registry(registry)
         , _ownerModuleId(ownerModuleId)
     {
-        const DataTypeDesc desc = { TransformDataKey, sizeof(TransformData), alignof(float), TransformLayoutHash, DataTypeFlags::EngineOwned };
+        const DataTypeDesc desc = { TransformDataKey, sizeof(TransformData), alignof(float), TransformLayoutHash,
+            static_cast<DataTypeFlags>(static_cast<uint32_t>(DataTypeFlags::EngineOwned) | static_cast<uint32_t>(DataTypeFlags::IgnoresActive)) };
         _type = _registry->RegisterType(ownerModuleId, &desc);
         _listener = { &TransformSystemImpl::OnAdded, &TransformSystemImpl::OnRemoved, &TransformSystemImpl::OnMoved, this };
         _registry->AddListener(_type, &_listener);

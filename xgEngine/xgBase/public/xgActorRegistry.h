@@ -20,6 +20,7 @@ namespace xg
     using ActorDeltaFn = float (*)(void* user, uint32_t moduleId, float dt);
     // Runs once per destroyed actor (children before their parent) while the actor's node still exists.
     using ActorDestroyedFn = void (*)(void* user, ActorID id);
+    using ActorActiveFn = void (*)(void* user, ActorID id, bool active);
 
     class ActorRegistry : public Subsystem
     {
@@ -75,5 +76,11 @@ namespace xg
         virtual void UpdateActorsFixedPerModule(float fixedDt, ActorDeltaFn delta, void* user) = 0;
 
 		virtual ScriptEngine* GetEngine() const = 0;
+
+        // An actor's active-in-hierarchy state changed (the scene graph calls NotifyActiveChanged, parents before
+        // children). RemoveDestroyListeners also removes a module's active listeners.
+        virtual void AddActiveListener(uint32_t moduleId, ActorActiveFn fn, void* user) = 0;
+        virtual void RemoveActiveListener(uint32_t moduleId, ActorActiveFn fn, void* user) = 0;
+        virtual void NotifyActiveChanged(ActorID id, bool active) = 0;
     };
 }

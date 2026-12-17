@@ -46,7 +46,7 @@ namespace xg
         {
             const ActorID* owners = nullptr;
             uint32_t count = 0;
-            const auto* elements = static_cast<const LightData*>(_registry->GetDense(_type, &owners, &count));
+            const auto* elements = static_cast<const LightData*>(_registry->GetDenseActive(_type, &owners, &count));
             for (uint32_t i = 0; i < count && elements; ++i)
             {
                 const LightData& data = elements[i];

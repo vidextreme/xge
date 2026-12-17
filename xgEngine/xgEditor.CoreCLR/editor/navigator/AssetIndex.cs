@@ -27,6 +27,7 @@ namespace xgEditor.CoreCLR
         Document,
         Other,
         KitAssembly,
+        Prefab,
     }
 
     public sealed class AssetEntry
@@ -88,6 +89,8 @@ namespace xgEditor.CoreCLR
 
         // The icon colour of render pipelines (.xrp), also used by the Pipeline Editor.
         public static readonly Color32 PipelineColor = new(110, 196, 226, 255);
+        // The prefab rose (also the prefab bar and the Hierarchy's instance markers).
+        public static readonly Color32 PrefabColor = new(232, 100, 154, 255);
         // The icon colour of render textures (.xrt), the Camera component's colour.
         public static readonly Color32 RenderTextureColor = new(111, 179, 232, 255);
         // The icon colour of settings profiles (.xpp), the Volume component's colour.
@@ -110,6 +113,7 @@ namespace xgEditor.CoreCLR
             ["mat"] = AssetKind.Material, ["material"] = AssetKind.Material, ["xcm"] = AssetKind.Material,
             ["hlsl"] = AssetKind.Shader, ["hlsli"] = AssetKind.Shader,
             ["xco"] = AssetKind.Archetype,
+            ["xcf"] = AssetKind.Prefab,
             ["xrp"] = AssetKind.Pipeline,
             ["xrt"] = AssetKind.RenderTexture,
             ["xpp"] = AssetKind.Profile,
@@ -216,6 +220,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => Icon.ShaderFile,
             AssetKind.Mesh => Icon.Mesh,
             AssetKind.Archetype => Icon.Blocks,
+            AssetKind.Prefab => Icon.Prefab,
             AssetKind.Pipeline => Icon.Effects,
             AssetKind.RenderTexture => Icon.Camera,
             AssetKind.Profile => Icon.Lighting,
@@ -237,6 +242,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => ShaderColor,
             AssetKind.Mesh => Style.Color(StyleColor.IconComponent),
             AssetKind.Archetype => Style.Color(StyleColor.IconWarning),
+            AssetKind.Prefab => PrefabColor,
             AssetKind.Pipeline => PipelineColor,
             AssetKind.RenderTexture => RenderTextureColor,
             AssetKind.Profile => ProfileColor,
@@ -258,6 +264,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => "Shader",
             AssetKind.Mesh => "Mesh",
             AssetKind.Archetype => "Archetype",
+            AssetKind.Prefab => "Prefab",
             AssetKind.Pipeline => "Pipeline",
             AssetKind.RenderTexture => "Render Texture",
             AssetKind.Profile => "Profile",
@@ -280,6 +287,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Shader => "Shaders",
             AssetKind.Mesh => "Meshes",
             AssetKind.Archetype => "Archetypes",
+            AssetKind.Prefab => "Prefabs",
             AssetKind.Pipeline => "Pipelines",
             AssetKind.RenderTexture => "Render Textures",
             AssetKind.Profile => "Profiles",

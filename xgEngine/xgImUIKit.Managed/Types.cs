@@ -99,6 +99,8 @@ namespace xg.imui
         MarkdownFile,
         // ApiVersion 43.
         Puzzle, PuzzleUpright,
+        // ApiVersion 47: a prefab (two linked rounded squares with a dot).
+        Prefab,
     }
 
     // Mirrors xg::imui::TextFieldFlags.

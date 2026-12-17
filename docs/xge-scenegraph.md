@@ -26,8 +26,9 @@ Actors are global identities. The root SceneGraph holds their hierarchy and name
 | `UpdateActorsPerModule(dt, delta, user)` | Called by `Engine::Run` every frame; skips or steps paused modules |
 | `AddDestroyListener(moduleId, fn, user)` / `RemoveDestroyListener` / `RemoveDestroyListeners(moduleId)` | Hear about every destroyed actor; listeners go with their module |
 | `NotifyDestroyed(id)` | Called by the scene graph for each actor it destroys |
+| `AddActiveListener(moduleId, fn, user)` / `RemoveActiveListener` / `NotifyActiveChanged(id, active)` | Hear when an actor turns active or inactive in the hierarchy; removed with the module's destroy listeners |
 
-C# modules register their update callback through `XG_RegisterActorUpdate` and a destroy listener through `XG_ActorRegisterDestroyListener` (so they release their `Actor` objects when another module, or a parent's destruction, destroys an actor). The engine registers one destroy listener itself: the [component data registry](xge-components2.md#componentdataregistry) removes the actor from every pool.
+C# modules register their update callback through `XG_RegisterActorUpdate` and a destroy listener through `XG_ActorRegisterDestroyListener` (so they release their `Actor` objects when another module, or a parent's destruction, destroys an actor). The engine registers one destroy listener itself: the [component data registry](xge-components2.md#componentdataregistry) removes the actor from every pool. It also registers an active listener that moves the actor's elements to the active or inactive part of every pool. C# modules listen through `XG_ActorRegisterActiveListener` to attach or detach the actor's component updates and call `OnActivated` / `OnDeactivated`.
 
 ### Actor C exports
 
@@ -35,8 +36,9 @@ C# modules register their update callback through `XG_RegisterActorUpdate` and a
 
 | Group | Exports |
 |---|---|
-| Identity | `XG_CreateActor`, `XG_CreateActorWithName`, `XG_GetActorName`, `XG_SetActorName`, `XG_DestroyActor` |
+| Identity | `XG_CreateActor`, `XG_CreateActorWithName`, `XG_ActorCreateEx(name, parent, local transform or null, active)` (one call for spawning), `XG_GetActorName`, `XG_SetActorName`, `XG_DestroyActor` |
 | Hierarchy | `XG_ActorGetRoots`, `XG_ActorGetChildren`, `XG_ActorGetParent`, `XG_ActorSetParent` (keeps the world pose), `XG_ActorSetParentEx(child, parent, keepWorld)` |
+| Active flag | `XG_ActorSetActive`, `XG_ActorIsActiveSelf`, `XG_ActorIsActiveInHierarchy`, `XG_ActorRegisterActiveListener`, `XG_ActorUnregisterActiveListener` |
 | Updates and lifecycle | `XG_RegisterActorUpdate`, `XG_UnregisterActorUpdate`, `XG_ActorRegisterDestroyListener`, `XG_ActorUnregisterDestroyListener` |
 | Managed components | `XG_ActorRegisterComponentSource`, `XG_ActorGetComponentHandles`, `XG_ActorRegisterComponentFactory`, `XG_ActorAddComponent` |
 | Transforms | `XG_TransformAdd/Remove/Has`, `XG_TransformGetLocal/SetLocal`, `XG_TransformGetWorld/SetWorld`, `XG_TransformGetWorldMatrix`, batch `XG_TransformGetLocals/SetLocals/GetWorlds/SetWorlds`, `XG_TransformGetVersion`, `XG_TransformCollectChanged`, `XG_TransformGetActors` |
@@ -94,11 +96,15 @@ XG_BUILDNODETYPE(HierarchyNode,
 
 | Mixin | Data | Used today |
 |---|---|---|
-| `SceneNodeHierarchy` | `Parent`, `FirstChild`, `NextSibling` | Yes (`TreeSceneGraph`) |
+| `SceneNodeHierarchy` | `Parent`, `FirstChild`, `NextSibling`, `LastChild`, `PrevSibling` (O(1) append and removal), `ActiveSelf`, `ActiveInHierarchy` | Yes (`TreeSceneGraph`) |
 | `SceneNodeMetadata` | `Name`, `Tag` | Yes (actor names) |
 | `SceneNodeConstraints` | `Locked` | Declared, unused |
 
 User mixins use bits from `XG_DEFINE_USER_FLAG(n)` upward.
+
+### Active flag
+
+`SceneGraph::SetActive(id, active)` sets an actor's own flag; `IsActiveSelf` and `IsActiveInHierarchy` read it. `ActiveInHierarchy` is true only when the actor and every ancestor are active. `TreeSceneGraph` recomputes it for the subtree on `SetActive` and on `SetParent` (parents first) and calls `ActorRegistry::NotifyActiveChanged` for every actor whose `ActiveInHierarchy` changed. The C# side is in [Actors and components](xge-components.md#active-and-inactive-actors).
 
 ---
 

@@ -21,6 +21,9 @@ namespace xg
 
         SceneNode* GetNode(ActorID id) const override;
         int CopyRootIds(ActorID* out, int capacity) const override;
+        bool SetActive(ActorID id, bool active) override;
+        bool IsActiveSelf(ActorID id) const override;
+        bool IsActiveInHierarchy(ActorID id) const override;
 
     private:
 
@@ -29,5 +32,6 @@ namespace xg
 
         void AddChild(SceneNodeHierarchy* parent, SceneNodeHierarchy* child);
         void RemoveChild(SceneNodeHierarchy* child);
+        void RefreshActive(SceneNodeHierarchy* node);
     };
 }

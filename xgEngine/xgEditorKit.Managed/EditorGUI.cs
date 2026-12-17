@@ -7,6 +7,13 @@ using xg.math;
 
 namespace xg.editor
 {
+    // Draws over a property row after its drawer ran (row = the row's rect in the current draw space). Returns true when
+    // it handled the row's right-click.
+    public interface IPropertyRowDecorator
+    {
+        bool Decorate(SerializedProperty property, Rect row, bool rightClicked);
+    }
+
     // Inspector drawing on top of xg.imui.Gui: PropertyField picks the field's drawer and adds [Header] and [Tooltip].
     public static class EditorGUI
     {
@@ -15,6 +22,9 @@ namespace xg.editor
         // Called with a field's label and value text when its row is right-clicked (a read-only Inspector offers Copy
         // value); null ignores right-clicks.
         public static Action<string, string>? RowContext { get; set; }
+
+        // Marks rows after they are drawn (prefab override strips); null draws plain rows.
+        public static IPropertyRowDecorator? RowDecorator { get; set; }
 
         public static void PropertyField(SerializedProperty property, string? label = null)
         {
@@ -26,6 +36,9 @@ namespace xg.editor
             }
 
             string text = label ?? property.DisplayName;
+            IPropertyRowDecorator? decorator = RowDecorator;
+            Vector2 start = decorator is not null ? Gui.CursorPosition : default;
+            float width = decorator is not null ? Gui.AvailableSize.x : 0.0f;
             using (Gui.Id(property.PropertyPath))
             {
                 try
@@ -36,7 +49,14 @@ namespace xg.editor
                     DrawerRegistry.GetDrawer(property).OnGUI(property, text);
                     if (property.HasMultipleTargets)
                         Gui.MixedValue(0);
-                    if (Gui.TakeRowRightClick() && RowContext is { } context)
+                    bool rightClicked = Gui.TakeRowRightClick();
+                    if (decorator is not null)
+                    {
+                        float bottom = MathF.Max(Gui.CursorPosition.y - 2.0f, start.y + 4.0f);
+                        if (decorator.Decorate(property, new Rect(start, new Vector2(start.x + width, bottom)), rightClicked))
+                            rightClicked = false;
+                    }
+                    if (rightClicked && RowContext is { } context)
                         context(text, ValueText(property.Value));
                 }
                 catch (Exception e)

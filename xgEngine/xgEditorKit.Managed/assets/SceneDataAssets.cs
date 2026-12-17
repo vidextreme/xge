@@ -16,13 +16,20 @@ namespace xg.editor
         public int ComponentCount { get; private set; }
         public int SkippedOverrides { get; private set; }
 
-        // Throws InvalidDataException when the scene can't load as is (SceneAsset.Ordered problems).
-        public static SceneData FromAsset(SceneAsset asset)
+        // Throws InvalidDataException when the scene can't load as is (SceneAsset.Ordered problems, or a prefab instance
+        // that can't resolve). Prefab instances become the actors they resolve to (library = the project's prefabs).
+        public static SceneData FromAsset(SceneAsset asset, PrefabLibrary? library = null)
         {
             List<string> errors = new();
             List<SceneActorAsset> ordered = asset.Ordered(errors);
             if (errors.Count > 0)
                 throw new InvalidDataException(string.Join("; ", errors));
+            return FromActors(PrefabFlatten.ExpandInstances(ordered, library));
+        }
+
+        // From actors ordered parents first, with scene-local ids; references to them become "#<index>".
+        public static SceneData FromActors(List<SceneActorAsset> ordered)
+        {
             Dictionary<string, int> indices = new(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < ordered.Count; i++)
                 indices[ordered[i].Id] = i;
@@ -34,6 +41,8 @@ namespace xg.editor
                     ["name"] = actor.Name,
                     ["parent"] = actor.Parent.Length > 0 ? indices[actor.Parent] : -1,
                 };
+                if (!actor.Active)
+                    json["active"] = false;
                 if (actor.HasTransform)
                     json["transform"] = new JsonObject
                     {
@@ -66,7 +75,8 @@ namespace xg.editor
 
     // Builds .xcs scenes into Library/Data/Scenes/<guid>.xdn: one item with SCHD (layout version, actor count,
     // component count, skipped composition overrides) and SCAC (the SceneData actors as UTF-8 JSON), read by the
-    // runtime SceneLoader (xgSharedKit.Managed).
+    // runtime SceneLoader (xgSharedKit.Managed). The importer flattens prefab instances (it can read the project's
+    // prefabs; the processor can't), so the raw file already holds the packed chunks.
     public static class SceneDataAssets
     {
         public const string ItemKind = "scene";
@@ -112,7 +122,7 @@ namespace xg.editor
         private sealed class Importer : IAssetImporter
         {
             public string Id => "scene.xcs";
-            public int Version => 1;
+            public int Version => 2;
             public string DataFolder => "Scenes";
             public string DataExtension => ProcessedExtension;
 
@@ -123,7 +133,10 @@ namespace xg.editor
                 try
                 {
                     SceneAsset asset = SceneAsset.Read(sourcePath);
-                    return Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(asset.ContentJSON())));
+                    PrefabSources? sources = PrefabSources.For(sourcePath);
+                    sources?.Refresh();
+                    string deps = sources?.DependencyHash(PrefabFlatten.InstanceGuids(asset)) ?? string.Empty;
+                    return Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(asset.ContentJSON() + "|" + deps)));
                 }
                 catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
                 {
@@ -134,8 +147,10 @@ namespace xg.editor
             public IReadOnlyList<AssetDataFile> Import(string sourcePath, JsonObject settings)
             {
                 byte[] text = File.ReadAllBytes(sourcePath);
-                SceneData.FromAsset(ParseScene(Encoding.UTF8.GetString(text)));
-                AssetDataItem item = new(ItemKind, string.Empty, new List<ChunkData> { new(SourceChunk, text) });
+                PrefabSources? sources = PrefabSources.For(sourcePath);
+                sources?.Refresh();
+                SceneData data = SceneData.FromAsset(ParseScene(Encoding.UTF8.GetString(text)), sources?.Library());
+                AssetDataItem item = new(ItemKind, string.Empty, Pack(data));
                 return new[] { new AssetDataFile(RawExtension, RawKind, new List<AssetDataItem> { item }, Store: false) };
             }
         }
@@ -143,7 +158,7 @@ namespace xg.editor
         private sealed class Processor : IAssetProcessor
         {
             public string Id => "scene.pack";
-            public int Version => 1;
+            public int Version => 2;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 
@@ -152,8 +167,10 @@ namespace xg.editor
                 List<AssetDataItem> items = new();
                 foreach (AssetDataItem item in raw.Items)
                 {
-                    SceneAsset asset = ParseScene(Encoding.UTF8.GetString(item.Chunks.First(c => c.Type == SourceChunk).Data));
-                    items.Add(new AssetDataItem(item.Kind, item.Path, Pack(SceneData.FromAsset(asset))));
+                    if (item.Chunks.FirstOrDefault(c => c.Type == SourceChunk) is ChunkData source)
+                        items.Add(new AssetDataItem(item.Kind, item.Path, Pack(SceneData.FromAsset(ParseScene(Encoding.UTF8.GetString(source.Data))))));
+                    else
+                        items.Add(new AssetDataItem(item.Kind, item.Path, item.Chunks));
                 }
                 return new AssetDataFile(ProcessedExtension, ProcessedKind, items);
             }

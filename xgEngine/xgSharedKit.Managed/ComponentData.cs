@@ -138,6 +138,17 @@ namespace xg
             return new Span<T>(dense, (int)count);
         }
 
+        // The elements of active actors only (the start of the pool), slot order. Valid until the next add, remove or
+        // active change of that type.
+        public static Span<T> AllActive<T>(out ReadOnlySpan<ActorID> owners) where T : unmanaged, IComponentData
+        {
+            ActorID* o = null;
+            uint count = 0;
+            void* dense = Native.GetDenseActive(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, (ulong**)&o, &count);
+            owners = new ReadOnlySpan<ActorID>(o, (int)count);
+            return new Span<T>(dense, (int)count);
+        }
+
         internal static T* Pointer<T>(ActorID actor) where T : unmanaged, IComponentData
         {
             nint engine = ScriptRuntime._enginePtr;
@@ -268,6 +279,9 @@ namespace xg
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGetDense")]
             public static partial void* GetDense(nint engine, uint moduleId, uint type, ulong** owners, uint* count);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGetDenseActive")]
+            public static partial void* GetDenseActive(nint engine, uint moduleId, uint type, ulong** owners, uint* count);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataMarkAllChanged")]
             public static partial void MarkAllChanged(nint engine, uint moduleId, uint type);

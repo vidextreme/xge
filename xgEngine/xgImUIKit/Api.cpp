@@ -1,4 +1,4 @@
-// Copyright (c) 2026 John David Uy
+﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "xgImUI.h"
 #include "ImUIInternal.h"
@@ -3007,6 +3007,16 @@ namespace xg
         const ImVec2 min = ImGui::GetItemRectMin();
         const ImVec2 max = ImGui::GetItemRectMax();
         interop::Store(out, Rect(Vec2(min.x - origin.x, min.y - origin.y), Vec2(max.x - origin.x, max.y - origin.y)));
+        return true;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIGetCursorPosition(imui::Context* ctx, Vec2* out)
+    {
+        if (!ctx || !out)
+            return false;
+        const ImVec2 origin = ctx->Origin();
+        const ImVec2 cursor = ImGui::GetCursorScreenPos();
+        interop::Store(out, Vec2(cursor.x - origin.x, cursor.y - origin.y));
         return true;
     }
 

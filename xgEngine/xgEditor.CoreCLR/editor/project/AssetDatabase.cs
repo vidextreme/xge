@@ -202,6 +202,7 @@ namespace xgEditor.CoreCLR
             PhysicsMaterialAssets.Register(Pipeline);
             ControlProfileAssets.Register(Pipeline);
             SceneDataAssets.Register(Pipeline);
+            PrefabDataAssets.Register(Pipeline);
             PipelineAssets.Register(Pipeline);
             Sync();
             _startupScanned = true;
@@ -393,6 +394,21 @@ namespace xgEditor.CoreCLR
             _settling.Remove(path);
             if (_metas.ContainsKey(path) && Pipeline.CanImport(path))
                 QueueBuild(path);
+        }
+
+        // Queues builds of assets whose inputs changed outside their own file (scenes and prefabs using a changed prefab);
+        // unchanged ones finish as up to date.
+        public void RequestBuilds(IEnumerable<string> paths)
+        {
+            Refresh();
+            foreach (string raw in paths)
+            {
+                string path = AssetIndex.Normalize(raw);
+                if (_cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
+                    record.Hash = null;
+                if (_metas.ContainsKey(path) && Pipeline.CanImport(path))
+                    QueueBuild(path);
+            }
         }
 
         // Creates a new asset file with this text in a folder ("Assets/..."), adding " 1", " 2"... to the name when it's
@@ -979,6 +995,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.Material => Icon.Material,
                     AssetKind.Shader => Icon.Code,
                     AssetKind.Archetype => Icon.Blocks,
+                    AssetKind.Prefab => Icon.Prefab,
                     AssetKind.Pipeline => Icon.Effects,
                     AssetKind.RenderTexture => Icon.Camera,
                     AssetKind.Profile => Icon.Lighting,

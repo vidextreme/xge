@@ -17,6 +17,13 @@ namespace xg
         void ReadJSON(JsonNode node);
     }
 
+    // A struct or class whose saved form leaves out fields that carry nothing (unused slots). Fields left out keep the
+    // value of the object they're read into: zero for a new data element, the constructor's value for a new component.
+    public interface ISerializedFieldFilter
+    {
+        bool WritesField(string name);
+    }
+
     public static class SerializedValues
     {
         private const string InterfaceName = "xg.ISerializedValue";

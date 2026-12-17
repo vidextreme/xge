@@ -4,6 +4,7 @@
 #include "xgPointers.h"
 #include "xgComponentData.h"
 #include "ComponentPool.h"
+#include <unordered_set>
 
 namespace xg
 {
@@ -46,6 +47,10 @@ namespace xg
         void ReleaseUpdater(DataTypeID type, uint32_t moduleId) override;
         int32_t CopyTypes(DataTypeID* out, int32_t capacity) const override;
         int32_t Join(DataTypeID type, DataTypeID other, int32_t* outSlots, int32_t capacity) const override;
+        void SetActorActive(ActorID actor, bool active) override;
+        bool IsActorActive(ActorID actor) const override;
+        uint32_t GetActiveCount(DataTypeID type) const override;
+        void* GetDenseActive(DataTypeID type, const ActorID** owners, uint32_t* count) override;
 
     private:
         struct TypeEntry
@@ -65,6 +70,7 @@ namespace xg
 
         std::vector<xgUniquePtr<TypeEntry>> _types;
         std::unordered_map<std::string, DataTypeID> _keys;
+        std::unordered_set<ActorID> _inactive;
         uint64_t _version = 0;
     };
 }

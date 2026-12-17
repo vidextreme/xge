@@ -98,15 +98,32 @@ namespace xg
         // OwnerIdOf for a holder of any load context (0 when it has no reference fields or no owner).
         public static ulong OwnerIdAnyContext(object holder) => CallInHolderContext(holder, nameof(OwnerIdOf)) is ulong id ? id : 0;
 
+        private sealed class HolderMethods
+        {
+            public MethodInfo? BindSelf;
+            public MethodInfo? OwnerIdOf;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Type, HolderMethods> _holderMethods = new();
+
         private static object? CallInHolderContext(object holder, string method)
         {
-            foreach (FieldInfo field in ReloadState.VisibleFields(holder.GetType()))
+            HolderMethods methods = _holderMethods.GetValue(holder.GetType(), static type =>
             {
-                if (RefBaseOf(ElementOf(field.FieldType)) is not { } refType)
-                    continue;
-                return refType.GetMethod(method, BindingFlags.Public | BindingFlags.Static, new[] { typeof(object) })?.Invoke(null, new[] { holder });
-            }
-            return null;
+                foreach (FieldInfo field in ReloadState.Visible(type))
+                {
+                    if (RefBaseOf(ElementOf(field.FieldType)) is not { } refType)
+                        continue;
+                    return new HolderMethods
+                    {
+                        BindSelf = refType.GetMethod(nameof(BindSelf), BindingFlags.Public | BindingFlags.Static, new[] { typeof(object) }),
+                        OwnerIdOf = refType.GetMethod(nameof(OwnerIdOf), BindingFlags.Public | BindingFlags.Static, new[] { typeof(object) }),
+                    };
+                }
+                return new HolderMethods();
+            });
+            MethodInfo? call = method == nameof(BindSelf) ? methods.BindSelf : methods.OwnerIdOf;
+            return call?.Invoke(null, new[] { holder });
         }
 
         private static readonly Dictionary<Type, FieldInfo[]> _refFields = new();

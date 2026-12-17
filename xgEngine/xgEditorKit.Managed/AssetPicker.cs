@@ -41,7 +41,7 @@ namespace xg.editor
         // A thumbnail of the asset, or null (the field shows the kind icon).
         Texture? ThumbnailOf(string guid) => null;
         // Whether assets of a kind have thumbnails: their fields and drop-down rows are larger to show them.
-        bool HasThumbnails(string kind) => kind is "material" or "archetype" or "mesh" or "image" or "texture";
+        bool HasThumbnails(string kind) => kind is "material" or "archetype" or "mesh" or "image" or "texture" or "prefab";
         // Built-in engine assets of a kind, listed in their own source after the project.
         IReadOnlyList<AssetChoice> ListBuiltIn(string kind) => EngineAssets.List(kind);
         // The cooked collision of a model (project or built-in), or null when it has none.
@@ -473,6 +473,21 @@ namespace xg.editor
             string guid = value.ToString();
             if (_picker.Field(property.Name, label, kind, ref guid))
                 property.Value = AssetReference.FromText(guid);
+        }
+    }
+
+    // Draws PrefabRef fields as prefab pickers.
+    [CustomPropertyDrawer(typeof(PrefabRef))]
+    public sealed class PrefabRefDrawer : PropertyDrawer
+    {
+        private readonly AssetPicker _picker = new();
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            PrefabRef value = property.Value is PrefabRef reference ? reference : default;
+            string guid = value.ToString();
+            if (_picker.Field(property.Name, label, "prefab", ref guid))
+                property.Value = PrefabRef.FromText(guid);
         }
     }
 }

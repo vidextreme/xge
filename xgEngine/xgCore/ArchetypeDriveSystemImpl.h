@@ -71,6 +71,7 @@ namespace xg
 
         static void OnRemoved(void* user, ActorID actor, uint32_t slot);
         static void OnMoved(void* user, ActorID actor, uint32_t from, uint32_t to);
+        static void OnSwapped(void* user, uint32_t a, uint32_t b);
 
         void ReleaseParts(SlotState& state);
         void DespawnActors(SlotState& state);

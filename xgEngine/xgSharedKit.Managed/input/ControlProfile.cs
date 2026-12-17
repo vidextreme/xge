@@ -423,7 +423,7 @@ namespace xg
         public static ControlProfileData? Read(ResourceGUID guid)
         {
             byte[]? bytes = Resources.ReadFile(guid, DataExtension);
-            if (bytes is null || Resources.ValidateChunkFile(bytes) != ChunkFileStatus.Valid || !SceneLoader.TryFirstItem(bytes, out ResourceGUID item)
+            if (bytes is null || Resources.ValidateChunkFile(bytes) != ChunkFileStatus.Valid || !Prefab.TryFirstItem(bytes, out ResourceGUID item)
                 || !Resources.FindChunk(bytes, item, JSONChunk, out ulong offset, out ulong size))
                 return null;
             return ControlProfileData.Parse(System.Text.Encoding.UTF8.GetString(bytes, (int)offset, (int)size));

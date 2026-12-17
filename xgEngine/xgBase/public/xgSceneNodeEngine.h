@@ -27,6 +27,10 @@ namespace xg
         SceneNodeHierarchy* Parent = nullptr;
         SceneNodeHierarchy* FirstChild = nullptr;
         SceneNodeHierarchy* NextSibling = nullptr;
+        SceneNodeHierarchy* LastChild = nullptr;
+        SceneNodeHierarchy* PrevSibling = nullptr;
+        bool ActiveSelf = true;
+        bool ActiveInHierarchy = true;
     };
 
     struct SceneNodeMetadata : SceneNodeMixinBase

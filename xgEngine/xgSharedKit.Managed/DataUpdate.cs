@@ -116,6 +116,22 @@ namespace xg
         // Runs on the main thread at playback.
         public void Invoke(Action action) => _entries.Add(new Entry { Op = Op.Invoke, Action = action });
 
+        // Spawns a prefab at playback (main thread), at a world position and rotation; configure gets the root.
+        public void Spawn(Prefab prefab, xg.math.Vector3 position, xg.math.Quaternion rotation, ActorID? parent = null, Action<Actor>? configure = null) =>
+            Invoke(() => prefab.Spawn(parent, (position, rotation), configure));
+
+        // Loads (once) and spawns a prefab asset at playback.
+        public void Spawn(PrefabRef prefab, xg.math.Vector3 position, xg.math.Quaternion rotation, ActorID? parent = null, Action<Actor>? configure = null) =>
+            Invoke(() => Prefab.Load(prefab)?.Spawn(parent, (position, rotation), configure));
+
+        // Clones an actor of this module at playback, next to it; configure gets the copy.
+        public void Clone(ActorID actor, Action<Actor>? configure = null) =>
+            Invoke(() =>
+            {
+                if (ActorRegistry.TryGet(actor, out Actor? source) && source.IsValid)
+                    configure?.Invoke(source.Clone());
+            });
+
         private void Record<T>(Op op, uint type, ActorID actor, in T value, string? name) where T : unmanaged
         {
             int size = sizeof(T);
@@ -294,7 +310,7 @@ namespace xg
 
             ulong* owners = null;
             uint count = 0;
-            void* dense = ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count);
+            void* dense = ComponentData.Native.GetDenseActive(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count);
             if (count == 0 || dense == null)
                 return;
             int n = (int)count;

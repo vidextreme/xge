@@ -13,6 +13,8 @@ namespace xg
 
         private bool _adopted;
 
+        private bool _inactive;
+
         private Transform? _transform;
 
         // True for a proxy of an actor another module created (see Adopt).
@@ -32,6 +34,24 @@ namespace xg
         public static Actor Create(string actorName)
         {
             Actor actor = new() { ID = ActorUtils.XG_CreateActorWithName(ScriptRuntime._enginePtr, actorName, ScriptRuntime.ModuleID) };
+            ActorRegistry.Register(actor);
+            return actor;
+        }
+
+        // Spawning in one native call: name, parent (local pose kept), own active flag and an optional transform.
+        internal static unsafe Actor Create(string actorName, ActorID? parent, TransformData? local, bool active)
+        {
+            TransformData pose = local ?? default;
+            ulong id = ActorUtils.XG_ActorCreateEx(ScriptRuntime._enginePtr, actorName, parent?.Value ?? 0, local is null ? null : &pose, active ? (byte)1 : (byte)0, ScriptRuntime.ModuleID);
+            if (id == 0)
+                throw new InvalidOperationException($"Cannot create actor {actorName}.");
+            Actor actor = new() { ID = new ActorID(id) };
+            if (!active)
+                actor._inactive = true;
+            else if (parent is ActorID p && p.Value != 0)
+                actor.SyncActive();
+            if (local is not null)
+                actor._transform = new Transform(actor.ID);
             ActorRegistry.Register(actor);
             return actor;
         }
@@ -69,11 +89,65 @@ namespace xg
             ActorRef.BindSelf(component, ID);
             if (component is IComponent attachable)
                 attachable.OnAttached(this);
+            if (!_inactive)
+                AttachUpdates(component);
+            return component;
+        }
+
+        // The actor's own active flag. Turning it off deactivates its whole subtree.
+        public bool ActiveSelf
+        {
+            get { ThrowIfDestroyed(); return ActorTree.IsActiveSelf(ID); }
+        }
+
+        // True when this actor and every ancestor are active.
+        public bool ActiveInHierarchy => IsValid && !_inactive;
+
+        public void SetActive(bool active)
+        {
+            ThrowIfDestroyed();
+            if (!ActorTree.SetActive(ID, active))
+                throw new InvalidOperationException($"Cannot change the active state of actor {(ulong)ID}.");
+        }
+
+        internal void SyncActive() => _inactive = !ActorTree.IsActiveInHierarchy(ID);
+
+        internal void OnActiveChanged(bool active)
+        {
+            if (!IsValid || _inactive == !active)
+                return;
+            _inactive = !active;
+            object[] components = _components.ToArray();
+            if (active)
+            {
+                foreach (object component in components)
+                    AttachUpdates(component);
+                foreach (object component in components)
+                    if (component is IComponent attachable)
+                        attachable.OnActivated();
+                return;
+            }
+            foreach (object component in components)
+                if (component is IComponent attachable)
+                    attachable.OnDeactivated();
+            foreach (object component in components)
+                DetachUpdates(component);
+        }
+
+        private static void AttachUpdates(object component)
+        {
             if (component is IComponentUpdate updatable)
                 updatable.Attach();
             if (component is IComponentFixedUpdate fixedUpdatable)
                 fixedUpdatable.AttachFixed();
-            return component;
+        }
+
+        private static void DetachUpdates(object component)
+        {
+            if (component is IComponentUpdate updatable)
+                updatable.Detach();
+            if (component is IComponentFixedUpdate fixedUpdatable)
+                fixedUpdatable.DetachFixed();
         }
 
         // The actor's native transform, or null when it has none.
@@ -120,7 +194,7 @@ namespace xg
             }
         }
 
-        private bool HasComponent(Type type)
+        public bool HasComponent(Type type)
         {
             foreach (object component in _components)
                 if (type.IsInstanceOfType(component))
@@ -133,6 +207,7 @@ namespace xg
         internal static Actor Adopt(ActorID id)
         {
             Actor actor = new() { ID = id, _adopted = true };
+            actor.SyncActive();
             ActorRegistry.Register(actor);
             return actor;
         }
@@ -141,6 +216,7 @@ namespace xg
         internal static Actor Reattach(ActorID id, bool adopted)
         {
             Actor actor = new() { ID = id, _adopted = adopted };
+            actor.SyncActive();
             ActorRegistry.Register(actor);
             return actor;
         }
@@ -155,8 +231,11 @@ namespace xg
             return null;
         }
 
-        internal bool RemoveComponent(object component)
+        // Removes a component this actor holds (OnDetached runs). The Transform goes through RemoveTransform.
+        public bool RemoveComponent(object component)
         {
+            if (component is Transform)
+                return RemoveTransform();
             ScriptThread.CheckMain("Actor.RemoveComponent");
             int index = _components.IndexOf(component);
             if (index < 0)
@@ -233,12 +312,10 @@ namespace xg
             IsValid = false;
         }
 
-        private static void DetachComponent(object component)
+        private void DetachComponent(object component)
         {
-            if (component is IComponentUpdate updatable)
-                updatable.Detach();
-            if (component is IComponentFixedUpdate fixedUpdatable)
-                fixedUpdatable.DetachFixed();
+            if (!_inactive)
+                DetachUpdates(component);
             if (component is IComponent attachable)
                 attachable.OnDetached();
             ActorRegistry.ClearOwner(component);
@@ -257,6 +334,9 @@ namespace xg
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_CreateActorWithName", StringMarshalling = StringMarshalling.Utf8)]
             internal static partial ulong XG_CreateActorWithName(nint engine, string actorName, uint moduleId);
+
+            [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorCreateEx", StringMarshalling = StringMarshalling.Utf8)]
+            internal static unsafe partial ulong XG_ActorCreateEx(nint engine, string actorName, ulong parent, TransformData* local, byte active, uint moduleId);
 
             internal static string GetActorName(ActorID id)
             {

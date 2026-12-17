@@ -19,6 +19,7 @@ namespace xg
         private static readonly delegate* managed<T, float, void> _update = &T.OnUpdate;
 
         private readonly List<T?> _components = new();
+        private readonly Dictionary<object, int> _index = new(ReferenceEqualityComparer.Instance);
         private int _removed;
         private bool _registered;
 
@@ -31,20 +32,16 @@ namespace xg
                 ActorRegistry.AddGroup(this);
                 _registered = true;
             }
+            _index[component] = _components.Count;
             _components.Add(component);
         }
 
         public void Remove(T component)
         {
-            for (int i = 0; i < _components.Count; i++)
-            {
-                if (ReferenceEquals(_components[i], component))
-                {
-                    _components[i] = default;
-                    _removed++;
-                    return;
-                }
-            }
+            if (!_index.Remove(component, out int i))
+                return;
+            _components[i] = default;
+            _removed++;
         }
 
         public void Update(float deltaTime)
@@ -64,11 +61,15 @@ namespace xg
                 return;
             _components.RemoveAll(c => c is null);
             _removed = 0;
+            _index.Clear();
+            for (int i = 0; i < _components.Count; i++)
+                _index[_components[i]!] = i;
         }
 
         public void Clear()
         {
             _components.Clear();
+            _index.Clear();
             _removed = 0;
         }
     }
@@ -81,6 +82,7 @@ namespace xg
         private static readonly delegate* managed<T, float, void> _update = &T.OnFixedUpdate;
 
         private readonly List<T?> _components = new();
+        private readonly Dictionary<object, int> _index = new(ReferenceEqualityComparer.Instance);
         private int _removed;
         private bool _registered;
 
@@ -93,20 +95,16 @@ namespace xg
                 ActorRegistry.AddFixedGroup(this);
                 _registered = true;
             }
+            _index[component] = _components.Count;
             _components.Add(component);
         }
 
         public void Remove(T component)
         {
-            for (int i = 0; i < _components.Count; i++)
-            {
-                if (ReferenceEquals(_components[i], component))
-                {
-                    _components[i] = default;
-                    _removed++;
-                    return;
-                }
-            }
+            if (!_index.Remove(component, out int i))
+                return;
+            _components[i] = default;
+            _removed++;
         }
 
         public void Update(float deltaTime)
@@ -126,11 +124,15 @@ namespace xg
                 return;
             _components.RemoveAll(c => c is null);
             _removed = 0;
+            _index.Clear();
+            for (int i = 0; i < _components.Count; i++)
+                _index[_components[i]!] = i;
         }
 
         public void Clear()
         {
             _components.Clear();
+            _index.Clear();
             _removed = 0;
         }
     }

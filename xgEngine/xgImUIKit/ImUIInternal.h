@@ -156,6 +156,8 @@ namespace xg::imui::detail
         MarkdownFile,
         // ApiVersion 43.
         Puzzle, PuzzleUpright,
+        // ApiVersion 47.
+        Prefab,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

@@ -75,6 +75,7 @@ namespace xg
         RemoveChild(child);
         if (parent)
             AddChild(parent, child);
+        RefreshActive(child);
     }
 
     void TreeSceneGraph::Traverse(SceneNode* rootNode,
@@ -127,15 +128,62 @@ namespace xg
         return static_cast<int>(roots.size());
     }
 
+    bool TreeSceneGraph::SetActive(ActorID id, bool active)
+    {
+        auto it = _nodes.find(id);
+        if (it == _nodes.end())
+            return false;
+        SceneNodeHierarchy* node = it->second;
+        if (node->ActiveSelf == active)
+            return true;
+        node->ActiveSelf = active;
+        RefreshActive(node);
+        return true;
+    }
+
+    bool TreeSceneGraph::IsActiveSelf(ActorID id) const
+    {
+        auto it = _nodes.find(id);
+        return it != _nodes.end() && it->second->ActiveSelf;
+    }
+
+    bool TreeSceneGraph::IsActiveInHierarchy(ActorID id) const
+    {
+        auto it = _nodes.find(id);
+        return it != _nodes.end() && it->second->ActiveInHierarchy;
+    }
+
+    void TreeSceneGraph::RefreshActive(SceneNodeHierarchy* node)
+    {
+        const bool parentActive = !node->Parent || node->Parent->ActiveInHierarchy;
+        if (node->ActiveInHierarchy == (parentActive && node->ActiveSelf))
+            return;
+        std::vector<SceneNodeHierarchy*> stack{ node };
+        while (!stack.empty())
+        {
+            SceneNodeHierarchy* h = stack.back();
+            stack.pop_back();
+            const bool active = (!h->Parent || h->Parent->ActiveInHierarchy) && h->ActiveSelf;
+            if (h->ActiveInHierarchy == active)
+                continue;
+            h->ActiveInHierarchy = active;
+            _registry->NotifyActiveChanged(h->Owner->Id, active);
+            for (SceneNodeHierarchy* child = h->LastChild; child; child = child->PrevSibling)
+                stack.push_back(child);
+        }
+    }
+
     void TreeSceneGraph::AddChild(SceneNodeHierarchy* parent,
         SceneNodeHierarchy* child)
     {
         child->Parent = parent;
         child->NextSibling = nullptr;
-        SceneNodeHierarchy** link = &parent->FirstChild;
-        while (*link)
-            link = &(*link)->NextSibling;
-        *link = child;
+        child->PrevSibling = parent->LastChild;
+        if (parent->LastChild)
+            parent->LastChild->NextSibling = child;
+        else
+            parent->FirstChild = child;
+        parent->LastChild = child;
     }
 
     void TreeSceneGraph::RemoveChild(SceneNodeHierarchy* child)
@@ -144,19 +192,17 @@ namespace xg
         if (!parent)
             return;
 
-        SceneNodeHierarchy** link = &parent->FirstChild;
-
-        while (*link)
-        {
-            if (*link == child)
-            {
-                *link = child->NextSibling;
-                break;
-            }
-            link = &(*link)->NextSibling;
-        }
+        if (child->PrevSibling)
+            child->PrevSibling->NextSibling = child->NextSibling;
+        else
+            parent->FirstChild = child->NextSibling;
+        if (child->NextSibling)
+            child->NextSibling->PrevSibling = child->PrevSibling;
+        else
+            parent->LastChild = child->PrevSibling;
 
         child->Parent = nullptr;
         child->NextSibling = nullptr;
+        child->PrevSibling = nullptr;
     }
 }

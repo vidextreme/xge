@@ -438,6 +438,10 @@ namespace xg
                     {
                         static_cast<ComponentDataRegistry*>(user)->RemoveActor(id);
                     }, componentData);
+                reg.AddActiveListener(moduleID, [](void* user, ActorID id, bool active)
+                    {
+                        static_cast<ComponentDataRegistry*>(user)->SetActorActive(id, active);
+                    }, componentData);
                 return componentData;
             });
 

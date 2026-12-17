@@ -239,6 +239,7 @@ namespace xgEditor.CoreCLR
                     {
                         using (Gui.Horizontal())
                         {
+                            DrawActiveToggle(driver.Actor, readOnly);
                             if (readOnly)
                                 DrawLockedMark();
                             using (Gui.Font(FontStyle.Bold))
@@ -259,6 +260,7 @@ namespace xgEditor.CoreCLR
             }
             if (driver is null)
                 return;
+            PrefabBar.Draw(driver.Actor);
             Gui.Space(2.0f);
 
             IReadOnlyList<object> components = driver.Components;
@@ -280,11 +282,14 @@ namespace xgEditor.CoreCLR
             Dictionary<string, int> seen = new();
             int startDrag = -1;
             int placed = 0;
+            PrefabOverlay.BeginActor(driver.Actor);
             for (int i = 0; i < components.Count; i++)
             {
                 if (view.Tab != 0 && view.Tab != i + 1)
                     continue;
                 object component = components[i];
+                if (view.Tab == 0 && PrefabOverlay.HiddenByLens(driver.Actor, component))
+                    continue;
                 Type type = TypeBridge.ToEditor(component.GetType());
                 string typeKey = TypeBridge.KeyOf(type);
                 int occurrence = seen.TryGetValue(typeKey, out int count) ? count : 0;
@@ -350,6 +355,9 @@ namespace xgEditor.CoreCLR
             if (startDrag >= 0 && view.Drag is null)
                 view.Drag = ComponentDrag.Start(components, view.Units, startDrag, false, Gui.MousePosition);
             UpdateDragHook(view, driver, components);
+            PrefabOverlay.UpdateHook(Rect.FromXYWH(Gui.CursorPosition.x, Gui.CursorPosition.y, 10.0f, 10.0f));
+            PrefabOverlay.End();
+            PrefabOverlay.OnGUI();
         }
 
         // Follows the mouse, drops on release (Escape cancels). Called in the content's draw space before the cards.
@@ -438,6 +446,27 @@ namespace xgEditor.CoreCLR
         }
 
         // The amber lock in front of a locked actor's name.
+        private static void DrawActiveToggle(ActorID actor, bool readOnly)
+        {
+            bool active = ActorTree.IsActiveSelf(actor);
+            bool before = active;
+            using (Gui.Disabled(readOnly))
+            {
+                if (Gui.Checkbox("##actor_active", ref active) && active != before)
+                    SetActive(actor, active);
+            }
+            Gui.Tooltip(ActorTree.IsActiveInHierarchy(actor) || !active
+                ? "Active: an inactive actor and everything under it stop updating, drawing and simulating."
+                : "Active, but a parent is inactive, so this actor is inactive in the hierarchy.");
+        }
+
+        internal static void SetActive(ActorID actor, bool active)
+        {
+            if (!ActorTree.SetActive(actor, active))
+                return;
+            Debug.Log($"[Debug] Inspector set {ActorTree.GetName(actor)} {(active ? "active" : "inactive")}");
+        }
+
         private static void DrawLockedMark()
         {
             using var canvas = Gui.Canvas("##locked_mark", new Vector2(16.0f, Gui.MeasureText("A").y));
@@ -453,6 +482,7 @@ namespace xgEditor.CoreCLR
                 DrawTransform(view, transform, readOnly);
                 return;
             }
+            PrefabOverlay.BeginComponent(driver.Actor, component);
             SerializedObject serialized = driver.Serialized(component);
             if (DataSetAccess.Of(component) is DataSetAccess set)
             {
@@ -472,6 +502,7 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < count; i++)
             {
                 object? boxed = set.GetData(i);
+                PrefabOverlay.BeginData(i);
                 IComponentDataEditor? editor = ComponentEditors.DataEditor(set.DataType(i));
                 if (editor is not null && boxed is not null)
                 {
@@ -493,6 +524,7 @@ namespace xgEditor.CoreCLR
                     EditorGUI.ObjectFields(new SerializedObject(boxed));
                 set.SetData(i, boxed);
             }
+            PrefabOverlay.EndData();
         }
 
         private static bool TransformField(string label, ref Vector3 value, NumberFieldStyle style, float speed)
@@ -534,13 +566,15 @@ namespace xgEditor.CoreCLR
             Vector3 scale = local.Scale;
             bool changed = false;
             Gui.TakeRowRightClick();
+            (Vector2 At, float Width) row = (Gui.CursorPosition, Gui.AvailableSize.x);
             if (TransformField("Position", ref position, NumberFieldStyle.Tagged("x,y,z"), 0.1f))
             {
                 local.Position = position;
                 changed = true;
             }
-            if (Gui.TakeRowRightClick() && readOnly)
+            if (TransformRow(row, "position") && readOnly)
                 RequestCopy(view, "Position", EditorGUI.ValueText(position));
+            row = (Gui.CursorPosition, Gui.AvailableSize.x);
             if (TransformField("Rotation", ref euler, NumberFieldStyle.Ranged(-180.0f, 180.0f, "x,y,z"), 0.5f))
             {
                 view.Euler = euler;
@@ -548,20 +582,29 @@ namespace xgEditor.CoreCLR
                 local.Rotation = view.EulerSource;
                 changed = true;
             }
-            if (Gui.TakeRowRightClick() && readOnly)
+            if (TransformRow(row, "rotation") && readOnly)
                 RequestCopy(view, "Rotation", EditorGUI.ValueText(euler));
+            row = (Gui.CursorPosition, Gui.AvailableSize.x);
             if (TransformField("Scale", ref scale, NumberFieldStyle.Tagged("x,y,z"), 0.01f))
             {
                 local.Scale = scale;
                 changed = true;
             }
-            if (Gui.TakeRowRightClick() && readOnly)
+            if (TransformRow(row, "scale") && readOnly)
                 RequestCopy(view, "Scale", EditorGUI.ValueText(scale));
             if (changed && !readOnly)
                 transform.Local = local;
 
             Vector3 world = transform.Position;
             Gui.PropertyLabel("World position", $"{world.x:0.###}, {world.y:0.###}, {world.z:0.###}");
+        }
+
+        // Takes the row's right-click and gives the prefab overlay the row; true when the click is still unhandled.
+        private static bool TransformRow((Vector2 At, float Width) row, string field)
+        {
+            bool rightClicked = Gui.TakeRowRightClick();
+            Rect rect = new(row.At, new Vector2(row.At.x + row.Width, MathF.Max(Gui.CursorPosition.y - 2.0f, row.At.y + 4.0f)));
+            return !PrefabOverlay.Row(rect, PrefabResolved.TransformComponent, field, rightClicked) && rightClicked;
         }
 
         private static bool SameRotation(Quaternion a, Quaternion b)

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -30,12 +31,15 @@ namespace xg
                         ["fields"] = WriteFields(component, type),
                     });
                 }
-                actors.Add(new JsonObject
+                JsonObject saved = new()
                 {
                     ["id"] = (ulong)actor.ID,
                     ["adopted"] = actor.IsAdopted,
                     ["components"] = components,
-                });
+                };
+                if (!actor.IsAdopted && !ActorTree.IsActiveSelf(actor.ID))
+                    saved["active"] = false;
+                actors.Add(saved);
             }
             JsonArray data = new();
             foreach (Actor actor in ActorRegistry.Actors.ToArray())
@@ -120,6 +124,12 @@ namespace xg
                 if (node?["id"] is not JsonNode idNode || !ActorRegistry.TryGet(new ActorID(idNode.GetValue<ulong>()), out Actor? actor))
                     continue;
                 actorCount++;
+                if (!actor.IsAdopted)
+                {
+                    bool active = node["active"]?.GetValue<bool>() ?? true;
+                    if (ActorTree.IsActiveSelf(actor.ID) != active)
+                        ActorTree.SetActive(actor.ID, active);
+                }
                 List<object> live = actor.Components.ToList();
                 HashSet<object> matched = new(ReferenceEqualityComparer.Instance);
                 foreach (JsonNode? entry in node["components"]?.AsArray() ?? new JsonArray())
@@ -184,23 +194,45 @@ namespace xg
             return skipped;
         }
 
-        public static IEnumerable<FieldInfo> VisibleFields(Type type)
+        private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly ConditionalWeakTable<Type, FieldInfo[]> _visible = new();
+        private static readonly ConditionalWeakTable<Type, FieldInfo[]> _all = new();
+        private static readonly ConditionalWeakTable<Type, Dictionary<string, FieldInfo>> _byName = new();
+
+        public static IEnumerable<FieldInfo> VisibleFields(Type type) => Visible(type);
+
+        // Cached per type (weakly, so script types can still unload).
+        internal static FieldInfo[] Visible(Type type) => _visible.GetValue(type, static t =>
+            t.GetFields(InstanceFields).Where(field => !field.IsLiteral && !HasAttribute(field, typeof(HideInInspectorAttribute))
+                && (field.IsPublic || HasAttribute(field, typeof(SerializeFieldAttribute)))).ToArray());
+
+        private static FieldInfo[] AllFields(Type type) => _all.GetValue(type, static t => t.GetFields(InstanceFields));
+
+        private static Dictionary<string, FieldInfo> FieldsByName(Type type) => _byName.GetValue(type, static t =>
         {
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            foreach (FieldInfo field in type.GetFields(flags))
-            {
-                if (field.IsLiteral || field.IsDefined(typeof(HideInInspectorAttribute), true))
-                    continue;
-                if (field.IsPublic || field.IsDefined(typeof(SerializeFieldAttribute), true))
-                    yield return field;
-            }
-        }
+            Dictionary<string, FieldInfo> fields = Visible(t).ToDictionary(f => f.Name);
+            foreach (FieldInfo renamed in fields.Values.ToList())
+                foreach (FormerlyNamedAttribute former in renamed.GetCustomAttributes<FormerlyNamedAttribute>(false))
+                    fields.TryAdd(former.FullName, renamed);
+            return fields;
+        });
+
+        // Matched by full name: a type from another load context carries that context's copy of the attribute.
+        private static bool HasAttribute(MemberInfo member, Type attribute) =>
+            member.CustomAttributes.Any(a => a.AttributeType.FullName == attribute.FullName);
+
+        private static bool IsHiddenField(Type type, string name) =>
+            type.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is FieldInfo field
+            && !field.IsLiteral && Array.IndexOf(Visible(type), field) < 0;
 
         private static JsonObject WriteFields(object target, Type type)
         {
             JsonObject fields = new();
-            foreach (FieldInfo field in VisibleFields(type))
+            ISerializedFieldFilter? filter = target as ISerializedFieldFilter;
+            foreach (FieldInfo field in Visible(type))
             {
+                if (filter is not null && !filter.WritesField(field.Name))
+                    continue;
                 JsonNode? value = WriteValue(field.GetValue(target), field.FieldType, 0);
                 if (value is not null)
                     fields[field.Name] = new JsonObject { ["type"] = field.FieldType.FullName, ["value"] = value };
@@ -232,7 +264,7 @@ namespace xg
             if (type.IsValueType && !type.IsPrimitive && depth < 8)
             {
                 JsonObject fields = new();
-                foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                foreach (FieldInfo field in AllFields(type))
                 {
                     JsonNode? inner = WriteValue(field.GetValue(value), field.FieldType, depth + 1);
                     if (inner is not null)
@@ -247,15 +279,13 @@ namespace xg
         {
             if (saved is null)
                 return;
-            Dictionary<string, FieldInfo> fields = VisibleFields(type).ToDictionary(f => f.Name);
-            foreach (FieldInfo renamed in fields.Values.ToList())
-                foreach (FormerlyNamedAttribute former in renamed.GetCustomAttributes<FormerlyNamedAttribute>(false))
-                    fields.TryAdd(former.FullName, renamed);
+            Dictionary<string, FieldInfo> fields = FieldsByName(type);
             foreach ((string name, JsonNode? entry) in saved)
             {
                 if (!fields.TryGetValue(name, out FieldInfo? field))
                 {
-                    skipped.Add($"{type.Name}.{name} (field removed or renamed)");
+                    if (!IsHiddenField(type, name))
+                        skipped.Add($"{type.Name}.{name} (field removed or renamed)");
                     continue;
                 }
                 string? savedType = null;
@@ -304,7 +334,7 @@ namespace xg
             if (type.IsValueType && node is JsonObject saved && depth < 8)
             {
                 object boxed = current ?? Activator.CreateInstance(type)!;
-                foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                foreach (FieldInfo field in AllFields(type))
                     if (saved.TryGetPropertyValue(field.Name, out JsonNode? inner))
                         field.SetValue(boxed, ReadValue(inner, field.FieldType, field.GetValue(boxed), depth + 1));
                 return boxed;

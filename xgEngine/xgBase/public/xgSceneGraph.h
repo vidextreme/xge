@@ -28,6 +28,12 @@ namespace xg
 
         // Writes up to capacity ids of parentless nodes in creation (ascending id) order; returns the total root count.
         virtual int CopyRootIds(ActorID* out, int capacity) const = 0;
+
+        // An actor is active in the hierarchy when it and every ancestor are active. SetActive and SetParent update the
+        // subtree and report each change through ActorRegistry::NotifyActiveChanged. Returns false for unknown actors.
+        virtual bool SetActive(ActorID id, bool active) = 0;
+        virtual bool IsActiveSelf(ActorID id) const = 0;
+        virtual bool IsActiveInHierarchy(ActorID id) const = 0;
     protected:
         ActorRegistry* _registry;
     };

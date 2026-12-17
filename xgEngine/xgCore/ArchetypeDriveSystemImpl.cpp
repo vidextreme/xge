@@ -44,7 +44,7 @@ namespace xg
     {
         const DataTypeDesc desc = { ArchetypeDriverDataKey, sizeof(ArchetypeDriverData), alignof(uint64_t), ArchetypeDriverLayoutHash, DataTypeFlags::None };
         _type = _registry->RegisterType(ownerModuleId, &desc);
-        _listener = { nullptr, &ArchetypeDriveSystemImpl::OnRemoved, &ArchetypeDriveSystemImpl::OnMoved, this };
+        _listener = { nullptr, &ArchetypeDriveSystemImpl::OnRemoved, &ArchetypeDriveSystemImpl::OnMoved, this, &ArchetypeDriveSystemImpl::OnSwapped };
         _registry->AddListener(_type, &_listener);
     }
 
@@ -212,6 +212,15 @@ namespace xg
             self->ReleaseState(self->_slots[slot]);
     }
 
+    void ArchetypeDriveSystemImpl::OnSwapped(void* user, uint32_t a, uint32_t b)
+    {
+        auto* self = static_cast<ArchetypeDriveSystemImpl*>(user);
+        const size_t needed = static_cast<size_t>((std::max)(a, b)) + 1;
+        if (self->_slots.size() < needed)
+            self->_slots.resize(needed);
+        std::swap(self->_slots[a], self->_slots[b]);
+    }
+
     void ArchetypeDriveSystemImpl::OnMoved(void* user, ActorID, uint32_t from, uint32_t to)
     {
         auto* self = static_cast<ArchetypeDriveSystemImpl*>(user);
@@ -351,7 +360,7 @@ namespace xg
         const size_t first = draws.size();
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        auto* elements = static_cast<const ArchetypeDriverData*>(_registry->GetDense(_type, &owners, &count));
+        auto* elements = static_cast<const ArchetypeDriverData*>(_registry->GetDenseActive(_type, &owners, &count));
         if (_slots.size() < count)
             _slots.resize(count);
         for (uint32_t i = 0; i < count && elements; ++i)

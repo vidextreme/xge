@@ -48,6 +48,11 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ControlProfileAssets.cs" Link="assets\ControlProfileAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneAssets.cs" Link="assets\SceneAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneDataAssets.cs" Link="assets\SceneDataAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrefabAssets.cs" Link="assets\PrefabAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrefabResolver.cs" Link="assets\PrefabResolver.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrefabDiff.cs" Link="assets\PrefabDiff.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrefabApply.cs" Link="assets\PrefabApply.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrefabDataAssets.cs" Link="assets\PrefabDataAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\GameSettingsAssets.cs" Link="assets\GameSettingsAssets.cs" />
   </ItemGroup>
 

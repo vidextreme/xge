@@ -694,6 +694,16 @@ namespace xg::imui::detail
         case Icon::PuzzleUpright:
             PuzzlePiece(dl, c, h, col, icon == Icon::PuzzleUpright);
             break;
+        case Icon::Prefab:
+        {
+            const float r = h * 0.25f;
+            const ImU32 fill = (col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(((col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) * 0.25f) << IM_COL32_A_SHIFT);
+            dl->AddRect(OnGrid(c, h, 6.75f, 2.25f), OnGrid(c, h, 21.75f, 17.25f), col, r, ImDrawFlags_None, 1.3f);
+            dl->AddRectFilled(OnGrid(c, h, 2.25f, 6.75f), OnGrid(c, h, 17.25f, 21.75f), fill, r);
+            dl->AddRect(OnGrid(c, h, 2.25f, 6.75f), OnGrid(c, h, 17.25f, 21.75f), col, r, ImDrawFlags_None, 1.3f);
+            dl->AddCircleFilled(OnGrid(c, h, 9.75f, 14.25f), h * 0.2f, col, 12);
+            break;
+        }
         case Icon::Split:
         {
             const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.65f) + 0.5f);

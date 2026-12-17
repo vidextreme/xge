@@ -156,6 +156,7 @@ namespace xg
     void ActorRegistryImpl::RemoveDestroyListeners(uint32_t moduleId)
     {
         std::erase_if(_destroyListeners, [&](const DestroyListener& l) { return l.ModuleId == moduleId; });
+        std::erase_if(_activeListeners, [&](const ActiveListener& l) { return l.ModuleId == moduleId; });
         RemoveFixedUpdateCallback(moduleId);
     }
 
@@ -199,5 +200,25 @@ namespace xg
         const std::vector<DestroyListener> listeners = _destroyListeners;
         for (const DestroyListener& l : listeners)
             l.Fn(l.User, id);
+    }
+
+    void ActorRegistryImpl::AddActiveListener(uint32_t moduleId, ActorActiveFn fn, void* user)
+    {
+        if (!fn)
+            return;
+        RemoveActiveListener(moduleId, fn, user);
+        _activeListeners.push_back({ moduleId, fn, user });
+    }
+
+    void ActorRegistryImpl::RemoveActiveListener(uint32_t moduleId, ActorActiveFn fn, void* user)
+    {
+        std::erase_if(_activeListeners, [&](const ActiveListener& l) { return l.ModuleId == moduleId && l.Fn == fn && l.User == user; });
+    }
+
+    void ActorRegistryImpl::NotifyActiveChanged(ActorID id, bool active)
+    {
+        const std::vector<ActiveListener> listeners = _activeListeners;
+        for (const ActiveListener& l : listeners)
+            l.Fn(l.User, id, active);
     }
 }

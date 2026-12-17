@@ -283,7 +283,7 @@ namespace xg
             use.Seen = false;
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        const auto* elements = _registry && _volumeType != 0 ? static_cast<const VolumeData*>(_registry->GetDense(_volumeType, &owners, &count)) : nullptr;
+        const auto* elements = _registry && _volumeType != 0 ? static_cast<const VolumeData*>(_registry->GetDenseActive(_volumeType, &owners, &count)) : nullptr;
         for (uint32_t i = 0; i < count && elements; ++i)
         {
             const VolumeData& data = elements[i];
@@ -412,7 +412,7 @@ namespace xg
         }
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        const auto* elements = static_cast<const CameraData*>(_registry->GetDense(_cameraType, &owners, &count));
+        const auto* elements = static_cast<const CameraData*>(_registry->GetDenseActive(_cameraType, &owners, &count));
         uint32_t main = UINT32_MAX;
         for (uint32_t i = 0; i < count && elements; ++i)
             if ((static_cast<uint32_t>(elements[i].Flags) & static_cast<uint32_t>(CameraFlags::Main)) != 0 && elements[i].Target != CameraTarget::RenderTexture
@@ -468,7 +468,7 @@ namespace xg
             return false;
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        const auto* elements = static_cast<const EnvironmentData*>(_registry->GetDense(_environmentType, &owners, &count));
+        const auto* elements = static_cast<const EnvironmentData*>(_registry->GetDenseActive(_environmentType, &owners, &count));
         if (!elements || count == 0)
             return false;
         const EnvironmentData& data = elements[0];

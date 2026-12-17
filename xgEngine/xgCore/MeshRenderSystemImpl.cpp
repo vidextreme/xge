@@ -38,7 +38,7 @@ namespace xg
     {
         const DataTypeDesc desc = { MeshRendererDataKey, sizeof(MeshRendererData), alignof(uint64_t), MeshRendererLayoutHash, DataTypeFlags::None };
         _type = _registry->RegisterType(ownerModuleId, &desc);
-        _listener = { nullptr, &MeshRenderSystemImpl::OnRemoved, &MeshRenderSystemImpl::OnMoved, this };
+        _listener = { nullptr, &MeshRenderSystemImpl::OnRemoved, &MeshRenderSystemImpl::OnMoved, this, &MeshRenderSystemImpl::OnSwapped };
         _registry->AddListener(_type, &_listener);
     }
 
@@ -86,6 +86,15 @@ namespace xg
         auto* self = static_cast<MeshRenderSystemImpl*>(user);
         if (slot < self->_slots.size())
             self->ReleaseState(self->_slots[slot]);
+    }
+
+    void MeshRenderSystemImpl::OnSwapped(void* user, uint32_t a, uint32_t b)
+    {
+        auto* self = static_cast<MeshRenderSystemImpl*>(user);
+        const size_t needed = static_cast<size_t>((std::max)(a, b)) + 1;
+        if (self->_slots.size() < needed)
+            self->_slots.resize(needed);
+        std::swap(self->_slots[a], self->_slots[b]);
     }
 
     void MeshRenderSystemImpl::OnMoved(void* user, ActorID, uint32_t from, uint32_t to)
@@ -213,7 +222,7 @@ namespace xg
 
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        auto* elements = static_cast<const MeshRendererData*>(_registry->GetDense(_type, &owners, &count));
+        auto* elements = static_cast<const MeshRendererData*>(_registry->GetDenseActive(_type, &owners, &count));
         if (_slots.size() < count)
             _slots.resize(count);
         for (uint32_t i = 0; i < count && elements; ++i)

@@ -65,6 +65,8 @@ The Hierarchy groups roots under one header per loaded scene, with an amber dot 
 - **Order:** actors are written parents first, in Hierarchy order. A missing parent, a cycle, or a duplicate actor or component id stops a load with an error.
 - **Actor ids** are scene-local GUIDs, stable across saves. Runtime `ActorID`s are new on every load.
 - **Transforms** are optional per actor.
+- **Active flag:** `"active": false` marks an inactive actor; active actors don't write the key.
+- **Prefab instances** are one entry each: the root actor with a `prefab` block (`guid` plus the instance's `overrides`), not copies of the prefab's actors. Their members get scene ids derived from the instance id and their path in the prefab, so references to them resolve. See [Prefabs](xge-prefabs.md#file-format).
 - **Field values** use the hot-reload capture form: `{ field: { type, value } }` for the Inspector-visible fields. Data components (`ComponentDataSet`) also save one `data` entry per element, captured from the boxed struct.
 - **Unknown top-level keys** are kept on rewrite, so scene-wide settings can be added later.
 
@@ -166,6 +168,7 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 | Hierarchy drag and drop | `xgEditor.CoreCLR/editor/HierarchyDrop.cs` |
 | Multi-actor and group Inspector | `xgEditor.CoreCLR/editor/inspector/MultiActorInspectorTool.cs`, `GroupInspectorTool.cs`; mixed values in `SerializedProperty` |
 | References | `xgSharedKit.Managed/ActorRef.cs`, `xgEditorKit.Managed/ReferenceDrawer.cs` (`ReferenceDrawer`, `DragPayload`), `ActorPicker.cs` (`ActorPicker`, `IActorBrowser`); blink and focus in `xgEditor.CoreCLR/editor/scene/ActorPing.cs` |
+| Prefab instances in scenes | `xgEditor.CoreCLR/editor/prefab/PrefabInstances.cs` (see [Prefabs](xge-prefabs.md#code-map)) |
 | Modals (save as, open, unsaved) | `xgEditor.CoreCLR/editor/scene/SceneDialogs.cs`; actors rename through the shared `RenameDialog` |
 | Composition Actor spawn hook | `CompositionComponents.Spawned` (`xgEditor.CoreCLR/editor/archetype/`) |
 
@@ -173,7 +176,7 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 
 ## Runtime loading
 
-Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. `xg.SceneLoader.Load(guid)` creates them in the calling module. The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
+Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
 
 ## Future design
 

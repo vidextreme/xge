@@ -6,7 +6,9 @@ Gameplay code is written in C# against `xgSharedKit.Managed`, and runs the same 
 
 | Piece | State |
 |---|---|
-| `Actor` API | Working |
+| `Actor` API (create, hierarchy, components, move/copy, clone, destroy later) | Working |
+| Active and inactive actors (`SetActive`, `ActiveInHierarchy`, `OnActivated`/`OnDeactivated`) | Working: packed active elements per native pool |
+| Prefabs at runtime (`Prefab`, `Spawn`, `SpawnAsync`, `Capture`) | Working, see [Prefabs](xge-prefabs.md) |
 | Object components (any object, `IComponent`, `Component`) | Working, including runtime attachment |
 | Behaviour updates (`IComponentUpdate<T>`, CRTP) | Working, every frame in play |
 | Native `Transform` (optional per actor) | Working: proxy over the engine's `TransformSystem` |
@@ -18,21 +20,212 @@ Gameplay code is written in C# against `xgSharedKit.Managed`, and runs the same 
 
 ## Actor
 
+An `Actor` is a handle on a native actor (a global `ActorID`) plus the components this module attached to it. Everything below lives in `xgSharedKit.Managed` (`Actor.cs`, `ActorHierarchy.cs`, `ActorComponents.cs`) and works the same in the editor and in a game run. Structural changes (create, destroy, add or remove components, reparent) are main-thread only; from parallel data updates, record them in the `CommandBuffer` (see [Deferred changes](#deferred-changes-from-data-updates)).
+
+The examples use these namespaces and a few sample components:
+
 ```csharp
-Actor actor = Actor.Create("player");
-actor.Name = "hero";
+using xg;
+using xg.math;
 
-var player = actor.AddComponent<PlayerComponent>();
-var same   = actor.GetComponent<PlayerComponent>();
-actor.RemoveComponent<PlayerComponent>();
-
-actor.Parent = otherActor;          // keeps the world pose when the actor has a Transform
-actor.Destroy();                    // destroys its children too
+public sealed class Health : Component { public float Value = 100.0f; }
+public sealed class Armor : Component { public float Rating = 5.0f; }
+public sealed class Weapon : Component { public float Damage = 10.0f; }
 ```
 
-- `Actor.Create` asks the engine for a new global `ActorID` (`XG_CreateActor` / `XG_CreateActorWithName`) and registers the managed `Actor` in the module's `ActorRegistry`.
+### Create, name and destroy
+
+```csharp
+Actor player = Actor.Create("Player");                                          // a root actor, no Transform
+Actor gun = Actor.Create("Gun", player);                                        // under player
+Actor crate = Actor.Create("Crate", new Vector3(2, 0, 5), Quaternion.Identity); // with a Transform at a world pose
+
+player.Name = "Hero";
+bool alive = player.IsValid;          // false once destroyed
+
+crate.Destroy();                      // now, with everything under it
+gun.Destroy(3.0f);                    // after 3 s of game time (0 = once this frame's updates are done)
+player.DestroyChildren();             // everything under player; player stays
+```
+
+- `Actor.Create` asks the engine for a new global `ActorID` and registers the managed `Actor` in the module's `ActorRegistry`. A new actor has no Transform unless the overload with a position makes one (or `AddTransform` adds it).
 - `Destroy` detaches every component, unregisters the actor and destroys it natively. Native destruction takes the whole subtree, children first; every module hears about each destroyed actor through a destroy listener and releases its own `Actor` object. Using a destroyed actor throws `ObjectDisposedException`.
-- `ActorRegistry.Count`, `Actors`, `TryGet(id, out actor)`, `GetOwner(component)` and `FrameCount` are available for queries. `ActorTree` reads the hierarchy across every module (`GetRoots`, `GetChildren`, `GetParent`, `SetParent(child, parent, keepWorld)`, `GetComponents`).
+- `Destroy(seconds)` counts down with the component updates, so it waits while they're paused (edit mode, a paused game).
+
+### Hierarchy
+
+```csharp
+gun.SetParent(player, keepWorld: true);     // keep the world pose (false keeps the local pose)
+gun.Parent = player;                         // same as keepWorld: true
+gun.SetParent(null, keepWorld: true);        // back to the root
+
+Actor? barrel = player.Find("Gun/Barrel");   // a path of child names under player
+ActorID? anyId = player.FindID("Gun/Barrel"); // the same path, also through actors other modules made
+Actor top = gun.Root;                        // the topmost ancestor this module knows
+bool under = gun.IsChildOf(player);          // at any depth
+
+foreach (Actor child in player.Children)     // direct children, in order
+    Debug.Log(child.Name);
+List<Actor> children = new();
+player.GetChildren(children);                // the same, into a reused list
+int count = player.ChildCount;
+```
+
+`Find`, `Root`, `Children` and `GetChildren` return the actors this module knows; `FindID(path)` and `ActorTree` (`GetRoots`, `GetChildren`, `GetParent`, `SetParent(child, parent, keepWorld)`, `GetComponents`) see every module's actors.
+
+### Active and inactive actors
+
+```csharp
+Actor door = Actor.Create("Door");
+door.SetActive(false);                // its own flag
+bool self = door.ActiveSelf;          // false
+bool live = door.ActiveInHierarchy;   // false when it or any ancestor is inactive
+door.SetActive(true);
+
+ActorID other = door.ID;              // any actor, whichever module made it
+ActorTree.SetActive(other, false);
+bool otherSelf = ActorTree.IsActiveSelf(other);
+bool otherLive = ActorTree.IsActiveInHierarchy(other);
+```
+
+An actor is active in the hierarchy only when it and every ancestor are active. While it's inactive:
+
+- its components get no updates or fixed updates, and nothing draws, lights or simulates it: mesh renderers, archetype drivers, lights, cameras, colliders and physics bodies skip it. Each native data pool keeps its active elements packed first, so systems loop over active elements only (the Transform pool is the exception: poses stay readable and writable).
+- components hear about the change through `OnDeactivated` and, later, `OnActivated`:
+
+```csharp
+public sealed class Beacon : Component
+{
+    protected override void OnActivated() => Debug.Log($"{Actor.Name} is on");
+    protected override void OnDeactivated() => Debug.Log($"{Actor.Name} is off");
+}
+```
+
+`IComponent` has the same two methods as default interface methods. Components added to an inactive actor start detached from the updates. The active flag is saved in scenes and prefabs (`"active": false`), restored at Stop, and toggled by the checkbox before the actor's name in the Inspector; the Hierarchy dims inactive actors.
+
+### Components
+
+```csharp
+Health health = player.AddComponent<Health>();       // a new instance
+player.AddComponent(typeof(Armor));                   // by type
+player.AddComponent(new Weapon { Damage = 25 });      // an existing object
+
+Health? h = player.GetComponent<Health>();            // the first that `is Health` (interfaces work)
+bool armored = player.HasComponent<Armor>();
+bool armoredToo = player.HasComponent(typeof(Armor));     // by type
+if (player.TryGetComponent(out Weapon? weapon))
+    weapon.Damage *= 2;
+Armor armor = player.GetOrAddComponent<Armor>();
+
+List<Component> all = new();
+player.GetComponents(all);                            // every match, in order (the Transform first when it matches)
+IReadOnlyList<object> attached = player.Components;  // what this module attached
+
+Weapon? held = player.GetComponentInChildren<Weapon>();                     // this actor, then its subtree depth first
+Weapon? any = player.GetComponentInChildren<Weapon>(includeInactive: true); // inactive actors too
+Health? owner = gun.GetComponentInParent<Health>(includeSelf: false);       // up the ancestors
+
+player.RemoveComponent<Armor>();
+player.RemoveComponent(health);
+
+Transform transform = crate.AddTransform();           // the optional native Transform
+transform.LocalPosition = new Vector3(0, 1, 0);
+Transform? same = crate.Transform;
+crate.RemoveTransform();
+```
+
+### Move and copy components
+
+```csharp
+Actor left = Actor.Create("Left");
+Actor right = Actor.Create("Right");
+Weapon sword = left.AddComponent<Weapon>();
+
+left.MoveComponent(sword, right);                         // the same object, detached here and attached there
+Weapon? copy = right.CopyComponent<Weapon>(left);         // a new Weapon on left with the same values
+Actor.CopyComponent(sword, left, CopyMode.Overwrite);     // paste into left's existing Weapon (static: any actor's component)
+right.CopyComponents(left, CopyMode.SkipIfPresent);       // every component (and the Transform's pose)
+Actor.CopyValues(sword, copy!);                           // values only, between two components of one type
+```
+
+- `CopyMode.Add` adds another component, `Overwrite` pastes into the existing one (adding one when there's none), `SkipIfPresent` keeps the existing one.
+- Copies carry the Inspector-visible fields and the data elements of data components. `[DontCopy]` keeps a field out (also out of `Clone` and `Capture`), and `IComponentCopy.OnCopied(source)` copies whatever else a copy needs:
+
+```csharp
+public sealed class Inventory : Component, IComponentCopy
+{
+    public int Slots = 8;
+    [DontCopy] public int CachedWeight;
+    private readonly List<string> _items = new();
+
+    public void OnCopied(object source) => _items.AddRange(((Inventory)source)._items);
+}
+```
+
+- `MoveComponent` can't move the Transform: the target gets this actor's pose and this actor loses its Transform. A component from another module (a game script, seen from the editor) is copied through the module that defines it.
+
+### Clone, capture and spawn
+
+```csharp
+Actor clone = player.Clone();                                    // next to it: same parent, same local pose
+Actor moved = player.Clone(parent: gun, keepWorld: false);       // under gun, with player's local pose
+
+Prefab snapshot = player.Capture();                              // the actor and its subtree, as they are now
+Actor fromSnapshot = snapshot.Spawn(new Vector3(0, 0, 10), Quaternion.Identity);
+
+PrefabRef turret = PrefabRef.FromText("1d2bc15ff7584c6d9d22ade9ea5b6f79");   // usually a field set in the Inspector
+Actor? placed = Actor.Spawn(turret, new Vector3(4, 0, 0), Quaternion.Identity, configure: a => a.Name = "Turret 1");
+Operation<Actor> loading = Actor.SpawnAsync(turret);             // loads and spawns over several frames; await it
+```
+
+References between the copied actors (`ActorRef`, `ComponentRef<T>`) point at the copies, references to other actors stay as they are, and self references follow each copy. Prefabs, async spawning and `Operation` are covered in [Prefabs](xge-prefabs.md).
+
+### Deferred changes from data updates
+
+Parallel data updates can't change structure directly; they record it and the main thread plays it back after the pass:
+
+```csharp
+public struct Fuse : IComponentData { public float Seconds; }
+
+public sealed class Bomb : ComponentDataSet<Fuse>, IComponentDataUpdate<Bomb, Fuse>
+{
+    public static PrefabRef Explosion;
+
+    public static void OnDataUpdate(ref Fuse fuse, in DataUpdateContext ctx)
+    {
+        fuse.Seconds -= ctx.DeltaTime;
+        if (fuse.Seconds > 0)
+            return;
+        ctx.Commands.Spawn(Explosion, Vector3.Zero(), Quaternion.Identity, configure: blast => blast.Destroy(2.0f));
+        ctx.Commands.Destroy(ctx.Actor);
+    }
+}
+```
+
+`CommandBuffer` also has `Clone(actor, configure)`, `SetData`, `AddData`, `RemoveData`, `SetLocalTransform`, `SetWorldTransform` and `Invoke(action)`.
+
+### References to actors and components
+
+```csharp
+public sealed class Turret : Component
+{
+    public ActorRef Target = new();                       // any actor
+    public ComponentRef<Health> TargetHealth = new();     // a component found through its actor
+
+    public void Aim()
+    {
+        if (Target.Actor is { } target && TargetHealth.Value is { } life && life.Value > 0)
+            Debug.Log($"Aiming at {target.Name}");
+    }
+}
+```
+
+Reference fields are saved by scene-local id and drawn with an actor picker and drop target. Details in [Scenes](xge-scenes.md#actor-references).
+
+### Queries
+
+- `ActorRegistry.Count`, `Actors`, `TryGet(id, out actor)`, `GetOwner(component)` and `FrameCount` query the module's actors.
+- `ActorTree` reads the hierarchy across every module.
 
 ---
 
@@ -381,7 +574,27 @@ public class NPCComponent : ComponentDataSet<NPCData>
 - `ComponentDataSet<T1>` up to `<T1, T2, T3, T4>` derive from `Component`. Attaching adds one reference to the actor's element of each declared type (created zero-filled); detaching releases it. Two components declaring the same struct share the element.
 - `Data1` … `Data4` return `ref Ti` straight into the pool. Elements move when others are removed, so don't keep pointers or `ref` locals across frames; reading `DataN` again is cheap.
 - Structs are `unmanaged` and implement `IComponentData`. The type registers itself on first use in each module (key `"Full.Name, Assembly"`, with its field layout). `[ComponentDataKey("xg.Name")]` gives it a fixed pool name instead: it binds to the engine's pool of that name (`TransformData` is `"xg.Transform"`) or registers a shared pool under it, so every module reads the same pool (`CameraData` is `"xg.Camera"`).
-- Raw API without a component: `ComponentData.Get<T>(actor)` (ref), `Has`, `TryGet`, `Add` (one reference), `Release`, `Remove` (whatever the count) and `All<T>(out owners)` (the whole pool as a span).
+- Raw API without a component: `ComponentData.Get<T>(actor)` (ref), `Has`, `TryGet`, `Add` (one reference), `Release`, `Remove` (whatever the count), `All<T>(out owners)` (the whole pool as a span) and `AllActive<T>(out owners)` (only the elements of active actors, packed at the start of the pool):
+
+```csharp
+Span<NPCData> live = ComponentData.AllActive<NPCData>(out ReadOnlySpan<ActorID> owners);
+for (int i = 0; i < live.Length; i++)
+    live[i].Awareness += live[i].AwarenessGainRate;   // owners[i] is the actor of live[i]
+```
+
+  Both spans are valid until the next add, remove or active change of that type.
+- **Saving only what's used:** a data struct (or component) that implements `ISerializedFieldFilter` leaves out fields that carry nothing when it's captured into a scene, prefab or play-mode snapshot. Left-out fields keep the value of the object they're read into (zero for a new data element). `MeshRendererData` uses it to skip the unused submesh slots:
+
+```csharp
+public struct Loadout : IComponentData, ISerializedFieldFilter
+{
+    public int SlotCount;
+    public int Slot0, Slot1, Slot2, Slot3;
+
+    public readonly bool WritesField(string name) =>
+        !name.StartsWith("Slot") || name == "SlotCount" || name[4] - '0' < SlotCount;
+}
+```
 - The Inspector draws each data struct under the component's own fields and writes edits back, for components from any module (a project's included). An editor can replace that list for one struct with an `IComponentDataEditor`, or add a card under a component with an `IComponentPreview` (`xg.editor.ComponentEditors.Register`, or any such class in a project's Editor scripts; see Camera below and [Inspector: attributes and drawers](#inspector-attributes-and-drawers) above).
 - **Hot reload:** pools are shared, so data survives. If a struct's layout changes, the registry migrates the pool in place: fields matched by name, type and size are kept, the others start at zero, and a warning lists dropped fields.
 - **Play mode:** every script data pool is captured at Play and restored at Stop; elements created during play are removed.

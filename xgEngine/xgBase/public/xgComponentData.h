@@ -21,6 +21,9 @@ namespace xg
         EngineOwned = 1u << 0,
         // Kept when the registering module unloads (script types survive hot reload); elements still go with their actors.
         Shared = 1u << 1,
+        // The pool keeps every element in its active range, whatever the actor's active state (e.g. "xg.Transform", whose
+        // world poses stay correct while an actor is inactive).
+        IgnoresActive = 1u << 2,
     };
 
     // Key is copied by RegisterType ("Full.Type.Name, Assembly" for managed types). Size > 0, Align a power of two <= 64.
@@ -42,6 +45,9 @@ namespace xg
         void (*Removed)(void* user, ActorID actor, uint32_t slot);
         void (*Moved)(void* user, ActorID actor, uint32_t from, uint32_t to);
         void* User;
+        // Two elements traded slots (an actor's active state changed). Without it, the swap is reported as three Moved
+        // events through the scratch slot one past the end.
+        void (*Swapped)(void* user, uint32_t a, uint32_t b);
     };
 
     class ComponentDataRegistry : public Subsystem
@@ -104,6 +110,15 @@ namespace xg
 
         // For each element of type (slot order), writes the slot of the same actor's element of other, or -1. Returns count.
         virtual int32_t Join(DataTypeID type, DataTypeID other, int32_t* outSlots, int32_t capacity) const = 0;
+
+        // Active actors. Every pool keeps the elements of active actors in its first GetActiveCount slots (pools of
+        // IgnoresActive types keep all of them there); an actor's elements cross that boundary when it turns on or off,
+        // reported to listeners as Swapped. Systems that update a type walk GetDenseActive; GetDense still has everything.
+        // The scene graph calls SetActorActive when an actor's active-in-hierarchy state changes.
+        virtual void SetActorActive(ActorID actor, bool active) = 0;
+        virtual bool IsActorActive(ActorID actor) const = 0;
+        virtual uint32_t GetActiveCount(DataTypeID type) const = 0;
+        virtual void* GetDenseActive(DataTypeID type, const ActorID** owners, uint32_t* count) = 0;
     };
 
     inline uint32_t DataStride(uint32_t size, uint32_t align)

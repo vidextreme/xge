@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -703,6 +703,7 @@ namespace xgEditor.CoreCLR
                 case "meshes": case "model": case "models": kind = AssetKind.Mesh; return true;
                 case "mat": case "materials": case "xcm": kind = AssetKind.Material; return true;
                 case "archetype": case "archetypes": case "objects": case "xco": kind = AssetKind.Archetype; return true;
+                case "prefabs": case "xcf": kind = AssetKind.Prefab; return true;
                 case "pipeline": case "pipelines": case "xrp": kind = AssetKind.Pipeline; return true;
                 case "rendertextures": case "rt": case "xrt": kind = AssetKind.RenderTexture; return true;
                 case "profile": case "profiles": case "xpp": kind = AssetKind.Profile; return true;
@@ -1806,6 +1807,8 @@ namespace xgEditor.CoreCLR
                     MaterialEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ArchetypeAsset.IsArchetype(entry.RelPath))
                     ArchetypeEditorPanel.Open(entry.RelPath);
+                else if (xg.editor.PrefabAsset.IsPrefab(entry.RelPath))
+                    PrefabEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.PipelineAsset.IsPipeline(entry.RelPath))
                     PipelineEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ControlProfileAsset.IsControlProfile(entry.RelPath))
@@ -1984,6 +1987,15 @@ namespace xgEditor.CoreCLR
                 return;
             }
             AssetThumbnails.Draw(draw, rect, item.Entry!, size);
+            if (item.Entry!.Kind == AssetKind.Prefab && PrefabCache.ProblemOf(item.Entry.RelPath) is string problem)
+            {
+                Vector2 badge = new(rect.max.x - MathF.Max(size * 0.18f, 6.0f), rect.min.y + MathF.Max(size * 0.18f, 6.0f));
+                float radius = MathF.Max(size * 0.16f, 5.0f);
+                draw.CircleFilled(badge, radius, PrefabStyle.Broken);
+                draw.Icon(Icon.Warning, badge, radius * 1.3f, new Color32(255, 255, 255, 255));
+                Gui.HitArea("##prefab_problem", Rect.FromCenterSize(badge, new Vector2(radius * 2.0f, radius * 2.0f)));
+                Gui.Tooltip(problem);
+            }
         }
 
         private string Ellipsize(string text, int width)

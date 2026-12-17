@@ -15,6 +15,7 @@ namespace xg
         private static readonly List<IComponentUpdateGroup> _fixedGroups = new();
         private static readonly ConditionalWeakTable<object, Actor> _owners = new();
         private static readonly HashSet<IComponentUpdateGroup> _failedGroups = new();
+        private static readonly List<(Actor Actor, float Seconds)> _pendingDestroys = new();
         private static bool _attached;
         private static uint _moduleId;
 
@@ -52,6 +53,7 @@ namespace xg
         {
             ControlSystem.Tick();
             Physics.DispatchContacts();
+            Prefab.PumpSpawns();
             int groupCount = _groups.Count;
             for (int i = 0; i < groupCount; i++)
             {
@@ -68,7 +70,51 @@ namespace xg
             for (int i = 0; i < _groups.Count; i++)
                 _groups[i].FlushRemovals();
             DataUpdateGroup.UpdateAll(deltaTime);
+            DestroyPending(deltaTime);
             FrameCount++;
+        }
+
+        internal static void DestroyLater(Actor actor, float seconds)
+        {
+            for (int i = 0; i < _pendingDestroys.Count; i++)
+            {
+                if (ReferenceEquals(_pendingDestroys[i].Actor, actor))
+                {
+                    _pendingDestroys[i] = (actor, Math.Min(_pendingDestroys[i].Seconds, seconds));
+                    return;
+                }
+            }
+            _pendingDestroys.Add((actor, seconds));
+        }
+
+        private static void DestroyPending(float deltaTime)
+        {
+            if (_pendingDestroys.Count == 0)
+                return;
+            List<Actor> due = new();
+            for (int i = _pendingDestroys.Count - 1; i >= 0; i--)
+            {
+                (Actor actor, float seconds) = _pendingDestroys[i];
+                if (!actor.IsValid || seconds <= 0.0f)
+                {
+                    _pendingDestroys.RemoveAt(i);
+                    if (actor.IsValid)
+                        due.Add(actor);
+                }
+                else
+                    _pendingDestroys[i] = (actor, seconds - deltaTime);
+            }
+            foreach (Actor actor in due)
+            {
+                try
+                {
+                    actor.Destroy();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                }
+            }
         }
 
         internal static void FixedUpdate(float fixedDeltaTime)
@@ -168,6 +214,20 @@ namespace xg
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void NativeActorActive(nint user, ulong id, byte active)
+        {
+            try
+            {
+                if (_actors.TryGetValue(new ActorID(id), out Actor? actor))
+                    actor.OnActiveChanged(active != 0);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         private static int NativeComponentFactory(ulong id, byte* typeKey, int adopt)
         {
             try
@@ -193,9 +253,29 @@ namespace xg
             }
         }
 
-        // The type named by key ("Full.Name, AssemblyName") in this module's load context. With ownAssemblyOnly, types of
-        // the shared kit (loaded by every module) don't count, so only the module that defines the type adopts actors.
+        private static readonly Dictionary<(string Key, bool Own), Type?> _ownTypes = new();
+        private static bool _watchingAssemblies;
+
+        private static void OnAssemblyLoad(object? sender, AssemblyLoadEventArgs args) => _ownTypes.Clear();
+
+        // The type named by key ("Full.Name, AssemblyName") in this module's load context (cached until an assembly loads). With
+        // ownAssemblyOnly, types of the shared kit (loaded by every module) don't count, so only the module that defines
+        // the type adopts actors.
         internal static Type? FindOwnType(string key, bool ownAssemblyOnly)
+        {
+            if (_ownTypes.TryGetValue((key, ownAssemblyOnly), out Type? known))
+                return known;
+            if (!_watchingAssemblies)
+            {
+                AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+                _watchingAssemblies = true;
+            }
+            Type? type = FindOwnTypeUncached(key, ownAssemblyOnly);
+            _ownTypes[(key, ownAssemblyOnly)] = type;
+            return type;
+        }
+
+        private static Type? FindOwnTypeUncached(string key, bool ownAssemblyOnly)
         {
             int comma = key.LastIndexOf(',');
             if (comma <= 0)
@@ -223,6 +303,7 @@ namespace xg
             if (RuntimeFeature.IsDynamicCodeSupported)
                 XG_ActorRegisterComponentFactory(enginePtr, moduleId, 1, &NativeComponentFactory);
             XG_ActorRegisterDestroyListener(enginePtr, moduleId, &NativeActorDestroyed, 0);
+            XG_ActorRegisterActiveListener(enginePtr, moduleId, &NativeActorActive, 0);
             _moduleId = moduleId;
             _attached = true;
         }
@@ -236,9 +317,16 @@ namespace xg
                 XG_ActorUnregisterComponentSource(enginePtr, _moduleId);
                 XG_ActorUnregisterComponentFactory(enginePtr, _moduleId);
                 XG_ActorUnregisterDestroyListener(enginePtr, _moduleId, &NativeActorDestroyed, 0);
+                XG_ActorUnregisterActiveListener(enginePtr, _moduleId, &NativeActorActive, 0);
                 _attached = false;
             }
             FreeComponentHandles();
+            if (_watchingAssemblies)
+            {
+                AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
+                _watchingAssemblies = false;
+            }
+            _ownTypes.Clear();
             foreach (Actor actor in _actors.Values.ToArray())
                 actor.Release();
             DataUpdateGroup.ClearAll(enginePtr);
@@ -275,6 +363,12 @@ namespace xg
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorRegisterDestroyListener")]
         private static partial void XG_ActorRegisterDestroyListener(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<nint, ulong, void> listener, nint user);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorRegisterActiveListener")]
+        private static partial void XG_ActorRegisterActiveListener(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<nint, ulong, byte, void> listener, nint user);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorUnregisterActiveListener")]
+        private static partial void XG_ActorUnregisterActiveListener(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<nint, ulong, byte, void> listener, nint user);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorUnregisterDestroyListener")]
         private static partial void XG_ActorUnregisterDestroyListener(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<nint, ulong, void> listener, nint user);

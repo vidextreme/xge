@@ -1,4 +1,4 @@
-// Copyright (c) 2026 John David Uy
+﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
 // xgImUIKit: immediate-mode UI (docking panels, widgets, immediate drawing) for tools and game runtime.
@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 46;
+    inline constexpr uint32_t ApiVersion = 48;
 
     struct Context;
     struct PanelEntry;
@@ -135,6 +135,8 @@ namespace xg::imui
         MarkdownFile,
         // ApiVersion 43.
         Puzzle, PuzzleUpright,
+        // ApiVersion 47.
+        Prefab,
         Count
     };
 
@@ -551,6 +553,8 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUIGetItemRect(imui::Context* ctx, Rect* out);
     // Mouse cursor in the current draw space (ApiVersion 20), e.g. to open a context menu at the cursor.
     XG_MODULE_EXPORT bool XG_ImUIGetMousePosition(imui::Context* ctx, Vec2* out);
+    // Where the next item goes, in the current draw space (ApiVersion 48), e.g. to mark a row that is about to be drawn.
+    XG_MODULE_EXPORT bool XG_ImUIGetCursorPosition(imui::Context* ctx, Vec2* out);
 
     // Modals: OpenPopup(id) once, then each frame if (BeginModal(id, title, size)) { ...; EndModal(); }.
     // The modal is centered on the main window and dims it; size.y <= 0 fits the content. Escape closes it.

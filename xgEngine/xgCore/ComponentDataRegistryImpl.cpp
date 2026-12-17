@@ -17,6 +17,15 @@ namespace xg
     {
         _types.clear();
         _keys.clear();
+        _inactive.clear();
+    }
+
+    namespace
+    {
+        bool IgnoresActive(const DataTypeDesc& desc)
+        {
+            return (static_cast<uint32_t>(desc.Flags) & static_cast<uint32_t>(DataTypeFlags::IgnoresActive)) != 0;
+        }
     }
 
     ComponentDataRegistryImpl::TypeEntry* ComponentDataRegistryImpl::Find(DataTypeID type)
@@ -50,7 +59,7 @@ namespace xg
         entry->Desc = *desc;
         entry->Desc.Key = entry->Key.c_str();
         entry->ModuleId = moduleId;
-        entry->Pool = xgMakeUnique<ComponentPool>(desc->Size, desc->Align);
+        entry->Pool = xgMakeUnique<ComponentPool>(desc->Size, desc->Align, !IgnoresActive(*desc));
         _types.push_back(std::move(entry));
         const DataTypeID id = static_cast<DataTypeID>(_types.size());
         _keys.emplace(desc->Key, id);
@@ -90,7 +99,7 @@ namespace xg
         TypeEntry* entry = Find(type);
         if (!entry || actor == 0)
             return nullptr;
-        const uint32_t slot = entry->Pool->Add(actor, NextVersion(), nullptr);
+        const uint32_t slot = entry->Pool->Add(actor, NextVersion(), nullptr, _inactive.empty() || !_inactive.contains(actor));
         ++entry->Pool->RefCount(slot);
         return entry->Pool->Data(slot);
     }
@@ -123,6 +132,7 @@ namespace xg
 
     void ComponentDataRegistryImpl::RemoveActor(ActorID actor)
     {
+        _inactive.erase(actor);
         for (auto& entry : _types)
         {
             if (!entry)
@@ -343,7 +353,7 @@ namespace xg
         }
 
         ComponentPool& old = *entry.Pool;
-        auto pool = xgMakeUnique<ComponentPool>(desc.Size, desc.Align);
+        auto pool = xgMakeUnique<ComponentPool>(desc.Size, desc.Align, !IgnoresActive(desc));
         const uint32_t count = old.Count();
         for (uint32_t slot = 0; slot < count; ++slot)
         {
@@ -353,6 +363,7 @@ namespace xg
             for (const Copy& copy : copies)
                 std::memcpy(dst + copy.To, src + copy.From, copy.Size);
         }
+        pool->SetActiveCount(pool->Partitioned() ? old.ActiveCount() : count);
         old.MoveListenersTo(*pool);
         entry.Pool = std::move(pool);
         entry.Desc = desc;
@@ -405,5 +416,39 @@ namespace xg
         for (uint32_t slot = 0; outSlots && slot < count && static_cast<int32_t>(slot) < capacity; ++slot)
             outSlots[slot] = with ? with->Pool->Find(entry->Pool->Owner(slot)) : -1;
         return static_cast<int32_t>(count);
+    }
+
+    void ComponentDataRegistryImpl::SetActorActive(ActorID actor, bool active)
+    {
+        if (actor == 0)
+            return;
+        if (active ? _inactive.erase(actor) == 0 : !_inactive.insert(actor).second)
+            return;
+        for (auto& entry : _types)
+        {
+            if (entry)
+                entry->Pool->SetActive(actor, active);
+        }
+    }
+
+    bool ComponentDataRegistryImpl::IsActorActive(ActorID actor) const
+    {
+        return _inactive.empty() || !_inactive.contains(actor);
+    }
+
+    uint32_t ComponentDataRegistryImpl::GetActiveCount(DataTypeID type) const
+    {
+        const TypeEntry* entry = Find(type);
+        return entry ? entry->Pool->ActiveCount() : 0;
+    }
+
+    void* ComponentDataRegistryImpl::GetDenseActive(DataTypeID type, const ActorID** owners, uint32_t* count)
+    {
+        TypeEntry* entry = Find(type);
+        if (owners)
+            *owners = entry ? entry->Pool->Owners() : nullptr;
+        if (count)
+            *count = entry ? entry->Pool->ActiveCount() : 0;
+        return entry ? entry->Pool->Dense() : nullptr;
     }
 }

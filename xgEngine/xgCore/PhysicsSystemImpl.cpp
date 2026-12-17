@@ -450,7 +450,7 @@ namespace xg
         std::unordered_map<ActorID, size_t> index;
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        const auto* shapes = static_cast<const ColliderShapeData*>(_registry->GetDense(_colliderShapeType, &owners, &count));
+        const auto* shapes = static_cast<const ColliderShapeData*>(_registry->GetDenseActive(_colliderShapeType, &owners, &count));
         pending.reserve(count);
         for (uint32_t i = 0; i < count && shapes; ++i)
         {
@@ -460,7 +460,7 @@ namespace xg
             colliders.Shape = shapes[i];
             pending.emplace_back(owners[i], colliders);
         }
-        const auto* meshes = static_cast<const ColliderMeshData*>(_registry->GetDense(_colliderMeshType, &owners, &count));
+        const auto* meshes = static_cast<const ColliderMeshData*>(_registry->GetDenseActive(_colliderMeshType, &owners, &count));
         for (uint32_t i = 0; i < count && meshes; ++i)
         {
             auto found = index.find(owners[i]);
@@ -557,7 +557,7 @@ namespace xg
         _zones.clear();
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        const auto* zones = static_cast<const PhysicsZoneData*>(_registry->GetDense(_zoneType, &owners, &count));
+        const auto* zones = static_cast<const PhysicsZoneData*>(_registry->GetDenseActive(_zoneType, &owners, &count));
         for (uint32_t i = 0; i < count && zones; ++i)
         {
             if (zones[i].Weight <= 0.0f)

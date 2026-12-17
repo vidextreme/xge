@@ -201,6 +201,7 @@ namespace xgEditor.CoreCLR
 
             Dictionary<string, ActorID> created = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, Actor> made = new(StringComparer.OrdinalIgnoreCase);
+            List<PrefabInstance> instances = new();
             int components = 0;
             foreach (SceneActorAsset saved in ordered)
             {
@@ -216,6 +217,14 @@ namespace xgEditor.CoreCLR
                     scene.ActorExtra[actor.ID.Value] = saved.Extra.DeepClone().AsObject();
                 if (saved.Parent.Length > 0 && created.TryGetValue(saved.Parent, out ActorID parent))
                     ActorTree.SetParent(actor.ID, parent, false);
+                if (!saved.Active)
+                    actor.SetActive(false);
+                if (PrefabLink.Of(saved) is { } link)
+                {
+                    if (scene.ActorExtra.TryGetValue(actor.ID.Value, out JsonObject? extra))
+                        extra.Remove(PrefabLink.Key);
+                    instances.Add(PrefabInstances.LoadActors(scene, actor.ID, saved.Id, link, created));
+                }
             }
             foreach (SceneActorAsset saved in ordered)
             {
@@ -247,6 +256,8 @@ namespace xgEditor.CoreCLR
                 foreach (SceneCompositionAsset composition in saved.Compositions)
                     _pendingOverrides[(actor.ID.Value, composition.Name)] = composition;
             }
+            foreach (PrefabInstance instance in instances)
+                components += PrefabInstances.LoadComponents(instance, created);
             RestoreGroups(scene, path, ordered, created, owners);
             scene.Snapshot = asset.ContentJSON();
             scene.SettleFrames = 1;
@@ -376,6 +387,7 @@ namespace xgEditor.CoreCLR
                     continue;
                 DestroyActor(actor);
             }
+            PrefabInstances.Forget(scene);
             scene.Members.Clear();
             scene.ComponentOrder.Clear();
             scene.ActorExtra.Clear();
@@ -735,7 +747,7 @@ namespace xgEditor.CoreCLR
             Touch(scene);
         }
 
-        private static EditorIcon? IconOf(string name, string color) =>
+        internal static EditorIcon? IconOf(string name, string color) =>
             name.Length > 0 ? new EditorIcon(name, color.Length > 0 ? color : null) : null;
 
         // Locked by itself, a parent group, the scene or the actor it's attached to: no rename, delete or moves in or out.
@@ -1078,7 +1090,13 @@ namespace xgEditor.CoreCLR
             string childParent = parentId;
             if (scene.IdOf(actor) is string id && !ArchetypeDriver.IsCompositionActor(actor))
             {
-                asset.Actors.Add(CaptureActor(scene, actor, id, parentId));
+                SceneActorAsset saved = CaptureActor(scene, actor, id, parentId);
+                asset.Actors.Add(saved);
+                if (PrefabInstances.OfRoot(actor) is { } instance && instance.Scene == scene)
+                {
+                    PrefabInstances.WriteLink(instance, saved);
+                    return;
+                }
                 childParent = id;
             }
             List<ActorID> children = new();
@@ -1087,12 +1105,12 @@ namespace xgEditor.CoreCLR
                 CaptureTree(scene, asset, child, childParent);
         }
 
-        private static SceneActorAsset CaptureActor(EditorScene scene, ActorID actor, string id, string parentId)
+        internal static SceneActorAsset CaptureActor(EditorScene scene, ActorID actor, string id, string parentId)
         {
             SceneActorAsset saved = new()
             {
                 Id = id, Name = ActorTree.GetName(actor), Parent = parentId,
-                Group = scene.GroupIdOf(actor) ?? string.Empty,
+                Group = scene.GroupIdOf(actor) ?? string.Empty, Active = ActorTree.IsActiveSelf(actor),
                 Order = scene.Order.TryGetValue(actor.Value, out int order) ? order : null,
                 Hidden = ActorEditorState.IsHidden(actor), Locked = ActorEditorState.IsLocked(actor),
                 Icon = ActorEditorState.GetIcon(actor)?.Name ?? string.Empty, IconColor = ActorEditorState.GetIcon(actor)?.Color ?? string.Empty,
@@ -1122,7 +1140,7 @@ namespace xgEditor.CoreCLR
             return saved;
         }
 
-        private static List<object> ComponentsOf(ActorID actor)
+        internal static List<object> ComponentsOf(ActorID actor)
         {
             _components.Clear();
             ActorTree.GetComponents(actor, _components);
@@ -1130,7 +1148,7 @@ namespace xgEditor.CoreCLR
             return _components.Where(c => c.GetType().FullName != typeof(Transform).FullName).ToList();
         }
 
-        private static SceneComponentAsset CaptureComponent(object component, string id)
+        internal static SceneComponentAsset CaptureComponent(object component, string id)
         {
             SceneComponentAsset saved = new() { Id = id, Type = TypeBridge.KeyOf(component.GetType()), Fields = ReloadState.CaptureFields(component) };
             int count = DataCount(component);
@@ -1215,7 +1233,7 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Load helpers
         // ------------------------------------------------------------
-        private static object? AddComponent(ActorID actor, SceneComponentAsset saved)
+        internal static object? AddComponent(ActorID actor, SceneComponentAsset saved)
         {
             if (!ActorTree.AddComponent(actor, saved.Type))
             {
@@ -1266,13 +1284,13 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Scenes] Applied {applied} instance override(s) to {ActorTree.GetName(actor)}");
         }
 
-        private static int DataCount(object component) =>
+        internal static int DataCount(object component) =>
             IsDataSet(component.GetType()) && component.GetType().GetProperty("DataCount")?.GetValue(component) is int count ? count : 0;
 
-        private static object? GetData(object component, int index) =>
+        internal static object? GetData(object component, int index) =>
             component.GetType().GetMethod("GetData", new[] { typeof(int) })?.Invoke(component, new object[] { index });
 
-        private static void SetData(object component, int index, object value) =>
+        internal static void SetData(object component, int index, object value) =>
             component.GetType().GetMethod("SetData", new[] { typeof(int), typeof(object) })?.Invoke(component, new[] { index, value });
 
         private static bool IsDataSet(Type? type)

@@ -7,10 +7,11 @@
 
 namespace xg
 {
-    ComponentPool::ComponentPool(uint32_t size, uint32_t align)
+    ComponentPool::ComponentPool(uint32_t size, uint32_t align, bool partitioned)
         : _size(size)
         , _align(align ? align : 1)
         , _stride(DataStride(size, align ? align : 1))
+        , _partitioned(partitioned)
     {}
 
     ComponentPool::~ComponentPool()
@@ -25,7 +26,7 @@ namespace xg
         return it != _slots.end() ? static_cast<int32_t>(it->second) : -1;
     }
 
-    uint32_t ComponentPool::Add(ActorID actor, uint64_t version, bool* created)
+    uint32_t ComponentPool::Add(ActorID actor, uint64_t version, bool* created, bool active)
     {
         auto it = _slots.find(actor);
         if (it != _slots.end())
@@ -44,22 +45,29 @@ namespace xg
         _slots.emplace(actor, slot);
         if (created)
             *created = true;
-        const std::vector<DataPoolListener> listeners = _listeners;
-        for (const DataPoolListener& l : listeners)
+        for (const DataPoolListener l : ListenerSnapshot())
         {
             if (l.Added)
                 l.Added(l.User, actor, slot);
         }
-        return slot;
+        if (!_partitioned || !active)
+            return slot;
+        const uint32_t to = _activeCount++;
+        Swap(slot, to);
+        return to;
     }
 
     void ComponentPool::RemoveAt(uint32_t slot)
     {
         if (slot >= Count())
             return;
+        if (_partitioned && slot < _activeCount)
+        {
+            Swap(slot, _activeCount - 1);
+            slot = --_activeCount;
+        }
         const ActorID actor = _owners[slot];
-        const std::vector<DataPoolListener> listeners = _listeners;
-        for (const DataPoolListener& l : listeners)
+        for (const DataPoolListener l : ListenerSnapshot())
         {
             if (l.Removed)
                 l.Removed(l.User, actor, slot);
@@ -77,7 +85,7 @@ namespace xg
             _owners.pop_back();
             _refCounts.pop_back();
             _versions.pop_back();
-            for (const DataPoolListener& l : listeners)
+            for (const DataPoolListener l : ListenerSnapshot())
             {
                 if (l.Moved)
                     l.Moved(l.User, moved, last, slot);
@@ -93,6 +101,58 @@ namespace xg
     {
         while (Count() > 0)
             RemoveAt(Count() - 1);
+        _activeCount = 0;
+    }
+
+    bool ComponentPool::SetActive(ActorID actor, bool active)
+    {
+        if (!_partitioned)
+            return false;
+        const int32_t found = Find(actor);
+        if (found < 0)
+            return false;
+        const uint32_t slot = static_cast<uint32_t>(found);
+        if (active && slot >= _activeCount)
+        {
+            Swap(slot, _activeCount++);
+            return true;
+        }
+        if (!active && slot < _activeCount)
+        {
+            Swap(slot, --_activeCount);
+            return true;
+        }
+        return false;
+    }
+
+    void ComponentPool::Swap(uint32_t a, uint32_t b)
+    {
+        if (a == b)
+            return;
+        if (_scratch.size() < _stride)
+            _scratch.resize(_stride);
+        std::memcpy(_scratch.data(), Data(a), _stride);
+        std::memcpy(Data(a), Data(b), _stride);
+        std::memcpy(Data(b), _scratch.data(), _stride);
+        std::swap(_owners[a], _owners[b]);
+        std::swap(_refCounts[a], _refCounts[b]);
+        std::swap(_versions[a], _versions[b]);
+        _slots[_owners[a]] = a;
+        _slots[_owners[b]] = b;
+        const uint32_t scratch = Count();
+        for (const DataPoolListener l : ListenerSnapshot())
+        {
+            if (l.Swapped)
+            {
+                l.Swapped(l.User, a, b);
+                continue;
+            }
+            if (!l.Moved)
+                continue;
+            l.Moved(l.User, _owners[b], a, scratch);
+            l.Moved(l.User, _owners[a], b, a);
+            l.Moved(l.User, _owners[b], scratch, b);
+        }
     }
 
     void ComponentPool::StampAll(uint64_t version)
@@ -110,7 +170,7 @@ namespace xg
     {
         std::erase_if(_listeners, [&](const DataPoolListener& l)
             {
-                return l.Added == listener.Added && l.Removed == listener.Removed && l.Moved == listener.Moved && l.User == listener.User;
+                return l.Added == listener.Added && l.Removed == listener.Removed && l.Moved == listener.Moved && l.Swapped == listener.Swapped && l.User == listener.User;
             });
     }
 

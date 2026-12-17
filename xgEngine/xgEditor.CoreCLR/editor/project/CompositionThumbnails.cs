@@ -44,7 +44,7 @@ namespace xgEditor.CoreCLR
 
         public static bool Supports(AssetEntry entry) =>
             (entry.Kind == AssetKind.Material && MaterialAsset.IsMaterial(entry.RelPath)) || (entry.Kind == AssetKind.Archetype && ArchetypeAsset.IsArchetype(entry.RelPath))
-            || IsModel(entry.RelPath);
+            || IsModel(entry.RelPath) || (entry.Kind == AssetKind.Prefab && PrefabAsset.IsPrefab(entry.RelPath));
 
         private static bool IsModel(string path) => AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.')) == AssetKind.Mesh
             && (EngineAssets.IsEnginePath(path) || ProjectService.Assets?.Pipeline.CanImport(path) == true);
@@ -61,7 +61,8 @@ namespace xgEditor.CoreCLR
             string? path = assets.PathOf(guid);
             if (EngineAssets.IsEnginePath(path))
                 return Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(assets.Pipeline.Root))!, "Thumbnails", guid.ToLowerInvariant() + Suffix);
-            string folder = path is not null && ArchetypeAsset.IsArchetype(path) ? "Archetypes" : path is not null && IsModel(path) ? "Models" : "Materials";
+            string folder = path is not null && ArchetypeAsset.IsArchetype(path) ? "Archetypes" : path is not null && IsModel(path) ? "Models"
+                : path is not null && PrefabAsset.IsPrefab(path) ? "Prefabs" : "Materials";
             return Path.Combine(assets.Pipeline.Root, folder, guid.ToLowerInvariant() + Suffix);
         }
 
@@ -112,6 +113,14 @@ namespace xgEditor.CoreCLR
                     {
                         Debug.LogWarning($"[Thumbnails] Could not read {objectPath}: {e.Message}");
                     }
+                    return;
+                }
+                if (ProjectService.Assets.PathOf(guid) is string prefabPath && PrefabAsset.IsPrefab(prefabPath))
+                {
+                    if (PrefabThumbnails.ToArchetype(guid) is ArchetypeAsset prefab)
+                        _job = new Job { Guid = guid, Archetype = prefab, Draws = new ArchetypeDrawList() };
+                    else
+                        _failed[guid] = DateTime.UtcNow;
                     return;
                 }
                 if (ProjectService.Assets.PathOf(guid) is string modelPath && IsModel(modelPath))
@@ -217,6 +226,8 @@ namespace xgEditor.CoreCLR
             if (EngineAssets.IsEnginePath(entry.RelPath))
                 return entry.Modified.ToUniversalTime();
             AssetPipeline pipeline = ProjectService.Assets!.Pipeline;
+            if (PrefabAsset.IsPrefab(entry.RelPath))
+                return NewestPrefab(entry, guid, pipeline);
             bool archetype = ArchetypeAsset.IsArchetype(entry.RelPath);
             bool model = !archetype && IsModel(entry.RelPath);
             if (pipeline.FindFile(guid, archetype ? ArchetypeAssets.ProcessedExtension : model ? MeshAssets.ProcessedExtension : MaterialAssets.ProcessedExtension) is not string data)
@@ -239,6 +250,25 @@ namespace xgEditor.CoreCLR
             }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException)
             {
+            }
+            return newest;
+        }
+
+        // A prefab has no built data: its file, its bases' and nested prefabs' files, and the models and materials it draws.
+        private static DateTime NewestPrefab(AssetEntry entry, string guid, AssetPipeline pipeline)
+        {
+            DateTime newest = File.GetLastWriteTimeUtc(entry.FullPath);
+            if (PrefabCache.Get(guid) is PrefabAsset asset)
+            {
+                foreach (string dependency in asset.Dependencies())
+                    if (PrefabCache.PathOf(dependency) is string path && ProjectService.Assets!.FullPath(path) is string full && File.Exists(full) && File.GetLastWriteTimeUtc(full) > newest)
+                        newest = File.GetLastWriteTimeUtc(full);
+                foreach (string reference in PrefabThumbnails.ReferencedGuids(guid))
+                {
+                    string? file = new[] { MeshAssets.ProcessedExtension, MaterialAssets.ProcessedExtension }.Select(extension => pipeline.FindFile(reference, extension)).FirstOrDefault(f => f is not null);
+                    if (file is not null && File.GetLastWriteTimeUtc(file) > newest)
+                        newest = File.GetLastWriteTimeUtc(file);
+                }
             }
             return newest;
         }

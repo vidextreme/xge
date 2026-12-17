@@ -32,6 +32,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 - **Config-driven module tree:** `gameconfig.json` (or any file passed with `--config`) describes the engine settings and the whole module tree, so the editor, the Project Hub and a game runtime are just different configs.
 - **Immediate UI kit:** `xgImUIKit` wraps Dear ImGui (docking + multi-viewport) behind a C ABI with C++ and C# wrappers, including Unity-style layout groups. It draws through the engine renderer or an SDL GPU fallback.
 - **Data pipeline:** assets keep stable GUIDs in their metadata, build in the background into a disposable, GUID-addressed `Library/`, and reach the GPU through a shared, ref-counted resource system with async loads and live reload on rebuild. Materials, archetypes and scenes are authored in dedicated editors.
+- **Prefabs:** `.xcf` prefabs with variants and nested prefabs, per-instance overrides shown by layer (instance, variant, nested) right on the Inspector's fields, Apply/Revert, and a Prefab Editor. At runtime `xg.Prefab` loads and spawns them, or spreads a spawn over frames with awaitable operations. See [Prefabs](docs/xge-prefabs.md).
 - **Game projects:** Unity-style project folders whose C# scripts are compiled into a separate solution and loaded into the editor. The Project Hub creates, opens and lists them, and Play Standalone runs the project's build in its own xge process with its game settings and start scene.
 - **Stable ABI:** cross-DLL interfaces are pure virtual and append-only, and only C types and function pointers cross module boundaries.
 
@@ -48,7 +49,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 | Codec registry | 🟡 Partial | JSON and binary codecs work for numbers and bools; string fields need work. |
 | Reflection (`xgReflectGen`) | 🟡 Partial | bool / int / uint / float / `const char*` fields and enums. No arrays or nested types yet. |
 | Config + command line | 🟢 Working | An `EngineConfig` table (read through reflection) and a `ScriptModules` tree. `--config`, `--project`, `--new-project`, `--no-script-build`, `--no-splash`. Built games read their settings from `GameSettings.xgs` in their data folder. See [command line](docs/xge-command-line.md). |
-| Actors & components (C#) | 🟢 Working | `Actor.Create`, `AddComponent` (any object, including existing instances), `GetComponent` / `RemoveComponent`, `Destroy` (takes the subtree). Optional `IComponent` callbacks and `Component` base class. Behaviour updates use **CRTP** (`IComponentUpdate<T>`, one function-pointer loop per type). **Data components** (`ComponentDataSet<T1..T4>`) keep blittable structs in native pools reached by `ref`; **data updates** (`IComponentDataUpdate<TSelf, TWrite, TRead...>`) run over a whole pool inline or as parallel job ranges, with command buffers for deferred changes. Data survives hot reload (with layout migration) and play mode restores it. Fixed updates (`IComponentFixedUpdate<T>`, `[GameFixedUpdate]`). Inspector attributes (`[NotchTags]`, `[Range]`, `[ColorField]`, `[InspectorButton]`, ...), curve fields with draggable keys, custom property drawers, `IDrawGizmos` gizmos and component tools in editor scripts. Scheduling groups by declared access is planned. See [Actors and components](docs/xge-components.md). |
+| Actors & components (C#) | 🟢 Working | `Actor.Create`, `AddComponent` (any object, including existing instances), `GetComponent` / `RemoveComponent` / `GetComponentInChildren`, `MoveComponent` / `CopyComponent`, `Clone`, `Find`, `Destroy` (takes the subtree, now or after a delay). Active and inactive actors (`SetActive`, `OnActivated` / `OnDeactivated`): native pools keep active elements packed first, so inactive actors cost systems nothing. Optional `IComponent` callbacks and `Component` base class. Behaviour updates use **CRTP** (`IComponentUpdate<T>`, one function-pointer loop per type). **Data components** (`ComponentDataSet<T1..T4>`) keep blittable structs in native pools reached by `ref`; **data updates** (`IComponentDataUpdate<TSelf, TWrite, TRead...>`) run over a whole pool inline or as parallel job ranges, with command buffers for deferred changes. Data survives hot reload (with layout migration) and play mode restores it. Fixed updates (`IComponentFixedUpdate<T>`, `[GameFixedUpdate]`). Inspector attributes (`[NotchTags]`, `[Range]`, `[ColorField]`, `[InspectorButton]`, ...), curve fields with draggable keys, custom property drawers, `IDrawGizmos` gizmos and component tools in editor scripts. Scheduling groups by declared access is planned. See [Actors and components](docs/xge-components.md). |
 | SceneGraph & transforms (native) | 🟢 Working | ActorIDs are global 64-bit IDs; the root tree graph holds hierarchy and names, and destroying an actor destroys its subtree with destroy notifications. `ComponentDataRegistry` keeps one packed pool per data type with change versions; `TransformSystem` adds optional transforms (local pose in the `"xg.Transform"` pool, world matrices from the tree, keep-world reparenting). |
 | Logging | 🟢 Working | Engine-owned logger shared by every module; Unity-style C# `Debug` (`Log`, `LogWarning`, `LogError`, …). |
 | Math | 🟢 Working | Native (`xgBase/math`) and pure C# managed math with parity tests: vectors (incl. `Vec3d`, `Vec4Int`), quaternions, dual quaternions, 2x2/3x3/4x4 matrices, curves and splines (Bezier, Hermite, Catmull-Rom, B-spline, arc length), noise, polygons and convex hulls, camera math, AABB/sphere/ray shapes with ray casts (hit point and normal), easing, random, statistics, packing, colour. Test suites in `tools/verify/`. |
@@ -64,7 +65,8 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 | Textures, meshes | 🟢 Working | PNG/BMP to BC1/3/4/5 or RGBA8 with mips; FBX static meshes and hierarchy (ufbx). `MeshRenderer` draws a model with a material. |
 | Shaders, materials | 🟢 Working | Project HLSL surface shaders with slot annotations compiled by DXC for both backends; `.xcm` materials with a Material Editor (live preview, colour pickers, texture pickers) and generated thumbnails. Built-in shaders, materials, primitive meshes and textures (`gameroot/engine/assets`) are ordinary assets that projects reference by GUID; broken materials draw a magenta error material. |
 | Archetypes | 🟡 Working, early | `.xco` trees of meshes and proxies joined by fixed Jointers, drawn by `ArchetypeDriver`; Composition Actors with authored components; an Archetype Editor with a live preview and in-place material editing. Animation and physics are planned. See [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md). |
-| Scenes | 🟢 Working | `.xcs` scenes save the actors set up in the editor (hierarchy, transforms, components and values, composition overrides). File menu, Hierarchy authoring, last scene reopened. Additive loading is prepared in the data model. See [Scenes](docs/xge-scenes.md). |
+| Scenes | 🟢 Working | `.xcs` scenes save the actors set up in the editor (hierarchy, transforms, components and values, active flags, prefab instances with their overrides, composition overrides). File menu, Hierarchy authoring, last scene reopened. Built scenes load at once or over several frames (`SceneLoader.LoadAsync`). Additive loading is prepared in the data model. See [Scenes](docs/xge-scenes.md). |
+| Prefabs | 🟢 Working | `.xcf` prefabs: Convert to Prefab (one actor or a selection, saved to a chosen folder), variants, nested prefabs with loop checks, instance overrides (fields, components, actors, names, parents, order, active) with layer-coloured field marks, Apply/Revert, Unpack, Parameters and Locks, a Prefab Editor and thumbnails. Builds to `Library/Data/Prefabs`. Runtime `Prefab.Load`/`Spawn`/`Capture` and async `LoadAsync`/`SpawnAsync` (awaitable `Operation`, a per-frame budget, roots held inactive until complete). Undo is planned. See [Prefabs](docs/xge-prefabs.md). |
 | Network replication | ⚪ Planned | |
 | Hot reload | 🟢 Working | Saving a script (or Assets > Build Scripts / the toolbar button) rebuilds the project in the background and swaps the new scripts in without restarting the editor. Actors and their component field values are kept; a failed build leaves the old scripts running. |
 | Play mode | 🟢 Working | Toolbar transport capsule: Play in Editor (becomes Pause), +1 (step one frame while paused), Stop, and Play Standalone (copies the current build and runs it in a separate xge process without the editor, opening the start scene full-window through the main camera). Component updates run only while playing (in every module), and the project's scripts are paused outside play. Everything changed during play is temporary: Stop restores the actors and component values from before Play and removes actors spawned during play. Works with or without a project. A green (playing) or amber (paused) outline frames the dock area. |
@@ -266,6 +268,26 @@ public class Spinner : ComponentDataSet<Spin>, IComponentDataUpdate<Spinner, Spi
 
 `OnUpdate` is static and resolved through CRTP, so each component type is updated by a direct call through one function pointer per type. That keeps it devirtualized and NativeAOT-friendly.
 
+### Prefabs
+
+```csharp
+public sealed class Spawner : Component
+{
+    public PrefabRef Enemy;                      // picked in the Inspector
+
+    public async void SpawnWave()
+    {
+        Prefab enemy = await Enemy.LoadAsync();  // read on a job worker, cached
+        for (int i = 0; i < 10; i++)
+            await enemy.SpawnAsync(new Vector3(i * 2, 0, 0), Quaternion.Identity);   // spread over frames
+    }
+}
+
+Actor copy = player.Clone();                     // same parent, same pose
+Prefab snapshot = player.Capture();              // spawn it again later
+door.SetActive(false);                           // no updates, draws or physics until reactivated
+```
+
 ---
 
 ## Repository structure
@@ -316,7 +338,7 @@ XGE/
 - [Command line and config files](docs/xge-command-line.md) — xge options, startup order, `EngineConfig` and `ScriptModules`, shipped configs, game settings, examples
 - [Runtime architecture](docs/xge-architecture.md) — HSM, the Modules panel, scoped subsystems, script hosts, UI host, Messenger, reflection, logging
 - [SceneGraph and actors](docs/xge-scenegraph.md) — ActorRegistry, the actor tree, destroy listeners, node mixins
-- [Actors and components (C#)](docs/xge-components.md) — Actor API, components, Inspector attributes (notch tags, ranges, colours, buttons), property drawers, gizmos, component tools, Transform, data components and parallel data updates
+- [Actors and components (C#)](docs/xge-components.md) — Actor API with examples (hierarchy, active flag, components, move/copy, clone, spawn, deferred changes, references), components, Inspector attributes (notch tags, ranges, colours, buttons), property drawers, gizmos, component tools, Transform, data components and parallel data updates
 - [Native component data](docs/xge-components2.md) — ComponentDataRegistry pools, TransformSystem, cross-module use
 - [Hybrid component sample](docs/xge-component-sample.md)
 - [Data and assets](docs/xge-data.md) — asset GUIDs and metas, the Library pipeline, chunk files, runtime resources, textures, meshes, shaders, materials, archetypes, collision data, game settings
@@ -324,6 +346,7 @@ XGE/
 - [Render graph](docs/xge-rendergraph.md) — why a graph, layers, views and base pipelines, render features in C# and C++, pass shaders, pipeline assets and the Pipeline Editor, profiles and volumes, render textures, the Frame panel
 - [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md) — what archetypes are for, Objects, Jointers and Composition Actors, a tour of the editor with screenshots, placing and scripting archetypes
 - [Scenes](docs/xge-scenes.md) — the `.xcs` format, membership, component ids, composition overrides, editor workflow
+- [Prefabs](docs/xge-prefabs.md) — making and placing prefabs, variants and nested prefabs, overrides and how they're shown, the Prefab Editor, the `.xcf` format, builds, and the runtime API with examples (load, spawn, async operations, capture)
 - [Design notes](docs/xge-design-notes.md) — codecs, dispatch groups, rendering and networking plans
 
 Each document describes the current code and lists unbuilt work under "Future design".
@@ -336,7 +359,8 @@ Each document describes the current code and lists unbuilt work under "Future de
 - Player packaging and a NativeAOT player build that loads scenes
 - Additive scenes (load several, pick the active one, move actors between them)
 - Transform gizmos in the Archetype Editor's preview
-- Inspector: undo and multi-selection
+- Undo (Inspector and prefab edits)
+- Prefab data in player packages
 
 **Mid term**
 - Animation (skinned meshes, Timeline) and physics data in archetypes

@@ -146,6 +146,36 @@ void XG_ActorUnregisterDestroyListener(xg::ScriptEngine* engine, uint32_t module
         actors->RemoveDestroyListener(moduleId, fn, user);
 }
 
+bool XG_ActorSetActive(xg::ScriptEngine* engine, xg::ActorID id, bool active, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph && sceneGraph->SetActive(id, active);
+}
+
+bool XG_ActorIsActiveSelf(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph && sceneGraph->IsActiveSelf(id);
+}
+
+bool XG_ActorIsActiveInHierarchy(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph && sceneGraph->IsActiveInHierarchy(id);
+}
+
+void XG_ActorRegisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user)
+{
+    if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>(moduleId) : nullptr)
+        actors->AddActiveListener(moduleId, fn, user);
+}
+
+void XG_ActorUnregisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user)
+{
+    if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>(moduleId) : nullptr)
+        actors->RemoveActiveListener(moduleId, fn, user);
+}
+
 namespace
 {
     TransformSystem* TransformsOf(ScriptEngine* engine, uint32_t moduleId)
@@ -367,4 +397,27 @@ int XG_ActorGetComponentHandles(xg::ScriptEngine* engine, xg::ActorID id, int ru
         total += source.Fn(id, room > 0 ? out + total : nullptr, room);
     }
     return total;
+}
+
+xg::ActorID XG_ActorCreateEx(xg::ScriptEngine* engine, const char* actorName, xg::ActorID parent, const xg::TransformData* local, bool active, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    if (!sceneGraph)
+        return 0;
+    HierarchyNode* node = CreateNode<HierarchyNode>(*sceneGraph);
+    _SetActorName(node, actorName);
+    const ActorID id = node->Id;
+    if (!active)
+        sceneGraph->SetActive(id, false);
+    TransformSystem* transforms = TransformsOf(engine, moduleId);
+    if (parent != 0)
+    {
+        if (transforms)
+            transforms->SetParent(id, parent, false);
+        else if (SceneNodeHierarchy* parentNode = HierarchyOf(sceneGraph, parent))
+            sceneGraph->SetParent(node, parentNode->Owner);
+    }
+    if (local && transforms && transforms->Add(id))
+        transforms->SetLocal(id, local);
+    return id;
 }

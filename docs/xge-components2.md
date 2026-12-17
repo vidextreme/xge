@@ -16,20 +16,21 @@ Component data that systems iterate (transforms, script data structs, later phys
 
 ## ComponentDataRegistry
 
-`xg::ComponentDataRegistry` (`xgBase/public/xgComponentData.h`, implemented by `xgCore/ComponentDataRegistryImpl.*` over `xgCore/ComponentPool.*`) is a root subsystem shared by every module.
+`xg::ComponentDataRegistry` (`xgBase/public/xgComponentData.h`, implemented by `xgCore/ComponentDataRegistryImpl.*` over `xgCore/ComponentPool.*`) is a `xgGameKernel` subsystem (created through `SubsystemFactory`), shared by every module under it.
 
 - **Types:** `RegisterType(moduleId, DataTypeDesc)` with `Key`, `Size`, `Align` and `LayoutHash` returns a `DataTypeID`. Registering an existing key with the same layout returns the same id. `RegisterTypeWithLayout` also takes a field layout (`"name:type:offset:size;..."`).
 - **Flags:** `EngineOwned` types (such as `"xg.Transform"`) are written only through their system. `Shared` types stay registered when their module unloads (C# script types use it, so their data survives hot reload). Other types are unregistered with their module.
 - **Elements:** at most one per actor and type. `Add` adds a reference and creates the element zero-filled; `Release` drops one and removes the element at zero; `Remove` removes it whatever the count. Destroying an actor removes it from every pool.
 - **Storage:** dense, swap-and-pop. `GetDense(type, &owners, &count)` returns the packed elements (stride = size rounded up to alignment) and their owners in slot order. Elements move on removal, so never keep a pointer or slot across an add or remove.
 - **Change versions:** every add or write stamps the element with the next value of a global counter. `CollectChanged(type, since, ...)` lists actors changed after a version, so any number of consumers can track changes independently. Writers that bypass the registry call `MarkChanged` / `MarkAllChanged`.
-- **Listeners:** `DataPoolListener` with `Added`, `Removed` and `Moved` callbacks lets a system keep columns parallel to a pool (the transform system's world matrices).
+- **Active part:** every pool keeps the elements of active actors packed first, in `[0, GetActiveCount)`. `GetDenseActive(type, &owners, &count)` returns only those, and the systems that draw, light or simulate (mesh renderers, archetype drivers, lights, cameras and volumes, physics shapes) loop over it. `SetActorActive(actor, active)` (called by the engine's active listener) moves the actor's elements across the boundary in every pool by swapping; new elements land on the right side. Types with `DataTypeFlags::IgnoresActive` (the `"xg.Transform"` pool) keep a single part.
+- **Listeners:** `DataPoolListener` with `Added`, `Removed`, `Moved` and `Swapped` callbacks lets a system keep columns parallel to a pool (the transform system's world matrices, the mesh renderer's slots). A listener without `Swapped` gets each swap as three moves through a scratch slot.
 - **Updaters:** `ClaimUpdater(type, moduleId)` lets one module own a type's update; claims are released with the module.
 - **Joins:** `Join(type, other, slots)` writes, for each element of `type`, the slot of the same actor's element of `other` (or -1). Data updates use it to match their read types.
 - **Migration:** when a type is re-registered with another layout and both layouts are known, the pool is rebuilt in place. The type id and slot order stay, fields matched by name, type and size are copied, the rest are zero, and a warning lists the dropped fields.
 - Main thread only. Off-thread work (data update jobs, a physics thread) runs on spans taken at a sync point, while no structural change can happen.
 
-C exports for scripts are in `xgScriptNative/interop/xgComponentDataInterop.cpp` (`XG_ComponentData*`).
+C exports for scripts are in `xgScriptNative/interop/xgComponentDataInterop.cpp` (`XG_ComponentData*`, including `XG_ComponentDataGetDenseActive`, which backs C# `ComponentData.AllActive<T>`).
 
 ---
 

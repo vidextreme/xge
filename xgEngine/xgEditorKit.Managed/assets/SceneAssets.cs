@@ -76,6 +76,8 @@ namespace xg.editor
         public string Name { get; set; } = string.Empty;
         public string Parent { get; set; } = string.Empty;
         public string Group { get; set; } = string.Empty;
+        // The actor's own active flag (saved only when false); inactive actors and their subtrees don't update or draw.
+        public bool Active { get; set; } = true;
         // Hierarchy display order among the actor's siblings (editor-only; runtime child order is unchanged); null = not set.
         public int? Order { get; set; }
         public bool Hidden { get; set; }
@@ -95,7 +97,7 @@ namespace xg.editor
         {
             SceneActorAsset copy = new()
             {
-                Id = Id, Name = Name, Parent = Parent, Group = Group, Order = Order, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
+                Id = Id, Name = Name, Parent = Parent, Group = Group, Active = Active, Order = Order, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
                 HasTransform = HasTransform,
                 Position = (float[])Position.Clone(), Rotation = (float[])Rotation.Clone(), Scale = (float[])Scale.Clone(),
             };
@@ -117,7 +119,7 @@ namespace xg.editor
         public const string Extension = ".xcs";
 
         private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "groups", "folders", "actors" };
-        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "order", "editor", "transform", "components", "compositions" };
+        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "order", "active", "editor", "transform", "components", "compositions" };
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -200,9 +202,10 @@ namespace xg.editor
             return scene;
         }
 
-        private static SceneActorAsset ParseActor(JsonObject json)
+        public static SceneActorAsset ParseActor(JsonObject json)
         {
             SceneActorAsset actor = new() { Id = Text(json["id"]), Name = Text(json["name"]), Parent = Text(json["parent"]), Group = Text(json["group"] ?? json["folder"]), Order = Int(json["order"]) };
+            actor.Active = !(json["active"] is JsonValue active && active.TryGetValue(out bool on) && !on);
             (actor.Hidden, actor.Locked) = EditorFlags(json["editor"]);
             (actor.Icon, actor.IconColor) = EditorIcon(json["editor"]);
             foreach ((string key, JsonNode? value) in json)
@@ -302,43 +305,48 @@ namespace xg.editor
         private static JsonArray Floats(float[] values) =>
             new(values.Select(v => JSONNumber.Write(MathF.Round(v, 6))).ToArray());
 
+        public static JsonObject ActorJSON(SceneActorAsset actor)
+        {
+            JsonObject json = new()
+            {
+                ["id"] = actor.Id,
+                ["name"] = actor.Name,
+                ["parent"] = actor.Parent.Length > 0 ? actor.Parent : null,
+            };
+            if (actor.Group.Length > 0)
+                json["group"] = actor.Group;
+            if (actor.Order is int order)
+                json["order"] = order;
+            if (!actor.Active)
+                json["active"] = false;
+            if (EditorJSON(actor.Hidden, actor.Locked, actor.Icon, actor.IconColor) is JsonObject flags)
+                json["editor"] = flags;
+            if (actor.HasTransform)
+                json["transform"] = new JsonObject { ["position"] = Floats(actor.Position), ["rotation"] = Floats(actor.Rotation), ["scale"] = Floats(actor.Scale) };
+            json["components"] = new JsonArray(actor.Components.Select(c => (JsonNode)ComponentJSON(c)).ToArray());
+            if (actor.Compositions.Count > 0)
+            {
+                JsonArray compositions = new();
+                foreach (SceneCompositionAsset composition in actor.Compositions)
+                {
+                    JsonObject entry = new() { ["node"] = composition.Node, ["name"] = composition.Name };
+                    if (EditorJSON(composition.Hidden, false) is JsonObject compositionFlags)
+                        entry["editor"] = compositionFlags;
+                    entry["components"] = new JsonArray(composition.Components.Select(c => (JsonNode)ComponentJSON(c)).ToArray());
+                    compositions.Add(entry);
+                }
+                json["compositions"] = compositions;
+            }
+            foreach ((string key, JsonNode? value) in actor.Extra)
+                json[key] = value?.DeepClone();
+            return json;
+        }
+
         private JsonObject Document(bool withMeta)
         {
             JsonArray actors = new();
             foreach (SceneActorAsset actor in Actors)
-            {
-                JsonObject json = new()
-                {
-                    ["id"] = actor.Id,
-                    ["name"] = actor.Name,
-                    ["parent"] = actor.Parent.Length > 0 ? actor.Parent : null,
-                };
-                if (actor.Group.Length > 0)
-                    json["group"] = actor.Group;
-                if (actor.Order is int order)
-                    json["order"] = order;
-                if (EditorJSON(actor.Hidden, actor.Locked, actor.Icon, actor.IconColor) is JsonObject flags)
-                    json["editor"] = flags;
-                if (actor.HasTransform)
-                    json["transform"] = new JsonObject { ["position"] = Floats(actor.Position), ["rotation"] = Floats(actor.Rotation), ["scale"] = Floats(actor.Scale) };
-                json["components"] = new JsonArray(actor.Components.Select(c => (JsonNode)ComponentJSON(c)).ToArray());
-                if (actor.Compositions.Count > 0)
-                {
-                    JsonArray compositions = new();
-                    foreach (SceneCompositionAsset composition in actor.Compositions)
-                    {
-                        JsonObject entry = new() { ["node"] = composition.Node, ["name"] = composition.Name };
-                        if (EditorJSON(composition.Hidden, false) is JsonObject compositionFlags)
-                            entry["editor"] = compositionFlags;
-                        entry["components"] = new JsonArray(composition.Components.Select(c => (JsonNode)ComponentJSON(c)).ToArray());
-                        compositions.Add(entry);
-                    }
-                    json["compositions"] = compositions;
-                }
-                foreach ((string key, JsonNode? value) in actor.Extra)
-                    json[key] = value?.DeepClone();
-                actors.Add(json);
-            }
+                actors.Add(ActorJSON(actor));
             JsonObject document = new() { ["version"] = CurrentVersion };
             if (withMeta && Meta is not null)
                 document[AssetMetaStore.EmbeddedKey] = Meta.DeepClone();

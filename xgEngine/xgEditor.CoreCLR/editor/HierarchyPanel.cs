@@ -351,7 +351,7 @@ namespace xgEditor.CoreCLR
         // groupunder:<actor>=<group>,ingroup:<group>=<actor>,drag|dragshow:<item>[+<item>]=<into|before|after>:<target>,
         // order:<actor|group|scene>,moveup|movedown:<actor|group>,ref:<actor>=<component type>.<field>,note:<group>=<text (\n = line break)>,
         // hidegroup:<group>,lockgroup:<group>,selectgroup:<group>,lockscene,hidescene,create:<name>,removeactor:<actor>,
-        // removegroup:<group>,removecomponent:<actor>=<type name>,movecomponent:<actor>=<type name>:<index>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
+        // removegroup:<group>,converttoprefab:<Assets/...xcf>=<actor>[+<actor>] (writes the file),convertdialog:<actor>[+<actor>] (opens Convert to Prefab),removecomponent:<actor>=<type name>,movecomponent:<actor>=<type name>:<index>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
         // after start (SceneManager.Update); '|' starts a stage that runs 120 frames after the previous one. save writes the
         // active scene, so restore it.
         public static void StateHook(string spec)
@@ -366,6 +366,9 @@ namespace xgEditor.CoreCLR
                 {
                     case "hide" when FindActor(arg) is { } hidden:
                         ActorEditorState.SetHidden(new[] { hidden }, true);
+                        break;
+                    case "inactive" or "active" when FindActor(arg) is { } toggled:
+                        ComponentsInspectorTool.SetActive(toggled, verb == "active");
                         break;
                     case "lock" when FindActor(arg) is { } locked:
                         ActorEditorState.SetLocked(new[] { locked }, true);
@@ -405,6 +408,26 @@ namespace xgEditor.CoreCLR
                     case "drag":
                         DragHook(arg, false);
                         break;
+                    case "convertdialog":
+                    {
+                        List<ActorID> picked = arg.Split('+').Select(FindActor).OfType<ActorID>().ToList();
+                        if (picked.Count > 0)
+                            PrefabCreate.FromActors(PrefabCreate.ConvertTargets(picked.Cast<object>(), picked[^1]),
+                                ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.Folder ?? AssetIndex.RootFolder);
+                        if (Environment.GetEnvironmentVariable("XG_UI_TEST_FOLDER_FIELD") is { Length: > 0 } folderHook)
+                            SaveAsDialog.Folder.OpenLater(30, folderHook is "newfolder" or "create", folderHook == "create");
+                        Debug.Log($"[Debug] Hierarchy convert dialog: {picked.Count} actor(s)");
+                        break;
+                    }
+                    case "converttoprefab" when arg.Split('=', 2) is [var prefabPath, var prefabActors]:
+                    {
+                        List<ActorID> picked = prefabActors.Split('+').Select(FindActor).OfType<ActorID>().ToList();
+                        List<ActorID> targets = picked.Count > 0 ? PrefabCreate.ConvertTargets(picked.Cast<object>(), picked[^1]) : picked;
+                        string? why = PrefabCreate.FromActorsBlockedReason(targets);
+                        string? written = why is null ? PrefabCreate.WriteFromActors(targets, prefabPath) : null;
+                        Debug.Log($"[Debug] Hierarchy convert to prefab {prefabPath}: {targets.Count} actor(s), {written ?? why ?? "failed"}");
+                        break;
+                    }
                     case "note" when arg.Split('=', 2) is [var noteGroup, var noteText] && FindGroup(noteGroup) is { } noted:
                         Debug.Log($"[Debug] Hierarchy note {noteGroup}: {(SceneManager.SetGroupNote(noted.Scene, noted.Group, noteText.Replace("\\n", "\n")) ? "set" : "refused")}");
                         break;
@@ -747,7 +770,7 @@ namespace xgEditor.CoreCLR
                     _selectedSeen = true;
                     _selectName = null;
                 }
-                if (search.Length > 0 && name.Contains(search, StringComparison.OrdinalIgnoreCase))
+                if (search.Length > 0 && (PrefabHierarchy.Matches(id, search) ?? name.Contains(search, StringComparison.OrdinalIgnoreCase)))
                     AddRow(new Row { Kind = RowKind.Actor, Id = id, ParentHidden = ActorEditorState.IsHiddenByParent(id), ParentLocked = ActorEditorState.IsLockedByParent(id) });
             }
 
@@ -1133,6 +1156,7 @@ namespace xgEditor.CoreCLR
             ComponentIcon icon;
             bool editable;
             bool composed = false;
+            bool inactive = false;
             if (row.Kind == RowKind.Group)
             {
                 SceneGroup group = row.Group!;
@@ -1149,13 +1173,16 @@ namespace xgEditor.CoreCLR
                 locked = row.ParentLocked || ActorEditorState.IsLocked(actor);
                 name = ActorTree.GetName(actor);
                 composed = ArchetypeDriver.IsCompositionActor(actor);
-                icon = composed ? new ComponentIcon(Icon.Actor, null, HierarchyStyle.Composed) : EditorIcons.OfActor(actor);
+                icon = composed ? new ComponentIcon(Icon.Actor, null, HierarchyStyle.Composed) : PrefabHierarchy.IconOf(actor) ?? EditorIcons.OfActor(actor);
                 editable = !composed && !locked;
+                inactive = !ActorTree.IsActiveInHierarchy(actor);
             }
-            if (hidden)
-                icon = EditorIcons.WithAlpha(icon, 115);
+            if (hidden || inactive)
+                icon = EditorIcons.WithAlpha(icon, inactive ? (byte)80 : (byte)115);
             icon.Draw(draw, new Vector2(x + 7.0f, RowHeight * 0.5f), 13.0f);
             Color32 text = hidden ? Style.Color(StyleColor.TextDim) : Style.Color(selected ? StyleColor.TextSelected : StyleColor.Text);
+            if (inactive)
+                text.a = (byte)(text.a * 45 / 100);
             float width;
             using (Gui.Font(locked ? FontStyle.Bold : FontStyle.Default))
             {
@@ -1163,6 +1190,8 @@ namespace xgEditor.CoreCLR
                 width = Gui.MeasureText(name).x;
             }
             float extent = 18.0f + width + 8.0f;
+            if (row.Kind == RowKind.Actor)
+                extent = PrefabHierarchy.DrawMarks(draw, new ActorID(row.Id), x, extent, textY, RowHeight, rowHovered);
             if (row.Kind == RowKind.Group)
             {
                 int count = CountChildren(row.Scene!, row.Group!);
