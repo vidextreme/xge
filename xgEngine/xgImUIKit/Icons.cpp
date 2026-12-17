@@ -704,6 +704,26 @@ namespace xg::imui::detail
             dl->AddCircleFilled(OnGrid(c, h, 9.75f, 14.25f), h * 0.2f, col, 12);
             break;
         }
+        case Icon::Undo:
+        case Icon::Redo:
+        {
+            const bool undo = icon == Icon::Undo;
+            auto at = [&](float x, float y) { return OnGrid(c, h, undo ? x : 24.0f - x, y); };
+            const float r = 5.5f / 12.0f * h;
+            dl->PathLineTo(at(4.0f, 9.0f));
+            dl->PathLineTo(at(14.5f, 9.0f));
+            if (undo)
+                dl->PathArcTo(at(14.5f, 14.5f), r, -IM_PI * 0.5f, IM_PI * 0.5f, 14);
+            else
+                dl->PathArcTo(at(14.5f, 14.5f), r, -IM_PI * 0.5f, -IM_PI * 1.5f, 14);
+            dl->PathLineTo(at(10.0f, 20.0f));
+            dl->PathStroke(col, ImDrawFlags_None, 1.5f);
+            dl->PathLineTo(at(8.5f, 4.5f));
+            dl->PathLineTo(at(4.0f, 9.0f));
+            dl->PathLineTo(at(8.5f, 13.5f));
+            dl->PathStroke(col, ImDrawFlags_None, 1.5f);
+            break;
+        }
         case Icon::Split:
         {
             const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.65f) + 0.5f);

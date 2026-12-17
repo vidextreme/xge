@@ -2168,6 +2168,7 @@ namespace xgEditor.CoreCLR
             ScriptRuntime.Initialize(enginePtr, moduleID);
             EditorLog.Attach();
             Subsystem.Register<xg.editor.Tools>();
+            SceneUndo.Initialize();
             xg.editor.ComponentEditors.Register(new CameraDataEditor());
             xg.editor.ComponentEditors.Register(new CameraPreview());
             xg.editor.ComponentEditors.Register(_meshRendererEditor);
@@ -2782,6 +2783,7 @@ namespace xgEditor.CoreCLR
             CompositionThumbnails.Update();
             CompositionComponents.Update();
             SceneManager.Update();
+            SceneUndo.Update();
             PrefabInstances.Update();
             PrefabSmoke.Update();
             PrefabRuntimeSmoke.Update();

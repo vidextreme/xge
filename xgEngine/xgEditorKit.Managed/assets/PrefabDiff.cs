@@ -108,12 +108,26 @@ namespace xg.editor
         {
             foreach ((string name, JsonNode? value) in current)
             {
-                if (!before.ContainsKey(name))
-                    continue;
-                if (!JsonNode.DeepEquals(value, before[name]))
+                bool changed = before.ContainsKey(name) ? !JsonNode.DeepEquals(value, before[name]) : !IsDefault(value);
+                if (changed)
                     result.Add(PrefabOverride.SetField(target, component, prefix + name, value?.DeepClone()));
             }
         }
+
+        // Whether a captured field value is what a field the source never saved loads as: zero, false, empty, "None" or a
+        // struct of such values. A field the source lacks is an override only when it holds something else (a submesh
+        // entry added on the instance), so fields added to a type since the prefab was saved don't become overrides.
+        public static bool IsDefault(JsonNode? value) => value switch
+        {
+            null => true,
+            JsonObject typed when typed.ContainsKey("type") && typed.ContainsKey("value") => IsDefault(typed["value"]),
+            JsonObject json => json.All(pair => IsDefault(pair.Value)),
+            JsonArray array => array.Count == 0,
+            JsonValue leaf when leaf.TryGetValue(out bool flag) => !flag,
+            JsonValue leaf when leaf.TryGetValue(out string? text) => text.Length == 0 || text == "None" || text.Trim('0', '-').Length == 0,
+            JsonValue leaf when leaf.TryGetValue(out double number) => number == 0.0,
+            _ => false,
+        };
 
         private static bool SameId(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 

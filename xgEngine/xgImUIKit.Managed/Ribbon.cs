@@ -1596,7 +1596,7 @@ namespace xg.imui
             using (Gui.Font(FontStyle.Default, HintFontSize))
             {
                 Vector2 size = Gui.MeasureText(shortcut);
-                if (iconOnly && size.x > rect.Width - 4.0f)
+                if (iconOnly && size.x > rect.Width * 0.45f)
                     return;
                 if (!iconOnly)
                 {

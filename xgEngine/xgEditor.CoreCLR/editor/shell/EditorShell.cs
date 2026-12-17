@@ -79,6 +79,7 @@ namespace xgEditor.CoreCLR
             DrawPlayCapsule(capsuleWidth);
             ShortcutsSettingsPage.TickTestHook();
             Subsystem.Get<xg.editor.Tools>()?.Shortcuts.Poll();
+            Subsystem.Get<xg.editor.UndoSystem>()?.SampleInput();
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
             CreateDialog.OnGUI();

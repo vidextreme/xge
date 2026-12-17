@@ -158,6 +158,8 @@ namespace xg::imui::detail
         Puzzle, PuzzleUpright,
         // ApiVersion 47.
         Prefab,
+        // ApiVersion 51.
+        Undo, Redo,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

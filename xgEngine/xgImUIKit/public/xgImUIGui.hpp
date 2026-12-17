@@ -481,6 +481,7 @@ namespace xg::imui
         void CardBadge(const char* text, Color32 color, const char* tooltip = nullptr) const { XG_ImUIAddCardBadge(_ctx, text, color, tooltip); }
         void SetCursorX(float x) const { XG_ImUISetCursorX(_ctx, x); }
         void SetMouseCursor(imui::MouseCursor cursor) const { XG_ImUISetMouseCursor(_ctx, cursor); }
+        bool IconFrameButton(const char* id, imui::Icon icon, Color32 color) const { return Clicked(XG_ImUIIconFrameButton(_ctx, id, icon, color)); }
         bool MouseDown(int button) const { return XG_ImUIIsMouseDown(_ctx, button); }
         void MixedValue(uint32_t mask) const { XG_ImUISetMixedValue(_ctx, mask); }
         [[nodiscard]] ListScope List(const char* id, ListState& state, const Vec2& size = Vec2(0.0f, 0.0f)) const { return ListScope(_ctx, id, size, state); }

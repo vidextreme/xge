@@ -101,6 +101,8 @@ namespace xg.imui
         Puzzle, PuzzleUpright,
         // ApiVersion 47: a prefab (two linked rounded squares with a dot).
         Prefab,
+        // ApiVersion 51: curved arrows turning back (Undo) and forward (Redo).
+        Undo, Redo,
     }
 
     // Mirrors xg::imui::TextFieldFlags.

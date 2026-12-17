@@ -304,6 +304,13 @@ namespace xg.imui
             return (result & Result.Changed) != 0;
         }
 
+        // A square button as tall as Button with the icon centered, for toolbars mixing icon and text buttons.
+        public static bool IconFrameButton(string id, Icon icon, Color32 color)
+        {
+            fixed (byte* p = Utf8.Encode(id.AsSpan()))
+                return (Native.IconFrameButton(Context, p, icon, color) & Result.Clicked) != 0;
+        }
+
         public static bool IconToggle(string id, Icon icon, ref bool on, Color32 color, string? text = null)
         {
             byte value = on ? (byte)1 : (byte)0;

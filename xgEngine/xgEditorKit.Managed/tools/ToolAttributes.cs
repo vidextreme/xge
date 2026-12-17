@@ -90,9 +90,12 @@ namespace xg.editor
 
     // Placement of a tool's IEditorGUIDraw GUI in the ribbon. Defaults: the tool's category and group, priority + 1000.
     // Icon is the GUI's cell in a compact palette (default: the tool's icon).
-    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+    // On a static void M() it is a ribbon item of its own that M draws every frame (Category and Group required; Label
+    // names it in compact palettes and errors).
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, Inherited = false)]
     public sealed class ToolGUIAttribute : Attribute
     {
+        public string? Label { get; set; }
         public string? Category { get; set; }
         public string? Group { get; set; }
         public int Priority { get; set; } = int.MinValue;

@@ -115,6 +115,7 @@ namespace xg.editor
 
         private readonly List<ToolEntry> _tools = new();
         private readonly List<ControlEntry> _controls = new();
+        private readonly List<(MethodInfo Method, ToolGUIAttribute Placement, int Order, ComponentIcon Icon)> _guiControls = new();
         private readonly List<ContextMenuEntry> _contextMenuEntries = new();
         private readonly List<PanelTypeEntry> _panelTypes = new();
         private readonly List<(IInspectorTool Tool, InspectorToolAttribute Attribute, int Order)> _inspectorTools = new();
@@ -130,7 +131,7 @@ namespace xg.editor
         private object[] _selection = Array.Empty<object>();
         private int _order;
 
-        // Replace with the undo system once it exists; every state change made by tools goes through it.
+        // The editor's undo recorder (UndoSystem once the editor installs it); every state change made by tools goes through it.
         public IUndoRecorder Undo { get; set; } = NullUndoRecorder.Instance;
 
         // Replace with a persistent store to keep toggle states between sessions.
@@ -196,7 +197,7 @@ namespace xg.editor
                 {
                     if (ctxMenu.HasSeparator)
                         menu.Separator();
-                    menu.Item(ctxMenu.Label, ctxMenu.Icon.Icon, () => ctxMenu.Method.Invoke(null, null), ContextMenu.EntryType.Button, true, ctxMenu.Tooltip);
+                    menu.Item(ctxMenu.Label, ctxMenu.Icon.Icon, () => { using (Undo.Group(ctxMenu.Label)) ctxMenu.Method.Invoke(null, null); }, ContextMenu.EntryType.Button, true, ctxMenu.Tooltip);
                 }
             }
         }
@@ -247,6 +248,7 @@ namespace xg.editor
                     Safe(inspectorTool.Attribute.Name, disposable.Dispose);
             _tools.Clear();
             _controls.Clear();
+            _guiControls.Clear();
             _panelTypes.Clear();
             _inspectorTools.Clear();
             InspectorTools = Array.Empty<IInspectorTool>();
@@ -373,6 +375,7 @@ namespace xg.editor
                 _tools.Remove(entry);
             }
             _controls.RemoveAll(c => Owned(c.Method.DeclaringType));
+            _guiControls.RemoveAll(c => Owned(c.Method.DeclaringType));
             _contextMenuEntries.RemoveAll(c => Owned(c.Method.DeclaringType));
             _panelTypes.RemoveAll(e => Owned(e.Type));
             foreach (var inspectorTool in _inspectorTools.Where(t => Owned(t.Tool.GetType())).ToArray())
@@ -649,6 +652,14 @@ namespace xg.editor
             {
                 ToolButtonAttribute? button = method.GetCustomAttribute<ToolButtonAttribute>();
                 ToolToggleAttribute? toggle = method.GetCustomAttribute<ToolToggleAttribute>();
+                if (method.GetCustomAttribute<ToolGUIAttribute>() is { } placement)
+                {
+                    if (!method.IsStatic || method.ReturnType != typeof(void) || method.GetParameters().Length != 0 || placement.Category is null || placement.Group is null)
+                        Debug.LogError($"[Tools] {type.FullName}.{method.Name}: [ToolGUI] on a method needs a static void M() with Category and Group");
+                    else
+                        _guiControls.Add((method, placement, _order++, ComponentIcons.Resolve(placement.Icon, placement.IconColor, imui.Icon.None)));
+                    continue;
+                }
                 if (button is null && toggle is null)
                     continue;
                 string where = $"{type.FullName}.{method.Name}";
@@ -1146,6 +1157,13 @@ namespace xg.editor
             }
             foreach (ControlEntry control in _controls)
                 entries.Add(new Entry(control.Category, control.Group, control.Layout.Priority, control.Order, ControlItem(control)));
+            foreach (var gui in _guiControls)
+            {
+                string label = gui.Placement.Label ?? gui.Method.Name;
+                RibbonItem item = new() { Label = label, OnGUI = () => Safe(label, () => gui.Method.Invoke(null, null)), NonCompact = true };
+                ApplyIcon(item, gui.Icon, gui.Placement.IconColor);
+                entries.Add(new Entry(gui.Placement.Category!, gui.Placement.Group!, gui.Placement.Priority == int.MinValue ? 0 : gui.Placement.Priority, gui.Order, item));
+            }
             foreach (PanelTypeEntry panel in _panelTypes)
                 entries.Add(new Entry(PanelTools.Category, PanelTools.Group, panel.Attribute.Priority, panel.Order, PanelItem(panel)));
 

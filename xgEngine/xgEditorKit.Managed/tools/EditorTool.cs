@@ -25,7 +25,7 @@ namespace xg.editor
         public Tools System { get; }
         public ITool Tool { get; }
 
-        // Record every state change here so the future undo system can revert it.
+        // Record every state change here so it can be undone.
         public IUndoRecorder Undo => System.Undo;
 
         public ToolSelection Selection => global::xg.editor.Selection.Current;

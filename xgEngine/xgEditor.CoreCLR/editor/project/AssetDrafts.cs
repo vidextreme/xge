@@ -21,6 +21,9 @@ namespace xgEditor.CoreCLR
     {
         private static readonly List<WeakReference<IAssetDriver>> _drivers = new();
 
+        // Every open driver (asset editors and inspector tools), oldest first.
+        public static IReadOnlyList<IAssetDriver> All => Open();
+
         public static void Add(IAssetDriver driver) => _drivers.Add(new WeakReference<IAssetDriver>(driver));
 
         public static void Remove(IAssetDriver driver) =>

@@ -3,8 +3,8 @@
 
 namespace xg.editor
 {
-    // Hook for the future undo system: tools record every change with an undo and a redo action. Until an undo system
-    // replaces the Tools subsystem's Undo, NullUndoRecorder records nothing.
+    // How tools record changes: an undo and a redo action, grouped into one step. UndoSystem implements it; NullUndoRecorder
+    // (the default before the editor installs UndoSystem) records nothing.
     public interface IUndoRecorder
     {
         void Record(string label, Action undo, Action redo);

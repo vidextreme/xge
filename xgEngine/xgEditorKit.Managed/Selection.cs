@@ -44,20 +44,20 @@ namespace xg.editor
             foreach (object item in items)
                 if (IsValid(item) && !next.Contains(item))
                     next.Add(item);
-            Apply(next.ToArray());
+            Apply(next.ToArray(), true);
         }
 
         public static void Add(object item)
         {
             if (!IsValid(item) || Contains(item))
                 return;
-            Apply([.. _objects, item]);
+            Apply([.. _objects, item], true);
         }
 
         public static void Remove(object item)
         {
             if (Contains(item))
-                Apply(_objects.Where(o => !o.Equals(item)).ToArray());
+                Apply(_objects.Where(o => !o.Equals(item)).ToArray(), true);
         }
 
         public static void Toggle(object item)
@@ -71,7 +71,7 @@ namespace xg.editor
         public static void Clear()
         {
             if (_objects.Length > 0)
-                Apply(Array.Empty<object>());
+                Apply(Array.Empty<object>(), true);
         }
 
         // Rewrites selected asset paths, e.g. after a rename or move (map returns the path unchanged when unaffected).
@@ -142,10 +142,11 @@ namespace xg.editor
             _ => true,
         };
 
-        private static void Apply(object[] next)
+        private static void Apply(object[] next, bool record = false)
         {
             if (next.SequenceEqual(_objects))
                 return;
+            object[] before = _objects;
             _objects = next;
             _actors = next.OfType<ActorID>().ToArray();
             _assets = next.OfType<AssetRef>().ToArray();
@@ -155,6 +156,8 @@ namespace xg.editor
             _current = previous.Next(next);
             Subsystem.Get<Tools>()?.NotifySelection(_current);
             previous.Release();
+            if (record)
+                Subsystem.Get<UndoSystem>()?.RecordSelection(before, next);
         }
     }
 }

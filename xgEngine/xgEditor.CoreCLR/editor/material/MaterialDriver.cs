@@ -134,6 +134,14 @@ namespace xgEditor.CoreCLR
                 SaveTo(Path);
         }
 
+        // Replaces the draft's content (shader, params, textures) and keeps its meta block; undo and redo use it.
+        public void RestoreDraft(MaterialAsset content)
+        {
+            content.Meta = Draft.Meta;
+            Draft = content;
+            Changed();
+        }
+
         public void Revert()
         {
             Tags.Revert();

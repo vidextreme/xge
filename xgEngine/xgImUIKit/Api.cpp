@@ -3035,6 +3035,27 @@ namespace xg
         ImGui::SetCursorScreenPos(ImVec2(origin.x + x, ImGui::GetCursorScreenPos().y));
     }
 
+    XG_MODULE_EXPORT imui::Result XG_ImUIIconFrameButton(imui::Context* ctx, const char* id, imui::Icon icon, Color32 color)
+    {
+        if (!ctx)
+            return imui::Result::None;
+        LayoutItem(ctx);
+        const float side = ImGui::GetFrameHeight();
+        ImGui::Button(id ? id : "##iconbutton", ImVec2(side, side));
+        const imui::Result result = ItemResult(false);
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddLine(ImVec2(min.x + 2.0f, max.y - 0.5f), ImVec2(max.x - 2.0f, max.y - 0.5f), imui::detail::SegmentBg, 1.0f);
+        if (icon > imui::Icon::None && icon < imui::Icon::Count)
+        {
+            const ImU32 col = ImGui::GetColorU32(ImGui::ColorConvertU32ToFloat4(ToImU32(color)));
+            const ImVec2 center(ImFloor((min.x + max.x) * 0.5f), ImFloor((min.y + max.y) * 0.5f));
+            imui::detail::DrawIcon(dl, static_cast<imui::detail::Icon>(icon), center, ImFloor(side * 0.62f), col);
+        }
+        return result;
+    }
+
     XG_MODULE_EXPORT void XG_ImUISetMouseCursor(imui::Context* ctx, imui::MouseCursor cursor)
     {
         if (!ctx)

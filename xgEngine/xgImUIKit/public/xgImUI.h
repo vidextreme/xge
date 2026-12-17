@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 50;
+    inline constexpr uint32_t ApiVersion = 52;
 
     struct Context;
     struct PanelEntry;
@@ -137,6 +137,8 @@ namespace xg::imui
         Puzzle, PuzzleUpright,
         // ApiVersion 47.
         Prefab,
+        // ApiVersion 51.
+        Undo, Redo,
         Count
     };
 
@@ -567,6 +569,9 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUISetCursorX(imui::Context* ctx, float x);
     // The OS mouse cursor shape for this frame (ApiVersion 50), e.g. "not allowed" while a drag would be refused.
     XG_MODULE_EXPORT void XG_ImUISetMouseCursor(imui::Context* ctx, imui::MouseCursor cursor);
+    // A square button as tall as Button (the frame height) with the icon centered (ApiVersion 52), for toolbars that
+    // mix icon and text buttons. Clicked on release, like Button; dims under Gui disabled scopes.
+    XG_MODULE_EXPORT imui::Result XG_ImUIIconFrameButton(imui::Context* ctx, const char* id, imui::Icon icon, Color32 color);
 
     // Modals: OpenPopup(id) once, then each frame if (BeginModal(id, title, size)) { ...; EndModal(); }.
     // The modal is centered on the main window and dims it; size.y <= 0 fits the content. Escape closes it.

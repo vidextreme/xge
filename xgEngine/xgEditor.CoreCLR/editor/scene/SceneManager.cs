@@ -14,7 +14,7 @@ namespace xgEditor.CoreCLR
     // members are saved: actors created into a scene in the editor (Hierarchy create, Create from object) or loaded from
     // its file. Script, test and Composition Actors are never members. Members are created by the editor module; their
     // components are added through the component factories, so the module that defines a type adopts the actor.
-    public static class SceneManager
+    public static partial class SceneManager
     {
         public const string StateFile = "EditorState.json";
         private const long DirtyCheckMilliseconds = 1000;
@@ -180,7 +180,26 @@ namespace xgEditor.CoreCLR
             }
             if (!additive)
                 UnloadAll();
-            EditorScene scene = new(path, guid) { Meta = asset.Meta, Extra = asset.Extra.DeepClone().AsObject(), Hidden = asset.Hidden, Locked = asset.Locked };
+            EditorScene scene = new(path, guid) { Meta = asset.Meta };
+            _scenes.Add(scene);
+            if (!additive || Active is null)
+                Active = scene;
+            int components = Populate(scene, asset, ordered, path);
+            scene.Snapshot = asset.ContentJSON();
+            scene.SettleFrames = 1;
+            if (!additive)
+                WriteState(path);
+            Debug.Log($"[Scenes] Opened {path}: {ordered.Count} actor(s), {components} component(s)");
+            Changed?.Invoke(scene);
+            return true;
+        }
+
+        // Creates a scene's groups, actors and components from its asset (ordered = asset.Ordered, parents first).
+        private static int Populate(EditorScene scene, SceneAsset asset, List<SceneActorAsset> ordered, string path)
+        {
+            scene.Extra = asset.Extra.DeepClone().AsObject();
+            scene.Hidden = asset.Hidden;
+            scene.Locked = asset.Locked;
             Dictionary<string, string> owners = new(StringComparer.OrdinalIgnoreCase);
             foreach (SceneGroupAsset saved in asset.Groups)
             {
@@ -199,10 +218,6 @@ namespace xgEditor.CoreCLR
                     Debug.LogWarning($"[Scenes] {path}: group \"{group.Name}\" names a missing or looping parent; moved to the scene root");
                     group.Parent = string.Empty;
                 }
-            _scenes.Add(scene);
-            if (!additive || Active is null)
-                Active = scene;
-
             Dictionary<string, ActorID> created = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, Actor> made = new(StringComparer.OrdinalIgnoreCase);
             List<PrefabInstance> instances = new();
@@ -263,13 +278,7 @@ namespace xgEditor.CoreCLR
             foreach (PrefabInstance instance in instances)
                 components += PrefabInstances.LoadComponents(instance, created);
             RestoreGroups(scene, path, ordered, created, owners);
-            scene.Snapshot = asset.ContentJSON();
-            scene.SettleFrames = 1;
-            if (!additive)
-                WriteState(path);
-            Debug.Log($"[Scenes] Opened {path}: {ordered.Count} actor(s), {components} component(s)");
-            Changed?.Invoke(scene);
-            return true;
+            return components;
         }
 
         // Attaches groups to their owner actors, then puts each member in its group when the group's owner is its parent.

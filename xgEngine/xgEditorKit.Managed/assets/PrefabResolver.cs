@@ -535,7 +535,7 @@ namespace xg.editor
                     path = rest;
                 }
                 string[] parts = path.Split('.');
-                if (!fields.ContainsKey(parts[0]))
+                if (!fields.ContainsKey(parts[0]) && parts.Length > 1)
                     return null;
                 owner = fields;
                 leaf = parts[0];
