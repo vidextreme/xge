@@ -335,6 +335,7 @@ XGE/
 
 ## Documentation
 
+- [Building on Linux and WSL](docs/xge-build-linux.md) — packages, copying the source into WSL, the CMake build, running the editor through WSLg, troubleshooting
 - [Command line and config files](docs/xge-command-line.md) — xge options, startup order, `EngineConfig` and `ScriptModules`, shipped configs, game settings, examples
 - [Runtime architecture](docs/xge-architecture.md) — HSM, the Modules panel, scoped subsystems, script hosts, UI host, Messenger, reflection, logging
 - [SceneGraph and actors](docs/xge-scenegraph.md) — ActorRegistry, the actor tree, destroy listeners, node mixins

@@ -62,8 +62,16 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 Composed = new(143, 209, 158, 255);
         public static readonly Color32 GroupIcon = new(201, 168, 106, 255);
         public static readonly Color32 GroupRow = new(110, 140, 200, 18);
-        public static readonly Color32 DescendantSelected = new(61, 139, 253, 28);
-        public static readonly Color32 DescendantBar = new(61, 139, 253, 90);
+        public static readonly Color32 DescendantSelected = new(61, 139, 253, 12);
+        public static readonly Color32 DescendantBar = new(61, 139, 253, 50);
+        // Selected rows: the active item (the last picked) gets a fill and a bar, grey-blue while the panel isn't
+        // focused; the rest of the selection a faint tint. A collapsed row with a selected item below gets a dot.
+        public static readonly Color32 SelectedActive = new(38, 62, 98, 255);
+        public static readonly Color32 SelectedActiveBar = new(110, 154, 222, 255);
+        public static readonly Color32 SelectedActiveUnfocused = new(50, 56, 66, 255);
+        public static readonly Color32 SelectedActiveUnfocusedBar = new(96, 110, 134, 255);
+        public static readonly Color32 SelectedOther = new(41, 50, 64, 255);
+        public static readonly Color32 SelectedBelowDot = new(92, 140, 214, 255);
         public static readonly Color32 DescendantHover = new(255, 255, 255, 8);
         // The active scene (new actors go there): its chip, and the left edge of its rows.
         public static readonly Color32 ActiveChip = new(156, 196, 255, 255);

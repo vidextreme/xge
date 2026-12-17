@@ -80,6 +80,9 @@ namespace xgEditor.CoreCLR
         private readonly ContextMenuHost _contextMenu = new("hierarchy_context");
         private readonly IconPicker _iconPicker = new("hierarchy_icons");
         private readonly int[] _chain = new int[MaxLineDepth + 2];
+        private readonly HashSet<ulong> _belowActors = new();
+        private readonly HashSet<string> _belowGroups = new();
+        private readonly HashSet<string> _belowScenes = new();
         private readonly TextBuffer _search = new(128);
         private readonly Column[] _columns =
         {
@@ -939,6 +942,9 @@ namespace xgEditor.CoreCLR
             float textY = (RowHeight - Gui.MeasureText("A").y) * 0.5f;
             int[] chain = _chain;
             FillSelectedChain(chain, selectedContainerRow);
+            FillSelectedBelow();
+            object? activeItem = Selection.ActiveObject;
+            bool focused = ImUI.FocusedPanel == this;
 
             for (int i = _list.First; i < _list.Last && i < _rows.Count; ++i)
             {
@@ -977,8 +983,16 @@ namespace xgEditor.CoreCLR
 
                 Painter draw = scope.Draw;
                 Rect full = Rect.FromXYWH(left, 0.0f, _listWidth, RowHeight);
+                bool active = selected && row.Kind switch
+                {
+                    RowKind.Actor => activeItem is ActorID a && a.Value == row.Id,
+                    RowKind.Group => activeItem is GroupRef g && g == SceneManager.RefOf(row.Scene!, row.Group!),
+                    _ => true,
+                };
                 if (row.Kind == RowKind.Group && !selected)
                     draw.RectFilled(full, HierarchyStyle.GroupRow);
+                if (selected)
+                    draw.RectFilled(full, active ? (focused ? HierarchyStyle.SelectedActive : HierarchyStyle.SelectedActiveUnfocused) : HierarchyStyle.SelectedOther);
                 if (ActorPing.IsActive && (row.Kind == RowKind.Actor ? ActorPing.IsPinged(row.Id) : row.Kind == RowKind.Group && row.Group!.Id == ActorPing.GroupId))
                 {
                     float pulse = ActorPing.Pulse;
@@ -996,9 +1010,9 @@ namespace xgEditor.CoreCLR
                 {
                     draw.RectFilled(full, HierarchyStyle.DescendantHover);
                 }
-                if (selected)
-                    EditorStyle.SelectionBar(draw, left, RowHeight);
-                else if (activeRow >= 0 && i >= activeRow && i <= _rows[activeRow].LastDescendant)
+                if (active)
+                    draw.RectFilled(Rect.FromXYWH(left, 0.0f, EditorStyle.SelectionBarWidth, RowHeight), focused ? HierarchyStyle.SelectedActiveBar : HierarchyStyle.SelectedActiveUnfocusedBar);
+                else if (!selected && activeRow >= 0 && i >= activeRow && i <= _rows[activeRow].LastDescendant)
                     draw.RectFilled(Rect.FromXYWH(left, 0.0f, EditorStyle.SelectionBarWidth, RowHeight), HierarchyStyle.ActiveEdge);
                 if (ActiveSearch.Length == 0)
                     DrawTreeLines(draw, row, i, expanded, chain);
@@ -1006,6 +1020,13 @@ namespace xgEditor.CoreCLR
 
                 draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, MathF.Max(_nameWidth + left, 0.0f), RowHeight));
                 float extent = row.Kind == RowKind.Scene ? DrawSceneRow(draw, row, textY, rowHovered) : DrawName(draw, row, i, textY, selected, rowHovered);
+                if (!expanded && ActiveSearch.Length == 0 && HasSelectedBelow(row))
+                {
+                    draw.CircleFilled(new Vector2(-_scrollX + extent + 1.0f, RowHeight * 0.5f), 2.5f, HierarchyStyle.SelectedBelowDot);
+                    extent += 10.0f;
+                    if (rowHovered)
+                        Gui.Tooltip("A selected item is inside");
+                }
                 draw.PopClip();
                 maxExtent = MathF.Max(maxExtent, -left + extent);
 
@@ -1082,6 +1103,60 @@ namespace xgEditor.CoreCLR
             if (Gui.HitArea("##footer_hit", Rect.FromXYWH(0.0f, 0.0f, canvas.Size.x, FooterHeight)).Hovered())
                 Gui.Tooltip(locked ? $"{path} is locked: unlock it to add actors" : $"Create Actor adds to {path}");
         }
+
+        // Every actor, group and scene that holds a selected item, for the collapsed-row dot.
+        private void FillSelectedBelow()
+        {
+            _belowActors.Clear();
+            _belowGroups.Clear();
+            _belowScenes.Clear();
+            foreach (object item in Selection.Objects)
+            {
+                if (item is ActorID actor)
+                    AddActorChain(SceneManager.SceneOfTree(actor), actor, false);
+                else if (item is GroupRef groupRef && SceneManager.Resolve(groupRef) is { } resolved)
+                {
+                    _belowScenes.Add(resolved.Scene.Guid);
+                    AddGroupChain(resolved.Scene, resolved.Group.Parent);
+                    ulong owner = resolved.Scene.OwnerOf(resolved.Group.Id);
+                    if (owner != 0)
+                        AddActorChain(resolved.Scene, new ActorID(owner), true);
+                }
+            }
+        }
+
+        private void AddActorChain(EditorScene? scene, ActorID actor, bool includeSelf)
+        {
+            if (scene is not null)
+                _belowScenes.Add(scene.Guid);
+            for (int guard = 0; guard < 256 && actor.Value != 0; guard++)
+            {
+                if (includeSelf)
+                    _belowActors.Add(actor.Value);
+                includeSelf = true;
+                if (scene is not null)
+                    AddGroupChain(scene, scene.GroupIdOf(actor));
+                actor = ActorTree.GetParent(actor) ?? ActorID.InvalidID;
+            }
+        }
+
+        private void AddGroupChain(EditorScene scene, string? id)
+        {
+            for (int guard = 0; guard < 64 && scene.FindGroup(id) is { } group; guard++)
+            {
+                if (!_belowGroups.Add(group.Id))
+                    return;
+                id = group.Parent;
+            }
+        }
+
+        private bool HasSelectedBelow(Row row) => row.Kind switch
+        {
+            RowKind.Actor => _belowActors.Contains(row.Id),
+            RowKind.Group => _belowGroups.Contains(row.Group!.Id),
+            RowKind.Scene => row.Scene is not null && _belowScenes.Contains(row.Scene.Guid),
+            _ => false,
+        };
 
         // The rows on the path from the selected row up to its depth-0 header, by depth (-1 = none).
         private void FillSelectedChain(int[] chain, int selectedContainerRow)

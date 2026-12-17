@@ -145,7 +145,8 @@ namespace xg
     ScriptTree::~ScriptTree() 
     { 
         XG_DELETE(_root);
-        XG_DELETE(_moduleStorage);
+        delete static_cast<ScriptModuleStorage*>(_moduleStorage);
+        _moduleStorage = nullptr;
     }
 
     ScriptNode* ScriptTree::AddModule(ScriptModule* module, ScriptModule* parent)
