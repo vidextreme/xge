@@ -285,7 +285,8 @@ namespace xgEditor.CoreCLR
                 if (instance.Scene.Members.TryGetValue(actor, out string? sceneId))
                     pathOfSceneId[sceneId] = path;
             Walk(instance, instance.Root, string.Empty, live, nested, pathOfSceneId);
-            List<PrefabOverride> overrides = PrefabDiff.Compute(instance.Baseline, live, instance.Overrides.Where(o => o.Op == PrefabOps.AddInstance));
+            List<PrefabOverride> overrides = PrefabDiff.Compute(instance.Baseline, live,
+                instance.Overrides.Where(o => o.Op == PrefabOps.AddInstance).Concat(Lost(instance).Select(l => l.Override)));
             overrides.AddRange(nested);
             string text = OverridesText(overrides);
             if (text != instance.LastCapture)
@@ -597,9 +598,10 @@ namespace xgEditor.CoreCLR
             int removed = overrides.RemoveAll(o => match(o));
             if (removed == 0)
                 return 0;
-            PrefabResolved target = PrefabResolver.Resolve(instance.Guid, PrefabCache.Library, overrides);
-            Normalize(target);
-            Sync(instance, target);
+            instance.Overrides.Clear();
+            instance.Overrides.AddRange(overrides);
+            Resolve(instance);
+            Sync(instance, instance.Current);
             instance.LastCapture = string.Empty;
             Capture(instance);
             Debug.Log($"[Prefabs] Reverted {removed} override(s) on {ActorTree.GetName(instance.Root)}");
@@ -607,6 +609,34 @@ namespace xgEditor.CoreCLR
         }
 
         public static int Revert(PrefabInstance instance, PrefabOverride entry) => Revert(instance, o => Same(o, entry));
+
+        // This instance's overrides that no longer apply (their target is gone, or the prefab locks it now). Capture
+        // keeps them until they are discarded or remapped.
+        public static List<PrefabAppliedOverride> Lost(PrefabInstance instance) =>
+            instance.Current.Orphaned.Concat(instance.Current.Refused).Where(l => l.Layer == PrefabLayer.Instance && l.Prefix.Length == 0).ToList();
+
+        public static bool IsLost(PrefabInstance instance, PrefabOverride entry) => Lost(instance).Any(l => Same(l.Override, entry));
+
+        // Points a lost override at another target (Remap); returns whether it now applies.
+        public static bool Replace(PrefabInstance instance, PrefabOverride entry, PrefabOverride replacement)
+        {
+            List<PrefabOverride> overrides = Capture(instance).ToList();
+            int index = overrides.FindIndex(o => Same(o, entry));
+            if (index < 0)
+                return false;
+            overrides.RemoveAll(o => Same(o, replacement));
+            index = overrides.FindIndex(o => Same(o, entry));
+            overrides[index] = replacement;
+            instance.Overrides.Clear();
+            instance.Overrides.AddRange(overrides);
+            Resolve(instance);
+            Sync(instance, instance.Current);
+            instance.LastCapture = string.Empty;
+            Capture(instance);
+            bool applies = !IsLost(instance, replacement);
+            Debug.Log($"[Prefabs] Remapped {PrefabApply.Describe(entry, p => p)} to {replacement.Target}/{replacement.Component}/{replacement.Field} on {ActorTree.GetName(instance.Root)}{(applies ? string.Empty : " (still doesn't apply)")}");
+            return applies;
+        }
 
         public static int RevertAll(PrefabInstance instance) => Revert(instance, _ => true);
 

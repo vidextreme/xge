@@ -101,6 +101,13 @@ namespace xg::imui
         bool CardMenuSet = false;
         std::string CardMenuTooltip;
         bool CardMenuClicked = false;
+        struct CardBadge
+        {
+            std::string Text;
+            Color32 Color;
+            std::string Tooltip;
+        };
+        std::vector<CardBadge> CardBadges;
 
         // Layout groups: rows and columns. Stretch items (FlexibleSpace, fill-size widgets) share the space left
         // after the fixed items, measured on the previous frame and kept in the window's state storage.
@@ -3020,6 +3027,14 @@ namespace xg
         return true;
     }
 
+    XG_MODULE_EXPORT void XG_ImUISetCursorX(imui::Context* ctx, float x)
+    {
+        if (!ctx)
+            return;
+        const ImVec2 origin = ctx->Origin();
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + x, ImGui::GetCursorScreenPos().y));
+    }
+
     XG_MODULE_EXPORT bool XG_ImUIGetMousePosition(imui::Context* ctx, Vec2* out)
     {
         if (!ctx || !out)
@@ -3381,6 +3396,13 @@ namespace xg
         if (!ctx)
             return false;
         return std::exchange(ctx->CardMenuClicked, false);
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIAddCardBadge(imui::Context* ctx, const char* text, Color32 color, const char* tooltip)
+    {
+        if (!ctx || !text || !text[0])
+            return;
+        ctx->CardBadges.push_back({ text, color, tooltip ? tooltip : "" });
     }
 
     XG_MODULE_EXPORT void XG_ImUISetMixedValue(imui::Context* ctx, uint32_t mask)
@@ -3810,6 +3832,8 @@ namespace xg
         const bool hasAction = actionIcon > imui::Icon::None && actionIcon < imui::Icon::Count;
         const bool dragEnabled = std::exchange(ctx->CardDragEnabled, false);
         const bool hasMenu = std::exchange(ctx->CardMenuSet, false);
+        std::vector<imui::Context::CardBadge> badges = std::move(ctx->CardBadges);
+        ctx->CardBadges.clear();
         constexpr float ActionWidth = 24.0f;
         constexpr float MenuWidth = 22.0f;
         ctx->CardActionClicked = false;
@@ -3926,7 +3950,29 @@ namespace xg
         {
             XG_ImUIPushFont(ctx, imui::FontStyle::Bold);
             dl->AddText(ImVec2(x, IM_ROUND(cy - ImGui::GetFontSize() * 0.5f)), imui::detail::TextColor, title);
+            x += ImGui::CalcTextSize(title).x + 8.0f;
             XG_ImUIPopFont(ctx);
+        }
+        if (!badges.empty())
+        {
+            float right = q.x - menuWidth - actionWidth - 6.0f;
+            const float badgeHeight = 16.0f;
+            for (auto it = badges.rbegin(); it != badges.rend(); ++it)
+            {
+                const ImVec2 size = ImGui::CalcTextSize(it->Text.c_str());
+                const float w = size.x + 12.0f;
+                if (right - w < x)
+                    break;
+                const ImVec2 bmin(right - w, IM_ROUND(cy - badgeHeight * 0.5f));
+                const ImVec2 bmax(right, bmin.y + badgeHeight);
+                const Color32 c = it->Color;
+                dl->AddRectFilled(bmin, bmax, IM_COL32(c.r, c.g, c.b, 40), badgeHeight * 0.5f);
+                dl->AddRect(bmin, bmax, IM_COL32(c.r, c.g, c.b, 150), badgeHeight * 0.5f);
+                dl->AddText(ImVec2(bmin.x + 6.0f, IM_ROUND(cy - size.y * 0.5f)), IM_COL32(c.r, c.g, c.b, 255), it->Text.c_str());
+                if (headerHovered && !it->Tooltip.empty() && ImGui::IsMouseHoveringRect(bmin, bmax))
+                    ImGui::SetTooltip("%s", it->Tooltip.c_str());
+                right -= w + 4.0f;
+            }
         }
 
         imui::Context::CardFrame& frame = ctx->Cards[ctx->CardDepth++];

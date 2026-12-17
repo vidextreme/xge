@@ -12,9 +12,94 @@ namespace xgEditor.CoreCLR
     // chip when renamed, an amber dot when the instance has overrides and a red "N removed" chip for actors it removed;
     // members get a rose rail by the icon (teal when they come from a nested prefab), added actors a green "+", and
     // members with their own overrides an amber dot. Searches: "@prefab" (every instance actor), "@prefab:<name>"
-    // (instances of that prefab), "@overrides" (actors with overrides), "@added" (actors added to an instance).
+    // (instances of that prefab), "@overrides" (actors with overrides), "@added" (actors added to an instance),
+    // "@removed" (actors an instance removed, as ghost rows). Removed actors show as struck-through ghost rows under
+    // their parent (right-click to restore); a collapsed row with overrides below it gets a hollow dot and their count.
     public static class PrefabHierarchy
     {
+        public const string RemovedSource = "hierarchy.removed";
+        public const string RemovedSearch = "@removed";
+
+        // The actors this instance removed (its own overrides) whose parent is the given actor.
+        public static List<PrefabResolvedActor> RemovedUnder(ActorID actor)
+        {
+            List<PrefabResolvedActor> removed = new();
+            if (PrefabInstances.Of(actor) is not { } instance || instance.PathOf(actor) is not string path)
+                return removed;
+            foreach (PrefabResolvedActor resolved in instance.Current.Actors)
+                if (resolved.Removed && resolved.RemovedBy == PrefabLayer.Instance && string.Equals(resolved.Parent, path, StringComparison.OrdinalIgnoreCase))
+                    removed.Add(resolved);
+            return removed;
+        }
+
+        // Removed actors of an instance root for a search: every one for "@removed", else those whose name matches.
+        public static IEnumerable<PrefabResolvedActor> RemovedMatching(PrefabInstance instance, string search) =>
+            instance.Current.Actors.Where(a => a.Removed && a.RemovedBy == PrefabLayer.Instance
+                && (search.Equals(RemovedSearch, StringComparison.OrdinalIgnoreCase) || (!search.StartsWith('@') && a.Name.Contains(search, StringComparison.OrdinalIgnoreCase))));
+
+        public static PrefabResolvedActor? Removed(PrefabInstance instance, string path) => instance.Current.Find(path);
+
+        public static int Restore(PrefabInstance instance, string path) =>
+            PrefabInstances.Revert(instance, o => o.Op == PrefabOps.RemoveActor && string.Equals(o.Target, path, StringComparison.OrdinalIgnoreCase));
+
+        // Overrides below a collapsed actor: every override of an instance root under it, members' own ones otherwise.
+        public static int OverridesBelow(ActorID actor)
+        {
+            int count = 0;
+            List<ActorID> children = new();
+            ActorTree.GetChildren(actor, children);
+            foreach (ActorID child in children)
+            {
+                if (PrefabInstances.OfRoot(child) is { } root)
+                {
+                    count += root.Overrides.Count;
+                    continue;
+                }
+                if (PrefabInstances.Of(child) is { } instance && instance.PathOf(child) is string path)
+                    count += instance.OverridesOf(path).Count(o => o.Op != PrefabOps.AddActor);
+                count += OverridesBelow(child);
+            }
+            if (PrefabInstances.Of(actor) is { } own && own.PathOf(actor) is string ownPath && own.Root.Value != actor.Value)
+                count += own.Current.Actors.Count(a => a.Removed && a.RemovedBy == PrefabLayer.Instance && string.Equals(a.Parent, ownPath, StringComparison.OrdinalIgnoreCase));
+            return count;
+        }
+
+        // The hollow amber dot and count after a collapsed row's name; returns the new extent.
+        public static float DrawCollapsedMark(Painter draw, ActorID actor, float x, float extent, float textY, float rowHeight)
+        {
+            int count = OverridesBelow(actor);
+            if (count == 0)
+                return extent;
+            float mid = rowHeight * 0.5f;
+            draw.Circle(new Vector2(x + extent + 1.0f, mid), 3.0f, PrefabStyle.Instance, 1.2f);
+            string label = count.ToString();
+            draw.Text(new Vector2(x + extent + 7.0f, textY), PrefabStyle.Fade(PrefabStyle.Instance, 200), label);
+            float width = 9.0f + Gui.MeasureText(label).x;
+            Mark(Rect.FromXYWH(x + extent - 4.0f, 0.0f, width + 6.0f, rowHeight), actor, $"{count} override(s) inside: expand to see them");
+            return extent + width + 6.0f;
+        }
+
+        // A removed actor's ghost row (x = the name's start): dim red icon, struck-through name and a "removed" chip.
+        public static float DrawGhost(Painter draw, PrefabInstance instance, string path, float x, float textY, float rowHeight, bool rowHovered)
+        {
+            PrefabResolvedActor? removed = Removed(instance, path);
+            string name = removed?.Name ?? path;
+            Color32 color = PrefabStyle.Fade(PrefabStyle.Removed, 170);
+            draw.Icon(Icon.Actor, new Vector2(x + 7.0f, rowHeight * 0.5f), 13.0f, PrefabStyle.Fade(PrefabStyle.Removed, 110));
+            draw.Text(new Vector2(x + 18.0f, textY), color, name);
+            float width = Gui.MeasureText(name).x;
+            float strike = MathF.Round(rowHeight * 0.5f) + 0.5f;
+            draw.Line(new Vector2(x + 17.0f, strike), new Vector2(x + 19.0f + width, strike), color, 1.0f);
+            float extent = 18.0f + width + 8.0f;
+            extent += PrefabStyle.Chip(draw, new Vector2(x + extent, 3.0f), rowHeight - 6.0f, "removed", PrefabStyle.Removed) + 6.0f;
+            if (rowHovered)
+                Gui.Tooltip($"Removed from this instance of {instance.Name}\nRight-click to restore it");
+            return extent;
+        }
+
+        public static void OpenRemovedMenu(ContextMenuHost menu, PrefabInstance instance, string path, object owner) =>
+            menu.Open(new ContextMenuContext(RemovedSource, new object[] { new PrefabRemovedActor(instance, path) }, owner));
+
         public static ComponentIcon? IconOf(ActorID actor)
         {
             if (PrefabInstances.OfRoot(actor) is not { } instance || ActorEditorState.GetIcon(actor) is not null)
@@ -35,6 +120,8 @@ namespace xgEditor.CoreCLR
             if (search.Equals("@overrides", StringComparison.OrdinalIgnoreCase))
                 return instance is not null && instance.PathOf(actor) is string path
                     && (instance.Root.Value == actor.Value ? instance.Overrides.Count > 0 : instance.OverridesOf(path).Any());
+            if (search.Equals(RemovedSearch, StringComparison.OrdinalIgnoreCase))
+                return false;
             if (search.Equals("@added", StringComparison.OrdinalIgnoreCase))
                 return instance?.Resolved(actor) is { Layer: PrefabLayer.Instance, Prefab.Length: 0 } && instance.Root.Value != actor.Value;
             return null;
@@ -109,6 +196,38 @@ namespace xgEditor.CoreCLR
         }
     }
 
+    // A removed actor's ghost row in the Hierarchy: the instance and the actor's path in it.
+    public sealed record PrefabRemovedActor(PrefabInstance Instance, string Path);
+
+    // The menu of a removed actor's ghost row: Restore, Select Instance Root, Open Prefab.
+    public sealed class PrefabRemovedMenu : IContextMenuTool
+    {
+        public string ContextMenuGroup => "Prefab";
+        public int ContextMenuPriority => 20;
+
+        public ToolUsability OnSelectItems(object[] selection) => ToolUsability.NotApplicable;
+
+        public ToolUsability OnContextMenu(ContextMenuContext context) =>
+            context.Source == PrefabHierarchy.RemovedSource && context.Targets.FirstOrDefault() is PrefabRemovedActor ? ToolUsability.Usable : ToolUsability.NotApplicable;
+
+        public void OnContextMenuGUI(ContextMenu menu, ContextMenuContext context)
+        {
+            if (context.Targets.FirstOrDefault() is not PrefabRemovedActor target)
+                return;
+            string name = PrefabHierarchy.Removed(target.Instance, target.Path)?.Name ?? target.Path;
+            string? why = ActorEditorState.IsLockedInHierarchy(target.Instance.Root) ? $"{ActorTree.GetName(target.Instance.Root)} is locked"
+                : PlayMode.IsActive ? "Stop play mode first" : null;
+            menu.Item($"Restore {name}", Icon.Rotate, () =>
+            {
+                int count = PrefabHierarchy.Restore(target.Instance, target.Path);
+                Debug.Log($"[Prefabs] Restored {name} in {ActorTree.GetName(target.Instance.Root)} ({count} override(s) reverted)");
+            }, enabled: why is null, tooltip: why ?? "Revert the removal: the actor comes back from the prefab");
+            menu.Separator();
+            menu.Item("Select Instance Root", Icon.Prefab, () => Selection.Set((object)target.Instance.Root), tooltip: "Select the instance this actor was removed from");
+            menu.Item("Open Prefab", Icon.Prefab, () => PrefabMenus.OpenOrPing(target.Instance.Guid), tooltip: "Open the prefab in the Prefab Editor (Alt: show it in the Navigator)");
+        }
+    }
+
     // Prefab entries in the Hierarchy's actor menu.
     public sealed class PrefabContextMenu : IContextMenuTool
     {
@@ -144,20 +263,7 @@ namespace xgEditor.CoreCLR
             }
             if (instance.Root.Value == actor.Value && Selection.Contains(actor) && Selection.Actors.Count > 1)
                 ConvertEntry(menu, actor);
-            string? path = PrefabCache.PathOf(instance.Guid);
-            bool editable = !PlayMode.IsActive;
-            menu.Item("Open Prefab", Icon.Prefab, () => PrefabEditorPanel.Open(path!), enabled: path is not null, tooltip: $"Edit {instance.Name} in the Prefab Editor");
-            menu.Item("Select Prefab Asset", Icon.Project, () => Selection.Set(new AssetRef(path!)), enabled: path is not null, tooltip: "Select the .xcf in the Navigator");
-            if (instance.Root.Value != actor.Value)
-                menu.Item("Select Instance Root", Icon.Hierarchy, () => Selection.Set(instance.Root), tooltip: $"Select {ActorTree.GetName(instance.Root)}");
-            int count = instance.Overrides.Count;
-            string? none = count == 0 ? "The instance has no overrides" : null;
-            menu.Item("Revert All Overrides", Icon.None, () => PrefabInstances.RevertAll(instance), enabled: editable && count > 0, tooltip: none ?? $"Drop all {count} override(s)");
-            menu.Item($"Apply All to {instance.Name}", Icon.Save, () => PrefabInstances.Apply(instance, instance.Overrides.ToList(), instance.Guid),
-                enabled: editable && count > 0, tooltip: none ?? "Write every override into the prefab");
-            menu.Item("Save as Variant...", Icon.Prefab, () => PrefabCreate.SaveAsVariant(instance), enabled: editable, tooltip: "Make a variant from this instance's overrides and link the instance to it");
-            menu.Item("Unpack Prefab", Icon.None, () => PrefabInstances.Unpack(instance), enabled: editable && instance.Root.Value == actor.Value,
-                tooltip: instance.Root.Value == actor.Value ? "Turn the instance into plain scene actors" : "Unpack from the instance root");
+            PrefabMenus.InstanceEntries(menu, instance, actor);
         }
     }
 }

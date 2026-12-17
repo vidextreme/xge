@@ -12,6 +12,39 @@ namespace xg.editor
     public interface IPropertyRowDecorator
     {
         bool Decorate(SerializedProperty property, Rect row, bool rightClicked);
+
+        // Room kept before the row's label for marks (the label moves right; values stay in their column).
+        float LabelIndent(SerializedProperty property) => 0.0f;
+
+        // Rows an editor draws itself (a data editor's checkbox, picker or table row), named by their field.
+        bool DecorateField(string field, Rect row, bool rightClicked) => false;
+
+        float FieldIndent(string field) => 0.0f;
+    }
+
+    // A row drawn by an editor's own code that the row decorator marks as one field: from EditorGUI.NamedRow until
+    // disposed. The label is indented like PropertyField's.
+    public readonly struct NamedRowScope : IDisposable
+    {
+        private readonly string? _field;
+        private readonly Vector2 _start;
+        private readonly float _width;
+
+        internal NamedRowScope(string field, Vector2 start, float width)
+        {
+            _field = field;
+            _start = start;
+            _width = width;
+        }
+
+        public void Dispose()
+        {
+            if (_field is null || EditorGUI.RowDecorator is not { } decorator)
+                return;
+            bool rightClicked = Gui.TakeRowRightClick();
+            float bottom = MathF.Max(Gui.CursorPosition.y - 2.0f, _start.y + 4.0f);
+            decorator.DecorateField(_field, new Rect(_start, new Vector2(_start.x + _width, bottom)), rightClicked);
+        }
     }
 
     // Inspector drawing on top of xg.imui.Gui: PropertyField picks the field's drawer and adds [Header] and [Tooltip].
@@ -25,6 +58,25 @@ namespace xg.editor
 
         // Marks rows after they are drawn (prefab override strips); null draws plain rows.
         public static IPropertyRowDecorator? RowDecorator { get; set; }
+
+        // Marks the rows drawn until the scope ends as one field (data editors call it around their own rows).
+        public static NamedRowScope NamedRow(string field)
+        {
+            if (RowDecorator is not { } decorator)
+                return default;
+            Vector2 start = Gui.CursorPosition;
+            float width = Gui.AvailableSize.x;
+            Gui.TakeRowRightClick();
+            if (decorator.FieldIndent(field) is float indent and > 0.0f)
+                Gui.SetCursorX(start.x + indent);
+            return new NamedRowScope(field, start, width);
+        }
+
+        // For rows laid out by hand (table rows): the room to keep at the row's left, then the marks over its rect.
+        public static float FieldIndent(string? field) => field is not null && RowDecorator is { } decorator ? decorator.FieldIndent(field) : 0.0f;
+
+        public static bool DecorateField(string? field, Rect row, bool rightClicked) =>
+            field is not null && RowDecorator is { } decorator && decorator.DecorateField(field, row, rightClicked);
 
         public static void PropertyField(SerializedProperty property, string? label = null)
         {
@@ -46,6 +98,8 @@ namespace xg.editor
                     Gui.TakeRowRightClick();
                     if (property.HasMultipleTargets)
                         Gui.MixedValue(property.MixedMask);
+                    if (decorator is not null && decorator.LabelIndent(property) is float indent and > 0.0f)
+                        Gui.SetCursorX(start.x + indent);
                     DrawerRegistry.GetDrawer(property).OnGUI(property, text);
                     if (property.HasMultipleTargets)
                         Gui.MixedValue(0);

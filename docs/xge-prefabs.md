@@ -53,29 +53,46 @@ A prefab (`.xcf`) is a saved tree of actors with their components and values tha
 A unique Center panel (Navigator double-click, Edit Prefab, Open Prefab):
 
 - **Header:** name, unsaved dot, path, and a breadcrumb through a variant's bases.
-- **Tools:** Save, Revert, Add Actor, Add Prefab (nests another prefab; prefabs that would make a loop are disabled), Remove, Create Variant, and for a variant Rebase... (pick another base) and Flatten... (turn it into a plain prefab).
+- **Tools:** Save, Revert, Add Actor, Add Prefab (nests another prefab), Remove, Save As..., Create Variant, and for a variant Rebase... (pick another base) and Flatten... (turn it into a plain prefab). Add Prefab and Rebase open the standard prefab picker (Recent, Favorites, Directory); prefabs that would make a loop are hidden, and the picker's note says why.
 - **Actor tree:** layer colours on each row, actors a variant removed as struck-through rows (Restore brings them back).
-- **Preview** of the resolved prefab.
-- **Cards** for the selected actor, with tabs All, Actor, Components, and Parameters and Locks.
-- **Parameters and Locks:** right-click a field and choose **Parameter** (instances show it first) or **Locked** (instances can't change it).
+- **Tags** of the prefab, saved with it.
+- **Preview** and a short **Summary** (kind, actors, nested, parameters, locked, instances; tooltips give the details).
+- **Cards** for the selected actor, with side tabs All, Actor, Parameters and Locks, one tab per component, and **+** (Add Component, the standard component picker). Each component card has a menu (kebab, header right-click or tab right-click): Move Up, Move Down, Open Script, Remove Component. A badge on the card says where a component comes from (base prefab, variant, nested prefab).
+- **Field marks**, before the label: the layer strip, a ◆ on values this prefab overrides (click to revert), then a star (**Parameter**: instances show it first) and a lock (**Locked**: instances and variants can't change it), dim until they are on. A legend above the component cards names them. Right-click a field for Make Parameter, Lock and Revert.
+- **Data elements** (Mesh Renderer, Camera and other data components) are edited right here, with the same editors as the Inspector; each change is stored as a `data[i].<field>` value of the prefab, marked like any other field. No placed instance is needed.
+- Switching to another prefab with unsaved changes asks Save, Discard or Cancel.
+
+Selecting a `.xcf` in the Navigator shows a compact Prefab view in the Inspector: thumbnail, kind and base, counts, the parameters and locks, the tags, and Open in the Prefab Editor.
 
 Saving a prefab reloads every open instance of it (and of the prefabs that nest or extend it).
 
 ## Seeing overrides
 
-The Inspector marks every field row of an instance member:
+The Inspector marks every field row of an instance member, before the label (values stay right-aligned):
 
 - a 2 px strip in the colour of the layer that set the value: amber for this instance, violet for a variant, teal for a nested prefab;
-- on values this instance overrides, a faint tint and a ◆ notch. Click the notch to revert; hover to see the chain of values from the base up; right-click for **Apply to <prefab>** (each prefab of the chain) and **Revert**;
+- on values this instance overrides, a faint tint and a ◆. Click it to revert; hover to see the chain of values from the base up; right-click the row for the field menu: the chain, **Revert** and **Apply to <prefab>** (each prefab of the chain). Data rows (the Mesh Renderer's Visible, Model and each submesh's material) are marked the same way;
+- a star on parameters and a lock on locked fields;
 - an **Overrides only** lens that hides every field that isn't overridden.
 
-The instance's prefab card in the Inspector lists every override with its own Apply and Revert, then Revert All and Apply All to <prefab>, plus Open Prefab, Select Asset, Select Instance Root, Save as Variant... and Unpack. Overrides whose target no longer exists in the prefab are listed as **Not applied** instead of being dropped.
+On the instance root, a **Parameters** card comes first: the prefab's parameters grouped by actor, editable in place. Component cards carry badges: **Added** (green) and **N overrides** (amber). Components the instance removed show as red ghost cards with **Restore**.
+
+The prefab bar above the cards names the prefab chain (click to open, Alt+click to show it in the Navigator), says "in <root>" on members (click selects the root) and has an "N overrides" chip that opens the **Overrides** tab. Its menu (kebab or right-click) holds Open Prefab, Select Prefab Asset (selects it and shows it in the Navigator), Select Instance Root, Apply All to <prefab>, Revert All Overrides, Save as Variant... and Unpack Prefab, each disabled with its reason when it can't run.
+
+The **Overrides** side tab (after All, on any member of an instance) lists the whole instance:
+
+- a header with the root, the count, the scene and the prefab chain, and **Revert All** and **Apply All to <prefab>** for each prefab of the chain;
+- a card per actor, one row per override: the layer strip, a chip (**Set** amber, **Added** green, **Removed** red, Renamed, Order), the component and field with the old value → the new one, **Revert** (**Restore** for removals) and **Apply ▾** (one entry per prefab of the chain, disabled with the reason);
+- an **Orphaned** card for overrides that no longer apply (their field, component or actor is gone, or the prefab locked it). They are kept until you **Remap...** them (to another field of the same component, or a field with the same name elsewhere in the instance) or **Discard** them.
 
 The Hierarchy marks:
 
 - instance roots get the prefab icon (rose; red when the prefab is missing or broken), a dim prefab-name chip when renamed, an amber dot when the instance has overrides, and a red "N removed" chip for actors it removed;
 - members get a rose rail by the icon (teal when they come from a nested prefab), added actors a green `+`, members with their own overrides an amber dot;
-- searches: `@prefab` (every instance actor), `@prefab:<name>` (instances of one prefab), `@overrides`, `@added`.
+- actors an instance removed show as struck-through ghost rows under their parent; right-click one for **Restore**, Select Instance Root and Open Prefab;
+- a collapsed row with overrides below it gets a hollow amber dot and their count;
+- the prefab button in the toolbar opens **Show Removed Actors** (ghost rows on or off) and **Overridden Only** (a flat list of actors with overrides);
+- searches: `@prefab` (every instance actor), `@prefab:<name>` (instances of one prefab), `@overrides`, `@added`, `@removed`.
 
 ---
 
@@ -311,6 +328,9 @@ Debug build, warm cache, per actor: about 18 µs for an actor with a Transform, 
 | Instances in scenes (link, capture, apply, revert, unpack) | `xgEditor.CoreCLR/editor/prefab/PrefabInstances.cs`, `PrefabCache.cs` |
 | Prefab Editor | `xgEditor.CoreCLR/editor/prefab/PrefabEditorPanel.cs`, `PrefabEditorDriver.cs` |
 | Inspector marks and card, Hierarchy marks and menu | `PrefabInspector.cs`, `PrefabHierarchy.cs` |
+| Prefab menus (bar, fields, Prefab Editor components and fields) | `PrefabMenus.cs` |
+| Inspector Overrides tab, Apply and Remap menus | `PrefabOverridesTab.cs` |
+| Prefab picker, compact Prefab inspector | `PrefabPicker.cs`, `PrefabInspectorTool.cs` |
 | Thumbnails | `PrefabThumbnails.cs` (`Library/Data/Prefabs/<guid>.thumb.png`) |
 | Runtime | `xgSharedKit.Managed/Prefab.cs`, `PrefabSpawn.cs`, `Operation.cs`, `SceneLoader.cs`, `ActorHierarchy.cs` |
 

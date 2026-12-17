@@ -22,7 +22,7 @@ namespace xgEditor.CoreCLR
             "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "partial", "private",
             "protected", "public", "readonly", "record", "ref", "return", "sbyte", "sealed", "set", "short", "sizeof", "static",
             "string", "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe",
-            "ushort", "using", "var", "virtual", "void", "volatile", "where", "while", "nameof",
+            "ushort", "using", "var", "virtual", "void", "volatile", "where", "while", "nameof", "not"
         };
 
         private static readonly Color32 _keyword = new(86, 156, 214, 255);

@@ -29,9 +29,11 @@ namespace xgMCP.CoreCLR
             ["parent"] = ["actor", "parent", "keepWorld"],
             ["group"] = ["actor", "group"],
             ["component_add"] = ["actor", "component", "fields"],
-            ["component_remove"] = ["actor", "component"],
-            ["set"] = ["actor", "component", "fields"],
+            ["component_remove"] = ["actor", "component", "index"],
+            ["set"] = ["actor", "component", "fields", "index"],
             ["select"] = ["actors"],
+            ["prefab_create"] = ["actors", "path", "as"],
+            ["prefab_place"] = ["prefab", "name", "parent", "group", "replace", "position", "rotation", "scale", "space", "as"],
         };
 
         private const string Help =
@@ -44,9 +46,11 @@ namespace xgMCP.CoreCLR
             "parent {actor, parent: actor or \"\" for the scene root, keepWorld?: true}\n" +
             "group {actor, group: name, created when missing, or \"\" for none}: groups sit under the actor's parent (or the scene root).\n" +
             "component_add {actor, component: type name, fields?}\n" +
-            "component_remove {actor, component}\n" +
-            "set {actor, component, fields: {name: value}} where a name can be a path (Recoil.Kick) and asset references take a path, a GUID or null.\n" +
-            "select {actors: [...]}";
+            "component_remove {actor, component, index?}: index (from 0) picks one of several components of that type.\n" +
+            "set {actor, component, fields: {name: value}, index?} where a name can be a path (Recoil.Kick) and asset references take a path, a GUID or null; index (from 0) picks one of several components of that type.\n" +
+            "select {actors: [...]}\n" +
+            "prefab_create {actors: [...], path: Assets/...xcf, as?}: Convert to Prefab. One actor becomes the prefab's root (with its children) and an instance of it; several go under a new root named after the file. The file must not exist yet.\n" +
+            "prefab_place {prefab: path or GUID of a .xcf, name?, parent?, group?, replace?: actor, position?, rotation?, scale?, space?, as?} places an instance. With replace, the instance takes that actor's parent, group, name and local pose (position, rotation and scale given here still win), and the actor and its children are destroyed. Fields changed afterwards with set on the instance's actors are saved as overrides.";
 
         public static void Register(CommandHost host)
         {
@@ -83,6 +87,8 @@ namespace xgMCP.CoreCLR
             public readonly Dictionary<string, ActorID> Labels = new(StringComparer.Ordinal);
             // Labels of this call and the names their actors get.
             public readonly Dictionary<string, string> Planned = new(StringComparer.Ordinal);
+            // Prefab files prefab_create wrote in this call.
+            public readonly HashSet<string> Prefabs = new(StringComparer.OrdinalIgnoreCase);
         }
 
         private static List<JsonObject> Operations(MCPArguments arguments)
@@ -146,6 +152,28 @@ namespace xgMCP.CoreCLR
                 if (operation["actors"] is not JsonArray actors)
                     throw new MCPException("actors must be a list.");
                 return "Select " + string.Join(", ", actors.Select(a => NameOf(JSONRPC.Text(a) ?? string.Empty, batch)));
+            }
+            if (op == "prefab_create")
+            {
+                if (operation["actors"] is not JsonArray { Count: > 0 } sources)
+                    throw new MCPException("actors must be a list with at least one actor.");
+                string path = PrefabPath(operation);
+                batch.Prefabs.Add(path);
+                string line = $"Convert {string.Join(", ", sources.Select(a => NameOf(JSONRPC.Text(a) ?? string.Empty, batch)))} to the prefab {path}";
+                if (JSONRPC.Text(operation["as"]) is string label && !batch.Planned.TryAdd(Plain(label, "as"), Path.GetFileNameWithoutExtension(path)))
+                    throw new MCPException($"the label {label} is used twice.");
+                return line;
+            }
+            if (op == "prefab_place")
+            {
+                string prefab = PrefabOf(operation, batch);
+                string replace = IsEmpty(operation["replace"]) ? string.Empty : " replacing " + Named(operation, "replace", batch);
+                string parent = IsEmpty(operation["parent"]) ? string.Empty : " under " + Named(operation, "parent", batch);
+                string group = IsEmpty(operation["group"]) ? string.Empty : " in group " + Quote(Plain(Required(operation, "group"), "group"));
+                string name = operation["name"] is null ? AssetNames.DisplayName(prefab) : Name(operation);
+                if (JSONRPC.Text(operation["as"]) is string label && !batch.Planned.TryAdd(Plain(label, "as"), name))
+                    throw new MCPException($"the label {label} is used twice.");
+                return $"Place {prefab} as {Quote(name)}{replace}{parent}{group}{Pose(operation, null)}";
             }
             string actor = Named(operation, "actor", batch);
             ActorID? live = IsPlanned(operation, batch) ? null : Editable(SceneReadCommands.Resolve(JSONRPC.Text(operation["actor"])!));
@@ -229,6 +257,10 @@ namespace xgMCP.CoreCLR
             string op = JSONRPC.Text(operation["op"])!;
             if (op == "create")
                 return Create(operation, batch);
+            if (op == "prefab_create")
+                return PrefabCreateOp(operation, batch);
+            if (op == "prefab_place")
+                return PrefabPlaceOp(operation, batch);
             if (op == "select")
             {
                 object[] items = operation["actors"]!.AsArray().Select(a => (object)Find(JSONRPC.Text(a) ?? string.Empty, batch)).ToArray();
@@ -310,6 +342,99 @@ namespace xgMCP.CoreCLR
             if (JSONRPC.Text(operation["as"]) is string label)
                 batch.Labels[label] = actor.ID;
             return new JsonObject { ["id"] = actor.ID.Value.ToString(), ["sceneId"] = SceneManager.SceneOf(actor.ID)?.IdOf(actor.ID), ["name"] = name };
+        }
+
+        // ------------------------------------------------------------
+        // Prefabs
+        // ------------------------------------------------------------
+        private static string PrefabPath(JsonObject operation)
+        {
+            string path = AssetIndex.Normalize(Required(operation, "path"));
+            if (!path.StartsWith(AssetIndex.RootFolder + "/", StringComparison.OrdinalIgnoreCase) || !path.EndsWith(PrefabCreate.Extension, StringComparison.OrdinalIgnoreCase))
+                throw new MCPException($"path must be an Assets/... file ending in {PrefabCreate.Extension}.");
+            return path;
+        }
+
+        // The prefab's path: an existing .xcf, or one a prefab_create earlier in this call makes.
+        private static string PrefabOf(JsonObject operation, Batch batch)
+        {
+            string text = Required(operation, "prefab");
+            AssetDatabase assets = ProjectService.Assets ?? throw new MCPException("No project is open.");
+            string path = AssetIndex.Normalize(text);
+            if (!path.Contains('/') && assets.PathOf(text) is string byGuid)
+                path = byGuid;
+            if (batch.Prefabs.Contains(path))
+                return path;
+            if (!path.EndsWith(PrefabCreate.Extension, StringComparison.OrdinalIgnoreCase) || !File.Exists(assets.FullPath(path)))
+                throw new MCPException($"there is no prefab {text}.");
+            return path;
+        }
+
+        private static JsonNode PrefabCreateOp(JsonObject operation, Batch batch)
+        {
+            string path = PrefabPath(operation);
+            AssetDatabase assets = ProjectService.Assets ?? throw new MCPException("No project is open.");
+            if (File.Exists(assets.FullPath(path)))
+                throw new MCPException($"{path} exists already.");
+            List<ActorID> actors = operation["actors"]!.AsArray().Select(a => Editable(Find(JSONRPC.Text(a) ?? string.Empty, batch))).ToList();
+            if (PrefabCreate.FromActorsBlockedReason(actors) is string why)
+                throw new MCPException(why);
+            if (PrefabCreate.WriteFromActors(actors, path) is not string written)
+                throw new MCPException("the prefab couldn't be written. See console_read.");
+            batch.Prefabs.Add(written);
+            ActorID root = actors.Count == 1 ? actors[0] : Selection.ActiveActor;
+            if (root.Value == 0)
+                throw new MCPException("the new root wasn't found.");
+            if (JSONRPC.Text(operation["as"]) is string label)
+                batch.Labels[label] = root;
+            return new JsonObject { ["path"] = written, ["guid"] = assets.GuidOf(written), ["root"] = root.Value.ToString(), ["sceneId"] = SceneManager.SceneOf(root)?.IdOf(root) };
+        }
+
+        private static JsonNode PrefabPlaceOp(JsonObject operation, Batch batch)
+        {
+            string prefab = PrefabOf(operation, batch);
+            ActorID? replaced = IsEmpty(operation["replace"]) ? null : Editable(Find(Required(operation, "replace"), batch));
+            if (replaced is not null && !IsEmpty(operation["parent"]))
+                throw new MCPException("give replace or parent, not both.");
+            ActorID? parent = IsEmpty(operation["parent"]) ? null : Editable(Find(Required(operation, "parent"), batch));
+            ActorPlace place = replaced is { } beside ? ActorPlace.Beside(beside)
+                : parent is { } under ? ActorPlace.Under(under)
+                : SceneManager.Active is { } scene ? ActorPlace.Root(scene) : throw new MCPException("no scene is open.");
+            if (place.IsLocked)
+                throw new MCPException("the place is locked.");
+            Actor actor = PrefabInstances.Place(prefab, place) ?? throw new MCPException("the prefab can't be placed there. See console_read.");
+            try
+            {
+                if (replaced is { } source)
+                {
+                    if (Transform.Exists(source))
+                    {
+                        TransformData local = Transform.Of(source).Local;
+                        actor.AddTransform().Local = local;
+                    }
+                    if (operation["name"] is null)
+                        Require(SceneManager.Rename(actor.ID, ActorTree.GetName(source)), "the instance can't be renamed.");
+                }
+                if (operation["name"] is not null)
+                    Require(SceneManager.Rename(actor.ID, Name(operation)), "the instance can't be renamed.");
+                if (operation["position"] is not null || operation["rotation"] is not null || operation["scale"] is not null)
+                    Place(actor.ID, operation);
+                if (!IsEmpty(operation["group"]))
+                    Group(actor.ID, Required(operation, "group"));
+            }
+            catch
+            {
+                SceneManager.Destroy(actor.ID);
+                throw;
+            }
+            if (replaced is { } gone)
+            {
+                Require(SceneManager.Destroy(gone), "the replaced actor can't be destroyed. It may contain a locked actor.");
+                Selection.Validate();
+            }
+            if (JSONRPC.Text(operation["as"]) is string label)
+                batch.Labels[label] = actor.ID;
+            return new JsonObject { ["id"] = actor.ID.Value.ToString(), ["sceneId"] = SceneManager.SceneOf(actor.ID)?.IdOf(actor.ID), ["name"] = ActorTree.GetName(actor.ID) };
         }
 
         // ------------------------------------------------------------
@@ -438,11 +563,19 @@ namespace xgMCP.CoreCLR
             ActorTree.GetComponents(actor, components);
             List<object> matches = components.Where(c => TypeBridge.KeyOf(c.GetType()) == name || c.GetType().FullName == name
                 || string.Equals(c.GetType().Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (operation["index"] is JsonValue picked)
+            {
+                if (!picked.TryGetValue(out int index) || index < 0)
+                    throw new MCPException("index must be a whole number from 0.");
+                if (index >= matches.Count)
+                    throw new MCPException($"{ActorTree.GetName(actor)} has {matches.Count} {name} component(s); index {index} is out of range.");
+                return matches[index];
+            }
             return matches.Count switch
             {
                 1 => matches[0],
                 0 => throw new MCPException($"{ActorTree.GetName(actor)} has no {name}."),
-                _ => throw new MCPException($"{ActorTree.GetName(actor)} has {matches.Count} components named {name}."),
+                _ => throw new MCPException($"{ActorTree.GetName(actor)} has {matches.Count} components named {name}. Pass index (0 to {matches.Count - 1}) to pick one."),
             };
         }
 

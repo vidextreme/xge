@@ -15,8 +15,6 @@ namespace xgEditor.CoreCLR
     [PanelTool("Prefab Editor", Icon = "Prefab", IconColor = "#E8649A", Unique = true, Priority = 5, Tooltip = "Edit .xcf prefabs and variants")]
     public sealed class PrefabEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
-        private const string SwitchModalId = "prefab_switch";
-
         private readonly PrefabEditorView _view = new();
         private string? _pendingPath;
         private bool _openSwitch;
@@ -90,37 +88,26 @@ namespace xgEditor.CoreCLR
 
         private void DrawSwitchPrompt()
         {
-            if (_openSwitch)
-            {
-                _openSwitch = false;
-                Gui.OpenPopup(SwitchModalId);
-            }
-            using var modal = Gui.Modal(SwitchModalId, "Unsaved prefab", new Vector2(340.0f, 0.0f));
-            if (!modal.IsOpen || _pendingPath is not string pending)
+            if (!_openSwitch || _pendingPath is not string pending)
                 return;
-            Gui.Label($"{Driver?.Name} has unsaved changes.");
-            using (Gui.Horizontal())
+            _openSwitch = false;
+            ConfirmDialog.Open(new ConfirmRequest
             {
-                Gui.FlexibleSpace();
-                if (Gui.Button("Cancel"))
-                {
-                    _pendingPath = null;
-                    Gui.CloseModal();
-                }
-                if (Gui.Button("Discard"))
-                {
-                    Switch(pending);
-                    _pendingPath = null;
-                    Gui.CloseModal();
-                }
-                if (Gui.Button("Save"))
+                Title = "Unsaved Prefab",
+                Message = $"{Driver?.Name} has unsaved changes.",
+                Detail = $"Save them before opening {AssetNames.DisplayName(pending)}?",
+                YesLabel = "Save",
+                NoLabel = "Cancel",
+                AltLabel = "Discard",
+                DrawPreview = (draw, rect) => draw.Icon(Icon.Prefab, rect.Center, 28.0f, PrefabStyle.Prefab),
+                Confirm = () =>
                 {
                     Driver?.Apply();
                     Switch(pending);
-                    _pendingPath = null;
-                    Gui.CloseModal();
-                }
-            }
+                },
+                Alt = () => Switch(pending),
+            });
+            _pendingPath = null;
         }
 
         protected override void OnDestroy() => Driver?.Dispose();
@@ -135,28 +122,31 @@ namespace xgEditor.CoreCLR
         private const float RowHeight = 22.0f;
         private const float TreeArrowOffset = 20.0f;
         private const float TreeIndent = 14.0f;
-        private const string AddPrefabId = "prefab_add_prefab";
-        private const string RebaseId = "prefab_rebase";
-        private const string AddComponentId = "prefab_add_component";
-        private const string FieldMenuId = "prefab_field_menu";
+        private const string PrefabPickerId = "prefab_pick";
+        private const int ComponentTabs = 3;
 
-        private static readonly string[] _tabNames = { "All", "Actor", "Components", "Parameters and Locks" };
-        private static readonly Icon[] _tabIcons = { Icon.Cards, Icon.Info, Icon.Component, Icon.Lock };
+        private static readonly string[] _tabNames = { "All", "Actor", "Parameters and Locks" };
+        private static readonly Icon[] _tabIcons = { Icon.Cards, Icon.Info, Icon.Star };
 
         private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<(PrefabResolvedActor Actor, int Depth, bool HasChildren)> _rows = new();
         private readonly Dictionary<string, FieldPrototype> _prototypes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, DataPrototype> _dataPrototypes = new(StringComparer.Ordinal);
         private readonly TextBuffer _name = new(128);
         private readonly TextBuffer _search = new(64);
         private readonly EditorRows _decorator;
+        private readonly ContextMenuHost _menu = new("##prefab_editor_menu");
+        private readonly TagField _tags = new("##prefab_tags", TagFieldMode.Asset);
+        private readonly ComponentPicker _componentPicker = new();
+        private readonly PrefabPicker _prefabPicker = new(PrefabPickerId);
+        private bool _pickRebase;
+        private bool _openPrefabPicker;
+        private Rect _addTab;
         private ListState _list;
         private string? _nameFor;
         private string? _nameSeen;
         private Vector2 _popupAt;
-        private (string Path, string Component, string Field)? _fieldMenu;
-        private bool _openFieldMenu;
         private int _hookFrames;
-        private string? _pendingPopup;
 
         public PrefabEditorView() => _decorator = new EditorRows(this);
 
@@ -167,6 +157,13 @@ namespace xgEditor.CoreCLR
         private sealed class FieldPrototype
         {
             public required SerializedObject Serialized { get; init; }
+            public required string Stored { get; init; }
+            public required JsonObject Fields { get; set; }
+        }
+
+        private sealed class DataPrototype
+        {
+            public required object Value { get; set; }
             public required string Stored { get; init; }
             public required JsonObject Fields { get; set; }
         }
@@ -198,6 +195,7 @@ namespace xgEditor.CoreCLR
                         FillBackground();
                         DrawTools(driver);
                         DrawTree(driver);
+                        DrawTags(driver);
                     }
                 }
                 using (var center = Gui.ScrollArea("##prefab_center", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.Padded))
@@ -212,20 +210,69 @@ namespace xgEditor.CoreCLR
                 List<SideTab> tabs = new();
                 for (int i = 0; i < _tabNames.Length; i++)
                     tabs.Add(new SideTab(_tabNames[i], _tabIcons[i]) { DividerBefore = i == 1 });
+                PrefabResolvedActor? shown = driver?.Resolved.Find(Selected ?? string.Empty);
+                List<SceneComponentAsset> components = shown is { Removed: false, Placeholder: PrefabPlaceholder.None } ? shown.Actor.Components : new List<SceneComponentAsset>();
+                for (int i = 0; i < components.Count; i++)
+                {
+                    (string name, ComponentIcon icon, ComponentType? type) = Describe(components[i]);
+                    tabs.Add(new SideTab(name, type is not null ? icon.Icon : Icon.Script, type is not null ? icon.Color : Style.Color(StyleColor.IconData)) { DividerBefore = i == 0 });
+                }
+                if (Tab >= tabs.Count)
+                    Tab = 0;
                 int tab = Tab;
-                SideTabs.Draw("##prefab_tabs", bodyHeight, TabEdge.Left, tabs, ref tab);
+                SideTab? add = shown is { Removed: false, Placeholder: PrefabPlaceholder.None } ? new SideTab("Add Component", Icon.Plus) : null;
+                SideTabsResult result = SideTabs.Draw("##prefab_tabs", bodyHeight, TabEdge.Left, tabs, ref tab, add);
                 Tab = tab;
+                _addTab = result.TrailingRect;
+                if (result.TrailingClicked)
+                    _componentPicker.Open();
+                if (driver is not null && shown is not null && result.RightClicked >= ComponentTabs && result.RightClicked - ComponentTabs < components.Count)
+                    OpenComponentMenu(driver, shown.Path, components[result.RightClicked - ComponentTabs]);
                 using (var right = Gui.ScrollArea("##prefab_right", new Vector2(RightWidth, bodyHeight), ScrollAreaFlags.Padded))
                 {
                     if (right.IsOpen)
                     {
                         FillBackground();
                         DrawProperties(driver);
-                        if (driver is not null)
-                            DrawFieldMenu(driver);
+                        _menu.OnGUI();
                     }
                 }
             }
+            if (driver is not null && driver.Resolved.Find(Selected ?? string.Empty) is { } target)
+                DrawComponentPicker(driver, target);
+        }
+
+        private static (string Name, ComponentIcon Icon, ComponentType? Type) Describe(SceneComponentAsset component)
+        {
+            string key = ComponentTypeKeys.Current(component.Type);
+            ComponentType? type = ComponentCatalog.Types.FirstOrDefault(t => t.Key == key);
+            return (type?.Name ?? key, type is not null ? ComponentIcons.Get(type.Type) : default, type);
+        }
+
+        private void OpenComponentMenu(PrefabEditorDriver driver, string path, SceneComponentAsset component) =>
+            _menu.Open(new ContextMenuContext(PrefabEditorComponentMenu.Source,
+                new object[] { new PrefabEditorComponentTarget(driver, path, component.Id, Describe(component).Type?.Type) }, driver));
+
+        private void DrawComponentPicker(PrefabEditorDriver driver, PrefabResolvedActor actor)
+        {
+            List<object> present = new();
+            foreach (SceneComponentAsset component in actor.Actor.Components)
+                if (Describe(component).Type is { } type && Prototype(actor.Path, component, type.Type) is { } prototype)
+                    present.Add(prototype.Serialized.Target);
+            Vector2 position = new(_addTab.max.x + 2.0f, _addTab.min.y);
+            if (_componentPicker.Draw(position, present) is not { } picked || picked.Type == typeof(Transform))
+                return;
+            JsonObject fields;
+            try
+            {
+                fields = ReloadState.CaptureFields(Activator.CreateInstance(picked.Type)!);
+            }
+            catch (Exception e) when (e is MissingMethodException or TargetInvocationException or MemberAccessException)
+            {
+                fields = new JsonObject();
+            }
+            if (driver.AddComponent(actor.Path, picked.Key, fields) is null)
+                Tab = ComponentTabs + actor.Actor.Components.Count;
         }
 
         private static void FillBackground()
@@ -234,7 +281,8 @@ namespace xgEditor.CoreCLR
             Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.ToolbarBg));
         }
 
-        // XG_UI_TEST_PREFAB_EDIT=<.xcf>[:select=<name>][:tab=<n>][:addprefab][:rebase][:field=<name>][:save]
+        // XG_UI_TEST_PREFAB_EDIT=<.xcf>[:select=<name>][:tab=<n>][:addprefab][:rebase][:addcomponent][:save]
+        // (tabs: 0 All, 1 Actor, 2 Parameters and Locks, 3+ the selected actor's components)
         private void UpdateHook(PrefabEditorDriver? driver)
         {
             string? hook = Environment.GetEnvironmentVariable("XG_UI_TEST_PREFAB_EDIT");
@@ -247,10 +295,13 @@ namespace xgEditor.CoreCLR
                     Selected = driver.Resolved.Live.FirstOrDefault(a => a.Name == part[7..])?.Path ?? Selected;
                 else if (part.StartsWith("tab=", StringComparison.Ordinal) && int.TryParse(part[4..], out int tab))
                     Tab = tab;
-                else if (part == "addprefab")
-                    _pendingPopup = AddPrefabId;
-                else if (part == "rebase")
-                    _pendingPopup = RebaseId;
+                else if (part == "addprefab" || part == "rebase")
+                {
+                    _pickRebase = part == "rebase";
+                    _openPrefabPicker = true;
+                }
+                else if (part == "addcomponent")
+                    _componentPicker.Open();
                 else if (part == "save")
                     driver.Apply();
             }
@@ -342,7 +393,9 @@ namespace xgEditor.CoreCLR
                     restore ? "Restore" : "Remove", null, restore ? "Bring back the actor the variant removed" : "Remove the selected actor and its children",
                     false, driver is not null && selected is not null && !isRoot, ToggleDot.None).Clicked();
                 y += step;
-                bool createVariant = ToggleButton.Draw(draw, "##variant", Rect.FromXYWH(1.0f, y, width - 2.0f, RowHeight), Icon.Prefab, PrefabStyle.Variant,
+                bool saveAs = ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight), Icon.File, null, "Save As...", null,
+                    "Save the prefab as a new file and edit the copy", false, driver is not null && driver.Error is null, ToggleDot.None).Clicked();
+                bool createVariant = ToggleButton.Draw(draw, "##variant", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, RowHeight), Icon.Prefab, PrefabStyle.Variant,
                     "Create Variant", null, "Create a prefab based on this one that records only what it changes", false, driver is not null && !dirty, ToggleDot.None).Clicked();
                 y += step;
                 bool rebase = ToggleButton.Draw(draw, "##rebase", Rect.FromXYWH(1.0f, y, half - 2.0f, RowHeight), Icon.Branch, null, "Rebase...", null,
@@ -351,11 +404,11 @@ namespace xgEditor.CoreCLR
                     "Bake the base and nested prefabs into this prefab (it stops following them)", false, driver is not null && (variant || driver.Draft.Instances.Count > 0), ToggleDot.None).Clicked();
                 if (driver is null)
                     return;
-                if (_pendingPopup is string pending)
+                if (_openPrefabPicker)
                 {
-                    _pendingPopup = null;
+                    _openPrefabPicker = false;
                     _popupAt = new Vector2(1.0f, y + RowHeight + 2.0f);
-                    Gui.OpenPopup(pending);
+                    OpenPrefabPicker(driver, _pickRebase);
                 }
                 if (save)
                     driver.Apply();
@@ -366,7 +419,7 @@ namespace xgEditor.CoreCLR
                 if (addPrefab.Clicked())
                 {
                     _popupAt = new Vector2(addPrefabRect.min.x, addPrefabRect.max.y + 2.0f);
-                    Gui.OpenPopup(AddPrefabId);
+                    OpenPrefabPicker(driver, false);
                 }
                 if (remove && selected is not null)
                 {
@@ -375,12 +428,14 @@ namespace xgEditor.CoreCLR
                     else
                         driver.Remove(selected.Path);
                 }
+                if (saveAs)
+                    PrefabCreate.SaveAs(driver);
                 if (createVariant)
                     PrefabCreate.Variant(driver.Path);
                 if (rebase)
                 {
                     _popupAt = new Vector2(1.0f, y + RowHeight + 2.0f);
-                    Gui.OpenPopup(RebaseId);
+                    OpenPrefabPicker(driver, true);
                 }
                 if (flatten)
                 {
@@ -394,8 +449,7 @@ namespace xgEditor.CoreCLR
                         Confirm = driver.Flatten,
                     });
                 }
-                DrawAddPrefab(driver);
-                DrawRebase(driver);
+                DrawPrefabPicker(driver);
             }
             Gui.Space(EditorStyle.BarGap);
         }
@@ -403,63 +457,25 @@ namespace xgEditor.CoreCLR
         private static string Find(PrefabEditorDriver driver, string id) =>
             driver.Resolved.Actors.FirstOrDefault(a => a.Path == id || a.Path.EndsWith("/" + id, StringComparison.OrdinalIgnoreCase))?.Path ?? id;
 
-        // The project's prefabs; the ones that would make a loop (or go too deep) are disabled with the reason.
-        private void DrawAddPrefab(PrefabEditorDriver driver)
+        // Add Prefab and Rebase pick through the shared picker; prefabs that would make a loop (or go too deep) are left
+        // out with the reason in the hidden note's tooltip.
+        private void OpenPrefabPicker(PrefabEditorDriver driver, bool rebase)
         {
-            using var popup = Gui.Popup(AddPrefabId, _popupAt, new Vector2(300.0f, 0.0f), 4.0f);
-            if (!popup.IsOpen)
-                return;
-            Gui.SearchField("##prefab_search", _search, 0.0f);
-            string filter = _search.Text.Trim();
-            foreach ((string path, string guid) in ProjectPrefabs())
-            {
-                string name = AssetNames.DisplayName(path);
-                if (filter.Length > 0 && !name.Contains(filter, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                string? why = driver.AddPrefabBlockedReason(guid);
-                using (Gui.Id(guid))
-                using (Gui.Disabled(why is not null))
-                {
-                    if (Gui.Button(why is null ? name : $"{name} (blocked)") && why is null && Selected is not null && driver.AddPrefab(Selected, guid, out string id) is null)
-                    {
-                        Selected = Find(driver, id);
-                        Gui.ClosePopup();
-                    }
-                }
-                Gui.Tooltip(why ?? path);
-            }
+            _pickRebase = rebase;
+            if (rebase)
+                _prefabPicker.Open(driver.RebaseBlockedReason, "rebase");
+            else
+                _prefabPicker.Open(driver.AddPrefabBlockedReason, "add");
         }
 
-        private void DrawRebase(PrefabEditorDriver driver)
+        private void DrawPrefabPicker(PrefabEditorDriver driver)
         {
-            using var popup = Gui.Popup(RebaseId, _popupAt, new Vector2(300.0f, 0.0f), 4.0f);
-            if (!popup.IsOpen)
+            if (_prefabPicker.Draw(_popupAt) is not string guid)
                 return;
-            using (Gui.Font(FontStyle.Bold))
-                Gui.Label("Base this variant on");
-            foreach ((string path, string guid) in ProjectPrefabs())
-            {
-                string? why = driver.RebaseBlockedReason(guid);
-                using (Gui.Id(guid))
-                using (Gui.Disabled(why is not null))
-                {
-                    if (Gui.Button(why is null ? AssetNames.DisplayName(path) : $"{AssetNames.DisplayName(path)} (blocked)") && why is null)
-                    {
-                        driver.Rebase(guid);
-                        Gui.ClosePopup();
-                    }
-                }
-                Gui.Tooltip(why ?? path);
-            }
-        }
-
-        private static IEnumerable<(string Path, string Guid)> ProjectPrefabs()
-        {
-            if (ProjectService.Assets is not { } assets)
-                yield break;
-            foreach (AssetEntry entry in assets.Index.Entries.Where(e => e.Kind == AssetKind.Prefab).OrderBy(e => e.RelPath, StringComparer.OrdinalIgnoreCase))
-                if (assets.GuidOf(entry.RelPath) is string guid)
-                    yield return (entry.RelPath, guid);
+            if (_pickRebase)
+                driver.Rebase(guid);
+            else if (Selected is not null && driver.AddPrefab(Selected, guid, out string id) is null)
+                Selected = Find(driver, id);
         }
 
         // ------------------------------------------------------------
@@ -549,6 +565,16 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // The prefab's own tags (kept in its embedded meta), saved with the prefab.
+        private void DrawTags(PrefabEditorDriver? driver)
+        {
+            if (driver is null || ProjectService.Assets is not { } assets)
+                return;
+            Gui.Space(EditorStyle.BarGap);
+            using (Gui.Card("##prefab_tags_card", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
+                _tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
+        }
+
         // ------------------------------------------------------------
         // Preview and summary
         // ------------------------------------------------------------
@@ -575,15 +601,21 @@ namespace xgEditor.CoreCLR
             Gui.Space(EditorStyle.BarGap);
             using var card = Gui.Card("##prefab_summary", "Summary", Icon.Info, null, Style.Color(StyleColor.Icon));
             PrefabResolved resolved = driver.Resolved;
-            Gui.PropertyLabel("Kind", driver.Draft.IsVariant ? $"Variant of {PrefabCache.NameOf(driver.Draft.Base)}" : "Prefab");
-            Gui.PropertyLabel("Actors", $"{resolved.Live.Count()} ({driver.Draft.Actors.Count} own)");
-            Gui.PropertyLabel("Nested prefabs", string.Join(", ", driver.Draft.Instances.Select(n => PrefabCache.NameOf(n.Prefab))) is { Length: > 0 } nested ? nested : "none");
+            Gui.PropertyLabel("Kind", driver.Draft.IsVariant ? "Variant" : "Prefab");
+            if (driver.Draft.IsVariant)
+                Gui.Tooltip($"Variant of {PrefabCache.NameOf(driver.Draft.Base)}");
+            Gui.PropertyLabel("Actors", resolved.Live.Count().ToString());
+            Gui.Tooltip($"{driver.Draft.Actors.Count} of its own, the rest from its base and nested prefabs");
+            Gui.PropertyLabel("Nested", driver.Draft.Instances.Count.ToString());
+            if (driver.Draft.Instances.Count > 0)
+                Gui.Tooltip(string.Join("\n", driver.Draft.Instances.Select(n => PrefabCache.NameOf(n.Prefab))));
             if (driver.Draft.IsVariant)
                 Gui.PropertyLabel("Overrides", driver.Draft.Overrides.Count.ToString());
             Gui.PropertyLabel("Parameters", driver.Draft.Parameters.Count.ToString());
-            Gui.PropertyLabel("Locked fields", driver.Draft.Locked.Count.ToString());
+            Gui.PropertyLabel("Locked", driver.Draft.Locked.Count.ToString());
             int instances = PrefabInstances.All.Count(i => i.Uses.Contains(driver.Guid));
-            Gui.PropertyLabel("Open instances", instances.ToString());
+            Gui.PropertyLabel("Instances", instances.ToString());
+            Gui.Tooltip("Instances in the open scenes");
         }
 
         // ------------------------------------------------------------
@@ -598,7 +630,7 @@ namespace xgEditor.CoreCLR
                 Gui.Label(driver.Error);
                 return;
             }
-            if (Tab == 3)
+            if (Tab == 2)
             {
                 DrawExposed(driver);
                 return;
@@ -638,8 +670,8 @@ namespace xgEditor.CoreCLR
             {
                 if (Tab == 0 || Tab == 1)
                     DrawActorCard(driver, actor);
-                if (Tab == 0 || Tab == 2)
-                    DrawComponents(driver, actor);
+                if (Tab == 0 || Tab >= ComponentTabs)
+                    DrawComponents(driver, actor, Tab >= ComponentTabs ? Tab - ComponentTabs : -1);
             }
             finally
             {
@@ -656,6 +688,7 @@ namespace xgEditor.CoreCLR
                 _nameSeen = actor.Name;
                 _name.Text = actor.Name;
             }
+            Gui.SetCursorX(Gui.CursorPosition.x + EditorRows.Lead);
             if (Gui.Field("Name", _name) && _name.Text != actor.Name && _name.Text.Trim().Length > 0)
             {
                 driver.Rename(actor.Path, _name.Text);
@@ -673,6 +706,7 @@ namespace xgEditor.CoreCLR
             {
                 if (isRoot && field == "position")
                 {
+                    Gui.SetCursorX(Gui.CursorPosition.x + EditorRows.Lead);
                     Gui.PropertyLabel("Position", "Set by each instance");
                     continue;
                 }
@@ -680,6 +714,7 @@ namespace xgEditor.CoreCLR
                 float width = Gui.AvailableSize.x;
                 Span<float> v = stackalloc float[3] { value[0], value[1], value[2] };
                 Gui.TakeRowRightClick();
+                Gui.SetCursorX(at.x + EditorRows.Lead);
                 if (Gui.Field(label, v, NumberFieldStyle.Tagged("x,y,z"), speed))
                 {
                     JsonArray json = field == "rotation" ? FromEuler(v[0], v[1], v[2]) : new JsonArray(v[0], v[1], v[2]);
@@ -703,21 +738,26 @@ namespace xgEditor.CoreCLR
             return new JsonArray(q.x, q.y, q.z, q.w);
         }
 
-        private void DrawComponents(PrefabEditorDriver driver, PrefabResolvedActor actor)
+        private void DrawComponents(PrefabEditorDriver driver, PrefabResolvedActor actor, int only)
         {
             Gui.Space(EditorStyle.BarGap);
-            string? remove = null;
-            foreach (SceneComponentAsset component in actor.Actor.Components)
+            DrawLegend(driver);
+            List<SceneComponentAsset> components = actor.Actor.Components;
+            for (int i = 0; i < components.Count; i++)
             {
-                string key = ComponentTypeKeys.Current(component.Type);
-                ComponentType? type = ComponentCatalog.Types.FirstOrDefault(t => t.Key == key);
-                ComponentIcon icon = type is not null ? ComponentIcons.Get(type.Type) : default;
+                if (only >= 0 && i != only)
+                    continue;
+                SceneComponentAsset component = components[i];
+                (string name, ComponentIcon icon, ComponentType? type) = Describe(component);
                 using (Gui.Id(component.Id))
                 {
-                    using var card = Gui.Card("##prefab_component", type?.Name ?? key, type is not null ? icon.Icon : Icon.Script, type is not null ? icon.Texture : null,
-                        type is not null ? icon.Color : Style.Color(StyleColor.IconData));
+                    Gui.CardMenu("Component options");
                     if (actor.ComponentOrigins.TryGetValue(component.Id, out var origin) && origin.Layer != driver.OwnLayer && origin.Layer != PrefabLayer.Base)
-                        Gui.Label($"From {PrefabStyle.NameOf(origin.Layer)} {PrefabCache.NameOf(origin.Prefab)}");
+                        Gui.CardBadge(PrefabStyle.NameOf(origin.Layer), PrefabStyle.Of(origin.Layer), $"From {PrefabStyle.NameOf(origin.Layer)} {PrefabCache.NameOf(origin.Prefab)}");
+                    using var card = Gui.Card("##prefab_component", name, type is not null ? icon.Icon : Icon.Script, type is not null ? icon.Texture : null,
+                        type is not null ? icon.Color : Style.Color(StyleColor.IconData));
+                    if (Gui.TakeCardRightClick() || Gui.TakeCardMenu())
+                        OpenComponentMenu(driver, actor.Path, component);
                     if (type is null)
                         Gui.Label("This type isn't loaded (kept as saved).");
                     else if (Prototype(actor.Path, component, type.Type) is { } prototype)
@@ -729,25 +769,91 @@ namespace xgEditor.CoreCLR
                             if (!JsonNode.DeepEquals(prototype.Fields[field], value))
                                 driver.SetField(actor.Path, component.Id, field, value?.DeepClone());
                         prototype.Fields = captured;
+                        if (component.Data.Count > 0)
+                            DrawData(driver, actor.Path, component, prototype.Serialized.Target);
                     }
-                    if (component.Data.Count > 0)
-                        Gui.Label($"{component.Data.Count} data element(s): edit them on an instance, then Apply.");
-                    if (Gui.Button("Remove Component"))
-                        remove = component.Id;
                 }
                 Gui.Space(2.0f);
             }
-            if (remove is not null)
-                driver.RemoveComponent(actor.Path, remove);
-            if (Gui.Button("Add Component"))
+        }
+
+        // The marks before each field: ◆ set by this prefab (click reverts), ☆ Parameter, the padlock Locked.
+        private static void DrawLegend(PrefabEditorDriver driver)
+        {
+            float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
+            using var canvas = Gui.Canvas("##prefab_legend", new Vector2(width, 18.0f));
+            Painter draw = canvas.Draw;
+            Color32 dim = Style.Color(StyleColor.TextDim);
+            Color32 own = driver.Draft.IsVariant ? PrefabStyle.Variant : PrefabStyle.Prefab;
+            float x = 4.0f;
+            float cy = 9.0f;
+            void Item(Action<Vector2> mark, string text)
             {
-                ComponentCatalog.Invalidate();
-                _search.Text = string.Empty;
-                Rect button = Gui.ItemRect;
-                _popupAt = new Vector2(button.min.x, button.max.y + 2.0f);
-                Gui.OpenPopup(AddComponentId);
+                mark(new Vector2(x + 5.0f, cy));
+                draw.Text(new Vector2(x + 13.0f, MathF.Round(cy - Gui.MeasureText(text).y * 0.5f)), dim, text);
+                x += 13.0f + Gui.MeasureText(text).x + 12.0f;
             }
-            DrawAddComponent(driver, actor);
+            Item(c =>
+            {
+                draw.TriangleFilled(new Vector2(c.x, c.y - 4.0f), new Vector2(c.x + 4.0f, c.y), new Vector2(c.x - 4.0f, c.y), own);
+                draw.TriangleFilled(new Vector2(c.x - 4.0f, c.y), new Vector2(c.x + 4.0f, c.y), new Vector2(c.x, c.y + 4.0f), own);
+            }, driver.Draft.IsVariant ? "Set in this variant" : "Set here");
+            Item(c => draw.Icon(Icon.Star, c, 11.0f, PrefabStyle.Prefab), "Parameter");
+            Item(c => draw.Icon(Icon.Lock, c, 11.0f, Style.Color(StyleColor.IconWarning)), "Locked for instances");
+            if (Gui.HitArea("##legend_hit", Rect.FromXYWH(0.0f, 0.0f, width, 18.0f)).Hovered())
+                Gui.Tooltip("Click a row's diamond to revert its value; click its star or padlock to toggle Parameter or Locked; right-click a row for its menu");
+        }
+
+        private void DrawData(PrefabEditorDriver driver, string path, SceneComponentAsset component, object prototype)
+        {
+            if (DataSetAccess.Of(prototype) is not { } set)
+                return;
+            int count = Math.Min(set.Count, component.Data.Count);
+            for (int i = 0; i < count; i++)
+            {
+                if (Data(path, component, i, set.DataType(i)) is not { } data)
+                    continue;
+                _decorator.BeginData(i);
+                IComponentDataEditor? editor = ComponentEditors.DataEditor(set.DataType(i));
+                using (Gui.Id(1000 + i))
+                {
+                    if (editor is not null)
+                        data.Value = editor.OnGUI(default, data.Value);
+                    else
+                    {
+                        using (Gui.Font(FontStyle.Bold))
+                            Gui.Label(SerializedProperty.Nicify(set.DataType(i).Name));
+                        EditorGUI.ObjectFields(new SerializedObject(data.Value));
+                    }
+                }
+                _decorator.EndData();
+                JsonObject captured = ReloadState.CaptureFields(data.Value);
+                foreach ((string field, JsonNode? value) in captured)
+                    if (!JsonNode.DeepEquals(data.Fields[field], value))
+                        driver.SetField(path, component.Id, $"data[{i}].{field}", value?.DeepClone());
+                data.Fields = captured;
+            }
+        }
+
+        private DataPrototype? Data(string path, SceneComponentAsset component, int index, Type type)
+        {
+            string key = $"{path}|{component.Id}|{index}|{type.FullName}";
+            string stored = component.Data[index].ToJsonString();
+            if (_dataPrototypes.TryGetValue(key, out DataPrototype? cached) && cached.Stored == stored)
+                return cached;
+            object value;
+            try
+            {
+                value = Activator.CreateInstance(type)!;
+            }
+            catch (Exception e) when (e is MissingMethodException or TargetInvocationException or MemberAccessException)
+            {
+                return null;
+            }
+            ReloadState.ApplyFields(value, component.Data[index]);
+            DataPrototype prototype = new() { Value = value, Stored = stored, Fields = ReloadState.CaptureFields(value) };
+            _dataPrototypes[key] = prototype;
+            return prototype;
         }
 
         private FieldPrototype? Prototype(string path, SceneComponentAsset component, Type type)
@@ -769,32 +875,6 @@ namespace xgEditor.CoreCLR
             FieldPrototype prototype = new() { Serialized = new SerializedObject(instance), Stored = stored, Fields = ReloadState.CaptureFields(instance) };
             _prototypes[key] = prototype;
             return prototype;
-        }
-
-        private void DrawAddComponent(PrefabEditorDriver driver, PrefabResolvedActor actor)
-        {
-            using var popup = Gui.Popup(AddComponentId, _popupAt, new Vector2(240.0f, 0.0f), 4.0f);
-            if (!popup.IsOpen)
-                return;
-            Gui.SearchField("##component_search", _search, 0.0f);
-            string filter = _search.Text.Trim();
-            foreach (ComponentType type in ComponentCatalog.Types.Where(t => t.Type != typeof(Transform)
-                && (filter.Length == 0 || t.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))).Take(40))
-            {
-                if (!Gui.Button(type.Name))
-                    continue;
-                JsonObject fields;
-                try
-                {
-                    fields = ReloadState.CaptureFields(Activator.CreateInstance(type.Type)!);
-                }
-                catch (Exception e) when (e is MissingMethodException or TargetInvocationException or MemberAccessException)
-                {
-                    fields = new JsonObject();
-                }
-                driver.AddComponent(actor.Path, type.Key, fields);
-                Gui.ClosePopup();
-            }
         }
 
         // Every parameter and lock of the prefab (its own and its bases'), with the actor and field.
@@ -835,50 +915,22 @@ namespace xgEditor.CoreCLR
             List("Locked", Icon.Lock, resolved.Locked, false);
         }
 
-        private void DrawFieldMenu(PrefabEditorDriver driver)
-        {
-            if (_openFieldMenu)
-            {
-                _openFieldMenu = false;
-                Gui.OpenPopup(FieldMenuId);
-            }
-            using var popup = Gui.Popup(FieldMenuId, _popupAt, new Vector2(220.0f, 0.0f), 4.0f);
-            if (!popup.IsOpen || _fieldMenu is not { } menu)
-                return;
-            using (Gui.Font(FontStyle.Bold))
-                Gui.Label(menu.Field);
-            bool parameter = driver.IsParameter(menu.Path, menu.Component, menu.Field);
-            bool locked = driver.IsLocked(menu.Path, menu.Component, menu.Field);
-            if (Gui.Button(parameter ? "Not a Parameter" : "Parameter"))
-            {
-                driver.SetParameter(menu.Path, menu.Component, menu.Field, !parameter);
-                Gui.ClosePopup();
-            }
-            Gui.Tooltip("Parameters show first on every instance");
-            if (Gui.Button(locked ? "Unlock" : "Locked"))
-            {
-                driver.SetLocked(menu.Path, menu.Component, menu.Field, !locked);
-                Gui.ClosePopup();
-            }
-            Gui.Tooltip("Instances and variants can't change a locked field");
-            using (Gui.Disabled(!driver.Overrides(menu.Path, menu.Component, menu.Field)))
-            {
-                if (Gui.Button("Revert"))
-                {
-                    driver.RevertField(menu.Path, menu.Component, menu.Field);
-                    Gui.ClosePopup();
-                }
-            }
-        }
-
-        // Field rows in the Prefab Editor: the layer strip, the ◆ notch on values this prefab overrides (a variant's or a
-        // nested prefab's), parameter dots and locks; right-click opens Parameter / Locked / Revert.
+        // Field rows in the Prefab Editor. Before the label: the layer strip and a ◆ on values this prefab overrides (a
+        // variant's or a nested prefab's; click reverts). At the end of the label column: Parameter (star) and Locked
+        // toggles, shown while the row is hovered or when on. Right-click opens the standard field menu.
         private sealed class EditorRows : IPropertyRowDecorator
         {
+            private const float ToggleSize = 14.0f;
+            private const float ToggleStep = 17.0f;
+
+            // The mark column before a row's label: the override ◆, then the Parameter ☆ and Locked toggles.
+            public const float Lead = PrefabOverlay.MarkWidth + ToggleStep * 2.0f + 2.0f;
+
             private readonly PrefabEditorView _view;
             private PrefabEditorDriver? _driver;
             private string _path = string.Empty;
             private string _component = string.Empty;
+            private string _prefix = string.Empty;
 
             public EditorRows(PrefabEditorView view) => _view = view;
 
@@ -887,7 +939,16 @@ namespace xgEditor.CoreCLR
                 _driver = driver;
                 _path = path;
                 _component = component;
+                _prefix = string.Empty;
             }
+
+            public void BeginData(int index) => _prefix = $"data[{index}].";
+
+            public void EndData() => _prefix = string.Empty;
+
+            public float LabelIndent(SerializedProperty property) => Lead;
+
+            public float FieldIndent(string field) => Lead;
 
             public bool Decorate(SerializedProperty property, Rect row, bool rightClicked)
             {
@@ -895,8 +956,11 @@ namespace xgEditor.CoreCLR
                     return false;
                 string path = property.PropertyPath;
                 int cut = path.IndexOfAny(new[] { '.', '[' });
-                return Mark(_driver, _path, _component, cut > 0 ? path[..cut] : path, row, rightClicked);
+                return Mark(_driver, _path, _component, _prefix + (cut > 0 ? path[..cut] : path), row, rightClicked);
             }
+
+            public bool DecorateField(string field, Rect row, bool rightClicked) =>
+                _driver is not null && Mark(_driver, _path, _component, _prefix + field, row, rightClicked);
 
             public bool Mark(PrefabEditorDriver driver, string path, string component, string field, Rect row, bool rightClicked)
             {
@@ -904,40 +968,61 @@ namespace xgEditor.CoreCLR
                 bool own = driver.Overrides(path, component, field);
                 PrefabLayer? layer = resolved.LayerOf(path, component, field);
                 Painter draw = Gui.Draw;
+                float lineHeight = MathF.Min(row.Height, 22.0f);
+                Color32 ownColor = driver.Draft.IsVariant ? PrefabStyle.Variant : PrefabStyle.Prefab;
                 if (own || layer is PrefabLayer.Variant or PrefabLayer.Nested)
                 {
-                    Color32 color = own ? (driver.Draft.IsVariant ? PrefabStyle.Variant : PrefabStyle.Prefab) : PrefabStyle.Of(layer!.Value);
-                    draw.RectFilled(Rect.FromXYWH(row.min.x - 5.0f, row.min.y + 1.0f, 2.0f, row.Height - 2.0f), color);
+                    Color32 color = own ? ownColor : PrefabStyle.Of(layer!.Value);
+                    draw.RectFilled(Rect.FromXYWH(row.min.x, row.min.y + 1.0f, 2.0f, row.Height - 2.0f), color);
                     if (own)
                         draw.RectFilled(Rect.FromXYWH(row.min.x + row.Width * 0.42f, row.min.y, row.Width * 0.58f, row.Height), PrefabStyle.Fade(color, 22), 3.0f);
                 }
-                if (resolved.IsParameter(path, component, field))
-                    draw.Icon(Icon.Star, new Vector2(row.min.x + 3.0f, row.min.y + 5.0f), 8.0f, PrefabStyle.Prefab);
-                if (resolved.IsLocked(path, component, field))
-                    draw.Icon(Icon.Lock, new Vector2(row.max.x - 20.0f, row.min.y + row.Height * 0.5f), 10.0f, Style.Color(StyleColor.TextDim));
+                using var id = Gui.Id(component + "|" + field);
                 if (own)
                 {
-                    Vector2 c = new(row.max.x - 6.0f, row.min.y + row.Height * 0.5f);
-                    Result hit;
-                    using (Gui.Id(component + "|" + field))
-                        hit = Gui.HitArea("##prefab_notch", Rect.FromCenterSize(c, new Vector2(12.0f, 14.0f)));
+                    Vector2 c = new(row.min.x + 9.0f, row.min.y + lineHeight * 0.5f);
+                    Result hit = Gui.HitArea("##prefab_notch", Rect.FromXYWH(row.min.x - 1.0f, row.min.y, PrefabOverlay.MarkWidth, lineHeight));
                     float r = hit.Hovered() ? 5.0f : 4.0f;
-                    Color32 color = driver.Draft.IsVariant ? PrefabStyle.Variant : PrefabStyle.Prefab;
-                    draw.TriangleFilled(new Vector2(c.x, c.y - r), new Vector2(c.x + r, c.y), new Vector2(c.x - r, c.y), color);
-                    draw.TriangleFilled(new Vector2(c.x - r, c.y), new Vector2(c.x + r, c.y), new Vector2(c.x, c.y + r), color);
-                    Gui.Tooltip(PrefabOverlay.ChainText(resolved, path, component, field) + "\nClick to revert");
+                    draw.TriangleFilled(new Vector2(c.x, c.y - r), new Vector2(c.x + r, c.y), new Vector2(c.x - r, c.y), ownColor);
+                    draw.TriangleFilled(new Vector2(c.x - r, c.y), new Vector2(c.x + r, c.y), new Vector2(c.x, c.y + r), ownColor);
+                    Gui.Tooltip(PrefabOverlay.ChainText(resolved, path, component, field) + "\nClick to revert; right-click for more");
                     if (hit.Clicked())
                     {
                         driver.RevertField(path, component, field);
                         return true;
                     }
                 }
+                bool parameter = resolved.IsParameter(path, component, field);
+                bool locked = resolved.IsLocked(path, component, field);
+                bool ownParameter = driver.IsParameter(path, component, field);
+                bool ownLocked = driver.IsLocked(path, component, field);
+                Vector2 mouse = Gui.MousePosition;
+                bool hovered = mouse.x >= row.min.x && mouse.x < row.max.x && mouse.y >= row.min.y && mouse.y < row.min.y + lineHeight;
+                float cy = row.min.y + lineHeight * 0.5f;
+                float toggleX = row.min.x + PrefabOverlay.MarkWidth + ToggleStep * 0.5f;
+                if (Toggle("##prefab_param", new Vector2(toggleX, cy), Icon.Star, parameter, ownParameter || !parameter, hovered, PrefabStyle.Prefab,
+                    parameter ? (ownParameter ? "A parameter: instances show it first (click to stop)" : "A parameter of a base prefab") : "Make it a parameter: instances show it first"))
+                    driver.SetParameter(path, component, field, !ownParameter);
+                if (Toggle("##prefab_lock", new Vector2(toggleX + ToggleStep, cy), locked ? Icon.Lock : Icon.Unlock, locked, ownLocked || !locked, hovered, Style.Color(StyleColor.IconWarning),
+                    locked ? (ownLocked ? "Locked: instances and variants can't change it (click to unlock)" : "Locked by a base prefab") : "Lock it: instances and variants can't change it"))
+                    driver.SetLocked(path, component, field, !ownLocked);
                 if (!rightClicked)
                     return false;
-                _view._fieldMenu = (path, component, field);
-                _view._popupAt = Gui.MousePosition;
-                _view._openFieldMenu = true;
+                _view._menu.Open(new ContextMenuContext(PrefabEditorFieldMenu.Source, new object[] { new PrefabEditorFieldTarget(driver, path, component, field) }, driver));
                 return true;
+            }
+
+            private static bool Toggle(string id, Vector2 center, Icon icon, bool on, bool enabled, bool rowHovered, Color32 onColor, string tooltip)
+            {
+                Rect rect = Rect.FromCenterSize(center, new Vector2(ToggleSize + 2.0f, ToggleSize + 4.0f));
+                Result hit = Gui.HitArea(id, rect);
+                Painter draw = Gui.Draw;
+                if (hit.Hovered() && enabled)
+                    draw.RectFilled(rect, Style.Color(StyleColor.ButtonHover), 2.0f);
+                Color32 color = on ? onColor : PrefabStyle.Fade(Style.Color(StyleColor.TextDim), rowHovered || hit.Hovered() ? (byte)230 : (byte)90);
+                draw.Icon(icon, center, on ? 11.0f : 10.0f, enabled ? color : PrefabStyle.Fade(color, 110));
+                Gui.Tooltip(tooltip);
+                return enabled && hit.Clicked();
             }
         }
     }

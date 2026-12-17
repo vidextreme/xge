@@ -9,7 +9,8 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     // What the confirmation dialog asks: Title ("Remove Component"), the bold Message, a dim Detail line, the 48 px preview
-    // (default: a warning icon), the button labels and Confirm (runs on Yes).
+    // (default: a warning icon), the button labels and Confirm (runs on Yes). AltLabel + Alt add a third answer left of No
+    // ("Discard" beside "Cancel" and "Save").
     public sealed class ConfirmRequest
     {
         public string Title { get; init; } = "Confirm";
@@ -19,6 +20,8 @@ namespace xgEditor.CoreCLR
         public string NoLabel { get; init; } = "No";
         public Action<Painter, Rect>? DrawPreview { get; init; }
         public required Action Confirm { get; init; }
+        public string? AltLabel { get; init; }
+        public Action? Alt { get; init; }
     }
 
     // The editor's Yes/No dialog, usable from any editor: ConfirmDialog.Open(request). Same look as RenameDialog: the
@@ -72,6 +75,7 @@ namespace xgEditor.CoreCLR
             }
             bool yes = false;
             bool no = false;
+            bool alt = false;
             using (Gui.Horizontal(10.0f))
             {
                 using (var preview = Gui.Canvas("##confirm_preview", new Vector2(PreviewSize, PreviewSize)))
@@ -97,9 +101,13 @@ namespace xgEditor.CoreCLR
                     Gui.Space(4.0f);
                     yes = Gui.KeyPressed(Key.Enter, false);
                     no = Gui.KeyPressed(Key.Escape, false);
-                    float width = MathF.Max(Gui.AvailableSize.x, ButtonWidth * 2.0f + 4.0f);
+                    bool hasAlt = request.AltLabel is not null && request.Alt is not null;
+                    float width = MathF.Max(Gui.AvailableSize.x, ButtonWidth * (hasAlt ? 3.0f : 2.0f) + (hasAlt ? 8.0f : 4.0f));
                     using var buttons = Gui.Canvas("##confirm_buttons", new Vector2(width, 22.0f));
                     Painter painter = buttons.Draw;
+                    if (hasAlt)
+                        alt = ToggleButton.Draw(painter, "##confirm_alt", Rect.FromXYWH(width - ButtonWidth * 3.0f - 8.0f, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
+                            request.AltLabel, null, null, false, true, ToggleDot.None).Clicked();
                     no |= ToggleButton.Draw(painter, "##confirm_no", Rect.FromXYWH(width - ButtonWidth * 2.0f - 4.0f, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
                         request.NoLabel, null, null, false, true, ToggleDot.None).Clicked();
                     yes |= ToggleButton.Draw(painter, "##confirm_yes", Rect.FromXYWH(width - ButtonWidth, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
@@ -110,16 +118,20 @@ namespace xgEditor.CoreCLR
             {
                 yes |= answer == "yes";
                 no |= answer == "no";
+                alt |= answer == "alt";
             }
-            if (!yes && !no)
+            if (!yes && !no && !alt)
                 return;
             Gui.ClosePopup();
             _request = null;
-            if (!yes)
+            if (no && !yes)
                 return;
             try
             {
-                request.Confirm();
+                if (yes)
+                    request.Confirm();
+                else
+                    request.Alt?.Invoke();
             }
             catch (Exception exception)
             {

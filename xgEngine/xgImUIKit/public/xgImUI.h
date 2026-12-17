@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 48;
+    inline constexpr uint32_t ApiVersion = 49;
 
     struct Context;
     struct PanelEntry;
@@ -555,6 +555,8 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUIGetMousePosition(imui::Context* ctx, Vec2* out);
     // Where the next item goes, in the current draw space (ApiVersion 48), e.g. to mark a row that is about to be drawn.
     XG_MODULE_EXPORT bool XG_ImUIGetCursorPosition(imui::Context* ctx, Vec2* out);
+    // Moves the next item to x in the current draw space, same line (ApiVersion 49), e.g. to indent one property row's label.
+    XG_MODULE_EXPORT void XG_ImUISetCursorX(imui::Context* ctx, float x);
 
     // Modals: OpenPopup(id) once, then each frame if (BeginModal(id, title, size)) { ...; EndModal(); }.
     // The modal is centered on the main window and dims it; size.y <= 0 fits the content. Escape closes it.
@@ -611,6 +613,9 @@ namespace xg
     // XG_ImUITakeCardMenu after XG_ImUIBeginCard reports its click.
     XG_MODULE_EXPORT void XG_ImUISetCardMenu(imui::Context* ctx, const char* tooltip);
     XG_MODULE_EXPORT bool XG_ImUITakeCardMenu(imui::Context* ctx);
+    // A coloured chip in the next card's header, right-aligned before its buttons (ApiVersion 49); call it once per
+    // chip before XG_ImUIBeginCard. Chips that don't fit beside the title are dropped, the leftmost first.
+    XG_MODULE_EXPORT void XG_ImUIAddCardBadge(imui::Context* ctx, const char* text, Color32 color, const char* tooltip);
     // True while the mouse button (0 left, 1 right, 2 middle) is held (ApiVersion 44).
     XG_MODULE_EXPORT bool XG_ImUIIsMouseDown(imui::Context* ctx, int button);
     // Marks the next property field as showing several objects that differ (ApiVersion 45): bit i set = element i is

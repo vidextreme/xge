@@ -96,6 +96,17 @@ namespace xgEditor.CoreCLR
             });
         }
 
+        // Save As from the Prefab Editor: writes the draft to a new prefab, then the editor opens the copy (the original
+        // keeps what was last saved).
+        public static void SaveAs(PrefabEditorDriver driver) =>
+            PromptSave("Save Prefab As", $"A copy of {driver.Path}", FolderOf(driver.Path), driver.Name,
+                path => driver.SaveAs(path) ? path : null,
+                written =>
+                {
+                    driver.Revert();
+                    PrefabEditorPanel.Open(written);
+                });
+
         private static string FolderOf(string path)
         {
             int slash = path.LastIndexOf('/');
@@ -182,7 +193,7 @@ namespace xgEditor.CoreCLR
 
         // A new root actor (named after the file, beside the last actor, at the actors' centre) takes the actors with their
         // world poses, then becomes the prefab's root and its instance.
-        internal static string? WriteFromActors(IReadOnlyList<ActorID> actors, string path)
+        public static string? WriteFromActors(IReadOnlyList<ActorID> actors, string path)
         {
             if (actors.Count == 1)
                 return WriteFromActor(actors[0], path);

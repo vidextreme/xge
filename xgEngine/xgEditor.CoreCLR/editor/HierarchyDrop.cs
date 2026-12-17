@@ -161,6 +161,7 @@ namespace xgEditor.CoreCLR
         {
             RowKind.Actor => new ActorID(row.Id),
             RowKind.Group => row.Group,
+            RowKind.Ghost => null,
             _ => row.Scene,
         };
 

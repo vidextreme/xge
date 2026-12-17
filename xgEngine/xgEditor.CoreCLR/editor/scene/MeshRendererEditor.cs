@@ -35,11 +35,12 @@ namespace xgEditor.CoreCLR
 
             Rows rows = new(renderer);
             bool visible = (renderer.Flags & MeshRendererFlags.Hidden) == 0;
-            if (Gui.Checkbox("Visible", ref visible))
-            {
-                rows.Data.Flags = visible ? rows.Data.Flags & ~MeshRendererFlags.Hidden : rows.Data.Flags | MeshRendererFlags.Hidden;
-                rows.Changed = true;
-            }
+            using (EditorGUI.NamedRow("Flags"))
+                if (Gui.Checkbox("Visible", ref visible))
+                {
+                    rows.Data.Flags = visible ? rows.Data.Flags & ~MeshRendererFlags.Hidden : rows.Data.Flags | MeshRendererFlags.Hidden;
+                    rows.Changed = true;
+                }
             Gui.Tooltip("Draw the model (the actor keeps its settings while hidden)");
             Gui.Space(4.0f);
             using (Gui.Font(FontStyle.Bold))
@@ -103,6 +104,10 @@ namespace xgEditor.CoreCLR
 
             public string Model => Data.Model.ToString();
 
+            public string? ModelField => "Model";
+
+            public string? FieldOf(string submesh) => Find(submesh) is int index && !Data.GetSubmesh(index).Material.IsNone ? $"Submesh{index}" : "Material";
+
             public void SetModel(string modelGuid)
             {
                 Data.Model = AssetReference.FromText(modelGuid);
@@ -125,7 +130,7 @@ namespace xgEditor.CoreCLR
                 Changed = true;
             }
 
-            public string MaterialOf(string submesh) => (Find(submesh) is int index ? Data.GetSubmesh(index).Material : Data.Material).ToString();
+            public string MaterialOf(string submesh) => (Find(submesh) is int index && !Data.GetSubmesh(index).Material.IsNone ? Data.GetSubmesh(index).Material : Data.Material).ToString();
 
             public void SetMaterial(string submesh, string material)
             {

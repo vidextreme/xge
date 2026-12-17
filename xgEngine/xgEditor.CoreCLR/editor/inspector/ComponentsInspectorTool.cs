@@ -18,6 +18,8 @@ namespace xgEditor.CoreCLR
     {
         private const float ActorIconBox = 40.0f;
         private const float ActorIconSize = 28.0f;
+        private const float MinIdWidth = 60.0f;
+        private const float HeadingNameY = 2.0f;
 
         private static readonly IReadOnlyList<object> _none = Array.Empty<object>();
 
@@ -71,6 +73,15 @@ namespace xgEditor.CoreCLR
             }
             IReadOnlyList<object> components = driver?.Components ?? _none;
             if (driver is not null && view.Tab > components.Count)
+                view.Tab = 0;
+            bool instance = driver is not null && PrefabInstances.Of(driver.Actor) is not null;
+            if (PrefabBar.OverridesRequested)
+            {
+                PrefabBar.OverridesRequested = false;
+                if (instance)
+                    view.Tab = OverridesTab;
+            }
+            if (view.Tab == OverridesTab && !instance)
                 view.Tab = 0;
             if (hasActor && view.OpenAddDelay >= 0 && view.OpenAddDelay-- == 0)
                 view.OpenAdd = true;
@@ -126,13 +137,63 @@ namespace xgEditor.CoreCLR
                 OpenIconPicker(view, actor, null);
         }
 
-        // The actor's id in dim text under its name.
-        private static void DrawActorId(ActorID actor)
+        // Next to the actor icon, top-aligned with it and filling the row: the bold name (an amber lock before it when
+        // locked). Returns the heading's rect in the content's draw space.
+        private static Rect DrawActorHeading(string name, ActiveChip.State state, bool readOnly)
         {
-            string text = $"ID {actor.Value}";
-            Vector2 size = Gui.MeasureText(text);
-            using var canvas = Gui.Canvas("##actor_id", new Vector2(size.x, size.y));
-            canvas.Draw.Text(new Vector2(0.0f, 0.0f), Style.Color(StyleColor.TextDim), text);
+            const float lockWidth = 16.0f;
+            Vector2 nameSize;
+            using (Gui.Font(FontStyle.Bold))
+                nameSize = Gui.MeasureText(name);
+            using (var canvas = Gui.Canvas("##actor_heading", new Vector2(0.0f, ActorIconBox)))
+            {
+                Painter draw = canvas.Draw;
+                float nameX = readOnly ? lockWidth : 0.0f;
+                if (readOnly)
+                {
+                    draw.Icon(Icon.Lock, new Vector2(7.0f, HeadingNameY + nameSize.y * 0.5f), 12.0f, HierarchyStyle.Lock);
+                    Gui.HitArea("##locked_mark", Rect.FromXYWH(0.0f, HeadingNameY, lockWidth, nameSize.y));
+                    Gui.Tooltip("Locked in the Hierarchy: the actor can be browsed and copied, not edited");
+                }
+                draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, canvas.Size.x, ActorIconBox));
+                using (Gui.Font(FontStyle.Bold))
+                    draw.Text(new Vector2(nameX, HeadingNameY), state == ActiveChip.State.Active ? Style.Color(StyleColor.Text) : Style.Color(StyleColor.TextDim), name);
+                draw.PopClip();
+            }
+            return Gui.ItemRect;
+        }
+
+        // The line under the name: the dim id from the heading's left edge and the Active chip right-aligned with the
+        // Inspector's lock button (right). The chip keeps at least its short label; the id is cut with "..." first.
+        private static void DrawActorStatus(ActorID actor, ActiveChip.State state, bool readOnly, Rect heading, float right)
+        {
+            const float gap = 6.0f;
+            float chipY = heading.min.y + ActorIconBox - ActiveChip.Height - 1.0f;
+            string id = $"ID {actor.Value}";
+            Vector2 idSize = Gui.MeasureText(id);
+            float width = right - heading.min.x;
+            int label = ActiveChip.Fit(state, width - idSize.x - gap);
+            if (label > 1 && ActiveChip.Width(state, 1) <= width - MinIdWidth - gap)
+                label = 1;
+            float chipX = MathF.Max(heading.min.x, right - ActiveChip.Width(state, label));
+            Painter draw = Gui.Draw;
+            draw.Text(new Vector2(heading.min.x, chipY + (ActiveChip.Height - idSize.y) * 0.5f), Style.Color(StyleColor.TextDim), FitText(id, chipX - gap - heading.min.x));
+            if (ActiveChip.Draw(draw, new Vector2(chipX, chipY), state, label, readOnly) && !readOnly)
+                SetActive(actor, state == ActiveChip.State.Inactive);
+        }
+
+        // text, or its start with "..." when it is wider than width ("" when not even that fits).
+        private static string FitText(string text, float width)
+        {
+            if (Gui.MeasureText(text).x <= width)
+                return text;
+            for (int length = text.Length - 1; length > 0; length--)
+            {
+                string cut = text[..length] + "...";
+                if (Gui.MeasureText(cut).x <= width)
+                    return cut;
+            }
+            return string.Empty;
         }
 
         private static void OpenIconPicker(ComponentsViewState view, ActorID actor, Vector2? position)
@@ -181,15 +242,34 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Tabs
         // ------------------------------------------------------------
+        // view.Tab: 0 = All, 1..N = one component, OverridesTab = the prefab Overrides tab (instances only; its side tab
+        // sits after All, so component slots shift by one there).
+        public const int OverridesTab = -1;
+
         private static void DrawTabs(ComponentsViewState view, ComponentsDriver? driver, IReadOnlyList<object> components, TabEdge edge, bool hasActor, bool readOnly)
         {
-            List<SideTab> tabs = new(components.Count + 1)
+            List<SideTab> tabs = new(components.Count + 2)
             {
                 new SideTab("All components", Icon.Cards)
                 {
                     DrawIcon = (draw, center) => new ComponentIcon(Icon.Cards, null, Style.Color(StyleColor.Icon)).Draw(draw, center, SideTabs.IconSize),
                 },
             };
+            PrefabInstance? instance = driver is not null ? PrefabInstances.Of(driver.Actor) : null;
+            int offset = instance is not null ? 1 : 0;
+            if (instance is not null)
+            {
+                int count = instance.Overrides.Count;
+                tabs.Add(new SideTab(count == 0 ? "Overrides: the instance matches its prefab" : $"Overrides: {count} change(s) from {instance.Name}", Icon.Prefab)
+                {
+                    DrawIcon = (draw, center) =>
+                    {
+                        draw.Icon(Icon.Prefab, center, SideTabs.IconSize, PrefabStyle.Prefab);
+                        if (count > 0)
+                            draw.CircleFilled(center + new Vector2(6.0f, -6.0f), 3.0f, PrefabStyle.Instance);
+                    },
+                });
+            }
             bool reorder = driver is { CanReorder: true } && !readOnly;
             bool pinned = components.Count > 0 && ComponentOrder.IsTransform(components[0]);
             for (int i = 0; i < components.Count; i++)
@@ -199,22 +279,25 @@ namespace xgEditor.CoreCLR
                 tabs.Add(new SideTab(SerializedProperty.Nicify(type.Name), Icon.Script)
                 {
                     DrawIcon = (draw, center) => icon.Draw(draw, center, SideTabs.IconSize),
-                    DividerBefore = i == 0,
+                    DividerBefore = i == 0 && offset == 0,
                     Draggable = reorder && !(pinned && i == 0) && components.Count > 1,
                 });
             }
             bool canAdd = hasActor && !readOnly;
             SideTab add = new(canAdd ? "Add Component" : readOnly ? "The actor is locked" : "Select an actor to add components", Icon.Plus) { Enabled = canAdd };
-            int selected = view.Tab;
-            SideTabsResult result = SideTabs.Draw("##inspector_tabs", 0.0f, edge, tabs, ref selected, add, view.Drag?.TabSlot ?? -1);
-            view.Tab = selected;
+            if (offset > 0 && tabs.Count > 2)
+                tabs[2].DividerBefore = true;
+            int selected = view.Tab == OverridesTab ? 1 : view.Tab == 0 ? 0 : view.Tab + offset;
+            int dropSlot = view.Drag?.TabSlot is int slot and >= 0 ? slot + offset : -1;
+            SideTabsResult result = SideTabs.Draw("##inspector_tabs", 0.0f, edge, tabs, ref selected, add, dropSlot);
+            view.Tab = selected == 0 ? 0 : offset > 0 && selected == 1 ? OverridesTab : selected - offset;
             view.AddTab = result.TrailingRect;
-            if (result.DragStarted > 0 && view.Drag is null && driver is not null)
-                view.Drag = ComponentDrag.Start(components, view.Units, result.DragStarted - 1, true, Gui.MousePosition);
-            else if (view.Drag is { FromTab: true, HoldFrames: < 0 } drag && result.Hovered && result.HoverSlot >= 1)
-                drag.TrackTabs(result.HoverSlot);
-            if (result.RightClicked > 0 && driver is not null)
-                OpenComponentMenu(view, driver, components[result.RightClicked - 1]);
+            if (result.DragStarted - offset > 0 && view.Drag is null && driver is not null)
+                view.Drag = ComponentDrag.Start(components, view.Units, result.DragStarted - offset - 1, true, Gui.MousePosition);
+            else if (view.Drag is { FromTab: true, HoldFrames: < 0 } drag && result.Hovered && result.HoverSlot - offset >= 1)
+                drag.TrackTabs(result.HoverSlot - offset);
+            if (result.RightClicked - offset > 0 && driver is not null)
+                OpenComponentMenu(view, driver, components[result.RightClicked - offset - 1]);
             if (result.TrailingClicked)
                 view.OpenAdd = true;
         }
@@ -234,39 +317,36 @@ namespace xgEditor.CoreCLR
             {
                 if (driver is not null)
                 {
+                    ActiveChip.State state = ActiveChip.StateOf(driver.Actor);
+                    Gui.Draw.RectFilled(Rect.FromXYWH(-6.0f, 0.0f, 3.0f, ActorIconBox), ActiveChip.Stripe(state));
                     DrawActorIcon(view, driver.Actor);
-                    using (Gui.Vertical())
-                    {
-                        using (Gui.Horizontal())
-                        {
-                            DrawActiveToggle(driver.Actor, readOnly);
-                            if (readOnly)
-                                DrawLockedMark();
-                            using (Gui.Font(FontStyle.Bold))
-                                Gui.Label(driver.Name);
-                        }
-                        DrawActorId(driver.Actor);
-                    }
-                    Gui.FlexibleSpace();
-                    if (readOnly)
-                        Gui.Label("read only");
+                    Rect heading = DrawActorHeading(driver.Name, state, readOnly);
+                    context.DrawLock();
+                    DrawActorStatus(driver.Actor, state, readOnly, heading, Gui.ItemRect.max.x);
                 }
                 else
                 {
                     Gui.Label(context.Locked ? "The locked selection has no actor." : "Select an actor in the Hierarchy.");
                     Gui.FlexibleSpace();
+                    context.DrawLock();
                 }
-                context.DrawLock();
             }
             if (driver is null)
                 return;
             PrefabBar.Draw(driver.Actor);
             Gui.Space(2.0f);
+            if (view.Tab == OverridesTab)
+            {
+                PrefabOverridesTab.Draw(driver.Actor, readOnly);
+                PrefabOverlay.OnGUI();
+                return;
+            }
 
             IReadOnlyList<object> components = driver.Components;
             if (components.Count == 0)
             {
                 Gui.Label("No components.");
+                PrefabOverlay.OnGUI();
                 return;
             }
 
@@ -283,6 +363,8 @@ namespace xgEditor.CoreCLR
             int startDrag = -1;
             int placed = 0;
             PrefabOverlay.BeginActor(driver.Actor);
+            if (view.Tab == 0)
+                PrefabCards.DrawParameters(driver.Actor, readOnly);
             for (int i = 0; i < components.Count; i++)
             {
                 if (view.Tab != 0 && view.Tab != i + 1)
@@ -315,6 +397,7 @@ namespace xgEditor.CoreCLR
                         SetScriptAction(component);
                         Gui.CardDrag(reorder && drag is null && !(pinned && i == 0));
                         Gui.CardMenu("Component options");
+                        PrefabCards.Badges(driver.Actor, component);
                         using (var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color, ref open))
                         {
                             TakeScriptAction(component);
@@ -335,6 +418,7 @@ namespace xgEditor.CoreCLR
                     {
                         SetScriptAction(component);
                         Gui.CardMenu("Component options");
+                        PrefabCards.Badges(driver.Actor, component);
                         using var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color);
                         TakeScriptAction(component);
                         if (Gui.TakeCardRightClick() || Gui.TakeCardMenu())
@@ -352,6 +436,8 @@ namespace xgEditor.CoreCLR
                     ComponentDrag.DrawSlot(drag.Height);
                 drag.DrawGhost(drag.HoldFrames >= 0 ? new Vector2(0.0f, drag.SlotTop + drag.GrabY + 16.0f) : Gui.MousePosition);
             }
+            if (view.Tab == 0 && drag is null)
+                PrefabCards.DrawRemoved(driver.Actor, readOnly);
             if (startDrag >= 0 && view.Drag is null)
                 view.Drag = ComponentDrag.Start(components, view.Units, startDrag, false, Gui.MousePosition);
             UpdateDragHook(view, driver, components);
@@ -445,33 +531,11 @@ namespace xgEditor.CoreCLR
             preview.OnGUI(actor, component);
         }
 
-        // The amber lock in front of a locked actor's name.
-        private static void DrawActiveToggle(ActorID actor, bool readOnly)
-        {
-            bool active = ActorTree.IsActiveSelf(actor);
-            bool before = active;
-            using (Gui.Disabled(readOnly))
-            {
-                if (Gui.Checkbox("##actor_active", ref active) && active != before)
-                    SetActive(actor, active);
-            }
-            Gui.Tooltip(ActorTree.IsActiveInHierarchy(actor) || !active
-                ? "Active: an inactive actor and everything under it stop updating, drawing and simulating."
-                : "Active, but a parent is inactive, so this actor is inactive in the hierarchy.");
-        }
-
         internal static void SetActive(ActorID actor, bool active)
         {
             if (!ActorTree.SetActive(actor, active))
                 return;
             Debug.Log($"[Debug] Inspector set {ActorTree.GetName(actor)} {(active ? "active" : "inactive")}");
-        }
-
-        private static void DrawLockedMark()
-        {
-            using var canvas = Gui.Canvas("##locked_mark", new Vector2(16.0f, Gui.MeasureText("A").y));
-            canvas.Draw.Icon(Icon.Lock, new Vector2(8.0f, canvas.Size.y * 0.5f), 12.0f, HierarchyStyle.Lock);
-            Gui.Tooltip("Locked in the Hierarchy: the actor can be browsed and copied, not edited");
         }
 
         private static void DrawBody(ComponentsViewState view, ComponentsDriver driver, object component, bool readOnly)
@@ -566,7 +630,7 @@ namespace xgEditor.CoreCLR
             Vector3 scale = local.Scale;
             bool changed = false;
             Gui.TakeRowRightClick();
-            (Vector2 At, float Width) row = (Gui.CursorPosition, Gui.AvailableSize.x);
+            (Vector2 At, float Width) row = PrefabRowStart();
             if (TransformField("Position", ref position, NumberFieldStyle.Tagged("x,y,z"), 0.1f))
             {
                 local.Position = position;
@@ -574,7 +638,7 @@ namespace xgEditor.CoreCLR
             }
             if (TransformRow(row, "position") && readOnly)
                 RequestCopy(view, "Position", EditorGUI.ValueText(position));
-            row = (Gui.CursorPosition, Gui.AvailableSize.x);
+            row = PrefabRowStart();
             if (TransformField("Rotation", ref euler, NumberFieldStyle.Ranged(-180.0f, 180.0f, "x,y,z"), 0.5f))
             {
                 view.Euler = euler;
@@ -584,7 +648,7 @@ namespace xgEditor.CoreCLR
             }
             if (TransformRow(row, "rotation") && readOnly)
                 RequestCopy(view, "Rotation", EditorGUI.ValueText(euler));
-            row = (Gui.CursorPosition, Gui.AvailableSize.x);
+            row = PrefabRowStart();
             if (TransformField("Scale", ref scale, NumberFieldStyle.Tagged("x,y,z"), 0.01f))
             {
                 local.Scale = scale;
@@ -597,6 +661,15 @@ namespace xgEditor.CoreCLR
 
             Vector3 world = transform.Position;
             Gui.PropertyLabel("World position", $"{world.x:0.###}, {world.y:0.###}, {world.z:0.###}");
+        }
+
+        // Where a Transform row starts; leaves room for the prefab marks before the label on an instance.
+        private static (Vector2 At, float Width) PrefabRowStart()
+        {
+            (Vector2 At, float Width) row = (Gui.CursorPosition, Gui.AvailableSize.x);
+            if (PrefabOverlay.Instance is not null)
+                Gui.SetCursorX(row.At.x + PrefabOverlay.MarkWidth);
+            return row;
         }
 
         // Takes the row's right-click and gives the prefab overlay the row; true when the click is still unhandled.

@@ -29,6 +29,7 @@ namespace xgEditor.CoreCLR
             if (Guid.Length == 0)
                 Guid = Saved.Guid;
             Draft = Saved.Clone();
+            Tags = new TagDraft(() => Path);
             Resolve();
         }
 
@@ -42,10 +43,13 @@ namespace xgEditor.CoreCLR
         public int Version { get; private set; }
         public string? LastRefused { get; private set; }
 
+        // The prefab's own tags (kept in its embedded meta), written by Apply.
+        public TagDraft Tags { get; }
+
         // The layer this prefab's own edits land on: Variant for a variant, else Base.
         public PrefabLayer OwnLayer => Draft.IsVariant ? PrefabLayer.Variant : PrefabLayer.Base;
 
-        public bool HasPendingChanges => Error is null && !Draft.SameAs(Saved);
+        public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
 
         public void Resolve()
         {
@@ -112,6 +116,24 @@ namespace xgEditor.CoreCLR
                 Target = path,
                 NewComponent = new SceneComponentAsset { Id = SceneAsset.NewComponentId(), Type = typeKey, Fields = fields },
             });
+
+        // Moves a component by delta places in the actor's display and saved order (an "order" override).
+        public string? MoveComponent(string path, string componentId, int delta)
+        {
+            if (Resolved.Find(path) is not PrefabResolvedActor actor)
+                return "missing actor";
+            List<string> ids = actor.Actor.Components.Select(c => c.Id).ToList();
+            int from = ids.FindIndex(id => string.Equals(id, componentId, StringComparison.OrdinalIgnoreCase));
+            int to = from + delta;
+            if (from < 0 || to < 0 || to >= ids.Count)
+                return "can't move there";
+            ids.RemoveAt(from);
+            ids.Insert(to, componentId);
+            Draft.Overrides.RemoveAll(o => o.Op == PrefabOps.Order && string.Equals(o.Target, path, StringComparison.OrdinalIgnoreCase));
+            PrefabOverride order = new() { Op = PrefabOps.Order, Target = path };
+            order.Components.AddRange(ids);
+            return Edit(order);
+        }
 
         public string? RemoveComponent(string path, string componentId) =>
             Edit(new PrefabOverride { Op = PrefabOps.Remove, Target = path, Component = componentId });
@@ -236,12 +258,12 @@ namespace xgEditor.CoreCLR
         {
             if (Error is not null || !HasPendingChanges)
                 return;
-            List<string> errors = Draft.Validate();
-            if (DraftGraph().LoopThrough(Guid) is { Count: > 0 } loop)
-                errors.Add("it would make a loop: " + PrefabGraph.LoopText(loop, PrefabCache.NameOf));
-            if (errors.Count > 0)
+            Tags.Apply();
+            if (Draft.SameAs(Saved))
+                return;
+            if (SaveErrors() is string why)
             {
-                Debug.LogError($"[Prefabs] Not saved {Path}: {string.Join("; ", errors)}");
+                Debug.LogError($"[Prefabs] Not saved {Path}: {why}");
                 return;
             }
             if (!PrefabFiles.Write(Draft, Path))
@@ -251,8 +273,35 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Prefabs] Saved {Path}");
         }
 
+        // Writes the draft (and its tags) to a new .xcf with a new GUID; returns false when it couldn't.
+        public bool SaveAs(string path)
+        {
+            if (Error is not null)
+                return false;
+            if (SaveErrors() is string why)
+            {
+                Debug.LogError($"[Prefabs] Not saved {path}: {why}");
+                return false;
+            }
+            PrefabAsset copy = Draft.Clone();
+            copy.Meta = new JsonObject { ["guid"] = AssetMeta.NewGuid(), ["tags"] = new JsonArray(Tags.Get().Select(t => (JsonNode?)JsonValue.Create(t)).ToArray()) };
+            if (!PrefabFiles.Write(copy, path))
+                return false;
+            Debug.Log($"[Prefabs] Saved {Path} as {path}");
+            return true;
+        }
+
+        private string? SaveErrors()
+        {
+            List<string> errors = Draft.Validate();
+            if (DraftGraph().LoopThrough(Guid) is { Count: > 0 } loop)
+                errors.Add("it would make a loop: " + PrefabGraph.LoopText(loop, PrefabCache.NameOf));
+            return errors.Count > 0 ? string.Join("; ", errors) : null;
+        }
+
         public void Revert()
         {
+            Tags.Revert();
             Draft = Saved.Clone();
             Resolve();
         }

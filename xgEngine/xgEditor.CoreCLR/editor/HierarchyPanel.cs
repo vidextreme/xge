@@ -38,6 +38,8 @@ namespace xgEditor.CoreCLR
             Actor,
             Group,
             Scene,
+            // A removed prefab actor: Id = the instance root, Key = the actor's path in the instance.
+            Ghost,
         }
 
         private struct Row
@@ -95,6 +97,8 @@ namespace xgEditor.CoreCLR
         {
             ["collapsedScenes"] = LayoutState.Array(_collapsedScenes),
             ["collapsedGroups"] = LayoutState.Array(_collapsedGroups),
+            ["showRemoved"] = _showRemoved,
+            ["overriddenOnly"] = _overriddenOnly,
         };
 
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
@@ -103,7 +107,17 @@ namespace xgEditor.CoreCLR
                 _collapsedScenes.Add(scene);
             foreach (string group in LayoutState.Texts(state, "collapsedGroups"))
                 _collapsedGroups.Add(group);
+            _showRemoved = state["showRemoved"]?.GetValue<bool>() ?? true;
+            _overriddenOnly = state["overriddenOnly"]?.GetValue<bool>() ?? false;
         }
+
+        private bool _showRemoved = true;
+        private bool _overriddenOnly;
+        private bool _openPrefabFilter;
+        private Vector2 _prefabFilterAt;
+
+        // The search the rows use: the typed text, else "@overrides" while Overridden Only is on.
+        private string ActiveSearch => _search.Text.Length > 0 ? _search.Text : _overriddenOnly ? "@overrides" : string.Empty;
         private bool _expandAll;
         private string? _selectName;
         private string? _laterName;
@@ -187,6 +201,7 @@ namespace xgEditor.CoreCLR
                 }
             }
             DrawToolbar();
+            DrawPrefabFilter();
 
             Rebuild();
             UpdateDrag();
@@ -251,6 +266,12 @@ namespace xgEditor.CoreCLR
                 Gui.SearchField("##hierarchy_search", _search, 0.0f);
                 if (ActorEditorState.ShowHidden)
                     DrawShownChip();
+                if (Gui.IconButton("##hierarchy_prefab", Icon.Prefab, 22.0f, _overriddenOnly || !_showRemoved ? Style.Color(StyleColor.Accent) : PrefabStyle.Prefab))
+                {
+                    _openPrefabFilter = true;
+                    _prefabFilterAt = Gui.ItemRect.min + new Vector2(0.0f, 24.0f);
+                }
+                Gui.Tooltip(_overriddenOnly ? "Prefab view: only actors with overrides" : "Prefab view: removed actors, overrides only");
                 if (Gui.IconButton("##hierarchy_group", Icon.Group, 22.0f, HierarchyStyle.GroupIcon))
                     NewGroup();
                 Gui.Tooltip("Add a group to the active scene (inside the selected group)");
@@ -258,6 +279,27 @@ namespace xgEditor.CoreCLR
                     _contextMenu.Open(new ContextMenuContext(SceneContextMenu.BackgroundSource, Array.Empty<object>(), this));
                 Gui.Tooltip("Add actors to the scene");
             }
+        }
+
+        // The prefab view flyout: Show Removed Actors (ghost rows) and Overridden Only (a flat list of actors with overrides).
+        private void DrawPrefabFilter()
+        {
+            if (_openPrefabFilter)
+            {
+                _openPrefabFilter = false;
+                Gui.OpenPopup("##hierarchy_prefab_filter");
+            }
+            using var popup = Gui.Popup("##hierarchy_prefab_filter", _prefabFilterAt, new Vector2(200.0f, 0.0f), 4.0f);
+            if (!popup.IsOpen)
+                return;
+            using var canvas = Gui.Canvas("##prefab_filter_rows", new Vector2(192.0f, 48.0f));
+            Painter draw = canvas.Draw;
+            if (ToggleButton.Draw(draw, "##show_removed", Rect.FromXYWH(0.0f, 0.0f, 192.0f, 22.0f), Icon.Prefab, PrefabStyle.Removed, "Show Removed Actors", null,
+                "Removed prefab actors show as struck-through rows under their parent (right-click to restore)", _showRemoved, true, ToggleDot.Check).Clicked())
+                _showRemoved = !_showRemoved;
+            if (ToggleButton.Draw(draw, "##overridden_only", Rect.FromXYWH(0.0f, 26.0f, 192.0f, 22.0f), Icon.Filter, PrefabStyle.Instance, "Overridden Only", null,
+                "List only actors with prefab overrides (same as searching @overrides)", _overriddenOnly, true, ToggleDot.Check).Clicked())
+                _overriddenOnly = !_overriddenOnly;
         }
 
         // The amber "hidden shown" chip while Show Hidden Actors is on.
@@ -634,7 +676,7 @@ namespace xgEditor.CoreCLR
         {
             _rows.Clear();
             _selectedSeen = false;
-            string search = _search.Text;
+            string search = ActiveSearch;
             ActorTree.GetRoots(_roots);
             if (search.Length > 0)
             {
@@ -674,11 +716,35 @@ namespace xgEditor.CoreCLR
             }
             if (search.Length == 0)
                 ComputeTreeLines();
+            GhostHook(search);
             _expandAll = false;
             _selectName = null;
             if (_selected != 0 && !_selectedSeen)
                 Select(ActorID.InvalidID);
         }
+
+        // XG_UI_TEST_HIERARCHY_GHOSTS=[only][,hide][,filter]: Overridden Only, hide removed actors, open the prefab view
+        // flyout at frame 160; logs the ghost rows every 120 frames.
+        private void GhostHook(string search)
+        {
+            if (Environment.GetEnvironmentVariable("XG_UI_TEST_HIERARCHY_GHOSTS") is not { Length: > 0 } hook)
+                return;
+            int frame = ++_ghostHookFrames;
+            if (frame == 1)
+            {
+                _overriddenOnly = hook.Contains("only");
+                _showRemoved = !hook.Contains("hide");
+            }
+            if (frame == 160 && hook.Contains("filter"))
+            {
+                _openPrefabFilter = true;
+                _prefabFilterAt = new Vector2(120.0f, 30.0f);
+            }
+            if (frame % 120 == 0)
+                Debug.Log($"[Debug] Hierarchy ghosts: {_rows.Count(r => r.Kind == RowKind.Ghost)} of {_rows.Count} row(s), search '{search}'");
+        }
+
+        private int _ghostHookFrames;
 
         // Last-sibling flags (backward pass) and the levels whose lines continue through each row (forward pass).
         private void ComputeTreeLines()
@@ -755,7 +821,8 @@ namespace xgEditor.CoreCLR
             ActorTree.GetChildren(id, children);
             EditorScene? groupScene = search.Length == 0 ? SceneManager.SceneOf(id) : null;
             bool ownsGroups = groupScene is not null && groupScene.GroupsIn(string.Empty, id.Value).Any();
-            bool hasChildren = children.Count > 0 || ownsGroups;
+            List<PrefabResolvedActor>? removed = search.Length == 0 && _showRemoved && PrefabInstances.Of(id) is not null ? PrefabHierarchy.RemovedUnder(id) : null;
+            bool hasChildren = children.Count > 0 || ownsGroups || removed is { Count: > 0 };
             if (_expandAll && hasChildren)
                 _expanded.Add(id);
             if (id.Value == _selected)
@@ -772,6 +839,9 @@ namespace xgEditor.CoreCLR
                 }
                 if (search.Length > 0 && (PrefabHierarchy.Matches(id, search) ?? name.Contains(search, StringComparison.OrdinalIgnoreCase)))
                     AddRow(new Row { Kind = RowKind.Actor, Id = id, ParentHidden = ActorEditorState.IsHiddenByParent(id), ParentLocked = ActorEditorState.IsLockedByParent(id) });
+                if (search.Length > 0 && PrefabInstances.OfRoot(id) is { } instance)
+                    foreach (PrefabResolvedActor ghost in PrefabHierarchy.RemovedMatching(instance, search))
+                        AddRow(new Row { Kind = RowKind.Ghost, Id = id.Value, Key = ghost.Path });
             }
 
             int index = search.Length == 0 && visible
@@ -787,6 +857,9 @@ namespace xgEditor.CoreCLR
             else
                 foreach (ActorID child in list)
                     Visit(child, depth + 1, childrenVisible, search, hidden, locked);
+            if (childrenVisible && removed is { Count: > 0 } && PrefabInstances.Of(id) is { } owner)
+                foreach (PrefabResolvedActor ghost in removed)
+                    AddRow(new Row { Kind = RowKind.Ghost, Id = owner.Root.Value, Key = ghost.Path, Depth = depth + 1, ParentHidden = hidden, ParentLocked = locked });
             CloseRow(index);
         }
 
@@ -869,6 +942,13 @@ namespace xgEditor.CoreCLR
             for (int i = _list.First; i < _list.Last && i < _rows.Count; ++i)
             {
                 Row row = _rows[i];
+                if (row.Kind == RowKind.Ghost)
+                {
+                    maxExtent = MathF.Max(maxExtent, DrawGhostRow(row, i, textY, chain, ref hovered));
+                    if (i == _rows.Count - 1)
+                        HandleEmptyArea(Rect.FromXYWH(-(TreeArrowOffset + row.Depth * TreeIndent), RowHeight, _listWidth, listHeight - _rows.Count * RowHeight - 1.0f));
+                    continue;
+                }
                 bool selected = row.Kind switch
                 {
                     RowKind.Actor => Selection.Contains(new ActorID(row.Id)),
@@ -919,7 +999,7 @@ namespace xgEditor.CoreCLR
                     EditorStyle.SelectionBar(draw, left, RowHeight);
                 else if (activeRow >= 0 && i >= activeRow && i <= _rows[activeRow].LastDescendant)
                     draw.RectFilled(Rect.FromXYWH(left, 0.0f, EditorStyle.SelectionBarWidth, RowHeight), HierarchyStyle.ActiveEdge);
-                if (_search.Text.Length == 0)
+                if (ActiveSearch.Length == 0)
                     DrawTreeLines(draw, row, i, expanded, chain);
                 TrackDrag(draw, i, left);
 
@@ -943,6 +1023,28 @@ namespace xgEditor.CoreCLR
             }
             _hoveredRow = hovered;
             _maxExtent = maxExtent;
+        }
+
+        // A removed prefab actor (ghost) row: not selectable or draggable; right-click opens Restore.
+        private float DrawGhostRow(Row row, int index, float textY, int[] chain, ref int hovered)
+        {
+            using TreeRowScope scope = Gui.TreeRow(index, row.Depth, TreeRowFlags.None);
+            bool rowHovered = scope.Interaction.Hovered();
+            if (rowHovered)
+                hovered = index;
+            float left = -(TreeArrowOffset + row.Depth * TreeIndent);
+            Painter draw = scope.Draw;
+            draw.RectFilled(Rect.FromXYWH(left, 0.0f, _listWidth, RowHeight), PrefabStyle.Fade(PrefabStyle.Removed, 14));
+            if (ActiveSearch.Length == 0)
+                DrawTreeLines(draw, row, index, false, chain);
+            if (PrefabInstances.OfRoot(new ActorID(row.Id)) is not { } instance)
+                return 0.0f;
+            draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, MathF.Max(_nameWidth + left, 0.0f), RowHeight));
+            float extent = PrefabHierarchy.DrawGhost(draw, instance, row.Key!, -_scrollX, textY, RowHeight, rowHovered);
+            draw.PopClip();
+            if ((scope.Interaction & Result.RightClicked) != 0)
+                PrefabHierarchy.OpenRemovedMenu(_contextMenu, instance, row.Key!, this);
+            return -left + extent;
         }
 
         // The list below the last row (rect in that row's space): a click selects the active scene, a right-click opens its menu.
@@ -987,7 +1089,7 @@ namespace xgEditor.CoreCLR
             int selectedRow = selectedContainerRow;
             if (selectedRow < 0 && _selected != 0)
                 selectedRow = _rows.FindIndex(r => r.Kind == RowKind.Actor && r.Id == _selected);
-            if (selectedRow < 0 || _search.Text.Length > 0)
+            if (selectedRow < 0 || ActiveSearch.Length > 0)
                 return;
             int depth = Math.Min(_rows[selectedRow].Depth, MaxLineDepth);
             chain[depth] = selectedRow;
@@ -1191,7 +1293,11 @@ namespace xgEditor.CoreCLR
             }
             float extent = 18.0f + width + 8.0f;
             if (row.Kind == RowKind.Actor)
+            {
                 extent = PrefabHierarchy.DrawMarks(draw, new ActorID(row.Id), x, extent, textY, RowHeight, rowHovered);
+                if (row.HasChildren && !_expanded.Contains(row.Id))
+                    extent = PrefabHierarchy.DrawCollapsedMark(draw, new ActorID(row.Id), x, extent, textY, RowHeight);
+            }
             if (row.Kind == RowKind.Group)
             {
                 int count = CountChildren(row.Scene!, row.Group!);

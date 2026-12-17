@@ -413,6 +413,9 @@ namespace xg.imui
             }
         }
 
+        // Moves the next item to x in the current draw space, on the same line (ApiVersion 49).
+        public static void SetCursorX(float x) => Native.SetCursorX(Context, x);
+
         // Mouse cursor in the current draw space (to open a context menu at the cursor).
         public static Vector2 MousePosition
         {
@@ -578,6 +581,9 @@ namespace xg.imui
         public static void CardMenu(string? tooltip) => Native.SetCardMenu(Context, tooltip);
 
         public static bool TakeCardMenu() => Native.TakeCardMenu(Context) != 0;
+
+        // A coloured chip in the next card's header, before its buttons; call once per chip (ApiVersion 49).
+        public static void CardBadge(string text, Color32 color, string? tooltip = null) => Native.AddCardBadge(Context, text, color, tooltip);
 
         // True while the button (0 left, 1 right, 2 middle) is held.
         public static bool MouseDown(int button = 0) => Native.IsMouseDown(Context, button) != 0;

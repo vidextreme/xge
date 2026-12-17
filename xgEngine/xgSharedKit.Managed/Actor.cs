@@ -190,8 +190,35 @@ namespace xg
                 if (required == typeof(Transform))
                     AddTransform();
                 else if (!HasComponent(required))
-                    AddComponent(required);
+                    TakeOver(OtherModuleComponent(required), AddComponent(required));
             }
+        }
+
+        // A component of the type that another CoreCLR module holds on this actor (types compared by full name, since
+        // that module's copy of the type comes from its own load context), or null.
+        private object? OtherModuleComponent(Type type)
+        {
+            List<object> components = new();
+            ActorTree.GetComponents(ID, components);
+            string? name = type.FullName;
+            foreach (object component in components)
+                if (!_components.Contains(component) && component.GetType().FullName == name)
+                    return component;
+            return null;
+        }
+
+        // A [RequireComponent] type that another module added first (a scene loaded in the editor, an edit made there)
+        // moves to the module of the component that requires it, so its GetComponent finds it and the actor keeps one:
+        // the values are copied (data components share their pool element anyway), then the other module removes its own.
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Other modules' components exist only with dynamic code (CoreCLR).")]
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Other modules' components exist only with dynamic code (CoreCLR).")]
+        private static void TakeOver(object? other, object own)
+        {
+            if (other is null)
+                return;
+            CopyValues(other, own);
+            if (other.GetType().Assembly.GetType("xg.ActorRegistry")?.GetMethod(nameof(ActorRegistry.RemoveComponent), [typeof(object)]) is { } remove)
+                remove.Invoke(null, [other]);
         }
 
         public bool HasComponent(Type type)

@@ -40,15 +40,32 @@ namespace xg.editor
         // Returns true when the file was written.
         public static bool Write<T>(string path, T value) => WriteText(path, Serialize(value));
 
+        // Background readers (hashing, asset builds) briefly hold files open, so a sharing violation is retried for a
+        // short while before it is reported.
         public static bool WriteText(string path, string text)
         {
-            if (File.Exists(path) && File.ReadAllText(path) == text)
+            if (File.Exists(path) && ReadShared(path) == text)
                 return false;
             string? dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
-            File.WriteAllText(path, text, _utf8);
-            return true;
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.WriteAllText(path, text, _utf8);
+                    return true;
+                }
+                catch (IOException e) when (attempt < WriteRetries && IsSharingViolation(e))
+                {
+                    Thread.Sleep(WriteRetryMs);
+                }
+            }
         }
+
+        private const int WriteRetries = 20;
+        private const int WriteRetryMs = 25;
+
+        private static bool IsSharingViolation(IOException e) => (e.HResult & 0xFFFF) is 32 or 33;
     }
 }

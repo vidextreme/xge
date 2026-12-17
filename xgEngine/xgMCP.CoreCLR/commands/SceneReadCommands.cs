@@ -125,6 +125,10 @@ namespace xgMCP.CoreCLR
                 result["group"] = current.Name;
             if (ArchetypeDriver.IsCompositionActor(actor))
                 result["compositionActor"] = true;
+            if (PrefabInstances.OfRoot(actor) is { } instance)
+                result["prefab"] = new JsonObject { ["path"] = ProjectService.Assets?.PathOf(instance.Guid) ?? instance.Guid, ["overrides"] = instance.Overrides.Count };
+            else if (PrefabInstances.MemberOf(actor) is { } owner)
+                result["prefabMemberOf"] = owner.Root.Value.ToString();
             if (ActorEditorState.IsLockedInHierarchy(actor))
                 result["locked"] = true;
             if (ActorEditorState.IsHiddenInHierarchy(actor))

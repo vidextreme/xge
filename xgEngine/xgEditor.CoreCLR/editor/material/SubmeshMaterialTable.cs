@@ -78,6 +78,9 @@ namespace xgEditor.CoreCLR
         // The rows' submesh items (the Model Editor also lists the ones not imported).
         IReadOnlyList<AssetItem> Submeshes => ModelSubmeshes.Of(Model);
         bool ShowModelPicker => true;
+        // The data fields behind the model picker and a submesh row, for override marks (prefab instances); null = none.
+        string? ModelField => null;
+        string? FieldOf(string submesh) => null;
         // What a ticked row means, for tooltips and the "N of M ..." summary.
         string IncludeVerb => "drawn";
         // Row selection (clicking a name): a submesh by item GUID, a mesh group by mesh name.
@@ -136,8 +139,12 @@ namespace xgEditor.CoreCLR
         public void OnGUI(ISubmeshMaterials owner)
         {
             string model = owner.Model;
-            if (owner.ShowModelPicker && _modelPicker.Field("model", "Model", "mesh", ref model))
-                owner.SetModel(model);
+            if (owner.ShowModelPicker)
+            {
+                using (owner.ModelField is string modelField ? EditorGUI.NamedRow(modelField) : default)
+                    if (_modelPicker.Field("model", "Model", "mesh", ref model))
+                        owner.SetModel(model);
+            }
             IReadOnlyList<AssetItem> submeshes = owner.Submeshes;
             if (submeshes.Count == 0)
             {
@@ -279,6 +286,8 @@ namespace xgEditor.CoreCLR
         {
             bool drawn = owner.IsDrawn(item.Guid);
             bool canEdit = owner.CanEdit(item.Guid);
+            string? markField = owner.FieldOf(item.Guid);
+            float lead = EditorGUI.FieldIndent(markField);
             float width = MathF.Max(Gui.AvailableSize.x, 160.0f);
             float labelWidth = MathF.Max(MaterialColumn(width) - PickerGap, 60.0f);
             using (Gui.Id(item.Guid))
@@ -288,7 +297,7 @@ namespace xgEditor.CoreCLR
                 using (var canvas = Gui.Canvas("##item", new Vector2(labelWidth, RowHeight)))
                 {
                     Painter draw = canvas.Draw;
-                    float check = CheckX + depth * 14.0f;
+                    float check = CheckX + lead + depth * 14.0f;
                     Result hit = Gui.HitArea("##include_hit", Rect.FromXYWH(check - 2.0f, CheckY - 2.0f, 18.0f, 18.0f));
                     string verb = owner.IncludeVerb;
                     Gui.Tooltip(drawn ? $"{char.ToUpperInvariant(verb[0])}{verb[1..]} (click to leave it out)" : $"Not {verb} (click to include it)");
@@ -331,6 +340,8 @@ namespace xgEditor.CoreCLR
                     editable.Add(material);
             }
             Rect rect = Gui.ItemRect;
+            if (markField is not null)
+                EditorGUI.DecorateField(markField, Rect.FromXYWH(0.0f, rect.min.y, width, RowHeight), false);
             if (meshLook)
             {
                 Gui.Draw.RectFilled(Rect.FromXYWH(0.0f, rect.min.y, width, RowHeight), new Color32(255, 255, 255, 14));
