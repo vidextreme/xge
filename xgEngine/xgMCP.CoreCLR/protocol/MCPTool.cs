@@ -86,6 +86,9 @@ namespace xg.mcp
         // Who makes the call; null outside a host.
         public MCPCaller? Caller { get; init; }
 
+        // What the user approved (the tool's Preview then), or null when the call didn't ask.
+        public string? Approved { get; init; }
+
         public JsonNode? Node(string name) => _values[name];
 
         public string? Text(string name)

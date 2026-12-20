@@ -23,7 +23,7 @@ namespace xgMCP.CoreCLR
         private static readonly Dictionary<string, string[]> _operations = new(StringComparer.Ordinal)
         {
             ["folder"] = ["path"],
-            ["create"] = ["path", "from"],
+            ["create"] = ["path", "from", "enum"],
             ["rename"] = ["path", "name"],
             ["tags"] = ["path", "add", "remove"],
             ["build"] = ["path"],
@@ -33,13 +33,15 @@ namespace xgMCP.CoreCLR
             ["object_add"] = ["path", "name", "kind", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components"],
             ["object_set"] = ["path", "object", "name", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components"],
             ["object_remove"] = ["path", "object"],
+            ["physics_material"] = ["path", "friction", "restitution", "density", "frictionCombine", "restitutionCombine"],
+            ["controls"] = ["path", "enum", "bindings", "reset", "remove"],
             ["restore"] = ["path", "checkpoint"],
         };
 
         private const string Help =
             "The operations, in order. Each is an object with op and its arguments. path is an asset (Assets/...). Assets are referenced by path or GUID, null for none. asset_find with a path shows the current values. Vectors are [x,y,z]; rotation is in degrees.\n" +
             "folder {path} creates a folder.\n" +
-            "create {path, from?} the extension decides what: .xcm material, .xco archetype, .hlsl surface shader. from copies an asset of the same type; for .xco it can also be a model, which gives one object per mesh.\n" +
+            "create {path, from?, enum?} the extension decides what: .xcm material, .xco archetype, .hlsl surface shader, .xpm physics material, .xcc control profile (needs enum, the name of an enum marked [Controls]; starts with its default bindings). from copies an asset of the same type; for .xco it can also be a model, which gives one object per mesh.\n" +
             "rename {path, name} also folders; keep the extension.\n" +
             "tags {path, add?: [...], remove?: [...]}\n" +
             "build {path} builds the asset again.\n" +
@@ -49,6 +51,8 @@ namespace xgMCP.CoreCLR
             "object_add {path, name, kind: mesh|proxy, parent?: object, expose?: none|actor|proxy, position?, rotation?, scale?, model?, material? for every submesh, materials?: {submesh: material}, submeshes?: {submesh: drawn?}, components?: {type: {field: value}}} adds an object to an archetype. Components need expose: actor.\n" +
             "object_set {path, object: name or id, ...as object_add} parent \"\" is the root and keeps the pose; a component of null is removed.\n" +
             "object_remove {path, object} also its children.\n" +
+            "physics_material {path, friction?: 0 or more, restitution?: 0 to 1, density?: kg/m^3, frictionCombine?, restitutionCombine?: average|minimum|multiply|maximum}\n" +
+            "controls {path, enum?, bindings?: {control: [binding, ...]}, reset?: [control, ...] to its defaults, remove?: [control, ...] that the enum no longer has} edits a control profile. A list replaces every binding of that control. A binding is a path (\"Keyboard/Space\", \"Composite/WASD\") or {path, or parts: {up, down, left, right} or {negative, positive}, name?, scheme?, interaction?, threshold?, processors?}; input_get lists the values.\n" +
             "restore {path, checkpoint} puts back the content or import settings a checkpoint holds.";
 
         public static void Register(CommandHost host)
@@ -78,7 +82,7 @@ namespace xgMCP.CoreCLR
                 ["additionalProperties"] = false,
             };
             host.Add(new MCPTool("asset_edit",
-                "Creates and renames assets, sets tags, and edits materials, archetypes and the import settings of textures and models. Changes are saved and built in the background; asset_find shows the build result and project_info how many builds wait. Assets with unsaved changes in the editor are refused. Each changed asset gets a checkpoint that restore can put back.",
+                "Creates and renames assets, sets tags, and edits materials, archetypes, physics materials, control profiles and the import settings of textures and models. Changes are saved and built in the background; asset_find shows the build result and project_info how many builds wait. Assets with unsaved changes in the editor are refused. Each changed asset gets a checkpoint that restore can put back.",
                 CommandKind.AssetEdit, schema, Run) { Preview = Preview });
         }
 
@@ -232,6 +236,10 @@ namespace xgMCP.CoreCLR
                     return Texture(Driver<TextureImportDriver>(path, batch, IsTexture, "an image", p => new TextureImportDriver(p)), operation);
                 case "model":
                     return Model(Driver<ModelImportDriver>(path, batch, IsModel, "a model file", p => new ModelImportDriver(p)), operation, batch);
+                case "physics_material":
+                    return PhysicsMaterial(PhysicsMaterialOf(path, batch), operation);
+                case "controls":
+                    return Changes($"Control profile {path}", InputCommands.Edit(Controls(path, batch), operation));
                 case "restore":
                     return Restore(path, operation, batch);
                 default:
@@ -264,8 +272,12 @@ namespace xgMCP.CoreCLR
             if (!Directory.Exists(Assets.FullPath(parent)) && !batch.Folders.Contains(parent))
                 throw new MCPException($"there is no folder {parent}. Create it with folder first.");
             bool material = MaterialAsset.IsMaterial(path), archetype = ArchetypeAsset.IsArchetype(path);
-            if (!material && !archetype && !ShaderAssets.IsShaderSource(path))
-                throw new MCPException("only .xcm, .xco and .hlsl assets can be created. Scenes are made with scene_file.");
+            bool physics = PhysicsMaterialAsset.IsPhysicsMaterial(path), controls = ControlProfileAsset.IsControlProfile(path);
+            if (!material && !archetype && !physics && !controls && !ShaderAssets.IsShaderSource(path))
+                throw new MCPException("only .xcm, .xco, .hlsl, .xpm and .xcc assets can be created. Scenes are made with scene_file.");
+            if (operation["enum"] is not null && (!controls || operation["from"] is not null))
+                throw new MCPException("enum is only for a new .xcc without from.");
+            ControlEnumInfo? controlEnum = controls && operation["from"] is null ? InputCommands.EnumOf(operation) : null;
             string? from = null;
             if (operation["from"] is not null)
             {
@@ -279,16 +291,22 @@ namespace xgMCP.CoreCLR
                     throw new MCPException($"{from} has no submeshes yet. Wait until it is built.");
             }
             if (batch.Saving)
-                MakeFile(path, from, batch);
+                MakeFile(path, from, controlEnum, batch);
             batch.Planned[path] = batch.Saving ? Assets.GuidOf(path) ?? string.Empty : AssetMeta.NewGuid();
             if (!batch.Saving && material)
                 batch.Drivers[path] = PlannedMaterial(path, from, batch);
             if (!batch.Saving && archetype)
                 batch.Drivers[path] = PlannedArchetype(path, from, batch);
+            if (!batch.Saving && physics)
+                batch.Drivers[path] = PlannedPhysicsMaterial(path, from, batch);
+            if (!batch.Saving && controls)
+                batch.Drivers[path] = PlannedControls(path, from, controlEnum, batch);
+            if (controlEnum is not null)
+                return $"Create {path} for {controlEnum.FullName}";
             return from is null ? $"Create {path}" : $"Create {path} from {from}";
         }
 
-        private static void MakeFile(string path, string? from, Batch batch)
+        private static void MakeFile(string path, string? from, ControlEnumInfo? controls, Batch batch)
         {
             string folder = Parent(path), name = NameOf(path);
             if (from is not null && batch.Drivers.ContainsKey(from))
@@ -297,11 +315,17 @@ namespace xgMCP.CoreCLR
             if (from is null)
                 made = MaterialAsset.IsMaterial(path) ? AssetTemplates.CreateMaterial(folder, name)
                     : ArchetypeAsset.IsArchetype(path) ? AssetTemplates.CreateObject(folder, name)
+                    : PhysicsMaterialAsset.IsPhysicsMaterial(path) ? AssetTemplates.CreatePhysicsMaterial(folder, name)
+                    : controls is not null ? AssetTemplates.CreateControlProfile(folder, name, controls)
                     : AssetTemplates.CreateShader(folder, name);
             else if (MaterialAsset.IsMaterial(from))
                 made = Copy(new MaterialDriver(from), d => d.SaveAs(path), path);
             else if (ArchetypeAsset.IsArchetype(from))
                 made = Copy(new ArchetypeToolDriver(from), d => d.SaveAs(path), path);
+            else if (ControlProfileAsset.IsControlProfile(from))
+                made = Copy(new ControlProfileDriver(from), d => d.SaveAs(path), path);
+            else if (PhysicsMaterialAsset.IsPhysicsMaterial(from))
+                made = CopyPhysicsMaterial(from, path);
             else if (ShaderAssets.IsShaderSource(from))
                 made = Assets.CreateAsset(folder, name, File.ReadAllText(Assets.FullPath(from)));
             else
@@ -315,6 +339,58 @@ namespace xgMCP.CoreCLR
         {
             using (driver)
                 return save(driver) ? path : null;
+        }
+
+        private static string? CopyPhysicsMaterial(string from, string path)
+        {
+            using PhysicsMaterialDriver source = new(from);
+            RequireReadable(from, source.Error);
+            if (AssetTemplates.CreatePhysicsMaterial(Parent(path), NameOf(path)) is not string made)
+                return null;
+            using PhysicsMaterialDriver copy = new(made);
+            Fill(copy, source.Saved).Apply();
+            return copy.HasPendingChanges ? null : made;
+        }
+
+        private static PhysicsMaterialDriver PlannedPhysicsMaterial(string path, string? from, Batch batch)
+        {
+            if (from is not null && batch.Drivers.TryGetValue(from, out IAssetDriver? open) && open is PhysicsMaterialDriver edited)
+                return Fill(new PhysicsMaterialDriver(path), edited.Draft);
+            if (from is null)
+                return Fill(new PhysicsMaterialDriver(path), new PhysicsMaterialAsset());
+            using PhysicsMaterialDriver source = new(from);
+            RequireReadable(from, source.Error);
+            return Fill(new PhysicsMaterialDriver(path), source.Draft);
+        }
+
+        private static PhysicsMaterialDriver Fill(PhysicsMaterialDriver driver, PhysicsMaterialAsset content)
+        {
+            driver.Draft.Friction = content.Friction;
+            driver.Draft.Restitution = content.Restitution;
+            driver.Draft.Density = content.Density;
+            driver.Draft.FrictionCombine = content.FrictionCombine;
+            driver.Draft.RestitutionCombine = content.RestitutionCombine;
+            return driver;
+        }
+
+        private static ControlProfileDriver PlannedControls(string path, string? from, ControlEnumInfo? controls, Batch batch)
+        {
+            if (from is not null && batch.Drivers.TryGetValue(from, out IAssetDriver? open) && open is ControlProfileDriver edited)
+                return Fill(new ControlProfileDriver(path), edited.Draft.Data);
+            if (from is null)
+                return Fill(new ControlProfileDriver(path), new ControlProfileData { EnumName = controls!.FullName });
+            using ControlProfileDriver source = new(from);
+            RequireReadable(from, source.Error);
+            return Fill(new ControlProfileDriver(path), source.Draft.Data);
+        }
+
+        private static ControlProfileDriver Fill(ControlProfileDriver driver, ControlProfileData content)
+        {
+            driver.Draft.Data = content.Clone();
+            if (ControlEnums.Find(content.EnumName) is { } controls)
+                driver.ChangeEnum(controls);
+            driver.Changed();
+            return driver;
         }
 
         private static MaterialDriver PlannedMaterial(string path, string? from, Batch batch)
@@ -477,6 +553,50 @@ namespace xgMCP.CoreCLR
                 changes.Add($"{name} = {(guid.Length > 0 ? path : "none")}");
             }
             return Changes($"Material {driver.Path}", changes);
+        }
+
+        private static PhysicsMaterialDriver PhysicsMaterialOf(string path, Batch batch) =>
+            Driver<PhysicsMaterialDriver>(path, batch, PhysicsMaterialAsset.IsPhysicsMaterial, "a physics material", p => new PhysicsMaterialDriver(p));
+
+        private static ControlProfileDriver Controls(string path, Batch batch) =>
+            Driver<ControlProfileDriver>(path, batch, ControlProfileAsset.IsControlProfile, "a control profile", p => new ControlProfileDriver(p));
+
+        private static string PhysicsMaterial(PhysicsMaterialDriver driver, JsonObject operation)
+        {
+            List<string> changes = new();
+            PhysicsMaterialAsset draft = driver.Draft;
+            if (operation["friction"] is JsonNode friction)
+            {
+                changes.Add($"friction = {friction.ToJsonString()} (was {JSONNumber.Write(draft.Friction)})");
+                draft.Friction = (float)SceneEditCommands.Finite(friction, "friction");
+            }
+            if (operation["restitution"] is JsonNode restitution)
+            {
+                changes.Add($"restitution = {restitution.ToJsonString()} (was {JSONNumber.Write(draft.Restitution)})");
+                draft.Restitution = (float)SceneEditCommands.Finite(restitution, "restitution");
+            }
+            if (operation["density"] is JsonNode density)
+            {
+                changes.Add($"density = {density.ToJsonString()} (was {JSONNumber.Write(draft.Density)})");
+                draft.Density = (float)SceneEditCommands.Finite(density, "density");
+            }
+            if (operation["frictionCombine"] is not null)
+            {
+                draft.FrictionCombine = Combine(operation, "frictionCombine");
+                changes.Add("frictionCombine = " + PhysicsMaterialAsset.ModeName(draft.FrictionCombine));
+            }
+            if (operation["restitutionCombine"] is not null)
+            {
+                draft.RestitutionCombine = Combine(operation, "restitutionCombine");
+                changes.Add("restitutionCombine = " + PhysicsMaterialAsset.ModeName(draft.RestitutionCombine));
+            }
+            return draft.Problem() is string problem ? throw new MCPException(problem + ".") : Changes($"Physics material {driver.Path}", changes);
+        }
+
+        private static PhysicsCombineMode Combine(JsonObject operation, string key)
+        {
+            string mode = Choice(operation, key, Enum.GetValues<PhysicsCombineMode>().Select(PhysicsMaterialAsset.ModeName).ToArray());
+            return Enum.GetValues<PhysicsCombineMode>().First(m => PhysicsMaterialAsset.ModeName(m) == mode);
         }
 
         private static string Texture(TextureImportDriver driver, JsonObject operation)
@@ -738,6 +858,8 @@ namespace xgMCP.CoreCLR
                 ArchetypeToolDriver archetype => archetype.Error,
                 TextureImportDriver texture => texture.Error ?? (texture.Draft is null ? "It can't be read." : null),
                 ModelImportDriver model => model.Error,
+                PhysicsMaterialDriver physics => physics.Error,
+                ControlProfileDriver controls => controls.Error,
                 _ => null,
             };
             if (error is not null)
@@ -810,6 +932,10 @@ namespace xgMCP.CoreCLR
                 Fill(Driver<MaterialDriver>(path, batch, MaterialAsset.IsMaterial, "a material", p => new MaterialDriver(p)), MaterialAsset.Parse(content.ToJsonString()));
             else if (ArchetypeAsset.IsArchetype(path))
                 Fill(Archetype(path, batch), ArchetypeAsset.Parse(content.ToJsonString()));
+            else if (PhysicsMaterialAsset.IsPhysicsMaterial(path))
+                Fill(PhysicsMaterialOf(path, batch), PhysicsMaterialAsset.Parse(content.ToJsonString()));
+            else if (ControlProfileAsset.IsControlProfile(path))
+                Fill(Controls(path, batch), ControlProfileAsset.Parse(content.ToJsonString()).Data);
             else if (IsTexture(path))
                 Driver<TextureImportDriver>(path, batch, IsTexture, "an image", p => new TextureImportDriver(p)).Draft!.Draft = TextureSettings.From(content["importer"]?["process"] as JsonObject ?? new JsonObject());
             else if (IsModel(path))

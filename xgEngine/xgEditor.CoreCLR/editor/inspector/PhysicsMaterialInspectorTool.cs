@@ -11,13 +11,14 @@ namespace xgEditor.CoreCLR
 {
     // The selected physics material (.xpm) as a draft: Apply writes the file and rebuilds it, so every collider using it
     // picks up the new values.
-    public sealed class PhysicsMaterialDriver : IToolDriver
+    public sealed class PhysicsMaterialDriver : IAssetDriver
     {
         public PhysicsMaterialDriver(string path)
         {
             Path = path;
             Tags = new TagDraft(() => Path);
             Load();
+            AssetDrafts.Add(this);
         }
 
         public string Path { get; }
@@ -59,6 +60,7 @@ namespace xgEditor.CoreCLR
             Draft = written.Clone();
             assets.RequestBuild(Path);
             Debug.Log($"[Physics] Saved {Path} (friction {written.Friction:0.###}, restitution {written.Restitution:0.###}, density {written.Density:0.#})");
+            AssetDrafts.Saved(Path, this);
         }
 
         public void Revert()
@@ -67,9 +69,9 @@ namespace xgEditor.CoreCLR
             Draft = Saved.Clone();
         }
 
-        public void Dispose()
-        {
-        }
+        public void Reload() => Load();
+
+        public void Dispose() => AssetDrafts.Remove(this);
 
         private void Load()
         {

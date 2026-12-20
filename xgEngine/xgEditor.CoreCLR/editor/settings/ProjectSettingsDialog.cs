@@ -56,6 +56,7 @@ namespace xgEditor.CoreCLR
         private static string? _requestedPage;
         private static string? _requestedSearch;
         private static bool _closeNow;
+        private static long _refreshedAt;
         private static int _selected;
         private static string? _applyMessage;
         private static int _hookFrames;
@@ -117,6 +118,19 @@ namespace xgEditor.CoreCLR
                 return;
             }
             SyncPages();
+            RefreshFiles();
+        }
+
+        // Once a second: settings files written by something else show their new values, without losing edits.
+        private static void RefreshFiles()
+        {
+            long now = Environment.TickCount64;
+            if (now - _refreshedAt < 1000)
+                return;
+            _refreshedAt = now;
+            foreach (PageState page in _pages)
+                if (page.Driver is SettingsFileDriver driver)
+                    Safe(driver.File.Refresh);
         }
 
         private static void DrawWindow()

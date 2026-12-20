@@ -31,6 +31,11 @@ namespace xgMCP.CoreCLR
             ["component_add"] = ["actor", "component", "fields"],
             ["component_remove"] = ["actor", "component", "index"],
             ["set"] = ["actor", "component", "fields", "index"],
+            ["duplicate"] = ["actor", "count", "offset", "name", "as"],
+            ["align"] = ["actors", "axis", "edge", "to"],
+            ["distribute"] = ["actors", "axis", "gap"],
+            ["grid"] = ["actors", "columns", "spacing", "origin"],
+            ["scatter"] = ["actors", "min", "max", "spacing", "seed", "turn", "drop"],
             ["select"] = ["actors"],
             ["prefab_create"] = ["actors", "path", "as"],
             ["prefab_place"] = ["prefab", "name", "parent", "group", "replace", "position", "rotation", "scale", "space", "as"],
@@ -48,6 +53,12 @@ namespace xgMCP.CoreCLR
             "component_add {actor, component: type name, fields?}\n" +
             "component_remove {actor, component, index?}: index (from 0) picks one of several components of that type.\n" +
             "set {actor, component, fields: {name: value}, index?} where a name can be a path (Recoil.Kick) and asset references take a path, a GUID or null; index (from 0) picks one of several components of that type.\n" +
+            "duplicate {actor, count?: 1 to 100, offset?: [x,y,z], name?, as?} copies an actor with its children, components and prefab links, next to it. offset is in world units and adds up per copy. With several copies the labels are as1, as2, ...\n" +
+            "align {actors: [...], axis: x|y|z, edge?: min|center|max (default center), to?: number} moves each actor so that this edge of its box is at to, or where the first actor has it.\n" +
+            "distribute {actors: [...], axis, gap?} with gap: one after the other from the first, in the listed order. Without: equal gaps between the two outermost, which stay.\n" +
+            "grid {actors: [...], columns, spacing: [x,z], origin?} puts their positions in rows along x, then z; origin (default: where the first actor is) is the first cell.\n" +
+            "scatter {actors: [...], min, max, spacing?, seed?, turn?: bool, drop?: bool} random positions in the box, at least spacing apart on the ground, turned around y and dropped onto what is below if asked. The same seed gives the same result.\n" +
+            "Arranging works in world space on the actors' boxes with their children (scene_query bounds).\n" +
             "select {actors: [...]}\n" +
             "prefab_create {actors: [...], path: Assets/...xcf, as?}: Convert to Prefab. One actor becomes the prefab's root (with its children) and an instance of it; several go under a new root named after the file. The file must not exist yet.\n" +
             "prefab_place {prefab: path or GUID of a .xcf, name?, parent?, group?, replace?: actor, position?, rotation?, scale?, space?, as?} places an instance. With replace, the instance takes that actor's parent, group, name and local pose (position, rotation and scale given here still win), and the actor and its children are destroyed. Fields changed afterwards with set on the instance's actors are saved as overrides.";
@@ -78,7 +89,7 @@ namespace xgMCP.CoreCLR
                 ["additionalProperties"] = false,
             };
             host.Add(new MCPTool("scene_edit",
-                "Edits the open scene: create, move, parent, group and destroy actors, and change their components. It stops at the first operation that fails and reports what was done. Nothing is saved until scene_file saves it. Each call first takes a checkpoint that scene_file can restore.",
+                "Edits the open scene: create, move, parent, group and destroy actors, and change their components. It stops at the first operation that fails and reports what was done. Nothing is saved until scene_file saves it. Each call is one entry that history_edit can undo, and first takes a checkpoint that scene_file can restore.",
                 CommandKind.SceneEdit, schema, Run) { Preview = Preview });
         }
 
@@ -153,6 +164,14 @@ namespace xgMCP.CoreCLR
                     throw new MCPException("actors must be a list.");
                 return "Select " + string.Join(", ", actors.Select(a => NameOf(JSONRPC.Text(a) ?? string.Empty, batch)));
             }
+            if (SceneArrange.Is(op))
+            {
+                List<string> listed = List(operation);
+                List<string> names = listed.Select(a => NameOf(a, batch)).ToList();
+                foreach (string existing in listed.Where(a => !a.StartsWith('$')))
+                    Editable(SceneReadCommands.Resolve(existing));
+                return SceneArrange.Check(op, operation, names.Count <= 10 ? string.Join(", ", names) : $"{string.Join(", ", names.Take(10))} and {names.Count - 10} more");
+            }
             if (op == "prefab_create")
             {
                 if (operation["actors"] is not JsonArray { Count: > 0 } sources)
@@ -184,6 +203,16 @@ namespace xgMCP.CoreCLR
                     if (live is { } root)
                         Descendants(root, children);
                     return $"Destroy {actor}{(children.Count > 0 ? $" and the {children.Count} actor(s) under it" : string.Empty)}";
+                case "duplicate":
+                    int copies = Copies(operation);
+                    string copyName = operation["name"] is null ? "a copy" : Name(operation);
+                    foreach (string copyLabel in CopyLabels(operation, copies))
+                        if (!batch.Planned.TryAdd(copyLabel, copyName))
+                            throw new MCPException($"the label {copyLabel} is used twice.");
+                    if (live is { } source && SceneManager.DuplicateBlockedReason(source) is string why)
+                        throw new MCPException(why + ".");
+                    return $"Duplicate {actor}{(copies > 1 ? $" {copies} times" : string.Empty)}{(operation["name"] is null ? string.Empty : " as " + Quote(copyName))}"
+                        + (operation["offset"] is JsonNode offset ? $", each {Show(Vector(offset, "offset"))} further" : string.Empty);
                 case "rename":
                     return $"Rename {actor} to {Quote(Name(operation))}";
                 case "transform":
@@ -223,6 +252,9 @@ namespace xgMCP.CoreCLR
 
             Batch batch = new();
             JsonArray done = new();
+            UndoSystem? undo = Subsystem.Get<UndoSystem>();
+            undo?.Sync();
+            using IDisposable? entry = undo?.Group(Label(operations));
             try
             {
                 for (int i = 0; i < operations.Count; i++)
@@ -261,6 +293,12 @@ namespace xgMCP.CoreCLR
                 return PrefabCreateOp(operation, batch);
             if (op == "prefab_place")
                 return PrefabPlaceOp(operation, batch);
+            if (SceneArrange.Is(op))
+            {
+                List<ActorID> arranged = List(operation).Select(a => Editable(Find(a, batch))).ToList();
+                SceneArrange.Apply(op, operation, arranged);
+                return arranged.Count;
+            }
             if (op == "select")
             {
                 object[] items = operation["actors"]!.AsArray().Select(a => (object)Find(JSONRPC.Text(a) ?? string.Empty, batch)).ToArray();
@@ -271,6 +309,8 @@ namespace xgMCP.CoreCLR
             ActorID actor = Editable(Find(Required(operation, "actor"), batch));
             switch (op)
             {
+                case "duplicate":
+                    return Duplicate(actor, operation, batch);
                 case "destroy":
                     Require(SceneManager.Destroy(actor), "it can't be destroyed. It may contain a locked actor.");
                     Selection.Validate();
@@ -303,6 +343,75 @@ namespace xgMCP.CoreCLR
                     break;
             }
             return actor.Value.ToString();
+        }
+
+        // What the history shows for a call.
+        private static string Label(List<JsonObject> operations)
+        {
+            string op = JSONRPC.Text(operations[0]["op"])!;
+            if (operations.Any(o => JSONRPC.Text(o["op"]) != op))
+                return $"Edit Scene ({operations.Count} Changes)";
+            string title = op switch
+            {
+                "component_add" => "Add Component",
+                "component_remove" => "Remove Component",
+                "set" => "Set Component Values",
+                "prefab_create" => "Convert to Prefab",
+                "prefab_place" => "Place Prefab",
+                "transform" => "Move Actor",
+                "grid" => "Place Actors in Grid",
+                "align" or "distribute" or "scatter" or "select" => char.ToUpperInvariant(op[0]) + op[1..] + " Actors",
+                _ => char.ToUpperInvariant(op[0]) + op[1..] + " Actor",
+            };
+            return operations.Count > 1 ? $"{title} ({operations.Count})" : title;
+        }
+
+        private static int Copies(JsonObject operation) => operation["count"] is JsonNode count ? Whole(count, "count", 1, 100) : 1;
+
+        private static List<string> CopyLabels(JsonObject operation, int copies)
+        {
+            if (JSONRPC.Text(operation["as"]) is not string label)
+                return new();
+            Plain(label, "as");
+            return copies == 1 ? [label] : Enumerable.Range(1, copies).Select(i => label + i).ToList();
+        }
+
+        private static JsonNode Duplicate(ActorID source, JsonObject operation, Batch batch)
+        {
+            if (SceneManager.DuplicateBlockedReason(source) is string why)
+                throw new MCPException(why + ".");
+            int count = Copies(operation);
+            List<string> labels = CopyLabels(operation, count);
+            Vector3? offset = operation["offset"] is JsonNode node ? Vector(node, "offset") : null;
+            if (offset is not null && !Transform.Exists(source))
+                throw new MCPException("the actor has no Transform, so offset can't be used.");
+            List<JsonNode> copies = new();
+            ActorID previous = source;
+            for (int i = 0; i < count; i++)
+            {
+                List<ActorID> made = SceneManager.Duplicate([previous]);
+                Require(made.Count == 1, "it can't be duplicated. See console_read.");
+                previous = made[0];
+                if (offset is { } by)
+                {
+                    Transform transform = Transform.Of(previous);
+                    Vector3 position = transform.Position;
+                    transform.Position = new Vector3(position.x + by.x, position.y + by.y, position.z + by.z);
+                }
+                if (operation["name"] is not null)
+                    Require(SceneManager.Rename(previous, count == 1 ? Name(operation) : $"{Name(operation)} {i + 1}"), "the copy can't be renamed.");
+                if (labels.Count > 0)
+                    batch.Labels[labels[i]] = previous;
+                copies.Add(new JsonObject { ["id"] = previous.Value.ToString(), ["sceneId"] = SceneManager.SceneOf(previous)?.IdOf(previous), ["name"] = ActorTree.GetName(previous) });
+            }
+            return count == 1 ? copies[0] : new JsonArray(copies.ToArray());
+        }
+
+        private static List<string> List(JsonObject operation)
+        {
+            if (operation["actors"] is not JsonArray { Count: > 0 } actors)
+                throw new MCPException("actors must be a list with at least one actor.");
+            return actors.Select(a => JSONRPC.Text(a) ?? throw new MCPException("actors must be a list of ids or labels.")).ToList();
         }
 
         private static JsonNode Create(JsonObject operation, Batch batch)
@@ -507,7 +616,7 @@ namespace xgMCP.CoreCLR
             }
         }
 
-        private static void Drop(ActorID actor)
+        internal static void Drop(ActorID actor)
         {
             if (!Transform.Exists(actor))
                 throw new MCPException("the actor has no Transform.");
@@ -714,6 +823,12 @@ namespace xgMCP.CoreCLR
             value is JsonValue number && number.GetValueKind() == JsonValueKind.Number && number.TryGetValue(out double result) && float.IsFinite((float)result)
                 ? result
                 : throw Wrong(path, "a finite number");
+
+        internal static int Whole(JsonNode? node, string path, int min, int max)
+        {
+            double value = node is JsonValue number && number.GetValueKind() == JsonValueKind.Number && number.TryGetValue(out double result) ? result : double.NaN;
+            return value >= min && value <= max && Math.Floor(value) == value ? (int)value : throw Wrong(path, $"a whole number from {min} to {max}");
+        }
 
         internal static Vector3 Vector(JsonNode node, string name)
         {

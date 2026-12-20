@@ -41,6 +41,7 @@ try
     TestPlan();
     TestPromptContext();
     TestSettingsDraft();
+    TestArrange();
     await TestHTTP();
     if (args is ["client", ..])
         await Client(args);
@@ -51,6 +52,26 @@ finally
 }
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
+
+void TestArrange()
+{
+    bool Near(double[] values, params double[] expected) => values.Length == expected.Length && values.Zip(expected, (a, b) => Math.Abs(a - b) < 1e-9).All(x => x);
+    (double, double)[] spans = [(0, 2), (5, 6), (20, 24)];
+    Check(Near(Arrange.Align(spans, 0.0, 0.0), 0, -5, -20), "align min");
+    Check(Near(Arrange.Align(spans, 0.5, 1.0), 0, -4.5, -21), "align center");
+    Check(Near(Arrange.Align(spans, 1.0, 2.0), 0, -4, -22), "align max");
+    Check(Near(Arrange.Distribute(spans, 1.0), 0, -2, -15), "distribute with a gap, in order");
+    Check(Near(Arrange.Distribute([(5, 6), (0, 2)], 1.0), 0, 7), "a gap follows the listed order");
+    Check(Near(Arrange.Distribute(spans, null), 0, 5.5, 0), "distribute evenly keeps the outermost");
+    Check(Near(Arrange.Distribute([(20, 24), (5, 6), (0, 2)], null), 0, 5.5, 0), "even gaps don't depend on the order");
+    Check(Near(Arrange.Distribute([(3, 4)], null), 0), "one thing stays");
+    Check(Arrange.Grid(5, 2, 3.0, 4.0).SequenceEqual([(0.0, 0.0), (3.0, 0.0), (0.0, 4.0), (3.0, 4.0), (0.0, 8.0)]), "grid rows along X, then Z");
+    var points = Arrange.Scatter(40, [-10, 0, -10], [10, 1, 10], 1.5, 7) ?? [];
+    Check(points.Length == 40 && points.All(p => p.X is >= -10 and <= 10 && p.Y is >= 0 and <= 1 && p.Z is >= -10 and <= 10 && p.Turn is >= 0 and < 360), "scatter stays in the box");
+    Check(points.SelectMany((a, i) => points.Skip(i + 1).Select(b => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)))).All(d => d >= 1.5), "scatter keeps the distance");
+    Check(Arrange.Scatter(40, [-10, 0, -10], [10, 1, 10], 1.5, 7)!.SequenceEqual(points) && !Arrange.Scatter(40, [-10, 0, -10], [10, 1, 10], 1.5, 8)!.SequenceEqual(points), "the seed decides");
+    Check(Arrange.Scatter(50, [0, 0, 0], [1, 0, 1], 1.0, 1) is null, "too many for the box");
+}
 
 void TestSettingsDraft()
 {

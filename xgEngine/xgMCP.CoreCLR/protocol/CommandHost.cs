@@ -406,7 +406,7 @@ namespace xg.mcp
             }
         }
 
-        private static MCPArguments ArgumentsOf(MCPCall call) => new(call.Arguments, call.Tool.Schema) { Caller = call.Caller };
+        private static MCPArguments ArgumentsOf(MCPCall call) => new(call.Arguments, call.Tool.Schema) { Caller = call.Caller, Approved = call.Approved ? call.Summary : null };
 
         private void Ask(MCPCall call)
         {

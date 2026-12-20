@@ -62,6 +62,24 @@ namespace xgEditor.CoreCLR
                 Selection.Set(created.ID);
         }
 
+        [ToolButton("Duplicate", Shortcut = "Ctrl+D", ShortcutContext = "Hierarchy", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Stack), Priority = 25,
+            Validate = nameof(ActorsDuplicable), Tooltip = "Copy the selected scene actors with their children, next to them")]
+        public static void DuplicateSelected() => Duplicate(Selection.Actors);
+
+        [ToolValidator]
+        public static ToolUsability ActorsDuplicable() =>
+            Selection.Actors.Any(a => SceneManager.DuplicateBlockedReason(a) is null) ? ToolUsability.Usable : ToolUsability.Unusable;
+
+        // Copies the actors as one undo step and selects the copies.
+        public static void Duplicate(IEnumerable<ActorID> actors)
+        {
+            List<ActorID> sources = actors.ToList();
+            using IDisposable? step = Subsystem.Get<Tools>()?.Undo.Group(sources.Count == 1 ? $"Duplicate {ActorTree.GetName(sources[0])}" : $"Duplicate {sources.Count} Actors");
+            List<ActorID> copies = SceneManager.Duplicate(sources);
+            if (copies.Count > 0)
+                Selection.Set(copies.Cast<object>().ToArray());
+        }
+
         [ToolButton("Remove Actor", Shortcut = "Del", ShortcutContext = "Hierarchy", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
             Validate = nameof(ActorsRemovable), Tooltip = "Remove the selected scene actors and their children (asks first)")]
         public static void RemoveSelectedActors() => ConfirmRemoveActors(RemovableActors(Selection.Actors));
@@ -245,6 +263,10 @@ namespace xgEditor.CoreCLR
             string why = composed ? "Composition Actors belong to their object" : "Only scene actors can be changed here";
             menu.Separator();
             menu.Item("Rename...", Icon.File, () => RenameActor(chosen), enabled: member && !composed, tooltip: member && !composed ? null : why);
+            List<ActorID> sources = (Selection.Contains(chosen) ? Selection.Actors.Append(chosen) : new[] { chosen }).Distinct().ToList();
+            string? blocked = SceneManager.DuplicateBlockedReason(chosen);
+            menu.Item(sources.Count > 1 ? $"Duplicate {sources.Count} Actors" : "Duplicate", Icon.Stack, () => SceneCommands.Duplicate(sources),
+                enabled: blocked is null, tooltip: blocked ?? "Copy with its children, next to it (Ctrl+D)");
             List<ActorID> removable = SceneCommands.RemovableActors(Selection.Contains(chosen) ? Selection.Actors.Append(chosen) : new[] { chosen });
             menu.Item(removable.Count > 1 ? $"Remove {removable.Count} Actors" : "Remove Actor", Icon.Trash, () => SceneCommands.ConfirmRemoveActors(removable),
                 enabled: member && !composed && removable.Count > 0, tooltip: member && !composed ? removable.Count > 0 ? null : "The actor or one under it is locked" : why);

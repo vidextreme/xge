@@ -22,6 +22,7 @@ namespace xg.editor
     {
         private JsonObject _saved = new();
         private string _savedText = string.Empty;
+        private DateTime _stamp;
 
         public SettingsFile(string path)
         {
@@ -37,9 +38,43 @@ namespace xg.editor
 
         public bool HasChanges => Error is null && Text(Draft) != _savedText;
 
+        // Takes over changes another writer made to the file since it was read; keys edited in the draft keep the draft's
+        // value. A file that can't be read is left for later. Returns whether anything was taken over.
+        public bool Refresh()
+        {
+            DateTime stamp = StampOf(Path);
+            if (stamp == _stamp)
+                return false;
+            SettingsFile now = new(Path);
+            if (now.Error is not null)
+                return false;
+            _stamp = stamp;
+            Error = null;
+            Exists = now.Exists;
+            if (now._savedText == _savedText)
+                return false;
+            JsonObject draft = (JsonObject)now._saved.DeepClone();
+            foreach (string key in Draft.Select(p => p.Key).Union(_saved.Select(p => p.Key)).ToArray())
+            {
+                if (JsonNode.DeepEquals(Draft[key], _saved[key]) && Draft.ContainsKey(key) == _saved.ContainsKey(key))
+                    continue;
+                if (Draft.ContainsKey(key))
+                    draft[key] = Draft[key]?.DeepClone();
+                else
+                    draft.Remove(key);
+            }
+            _saved = now._saved;
+            _savedText = now._savedText;
+            Draft = draft;
+            return true;
+        }
+
+        private static DateTime StampOf(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
+
         public void Reload()
         {
             Error = null;
+            _stamp = StampOf(Path);
             Exists = File.Exists(Path);
             _saved = new JsonObject();
             if (Exists)
@@ -70,6 +105,7 @@ namespace xg.editor
             JSONFile.WriteText(Path, JSONFile.Serialize(Draft));
             _saved = (JsonObject)Draft.DeepClone();
             _savedText = Text(Draft);
+            _stamp = StampOf(Path);
             Exists = true;
             return true;
         }

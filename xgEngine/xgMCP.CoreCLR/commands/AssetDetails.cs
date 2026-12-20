@@ -29,6 +29,10 @@ namespace xgMCP.CoreCLR
                 Texture(result, path);
             else if (AssetEditCommands.IsModel(path) && !builtIn)
                 Model(result, path);
+            else if (PhysicsMaterialAsset.IsPhysicsMaterial(path) && !builtIn)
+                PhysicsMaterial(result, path);
+            else if (ControlProfileAsset.IsControlProfile(path) && !builtIn)
+                ControlProfile(result, path);
             if (AssetDrafts.Unsaved(path) is not null)
                 result["unsavedInEditor"] = true;
             return result;
@@ -138,6 +142,25 @@ namespace xgMCP.CoreCLR
             result["settings"] = new JsonObject { ["scale"] = driver.Saved.Scale, ["upAxis"] = driver.Saved.UpAxis, ["normals"] = driver.Saved.Normals };
             result["submeshes"] = submeshes;
             result["notExtracted"] = new JsonObject { ["materials"] = driver.MaterialsToExtract, ["textures"] = driver.TexturesToExtract };
+        }
+
+        private static void PhysicsMaterial(JsonObject result, string path)
+        {
+            using PhysicsMaterialDriver driver = new(path);
+            if (Failed(result, driver.Error))
+                return;
+            result["friction"] = JSONNumber.Write(driver.Saved.Friction);
+            result["restitution"] = JSONNumber.Write(driver.Saved.Restitution);
+            result["density"] = JSONNumber.Write(driver.Saved.Density);
+            result["frictionCombine"] = PhysicsMaterialAsset.ModeName(driver.Saved.FrictionCombine);
+            result["restitutionCombine"] = PhysicsMaterialAsset.ModeName(driver.Saved.RestitutionCombine);
+        }
+
+        private static void ControlProfile(JsonObject result, string path)
+        {
+            using ControlProfileDriver driver = new(path);
+            if (!Failed(result, driver.Error))
+                InputCommands.AddDetails(result, driver);
         }
 
         private static bool Failed(JsonObject result, string? error)

@@ -13,7 +13,7 @@ namespace xgEditor.CoreCLR
         // True while a scene's capture isn't settled: instance overrides waiting after a load or a reload, or a drag
         // previewing an edit.
         internal static bool IsSettling(EditorScene scene) =>
-            scene.SettleFrames > 0 || HoldDirtyCheck || _pendingOverrides.Keys.Any(k => scene.Contains(new ActorID(k.Driver)));
+            scene.SettleFrames > 0 || HoldDirtyCheck || _pendingOverrides.Keys.Any(k => !_duplicated.Contains(k.Driver) && scene.Contains(new ActorID(k.Driver)));
 
         // Restores a scene to a captured state. When the scene has the same shape (actors, parents, groups, components,
         // prefab links and composition overrides) only names, flags, order, transforms and field values are set, in

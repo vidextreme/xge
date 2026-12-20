@@ -219,6 +219,15 @@ namespace xgEditor.CoreCLR
                     group.Parent = string.Empty;
                 }
             Dictionary<string, ActorID> created = new(StringComparer.OrdinalIgnoreCase);
+            int components = CreateActors(scene, ordered, created);
+            RestoreGroups(scene, path, ordered, created, owners);
+            return components;
+        }
+
+        // Creates actors with their components, parents first. created maps scene ids to actors: it gets the new ones, and
+        // the ones already in it can be parents and reference targets. Returns how many components were added.
+        private static int CreateActors(EditorScene scene, List<SceneActorAsset> ordered, Dictionary<string, ActorID> created)
+        {
             Dictionary<string, Actor> made = new(StringComparer.OrdinalIgnoreCase);
             List<PrefabInstance> instances = new();
             int components = 0;
@@ -277,7 +286,6 @@ namespace xgEditor.CoreCLR
             }
             foreach (PrefabInstance instance in instances)
                 components += PrefabInstances.LoadComponents(instance, created);
-            RestoreGroups(scene, path, ordered, created, owners);
             return components;
         }
 
