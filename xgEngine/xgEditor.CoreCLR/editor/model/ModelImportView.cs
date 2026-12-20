@@ -28,8 +28,10 @@ namespace xgEditor.CoreCLR
         public string? SelectedSlot;
         public string? SelectedMaterial;
         public string? SelectedCollisionMesh;
-        // The SelectedMesh the collision tree last followed.
-        public string? CollisionSyncedMesh;
+        // The submesh of SelectedCollisionMesh the collision tree has selected, or null for the mesh itself.
+        public string? SelectedCollisionSubmesh;
+        // The SelectedMesh / SelectedSlot the collision tree last followed.
+        public (string? Mesh, string? Slot) CollisionSynced;
         public readonly HashSet<string> CollisionFolded = new(StringComparer.Ordinal);
         public float CollisionTreeWidth;
         // The AssetRef.Item last applied to the selection (Navigator item clicks).
@@ -1159,6 +1161,7 @@ namespace xgEditor.CoreCLR
                             driver.Draft.SetCollisionOverride(bits[0], entry);
                             driver.Changed();
                             view.SelectedCollisionMesh = bits[0];
+                            view.SelectedCollisionSubmesh = null;
                             break;
                         }
                         case "eye":

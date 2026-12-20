@@ -9,7 +9,8 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     // The Collision tab: the Whole Model card (the combined item) and the Mesh Collision card (a tree of meshes and their
-    // submeshes, each with an eye for the preview's collision overlay, and the selected mesh's override on the right).
+    // submeshes, each with an eye for the preview's collision overlay, and the selected mesh's override, or the selected
+    // submesh's read-only values, on the right).
     public static partial class ModelImportView
     {
         public static readonly Color32 CollisionColor = new(124, 196, 127, 255);
@@ -94,14 +95,20 @@ namespace xgEditor.CoreCLR
                 }
                 else
                 {
-                    if (view.SelectedMesh != view.CollisionSyncedMesh)
+                    if (view.CollisionSynced != (view.SelectedMesh, view.SelectedSlot))
                     {
-                        view.CollisionSyncedMesh = view.SelectedMesh;
+                        view.CollisionSynced = (view.SelectedMesh, view.SelectedSlot);
                         if (meshes.Any(m => m.Mesh == view.SelectedMesh))
+                        {
                             view.SelectedCollisionMesh = view.SelectedMesh;
+                            view.SelectedCollisionSubmesh = view.SelectedSlot;
+                        }
                     }
                     if (view.SelectedCollisionMesh is null || !meshes.Any(m => m.Mesh == view.SelectedCollisionMesh))
+                    {
                         view.SelectedCollisionMesh = meshes[0].Mesh;
+                        view.SelectedCollisionSubmesh = null;
+                    }
                     int rows = meshes.Sum(m => 1 + (view.CollisionFolded.Contains(m.Mesh) ? 0 : m.Items.Count));
                     float width = MathF.Max(Gui.AvailableSize.x, 160.0f);
                     float treeHeight = MathF.Min(rows * CollisionRowHeight + 22.0f, 12 * CollisionRowHeight + 22.0f);
@@ -153,7 +160,7 @@ namespace xgEditor.CoreCLR
             {
                 bool folded = view.CollisionFolded.Contains(mesh);
                 bool shown = !preview.CollisionHiddenMeshes.Contains(mesh);
-                bool selected = view.SelectedCollisionMesh == mesh;
+                bool selected = view.SelectedCollisionMesh == mesh && view.SelectedCollisionSubmesh is null;
                 using (Gui.Id("cmesh_" + mesh))
                 using (var canvas = Gui.Canvas("##row", new Vector2(width, CollisionRowHeight)))
                 {
@@ -170,12 +177,7 @@ namespace xgEditor.CoreCLR
                     if (arrow.Clicked() && !view.CollisionFolded.Remove(mesh))
                         view.CollisionFolded.Add(mesh);
                     if (Gui.HitArea("##select", Rect.FromXYWH(18.0f, 0.0f, width - 18.0f - EyeSize, CollisionRowHeight)).Clicked())
-                    {
-                        view.SelectedCollisionMesh = mesh;
-                        view.SelectedMesh = mesh;
-                        view.CollisionSyncedMesh = mesh;
-                        view.SelectedSlot = null;
-                    }
+                        SelectCollision(view, mesh, null);
                     Gui.Tooltip(mesh);
                     if (selected)
                     {
@@ -209,6 +211,8 @@ namespace xgEditor.CoreCLR
                 {
                     string name = ModelSubmeshes.NameOf(item);
                     bool itemShown = !preview.CollisionHiddenSubmeshes.Contains(item.Path);
+                    bool itemSelected = view.SelectedCollisionMesh == mesh && view.SelectedCollisionSubmesh == name;
+                    string shows = items.Count > 1 ? "hull and triangles" : "triangles";
                     using (Gui.Id(item.Guid))
                     using (var canvas = Gui.Canvas("##sub", new Vector2(width, CollisionRowHeight)))
                     {
@@ -216,9 +220,20 @@ namespace xgEditor.CoreCLR
                         float cy = CollisionRowHeight * 0.5f;
                         if ((stripe++ & 1) == 1)
                             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, CollisionRowHeight), new Color32(255, 255, 255, 6));
-                        draw.Icon(Icon.Data, new Vector2(40.0f, cy), 11.0f, Style.Color(StyleColor.TextDim));
-                        draw.Text(new Vector2(50.0f, MathF.Round(cy - Gui.MeasureText(name).y * 0.5f)), Style.Color(StyleColor.TextDim), Fit(name, width - EyeSize - 56.0f));
-                        if (DrawEye(draw, width, itemShown, shown, itemShown ? "Hide this submesh's triangles in the preview" : "Show this submesh's triangles in the preview"))
+                        if (Gui.HitArea("##select", Rect.FromXYWH(0.0f, 0.0f, width - EyeSize, CollisionRowHeight)).Clicked())
+                            SelectCollision(view, mesh, name);
+                        Gui.Tooltip(items.Count > 1 && driver.Draft.CollisionModeOf(mesh) != "none"
+                            ? $"{item.Path}: {BuiltText(BuiltOf(driver, item.Path))} (a Collider Mesh can pick this submesh)"
+                            : item.Path);
+                        if (itemSelected)
+                        {
+                            draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, CollisionRowHeight), new Color32(255, 255, 255, 14));
+                            EditorStyle.SelectionBar(draw, 0.0f, CollisionRowHeight);
+                        }
+                        Color32 textColor = Style.Color(itemSelected ? StyleColor.Text : StyleColor.TextDim);
+                        draw.Icon(Icon.Data, new Vector2(40.0f, cy), 11.0f, textColor);
+                        draw.Text(new Vector2(50.0f, MathF.Round(cy - Gui.MeasureText(name).y * 0.5f)), textColor, Fit(name, width - EyeSize - 56.0f));
+                        if (DrawEye(draw, width, itemShown, shown, $"{(itemShown ? "Hide" : "Show")} this submesh's {shows} in the preview"))
                         {
                             if (itemShown)
                                 preview.CollisionHiddenSubmeshes.Add(item.Path);
@@ -227,11 +242,18 @@ namespace xgEditor.CoreCLR
                             preview.CollisionOverlay = true;
                         }
                     }
-                    Gui.Tooltip(items.Count > 1 && driver.Draft.CollisionModeOf(mesh) != "none"
-                        ? $"{item.Path}: {BuiltText(BuiltOf(driver, item.Path))} (a Collider Mesh can pick this submesh)"
-                        : item.Path);
                 }
             }
+        }
+
+        // Selects a mesh, or one of its submeshes, in the collision tree and in the preview.
+        private static void SelectCollision(ModelImportViewState view, string mesh, string? submesh)
+        {
+            view.SelectedCollisionMesh = mesh;
+            view.SelectedCollisionSubmesh = submesh;
+            view.SelectedMesh = mesh;
+            view.SelectedSlot = submesh;
+            view.CollisionSynced = (mesh, submesh);
         }
 
         // An eye cell at the right end of a row; returns whether it was clicked.
@@ -256,6 +278,11 @@ namespace xgEditor.CoreCLR
             if (view.SelectedCollisionMesh is not string mesh || meshes.FindIndex(m => m.Mesh == mesh) is int index && index < 0)
                 return;
             ModelImportSettings draft = driver.Draft;
+            if (view.SelectedCollisionSubmesh is string submesh && meshes[index].Items.Find(i => ModelSubmeshes.NameOf(i) == submesh) is AssetItem item)
+            {
+                DrawSubmeshDetail(driver, view, mesh, item, meshes[index].Items.Count);
+                return;
+            }
             using (Gui.Horizontal())
             {
                 using (var icon = Gui.Canvas("##detail_icon", new Vector2(16.0f, 18.0f)))
@@ -299,6 +326,32 @@ namespace xgEditor.CoreCLR
             }
             Gui.Tooltip("The most vertices this mesh's hull keeps.");
             Gui.PropertyLabel("Built", draft.CollisionModeOf(mesh) == "none" ? "no collision" : BuiltText(BuiltOf(driver, mesh)));
+        }
+
+        // A submesh has no settings of its own: its mesh's values, read-only, and what was built for it.
+        private static void DrawSubmeshDetail(ModelImportDriver driver, ModelImportViewState view, string mesh, AssetItem item, int count)
+        {
+            ModelImportSettings draft = driver.Draft;
+            string mode = draft.CollisionModeOf(mesh);
+            using (Gui.Horizontal())
+            {
+                using (var icon = Gui.Canvas("##detail_icon", new Vector2(16.0f, 18.0f)))
+                    icon.Draw.Icon(Icon.Data, new Vector2(8.0f, 9.0f), 13.0f, Style.Color(StyleColor.TextDim));
+                using (Gui.Font(FontStyle.Bold))
+                    Gui.Label(Fit(ModelSubmeshes.NameOf(item), MathF.Max(Gui.AvailableSize.x - 20.0f, 40.0f)));
+            }
+            Gui.PropertyLabel("Mode", _collisionModes[Math.Max(Array.IndexOf(CollisionAssets.Modes, mode), 0)]);
+            Gui.Tooltip($"A submesh uses the settings of its mesh, {mesh}.");
+            if (mode != "none")
+            {
+                Gui.PropertyLabel("Max Hull Vertices", draft.MaxHullOf(mesh).ToString());
+                Gui.Tooltip($"A submesh uses the settings of its mesh, {mesh}.");
+            }
+            Gui.PropertyLabel("Built", mode == "none" ? "no collision" : count > 1 ? BuiltText(BuiltOf(driver, item.Path)) : $"same as {mesh}");
+            Gui.Tooltip(count > 1 ? "The submesh's own collision; a Collider Mesh can pick it." : $"The only submesh of {mesh}, so it has no collision of its own.");
+            if (Gui.Button($"Edit {Fit(mesh, MathF.Max(Gui.AvailableSize.x - 60.0f, 40.0f))}"))
+                SelectCollision(view, mesh, null);
+            Gui.Tooltip($"Select {mesh} to change the collision settings its submeshes use");
         }
     }
 }

@@ -66,6 +66,7 @@ namespace xgEditor.CoreCLR
         private int _openMenuDelay = -1;
         private ModelImportSettings? _overlaySettings;
         private string? _overlaySelectedMesh;
+        private string? _overlaySelectedSlot;
         private readonly Dictionary<string, (string Key, float[] Points, List<(int A, int B)> Edges)> _hulls = new(StringComparer.Ordinal);
 
         public ModelPreview(string id) => _id = id;
@@ -118,6 +119,7 @@ namespace xgEditor.CoreCLR
             UpdateView(driver, selectedMesh, selectedSlot);
             _overlaySettings = driver?.Draft;
             _overlaySelectedMesh = selectedMesh;
+            _overlaySelectedSlot = selectedSlot;
             DrawOverlay(size);
             DrawModeChip(size);
             DrawMenuButton();
@@ -608,6 +610,9 @@ namespace xgEditor.CoreCLR
         }
 
         private static readonly Color32 _collisionColor = new(124, 196, 127, 255);
+        private static readonly Color32 _submeshCollisionColor = new(110, 205, 215, 255);
+
+        private static string SlotOf(MeshAssets.RawPart part) => part.MaterialName.Length > 0 ? part.MaterialName : $"material{part.MaterialIndex}";
 
         // A hull of the given parts' world-placed points with its unique edges, cached by key.
         private (float[] Points, List<(int A, int B)> Edges) HullOf(string id, string key, IEnumerable<(MeshAssets.RawPart Part, float[] World, bool Selected)> parts, int limit)
@@ -664,16 +669,28 @@ namespace xgEditor.CoreCLR
                 string mode = settings.CollisionModeOf(mesh.Key);
                 if (mode == "none" || CollisionHiddenMeshes.Contains(mesh.Key))
                     continue;
-                bool selected = _overlaySelectedMesh == mesh.Key;
+                bool meshSelected = _overlaySelectedMesh == mesh.Key;
+                bool selected = meshSelected && _overlaySelectedSlot is null;
                 Color32 color = selected ? _collisionColor : new Color32(_collisionColor.r, _collisionColor.g, _collisionColor.b, 150);
                 int limit = settings.MaxHullOf(mesh.Key);
                 DrawHull(draw, size, HullOf(mesh.Key, $"{version}|{limit}", mesh, limit), color, selected ? 1.6f : 1.0f);
+                List<IGrouping<string, (MeshAssets.RawPart Part, float[] World, bool Selected)>> slots = mesh.GroupBy(o => SlotOf(o.Part)).ToList();
+                if (slots.Count > 1)
+                    foreach (IGrouping<string, (MeshAssets.RawPart Part, float[] World, bool Selected)> slot in slots)
+                    {
+                        string path = $"{mesh.Key}/{slot.Key}";
+                        if (CollisionHiddenSubmeshes.Contains(path))
+                            continue;
+                        bool slotSelected = meshSelected && _overlaySelectedSlot == slot.Key;
+                        Color32 slotColor = new(_submeshCollisionColor.r, _submeshCollisionColor.g, _submeshCollisionColor.b, (byte)(slotSelected ? 255 : 110));
+                        DrawHull(draw, size, HullOf(path, $"{version}|{limit}", slot, limit), slotColor, slotSelected ? 1.6f : 1.0f);
+                    }
                 if (!CollisionTriangles || mode != "mesh")
                     continue;
-                Color32 wire = new(151, 196, 89, (byte)(selected ? 120 : 70));
+                Color32 wire = new(151, 196, 89, (byte)(meshSelected ? 120 : 70));
                 foreach ((MeshAssets.RawPart part, float[] world, _) in mesh)
                 {
-                    if (CollisionHiddenSubmeshes.Contains($"{part.MeshName}/{part.MaterialName}"))
+                    if (CollisionHiddenSubmeshes.Contains($"{mesh.Key}/{SlotOf(part)}"))
                         continue;
                     float[] p = part.Positions;
                     for (int i = 0; i + 2 < part.Indices.Length && budget > 0; i += 3, budget--)
