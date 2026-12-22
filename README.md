@@ -291,6 +291,26 @@ Prefab snapshot = player.Capture();              // spawn it again later
 door.SetActive(false);                           // no updates, draws or physics until reactivated
 ```
 
+### Audio
+
+```csharp
+public sealed class Blaster : Component
+{
+    public AudioEvent Shot;                      // picked in the Inspector
+
+    public void Fire() => Shot.Play(Actor);      // 3D, follows the actor; one of its variations each time
+}
+
+Audio.PlayOneShot("Explosion", position);        // by name, at a point
+AudioPlay music = Audio.Play("MenuMusic");
+music.Stop(fadeSeconds: 1.5f);
+AudioMixer.SetVolume("Music", 0.5f);             // an options menu
+```
+
+Walls muffle 3D sounds by their physics material, reverb zones give rooms an echo, and portals carry sound through doorways. More samples are in [Audio](docs/xge-audio.md#code-samples).
+
+![The AudioRooms sample in play mode](docs/images/audio-rooms.png)
+
 ---
 
 ## Repository structure
@@ -347,7 +367,7 @@ XGE/
 - [Hybrid component sample](docs/xge-component-sample.md)
 - [Data and assets](docs/xge-data.md) — asset GUIDs and metas, the Library pipeline, chunk files, runtime resources, textures, meshes, shaders, materials, archetypes, collision data, game settings
 - [Physics](docs/xge-physics.md) — the PhysicsSystem and Jolt backend, configuration, frame order, rigid bodies and colliders, fixed updates, contacts, queries
-- [Audio](docs/xge-audio.md) — audio events, sources and the listener, the mixer, walls, reverb zones, portals, the panels and overlays
+- [Audio](docs/xge-audio.md) — audio events, sources and the listener, the mixer, walls, reverb zones, portals, the panels and overlays, with screenshots and code samples
 - [Render graph](docs/xge-rendergraph.md) — why a graph, layers, views and base pipelines, render features in C# and C++, pass shaders, pipeline assets and the Pipeline Editor, profiles and volumes, render textures, the Frame panel
 - [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md) — what archetypes are for, Objects, Jointers and Composition Actors, a tour of the editor with screenshots, placing and scripting archetypes
 - [Scenes](docs/xge-scenes.md) — the `.xcs` format, membership, component ids, composition overrides, editor workflow

@@ -14,6 +14,23 @@
 | Audio panel, level meter in the status bar | Working |
 | FMOD and Wwise backends, HRTF, reflections | Planned |
 
+![The AudioRooms sample in play mode: rays from the radio to the listener, and the Audio panel](images/audio-rooms.png)
+
+**Contents:** [Quick start](#quick-start) · [Configuration](#configuration) · [Clips and events](#clips-and-events) · [Sources and the listener](#sources-and-the-listener) · [Mixer](#mixer) · [Walls](#walls) · [Reverb zones](#reverb-zones) · [Portals](#portals) · [Code samples](#code-samples) · [Seeing what is heard](#seeing-what-is-heard) · [How it works](#how-it-works)
+
+---
+
+## Quick start
+
+1. Drop `Explosion.wav` into `Assets`. It can be played at once as the event `Explosion`.
+2. Add an **Audio Listener** to the camera or the player. Without one, the main camera listens.
+3. For a sound that belongs to an actor, such as a radio, use Tools > Audio > Create > **Create Audio Source** and pick the event. It plays when you press Play.
+4. For a sound that code starts, one line is enough:
+
+```csharp
+Audio.PlayOneShot("Explosion", position);
+```
+
 ---
 
 ## Configuration
@@ -29,7 +46,9 @@
 - Walls and portals cast rays against colliders, so they need a `PhysicsModule`. Without one, 3D sounds are never muffled.
 - `XG_AUDIO_RENDER=<file.wav>` in the environment writes the mix to a file instead of playing it. Tests use it, and it works without a sound card.
 
-## Playing a sound
+## Clips and events
+
+![A clip in the Inspector: preview, its audio event and import settings](images/audio-clip.png)
 
 Drop a sound file into `Assets`. It is an **audio event** at once, and its Event ID is the file's name. Select it to set its volume, pitch, loop, distances and bus, or to use it as a **variation** of an event you make in **Audio Events** (Tools > Audio > Panels). An event with variations picks one each time by weight, with a random volume and pitch from its ranges.
 
@@ -41,6 +60,8 @@ Audio.PlayOneShot("Explosion", position);           // 3D, by Event ID, at a poi
 AudioPlay music = Audio.Play("MenuMusic");
 music.Stop(fadeSeconds: 1.5f);
 ```
+
+![Audio Events: an event with three variations, their share and waveforms](images/audio-events.png)
 
 An event marked 2D stays 2D however it is played. `AudioPlay` is a small handle: `IsPlaying`, `Pause`, `Resume` and `Stop` are safe to call after the sound has ended.
 
@@ -57,6 +78,8 @@ Sources are silent in edit mode. The Audio Preview card under an Audio Source pl
 
 ## Mixer
 
+![The Audio Mixer: buses, faders and level meters](images/audio-mixer.png)
+
 Buses form a tree under **Master**. Each has a volume, mute, solo and a limit on how many sounds it plays at once. Edit them in the **Audio Mixer** panel; they are saved in `ProjectSettings/Audio.json` and go into a player build.
 
 ```csharp
@@ -68,6 +91,10 @@ When more sounds play than Max Voices allows, the least important ones go silent
 ## Walls
 
 Rays from the listener find the colliders in front of each 3D sound. What gets through depends on each collider's [physics material](xge-physics.md): its **Acoustics** card has presets such as Concrete, Wood and Glass. Several walls multiply. The sound gets quieter and duller, and changes ease in over about 0.3 s.
+
+![The Acoustics card of a physics material](images/audio-acoustics.png)
+
+**Listen Through** plays a sound as it would be heard behind that material, without entering Play.
 
 | Audio Source setting | Effect |
 |---|---|
@@ -95,6 +122,8 @@ The zone around the **listener** decides, so everything heard in the hall echoes
 
 Sound comes around corners through openings. An `AudioPortal` marks one: a doorway, a window, the mouth of a tunnel.
 
+![An Audio Portal in a doorway with its edge handles, and Tools > Audio](images/audio-portal.png)
+
 1. Create one with Tools > Audio > Create > **Create Audio Portal** and move it roughly into the opening.
 2. Press **Fit to Opening** in the Inspector. It measures the colliders around it and sets the size and position. Or drag the four edges in the Scene view.
 
@@ -103,12 +132,145 @@ A sound behind the wall is then heard from the doorway, louder and clearer than 
 - A sound uses its two best portals. A path through several portals in a row isn't searched.
 - Portals change only sounds that a wall blocks. In the open they do nothing.
 
+## Code samples
+
+All of these are ordinary project scripts (`using xg;`, plus `using xg.math;` for vectors).
+
+### A weapon: play events at an actor
+
+Pick the events in the Inspector. Give Shot a few variations in Audio Events and every shot sounds a little different, with no more code.
+
+```csharp
+[RequireComponent(typeof(Transform))]
+public sealed class Blaster : Component
+{
+    [Tooltip("Played at the muzzle on every shot")]
+    public AudioEvent Shot;
+
+    public AudioEvent Empty;
+
+    public int Ammo = 12;
+
+    public void Fire()
+    {
+        if (Ammo == 0)
+        {
+            Empty.Play(Actor);
+            return;
+        }
+        Ammo--;
+        Shot.Play(Actor);
+    }
+}
+```
+
+### An engine: change a sound while it plays
+
+Give the Audio Source a looping event and Play On Start. Volume and Pitch follow the component as it changes.
+
+```csharp
+[RequireComponent(typeof(AudioSource))]
+public sealed class EngineSound : Component, IComponentUpdate<EngineSound>
+{
+    public float Speed;
+    public float TopSpeed = 40.0f;
+
+    public static void OnUpdate(EngineSound engine, float deltaTime)
+    {
+        if (engine.GetComponent<AudioSource>() is not { } source)
+            return;
+        float share = Math.Clamp(engine.Speed / engine.TopSpeed, 0.0f, 1.0f);
+        source.Pitch = 0.8f + 1.2f * share;
+        source.Volume = 0.4f + 0.6f * share;
+    }
+}
+```
+
+### Music: fade from one track to the next
+
+Set the track's Load Type to Streamed. `Stop` on an empty or ended `AudioPlay` does nothing, so the first call needs no check.
+
+```csharp
+public static class Music
+{
+    private static AudioPlay _current;
+
+    public static void ChangeTo(string eventId, float seconds = 2.0f)
+    {
+        _current.Stop(seconds);
+        _current = Audio.Play(eventId, AudioPlayOptions.Default with { Loop = true, Bus = "Music", FadeInSeconds = seconds });
+    }
+}
+```
+
+### An options menu: bus volumes
+
+0 is silent and 1 is the volume set in the Audio Mixer.
+
+```csharp
+public static class SoundOptions
+{
+    public static void SetMusic(float volume) => AudioMixer.SetVolume("Music", volume);
+
+    public static void SetEffects(float volume) => AudioMixer.SetVolume("Effects", volume);
+}
+```
+
+`Audio.SetPaused(true)` freezes all sound, including the menu's own clicks, and `Audio.SetPaused(false)` carries on from the same place. To freeze only some sounds, use `Pause` and `Resume` on their `AudioPlay`.
+
+### A room made in code: echo and a doorway
+
+For levels built at runtime. The walls also need colliders, or there is nothing to muffle the sound.
+
+```csharp
+public static class RoomBuilder
+{
+    public static void AddRoomSound(Vector3 centre, Vector3 size, Vector3 doorway)
+    {
+        Actor room = Actor.Create("Room Reverb");
+        room.AddTransform().LocalPosition = centre;
+        ReverbZone zone = room.AddComponent<ReverbZone>();
+        zone.Size = size;
+        zone.Decay = 1.2f;
+        zone.Wet = 0.3f;
+
+        Actor opening = Actor.Create("Doorway");
+        opening.AddTransform().LocalPosition = doorway;
+        opening.AddComponent<AudioPortal>().Size = new Vector2(1.2f, 2.1f);
+    }
+}
+```
+
+### Is this sound muffled?
+
+What the walls do to a sound can be read back, for example to show a subtitle only when a line can be heard clearly.
+
+```csharp
+if (Audio.TryGetAcoustics(source.Current, out AudioAcoustics acoustics))
+{
+    bool muffled = acoustics.DirectGain < 0.5f;     // 1 = clear, 0 = blocked
+    bool throughDoorway = acoustics.PortalShare > 0.5f;
+}
+```
+
+### More options
+
+`AudioPlayOptions` sets everything about one play: `Volume`, `Pitch`, `Loop`, `FadeInSeconds`, `Bus`, `Priority`, `MinDistance`, `MaxDistance`, `SourceRadius`, `NoOcclusion` and others.
+
+```csharp
+AudioPlay alarm = Audio.Play("Alarm", AudioPlayOptions.At(position) with { Loop = true, MaxDistance = 80.0f, Priority = 0 });
+```
+
 ## Seeing what is heard
+
+![The Audio panel](images/audio-panel.png)
 
 - **Audio panel** (Tools > Audio > Panels): every sound now playing with its bus, level and echo; bus meters; voices, rays and the time the audio thread takes.
 - **At the Listener**, under an Audio Listener during play: each 3D sound's path (clear, through a wall or through a portal), distance, volume and low-pass.
 - **Tools > Audio > Overlays** turns distances, rays, reverb zones and portals on and off in the Scene view. During play a selected source draws its rays: green clear, amber muffled, red blocked, cyan through a portal.
 - **Level meter** in the status bar: the Master bus, left channel to the left and right channel to the right. The ends light up red for two seconds when the mix goes over 0 dB, which can crackle: turn something down. Click it for the Audio Mixer.
+
+![The level meter in the status bar](images/audio-level-meter.png)
 
 ## Sample
 
