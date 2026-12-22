@@ -7,9 +7,38 @@ using System.Text.Json.Nodes;
 
 namespace xg.editor
 {
+    // How much sound gets through a material: the share of its energy per band, 0..1.
+    public readonly record struct AcousticPreset(string Name, float Low, float Mid, float High)
+    {
+        public bool Matches(float[] transmission) => transmission[0] == Low && transmission[1] == Mid && transmission[2] == High;
+
+        public static IReadOnlyList<AcousticPreset> All { get; } = new AcousticPreset[]
+        {
+            new("Generic", 0.1f, 0.05f, 0.03f),
+            new("Brick", 0.015f, 0.015f, 0.015f),
+            new("Concrete", 0.015f, 0.002f, 0.001f),
+            new("Ceramic", 0.06f, 0.044f, 0.011f),
+            new("Gravel", 0.031f, 0.012f, 0.008f),
+            new("Carpet", 0.02f, 0.005f, 0.003f),
+            new("Glass", 0.06f, 0.044f, 0.011f),
+            new("Plaster", 0.056f, 0.056f, 0.004f),
+            new("Wood", 0.07f, 0.014f, 0.005f),
+            new("Metal", 0.2f, 0.025f, 0.01f),
+            new("Rock", 0.015f, 0.002f, 0.001f),
+        };
+
+        public static AcousticPreset? Find(string name)
+        {
+            foreach (AcousticPreset preset in All)
+                if (preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    return preset;
+            return null;
+        }
+    }
+
     // A physics material (.xpm): JSON with an embedded meta. Friction and restitution (0..1, restitution = bounciness),
-    // density (kg/m^3) and how friction and restitution combine with the other collider's material. Unknown top-level
-    // keys are kept.
+    // density (kg/m^3), how friction and restitution combine with the other collider's material, and how much sound gets
+    // through ("acoustics"; Generic when missing). Unknown top-level keys are kept.
     public sealed class PhysicsMaterialAsset
     {
         public const int CurrentVersion = 1;
@@ -22,12 +51,46 @@ namespace xg.editor
         public float Density { get; set; } = 1000.0f;
         public PhysicsCombineMode FrictionCombine { get; set; } = PhysicsCombineMode.Average;
         public PhysicsCombineMode RestitutionCombine { get; set; } = PhysicsCombineMode.Average;
+        // Low, mid, high.
+        public float[] Transmission { get; private set; } = { AcousticPreset.All[0].Low, AcousticPreset.All[0].Mid, AcousticPreset.All[0].High };
         public JsonObject Extra { get; private set; } = new();
+
+        private string _preset = string.Empty;
+
+        // The preset whose values these are (the one that was picked, where two are alike), or "" for other values.
+        // Setting it fills the values.
+        public string Preset
+        {
+            get
+            {
+                if (AcousticPreset.Find(_preset) is { } picked && picked.Matches(Transmission))
+                    return picked.Name;
+                foreach (AcousticPreset preset in AcousticPreset.All)
+                    if (preset.Matches(Transmission))
+                        return preset.Name;
+                return string.Empty;
+            }
+            set
+            {
+                if (AcousticPreset.Find(value) is not { } preset)
+                    return;
+                _preset = preset.Name;
+                Transmission = new[] { preset.Low, preset.Mid, preset.High };
+            }
+        }
+
+        public void CopyAcoustics(PhysicsMaterialAsset from)
+        {
+            _preset = from._preset;
+            Transmission = (float[])from.Transmission.Clone();
+        }
 
         public static bool IsPhysicsMaterial(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
 
         public PhysicsMaterialAsset Clone() => new()
         {
+            _preset = _preset,
+            Transmission = (float[])Transmission.Clone(),
             Version = Version,
             Meta = Meta?.DeepClone().AsObject(),
             Friction = Friction,
@@ -50,6 +113,8 @@ namespace xg.editor
                 return "Restitution must be between 0 and 1";
             if (!float.IsFinite(Density) || Density <= 0.0f)
                 return "Density must be more than 0";
+            if (Transmission.Any(t => !float.IsFinite(t) || t < 0.0f || t > 1.0f))
+                return "Transmission must be between 0 and 1";
             return null;
         }
 
@@ -72,8 +137,9 @@ namespace xg.editor
             asset.Density = ReadNumber(document, "density", asset.Density);
             asset.FrictionCombine = ReadMode(document, "frictionCombine");
             asset.RestitutionCombine = ReadMode(document, "restitutionCombine");
+            ReadAcoustics(document["acoustics"], asset);
             foreach ((string key, JsonNode? value) in document)
-                if (key is not ("version" or "friction" or "restitution" or "density" or "frictionCombine" or "restitutionCombine") && key != AssetMetaStore.EmbeddedKey)
+                if (key is not ("version" or "friction" or "restitution" or "density" or "frictionCombine" or "restitutionCombine" or "acoustics") && key != AssetMetaStore.EmbeddedKey)
                     asset.Extra[key] = value?.DeepClone();
             return asset;
         }
@@ -94,9 +160,37 @@ namespace xg.editor
             document["density"] = JSONNumber.Write(Density);
             document["frictionCombine"] = ModeName(FrictionCombine);
             document["restitutionCombine"] = ModeName(RestitutionCombine);
+            JsonObject acoustics = new();
+            if (Preset is { Length: > 0 } preset)
+                acoustics["preset"] = preset;
+            acoustics["transmission"] = new JsonArray(Transmission.Select(t => (JsonNode?)JSONNumber.Write(t)).ToArray());
+            document["acoustics"] = acoustics;
             foreach ((string key, JsonNode? value) in Extra)
                 document[key] = value?.DeepClone();
             return document;
+        }
+
+        // A preset alone gives its values; "transmission" gives them as [low, mid, high].
+        private static void ReadAcoustics(JsonNode? node, PhysicsMaterialAsset asset)
+        {
+            if (node is null)
+                return;
+            if (node is not JsonObject acoustics)
+                throw new InvalidDataException("Physics material \"acoustics\" is an object");
+            if (acoustics["preset"] is JsonValue name && name.TryGetValue(out string? preset))
+                asset.Preset = preset ?? string.Empty;
+            if (acoustics["transmission"] is not JsonNode values)
+                return;
+            if (values is not JsonArray { Count: 3 } bands)
+                throw new InvalidDataException("Physics material \"transmission\" is three numbers: low, mid, high");
+            try
+            {
+                asset.Transmission = bands.Select(b => JSONNumber.ReadSingle(b!)).ToArray();
+            }
+            catch (Exception e) when (e is FormatException or InvalidOperationException or NullReferenceException)
+            {
+                throw new InvalidDataException("Physics material \"transmission\" is three numbers: low, mid, high");
+            }
         }
 
         public static string ModeName(PhysicsCombineMode mode) => mode switch
@@ -138,14 +232,14 @@ namespace xg.editor
     }
 
     // Builds .xpm assets into Library/Data/PhysicsMaterials/<guid>.xdf: one item with PMHD (layout version, friction,
-    // restitution, density, friction combine, restitution combine), read by the engine's "physicsmaterial" resource type.
+    // restitution, density, friction combine, restitution combine, transmission low, mid, high), read by the engine's "physicsmaterial" resource type.
     public static class PhysicsMaterialAssets
     {
         public const string ItemKind = "physicsmaterial";
         public const string RawExtension = ".xrf";
         public const string ProcessedExtension = ".xdf";
-        public const int LayoutVersion = 1;
-        public const int HeaderSize = 24;
+        public const int LayoutVersion = 2;
+        public const int HeaderSize = 36;
 
         public static readonly uint RawKind = ChunkTag.Make("XRF ");
         public static readonly uint ProcessedKind = ChunkTag.Make("XDF ");
@@ -167,6 +261,8 @@ namespace xg.editor
             BitConverter.TryWriteBytes(header.AsSpan(12), asset.Density);
             BitConverter.TryWriteBytes(header.AsSpan(16), (uint)asset.FrictionCombine);
             BitConverter.TryWriteBytes(header.AsSpan(20), (uint)asset.RestitutionCombine);
+            for (int band = 0; band < 3; band++)
+                BitConverter.TryWriteBytes(header.AsSpan(24 + band * 4), asset.Transmission[band]);
             return header;
         }
 
@@ -213,7 +309,7 @@ namespace xg.editor
         private sealed class Processor : IAssetProcessor
         {
             public string Id => "physicsmaterial.pack";
-            public int Version => 1;
+            public int Version => 2;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 

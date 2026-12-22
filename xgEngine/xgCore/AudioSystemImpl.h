@@ -11,6 +11,7 @@
 #include "xgAudio.h"
 #include "xgAudioBackend.h"
 #include "xgJobs.h"
+#include "AcousticSolver.h"
 
 namespace xg
 {
@@ -34,6 +35,9 @@ namespace xg
         void SetComponentData(ComponentDataRegistry* data);
         // Where streamed plays schedule their refills (null refills on the main thread, in Update).
         void SetJobs(JobSystem* jobs) { _jobs = jobs; }
+
+        // Whose colliders are walls (null = nothing is in the way).
+        void SetPhysics(PhysicsSystem* physics) { _solver.SetPhysics(physics, _data); }
 
         // Loads the backend module (a null or empty path unloads it). False when it can't be loaded or created.
         bool SetBackendModule(const char* path);
@@ -78,6 +82,8 @@ namespace xg
         float GetBusVolume(const char* bus) const override;
         int32_t GetBusStatus(AudioBusStatus* out, int32_t capacity) override;
         int32_t GetVoices(AudioVoiceInfo* out, int32_t capacity) const override;
+        void SetPlayTransmission(AudioPlayID play, const float* transmission) override;
+        bool GetAcoustics(AudioPlayID play, AudioAcoustics* out) const override;
 
     private:
         struct Sound
@@ -132,6 +138,16 @@ namespace xg
             float ConeInner = 0.0f;
             float ConeOuter = 0.0f;
             float ConeVolume = 0.0f;
+            float SourceRadius = 0.0f;
+            // What walls do now, easing to the targets. Traced once Trace is this play's.
+            float DirectGain = 1.0f;
+            float CutoffHz = AcousticSolver::OpenHz;
+            float TargetGain = 1.0f;
+            float TargetHz = AcousticSolver::OpenHz;
+            bool Traced = false;
+            bool FixedWall = false;
+            uint32_t Waited = 0;
+            AcousticTrace Trace = {};
             // Distance, cone and solo; and the whole gain with the buses.
             float Gain = 1.0f;
             float Level = 0.0f;
@@ -240,6 +256,10 @@ namespace xg
         bool MakeRoom(int32_t bus);
         void MakeVirtual(AudioPlayID id, PlayState& state, AudioPlayStatus why);
         void SelectVoices(float dt);
+        bool IsOccludable(const PlayState& state) const;
+        SceneGraph* FindGraph() const;
+        void TraceWalls(SceneGraph* graph, PlayState& state);
+        void UpdateAcoustics(float dt);
         bool StartVoice(AudioPlayID id, PlayState& state, float fadeInSeconds);
         uint64_t FrameOf(AudioPlayID id, const PlayState& state) const;
         AudioVoiceUpdate UpdateOf(const PlayState& state) const;
@@ -298,5 +318,9 @@ namespace xg
         std::vector<Bus> _buses;
         uint32_t _maxVoices = DefaultMaxVoices;
         std::vector<Candidate> _order;
+        AcousticSolver _solver;
+        uint32_t _raysPerFrame = DefaultOcclusionRays;
+        uint32_t _occlusionLayers = ~0u;
+        int32_t _raysLeft = 0;
     };
 }

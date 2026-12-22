@@ -116,7 +116,7 @@ namespace xgEditor.CoreCLR
         private void Apply()
         {
             Applied = Draft.Buses.Select(b => b.Name).ToArray();
-            AudioMixer.Apply(Draft.Buses, Draft.MaxVoices);
+            AudioMixer.Apply(Draft.Buses, Draft.MaxVoices, Draft.RaysPerFrame, Draft.OcclusionLayers);
         }
 
         private void MoveEvents()

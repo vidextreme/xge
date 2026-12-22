@@ -79,7 +79,8 @@ namespace xg
         float Point[3];
         float Normal[3];
         float Distance;
-        uint32_t Reserved;
+        // The hit shape's index in PhysicsBodyDesc::Shapes.
+        uint32_t ShapeIndex;
     };
 
     struct PhysicsBackendContact
@@ -133,6 +134,10 @@ namespace xg
         virtual int32_t GetActiveBodyCount() const = 0;
 
         virtual void SetSolverSteps(uint32_t velocitySteps, uint32_t positionSteps, bool allowSleep) = 0;
+
+        // Every shape the ray enters, nearest first, once per shape of a body: writes up to capacity and returns the
+        // total count. ray and layerMask as in RayCast; triggers are ignored.
+        virtual int32_t RayCastAll(const float* origin, const float* ray, uint32_t layerMask, PhysicsBackendHit* out, int32_t capacity) const = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreatePhysicsBackend, PhysicsBackend*, JobSystem*);

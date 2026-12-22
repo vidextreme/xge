@@ -162,6 +162,53 @@ namespace xg
             static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 1, 0 };
         };
 
+        // A voice's low-pass filter (two poles). The game sets Target; the audio thread slides to it over a block, so moving
+        // it never clicks. A coefficient of 1 lets everything through.
+        struct LowPassNode
+        {
+            ma_node_base Base = {};
+            uint32_t Channels = 0;
+            std::atomic<float> Target = 1.0f;
+            float Current = 1.0f;
+            float Stage[2][MA_MAX_CHANNELS] = {};
+
+            static float Coefficient(float hertz, uint32_t sampleRate)
+            {
+                return hertz > 0.0f ? 1.0f - std::exp(-6.2831853f * hertz / static_cast<float>(sampleRate)) : 1.0f;
+            }
+
+            static void Process(ma_node* node, const float** in, ma_uint32*, float** out, ma_uint32* frameCount)
+            {
+                auto* self = static_cast<LowPassNode*>(node);
+                const uint32_t channels = self->Channels;
+                const ma_uint32 frames = *frameCount;
+                const float target = self->Target.load(std::memory_order_relaxed);
+                if (frames == 0)
+                    return;
+                if (self->Current == 1.0f && target == 1.0f)
+                {
+                    std::memcpy(out[0], in[0], static_cast<size_t>(frames) * channels * sizeof(float));
+                    for (uint32_t c = 0; c < channels; ++c)
+                        self->Stage[0][c] = self->Stage[1][c] = in[0][(frames - 1) * channels + c];
+                    return;
+                }
+                const float step = (target - self->Current) / static_cast<float>(frames);
+                for (ma_uint32 i = 0; i < frames; ++i)
+                {
+                    const float a = i + 1 == frames ? target : self->Current + step * static_cast<float>(i + 1);
+                    for (uint32_t c = 0; c < channels; ++c)
+                    {
+                        self->Stage[0][c] += a * (in[0][i * channels + c] - self->Stage[0][c]);
+                        self->Stage[1][c] += a * (self->Stage[0][c] - self->Stage[1][c]);
+                        out[0][i * channels + c] = self->Stage[1][c];
+                    }
+                }
+                self->Current = target;
+            }
+
+            static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 1, 0 };
+        };
+
         // A bus: a sound group (its volume), then its meter, then the parent's group.
         struct BusNode
         {
@@ -181,6 +228,8 @@ namespace xg
             StreamSource Stream = {};
             bool Streamed = false;
             ma_sound Sound = {};
+            LowPassNode Filter;
+            bool FilterReady = false;
             uint32_t Clip = 0;
             uint64_t Emitter = 0;
             bool Stopping = false;
@@ -343,7 +392,7 @@ namespace xg
                 voice->Emitter = desc->Emitter;
                 voice->Looping = !clip.Stream && HasFlag(desc->Flags, AudioPlayFlags::Loop);
                 ma_sound_set_looping(&voice->Sound, voice->Looping ? MA_TRUE : MA_FALSE);
-                ma_sound_set_volume(&voice->Sound, desc->Volume);
+                ma_sound_set_volume(&voice->Sound, desc->Volume * desc->Acoustics.DirectGain);
                 ma_sound_set_pitch(&voice->Sound, desc->Pitch > 0.0f ? desc->Pitch : 1.0f);
                 if (HasFlag(desc->Flags, AudioPlayFlags::Spatial))
                 {
@@ -353,6 +402,7 @@ namespace xg
                     ma_sound_set_directional_attenuation_factor(&voice->Sound, (std::clamp)(desc->SpatialBlend, 0.0f, 1.0f));
                     ma_sound_set_doppler_factor(&voice->Sound, HasFlag(desc->Flags, AudioPlayFlags::NoDoppler) ? 0.0f : 1.0f);
                 }
+                AddFilter(*voice, desc->Acoustics.LowPassHz);
                 voice->Bus = desc->Bus ? desc->Bus : "";
                 AttachToBus(*voice);
                 if (desc->FadeInSeconds > 0.0f)
@@ -412,6 +462,7 @@ namespace xg
                     ma_sound_set_position(sound, position.x, position.y, position.z);
                     ma_sound_set_velocity(sound, velocity.x, velocity.y, velocity.z);
                     ma_sound_set_volume(sound, updates[i].Volume * acoustics.DirectGain);
+                    it->second->Filter.Target.store(LowPassNode::Coefficient(acoustics.LowPassHz, ma_engine_get_sample_rate(&_engine)), std::memory_order_relaxed);
                     ma_sound_set_pitch(sound, updates[i].Pitch > 0.0f ? updates[i].Pitch : 1.0f);
                     ma_sound_set_directional_attenuation_factor(sound, (std::clamp)(updates[i].SpatialBlend, 0.0f, 1.0f));
                 }
@@ -526,13 +577,28 @@ namespace xg
         private:
             using BusList = std::vector<std::unique_ptr<BusNode>>;
 
+            void AddFilter(Voice& voice, float hertz)
+            {
+                const ma_uint32 channels = ma_engine_get_channels(&_engine);
+                ma_node_config config = ma_node_config_init();
+                config.vtable = &LowPassNode::VTable;
+                config.pInputChannels = &channels;
+                config.pOutputChannels = &channels;
+                voice.Filter.Channels = channels;
+                voice.Filter.Current = LowPassNode::Coefficient(hertz, ma_engine_get_sample_rate(&_engine));
+                voice.Filter.Target.store(voice.Filter.Current, std::memory_order_relaxed);
+                voice.FilterReady = ma_node_init(ma_engine_get_node_graph(&_engine), &config, nullptr, &voice.Filter) == MA_SUCCESS;
+                if (voice.FilterReady)
+                    ma_node_attach_output_bus(&voice.Sound, 0, &voice.Filter, 0);
+            }
+
             void AttachToBus(Voice& voice)
             {
                 ma_node* target = ma_engine_get_endpoint(&_engine);
                 for (const auto& bus : _buses)
                     if (bus->GroupReady && bus->Name == voice.Bus)
                         target = &bus->Group;
-                ma_node_attach_output_bus(&voice.Sound, 0, target, 0);
+                ma_node_attach_output_bus(voice.FilterReady ? static_cast<ma_node*>(&voice.Filter) : &voice.Sound, 0, target, 0);
             }
 
             void BuildBuses(const AudioBusDesc* buses, uint32_t count)
@@ -593,6 +659,8 @@ namespace xg
             void Release(Voice& voice)
             {
                 ma_sound_uninit(&voice.Sound);
+                if (voice.FilterReady)
+                    ma_node_uninit(&voice.Filter, nullptr);
                 if (voice.Streamed)
                     ma_data_source_uninit(&voice.Stream.Base);
                 else

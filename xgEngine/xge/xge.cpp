@@ -217,6 +217,10 @@ static void ApplyAudioTable(xg::Engine& engine, const xg::JSON& table, const cha
     mixer.MaxVoices = static_cast<uint32_t>((std::max)(table.GetInt("maxVoices", static_cast<int>(xg::DefaultMaxVoices)), 1));
     mixer.Buses = buses.data();
     mixer.BusCount = static_cast<uint32_t>(buses.size());
+    mixer.RaysPerFrame = static_cast<uint32_t>((std::max)(table.GetInt("raysPerFrame", static_cast<int>(xg::DefaultOcclusionRays)), 0));
+    mixer.OcclusionLayers = ~0u;
+    for (int i = 0; i < table.GetArraySize("ignoredLayers"); ++i)
+        mixer.OcclusionLayers &= ~(1u << (table.GetArrayUInt("ignoredLayers", i) % xg::PhysicsLayerCount));
     struct AudioTargets
     {
         xg::Engine* Engine;
@@ -233,7 +237,7 @@ static void ApplyAudioTable(xg::Engine& engine, const xg::JSON& table, const cha
         }, &targets);
     for (xg::AudioSystem* audio : targets.Systems)
         audio->ApplyMixer(&mixer);
-    xg::Log(xg::MessageType::Info, "%s: audio settings: %u bus(es), %u voices", source, mixer.BusCount, mixer.MaxVoices);
+    xg::Log(xg::MessageType::Info, "%s: audio settings: %u bus(es), %u voices, %u rays on layers %08x", source, mixer.BusCount, mixer.MaxVoices, mixer.RaysPerFrame, mixer.OcclusionLayers);
 }
 
 static void ApplyAudioSettings(xg::Engine& engine, const xg::JSON& json)

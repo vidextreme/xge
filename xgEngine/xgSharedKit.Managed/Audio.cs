@@ -63,6 +63,11 @@ namespace xg
         public bool NoDoppler;
         // An editor preview: play mode and the voice limits leave it alone.
         public bool Preview;
+        // How big the source is, for walls that hide only part of it.
+        public float SourceRadius;
+        // Walls between a spatial play and the listener don't change it, or stop it whole whatever they are made of.
+        public bool NoOcclusion;
+        public bool NoTransmission;
 
         public static AudioPlayOptions EditorPreview => Default with { Preview = true };
         public static AudioPlayOptions Default => new() { Volume = 1.0f, Pitch = 1.0f, Priority = Audio.DefaultPriority, SpatialBlend = 1.0f };
@@ -140,6 +145,29 @@ namespace xg
         public ulong Underruns;
         public ulong Refills;
         public ulong BytesRead;
+    }
+
+    // How the walls change a play now, and the rays from the listener that found them (the first to its centre).
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct AudioAcoustics
+    {
+        internal uint Size;
+        public uint RayCount;
+        public float DirectGain;
+        // 0 = off.
+        public float LowPassHz;
+        private fixed float _listener[3];
+        // Colliders on the straight line.
+        public uint Walls;
+        private fixed float _ends[15];
+        private fixed float _gains[5];
+
+        public Vector3 Listener => new(_listener[0], _listener[1], _listener[2]);
+
+        public Vector3 RayEnd(int ray) => new(_ends[ray * 3], _ends[ray * 3 + 1], _ends[ray * 3 + 2]);
+
+        // 1 = clear, 0 = blocked.
+        public float RayGain(int ray) => _gains[ray];
     }
 
     // Whether the scene's sounds run; the editor's play mode sets it.
@@ -250,7 +278,7 @@ namespace xg
         private static PlayDescAbi Desc(in AudioPlayOptions options) => new()
         {
             Size = (uint)sizeof(PlayDescAbi),
-            Flags = (options.Loop ? 1u : 0u) | (options.Spatial ? 2u : 0u) | (options.NoDoppler ? 4u : 0u) | (options.Preview ? 8u : 0u),
+            Flags = (options.Loop ? 1u : 0u) | (options.Spatial ? 2u : 0u) | (options.NoDoppler ? 4u : 0u) | (options.Preview ? 8u : 0u) | (options.NoOcclusion ? 16u : 0u) | (options.NoTransmission ? 32u : 0u),
             Emitter = options.Emitter,
             X = options.Position.x,
             Y = options.Position.y,
@@ -262,6 +290,7 @@ namespace xg
             MaxDistance = options.MaxDistance,
             Priority = (uint)Math.Clamp(options.Priority, 0, 255),
             SpatialBlend = options.SpatialBlend,
+            SourceRadius = options.SourceRadius,
         };
 
         // Loads the event's clip now instead of at its first play.
@@ -500,6 +529,30 @@ namespace xg
 
         public static AudioPlay SourcePlay(ActorID actor) => Engine != 0 ? new AudioPlay(Native.GetSourcePlay(Engine, ScriptRuntime.ModuleID, actor)) : default;
 
+        // Plays through a wall that lets this share of the sound energy (0..1) through instead of the scene's walls.
+        public static void SetTransmission(AudioPlay play, float low, float mid, float high)
+        {
+            float* bands = stackalloc float[3] { low, mid, high };
+            if (Engine != 0 && play.IsValid)
+                Native.SetPlayTransmission(Engine, ScriptRuntime.ModuleID, play.Id, bands);
+        }
+
+        // The scene's walls count again.
+        public static void ClearTransmission(AudioPlay play)
+        {
+            if (Engine != 0 && play.IsValid)
+                Native.SetPlayTransmission(Engine, ScriptRuntime.ModuleID, play.Id, null);
+        }
+
+        // False while no wall was looked for: a 2D play, no physics, or occlusion off.
+        public static bool TryGetAcoustics(AudioPlay play, out AudioAcoustics acoustics)
+        {
+            AudioAcoustics found = new() { Size = (uint)sizeof(AudioAcoustics) };
+            bool traced = Engine != 0 && play.IsValid && Native.GetAcoustics(Engine, ScriptRuntime.ModuleID, play.Id, &found) != 0;
+            acoustics = traced ? found : default;
+            return traced;
+        }
+
         // The distances an event plays with, and whether it is 3D. Loads its clip when it isn't yet.
         public static bool TryGetDistances(AudioEvent audioEvent, out float min, out float max, out bool spatial)
         {
@@ -576,7 +629,7 @@ namespace xg
             public float ConeInner;
             public float ConeOuter;
             public float ConeVolume;
-            public uint Reserved;
+            public float SourceRadius;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -650,6 +703,12 @@ namespace xg
 
         private static partial class Native
         {
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioSetPlayTransmission")]
+            public static partial void SetPlayTransmission(nint engine, uint moduleId, uint play, float* transmission);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioGetAcoustics")]
+            public static partial int GetAcoustics(nint engine, uint moduleId, uint play, AudioAcoustics* acoustics);
+
             [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioSetPlayPaused")]
             public static partial void SetPlayPaused(nint engine, uint moduleId, uint play, int paused);
 

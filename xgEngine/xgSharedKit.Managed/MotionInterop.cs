@@ -3,7 +3,7 @@
 
 // Managed mirror of xgBase/math/xgMotion.h.
 // Pure C# (no native calls): these run every frame and are too small to pay a P/Invoke.
-// Formulas match the C++ versions; xgMathVerify.Managed checks them against the native golden values.
+// Formulas match the C++ versions; xgVerify.Managed checks them against the native golden values.
 
 namespace xg.math
 {

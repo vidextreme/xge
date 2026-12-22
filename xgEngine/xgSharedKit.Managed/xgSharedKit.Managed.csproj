@@ -127,7 +127,7 @@
     <Compile Include="Vector4IntInterop.cs" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="xgMathVerify.Managed" />
+    <InternalsVisibleTo Include="xgVerify.Managed" />
   </ItemGroup>
   <ItemGroup>
 	<Using Include="System.Runtime.InteropServices" />

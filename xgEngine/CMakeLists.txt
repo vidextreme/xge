@@ -77,7 +77,7 @@ if(XGE_BUILD_RENDERERS)
 endif()
 
 if(XGE_BUILD_VERIFY)
-    add_subdirectory(tools/verify/xgMathVerify)
+    add_subdirectory(tools/verify/xgVerify)
 endif()
 
 include(XGEManaged)

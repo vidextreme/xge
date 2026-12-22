@@ -369,7 +369,7 @@ namespace xg
                     JPH::StaticCompoundShapeSettings compound;
                     for (uint32_t i = 0; i < shapeCount; ++i)
                         if (JPH::RefConst<JPH::Shape> part = MakeShape(shapes[i], dynamic))
-                            compound.AddShape(ToVec3(shapes[i].Position), ToQuat(shapes[i].Rotation).Normalized(), part);
+                            compound.AddShape(ToVec3(shapes[i].Position), ToQuat(shapes[i].Rotation).Normalized(), part, i);
                     if (!compound.mSubShapes.empty())
                     {
                         const JPH::ShapeSettings::ShapeResult result = compound.Create();
@@ -592,22 +592,29 @@ namespace xg
                 if (!_system->GetNarrowPhaseQuery().CastRay(cast, result, {}, layers, noSensors))
                     return false;
                 if (hit)
-                {
-                    *hit = {};
-                    const JPH::RVec3 point = cast.GetPointOnRay(result.mFraction);
-                    hit->Point[0] = static_cast<float>(point.GetX());
-                    hit->Point[1] = static_cast<float>(point.GetY());
-                    hit->Point[2] = static_cast<float>(point.GetZ());
-                    hit->Distance = result.mFraction * ToVec3(ray).Length();
-                    const JPH::BodyLockRead lock(_system->GetBodyLockInterface(), result.mBodyID);
-                    if (lock.Succeeded())
-                    {
-                        const JPH::Body& body = lock.GetBody();
-                        hit->UserData = body.GetUserData();
-                        FromVec3(body.GetWorldSpaceSurfaceNormal(result.mSubShapeID2, point), hit->Normal);
-                    }
-                }
+                    FillHit(cast, result, *hit);
                 return true;
+            }
+
+            int32_t RayCastAll(const float* origin, const float* ray, uint32_t layerMask, PhysicsBackendHit* out, int32_t capacity) const override
+            {
+                const JPH::RRayCast cast(JPH::RVec3(origin[0], origin[1], origin[2]), ToVec3(ray));
+                JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
+                const LayerMaskFilter layers(layerMask);
+                const NoSensors noSensors;
+                _system->GetNarrowPhaseQuery().CastRay(cast, JPH::RayCastSettings(), collector, {}, layers, noSensors);
+                collector.Sort();
+                std::vector<std::pair<JPH::BodyID, uint32_t>> seen;
+                for (const JPH::RayCastResult& result : collector.mHits)
+                {
+                    const std::pair<JPH::BodyID, uint32_t> shape(result.mBodyID, ShapeIndexOf(result));
+                    if (std::find(seen.begin(), seen.end(), shape) != seen.end())
+                        continue;
+                    if (out && static_cast<int32_t>(seen.size()) < capacity)
+                        FillHit(cast, result, out[seen.size()]);
+                    seen.push_back(shape);
+                }
+                return static_cast<int32_t>(seen.size());
             }
 
             int32_t OverlapSphere(const float* center, float radius, uint32_t layerMask, uint64_t* out, int32_t capacity) const override
@@ -836,6 +843,34 @@ namespace xg
                 if (offset.IsNearZero() && rotation.IsClose(JPH::Quat::sIdentity()))
                     return shape;
                 return new JPH::RotatedTranslatedShape(offset, rotation, shape);
+            }
+
+            // The index in PhysicsBodyDesc::Shapes of the shape a ray hit.
+            uint32_t ShapeIndexOf(const JPH::RayCastResult& result) const
+            {
+                const JPH::BodyLockRead lock(_system->GetBodyLockInterface(), result.mBodyID);
+                if (!lock.Succeeded() || lock.GetBody().GetShape()->GetSubType() != JPH::EShapeSubType::StaticCompound)
+                    return 0;
+                const auto* compound = static_cast<const JPH::StaticCompoundShape*>(lock.GetBody().GetShape());
+                JPH::SubShapeID rest;
+                return compound->GetCompoundUserData(compound->GetSubShapeIndexFromID(result.mSubShapeID2, rest));
+            }
+
+            void FillHit(const JPH::RRayCast& cast, const JPH::RayCastResult& result, PhysicsBackendHit& hit) const
+            {
+                hit = {};
+                const JPH::RVec3 point = cast.GetPointOnRay(result.mFraction);
+                hit.Point[0] = static_cast<float>(point.GetX());
+                hit.Point[1] = static_cast<float>(point.GetY());
+                hit.Point[2] = static_cast<float>(point.GetZ());
+                hit.Distance = result.mFraction * cast.mDirection.Length();
+                hit.ShapeIndex = ShapeIndexOf(result);
+                const JPH::BodyLockRead lock(_system->GetBodyLockInterface(), result.mBodyID);
+                if (lock.Succeeded())
+                {
+                    hit.UserData = lock.GetBody().GetUserData();
+                    FromVec3(lock.GetBody().GetWorldSpaceSurfaceNormal(result.mSubShapeID2, point), hit.Normal);
+                }
             }
 
             struct BodyInfo

@@ -154,6 +154,9 @@ namespace xgMCP.CoreCLR
             result["density"] = JSONNumber.Write(driver.Saved.Density);
             result["frictionCombine"] = PhysicsMaterialAsset.ModeName(driver.Saved.FrictionCombine);
             result["restitutionCombine"] = PhysicsMaterialAsset.ModeName(driver.Saved.RestitutionCombine);
+            if (driver.Saved.Preset is { Length: > 0 } preset)
+                result["acousticPreset"] = preset;
+            result["transmission"] = new JsonArray(driver.Saved.Transmission.Select(t => (JsonNode?)JSONNumber.Write(t)).ToArray());
         }
 
         private static void ControlProfile(JsonObject result, string path)

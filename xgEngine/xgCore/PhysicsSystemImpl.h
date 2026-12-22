@@ -65,6 +65,8 @@ namespace xg
         DataTypeID GetZoneType() const override { return _zoneType; }
         void GetGravityAt(const float* position, uint32_t layer, float* gravity) override;
         bool GetCollision(const ResourceGUID* model, const ResourceGUID* item, CollisionInfo* info) override;
+        int32_t RayCastAll(const float* origin, const float* direction, float maxDistance, uint32_t layerMask, PhysicsHit* out, int32_t capacity) override;
+        bool GetTransmission(ActorID actor, PhysicsColliderKind collider, float* transmission) const override;
 
     private:
         struct SurfaceValues
@@ -118,6 +120,9 @@ namespace xg
             ActorColliders Colliders = {};
             SurfaceValues Surfaces[2] = {};
             uint32_t Layer = 0;
+            PhysicsColliderKind ShapeKinds[2] = {};
+            // By PhysicsColliderKind; low, mid, high.
+            float Transmission[2][3] = {};
             const CollisionInfo* Collision = nullptr;
             float Scale[3] = { 1.0f, 1.0f, 1.0f };
             float Position[3] = {};
@@ -138,7 +143,7 @@ namespace xg
             PhysicsShapeDesc& shape) const;
         const void* UseResource(ResourceTypeID type, const ResourceGUID& file, const ResourceGUID& chunk);
         const CollisionInfo* UseCollision(const ColliderMeshData& collider);
-        SurfaceValues ResolveSurface(const ResourceGUID& material);
+        SurfaceValues ResolveSurface(const ResourceGUID& material, float* transmission);
         const PhysicsMaterialInfo* UseMaterial(const ResourceGUID& material);
         void ReleaseMaterials(bool unseenOnly);
         void DestroyBodies();
@@ -146,6 +151,7 @@ namespace xg
         void PushSettings();
         bool ReadWorld(ActorID actor, float* position, float* rotation, float* scale);
         Body* FindDynamic(ActorID actor);
+        PhysicsHit ToHit(const PhysicsBackendHit& hit) const;
 
         ComponentDataRegistry* _registry = nullptr;
         TransformSystem* _transforms = nullptr;
@@ -169,6 +175,7 @@ namespace xg
         std::unordered_map<ActorID, Body> _bodies;
         std::vector<PhysicsContact> _contacts;
         std::vector<PhysicsBackendContact> _drain;
+        std::vector<PhysicsBackendHit> _hits;
         uint32_t _serial = 0;
         PhysicsSettings _settings = DefaultPhysicsSettings();
         int32_t _lastStepCount = 0;

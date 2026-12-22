@@ -153,6 +153,9 @@
     <ClInclude Include="AudioSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="AcousticSolver.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
     <ClInclude Include="AudioClipResources.h">
       <Filter>private\headers</Filter>
     </ClInclude>
@@ -288,6 +291,9 @@
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="AudioSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="AcousticSolver.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="AudioMixing.cpp">

@@ -7,9 +7,9 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Audio: the voice limit and the buses at a glance (ProjectSettings/Audio.json); the Audio Mixer panel edits the buses.
+    // Audio: the voice limit, occlusion and the buses at a glance (ProjectSettings/Audio.json); the Audio Mixer panel edits the buses.
     // It works on the mixer's own draft, so Apply also saves what the panel changed.
-    [ProjectSettingsPage("Audio", Icon = "Audio", Priority = 26, Id = AudioProjectSettings.Id, Tooltip = "The voice limit and the mixer's buses")]
+    [ProjectSettingsPage("Audio", Icon = "Audio", Priority = 26, Id = AudioProjectSettings.Id, Tooltip = "The voice limit, walls and the mixer's buses")]
     internal sealed class AudioSettingsPage : ISettingsPage
     {
         private sealed class Driver : ISettingsDriver
@@ -31,23 +31,40 @@ namespace xgEditor.CoreCLR
             public void Dispose() { }
         }
 
+        private readonly LayerMaskField _layers = new();
+
         public ISettingsDriver CreateDriver(SettingsPageContext context) => new Driver(context.Relative(context.DefaultPath(SettingsScope.Shared)));
 
         public IReadOnlyList<SettingsCard> Describe(ISettingsDriver data)
         {
             Driver driver = (Driver)data;
             AudioMixerDriver mixer = AudioMixerDriver.Shared;
-            SettingsCard voices = new SettingsCard("Voice Limit", SettingsScope.Shared, driver.Label)
+            SettingsCard voices = new SettingsCard("Limits and Occlusion", SettingsScope.Shared, driver.Label)
             {
                 Icon = Icon.Clock,
-                Description = "When it is reached, the lowest priorities go virtual: they keep their place but make no sound.",
+                Description = "Past the voice limit, low priorities go silent. Rays find walls between sounds and the listener.",
             }
                 .Add(Setting.Int(AudioProjectSettings.MaxVoicesKey, "Max Voices", () => mixer.Draft.MaxVoices, value =>
                 {
                     mixer.Draft.MaxVoices = value;
                     mixer.Changed();
                 }, value => value < 1 || value > AudioProjectSettings.MostVoices ? $"Between 1 and {AudioProjectSettings.MostVoices}" : null,
-                    "How many sounds are heard at once in the whole project", "voices limit polyphony virtual priority", "voices"));
+                    "How many sounds are heard at once in the whole project", "voices limit polyphony virtual priority", "voices"))
+                .Add(Setting.Int(AudioProjectSettings.RaysPerFrameKey, "Rays Per Frame", () => mixer.Draft.RaysPerFrame, value =>
+                {
+                    mixer.Draft.RaysPerFrame = value;
+                    mixer.Changed();
+                }, value => value < 1 || value > AudioProjectSettings.MostRays ? $"Between 1 and {AudioProjectSettings.MostRays}" : null,
+                    "How many rays look for walls each frame. The sounds share them, close and important ones first; with fewer, walls are noticed later", "occlusion walls ray budget", "rays"))
+                .Add(new Setting(AudioProjectSettings.IgnoredLayersKey, "Occlusion Layers", () =>
+                {
+                    uint mask = mixer.Draft.OcclusionLayers;
+                    if (_layers.Draw("occlusion", "Occlusion Layers", ref mask, "Colliders on these layers muffle sound; leave out layers such as foliage"))
+                    {
+                        mixer.Draft.OcclusionLayers = mask;
+                        mixer.Changed();
+                    }
+                }) { Tooltip = "Which collision layers are walls for sound", Keywords = "occlusion transmission walls layer mask" });
             SettingsCard buses = new SettingsCard("Buses", SettingsScope.Shared, driver.Label) { Icon = Icon.Stack }
                 .Add(new Setting(AudioProjectSettings.BusesKey, "Buses", () =>
                 {

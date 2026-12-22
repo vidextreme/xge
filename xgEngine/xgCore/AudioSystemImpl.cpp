@@ -261,6 +261,7 @@ namespace xg
         state.ConeInner = play.ConeInner;
         state.ConeOuter = play.ConeOuter;
         state.ConeVolume = play.ConeVolume;
+        state.SourceRadius = play.SourceRadius;
         state.Priority = (std::min)(play.Priority, 255u);
         state.Bus = play.Bus ? play.Bus : "";
         state.BusIndex = bus;
@@ -270,7 +271,13 @@ namespace xg
             ++_emitters[play.Emitter];
         ReadPose(state, 0.0f, false);
         state.Gain = GainOf(state);
-        state.Level = state.Volume * state.Gain * BusGain(bus);
+        if (IsOccludable(state) && _raysLeft >= AcousticSolver::CostOf(state.SourceRadius))
+        {
+            TraceWalls(FindGraph(), state);
+            state.DirectGain = state.TargetGain;
+            state.CutoffHz = state.TargetHz;
+        }
+        state.Level = state.Volume * state.Gain * state.DirectGain * BusGain(bus);
         if (limited && CountVoices(0) >= static_cast<int32_t>(_maxVoices))
         {
             state.Status = AudioPlayStatus::OverLimit;
@@ -303,6 +310,7 @@ namespace xg
         desc.MaxDistance = state.MaxDistance;
         desc.SpatialBlend = state.SpatialBlend;
         desc.Bus = _buses[state.BusIndex].Name.c_str();
+        desc.Acoustics = now.Acoustics;
         uint32_t backendSound = it->second.BackendId;
         if (it->second.Streamed)
         {
@@ -351,6 +359,8 @@ namespace xg
         update.Volume = state.Volume * state.Gain;
         update.Pitch = state.Pitch;
         update.Acoustics = ClearAcoustics();
+        update.Acoustics.DirectGain = state.DirectGain;
+        update.Acoustics.LowPassHz = state.CutoffHz < AcousticSolver::OpenHz ? state.CutoffHz : 0.0f;
         update.SpatialBlend = state.SpatialBlend;
         return update;
     }
@@ -666,14 +676,17 @@ namespace xg
                 break;
         }
 
-        UpdateSources();
+        _raysLeft = static_cast<int32_t>(_raysPerFrame);
         UpdateListener(dt);
+        UpdateSources();
         for (auto& [id, state] : _plays)
         {
             ReadPose(state, dt, !IsHeld(state));
             state.Gain = GainOf(state);
-            state.Level = state.Volume * state.Gain * BusGain(state.BusIndex);
         }
+        UpdateAcoustics(dt);
+        for (auto& [id, state] : _plays)
+            state.Level = state.Volume * state.Gain * state.DirectGain * BusGain(state.BusIndex);
         if (IsClipBackend())
             SelectVoices(dt);
         _updates.clear();

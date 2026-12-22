@@ -2,13 +2,14 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The scene and mixer half of the audio system: AudioSource and AudioListener components, the buses, and which plays
-// are heard. A clip backend gets at most the mixer's MaxVoices voices; the other plays are virtual: the system counts
+// are heard, and what the walls between them and the listener do. A clip backend gets at most the mixer's MaxVoices voices; the other plays are virtual: the system counts
 // their time and starts a voice at the right frame when they are heard again.
 #include "pch.h"
 #include "AudioSystemImpl.h"
 #include "xgComponentData.h"
 #include "xgLog.h"
 #include "xgRenderScene.h"
+#include "xgSceneGraph.h"
 #include "xgTransforms.h"
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,7 @@ namespace xg
         constexpr float VirtualFade = 0.01f;
         constexpr float ResumeFade = 0.02f;
         constexpr float StopFade = 0.03f;
+        constexpr float AcousticSmoothing = 0.1f;
         constexpr float VelocitySmoothing = 0.1f;
         constexpr float TeleportSpeed = 200.0f;
         constexpr float DegreesToRadians = 0.01745329252f;
@@ -104,7 +106,7 @@ namespace xg
             { "Voice", MasterAudioBus, 1.0f, 0, 0, AudioBusFull::StopOldest },
             { "UI", MasterAudioBus, 1.0f, 0, 0, AudioBusFull::StopOldest },
         };
-        AudioMixerSettings settings = { sizeof(AudioMixerSettings), DefaultMaxVoices, buses, static_cast<uint32_t>(std::size(buses)), 0 };
+        AudioMixerSettings settings = { sizeof(AudioMixerSettings), DefaultMaxVoices, buses, static_cast<uint32_t>(std::size(buses)), DefaultOcclusionRays, ~0u, 0 };
         ApplyMixer(&settings);
     }
 
@@ -149,6 +151,8 @@ namespace xg
         }
         _buses = std::move(buses);
         _maxVoices = (std::max)(settings->MaxVoices, 1u);
+        _raysPerFrame = (std::min)(settings->RaysPerFrame, 4096u);
+        _occlusionLayers = settings->OcclusionLayers;
         const bool solo = std::any_of(_buses.begin() + 1, _buses.end(), [](const Bus& b) { return (b.Flags & AudioBusFlags::Solo) != 0; });
         for (size_t i = 0; i < _buses.size(); ++i)
         {
@@ -409,7 +413,139 @@ namespace xg
             _backend->SetVoicePaused(it->second.Voice, IsHeld(it->second));
     }
 
+    // ---- Walls
+
+    SceneGraph* AudioSystemImpl::FindGraph() const
+    {
+        return _registry ? _registry->GetEngine()->GetSubsystem<SceneGraph>(_ownerModuleId) : nullptr;
+    }
+
+    bool AudioSystemImpl::IsOccludable(const PlayState& state) const
+    {
+        return _raysPerFrame && _occlusionLayers && _scene != AudioSceneState::Stopped && !state.FixedWall && state.SpatialBlend > 0.0f
+            && HasFlag(state.Flags, AudioPlayFlags::Spatial) && !HasFlag(state.Flags, AudioPlayFlags::NoOcclusion)
+            && !HasFlag(state.Flags, AudioPlayFlags::Preview) && _solver.IsAvailable();
+    }
+
+    void AudioSystemImpl::TraceWalls(SceneGraph* graph, PlayState& state)
+    {
+        const AcousticQuery query = { _listener.Position, _listenerActor, state.Position, state.Emitter, state.SourceRadius,
+                                      !HasFlag(state.Flags, AudioPlayFlags::NoTransmission), _occlusionLayers };
+        _solver.Trace(graph, query, state.Trace);
+        _raysLeft -= AcousticSolver::CostOf(state.SourceRadius);
+        state.Traced = true;
+        state.Waited = 0;
+        float energy[3];
+        for (int band = 0; band < 3; ++band)
+            energy[band] = 1.0f + (state.Trace.Energy[band] - 1.0f) * (std::min)(state.SpatialBlend, 1.0f);
+        AcousticSolver::ToFilter(energy, state.TargetGain, state.TargetHz);
+    }
+
+    // Traces the plays that waited longest for their importance, as far as the frame's rays go, and eases every play to
+    // its target. A play that was never traced takes its first result at once.
+    void AudioSystemImpl::UpdateAcoustics(float dt)
+    {
+        _order.clear();
+        for (auto& [id, state] : _plays)
+        {
+            if (IsOccludable(state))
+            {
+                if (state.Gain <= SilentLevel || IsHeld(state) || state.Stopping)
+                    continue;
+                ++state.Waited;
+                const float importance = (0.1f + state.Gain) * static_cast<float>(256u - (std::min)(state.Priority, 255u));
+                _order.push_back({ &state, id, state.Traced ? importance * static_cast<float>(state.Waited) : importance * 1e6f });
+            }
+            else if (!state.FixedWall)
+            {
+                state.Traced = false;
+                state.TargetGain = 1.0f;
+                state.TargetHz = AcousticSolver::OpenHz;
+            }
+        }
+        std::sort(_order.begin(), _order.end(), [](const Candidate& a, const Candidate& b) { return a.Level != b.Level ? a.Level > b.Level : a.Id < b.Id; });
+        SceneGraph* graph = _order.empty() ? nullptr : FindGraph();
+        for (size_t i = 0; i < _order.size(); ++i)
+        {
+            PlayState& state = *_order[i].State;
+            if (i > 0 && _raysLeft < AcousticSolver::CostOf(state.SourceRadius))
+                break;
+            const bool first = !state.Traced;
+            TraceWalls(graph, state);
+            if (first && state.Fresh)
+            {
+                state.DirectGain = state.TargetGain;
+                state.CutoffHz = state.TargetHz;
+            }
+        }
+
+        const float blend = 1.0f - std::exp(-dt / AcousticSmoothing);
+        for (auto& [id, state] : _plays)
+        {
+            if (state.DirectGain != state.TargetGain)
+            {
+                state.DirectGain += (state.TargetGain - state.DirectGain) * blend;
+                if (std::fabs(state.TargetGain - state.DirectGain) < 0.0005f)
+                    state.DirectGain = state.TargetGain;
+            }
+            if (state.CutoffHz != state.TargetHz)
+            {
+                state.CutoffHz *= std::pow(state.TargetHz / state.CutoffHz, blend);
+                if (std::fabs(state.TargetHz / state.CutoffHz - 1.0f) < 0.005f)
+                    state.CutoffHz = state.TargetHz;
+            }
+        }
+    }
+
+    void AudioSystemImpl::SetPlayTransmission(AudioPlayID play, const float* transmission)
+    {
+        auto it = _plays.find(play);
+        if (it == _plays.end())
+            return;
+        PlayState& state = it->second;
+        state.FixedWall = transmission != nullptr;
+        if (!transmission)
+            return;
+        AcousticSolver::ToFilter(transmission, state.TargetGain, state.TargetHz);
+        if (state.Fresh)
+        {
+            state.DirectGain = state.TargetGain;
+            state.CutoffHz = state.TargetHz;
+        }
+    }
+
+    bool AudioSystemImpl::GetAcoustics(AudioPlayID play, AudioAcoustics* out) const
+    {
+        auto it = _plays.find(play);
+        if (it == _plays.end() || !it->second.Traced || !out || out->Size < sizeof(AudioAcoustics))
+            return false;
+        const PlayState& state = it->second;
+        *out = {};
+        out->Size = sizeof(AudioAcoustics);
+        out->RayCount = static_cast<uint32_t>(state.Trace.RayCount);
+        out->DirectGain = state.DirectGain;
+        out->LowPassHz = state.CutoffHz < AcousticSolver::OpenHz ? state.CutoffHz : 0.0f;
+        out->Walls = static_cast<uint32_t>(state.Trace.Walls);
+        std::memcpy(out->Listener, state.Trace.Listener, sizeof(out->Listener));
+        std::memcpy(out->RayEnds, state.Trace.RayEnds, sizeof(out->RayEnds));
+        for (int32_t i = 0; i < state.Trace.RayCount; ++i)
+            out->RayGains[i] = std::sqrt(state.Trace.RayEnergy[i][0]);
+        return true;
+    }
+
     // ---- The scene
+
+    namespace
+    {
+        constexpr AudioPlayFlags WallFlags = AudioPlayFlags::NoOcclusion | AudioPlayFlags::NoTransmission;
+
+        AudioPlayFlags WallFlagsOf(const AudioSourceData& data)
+        {
+            const uint32_t flags = static_cast<uint32_t>(data.Flags);
+            return (flags & static_cast<uint32_t>(AudioSourceFlags::Occlusion) ? AudioPlayFlags::None : AudioPlayFlags::NoOcclusion)
+                | (flags & static_cast<uint32_t>(AudioSourceFlags::Transmission) ? AudioPlayFlags::None : AudioPlayFlags::NoTransmission);
+        }
+    }
 
     void AudioSystemImpl::SetSceneState(AudioSceneState state)
     {
@@ -447,6 +583,8 @@ namespace xg
             desc.Flags = desc.Flags | AudioPlayFlags::Loop;
         if (!(flags & static_cast<uint32_t>(AudioSourceFlags::Doppler)))
             desc.Flags = desc.Flags | AudioPlayFlags::NoDoppler;
+        desc.Flags = desc.Flags | WallFlagsOf(data);
+        desc.SourceRadius = data.SourceRadius;
         desc.Emitter = actor;
         desc.Volume = data.Volume;
         desc.Pitch = data.Pitch > 0.0f ? data.Pitch : 1.0f;
@@ -474,6 +612,8 @@ namespace xg
         state.ConeInner = data.ConeInnerAngle;
         state.ConeOuter = data.ConeOuterAngle < 360.0f ? data.ConeOuterAngle : 0.0f;
         state.ConeVolume = data.ConeOuterVolume;
+        state.SourceRadius = data.SourceRadius;
+        state.Flags = static_cast<AudioPlayFlags>(static_cast<uint32_t>(state.Flags) & ~static_cast<uint32_t>(WallFlags)) | WallFlagsOf(data);
     }
 
     AudioPlayID AudioSystemImpl::PlaySource(ActorID actor)

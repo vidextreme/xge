@@ -1,8 +1,8 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-// xgMathVerify.Managed - managed math tests.
-// - Golden values are the same as verify/xgMathVerify/main.cpp (GOLDEN): managed mirrors must match native.
+// xgVerify.Managed - tests for the managed libraries: math, assets, settings, scenes and editor models.
+// - Golden values are the same as verify/xgVerify/MathTests.cpp (GOLDEN): managed mirrors must match native.
 // - P/Invoke smoke tests for the XG_<Op> geometry exports and the existing Vec3/Quat interop.
 // xgScriptNative.dll is loaded from gameroot/bin (found by walking up from the exe, or XG_BIN_DIR).
 
@@ -1751,6 +1751,18 @@ internal static partial class Program
         Check(header.Length == PhysicsMaterialAssets.HeaderSize && BitConverter.ToInt32(header, 0) == PhysicsMaterialAssets.LayoutVersion
             && BitConverter.ToSingle(header, 4) == 0.02f && BitConverter.ToSingle(header, 12) == 917.0f && BitConverter.ToUInt32(header, 16) == (uint)PhysicsCombineMode.Minimum,
             "the PMHD layout the engine reads");
+        Check(empty.Preset == "Generic" && empty.Transmission[0] == 0.1f && BitConverter.ToSingle(header, 24) == 0.1f && BitConverter.ToSingle(header, 32) == 0.03f, "a material without acoustics is Generic");
+        PhysicsMaterialAsset wall = new() { Preset = "Rock" };
+        PhysicsMaterialAsset rock = PhysicsMaterialAsset.Parse(wall.ToJSON());
+        Check(rock.Preset == "Rock" && rock.SameAs(wall) && rock.Clone().Preset == "Rock" && rock.Transmission[1] == 0.002f, "a preset fills the values, and keeps its name beside a twin");
+        rock.Transmission[2] = 0.5f;
+        Check(rock.Preset.Length == 0 && !rock.SameAs(wall) && !rock.ToJSON().Contains("preset") && wall.Transmission[2] == 0.001f, "other values are no preset");
+        Check(PhysicsMaterialAsset.Parse("{ \"acoustics\": { \"preset\": \"wood\" } }").Transmission[0] == 0.07f, "a preset alone is enough");
+        threw = false;
+        try { PhysicsMaterialAsset.Parse("{ \"acoustics\": { \"transmission\": [1, 2] } }"); }
+        catch (InvalidDataException) { threw = true; }
+        rock.Transmission[0] = 1.5f;
+        Check(threw && rock.Problem() is not null, "bad transmissions are refused");
     }
 
     private static void TestPhysicsSettings()

@@ -68,10 +68,16 @@ namespace xg
         // An editor preview: outside the scene, so pausing or stopping it (SetSceneState) leaves the play alone, and the
         // voice limits never pick it.
         Preview = 1u << 3,
+        // Walls between a spatial play and the listener don't change it.
+        NoOcclusion = 1u << 4,
+        // Walls stop it whole, whatever they are made of.
+        NoTransmission = 1u << 5,
     };
 
     inline constexpr uint32_t DefaultAudioPriority = 128;
     inline constexpr uint32_t DefaultMaxVoices = 64;
+    // Rays per frame that find the walls between plays and the listener.
+    inline constexpr uint32_t DefaultOcclusionRays = 64;
     inline constexpr float DefaultMinDistance = 1.0f;
     inline constexpr float DefaultMaxDistance = 50.0f;
 
@@ -98,6 +104,7 @@ namespace xg
     // shape the distance attenuation (0 = the clip's event, else the defaults). Priority is 0 (most important) to 255.
     // SpatialBlend mixes a spatial play from 2D (0) to 3D (1). Bus null = the event's, else Effects. The sound is at full
     // volume within ConeInner degrees around the emitter's forward, and at ConeVolume outside ConeOuter (0 = no cone).
+    // SourceRadius is how big it is, for walls that hide only part of it (0 = a point).
     struct AudioPlayDesc
     {
         uint32_t Size;
@@ -115,7 +122,7 @@ namespace xg
         float ConeInner;
         float ConeOuter;
         float ConeVolume;
-        uint32_t Reserved;
+        float SourceRadius;
     };
 
     inline constexpr AudioPlayDesc DefaultAudioPlay()
@@ -266,8 +273,29 @@ namespace xg
         uint32_t MaxVoices;
         const AudioBusSettings* Buses;
         uint32_t BusCount;
+        // Shared by the plays, the closest and most important first; 0 = walls never change the sound.
+        uint32_t RaysPerFrame;
+        // Collision layers whose colliders are walls, one bit each.
+        uint32_t OcclusionLayers;
         uint32_t Reserved;
     };
+
+    // How the walls change a play now, and the rays that found them (the first to its centre).
+    struct AudioAcoustics
+    {
+        uint32_t Size;
+        uint32_t RayCount;
+        float DirectGain;
+        // 0 = off.
+        float LowPassHz;
+        float Listener[3];
+        // Colliders on the straight line.
+        uint32_t Walls;
+        float RayEnds[5][3];
+        // 1 = clear, 0 = blocked.
+        float RayGains[5];
+    };
+    static_assert(sizeof(AudioAcoustics) == 112, "AudioAcoustics is mirrored in managed code");
 
     // What a bus does now: its voices (with the buses that play into it) and the loudest sample per side since the last
     // call, after its volume.
@@ -468,5 +496,11 @@ namespace xg
         virtual int32_t GetBusStatus(AudioBusStatus* out, int32_t capacity) = 0;
         // Fills up to capacity plays, heard and important ones first, and returns how many there are.
         virtual int32_t GetVoices(AudioVoiceInfo* out, int32_t capacity) const = 0;
+
+        // Plays through a wall that lets this share of the sound energy through (low, mid, high; 0..1) instead of the
+        // scene's walls; null = the scene's again.
+        virtual void SetPlayTransmission(AudioPlayID play, const float* transmission) = 0;
+        // False while no wall was looked for: a 2D play, no physics, or occlusion off.
+        virtual bool GetAcoustics(AudioPlayID play, AudioAcoustics* out) const = 0;
     };
 }

@@ -125,6 +125,7 @@
     <ClInclude Include="MeshRenderSystemImpl.h" />
     <ClInclude Include="LightSystemImpl.h" />
     <ClInclude Include="PhysicsSystemImpl.h" />
+    <ClInclude Include="AcousticSolver.h" />
     <ClInclude Include="AudioSystemImpl.h" />
     <ClInclude Include="AudioClipResources.h" />
     <ClInclude Include="PhysicsMaterialResources.h" />
@@ -179,6 +180,7 @@
     <ClCompile Include="LightSystemImpl.cpp" />
     <ClCompile Include="PhysicsSystemImpl.cpp" />
     <ClCompile Include="AudioSystemImpl.cpp" />
+    <ClCompile Include="AcousticSolver.cpp" />
     <ClCompile Include="AudioMixing.cpp" />
     <ClCompile Include="AudioClipResources.cpp" />
     <ClCompile Include="PhysicsMaterialResources.cpp" />

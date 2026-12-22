@@ -76,6 +76,7 @@ namespace xg
         public const string Master = "Master";
         public const string DefaultBus = "Effects";
         public const int DefaultMaxVoices = 64;
+        public const int DefaultRaysPerFrame = 64;
 
         private static nint Engine => ScriptRuntime._enginePtr;
 
@@ -84,7 +85,9 @@ namespace xg
 
         public static float GetVolume(string bus) => Engine != 0 ? Native.GetBusVolume(Engine, ScriptRuntime.ModuleID, bus) : 1.0f;
 
-        public static bool Apply(IReadOnlyList<AudioBus> buses, int maxVoices)
+        // raysPerFrame look for walls between plays and the listener (0 = none); occlusionLayers has a bit per collision
+        // layer whose colliders are walls.
+        public static bool Apply(IReadOnlyList<AudioBus> buses, int maxVoices, int raysPerFrame = DefaultRaysPerFrame, uint occlusionLayers = ~0u)
         {
             if (Engine == 0)
                 return false;
@@ -111,7 +114,7 @@ namespace xg
                 }
                 fixed (BusAbi* data = list)
                 {
-                    MixerAbi mixer = new() { Size = (uint)sizeof(MixerAbi), MaxVoices = (uint)Math.Max(maxVoices, 1), Buses = data, BusCount = (uint)buses.Count };
+                    MixerAbi mixer = new() { Size = (uint)sizeof(MixerAbi), MaxVoices = (uint)Math.Max(maxVoices, 1), Buses = data, BusCount = (uint)buses.Count, RaysPerFrame = (uint)Math.Max(raysPerFrame, 0), OcclusionLayers = occlusionLayers };
                     return Native.ApplyMixer(Engine, ScriptRuntime.ModuleID, &mixer) != 0;
                 }
             }
@@ -158,6 +161,8 @@ namespace xg
             public uint MaxVoices;
             public BusAbi* Buses;
             public uint BusCount;
+            public uint RaysPerFrame;
+            public uint OcclusionLayers;
             public uint Reserved;
         }
 

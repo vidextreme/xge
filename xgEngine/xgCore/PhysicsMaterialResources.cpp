@@ -11,8 +11,9 @@ namespace xg
     namespace
     {
         constexpr uint32_t TagHeader = MakeChunkTag('P', 'M', 'H', 'D');
-        constexpr uint32_t LayoutVersion = 1;
-        constexpr uint64_t HeaderSize = 24;
+        constexpr uint32_t LayoutVersion = 2;
+        constexpr uint64_t HeaderSize = 36;
+        constexpr uint64_t FirstHeaderSize = 24;
 
         ResourceSystem* _resources = nullptr;
 
@@ -52,7 +53,10 @@ namespace xg
                     ChunkView child;
                     if (!chunkfile::ReadChunk(data, end, inner, child))
                         return false;
-                    if (child.Type != TagHeader || child.Size < HeaderSize || ReadU32(data, child.Offset) != LayoutVersion)
+                    if (child.Type != TagHeader || child.Size < FirstHeaderSize)
+                        continue;
+                    const uint32_t version = ReadU32(data, child.Offset);
+                    if (version != 1 && (version != LayoutVersion || child.Size < HeaderSize))
                         continue;
                     info = {};
                     info.Friction = (std::max)(ReadF32(data, child.Offset + 4), 0.0f);
@@ -60,6 +64,8 @@ namespace xg
                     info.Density = ReadF32(data, child.Offset + 12);
                     info.FrictionCombine = ReadMode(ReadU32(data, child.Offset + 16));
                     info.RestitutionCombine = ReadMode(ReadU32(data, child.Offset + 20));
+                    for (int band = 0; band < 3; ++band)
+                        info.Transmission[band] = version == 1 ? GenericTransmission[band] : (std::clamp)(ReadF32(data, child.Offset + 24 + 4ull * band), 0.0f, 1.0f);
                     return true;
                 }
                 return false;

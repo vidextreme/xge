@@ -1,0 +1,858 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+
+// Tests for the audio system: plays, emitters, buses, priorities and voice limits against a recording backend that
+// acts as clip-based or event-based middleware, and the miniaudio backend rendered to a file whose levels are measured.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <source_location>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "SceneRig.h"
+#include "Verify.h"
+#include "xgAudio.h"
+#include "xgAudioBackend.h"
+#include "xgComponentData.h"
+#include "xgLog.h"
+#include "xgPhysics.h"
+#include "xgSceneDriver.h"
+
+using namespace xg;
+using verify::SceneRig;
+
+namespace
+{
+    void Check(const char* style, const char* what, bool ok, std::source_location where = std::source_location::current())
+    {
+        verify::Report(ok, where.file_name(), static_cast<int>(where.line()), (std::string(style) + ": " + what).c_str());
+    }
+
+    class RecordingAudioBackend final : public AudioBackend
+    {
+    public:
+        explicit RecordingAudioBackend(bool events) : _events(events) {}
+
+        const char* GetName() const override { return _events ? "test.events" : "test.clips"; }
+        AudioCaps GetCapabilities() const override { return _events ? AudioCaps::PlaysEvents | AudioCaps::OwnsMixer : AudioCaps::PlaysClips; }
+
+        uint32_t CreateSound(const AudioSoundDesc* desc) override
+        {
+            ++Sounds;
+            LastSoundName = desc->Name ? desc->Name : "";
+            return _nextSound++;
+        }
+        void DestroySound(uint32_t) override { --Sounds; }
+
+        uint32_t StartVoice(uint32_t, const AudioVoiceDesc* desc) override
+        {
+            ++Starts;
+            LastStart = *desc;
+            uint32_t voice = _nextVoice++;
+            _parts[voice] = _events ? 2 : 1;
+            return voice;
+        }
+        void StopVoice(uint32_t voice, float) override
+        {
+            ++Stops;
+            Finish(voice);
+        }
+        void StopEmitter(uint64_t emitter, float) override { LastStoppedEmitter = emitter; }
+        void ReleaseEmitter(uint64_t emitter) override
+        {
+            ++Releases;
+            LastReleasedEmitter = emitter;
+        }
+        void UpdateVoices(const AudioVoiceUpdate* updates, uint32_t count) override
+        {
+            UpdateCalls += count;
+            if (count)
+                LastUpdate = updates[count - 1];
+        }
+        int32_t DrainEvents(AudioVoiceEvent* out, int32_t capacity) override
+        {
+            int32_t count = 0;
+            while (count < capacity && !_pending.empty())
+            {
+                out[count++] = _pending.front();
+                _pending.erase(_pending.begin());
+            }
+            return count;
+        }
+        void SetListener(const AudioListenerPose*) override { ++ListenerCalls; }
+        void SetParameter(uint32_t voice, const char* name, float value) override
+        {
+            LastParameterVoice = voice;
+            LastParameter = name ? name : "";
+            LastParameterValue = value;
+        }
+        void SetBuses(const AudioBusDesc* buses, uint32_t count) override
+        {
+            Buses.clear();
+            for (uint32_t i = 0; i < count; ++i)
+                Buses[buses[i].Name] = buses[i].Volume;
+        }
+        void SetVoicePaused(uint32_t, bool paused) override { PausedVoices += paused ? 1 : -1; }
+        uint64_t GetVoiceFrame(uint32_t) const override { return VoiceFrame; }
+        int32_t GetBusLevels(AudioBusLevel*, int32_t) override { return 0; }
+        void SetPaused(bool) override {}
+        void Update(float) override { ++Updates; }
+        void GetStats(AudioBackendStats* stats) const override
+        {
+            stats->Voices = static_cast<int32_t>(_parts.size());
+            stats->Sounds = Sounds;
+            stats->Load = 0.0f;
+        }
+
+        // One of the sounds a voice started ends by itself; the voice finishes with its last sound.
+        void EndPart(uint32_t voice)
+        {
+            auto it = _parts.find(voice);
+            if (it != _parts.end() && --it->second <= 0)
+                Finish(voice);
+        }
+
+        int32_t VoiceCount() const { return static_cast<int32_t>(_parts.size()); }
+
+        std::unordered_map<std::string, float> Buses;
+        int32_t PausedVoices = 0;
+        uint64_t VoiceFrame = 0;
+        int32_t Sounds = 0;
+        int32_t Starts = 0;
+        int32_t Stops = 0;
+        int32_t Releases = 0;
+        int32_t Updates = 0;
+        int32_t ListenerCalls = 0;
+        uint32_t UpdateCalls = 0;
+        uint64_t LastStoppedEmitter = 0;
+        uint64_t LastReleasedEmitter = 0;
+        uint32_t LastParameterVoice = 0;
+        float LastParameterValue = 0.0f;
+        std::string LastParameter;
+        std::string LastSoundName;
+        AudioVoiceDesc LastStart = {};
+        AudioVoiceUpdate LastUpdate = {};
+
+    private:
+        void Finish(uint32_t voice)
+        {
+            if (_parts.erase(voice))
+                _pending.push_back({ voice, AudioVoiceEventType::Finished });
+        }
+
+        bool _events = false;
+        uint32_t _nextSound = 1;
+        uint32_t _nextVoice = 100;
+        std::unordered_map<uint32_t, int32_t> _parts;
+        std::vector<AudioVoiceEvent> _pending;
+    };
+
+    bool Near(const float* a, float x, float y, float z)
+    {
+        return std::fabs(a[0] - x) < 1e-4f && std::fabs(a[1] - y) < 1e-4f && std::fabs(a[2] - z) < 1e-4f;
+    }
+
+    void RunStyle(SceneRig& rig, AudioSystem* audio, bool events)
+    {
+        const char* style = events ? "events" : "clips";
+        RecordingAudioBackend backend(events);
+        audio->SetBackend(&backend);
+        Check(style, "available", audio->IsAvailable() && std::strcmp(audio->GetBackendName(), backend.GetName()) == 0);
+
+        static const float samples[64] = {};
+        AudioSoundDesc desc = {};
+        desc.Size = sizeof(AudioSoundDesc);
+        if (events)
+        {
+            desc.Kind = AudioSoundKind::Event;
+            desc.Name = "door_open";
+        }
+        else
+        {
+            desc.Kind = AudioSoundKind::Clip;
+            desc.Name = "step";
+            desc.Samples = samples;
+            desc.FrameCount = 64;
+            desc.Channels = 1;
+            desc.SampleRate = 48000;
+            desc.Format = AudioSampleFormat::Float32;
+        }
+        AudioSoundID sound = audio->CreateSound(&desc);
+        Check(style, "sound created in the backend", sound != 0 && backend.Sounds == 1 && backend.LastSoundName == desc.Name);
+
+        AudioSoundDesc other = desc;
+        other.Kind = events ? AudioSoundKind::Clip : AudioSoundKind::Event;
+        other.Name = "other";
+        other.Samples = samples;
+        other.FrameCount = 64;
+        other.Channels = 1;
+        other.SampleRate = 48000;
+        other.Format = AudioSampleFormat::Float32;
+        AudioSoundID unsupported = audio->CreateSound(&other);
+        Check(style, "the other style's sound is kept but not sent, and doesn't play", unsupported != 0 && backend.Sounds == 1 && audio->Play(unsupported, nullptr) == 0);
+        audio->DestroySound(unsupported);
+
+        HierarchyNode* actor = rig.CreateActor(1.0f, 2.0f, 3.0f);
+        AudioPlayDesc play = DefaultAudioPlay();
+        play.Flags = AudioPlayFlags::Spatial;
+        play.Emitter = actor->Id;
+        play.Volume = 0.5f;
+        play.MinDistance = 1000.0f;
+        play.MaxDistance = 2000.0f;
+        AudioPlayID handle = audio->Play(sound, &play);
+        Check(style, "play starts one voice with the emitter at the actor",
+              handle != 0 && backend.Starts == 1 && backend.LastStart.Emitter == actor->Id && Near(backend.LastStart.Position, 1.0f, 2.0f, 3.0f) &&
+                  backend.LastStart.Volume == 0.5f);
+
+        AudioStats stats = {};
+        stats.Size = sizeof(AudioStats);
+        audio->GetStats(&stats);
+        Check(style, "one handle per play", stats.Plays == 1 && stats.Emitters == 1 && audio->IsPlaying(handle));
+
+        rig.MoveActor(actor->Id, 4.0f, 5.0f, 6.0f);
+        audio->Update(0.5f);
+        Check(style, "update follows the emitter",
+              backend.UpdateCalls == 1 && backend.LastUpdate.Emitter == actor->Id && Near(backend.LastUpdate.Position, 4.0f, 5.0f, 6.0f) &&
+                  Near(backend.LastUpdate.Velocity, 6.0f, 6.0f, 6.0f) && backend.Updates == 1);
+        audio->Update(0.5f);
+        Check(style, "the velocity goes back to 0 when the emitter stops", backend.UpdateCalls == 2 && Near(backend.LastUpdate.Velocity, 0.0f, 0.0f, 0.0f));
+        audio->Update(0.5f);
+        Check(style, "no update while the emitter stands still", backend.UpdateCalls == 2 && backend.Updates == 3);
+
+        audio->SetParameter(handle, "speed", 3.0f);
+        Check(style, "parameter goes to the play's voice", backend.LastParameterVoice == 100 && backend.LastParameter == "speed");
+
+        audio->Stop(handle, 0.0f);
+        audio->GetStats(&stats);
+        Check(style, "stop", backend.Stops == 1 && !audio->IsPlaying(handle) && stats.Plays == 0 && stats.Emitters == 0);
+
+        AudioPlayID ends = audio->Play(sound, &play);
+        if (events)
+        {
+            backend.EndPart(101);
+            audio->Update(0.0f);
+            Check(style, "an event that started two sounds plays on after the first ends", audio->IsPlaying(ends));
+            backend.EndPart(101);
+            audio->Update(0.0f);
+            Check(style, "and finishes with the second", !audio->IsPlaying(ends));
+        }
+        else
+        {
+            backend.EndPart(101);
+            audio->Update(0.0f);
+            Check(style, "a finished voice ends its play", !audio->IsPlaying(ends));
+        }
+
+        AudioPlayID first = audio->Play(sound, &play);
+        AudioPlayID second = audio->Play(sound, &play);
+        AudioPlayDesc flat = play;
+        flat.Emitter = 0;
+        flat.Flags = AudioPlayFlags::None;
+        AudioPlayID unrelated = audio->Play(sound, &flat);
+        Check(style, "a 2D play carries no emitter", backend.LastStart.Emitter == 0);
+        rig.Graph().DestroyNode(actor);
+        Check(style, "destroying the actor releases its emitter and ends its plays",
+              backend.Releases == 1 && backend.LastReleasedEmitter == play.Emitter && !audio->IsPlaying(first) && !audio->IsPlaying(second) &&
+                  audio->IsPlaying(unrelated));
+
+        HierarchyNode* quiet = rig.CreateActor(0.0f, 0.0f, 0.0f);
+        rig.Graph().DestroyNode(quiet);
+        Check(style, "an actor that never played isn't released", backend.Releases == 1);
+
+        audio->DestroySound(sound);
+        audio->GetStats(&stats);
+        Check(style, "destroying the sound stops its plays", !audio->IsPlaying(unrelated) && stats.Plays == 0 && stats.Sounds == 0 && backend.Sounds == 0);
+
+        audio->SetBackend(nullptr);
+        Check(style, "detached", !audio->IsAvailable() && audio->GetBackendName()[0] == 0);
+    }
+
+    int32_t VoicesOf(AudioSystem* audio, int32_t bus)
+    {
+        std::vector<AudioBusStatus> status(static_cast<size_t>(audio->GetBusStatus(nullptr, 0)));
+        audio->GetBusStatus(status.data(), static_cast<int32_t>(status.size()));
+        return status[bus].Voices;
+    }
+
+    AudioPlayStatus StatusOf(AudioSystem* audio, AudioPlayID play)
+    {
+        std::vector<AudioVoiceInfo> voices(static_cast<size_t>(audio->GetVoices(nullptr, 0)));
+        audio->GetVoices(voices.data(), static_cast<int32_t>(voices.size()));
+        for (const AudioVoiceInfo& voice : voices)
+            if (voice.Play == play)
+                return voice.Status;
+        return AudioPlayStatus::OverLimit;
+    }
+
+    void ApplyBuses(AudioSystem* audio, uint32_t maxVoices, const std::vector<AudioBusSettings>& buses)
+    {
+        AudioMixerSettings settings = { sizeof(AudioMixerSettings), maxVoices, buses.data(), static_cast<uint32_t>(buses.size()), DefaultOcclusionRays, ~0u, 0 };
+        audio->ApplyMixer(&settings);
+    }
+
+    void RunMixer(AudioSystem* audio)
+    {
+        const char* style = "mixer";
+        RecordingAudioBackend backend(false);
+        audio->SetBackend(&backend);
+        static const float samples[48000] = {};
+        AudioSoundDesc desc = {};
+        desc.Size = sizeof(AudioSoundDesc);
+        desc.Kind = AudioSoundKind::Clip;
+        desc.Name = "tone";
+        desc.Samples = samples;
+        desc.FrameCount = 48000;
+        desc.Channels = 1;
+        desc.SampleRate = 48000;
+        desc.Format = AudioSampleFormat::Float32;
+        const AudioSoundID sound = audio->CreateSound(&desc);
+        AudioPlayDesc loop = DefaultAudioPlay();
+        loop.Flags = AudioPlayFlags::Loop;
+
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 0.5f, 0, 0, AudioBusFull::StopOldest },
+                                { "Steps", "Effects", 1.0f, 0, 2, AudioBusFull::StopOldest }, { "Voice", "Nowhere", 1.0f, 0, 0, AudioBusFull::StopOldest } });
+        Check(style, "buses reach the backend", backend.Buses.size() == 4 && backend.Buses["Effects"] == 0.5f);
+        audio->SetBusVolume("Effects", 0.5f);
+        Check(style, "a game's bus volume multiplies the mixer's", backend.Buses["Effects"] == 0.25f && audio->GetBusVolume("Effects") == 0.5f);
+        audio->SetBusVolume("Effects", 1.0f);
+
+        std::vector<AudioPlayID> plays;
+        bool within = true;
+        for (int i = 0; i < 500; ++i)
+        {
+            plays.push_back(audio->Play(sound, &loop));
+            within &= backend.VoiceCount() <= 64;
+        }
+        for (int i = 0; i < 10; ++i)
+        {
+            audio->Update(0.016f);
+            within &= backend.VoiceCount() <= 64;
+        }
+        AudioStats stats = {};
+        stats.Size = sizeof(AudioStats);
+        audio->GetStats(&stats);
+        Check(style, "500 plays stay within 64 voices", within && stats.Plays == 500 && backend.VoiceCount() == 64 && VoicesOf(audio, 0) == 64);
+        const int32_t starts = backend.Starts;
+        for (int i = 0; i < 10; ++i)
+            audio->Update(0.016f);
+        Check(style, "equal plays don't swap voices", backend.Starts == starts);
+
+        AudioPlayDesc important = loop;
+        important.Priority = 0;
+        const AudioPlayID top = audio->Play(sound, &important);
+        audio->Update(0.016f);
+        Check(style, "an important play takes a voice", StatusOf(audio, top) == AudioPlayStatus::Playing && backend.VoiceCount() == 64);
+        backend.VoiceFrame = 1000;
+        important.Priority = 0;
+        for (int i = 0; i < 64; ++i)
+            plays.push_back(audio->Play(sound, &important));
+        audio->Update(0.0f);
+        audio->Update(0.5f);
+        for (size_t i = 500; i < plays.size(); ++i)
+            audio->Stop(plays[i], 0.0f);
+        audio->Update(0.0f);
+        Check(style, "a play heard again starts where it would be", backend.LastStart.StartFrame > 0);
+        audio->Stop(top, 0.0f);
+        for (AudioPlayID play : plays)
+            audio->Stop(play, 0.0f);
+        Check(style, "stopping them ends every voice", backend.VoiceCount() == 0);
+
+        AudioPlayDesc once = DefaultAudioPlay();
+        once.Volume = 0.0f;
+        const AudioPlayID silent = audio->Play(sound, &once);
+        audio->Update(0.0f);
+        Check(style, "a silent play is virtual", StatusOf(audio, silent) == AudioPlayStatus::Silent && backend.VoiceCount() == 0);
+        backend.VoiceFrame = 0;
+        audio->Update(0.4f);
+        const bool still = audio->IsPlaying(silent);
+        audio->Update(0.7f);
+        Check(style, "and ends in time", still && !audio->IsPlaying(silent));
+
+        loop.Bus = "Steps";
+        const AudioPlayID a = audio->Play(sound, &loop);
+        loop.Volume = 0.5f;
+        const AudioPlayID b = audio->Play(sound, &loop);
+        loop.Volume = 1.0f;
+        const AudioPlayID c = audio->Play(sound, &loop);
+        audio->Update(0.0f);
+        Check(style, "a full bus stops its oldest", !audio->IsPlaying(a) && audio->IsPlaying(b) && audio->IsPlaying(c) && VoicesOf(audio, 2) == 2 && VoicesOf(audio, 1) == 2);
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 1.0f, 0, 0, AudioBusFull::StopOldest },
+                                { "Steps", "Effects", 1.0f, 0, 2, AudioBusFull::DontPlay } });
+        Check(style, "or refuses the new one", audio->Play(sound, &loop) == 0);
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 1.0f, 0, 0, AudioBusFull::StopOldest },
+                                { "Steps", "Effects", 1.0f, 0, 2, AudioBusFull::StopQuietest } });
+        const AudioPlayID d = audio->Play(sound, &loop);
+        audio->Update(0.0f);
+        Check(style, "or stops its quietest", !audio->IsPlaying(b) && audio->IsPlaying(c) && audio->IsPlaying(d));
+
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 1.0f, 0, 0, AudioBusFull::StopOldest },
+                                { "Music", "Master", 1.0f, AudioBusFlags::Solo, 0, AudioBusFull::StopOldest } });
+        audio->Update(0.0f);
+        Check(style, "solo silences the other buses", StatusOf(audio, c) == AudioPlayStatus::Silent && backend.VoiceCount() == 0);
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 1.0f, 0, 0, AudioBusFull::StopOldest } });
+        audio->Update(0.0f);
+        Check(style, "a play whose bus is gone uses Effects or Master", StatusOf(audio, c) == AudioPlayStatus::Playing && backend.VoiceCount() == 2);
+
+        AudioPlayDesc preview = loop;
+        preview.Bus = nullptr;
+        preview.Flags = AudioPlayFlags::Loop | AudioPlayFlags::Preview;
+        const AudioPlayID previewed = audio->Play(sound, &preview);
+        audio->SetSceneState(AudioSceneState::Playing);
+        audio->SetSceneState(AudioSceneState::Paused);
+        Check(style, "pausing the scene holds its plays, not previews", backend.PausedVoices == 2 && StatusOf(audio, c) == AudioPlayStatus::Paused && StatusOf(audio, previewed) == AudioPlayStatus::Playing);
+        audio->SetSceneState(AudioSceneState::Stopped);
+        Check(style, "stopping it ends them, not previews", !audio->IsPlaying(c) && !audio->IsPlaying(d) && audio->IsPlaying(previewed));
+        audio->SetSceneState(AudioSceneState::Playing);
+        audio->DestroySound(sound);
+        audio->SetBackend(nullptr);
+    }
+
+    // One second per step into the XG_AUDIO_RENDER file, through the miniaudio backend: a tone at the listener's left, right,
+    // near, far, facing away with a cone, coming closer fast, held for its second half, on a quiet bus, and in 2D.
+    void PlayRender(SceneRig& rig, AudioSystem* audio)
+    {
+        std::vector<float> tone(48000);
+        for (size_t i = 0; i < tone.size(); ++i)
+            tone[i] = 0.5f * std::sin(static_cast<float>(i) * 440.0f * 6.2831853f / 48000.0f);
+        AudioSoundDesc desc = {};
+        desc.Size = sizeof(AudioSoundDesc);
+        desc.Kind = AudioSoundKind::Clip;
+        desc.Name = "tone";
+        desc.Samples = tone.data();
+        desc.FrameCount = tone.size();
+        desc.Channels = 1;
+        desc.SampleRate = 48000;
+        desc.Format = AudioSampleFormat::Float32;
+        const AudioSoundID sound = audio->CreateSound(&desc);
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 1.0f, 0, 0, AudioBusFull::StopOldest },
+                                { "Quiet", "Effects", 0.25f, 0, 0, AudioBusFull::StopOldest } });
+        AudioListenerPose pose = {};
+        pose.Forward[2] = 1.0f;
+        pose.Up[1] = 1.0f;
+        audio->SetListener(&pose);
+        static const float places[9][3] = { { -5, 0, 0 }, { 5, 0, 0 }, { 0, 0, 2 }, { 0, 0, 20 }, { 0, 0, 2 }, { 0, 0, 40 }, { 0, 0, 2 }, { 0, 0, 2 }, { -5, 0, 0 } };
+        for (int step = 0; step < 9; ++step)
+        {
+            HierarchyNode* actor = rig.CreateActor(places[step][0], places[step][1], places[step][2]);
+            AudioPlayDesc play = DefaultAudioPlay();
+            play.Emitter = actor->Id;
+            play.Flags = AudioPlayFlags::Loop | AudioPlayFlags::Spatial;
+            play.MaxDistance = 100.0f;
+            if (step == 4)
+            {
+                play.ConeInner = 60.0f;
+                play.ConeOuter = 120.0f;
+                play.ConeVolume = 0.1f;
+            }
+            if (step == 7)
+                play.Bus = "Quiet";
+            if (step == 8)
+                play.SpatialBlend = 0.0f;
+            const AudioPlayID id = audio->Play(sound, &play);
+            for (int frame = 0; frame < 50; ++frame)
+            {
+                if (step == 5)
+                    rig.MoveActor(actor->Id, 0.0f, 0.0f, 40.0f - 34.0f * static_cast<float>(frame) / 50.0f);
+                if (step == 6 && frame == 25)
+                    audio->SetPlayPaused(id, true);
+                audio->Update(0.02f);
+            }
+            rig.Graph().DestroyNode(actor);
+        }
+        std::vector<AudioPlayID> many;
+        AudioPlayDesc quiet = DefaultAudioPlay();
+        quiet.Volume = 0.01f;
+        quiet.Flags = AudioPlayFlags::Loop;
+        for (int i = 0; i < 500; ++i)
+            many.push_back(audio->Play(sound, &quiet));
+        int32_t most = 0;
+        for (int frame = 0; frame < 50; ++frame)
+        {
+            audio->Update(0.02f);
+            AudioStats stats = {};
+            stats.Size = sizeof(AudioStats);
+            audio->GetStats(&stats);
+            most = (std::max)(most, stats.BackendVoices);
+        }
+        Check("render", "500 sources stay within 64 backend voices", most == 64);
+        audio->DestroySound(sound);
+    }
+
+    struct Rendered
+    {
+        std::vector<float> Left;
+        std::vector<float> Right;
+
+        // Loudness (RMS) of one side between two times in seconds.
+        float Level(const std::vector<float>& side, float from, float to) const
+        {
+            double sum = 0.0;
+            const size_t begin = static_cast<size_t>(from * 48000.0f);
+            const size_t end = (std::min)(static_cast<size_t>(to * 48000.0f), side.size());
+            for (size_t i = begin; i < end; ++i)
+                sum += static_cast<double>(side[i]) * side[i];
+            return end > begin ? static_cast<float>(std::sqrt(sum / static_cast<double>(end - begin))) : 0.0f;
+        }
+
+        float Hertz(float from, float to) const
+        {
+            int rises = 0;
+            const size_t end = (std::min)(static_cast<size_t>(to * 48000.0f), Left.size());
+            for (size_t i = static_cast<size_t>(from * 48000.0f) + 1; i < end; ++i)
+                rises += Left[i - 1] < 0.0f && Left[i] >= 0.0f;
+            return static_cast<float>(rises) / (to - from);
+        }
+
+        float LargestJump() const
+        {
+            float jump = 0.0f;
+            for (size_t i = 1; i < Left.size(); ++i)
+                jump = (std::max)({ jump, std::fabs(Left[i] - Left[i - 1]), std::fabs(Right[i] - Right[i - 1]) });
+            return jump;
+        }
+    };
+
+    // Reads the 16-bit stereo WAV the backend writes.
+    bool ReadRendered(const std::filesystem::path& path, Rendered& out)
+    {
+        std::ifstream file(path, std::ios::binary);
+        const std::vector<char> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        for (size_t at = 12; at + 8 <= data.size();)
+        {
+            uint32_t size = 0;
+            std::memcpy(&size, &data[at + 4], sizeof(size));
+            if (std::memcmp(&data[at], "data", 4) == 0)
+            {
+                const size_t end = (std::min)(at + 8 + static_cast<size_t>(size), data.size());
+                for (size_t i = at + 8; i + 4 <= end; i += 4)
+                {
+                    int16_t frame[2] = {};
+                    std::memcpy(frame, &data[i], sizeof(frame));
+                    out.Left.push_back(static_cast<float>(frame[0]) / 32768.0f);
+                    out.Right.push_back(static_cast<float>(frame[1]) / 32768.0f);
+                }
+                return !out.Left.empty();
+            }
+            at += 8 + static_cast<size_t>(size) + (size & 1u);
+        }
+        return false;
+    }
+
+    void SetEnvironment(const char* name, const char* value)
+    {
+#if defined(_WIN32)
+        _putenv_s(name, value);
+#else
+        setenv(name, value, 1);
+#endif
+    }
+
+    void RunRender(SceneRig& rig, AudioSystem* audio)
+    {
+        SceneDriver* driver = rig.Get<SceneDriver>();
+        const std::filesystem::path path = std::filesystem::temp_directory_path() / "xgVerify.audio.wav";
+        SetEnvironment("XG_AUDIO_RENDER", path.string().c_str());
+        const bool loaded = driver && driver->SetAudioBackend("xgAudioMiniaudio");
+        Check("render", "the miniaudio backend loads", loaded && audio->IsAvailable());
+        if (!loaded)
+            return;
+        PlayRender(rig, audio);
+        driver->SetAudioBackend(nullptr);
+        SetEnvironment("XG_AUDIO_RENDER", "");
+
+        Rendered sound;
+        const bool read = ReadRendered(path, sound);
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        Check("render", "the file has a sound", read);
+        if (!read)
+            return;
+        const auto left = [&](int step, float from = 0.2f, float to = 0.8f) { return sound.Level(sound.Left, step + from, step + to); };
+        const auto right = [&](int step, float from = 0.2f, float to = 0.8f) { return sound.Level(sound.Right, step + from, step + to); };
+        Check("render", "a source on the left is louder on the left", left(0) > 3.0f * right(0));
+        Check("render", "a source on the right is louder on the right", right(1) > 3.0f * left(1));
+        Check("render", "both sides mirror each other", std::fabs(left(0) - right(1)) < 0.01f * left(0));
+        Check("render", "ten times as far is a tenth as loud", std::fabs(left(3) / left(2) - 0.1f) < 0.02f);
+        Check("render", "outside its cone a source keeps the cone volume", std::fabs(left(4) / left(2) - 0.1f) < 0.02f);
+        const float hertz = sound.Hertz(5.3f, 5.9f);
+        Check("render", "a source coming closer at 34 m/s sounds higher", hertz > 480.0f && hertz < 496.0f);
+        Check("render", "a paused play is silent, and was heard before", left(6, 0.1f, 0.4f) > 0.01f && left(6, 0.7f, 0.95f) < 0.0005f);
+        Check("render", "a bus at a quarter is a quarter as loud", std::fabs(left(7) / left(2) - 0.25f) < 0.02f);
+        Check("render", "a 2D play ignores its position", std::fabs(left(8) - right(8)) < 0.001f && std::fabs(left(8) - 0.3536f) < 0.01f);
+        Check("render", "nothing clicks", sound.LargestJump() < 0.1f);
+    }
+
+    AudioSoundID MakeSound(AudioSystem* audio, const std::vector<float>& samples)
+    {
+        AudioSoundDesc desc = {};
+        desc.Size = sizeof(AudioSoundDesc);
+        desc.Kind = AudioSoundKind::Clip;
+        desc.Name = "walls";
+        desc.Samples = samples.data();
+        desc.FrameCount = samples.size();
+        desc.Channels = 1;
+        desc.SampleRate = 48000;
+        desc.Format = AudioSampleFormat::Float32;
+        return audio->CreateSound(&desc);
+    }
+
+    ActorID AddWall(SceneRig& rig, float x, float z, float width, uint32_t layer = 0)
+    {
+        const ActorID actor = rig.CreateActor(x, 0.0f, z)->Id;
+        auto* wall = static_cast<ColliderShapeData*>(rig.Get<ComponentDataRegistry>()->Add(rig.Get<PhysicsSystem>()->GetColliderShapeType(), actor));
+        *wall = {};
+        wall->Shape = ColliderPrimitive::Box;
+        wall->Size[0] = width;
+        wall->Size[1] = 6.0f;
+        wall->Size[2] = 0.2f;
+        wall->Layer = layer;
+        return actor;
+    }
+
+    void Step(SceneRig& rig)
+    {
+        const FrameEvent step = { FramePhase::FixedStep, 1.0f / 60.0f, 0u, 0u, nullptr };
+        rig.Get<SceneDriver>()->OnFrame(&step);
+    }
+
+    // Walls between a listener at 0 and a source 10 m ahead. Without materials each lets 0.1, 0.05 and 0.03 through.
+    void RunWalls(SceneRig& rig, AudioSystem* audio)
+    {
+        const char* style = "walls";
+        PhysicsSystem* physics = rig.Get<PhysicsSystem>();
+        SceneDriver* driver = rig.Get<SceneDriver>();
+        if (!XG_VERIFY("walls: the Jolt backend loads", physics && driver->SetPhysicsBackend("xgPhysicsJolt")))
+            return;
+        RecordingAudioBackend backend(false);
+        audio->SetBackend(&backend);
+        const AudioSoundID sound = MakeSound(audio, std::vector<float>(48000));
+        AudioListenerPose pose = {};
+        pose.Forward[2] = 1.0f;
+        pose.Up[1] = 1.0f;
+        audio->SetListener(&pose);
+        HierarchyNode* source = rig.CreateActor(0.0f, 0.0f, 10.0f);
+        AudioPlayDesc desc = DefaultAudioPlay();
+        desc.Emitter = source->Id;
+        desc.Flags = AudioPlayFlags::Loop | AudioPlayFlags::Spatial;
+        desc.MaxDistance = 200.0f;
+        const auto start = [&](AudioPlayFlags extra = AudioPlayFlags::None, float radius = 0.0f)
+        {
+            AudioPlayDesc play = desc;
+            play.Flags = play.Flags | extra;
+            play.SourceRadius = radius;
+            return audio->Play(sound, &play);
+        };
+        const auto read = [&](AudioPlayID play)
+        {
+            AudioAcoustics acoustics = {};
+            acoustics.Size = sizeof(AudioAcoustics);
+            audio->GetAcoustics(play, &acoustics);
+            return acoustics;
+        };
+        const auto near_ = [](float a, float b) { return std::fabs(a - b) <= 0.002f * (std::max)(1.0f, std::fabs(b)); };
+
+        audio->Update(0.02f);
+        const AudioPlayID play = start();
+        AudioAcoustics clear = read(play);
+        Check(style, "nothing in the way is clear", clear.RayCount == 1 && clear.DirectGain == 1.0f && clear.LowPassHz == 0.0f && clear.Walls == 0);
+
+        const ActorID wall = AddWall(rig, 0.0f, 5.0f, 8.0f);
+        Step(rig);
+        audio->Update(0.02f);
+        const float easing = read(play).DirectGain;
+        for (int i = 0; i < 100; ++i)
+            audio->Update(0.02f);
+        const AudioAcoustics one = read(play);
+        Check(style, "a wall that appears is eased in", easing < 0.95f && easing > 0.5f);
+        Check(style, "it lets the square root of its low band through", one.Walls == 1 && near_(one.DirectGain, std::sqrt(0.1f)));
+        Check(style, "and dulls by the drop to the high band", near_(one.LowPassHz, 20000.0f * std::sqrt(0.3f)));
+        Check(style, "the backend gets it", near_(backend.LastUpdate.Acoustics.DirectGain, one.DirectGain) && near_(backend.LastUpdate.Acoustics.LowPassHz, one.LowPassHz));
+        const uint32_t calls = backend.UpdateCalls;
+        audio->Update(0.02f);
+        Check(style, "a steady wall sends nothing", backend.UpdateCalls == calls);
+
+        const AudioPlayID late = start();
+        Check(style, "a play that starts behind it is quiet at once", near_(backend.LastStart.Acoustics.DirectGain, std::sqrt(0.1f)));
+        audio->Stop(late, 0.0f);
+        const AudioPlayID blocked = start(AudioPlayFlags::NoTransmission);
+        const AudioPlayID open = start(AudioPlayFlags::NoOcclusion);
+        audio->Update(0.02f);
+        Check(style, "without transmission a wall blocks it all", read(blocked).DirectGain == 0.0f && StatusOf(audio, blocked) == AudioPlayStatus::Silent);
+        Check(style, "without occlusion it changes nothing", read(open).RayCount == 0 && StatusOf(audio, open) == AudioPlayStatus::Playing);
+        audio->Stop(blocked, 0.0f);
+        audio->Stop(open, 0.0f);
+
+        const ActorID second = AddWall(rig, 0.0f, 7.0f, 8.0f, 3);
+        Step(rig);
+        const AudioPlayID behindTwo = start();
+        const AudioAcoustics two = read(behindTwo);
+        Check(style, "two walls let less through than one", two.Walls == 2 && near_(two.DirectGain, 0.1f) && two.LowPassHz < one.LowPassHz);
+        audio->Stop(behindTwo, 0.0f);
+        const AudioBusSettings master = { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest };
+        AudioMixerSettings mixer = { sizeof(AudioMixerSettings), 64, &master, 1, 64, ~(1u << 3), 0 };
+        audio->ApplyMixer(&mixer);
+        const AudioPlayID masked = start();
+        Check(style, "a layer left out is no wall", read(masked).Walls == 1);
+        audio->Stop(masked, 0.0f);
+
+        rig.MoveActor(second, 100.0f, 0.0f, 0.0f);
+        rig.MoveActor(wall, 4.0f, 0.0f, 5.0f);
+        Step(rig);
+        audio->Update(0.02f);
+        const AudioPlayID point = start();
+        const AudioPlayID wide = start(AudioPlayFlags::None, 2.0f);
+        const AudioAcoustics edge = read(wide);
+        Check(style, "a wide source at a wall's edge is heard in part", edge.RayCount == 5 && edge.DirectGain > read(point).DirectGain + 0.1f && edge.DirectGain < 0.99f);
+        audio->Stop(point, 0.0f);
+        audio->Stop(wide, 0.0f);
+
+        rig.MoveActor(wall, 100.0f, 0.0f, 5.0f);
+        const ActorID shell = AddWall(rig, 0.0f, 9.0f, 4.0f);
+        auto* body = static_cast<RigidBodyData*>(rig.Get<ComponentDataRegistry>()->Add(physics->GetRigidBodyType(), shell));
+        *body = {};
+        body->MotionType = PhysicsMotionType::Kinematic;
+        rig.Get<TransformSystem>()->SetParent(source->Id, shell, true);
+        Step(rig);
+        const AudioPlayID carried = start();
+        Check(style, "the body that carries a source isn't in its way", read(carried).RayCount == 1 && read(carried).Walls == 0);
+        audio->Stop(carried, 0.0f);
+        rig.Get<TransformSystem>()->SetParent(source->Id, 0, true);
+        const AudioPlayID apart = start();
+        Check(style, "once apart it is", read(apart).Walls == 1);
+        audio->Stop(apart, 0.0f);
+        for (int i = 0; i < 100; ++i)
+            audio->Update(0.02f);
+
+        mixer.RaysPerFrame = 4;
+        audio->ApplyMixer(&mixer);
+        audio->Update(0.02f);
+        std::vector<AudioPlayID> many;
+        for (int i = 0; i < 20; ++i)
+            many.push_back(start());
+        const auto traced = [&] { return std::count_if(many.begin(), many.end(), [&](AudioPlayID id) { return read(id).RayCount > 0; }); };
+        audio->Update(0.02f);
+        const auto soon = traced();
+        for (int i = 0; i < 6; ++i)
+            audio->Update(0.02f);
+        Check(style, "the ray budget is kept, and every play gets its turn", soon < 20 && traced() == 20);
+        for (AudioPlayID id : many)
+            audio->Stop(id, 0.0f);
+
+        const float brick[3] = { 0.015f, 0.015f, 0.015f };
+        audio->SetPlayTransmission(play, brick);
+        for (int i = 0; i < 100; ++i)
+            audio->Update(0.02f);
+        Check(style, "a play can be given a wall of its own", near_(backend.LastUpdate.Acoustics.DirectGain, std::sqrt(0.015f)) && backend.LastUpdate.Acoustics.LowPassHz == 0.0f);
+        const AudioPlayID fresh = start(AudioPlayFlags::NoOcclusion);
+        audio->SetPlayTransmission(fresh, brick);
+        audio->Stop(play, 0.0f);
+        audio->Update(0.0f);
+        Check(style, "at once when nothing of it was heard", near_(backend.LastUpdate.Acoustics.DirectGain, std::sqrt(0.015f)));
+        audio->DestroySound(sound);
+        audio->SetBackend(nullptr);
+        for (ActorID actor : { wall, second, shell, source->Id })
+            rig.Graph().DestroyNode(static_cast<HierarchyNode*>(rig.Graph().GetNode(actor)));
+        driver->SetPhysicsBackend(nullptr);
+        ApplyBuses(audio, 64, {});
+    }
+
+    // Two seconds each of noise through walls of other materials, then a tone behind a door that opens.
+    void RunWallRender(SceneRig& rig, AudioSystem* audio)
+    {
+        SceneDriver* driver = rig.Get<SceneDriver>();
+        const std::filesystem::path path = std::filesystem::temp_directory_path() / "xgVerify.walls.wav";
+        SetEnvironment("XG_AUDIO_RENDER", path.string().c_str());
+        if (!XG_VERIFY("walls: miniaudio renders", driver->SetAudioBackend("xgAudioMiniaudio")))
+            return;
+        std::vector<float> noise(48000);
+        uint32_t seed = 1;
+        for (float& sample : noise)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            sample = 0.4f * (static_cast<float>(seed >> 8) / 8388608.0f - 1.0f);
+        }
+        std::vector<float> tone(48000);
+        for (size_t i = 0; i < tone.size(); ++i)
+            tone[i] = 0.5f * std::sin(static_cast<float>(i) * 440.0f * 6.2831853f / 48000.0f);
+        const AudioSoundID hiss = MakeSound(audio, noise);
+        const AudioSoundID hum = MakeSound(audio, tone);
+        AudioPlayDesc desc = DefaultAudioPlay();
+        desc.Flags = AudioPlayFlags::Loop;
+        static const float walls[4][3] = { { 1.0f, 1.0f, 1.0f }, { 0.056f, 0.056f, 0.004f }, { 0.015f, 0.002f, 0.001f }, { 0.000225f, 0.000004f, 0.000001f } };
+        for (const float* wall : walls)
+        {
+            const AudioPlayID play = audio->Play(hiss, &desc);
+            audio->SetPlayTransmission(play, wall);
+            for (int frame = 0; frame < 100; ++frame)
+                audio->Update(0.02f);
+            audio->Stop(play, 0.0f);
+        }
+        const AudioPlayID door = audio->Play(hum, &desc);
+        audio->SetPlayTransmission(door, walls[2]);
+        for (int frame = 0; frame < 150; ++frame)
+        {
+            if (frame == 75)
+                audio->SetPlayTransmission(door, nullptr);
+            audio->Update(0.02f);
+        }
+        audio->DestroySound(hiss);
+        audio->DestroySound(hum);
+        driver->SetAudioBackend(nullptr);
+        SetEnvironment("XG_AUDIO_RENDER", "");
+
+        Rendered sound;
+        const bool read = ReadRendered(path, sound);
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        if (!XG_VERIFY("walls: the file has a sound", read))
+            return;
+        float level[4] = {};
+        float bright[4] = {};
+        for (int i = 0; i < 4; ++i)
+        {
+            const float from = 2.0f * i + 1.2f;
+            level[i] = sound.Level(sound.Left, from, from + 0.7f);
+            bright[i] = sound.Hertz(from, from + 0.7f);
+        }
+        Check("walls", "each wall is quieter: none, plaster, concrete, two of concrete", level[0] > 2.0f * level[1] && level[1] > 1.5f * level[2] && level[2] > 3.0f * level[3] && level[3] > 0.0f);
+        Check("walls", "and duller, by its drop from low to high", bright[0] > 1.1f * bright[1] && bright[1] > bright[2] && bright[2] > 1.1f * bright[3]);
+        const float shut = sound.Level(sound.Left, 9.0f, 9.4f);
+        const float opened = sound.Level(sound.Left, 10.5f, 10.9f);
+        Check("walls", "opening a door clears it", opened > 6.0f * shut && std::fabs(opened - 0.3536f) < 0.01f);
+        float jump = 0.0f;
+        for (size_t i = static_cast<size_t>(9.0f * 48000.0f); i < static_cast<size_t>(10.9f * 48000.0f) && i < sound.Left.size(); ++i)
+            jump = (std::max)(jump, std::fabs(sound.Left[i] - sound.Left[i - 1]));
+        Check("walls", "without a click", jump < 0.035f);
+    }
+
+    void RunSilent(AudioSystem* audio)
+    {
+        AudioSoundDesc desc = { sizeof(AudioSoundDesc), AudioSoundKind::Event, "door_open" };
+        const AudioSoundID sound = audio->CreateSound(&desc);
+        Check("silent", "without a backend, sounds are kept and plays return 0", sound != 0 && !audio->IsAvailable() && audio->Play(sound, nullptr) == 0);
+        audio->DestroySound(sound);
+    }
+
+    void RunAudio()
+    {
+        SceneRig rig({ "system.component", "data.transform", "sim.physics", "sim.audio", "scene.driver" });
+        AudioSystem* audio = rig.Get<AudioSystem>();
+        if (!XG_VERIFY("the scene systems exist", audio && rig.Get<TransformSystem>() && rig.Get<SceneGraph>()))
+            return;
+        RunSilent(audio);
+        RunStyle(rig, audio, false);
+        RunStyle(rig, audio, true);
+        RunMixer(audio);
+        RunRender(rig, audio);
+        RunWalls(rig, audio);
+        RunWallRender(rig, audio);
+    }
+
+    verify::VerifyGroup _audio("audio", RunAudio);
+}

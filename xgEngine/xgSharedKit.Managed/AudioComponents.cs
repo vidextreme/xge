@@ -78,6 +78,27 @@ namespace xg
             set => Data1.Flags = value ? Data1.Flags | AudioSourceFlags.PlayOnStart : Data1.Flags & ~AudioSourceFlags.PlayOnStart;
         }
 
+        // Walls between the source and the listener make it quieter.
+        public bool Occlusion
+        {
+            get => (Data1.Flags & AudioSourceFlags.Occlusion) != 0;
+            set => Data1.Flags = value ? Data1.Flags | AudioSourceFlags.Occlusion : Data1.Flags & ~AudioSourceFlags.Occlusion;
+        }
+
+        // Sound gets through walls, by their physics material; off = a wall stops it whole.
+        public bool Transmission
+        {
+            get => (Data1.Flags & AudioSourceFlags.Transmission) != 0;
+            set => Data1.Flags = value ? Data1.Flags | AudioSourceFlags.Transmission : Data1.Flags & ~AudioSourceFlags.Transmission;
+        }
+
+        // How big it is, for walls that hide only part of it.
+        public float SourceRadius
+        {
+            get => Data1.SourceRadius;
+            set => Data1.SourceRadius = MathF.Max(value, 0.0f);
+        }
+
         public bool IsPlaying => Current.IsPlaying;
 
         // The play it started last, while it runs.
@@ -112,6 +133,13 @@ namespace xg
                 min = data.MinDistance;
             if (data.MaxDistance > 0.0f)
                 max = data.MaxDistance;
+            if (Audio.TryGetAcoustics(Current, out AudioAcoustics acoustics))
+                for (int ray = 0; ray < acoustics.RayCount; ray++)
+                {
+                    float gain = Math.Clamp(acoustics.RayGain(ray), 0.0f, 1.0f);
+                    Gizmos.Color = new Color(0.9f + (0.35f - 0.9f) * gain, 0.3f + (0.76f - 0.3f) * gain, 0.25f + (0.48f - 0.25f) * gain, ray == 0 ? 1.0f : 0.5f);
+                    Gizmos.DrawLine(acoustics.Listener, acoustics.RayEnd(ray));
+                }
             Vector3 zero = new(0.0f, 0.0f, 0.0f);
             TransformData pose = context.World;
             pose.ScaleX = pose.ScaleY = pose.ScaleZ = 1.0f;
@@ -121,6 +149,11 @@ namespace xg
                 Gizmos.DrawWireSphere(zero, min);
                 Gizmos.Color = new Color(0.35f, 0.76f, 0.48f, 0.35f);
                 Gizmos.DrawWireSphere(zero, MathF.Max(max, min));
+                if (data.SourceRadius > 0.0f)
+                {
+                    Gizmos.Color = new Color(0.95f, 0.8f, 0.35f, 0.8f);
+                    Gizmos.DrawWireSphere(zero, data.SourceRadius);
+                }
                 if (data.ConeOuterAngle >= 360.0f)
                     return;
                 float length = MathF.Min(MathF.Max(max, min) * 0.25f, 5.0f);

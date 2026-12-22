@@ -236,3 +236,15 @@ XG_MODULE_EXPORT int32_t XG_AudioGetVoices(xg::ScriptEngine* engine, uint32_t mo
     xg::AudioSystem* audio = AudioOf(engine, moduleId);
     return audio ? audio->GetVoices(out, capacity) : 0;
 }
+
+XG_MODULE_EXPORT void XG_AudioSetPlayTransmission(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t play, const float* transmission)
+{
+    if (xg::AudioSystem* audio = AudioOf(engine, moduleId))
+        audio->SetPlayTransmission(play, transmission);
+}
+
+XG_MODULE_EXPORT int32_t XG_AudioGetAcoustics(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t play, xg::AudioAcoustics* out)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio && audio->GetAcoustics(play, out) ? 1 : 0;
+}

@@ -70,6 +70,13 @@ XG_MODULE_EXPORT int32_t XG_PhysicsRayCast(xg::ScriptEngine* engine, uint32_t mo
     return physics && physics->RayCast(origin, direction, maxDistance, layerMask, hit) ? 1 : 0;
 }
 
+XG_MODULE_EXPORT int32_t XG_PhysicsRayCastAll(xg::ScriptEngine* engine, uint32_t moduleId, const float* origin, const float* direction, float maxDistance,
+    uint32_t layerMask, xg::PhysicsHit* out, int32_t capacity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics ? physics->RayCastAll(origin, direction, maxDistance, layerMask, out, capacity) : 0;
+}
+
 XG_MODULE_EXPORT int32_t XG_PhysicsOverlapSphere(xg::ScriptEngine* engine, uint32_t moduleId, const float* center, float radius, uint32_t layerMask,
     uint64_t* out, int32_t capacity)
 {

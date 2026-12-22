@@ -76,6 +76,7 @@ internal static partial class Program
 
     private static void TestAudioProjectSettings()
     {
+        Check(System.Runtime.CompilerServices.Unsafe.SizeOf<AudioAcoustics>() == 112, "AudioAcoustics matches the engine's");
         AudioProjectSettings defaults = AudioProjectSettings.FromJSON(null);
         Check(defaults.MaxVoices == 64 && string.Join(",", defaults.Buses.Select(b => b.Name)) == "Master,Music,Effects,Voice,UI" && defaults.Buses[0].Output.Length == 0
             && defaults.Buses.Skip(1).All(b => b.Output == "Master"), "the built-in buses always exist");
@@ -86,6 +87,8 @@ internal static partial class Program
         Check(mixer.SetOutput("Effects", "Guns") is not null && mixer.Find("Effects")!.Output == "Master", "a bus can't play into itself");
         Check(mixer.Rename("Effects", "Sfx") is not null && mixer.Remove("Music") is not null, "built-in buses stay");
         mixer.MaxVoices = 32;
+        mixer.RaysPerFrame = 16;
+        mixer.OcclusionLayers = ~(1u << 31 | 1u << 4);
         AudioBus guns = mixer.Find("Guns")!;
         guns.Volume = 0.5f;
         guns.Mute = true;
@@ -96,6 +99,8 @@ internal static partial class Program
         AudioProjectSettings back = AudioProjectSettings.FromJSON((JsonObject)JsonNode.Parse(json.ToJsonString())!);
         AudioBus read = back.Find("Guns")!;
         Check(back.MaxVoices == 32 && read.Output == "Weapons" && read.Volume == 0.5f && read.Mute && read.MaxVoices == 4 && read.WhenFull == AudioBusFull.DontPlay, "a bus round-trips");
+        Check(defaults.RaysPerFrame == 64 && defaults.OcclusionLayers == ~0u && back.RaysPerFrame == 16 && back.OcclusionLayers == mixer.OcclusionLayers
+            && json["ignoredLayers"]!.ToJsonString() == "[4,31]", "the rays and layers round-trip");
         Check(!read.Solo && !json.ToJsonString().Contains("solo", StringComparison.OrdinalIgnoreCase), "solo is never saved");
         Check(string.Join(",", back.Tree().Select(t => t.Bus.Name + t.Depth)) == "Master0,Music1,Effects1,Weapons2,Guns3,Voice1,UI1", "the tree goes parent first");
 

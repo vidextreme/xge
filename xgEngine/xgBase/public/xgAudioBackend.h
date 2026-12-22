@@ -53,6 +53,8 @@ namespace xg
         uint64_t StartFrame;
         // A name from SetBuses.
         const char* Bus;
+        // How it is heard from its first sample on.
+        AcousticResult Acoustics;
     };
 
     // Sent each frame for the voices whose emitter, volume or world changed. For a clip backend, Volume already has the

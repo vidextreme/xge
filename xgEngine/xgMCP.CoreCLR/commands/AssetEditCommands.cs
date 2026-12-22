@@ -33,7 +33,7 @@ namespace xgMCP.CoreCLR
             ["object_add"] = ["path", "name", "kind", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components"],
             ["object_set"] = ["path", "object", "name", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components"],
             ["object_remove"] = ["path", "object"],
-            ["physics_material"] = ["path", "friction", "restitution", "density", "frictionCombine", "restitutionCombine"],
+            ["physics_material"] = ["path", "friction", "restitution", "density", "frictionCombine", "restitutionCombine", "acousticPreset", "transmission"],
             ["controls"] = ["path", "enum", "bindings", "reset", "remove"],
             ["restore"] = ["path", "checkpoint"],
         };
@@ -51,7 +51,7 @@ namespace xgMCP.CoreCLR
             "object_add {path, name, kind: mesh|proxy, parent?: object, expose?: none|actor|proxy, position?, rotation?, scale?, model?, material? for every submesh, materials?: {submesh: material}, submeshes?: {submesh: drawn?}, components?: {type: {field: value}}} adds an object to an archetype. Components need expose: actor.\n" +
             "object_set {path, object: name or id, ...as object_add} parent \"\" is the root and keeps the pose; a component of null is removed.\n" +
             "object_remove {path, object} also its children.\n" +
-            "physics_material {path, friction?: 0 or more, restitution?: 0 to 1, density?: kg/m^3, frictionCombine?, restitutionCombine?: average|minimum|multiply|maximum}\n" +
+            "physics_material {path, friction?: 0 or more, restitution?: 0 to 1, density?: kg/m^3, frictionCombine?, restitutionCombine?: average|minimum|multiply|maximum, acousticPreset?: Generic|Brick|Concrete|Ceramic|Gravel|Carpet|Glass|Plaster|Wood|Metal|Rock, transmission?: [low, mid, high], the share of sound energy (0 to 1) that gets through}\n" +
             "controls {path, enum?, bindings?: {control: [binding, ...]}, reset?: [control, ...] to its defaults, remove?: [control, ...] that the enum no longer has} edits a control profile. A list replaces every binding of that control. A binding is a path (\"Keyboard/Space\", \"Composite/WASD\") or {path, or parts: {up, down, left, right} or {negative, positive}, name?, scheme?, interaction?, threshold?, processors?}; input_get lists the values.\n" +
             "restore {path, checkpoint} puts back the content or import settings a checkpoint holds.";
 
@@ -370,6 +370,7 @@ namespace xgMCP.CoreCLR
             driver.Draft.Density = content.Density;
             driver.Draft.FrictionCombine = content.FrictionCombine;
             driver.Draft.RestitutionCombine = content.RestitutionCombine;
+            driver.Draft.CopyAcoustics(content);
             return driver;
         }
 
@@ -589,6 +590,19 @@ namespace xgMCP.CoreCLR
             {
                 draft.RestitutionCombine = Combine(operation, "restitutionCombine");
                 changes.Add("restitutionCombine = " + PhysicsMaterialAsset.ModeName(draft.RestitutionCombine));
+            }
+            if (operation["acousticPreset"] is not null)
+            {
+                draft.Preset = Choice(operation, "acousticPreset", AcousticPreset.All.Select(p => p.Name).ToArray());
+                changes.Add("acousticPreset = " + draft.Preset);
+            }
+            if (operation["transmission"] is JsonNode transmission)
+            {
+                if (transmission is not JsonArray { Count: 3 } bands || bands.Any(b => b is null))
+                    throw new MCPException("transmission is three numbers: low, mid, high.");
+                for (int band = 0; band < 3; band++)
+                    draft.Transmission[band] = (float)SceneEditCommands.Finite(bands[band]!, "transmission");
+                changes.Add("transmission = " + transmission.ToJsonString());
             }
             return draft.Problem() is string problem ? throw new MCPException(problem + ".") : Changes($"Physics material {driver.Path}", changes);
         }

@@ -109,6 +109,7 @@
     <Compile Include="BuiltinDrawers.cs" />
     <Compile Include="AssetPicker.cs" />
     <Compile Include="AudioEventPicker.cs" />
+    <Compile Include="LayerMaskField.cs" />
     <Compile Include="CollisionMeshPicker.cs" />
     <Compile Include="AssetDrillPopup.cs" />
     <Compile Include="kits\KitModel.cs" />

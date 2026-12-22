@@ -288,6 +288,19 @@ namespace xg
         Acceleration = 2,
     };
 
+    // The share of sound energy (low, mid, high) that gets through a collider without a physics material.
+    inline constexpr float GenericTransmission[3] = { 0.1f, 0.05f, 0.03f };
+
+    // Which of an actor's colliders a ray hit.
+    XG_ENUM()
+    enum class PhysicsColliderKind : uint32_t
+    {
+        // The actor's ColliderShape.
+        Shape = 0,
+        // The actor's ColliderMesh.
+        Mesh = 1,
+    };
+
     // A ray or shape cast result. Point and Normal are in world space.
     struct PhysicsHit
     {
@@ -295,7 +308,7 @@ namespace xg
         float Point[3];
         float Normal[3];
         float Distance;
-        uint32_t Reserved;
+        PhysicsColliderKind Collider;
     };
     static_assert(sizeof(PhysicsHit) == 40, "PhysicsHit is mirrored in managed code");
 
@@ -381,5 +394,13 @@ namespace xg
         // The cooked collision of a model item (zero item = the whole model) as the physics system holds it; false while
         // it isn't loaded. The pointers stay valid until the next fixed step.
         virtual bool GetCollision(const ResourceGUID* model, const ResourceGUID* item, CollisionInfo* info) = 0;
+
+        // Every collider the ray enters, nearest first, once per collider: writes up to capacity and returns the total
+        // count. Triggers are ignored. layerMask has one bit per layer.
+        virtual int32_t RayCastAll(const float* origin, const float* direction, float maxDistance, uint32_t layerMask, PhysicsHit* out, int32_t capacity) = 0;
+
+        // The share of sound energy per band (low, mid, high; 0..1) that gets through an actor's collider, from its physics
+        // material, else the project's default one, else GenericTransmission. False for a collider that isn't simulated.
+        virtual bool GetTransmission(ActorID actor, PhysicsColliderKind collider, float* transmission) const = 0;
     };
 }

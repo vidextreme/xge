@@ -64,6 +64,8 @@ body.AddForce(new Vector3(0, 0, 5), PhysicsForceMode.Impulse);
 Collision per mesh: the Model Editor's Collision tab has the Collision card (the whole model: Mode and Max Hull Vertices) and the Mesh Collision card, a tree of the file's meshes with their submeshes and, for the selected mesh, its own Mode (Same as Whole Model, None, Convex Hull, Convex Hull and Triangle Mesh) and Max Hull Vertices (Same as Whole Model, or 16 to 255). They are saved as `collision.meshes` in the model's import settings. The cook writes the combined item (path ""), one item per mesh that cooks collision (its submeshes merged) and, for a mesh with two or more submeshes, one item per submesh ("mesh/material", with the mesh's mode). The combined item uses the model's mode and still covers meshes set to None; when the model's mode is None but a mesh is on, the combined item is a hull of the meshes that are on. The preview's gear menu has a Collision overlay (Hull, or Hull and Triangles) that draws what the unsaved settings would cook. The eye on the Collision card shows the whole model's hull; the eyes in the tree show or hide each mesh's collision and, for a mesh with two or more submeshes, each submesh's own hull (blue) and triangles. Selecting a submesh shows its mesh's settings read-only and what was built for it.
 - An actor's `ColliderShape` and `ColliderMesh` make one body (a compound when it has both); its layer and trigger flag come from the `ColliderShape`. Without a rigid body it is static.
 - Surface values come only from physics materials: the collider's `Material`, else the project's default material (Project Settings > Physics), else friction 0.5, no bounce, density 1000 kg/m³. Colliders have no friction, restitution or density of their own.
+- A physics material also says how much sound gets through (`"acoustics": { "preset": "Brick", "transmission": [low, mid, high] }`, each the share of sound energy from 0 to 1). Presets (Generic, Brick, Concrete, Ceramic, Gravel, Carpet, Glass, Plaster, Wood, Metal, Rock) fill the three values; the Inspector's Acoustics card has Listen Through to hear them. A material without the section, or a collider without a material, is Generic.
+- Walls and sound: rays from the listener find the colliders in front of each 3D sound. Their transmissions multiply: the low band sets how loud the sound still is, the drop from low to high how dull. An `AudioSource` has Occlusion, Transmission (off = walls block it whole) and Source Radius (more rays, for sounds a wall hides only in part). The body a source or the listener belongs to never counts. Project Settings > Audio sets the rays per frame and the layers that count as walls. It needs a physics module; triggers never count.
 - `RigidBody` (`xg.RigidBody`, `RigidBodyData`): `MotionType` (Dynamic, Kinematic, Static), `Mass` (0 derives it from the colliders' volume and their materials' density), `LinearDamping`, `AngularDamping`, `GravityFactor`, `Flags` (ContinuousCollision, NoSleep, LockRotationX/Y/Z, Disabled). Methods: `AddForce`, `AddTorque`, `Velocity`, `AngularVelocity`, `Teleport`. It requires a Transform; without a `ColliderShape` or `ColliderMesh` the actor has no body.
 - Dynamic bodies own their pose: the simulation writes it to the transform. Setting the transform of a dynamic body teleports it. Kinematic and static bodies follow their transforms.
 - Changing a field of `RigidBodyData`, `ColliderShapeData` or `ColliderMeshData`, a material, or the actor's scale rebuilds the body.
@@ -109,6 +111,11 @@ The events of a frame's fixed steps are handed out once, at the start of the nex
 if (Physics.Raycast(origin, Vector3.down, out PhysicsHit hit, 100.0f))
     Debug.Log($"{hit.Actor} at {hit.Point}, normal {hit.Normal}");
 
+var through = new List<PhysicsHit>();
+Physics.RaycastAll(origin, forward, through, 100.0f);   // every collider on the way, nearest first
+foreach (PhysicsHit each in through)
+    Debug.Log($"{each.Actor}'s {each.Collider} at {each.Distance} m");
+
 var near = new List<ActorID>();
 Physics.OverlapSphere(position, 3.0f, near);
 
@@ -117,7 +124,7 @@ Physics.SetLayerCollision(2, 3, false);
 var (bodies, active, steps, stepMs) = Physics.Stats;
 ```
 
-Ray casts skip triggers. Layer masks have one bit per collider layer (`Physics.AllLayers` = every layer).
+Ray casts skip triggers. `RaycastAll` reports each collider once, where the ray enters it, and `Collider` says whether it is the actor's Collider Shape or its Collider Mesh. Layer masks have one bit per collider layer (`Physics.AllLayers` = every layer).
 
 ## Native
 

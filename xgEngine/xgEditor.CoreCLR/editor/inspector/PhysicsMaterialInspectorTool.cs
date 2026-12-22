@@ -71,7 +71,37 @@ namespace xgEditor.CoreCLR
 
         public void Reload() => Load();
 
-        public void Dispose() => AssetDrafts.Remove(this);
+        public void Dispose()
+        {
+            _listening.Stop(0.03f);
+            AssetDrafts.Remove(this);
+        }
+
+        public bool IsListening => _listening.IsPlaying;
+
+        // Plays the event (None = a built-in loop) as if this material stood in the way, until called again.
+        public void Listen(AudioEvent heard)
+        {
+            if (IsListening)
+            {
+                _listening.Stop(0.03f);
+                return;
+            }
+            AudioPlayOptions options = AudioPlayOptions.EditorPreview;
+            options.Loop = heard.IsNone;
+            _listening = heard.IsNone ? Audio.Play(AcousticTestSound.Get(), options) : Audio.Play(heard, options);
+            UpdateListening();
+        }
+
+        // The sound follows the draft.
+        public void UpdateListening()
+        {
+            float[] through = Draft.Transmission;
+            if (IsListening)
+                Audio.SetTransmission(_listening, through[0], through[1], through[2]);
+        }
+
+        private AudioPlay _listening;
 
         private void Load()
         {
@@ -88,8 +118,42 @@ namespace xgEditor.CoreCLR
         }
     }
 
+    // Two seconds of chord and hiss: enough lows and highs to hear what a wall takes away.
+    internal static class AcousticTestSound
+    {
+        private const int Rate = 48000;
+        private static readonly float[] _notes = { 110.0f, 220.0f, 330.0f, 440.0f, 880.0f };
+        private static AudioSound _sound;
+
+        public static AudioSound Get()
+        {
+            if (_sound.IsValid)
+                return _sound;
+            float[] samples = new float[Rate * 2];
+            Random random = new(7);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float beat = t % 0.5f;
+                float pluck = MathF.Exp(-beat * 5.0f) * MathF.Min(beat * 200.0f, 1.0f);
+                float hiss = MathF.Exp(-beat * 18.0f) * MathF.Min(beat * 200.0f, 1.0f) * (random.NextSingle() * 2.0f - 1.0f);
+                float chord = 0.0f;
+                foreach (float note in _notes)
+                    chord += MathF.Sin(t * note * MathF.Tau);
+                samples[i] = chord * 0.1f * pluck + hiss * 0.3f;
+            }
+            return _sound = Audio.CreateClip("Listen Through", samples, 1, Rate);
+        }
+    }
+
     public sealed class PhysicsMaterialViewState
     {
+        // What Listen Through plays; "" = the built-in loop.
+        public string Heard = string.Empty;
+        public AudioEventPicker HeardPicker { get; } = new();
+        // Test hook XG_UI_TEST_LISTEN_THROUGH=1: presses the button 60 draws after the card shows.
+        public int ListenHook = Environment.GetEnvironmentVariable("XG_UI_TEST_LISTEN_THROUGH") == "1" ? 60 : 0;
+
         private PhysicsMaterialDriver? _shown;
 
         public TagField Tags { get; } = new("##physicsmaterial_tags", TagFieldMode.Asset);
@@ -103,12 +167,16 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // The surface of the selected physics material: friction, restitution, density and how they combine.
-    [InspectorTool("Physics Material", Icon = "Physics", Priority = 0, Tooltip = "Friction, bounce and density of the selected physics material")]
+    // The surface of the selected physics material: friction, restitution, density, how they combine and how much sound
+    // gets through.
+    [InspectorTool("Physics Material", Icon = "Physics", Priority = 0, Tooltip = "Friction, bounce, density and acoustics of the selected physics material")]
     public sealed class PhysicsMaterialInspectorTool : IInspectorTool
     {
         private const float ActionRowHeight = 22.0f;
         private static readonly string[] _modes = { "Average", "Minimum", "Multiply", "Maximum" };
+        private static readonly string[] _bands = { "Transmission Low", "Transmission Mid", "Transmission High" };
+        private static readonly string[] _presets = AcousticPreset.All.Select(p => p.Name).ToArray();
+        private static readonly string[] _presetsAndCustom = _presets.Append("Custom").ToArray();
 
         public ToolUsability OnSelectItems(object[] selection) =>
             selection.LastOrDefault() is AssetRef asset && PhysicsMaterialAsset.IsPhysicsMaterial(asset.Path) ? ToolUsability.Usable : ToolUsability.NotApplicable;
@@ -171,6 +239,9 @@ namespace xgEditor.CoreCLR
                     draft.RestitutionCombine = (PhysicsCombineMode)restitutionMode;
                 Gui.Tooltip("How this restitution combines with the other collider's; when the two differ, the later mode in the list wins");
             }
+            Gui.Space(2.0f);
+            using (Gui.Card("##acoustics", "Acoustics", Icon.Audio, null, AssetIndex.AudioColor))
+                DrawAcoustics(driver, view);
             if (draft.Problem() is { } problem)
             {
                 Gui.Space(2.0f);
@@ -199,6 +270,32 @@ namespace xgEditor.CoreCLR
                 else if (apply)
                     driver.Apply();
             }
+        }
+
+        private static void DrawAcoustics(PhysicsMaterialDriver driver, PhysicsMaterialViewState view)
+        {
+            PhysicsMaterialAsset draft = driver.Draft;
+            string current = draft.Preset;
+            string[] presets = current.Length > 0 ? _presets : _presetsAndCustom;
+            int preset = current.Length > 0 ? Array.IndexOf(_presets, current) : presets.Length - 1;
+            if (Gui.Combo("Preset", ref preset, presets) && preset < _presets.Length)
+                draft.Preset = _presets[preset];
+            Gui.Tooltip("Fills the three values below");
+            Span<float> value = stackalloc float[1];
+            for (int band = 0; band < 3; band++)
+            {
+                value[0] = draft.Transmission[band] * 100.0f;
+                if (Gui.Field(_bands[band], value, NumberFieldStyle.Ranged(0.0f, 100.0f, "%"), 0.1f))
+                    draft.Transmission[band] = Math.Clamp(MathF.Round(value[0] * 100.0f) / 10000.0f, 0.0f, 1.0f);
+                Gui.Tooltip("0 = none gets through, 100 = all of it");
+            }
+            Gui.Label("Share of sound energy that gets through.");
+            view.HeardPicker.Field("heard", "Listen With", ref view.Heard);
+            using (Gui.Disabled(!Audio.IsAvailable))
+                if (Gui.Button(driver.IsListening ? "Stop" : "Listen Through") | (view.ListenHook > 0 && --view.ListenHook == 0))
+                    driver.Listen(ResourceID.TryParse(view.Heard, out ResourceID heard) ? new AudioEvent(heard.File) : default);
+            Gui.Tooltip(Audio.IsAvailable ? "Plays a sound as if this material stood in the way (None = a built-in loop)" : "The editor has no audio backend");
+            driver.UpdateListening();
         }
     }
 }

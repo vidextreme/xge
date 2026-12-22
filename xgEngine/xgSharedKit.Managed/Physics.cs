@@ -53,6 +53,8 @@ namespace xg
         public Vector3 Point;
         public Vector3 Normal;
         public float Distance;
+        // Which of the actor's colliders was hit.
+        public PhysicsColliderKind Collider;
     }
 
     // A contact or trigger event of last frame's fixed steps. Normal points from A to B; Point and Normal are zero for
@@ -602,15 +604,47 @@ namespace xg
             HitAbi abi;
             if (Native.RayCast(Engine, ScriptRuntime.ModuleID, o, d, maxDistance, layerMask, &abi) == 0)
                 return false;
-            hit = new PhysicsHit
-            {
-                Actor = new ActorID(abi.Actor),
-                Point = new Vector3(abi.PointX, abi.PointY, abi.PointZ),
-                Normal = new Vector3(abi.NormalX, abi.NormalY, abi.NormalZ),
-                Distance = abi.Distance,
-            };
+            hit = FromAbi(abi);
             return true;
         }
+
+        // Clears results and adds every non-trigger collider the ray enters within maxDistance, nearest first and once
+        // per collider; returns how many.
+        public static int RaycastAll(Vector3 origin, Vector3 direction, List<PhysicsHit> results, float maxDistance = 1000.0f, uint layerMask = AllLayers)
+        {
+            results.Clear();
+            if (Engine == 0)
+                return 0;
+            const int Inline = 16;
+            float* o = stackalloc float[3] { origin.x, origin.y, origin.z };
+            float* d = stackalloc float[3] { direction.x, direction.y, direction.z };
+            HitAbi* few = stackalloc HitAbi[Inline];
+            int total = Native.RayCastAll(Engine, ScriptRuntime.ModuleID, o, d, maxDistance, layerMask, few, Inline);
+            if (total <= Inline)
+            {
+                for (int i = 0; i < total; i++)
+                    results.Add(FromAbi(few[i]));
+                return total;
+            }
+            HitAbi[] many = new HitAbi[total];
+            fixed (HitAbi* p = many)
+                total = Math.Min(total, Native.RayCastAll(Engine, ScriptRuntime.ModuleID, o, d, maxDistance, layerMask, p, many.Length));
+            for (int i = 0; i < total; i++)
+                results.Add(FromAbi(many[i]));
+            return total;
+        }
+
+        public static int RaycastAll(Ray ray, List<PhysicsHit> results, float maxDistance = 1000.0f, uint layerMask = AllLayers) =>
+            RaycastAll(ray.origin, ray.direction, results, maxDistance, layerMask);
+
+        private static PhysicsHit FromAbi(in HitAbi abi) => new()
+        {
+            Actor = new ActorID(abi.Actor),
+            Point = new Vector3(abi.PointX, abi.PointY, abi.PointZ),
+            Normal = new Vector3(abi.NormalX, abi.NormalY, abi.NormalZ),
+            Distance = abi.Distance,
+            Collider = (PhysicsColliderKind)abi.Collider,
+        };
 
         public static bool Raycast(Ray ray, out PhysicsHit hit, float maxDistance = 1000.0f, uint layerMask = AllLayers) =>
             Raycast(ray.origin, ray.direction, out hit, maxDistance, layerMask);
@@ -775,7 +809,7 @@ namespace xg
             public float PointX, PointY, PointZ;
             public float NormalX, NormalY, NormalZ;
             public float Distance;
-            public uint Reserved;
+            public uint Collider;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -829,6 +863,9 @@ namespace xg
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetLayerCollision")]
             public static partial int GetLayerCollision(nint engine, uint moduleId, uint a, uint b);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsRayCastAll")]
+            public static partial int RayCastAll(nint engine, uint moduleId, float* origin, float* direction, float maxDistance, uint layerMask, HitAbi* hits, int capacity);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsRayCast")]
             public static partial int RayCast(nint engine, uint moduleId, float* origin, float* direction, float maxDistance, uint layerMask, HitAbi* hit);

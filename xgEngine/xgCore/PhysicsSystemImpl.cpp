@@ -166,12 +166,13 @@ namespace xg
         return true;
     }
 
-    PhysicsSystemImpl::SurfaceValues PhysicsSystemImpl::ResolveSurface(const ResourceGUID& materialGuid)
+    PhysicsSystemImpl::SurfaceValues PhysicsSystemImpl::ResolveSurface(const ResourceGUID& materialGuid, float* transmission)
     {
         SurfaceValues surface;
         const PhysicsMaterialInfo* material = UseMaterial(materialGuid);
         if (!material && IsZero(materialGuid))
             material = UseMaterial(_settings.DefaultMaterial);
+        std::memcpy(transmission, material ? material->Transmission : GenericTransmission, sizeof(GenericTransmission));
         if (material)
         {
             surface.Friction = material->Friction;
@@ -407,9 +408,9 @@ namespace xg
         PhysicsShapeDesc shapes[2];
         uint32_t shapeCount = 0;
         if (colliders.HasShape && FillPrimitive(colliders.Shape, surfaces[0], scale, shapes[shapeCount]))
-            ++shapeCount;
+            body.ShapeKinds[shapeCount++] = PhysicsColliderKind::Shape;
         if (colliders.HasMesh && FillMesh(colliders.Mesh, surfaces[1], collision, body.MotionType == PhysicsMotionType::Dynamic, scale, shapes[shapeCount]))
-            ++shapeCount;
+            body.ShapeKinds[shapeCount++] = PhysicsColliderKind::Mesh;
         if (shapeCount == 0)
             return false;
         const PhysicsShapeDesc& first = shapes[0];
@@ -490,10 +491,11 @@ namespace xg
             float scale[3];
             ReadWorld(actor, position, rotation, scale);
             SurfaceValues surfaces[2];
+            float transmission[2][3] = {};
             if (colliders.HasShape)
-                surfaces[0] = ResolveSurface(colliders.Shape.Material);
+                surfaces[0] = ResolveSurface(colliders.Shape.Material, transmission[0]);
             if (colliders.HasMesh)
-                surfaces[1] = ResolveSurface(colliders.Mesh.Material);
+                surfaces[1] = ResolveSurface(colliders.Mesh.Material, transmission[1]);
             const CollisionInfo* collision = colliders.HasMesh ? UseCollision(colliders.Mesh) : nullptr;
 
             auto found = _bodies.find(actor);
@@ -517,11 +519,13 @@ namespace xg
                 body = Body();
                 if (BuildBody(actor, body, colliders, surfaces, collision, rigidBody, position, rotation, scale))
                     ++added;
+                std::memcpy(body.Transmission, transmission, sizeof(transmission));
                 body.Seen = _serial;
                 continue;
             }
 
             Body& body = found->second;
+            std::memcpy(body.Transmission, transmission, sizeof(transmission));
             body.Seen = _serial;
             if (body.Id == 0 || (Near(body.Position, position, 3, PoseEpsilon) && SameRotation(body.Rotation, rotation)))
                 continue;
@@ -796,25 +800,67 @@ namespace xg
         return (_settings.CollisionMatrix[a % PhysicsLayerCount] & LayerBit(b)) != 0;
     }
 
+    namespace
+    {
+        bool MakeRay(const float* direction, float maxDistance, float* ray)
+        {
+            if (!direction || maxDistance <= 0.0f)
+                return false;
+            const float length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]);
+            if (length <= 0.0f)
+                return false;
+            for (int i = 0; i < 3; ++i)
+                ray[i] = direction[i] / length * maxDistance;
+            return true;
+        }
+    }
+
+    PhysicsHit PhysicsSystemImpl::ToHit(const PhysicsBackendHit& hit) const
+    {
+        PhysicsHit out = {};
+        out.Actor = hit.UserData;
+        std::memcpy(out.Point, hit.Point, sizeof(out.Point));
+        std::memcpy(out.Normal, hit.Normal, sizeof(out.Normal));
+        out.Distance = hit.Distance;
+        const auto found = _bodies.find(out.Actor);
+        if (found != _bodies.end() && hit.ShapeIndex < 2)
+            out.Collider = found->second.ShapeKinds[hit.ShapeIndex];
+        return out;
+    }
+
     bool PhysicsSystemImpl::RayCast(const float* origin, const float* direction, float maxDistance, uint32_t layerMask, PhysicsHit* hit)
     {
-        if (!_backend || !origin || !direction || maxDistance <= 0.0f)
+        float ray[3];
+        if (!_backend || !origin || !MakeRay(direction, maxDistance, ray))
             return false;
-        const float length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]);
-        if (length <= 0.0f)
-            return false;
-        const float ray[3] = { direction[0] / length * maxDistance, direction[1] / length * maxDistance, direction[2] / length * maxDistance };
         PhysicsBackendHit result = {};
         if (!_backend->RayCast(origin, ray, layerMask, &result))
             return false;
         if (hit)
-        {
-            *hit = {};
-            hit->Actor = result.UserData;
-            std::memcpy(hit->Point, result.Point, sizeof(hit->Point));
-            std::memcpy(hit->Normal, result.Normal, sizeof(hit->Normal));
-            hit->Distance = result.Distance;
-        }
+            *hit = ToHit(result);
+        return true;
+    }
+
+    int32_t PhysicsSystemImpl::RayCastAll(const float* origin, const float* direction, float maxDistance, uint32_t layerMask, PhysicsHit* out, int32_t capacity)
+    {
+        float ray[3];
+        if (!_backend || !origin || !MakeRay(direction, maxDistance, ray))
+            return 0;
+        const int32_t room = out ? (std::max)(capacity, 0) : 0;
+        _hits.resize(static_cast<size_t>(room));
+        const int32_t total = _backend->RayCastAll(origin, ray, layerMask, _hits.data(), room);
+        for (int32_t i = 0; i < (std::min)(total, room); ++i)
+            out[i] = ToHit(_hits[i]);
+        return total;
+    }
+
+    bool PhysicsSystemImpl::GetTransmission(ActorID actor, PhysicsColliderKind collider, float* transmission) const
+    {
+        const auto found = _bodies.find(actor);
+        const auto kind = static_cast<uint32_t>(collider);
+        if (found == _bodies.end() || !transmission || kind > 1 || !(kind == 0 ? found->second.Colliders.HasShape : found->second.Colliders.HasMesh))
+            return false;
+        std::memcpy(transmission, found->second.Transmission[kind], sizeof(found->second.Transmission[kind]));
         return true;
     }
 

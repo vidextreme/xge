@@ -112,9 +112,13 @@
   </Folder>
   <Folder Name="/tools/verify/">
     <Project Path="xgMCP.Tests/xgMCP.Tests.csproj" />
-    <Project Path="tools/verify/xgMathVerify/xgMathVerify.vcxproj" Id="32fdda35-60f3-47d0-a8c6-cce56856c2c4" />
+    <Project Path="tools/verify/xgVerify/xgVerify.vcxproj" Id="8c1f6d52-3b7e-4e0a-9a41-6d2f0b7c5e93">
+      <BuildDependency Project="xgAudioMiniaudio/xgAudioMiniaudio.vcxproj" />
+      <BuildDependency Project="xgCore/xgCore.vcxproj" />
+      <BuildDependency Project="xgPhysicsJolt/xgPhysicsJolt.vcxproj" />
+    </Project>
     <Project Path="tools/verify/xgRenderGraphVerify/xgRenderGraphVerify.vcxproj" Id="f5d3e88c-009a-417c-9174-d6b7b305194d" />
-    <Project Path="tools/verify/xgMathVerify.Managed/xgMathVerify.Managed.csproj">
+    <Project Path="tools/verify/xgVerify.Managed/xgVerify.Managed.csproj">
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />
       <BuildDependency Project="xgSharedKit.Managed/xgSharedKit.Managed.csproj" />
     </Project>

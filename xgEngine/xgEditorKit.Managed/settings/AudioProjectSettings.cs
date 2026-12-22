@@ -5,7 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace xg.editor
 {
-    // The project's audio mixer (ProjectSettings/Audio.json): how many voices are heard at once and the buses, the master
+    // The project's audio mixer (ProjectSettings/Audio.json): how many voices are heard at once, how walls are
+    // looked for and the buses, the master
     // first. The five built-in buses always exist. The Audio Mixer panel edits it; a player build gets it in
     // GameSettings.xgs (or a config's "AudioSettings" table).
     public sealed class AudioProjectSettings
@@ -13,7 +14,10 @@ namespace xg.editor
         public const string Id = "Audio";
         public const string MaxVoicesKey = "maxVoices";
         public const string BusesKey = "buses";
+        public const string RaysPerFrameKey = "raysPerFrame";
+        public const string IgnoredLayersKey = "ignoredLayers";
         public const int MostVoices = 512;
+        public const int MostRays = 1024;
         public const float MaxVolume = 2.0f;
 
         private static readonly string[] _builtIn = { AudioMixer.Master, "Music", AudioMixer.DefaultBus, "Voice", "UI" };
@@ -24,6 +28,10 @@ namespace xg.editor
         private readonly Dictionary<string, string> _moves = new(StringComparer.Ordinal);
 
         public int MaxVoices = AudioMixer.DefaultMaxVoices;
+        // Rays per frame that look for walls between sounds and the listener.
+        public int RaysPerFrame = AudioMixer.DefaultRaysPerFrame;
+        // Collision layers whose colliders are walls; the file lists the ones left out.
+        public uint OcclusionLayers = ~0u;
         public readonly List<AudioBus> Buses = _builtIn.Select(name => new AudioBus { Name = name, Output = name == AudioMixer.Master ? string.Empty : AudioMixer.Master }).ToList();
 
         // The open project's saved settings (the editor's AudioMixerDriver keeps it current).
@@ -152,6 +160,11 @@ namespace xg.editor
             if (root is null)
                 return settings;
             settings.MaxVoices = Math.Clamp((int)Number(root[MaxVoicesKey], settings.MaxVoices), 1, MostVoices);
+            settings.RaysPerFrame = Math.Clamp((int)Number(root[RaysPerFrameKey], settings.RaysPerFrame), 1, MostRays);
+            if (root[IgnoredLayersKey] is JsonArray ignored)
+                foreach (JsonNode? layer in ignored)
+                    if (Number(layer, -1.0f) is >= 0.0f and < PhysicsProjectSettings.LayerCount and var index)
+                        settings.OcclusionLayers &= ~(1u << (int)index);
             if (root[BusesKey] is not JsonArray buses)
                 return settings;
             foreach (JsonNode? node in buses)
@@ -181,6 +194,8 @@ namespace xg.editor
         public void WriteTo(JsonObject root)
         {
             root[MaxVoicesKey] = MaxVoices;
+            root[RaysPerFrameKey] = RaysPerFrame;
+            root[IgnoredLayersKey] = new JsonArray(Enumerable.Range(0, PhysicsProjectSettings.LayerCount).Where(i => (OcclusionLayers & (1u << i)) == 0).Select(i => (JsonNode?)i).ToArray());
             JsonArray buses = new();
             foreach (AudioBus bus in Buses)
             {
