@@ -30,6 +30,9 @@ namespace xg.editor
         // Fills the settings of a newly created meta file.
         void WriteDefaultSettings(JsonObject import, JsonObject process) { }
 
+        // The same, for importers whose defaults depend on the file (an audio clip's Event ID is its name).
+        void WriteDefaultSettings(string sourcePath, JsonObject import, JsonObject process) => WriteDefaultSettings(import, process);
+
         // The source's hash for the build key, or null to hash the whole file (compositions hash their content without
         // the embedded meta, so tag edits rebuild nothing).
         string? HashSource(string sourcePath) => null;
@@ -42,6 +45,12 @@ namespace xg.editor
         int Version { get; }
         bool Accepts(string rawExtension);
         AssetDataFile Process(AssetDataFile raw, JsonObject settings);
+    }
+
+    // A processor that also needs the asset's source path (project-relative or full, as the build request has it).
+    public interface IAssetPathProcessor
+    {
+        AssetDataFile Process(AssetDataFile raw, JsonObject settings, string sourcePath);
     }
 
     // Progress (optional) receives the build's fraction (0..1) and stage name; it may be called from a worker thread.
@@ -152,7 +161,7 @@ namespace xg.editor
         public bool CanImport(string path) => FindImporter(Path.GetExtension(path)) is not null;
 
         public void WriteDefaultSettings(string path, AssetMeta meta) =>
-            FindImporter(Path.GetExtension(path))?.WriteDefaultSettings(meta.ImportSettings, meta.ProcessSettings);
+            FindImporter(Path.GetExtension(path))?.WriteDefaultSettings(path, meta.ImportSettings, meta.ProcessSettings);
 
         // The generated file with this extension, or null when it hasn't been built.
         public string? FindFile(string guid, string extension)
@@ -290,7 +299,7 @@ namespace xg.editor
                         Stage(0.6f + 0.3f * r / rawFiles.Count, $"Processing {raw.Extension}");
                         IAssetProcessor processor = _processors.FirstOrDefault(p => p.Accepts(raw.Extension))
                             ?? throw new InvalidDataException($"No processor accepts {raw.Extension}");
-                        AssetDataFile processed = processor.Process(raw, request.ProcessSettings);
+                        AssetDataFile processed = processor is IAssetPathProcessor withPath ? withPath.Process(raw, request.ProcessSettings, request.SourcePath) : processor.Process(raw, request.ProcessSettings);
                         string name = guid + processed.Extension;
                         processedNames.Add(name);
                         output[name] = ToChunkFile(processed, guid, guids).ToBytes();

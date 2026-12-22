@@ -149,6 +149,9 @@
     <ClInclude Include="public\xgLights.h" />
     <ClInclude Include="public\xgPhysics.h" />
     <ClInclude Include="public\xgPhysicsBackend.h" />
+    <ClInclude Include="public\xgAudio.h" />
+    <ClInclude Include="public\xgAudioBackend.h" />
+    <ClInclude Include="public\xgAudioDecode.h" />
     <ClInclude Include="public\xgRenderScene.h" />
     <ClInclude Include="public\xgRenderPass.h" />
     <ClInclude Include="public\xgRenderPass.hpp" />

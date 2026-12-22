@@ -191,5 +191,9 @@ namespace xg
         virtual uint32_t Invalidate(const ResourceGUID* file) = 0;
         // True when the handle's resource was invalidated (re-acquire to get the new one) or the handle is stale.
         virtual bool IsStale(ResourceHandle handle) const = 0;
+
+        // Reads up to size bytes from offset of the file ReadFile would read (fewer at its end; size 0 reads nothing) and
+        // reports the file's size. Any thread. Free the bytes with FreeBlob.
+        virtual bool ReadFileRange(const ResourceGUID* file, const char* extension, uint64_t offset, uint64_t size, ResourceBlob* out, uint64_t* fileSize) = 0;
     };
 }

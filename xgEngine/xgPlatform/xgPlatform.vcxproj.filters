@@ -73,6 +73,12 @@
     <ClCompile Include="ImageTGA.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
+    <ClCompile Include="AudioDecode.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="AudioDecodeImpl.c">
+      <Filter>private\source</Filter>
+    </ClCompile>
     <ClCompile Include="DialogSDL.cpp">
       <Filter>private\source</Filter>
     </ClCompile>

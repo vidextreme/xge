@@ -14,6 +14,7 @@ namespace xg
     class RenderSceneSystemImpl;
     class ArchetypeDriveSystemImpl;
     class PhysicsSystemImpl;
+    class AudioSystemImpl;
 
     class SceneDriverImpl : public SceneDriver
     {
@@ -26,6 +27,7 @@ namespace xg
 
         void OnFrame(const FrameEvent* event) override;
         bool SetPhysicsBackend(const char* path) override;
+        bool SetAudioBackend(const char* path) override;
 
     private:
         void Bind();
@@ -44,6 +46,7 @@ namespace xg
         RenderSceneSystemImpl* _renderScene = nullptr;
         ArchetypeDriveSystemImpl* _archetypes = nullptr;
         PhysicsSystemImpl* _physics = nullptr;
+        AudioSystemImpl* _audio = nullptr;
 
         std::vector<SceneDraw> _sceneDraws;
     };

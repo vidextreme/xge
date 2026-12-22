@@ -160,6 +160,8 @@ namespace xg::imui::detail
         Prefab,
         // ApiVersion 51.
         Undo, Redo,
+        // ApiVersion 53.
+        Wave, Note,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

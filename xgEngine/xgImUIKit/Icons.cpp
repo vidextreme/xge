@@ -724,6 +724,30 @@ namespace xg::imui::detail
             dl->PathStroke(col, ImDrawFlags_None, 1.5f);
             break;
         }
+        case Icon::Wave:
+        {
+            constexpr float heights[] = { 3.0f, 6.5f, 10.0f, 5.5f, 8.0f, 3.5f };
+            for (int i = 0; i < 6; ++i)
+            {
+                const float x = 4.5f + i * 3.0f;
+                dl->AddLine(OnGrid(c, h, x, 12.0f - heights[i]), OnGrid(c, h, x, 12.0f + heights[i]), col, 1.5f);
+            }
+            break;
+        }
+        case Icon::Note:
+        {
+            const float r = h * 0.3f;
+            const ImVec2 a = OnGrid(c, h, 7.0f, 18.5f);
+            const ImVec2 b = OnGrid(c, h, 17.5f, 16.0f);
+            dl->AddCircleFilled(a, r, col, 12);
+            dl->AddCircleFilled(b, r, col, 12);
+            const ImVec2 ta(a.x + r - 0.5f, OnGrid(c, h, 0.0f, 6.0f).y);
+            const ImVec2 tb(b.x + r - 0.5f, OnGrid(c, h, 0.0f, 3.5f).y);
+            dl->AddLine(ImVec2(ta.x, a.y), ta, col, 1.5f);
+            dl->AddLine(ImVec2(tb.x, b.y), tb, col, 1.5f);
+            dl->AddLine(ta, tb, col, 2.5f);
+            break;
+        }
         case Icon::Split:
         {
             const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.65f) + 0.5f);

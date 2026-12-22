@@ -64,6 +64,7 @@ namespace xgMCP.CoreCLR
             HistoryCommands.Register(_host);
             SceneQueryCommands.Register(_host);
             PhysicsCommands.Register(_host);
+            AudioCommands.Register(_host);
             InputCommands.Register(_host);
             ViewCaptureCommands.Register(_host);
             SceneFileCommands.Register(_host);

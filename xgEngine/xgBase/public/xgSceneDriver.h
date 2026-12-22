@@ -24,5 +24,8 @@ namespace xg
 
         // Loads the physics backend module (empty or null unloads it).
         virtual bool SetPhysicsBackend(const char* path) = 0;
+
+        // Loads the audio backend module (empty or null unloads it).
+        virtual bool SetAudioBackend(const char* path) = 0;
     };
 }

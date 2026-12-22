@@ -119,6 +119,7 @@ namespace xgEditor.CoreCLR
             {
                 ["RendererModule"] = DefaultEngineValue("RendererModule", "xgRendererDX12"),
                 ["PhysicsModule"] = DefaultEngineValue("PhysicsModule", string.Empty),
+                ["AudioModule"] = DefaultEngineValue("AudioModule", string.Empty),
                 ["EditorUI"] = false,
                 ["EditorMultiViewport"] = false,
                 ["Splash"] = false,

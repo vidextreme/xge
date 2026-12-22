@@ -2795,6 +2795,8 @@ namespace xgEditor.CoreCLR
             DataSmoke.Update();
             PhysicsSmoke.Update();
             PhysicsMaterialSmoke.Update();
+            xg.editor.AudioSmoke.Update();
+            AudioEventLibrary.Update();
             PhysicsZoneSmoke.Update();
             PhysicsHullSmoke.Update();
             PhysicsHullEditSmoke.Update();

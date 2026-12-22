@@ -112,6 +112,9 @@ namespace xg.editor
         // Which assets of the kind the popup offers (every source and "Use Selected"); null offers all.
         public Func<AssetChoice, bool>? Filter { get; set; }
 
+        // Offers the None row (clears the field). Off for pickers that add something, like Popup used to add clips.
+        public bool AllowNone { get; set; } = true;
+
         // The field's thumbnail size for kinds with thumbnails.
         public float ThumbnailSize { get; set; } = FieldThumbnail;
 
@@ -209,6 +212,25 @@ namespace xg.editor
                     Gui.PropertyLabel(" ", EditorOnlyError);
             }
             return changed;
+        }
+
+        // The same picker without a field: call every frame; open = true opens it at position (screen). Returns the GUID
+        // the frame one is picked (the popup then closes).
+        public string? Popup(string id, string kind, Vector2 position, bool open)
+        {
+            string popupId = "asset_picker##" + id;
+            using (Gui.Id(id))
+            {
+                _source.Prepare(AssetBrowser.Current, kind, open);
+                if (open)
+                {
+                    _popupPosition = position;
+                    _picker.Open(popupId, true);
+                }
+                string? picked = _picker.DrawPopup(popupId, _popupPosition, _source, string.Empty);
+                _open = _picker.IsOpen;
+                return picked;
+            }
         }
 
         private static readonly Color32 _dropValid = new(92, 200, 120, 255);
@@ -399,7 +421,8 @@ namespace xg.editor
                     foreach (AssetChoice choice in extra)
                         rows.Add(new PinnedRow(ChoiceRow(choice, null, false, false) with { Current = choice.Guid == current }, choice.Guid));
                 }
-                rows.Add(new PinnedRow(new DrillRow(DrillRowKind.Choice, "None", Current: current.Length == 0), string.Empty));
+                if (_owner.AllowNone)
+                    rows.Add(new PinnedRow(new DrillRow(DrillRowKind.Choice, "None", Current: current.Length == 0), string.Empty));
                 string? currentPath = string.IsNullOrEmpty(current) || current.StartsWith(PendingPrefix, StringComparison.Ordinal) ? null : _browser?.PathOf(current) ?? EngineAssets.PathOf(current);
                 if (currentPath is null)
                     return;

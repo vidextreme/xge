@@ -200,6 +200,7 @@ namespace xgEditor.CoreCLR
             RenderTextureAssets.Register(Pipeline);
             ProfileAssets.Register(Pipeline);
             PhysicsMaterialAssets.Register(Pipeline);
+            AudioClipAssets.Register(Pipeline, DecodeAudio);
             ControlProfileAssets.Register(Pipeline);
             SceneDataAssets.Register(Pipeline);
             PrefabDataAssets.Register(Pipeline);
@@ -948,6 +949,12 @@ namespace xgEditor.CoreCLR
             Version++;
             foreach (AssetMove move in moves)
                 OnMoved(move);
+        }
+
+        private static AudioPCM? DecodeAudio(byte[] data, int channels, int sampleRate)
+        {
+            short[]? samples = Audio.Decode(data, channels, sampleRate, out int outChannels, out int outRate);
+            return samples is null ? null : new AudioPCM(samples, outChannels, outRate);
         }
 
         private static DecodedImage? DecodeImage(string path)

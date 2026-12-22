@@ -10,6 +10,7 @@
 #include "RenderSceneSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
 #include "PhysicsSystemImpl.h"
+#include "AudioSystemImpl.h"
 #include <cstring>
 #include <string>
 
@@ -31,6 +32,7 @@ namespace xg
         _renderScene = static_cast<RenderSceneSystemImpl*>(_engine->GetSubsystem<RenderSceneSystem>(_moduleId));
         _archetypes = static_cast<ArchetypeDriveSystemImpl*>(_engine->GetSubsystem<ArchetypeDriveSystem>(_moduleId));
         _physics = static_cast<PhysicsSystemImpl*>(_engine->GetSubsystem<PhysicsSystem>(_moduleId));
+        _audio = static_cast<AudioSystemImpl*>(_engine->GetSubsystem<AudioSystem>(_moduleId));
         ApplyConfig();
     }
 
@@ -121,6 +123,8 @@ namespace xg
                 _lights->Update(renderer);
             if (_renderScene)
                 _renderScene->Submit(renderer, _lights);
+            if (_audio)
+                _audio->Update(event->Dt);
             break;
         case FramePhase::PostRender:
             if (_renderScene)
@@ -143,6 +147,12 @@ namespace xg
         return _physics && _physics->SetBackendModule(path);
     }
 
+    bool SceneDriverImpl::SetAudioBackend(const char* path)
+    {
+        Bind();
+        return _audio && _audio->SetBackendModule(path);
+    }
+
     void SceneDriverImpl::Shutdown()
     {
         if (_archetypes)
@@ -159,6 +169,7 @@ namespace xg
         _renderScene = nullptr;
         _archetypes = nullptr;
         _physics = nullptr;
+        _audio = nullptr;
         _sceneDraws.clear();
     }
 }

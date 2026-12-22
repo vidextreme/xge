@@ -67,6 +67,8 @@
     <Compile Include="settings\SettingsPages.cs" />
     <Compile Include="settings\PhysicsProjectSettings.cs" />
     <Compile Include="assets\PhysicsMaterialAssets.cs" />
+    <Compile Include="assets\AudioClipAssets.cs" />
+    <Compile Include="assets\AudioEventFiles.cs" />
     <Compile Include="assets\ControlProfileAssets.cs" />
     <Compile Include="tools\ToolUsability.cs" />
     <Compile Include="tools\ITool.cs" />
@@ -105,6 +107,7 @@
     <Compile Include="EditorGUI.cs" />
     <Compile Include="BuiltinDrawers.cs" />
     <Compile Include="AssetPicker.cs" />
+    <Compile Include="AudioEventPicker.cs" />
     <Compile Include="CollisionMeshPicker.cs" />
     <Compile Include="AssetDrillPopup.cs" />
     <Compile Include="kits\KitModel.cs" />

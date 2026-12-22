@@ -103,6 +103,8 @@ namespace xg.imui
         Prefab,
         // ApiVersion 51: curved arrows turning back (Undo) and forward (Redo).
         Undo, Redo,
+        // ApiVersion 53: an audio clip (waveform bars) and an audio event (two beamed notes).
+        Wave, Note,
     }
 
     // Mirrors xg::imui::TextFieldFlags.

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -38,10 +39,13 @@ namespace xg
         bool RemoveSource(uint32_t moduleId, uint32_t source) override;
         bool ReadFile(const ResourceGUID* file, const char* extension, ResourceBlob* out) override;
         void FreeBlob(ResourceBlob* blob) override;
+        bool ReadFileRange(const ResourceGUID* file, const char* extension, uint64_t offset, uint64_t size, ResourceBlob* out, uint64_t* fileSize) override;
         uint32_t Invalidate(const ResourceGUID* file) override;
         bool IsStale(ResourceHandle handle) const override;
 
     private:
+        bool FindFile(const ResourceGUID& file, const char* extension, std::filesystem::path& out);
+
         struct TypeEntry
         {
             std::string Name;

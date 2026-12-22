@@ -125,6 +125,8 @@ internal static partial class Program
         Run(nameof(TestOperations), TestOperations);
         Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
         Run(nameof(TestJSONNumber), TestJSONNumber);
+        Run(nameof(TestAudioEventFile), TestAudioEventFile);
+        Run(nameof(TestAudioEventTable), TestAudioEventTable);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
         Run(nameof(TestPlacementMath), TestPlacementMath);

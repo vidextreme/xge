@@ -2,6 +2,7 @@
     "EngineConfig": {
         "RendererModule": "xgRendererDX12",
         "PhysicsModule": "xgPhysicsJolt",
+        "AudioModule": "xgAudioMiniaudio",
         "EditorUI": true,
         "EditorMultiViewport": true
     },

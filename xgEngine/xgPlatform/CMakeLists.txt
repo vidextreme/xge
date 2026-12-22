@@ -10,11 +10,12 @@ set(_freetypeSources
     ${_freetype}/src/truetype/truetype.c ${_freetype}/src/smooth/smooth.c ${_freetype}/src/autofit/autofit.c
     ${_freetype}/src/psnames/psnames.c ${_freetype}/src/gzip/ftgzip.c)
 set_source_files_properties(${_freetypeSources} PROPERTIES COMPILE_DEFINITIONS "FT2_BUILD_LIBRARY;_CRT_SECURE_NO_WARNINGS")
-xge_quiet_sources(${_freetypeSources})
+xge_quiet_sources(${_freetypeSources} AudioDecodeImpl.c)
+set_source_files_properties(AudioDecodeImpl.c PROPERTIES INCLUDE_DIRECTORIES "${XGE_ROOT}/3rdparty/miniaudio;${XGE_ROOT}/3rdparty/stb")
 
 xge_target(xgPlatform SHARED
     SOURCES pch.cpp PlatformFactory.cpp WindowFactory.cpp WindowSDL.cpp FileWin.cpp FilePosix.cpp UIRenderTargetSDLGPU.cpp
-            ImageSDL.cpp ImageTGA.cpp DialogSDL.cpp PlatformServicesSDL.cpp SplashSDL.cpp
+            ImageSDL.cpp ImageTGA.cpp AudioDecode.cpp AudioDecodeImpl.c DialogSDL.cpp PlatformServicesSDL.cpp SplashSDL.cpp
             ${_freetypeSources}
     INCLUDES ftconfig ${XGE_ROOT}/xgCore/public ${XGE_ROOT}/xgUtility ${_freetype}/include
     DEFINES XGPLATFORM_EXPORTS

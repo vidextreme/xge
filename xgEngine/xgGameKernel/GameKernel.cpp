@@ -13,12 +13,19 @@
 #include "xgEnv.h"
 #include "xgLights.h"
 #include "xgPhysics.h"
+#include "xgAudio.h"
+#include "AudioTest.h"
 #include "xgTransforms.h"
 #include "xgLog.h"
 #include "xgRenderer.h"
 #include "xgRenderPass.hpp"
 #include "xgRenderScene.h"
 #include "xgResources.h"
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -29,6 +36,20 @@ namespace xg
 {
 	namespace
 	{
+		void LoadAudioEvents(ScriptEngine* engine, uint32_t moduleId, const char* dataPath)
+		{
+			auto* audio = engine->GetSubsystem<AudioSystem>(moduleId);
+			if (!audio)
+				return;
+			const std::string path = std::string(dataPath) + "/AudioEvents.xde";
+			std::ifstream file(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
+			if (!file)
+				return;
+			std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			if (data.empty() || !audio->LoadEventTable(data.data(), data.size()))
+				xg::Log(MessageType::Warning, "[Audio] %s isn't a valid audio event table", path.c_str());
+		}
+
 		void LogSettings(RenderSceneSystem* scene, uint64_t feature, const char* label)
 		{
 			char text[512] = {};
@@ -107,6 +128,7 @@ namespace xg
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.scene");
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.archetype");
 		CreateSubsystem(subsystemFactory, actorRegistry, "sim.physics");
+		CreateSubsystem(subsystemFactory, actorRegistry, "sim.audio");
 
 		engine->RegisterSubsystem<SceneGraph>(this, sceneGraphFactory->Create("tree", *actorRegistry));
 		_subsystems.push_back(SceneGraph::SuperTypeID);
@@ -121,6 +143,13 @@ namespace xg
 			const EngineConfig* config = engine->GetEngineConfig();
 			if (config && config->PhysicsModule && *config->PhysicsModule)
 				_sceneDriver->SetPhysicsBackend(config->PhysicsModule);
+			if (config && config->AudioModule && *config->AudioModule)
+				_sceneDriver->SetAudioBackend(config->AudioModule);
+			if (config && config->DataPath && *config->DataPath)
+				LoadAudioEvents(engine, GetModuleId(), config->DataPath);
+			char audioTest[32] = {};
+			if (xg::GetEnv("XG_AUDIO_TEST", audioTest, sizeof(audioTest)) && (!std::strcmp(audioTest, "clips") || !std::strcmp(audioTest, "events") || !std::strcmp(audioTest, "all")))
+				RunAudioTest(engine, GetModuleId(), audioTest);
 		}
 		return true;
 	}

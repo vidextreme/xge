@@ -29,6 +29,8 @@
 #include "RenderSceneSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
 #include "PhysicsSystemImpl.h"
+#include "AudioSystemImpl.h"
+#include "AudioClipResources.h"
 #include "PhysicsMaterialResources.h"
 #include "CollisionResources.h"
 #include "ArchetypeResources.h"
@@ -507,6 +509,17 @@ namespace xg
                 physicsSystem->SetResources(resources, RegisterPhysicsMaterialResources(*resources, moduleID),
                                                 RegisterCollisionResources(*resources, moduleID));
                 return physicsSystem;
+            });
+
+        subsystemFactory->Register<AudioSystem>("sim.audio",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* audio = new AudioSystemImpl(&reg, engine->GetSubsystem<TransformSystem>(moduleID), moduleID);
+                audio->SetJobs(engine->GetSubsystem<JobSystem>(moduleID));
+                if (auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID))
+                    audio->SetResources(resources, RegisterAudioClipResources(*resources, moduleID));
+                return audio;
             });
 
         subsystemFactory->Register<SceneDriver>("scene.driver",

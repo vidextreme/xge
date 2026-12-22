@@ -51,6 +51,33 @@ namespace xg
             return true;
         }
 
+        bool ReadFilePart(const std::filesystem::path& path, uint64_t offset, uint64_t size, ResourceBlob* out, uint64_t* fileSize)
+        {
+            std::ifstream stream(path, std::ios::binary | std::ios::ate);
+            if (!stream)
+                return false;
+            const std::streamoff total = stream.tellg();
+            if (total < 0)
+                return false;
+            if (fileSize)
+                *fileSize = static_cast<uint64_t>(total);
+            const uint64_t available = offset < static_cast<uint64_t>(total) ? static_cast<uint64_t>(total) - offset : 0;
+            const uint64_t count = (std::min)(size, available);
+            auto* bytes = new uint8_t[static_cast<size_t>(count) + 1];
+            if (count > 0)
+            {
+                stream.seekg(static_cast<std::streamoff>(offset));
+                if (!stream.read(reinterpret_cast<char*>(bytes), static_cast<std::streamsize>(count)))
+                {
+                    delete[] bytes;
+                    return false;
+                }
+            }
+            out->Data = bytes;
+            out->Size = count;
+            return true;
+        }
+
         bool IsAsync(const ResourceTypeDesc& desc)
         {
             return (static_cast<uint32_t>(desc.Flags) & static_cast<uint32_t>(ResourceTypeFlags::Async)) != 0;
@@ -439,7 +466,23 @@ namespace xg
             return false;
         out->Data = nullptr;
         out->Size = 0;
-        const ResourceID id{ *file, {} };
+        std::filesystem::path path;
+        return FindFile(*file, extension, path) && ReadWholeFile(path, out);
+    }
+
+    bool ResourceSystemImpl::ReadFileRange(const ResourceGUID* file, const char* extension, uint64_t offset, uint64_t size, ResourceBlob* out, uint64_t* fileSize)
+    {
+        if (!file || IsZero(*file) || !extension || !out)
+            return false;
+        out->Data = nullptr;
+        out->Size = 0;
+        std::filesystem::path path;
+        return FindFile(*file, extension, path) && ReadFilePart(path, offset, size, out, fileSize);
+    }
+
+    bool ResourceSystemImpl::FindFile(const ResourceGUID& file, const char* extension, std::filesystem::path& out)
+    {
+        const ResourceID id{ file, {} };
         IDText guid(id);
         const std::string name = std::string(guid.Text) + "." + extension;
 
@@ -455,14 +498,20 @@ namespace xg
             const std::filesystem::path root = PathFromUTF8(rootText);
             const std::filesystem::path direct = root / PathFromUTF8(name);
             if (std::filesystem::is_regular_file(direct, error))
-                return ReadWholeFile(direct, out);
+            {
+                out = direct;
+                return true;
+            }
             for (std::filesystem::directory_iterator it(root, error), end; !error && it != end; it.increment(error))
             {
                 if (!it->is_directory(error))
                     continue;
                 const std::filesystem::path nested = it->path() / PathFromUTF8(name);
                 if (std::filesystem::is_regular_file(nested, error))
-                    return ReadWholeFile(nested, out);
+                {
+                    out = nested;
+                    return true;
+                }
             }
         }
         return false;

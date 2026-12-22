@@ -77,6 +77,10 @@ namespace xg
         XG_FIELD()
         const char* PhysicsModule = nullptr;
 
+        // Audio backend module (e.g. "xgAudioMiniaudio"); empty runs silent.
+        XG_FIELD()
+        const char* AudioModule = nullptr;
+
         // Fixed steps per second for OnFixedUpdate and physics, and the most run in one frame (time beyond is dropped).
         XG_FIELD()
         int FixedUpdateHz = 60;

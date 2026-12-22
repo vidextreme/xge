@@ -130,6 +130,15 @@
     <ClCompile Include="UIRenderTargetSDLGPU.cpp" />
     <ClCompile Include="ImageSDL.cpp" />
     <ClCompile Include="ImageTGA.cpp" />
+    <ClCompile Include="AudioDecode.cpp" />
+    <ClCompile Include="AudioDecodeImpl.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <SDLCheck>false</SDLCheck>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>..\3rdparty\miniaudio;..\3rdparty\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="DialogSDL.cpp" />
     <ClCompile Include="PlatformServicesSDL.cpp" />
     <ClCompile Include="SplashSDL.cpp" />

@@ -97,6 +97,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 ProfileColor = new(127, 209, 168, 255);
         // The icon colour of physics materials (.xpm), the collider components' colour.
         public static readonly Color32 PhysicsMaterialColor = new(124, 196, 127, 255);
+        // The icon colour of audio clips, also used by the clip Inspector and the Audio Events editor.
+        public static readonly Color32 AudioColor = new(118, 196, 126, 255);
         // The icon colour of control profiles (.xcc), also used by the Control Profile Editor.
         public static readonly Color32 ControlProfileColor = new(214, 150, 226, 255);
         // The tag colour of shader files (.hlsl).
@@ -226,7 +228,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => Icon.Lighting,
             AssetKind.PhysicsMaterial => Icon.Physics,
             AssetKind.ControlProfile => Icon.Game,
-            AssetKind.Audio => Icon.Audio,
+            AssetKind.Audio => Icon.Wave,
             AssetKind.Scene => Icon.Scene,
             AssetKind.Document => Icon.MarkdownFile,
             AssetKind.KitAssembly => Icon.Puzzle,
@@ -248,6 +250,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => ProfileColor,
             AssetKind.PhysicsMaterial => PhysicsMaterialColor,
             AssetKind.ControlProfile => ControlProfileColor,
+            AssetKind.Audio => AudioColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
             AssetKind.Document => DocumentColor,
             AssetKind.KitAssembly => KitGui.FolderColor,
