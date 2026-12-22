@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "303e3570c89541e4a52cdd929d38a5c5",
+    "tags": [],
+    "items": [
+      {
+        "kind": "physicsmaterial",
+        "path": "",
+        "guid": "538f5aa712a14b49b45055da1f9e4a8f"
+      }
+    ]
+  },
+  "friction": 0.7,
+  "density": 2400,
+  "acoustics": {
+    "preset": "Concrete"
+  }
+}

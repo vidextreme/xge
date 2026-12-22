@@ -11,12 +11,14 @@ namespace xgEditor.CoreCLR
 {
     // Test hook (XG_UI_TEST_GIZMO=<actor>|group=<group>[+...]:move|rotate|scale|select[:local][:center][:snap][:hover=<handle>]
     // [:drag=<handle>,dx,dy][:hold][:cancel][:pick=x,y]): selects, activates the tool and feeds the Scene view's pointer
-    // path (handles x, y, z, px, py, pz, center, view). hold keeps the button down, pick clicks at a part of the view (0..1).
+    // path (handles x, y, z, px, py, pz, center, view; right, left, top, bottom of an audio portal). hold keeps the button down, pick clicks at a part of the view (0..1).
     internal sealed class GizmoTest
     {
         private const int SetupFrame = 130;
         private const int PressFrame = 150;
         private const int MoveFrames = 20;
+
+        private static readonly string[] _portalHandles = ["right", "left", "top", "bottom"];
 
         private readonly string[] _parts;
         private readonly string[] _names;
@@ -130,6 +132,11 @@ namespace xgEditor.CoreCLR
                 return;
             }
             string[] drag = (Value("drag") ?? Value("hover") ?? "").Split(',');
+            if (Array.IndexOf(_portalHandles, drag[0]) is var edge && edge >= 0 && drag.Length == 3 && AudioPortalHandles.TryGetPoint(view, edge, out _start))
+            {
+                _move = new Vector2(Number(drag[1]), Number(drag[2]));
+                return;
+            }
             _handle = Handle(drag[0]);
             if (drag.Length == 3)
                 _move = new Vector2(Number(drag[1]), Number(drag[2]));

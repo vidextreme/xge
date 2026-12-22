@@ -10,6 +10,7 @@
 #include "xgLog.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -162,14 +163,158 @@ namespace xg
             static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 1, 0 };
         };
 
-        // A voice's low-pass filter (two poles). The game sets Target; the audio thread slides to it over a block, so moving
-        // it never clicks. A coefficient of 1 lets everything through.
+        // The room's echo: eight delay lines that feed each other, after a few allpasses that smear the attacks. Highs die
+        // away faster than lows. Its input is what the voices send; it makes only the echo. Decay is set by the game and the
+        // audio thread slides to it.
+        struct ReverbNode
+        {
+            static constexpr int Lines = 8;
+            static constexpr int Smears = 4;
+            static constexpr float Seconds[Lines] = { 0.0297f, 0.0371f, 0.0411f, 0.0437f, 0.0533f, 0.0617f, 0.0683f, 0.0791f };
+            static constexpr float SmearSeconds[Smears] = { 0.0047f, 0.0036f, 0.0127f, 0.0093f };
+            static constexpr float SmearGain = 0.6f;
+            // How much faster the highs die, and the level that makes a 1 second echo about as loud as its source.
+            static constexpr float HighDecay = 0.45f;
+            static constexpr float HighHertz = 4000.0f;
+            static constexpr float Level = 0.35f;
+            static constexpr float Inaudible = 1e-6f;
+
+            struct Delay
+            {
+                std::vector<float> Samples;
+                size_t At = 0;
+
+                float Read() const { return Samples[At]; }
+                void Write(float value)
+                {
+                    Samples[At] = value;
+                    if (++At == Samples.size())
+                        At = 0;
+                }
+            };
+
+            ma_node_base Base = {};
+            uint32_t Channels = 0;
+            float SampleRate = 48000.0f;
+            std::atomic<float> Decay = 1.0f;
+            float Current = 1.0f;
+            float DampCoefficient = 1.0f;
+            Delay Line[Lines];
+            Delay Smear[2][Smears];
+            float Damp[Lines] = {};
+            float LowGain[Lines] = {};
+            float HighGain[Lines] = {};
+            uint32_t QuietFrames = 0;
+            uint32_t LongestFrames = 0;
+
+            void Init(uint32_t channels, uint32_t sampleRate)
+            {
+                Channels = channels;
+                SampleRate = static_cast<float>(sampleRate);
+                DampCoefficient = 1.0f - std::exp(-6.2831853f * HighHertz / SampleRate);
+                for (int i = 0; i < Lines; ++i)
+                    Line[i].Samples.assign(static_cast<size_t>(Seconds[i] * SampleRate), 0.0f);
+                for (int side = 0; side < 2; ++side)
+                    for (int i = 0; i < Smears; ++i)
+                        Smear[side][i].Samples.assign(static_cast<size_t>(SmearSeconds[i] * SampleRate) + static_cast<size_t>(side * 23), 0.0f);
+                LongestFrames = static_cast<uint32_t>(Line[Lines - 1].Samples.size());
+                QuietFrames = LongestFrames;
+                SetGains();
+            }
+
+            void SetGains()
+            {
+                for (int i = 0; i < Lines; ++i)
+                {
+                    const float seconds = static_cast<float>(Line[i].Samples.size()) / SampleRate;
+                    LowGain[i] = std::pow(10.0f, -3.0f * seconds / Current);
+                    HighGain[i] = std::pow(10.0f, -3.0f * seconds / (Current * HighDecay));
+                }
+            }
+
+            float Smooth(int side, float value)
+            {
+                for (Delay& delay : Smear[side])
+                {
+                    const float old = delay.Read();
+                    const float in = value - SmearGain * old;
+                    delay.Write(in);
+                    value = old + SmearGain * in;
+                }
+                return value;
+            }
+
+            static void Process(ma_node* node, const float** in, ma_uint32*, float** out, ma_uint32* frameCount)
+            {
+                auto* self = static_cast<ReverbNode*>(node);
+                const uint32_t channels = self->Channels;
+                const ma_uint32 frames = *frameCount;
+                const size_t bytes = static_cast<size_t>(frames) * channels * sizeof(float);
+                const float* source = in ? in[0] : nullptr;
+                float loudest = 0.0f;
+                for (size_t i = 0; source && i < static_cast<size_t>(frames) * channels; ++i)
+                    loudest = (std::max)(loudest, std::fabs(source[i]));
+                std::memset(out[0], 0, bytes);
+                if (loudest < Inaudible && self->QuietFrames >= self->LongestFrames)
+                {
+                    self->Current = self->Decay.load(std::memory_order_relaxed);
+                    self->SetGains();
+                    return;
+                }
+                const float target = self->Decay.load(std::memory_order_relaxed);
+                if (self->Current != target)
+                {
+                    self->Current += (target - self->Current) * 0.2f;
+                    if (std::fabs(target - self->Current) < 0.001f)
+                        self->Current = target;
+                    self->SetGains();
+                }
+                float peak = 0.0f;
+                for (ma_uint32 f = 0; f < frames; ++f)
+                {
+                    const float left = self->Smooth(0, source ? source[f * channels] : 0.0f);
+                    const float right = self->Smooth(1, source ? source[f * channels + (channels > 1 ? 1 : 0)] : 0.0f);
+                    float value[Lines];
+                    float sum = 0.0f;
+                    for (int i = 0; i < Lines; ++i)
+                    {
+                        const float read = self->Line[i].Read();
+                        self->Damp[i] += self->DampCoefficient * (read - self->Damp[i]);
+                        value[i] = self->HighGain[i] * read + (self->LowGain[i] - self->HighGain[i]) * self->Damp[i];
+                        sum += value[i];
+                    }
+                    float side[2] = {};
+                    for (int i = 0; i < Lines; ++i)
+                    {
+                        self->Line[i].Write(value[i] - sum * (2.0f / Lines) + ((i & 1) ? right : left) + 1e-20f);
+                        side[i & 1] += (i & 2) ? -value[i] : value[i];
+                        peak = (std::max)(peak, std::fabs(value[i]));
+                    }
+                    if (channels == 1)
+                        out[0][f] = (side[0] + side[1]) * 0.5f * Level;
+                    else
+                    {
+                        out[0][f * channels] = side[0] * Level;
+                        out[0][f * channels + 1] = side[1] * Level;
+                    }
+                }
+                self->QuietFrames = loudest < Inaudible && peak < Inaudible ? (std::min)(self->QuietFrames + frames, self->LongestFrames) : 0;
+            }
+
+            static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT };
+        };
+
+        // A voice's low-pass filter (two poles), and its send: the first output is the filtered sound, the second the share
+        // of it for the reverb. The game sets the targets; the audio thread slides to them over a block, so moving them never
+        // clicks. A coefficient of 1 lets everything through.
         struct LowPassNode
         {
             ma_node_base Base = {};
             uint32_t Channels = 0;
             std::atomic<float> Target = 1.0f;
             float Current = 1.0f;
+            std::atomic<float> SendTarget = 0.0f;
+            float Send = 0.0f;
             float Stage[2][MA_MAX_CHANNELS] = {};
 
             static float Coefficient(float hertz, uint32_t sampleRate)
@@ -185,11 +330,26 @@ namespace xg
                 const float target = self->Target.load(std::memory_order_relaxed);
                 if (frames == 0)
                     return;
+                Filter(self, in[0], out[0], frames, target);
+                const float send = self->SendTarget.load(std::memory_order_relaxed);
+                const float step = (send - self->Send) / static_cast<float>(frames);
+                for (ma_uint32 i = 0; i < frames; ++i)
+                {
+                    const float share = i + 1 == frames ? send : self->Send + step * static_cast<float>(i + 1);
+                    for (uint32_t c = 0; c < channels; ++c)
+                        out[1][i * channels + c] = out[0][i * channels + c] * share;
+                }
+                self->Send = send;
+            }
+
+            static void Filter(LowPassNode* self, const float* in, float* out, ma_uint32 frames, float target)
+            {
+                const uint32_t channels = self->Channels;
                 if (self->Current == 1.0f && target == 1.0f)
                 {
-                    std::memcpy(out[0], in[0], static_cast<size_t>(frames) * channels * sizeof(float));
+                    std::memcpy(out, in, static_cast<size_t>(frames) * channels * sizeof(float));
                     for (uint32_t c = 0; c < channels; ++c)
-                        self->Stage[0][c] = self->Stage[1][c] = in[0][(frames - 1) * channels + c];
+                        self->Stage[0][c] = self->Stage[1][c] = in[(frames - 1) * channels + c];
                     return;
                 }
                 const float step = (target - self->Current) / static_cast<float>(frames);
@@ -198,15 +358,15 @@ namespace xg
                     const float a = i + 1 == frames ? target : self->Current + step * static_cast<float>(i + 1);
                     for (uint32_t c = 0; c < channels; ++c)
                     {
-                        self->Stage[0][c] += a * (in[0][i * channels + c] - self->Stage[0][c]);
+                        self->Stage[0][c] += a * (in[i * channels + c] - self->Stage[0][c]);
                         self->Stage[1][c] += a * (self->Stage[0][c] - self->Stage[1][c]);
-                        out[0][i * channels + c] = self->Stage[1][c];
+                        out[i * channels + c] = self->Stage[1][c];
                     }
                 }
                 self->Current = target;
             }
 
-            static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 1, 0 };
+            static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 2, 0 };
         };
 
         // A bus: a sound group (its volume), then its meter, then the parent's group.
@@ -258,12 +418,15 @@ namespace xg
                     config.sampleRate = RenderSampleRate;
                     config.channels = RenderChannels;
                 }
+                config.dataCallback = &DeviceCallback;
+                config.pProcessUserData = this;
                 if (ma_engine_init(&config, &_engine) != MA_SUCCESS)
                 {
                     xg::Log(MessageType::Error, "[Audio] miniaudio couldn't start the audio engine");
                     return false;
                 }
                 _engineReady = true;
+                AddReverb();
 
                 if (_rendering)
                 {
@@ -292,6 +455,8 @@ namespace xg
                     Release(*voice);
                 _voices.clear();
                 ReleaseBuses(_buses);
+                if (_reverbReady)
+                    ma_node_uninit(&_reverb, nullptr);
                 if (_encoderReady)
                 {
                     ma_encoder_uninit(&_encoder);
@@ -402,7 +567,7 @@ namespace xg
                     ma_sound_set_directional_attenuation_factor(&voice->Sound, (std::clamp)(desc->SpatialBlend, 0.0f, 1.0f));
                     ma_sound_set_doppler_factor(&voice->Sound, HasFlag(desc->Flags, AudioPlayFlags::NoDoppler) ? 0.0f : 1.0f);
                 }
-                AddFilter(*voice, desc->Acoustics.LowPassHz);
+                AddFilter(*voice, desc->Acoustics);
                 voice->Bus = desc->Bus ? desc->Bus : "";
                 AttachToBus(*voice);
                 if (desc->FadeInSeconds > 0.0f)
@@ -463,6 +628,7 @@ namespace xg
                     ma_sound_set_velocity(sound, velocity.x, velocity.y, velocity.z);
                     ma_sound_set_volume(sound, updates[i].Volume * acoustics.DirectGain);
                     it->second->Filter.Target.store(LowPassNode::Coefficient(acoustics.LowPassHz, ma_engine_get_sample_rate(&_engine)), std::memory_order_relaxed);
+                    it->second->Filter.SendTarget.store(acoustics.ReverbSend, std::memory_order_relaxed);
                     ma_sound_set_pitch(sound, updates[i].Pitch > 0.0f ? updates[i].Pitch : 1.0f);
                     ma_sound_set_directional_attenuation_factor(sound, (std::clamp)(updates[i].SpatialBlend, 0.0f, 1.0f));
                 }
@@ -533,6 +699,12 @@ namespace xg
                 return count;
             }
 
+            void SetReverb(const AudioReverbDesc* reverb) override
+            {
+                if (reverb && reverb->Size >= sizeof(AudioReverbDesc) && reverb->DecaySeconds > 0.0f)
+                    _reverb.Decay.store(reverb->DecaySeconds, std::memory_order_relaxed);
+            }
+
             void SetPaused(bool paused) override
             {
                 if (_paused == paused)
@@ -571,21 +743,65 @@ namespace xg
                     return;
                 stats->Voices = static_cast<int32_t>(_voices.size());
                 stats->Sounds = static_cast<int32_t>(_clips.size());
-                stats->Load = 0.0f;
+                stats->Load = _load.load(std::memory_order_relaxed);
             }
 
         private:
             using BusList = std::vector<std::unique_ptr<BusNode>>;
 
-            void AddFilter(Voice& voice, float hertz)
+            static void DeviceCallback(ma_device* device, void* out, const void*, ma_uint32 frames)
+            {
+                auto* engine = static_cast<ma_engine*>(device->pUserData);
+                static_cast<MiniaudioBackend*>(engine->pProcessUserData)->Mix(out, frames, nullptr);
+            }
+
+            // Mixes and keeps the share of the block's time it took, slowly falling.
+            void Mix(void* out, ma_uint64 frames, ma_uint64* read)
+            {
+                const auto start = std::chrono::steady_clock::now();
+                ma_engine_read_pcm_frames(&_engine, out, frames, read);
+                const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+                const float load = frames ? seconds * static_cast<float>(ma_engine_get_sample_rate(&_engine)) / static_cast<float>(frames) : 0.0f;
+                const float old = _load.load(std::memory_order_relaxed);
+                _load.store(old + ((std::min)(load, 1.0f) - old) * (load > old ? 0.5f : 0.05f), std::memory_order_relaxed);
+            }
+
+            void AddReverb()
             {
                 const ma_uint32 channels = ma_engine_get_channels(&_engine);
+                _reverb.Init(channels, ma_engine_get_sample_rate(&_engine));
                 ma_node_config config = ma_node_config_init();
-                config.vtable = &LowPassNode::VTable;
+                config.vtable = &ReverbNode::VTable;
                 config.pInputChannels = &channels;
                 config.pOutputChannels = &channels;
-                voice.Filter.Channels = channels;
-                voice.Filter.Current = LowPassNode::Coefficient(hertz, ma_engine_get_sample_rate(&_engine));
+                _reverbReady = ma_node_init(ma_engine_get_node_graph(&_engine), &config, nullptr, &_reverb) == MA_SUCCESS;
+            }
+
+            // The echo joins the master bus. Without buses there is none: the voices play straight into the end.
+            void AttachReverb()
+            {
+                if (!_reverbReady)
+                    return;
+                for (const auto& bus : _buses)
+                    if (bus->GroupReady && bus->Parent.empty())
+                    {
+                        ma_node_attach_output_bus(&_reverb, 0, &bus->Group, 0);
+                        return;
+                    }
+                ma_node_detach_output_bus(&_reverb, 0);
+            }
+
+            void AddFilter(Voice& voice, const AcousticResult& acoustics)
+            {
+                const ma_uint32 channels[2] = { ma_engine_get_channels(&_engine), ma_engine_get_channels(&_engine) };
+                ma_node_config config = ma_node_config_init();
+                config.vtable = &LowPassNode::VTable;
+                config.pInputChannels = channels;
+                config.pOutputChannels = channels;
+                voice.Filter.Channels = channels[0];
+                voice.Filter.Send = acoustics.ReverbSend;
+                voice.Filter.SendTarget.store(acoustics.ReverbSend, std::memory_order_relaxed);
+                voice.Filter.Current = LowPassNode::Coefficient(acoustics.LowPassHz, ma_engine_get_sample_rate(&_engine));
                 voice.Filter.Target.store(voice.Filter.Current, std::memory_order_relaxed);
                 voice.FilterReady = ma_node_init(ma_engine_get_node_graph(&_engine), &config, nullptr, &voice.Filter) == MA_SUCCESS;
                 if (voice.FilterReady)
@@ -595,9 +811,17 @@ namespace xg
             void AttachToBus(Voice& voice)
             {
                 ma_node* target = ma_engine_get_endpoint(&_engine);
+                bool onBus = false;
                 for (const auto& bus : _buses)
                     if (bus->GroupReady && bus->Name == voice.Bus)
+                    {
                         target = &bus->Group;
+                        onBus = true;
+                    }
+                if (voice.FilterReady && _reverbReady && onBus)
+                    ma_node_attach_output_bus(&voice.Filter, 1, &_reverb, 0);
+                else if (voice.FilterReady)
+                    ma_node_detach_output_bus(&voice.Filter, 1);
                 ma_node_attach_output_bus(voice.FilterReady ? static_cast<ma_node*>(&voice.Filter) : &voice.Sound, 0, target, 0);
             }
 
@@ -639,6 +863,7 @@ namespace xg
                             target = &parent->Group;
                     ma_node_attach_output_bus(&bus->Meter, 0, target, 0);
                 }
+                AttachReverb();
                 for (auto& [id, voice] : _voices)
                     AttachToBus(*voice);
                 ReleaseBuses(old);
@@ -685,7 +910,7 @@ namespace xg
                 {
                     ma_uint64 chunk = (std::min)(frames, static_cast<ma_uint64>(1024));
                     ma_uint64 read = 0;
-                    ma_engine_read_pcm_frames(&_engine, block, chunk, &read);
+                    Mix(block, chunk, &read);
                     if (read < chunk)
                         std::memset(block + read * RenderChannels, 0, static_cast<size_t>(chunk - read) * RenderChannels * sizeof(float));
                     ma_pcm_f32_to_s16(pcm, block, chunk * RenderChannels, ma_dither_mode_none);
@@ -707,6 +932,9 @@ namespace xg
             std::unordered_map<uint32_t, Clip> _clips;
             std::unordered_map<uint32_t, std::unique_ptr<Voice>> _voices;
             BusList _buses;
+            ReverbNode _reverb;
+            bool _reverbReady = false;
+            std::atomic<float> _load{ 0.0f };
             std::vector<AudioVoiceEvent> _events;
             uint32_t _nextClip = 1;
             uint32_t _nextVoice = 1;

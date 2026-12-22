@@ -18,6 +18,7 @@ namespace xg
         float DirectGain;
         // 0 = off.
         float LowPassHz;
+        // How much of the voice, after its volume and filter, goes to the reverb (SetReverb).
         float ReverbSend;
         // AcousticFlags.
         uint32_t Flags;
@@ -124,6 +125,14 @@ namespace xg
         uint32_t PeriodFrames;
     };
 
+    // The echo of the room the listener is in. The backend slides to it.
+    struct AudioReverbDesc
+    {
+        uint32_t Size;
+        // Until it is 60 dB quieter.
+        float DecaySeconds;
+    };
+
     // What an audio backend module (EngineConfig.AudioModule, e.g. xgAudioMiniaudio) implements for the engine's
     // AudioSystem. Only C types cross. A voice id is one play, not one sound: an event may start several sounds and its
     // voice finishes once all of them end. Called on the main thread only; the backend mixes on its own thread. New
@@ -165,6 +174,7 @@ namespace xg
         virtual uint64_t GetVoiceFrame(uint32_t voice) const = 0;
         // The loudest sample of each bus since the last call, in SetBuses order, after its volume. Returns how many.
         virtual int32_t GetBusLevels(AudioBusLevel* out, int32_t capacity) = 0;
+        virtual void SetReverb(const AudioReverbDesc* reverb) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateAudioBackend, AudioBackend*, const AudioBackendDesc*);

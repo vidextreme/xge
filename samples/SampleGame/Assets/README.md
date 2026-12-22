@@ -16,6 +16,16 @@ A tour of the engine's features. Open [Scenes/Showcase](Scenes/Showcase.xcs), pr
   - Volumes blend per camera.
 - **Main Camera**: the Game panel and Standalone play render through it.
 
+## Audio
+
+Open [Scenes/AudioRooms](Scenes/AudioRooms.xcs) and press **Play** with the sound on. Walker walks from a concrete hall into a small closet and back, and carries the Audio Listener.
+
+- **Reverb Zones**: Hall Reverb has a long echo and Closet Reverb a very short one. Listen to the footsteps change at the door.
+- **Audio Portal**: Doorway marks the opening. Door (`SoundDoor`) slides aside when Walker is near, and Radio behind it goes from muffled to clear. Select Radio during play to see its rays.
+- **Walls**: Generator hums outside. The hall's red wall is [Wood](Physics/Wood.xpm), the others are [Stone](Physics/Stone.xpm) (Concrete), so it is heard best next to the red one.
+- **Audio events**: SampleRadio and SampleGenerator are clips. SampleSteps picks one of three clips with a random pitch (Tools > Audio > Audio Events).
+- **Mixer**: Radio plays on Music, the rest on Effects. Watch them in the Audio panel, or the total in the status bar.
+
 ## Render features
 
 These show in the Scene and Game panels; there is no actor to select.
@@ -45,6 +55,8 @@ Runtime scripts are everything under Assets except Editor folders.
 - [Wave.cs](Scripts/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
 - [SceneLighting.cs](Scripts/SceneLighting.cs): creates the sun, two point lights and the environment at runtime.
 - [PhysicsPlayground.cs](Scripts/PhysicsPlayground.cs): physics from code: a pyramid of crates and a Ball whose `Launcher` pushes it in `OnFixedUpdate` and logs its contacts (press Play; needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config).
+- [SoundWalk.cs](Scripts/SoundWalk.cs): plays an audio event from code at every step. See Walker in AudioRooms.
+- [SoundDoor.cs](Scripts/SoundDoor.cs): a door that opens for a visitor. It knows nothing about sound. See Door in AudioRooms.
 - Render features:
   - [ColorAdjust.cs](Scripts/ColorAdjust.cs): a render feature with settings (`RenderFeature<TSettings>`, `[Setting]` ranges, defaults from the struct's constructor). Its pass shader is [pass.coloradjust.hlsl](Shaders/pass.coloradjust.hlsl).
   - [Vignette.cs](Scripts/Vignette.cs): another one, with `Vector2` and `Color` settings.

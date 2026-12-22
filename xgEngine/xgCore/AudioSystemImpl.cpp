@@ -115,6 +115,7 @@ namespace xg
         SendBuses();
         _backend->SetListener(&_listener);
         _backend->SetPaused(_paused);
+        _sentDecay = 0.0f;
         xg::Log(MessageType::Info, "[Audio] Backend %s", _backendName.c_str());
     }
 
@@ -274,9 +275,9 @@ namespace xg
         if (IsOccludable(state) && _raysLeft >= AcousticSolver::CostOf(state.SourceRadius))
         {
             TraceWalls(FindGraph(), state);
-            state.DirectGain = state.TargetGain;
-            state.CutoffHz = state.TargetHz;
+            SnapAcoustics(state);
         }
+        state.ReverbSend = ReverbSendOf(state);
         state.Level = state.Volume * state.Gain * state.DirectGain * BusGain(bus);
         if (limited && CountVoices(0) >= static_cast<int32_t>(_maxVoices))
         {
@@ -361,6 +362,13 @@ namespace xg
         update.Acoustics = ClearAcoustics();
         update.Acoustics.DirectGain = state.DirectGain;
         update.Acoustics.LowPassHz = state.CutoffHz < AcousticSolver::OpenHz ? state.CutoffHz : 0.0f;
+        update.Acoustics.ReverbSend = state.ReverbSend;
+        if (state.Shift[0] != 0.0f || state.Shift[1] != 0.0f || state.Shift[2] != 0.0f)
+        {
+            update.Acoustics.Flags = AcousticFlags::ApparentPosition;
+            for (int i = 0; i < 3; ++i)
+                update.Acoustics.ApparentPosition[i] = state.Position[i] + state.Shift[i];
+        }
         update.SpatialBlend = state.SpatialBlend;
         return update;
     }
@@ -456,6 +464,10 @@ namespace xg
         stats->Emitters = static_cast<int32_t>(_emitters.size());
         stats->BackendVoices = 0;
         stats->BackendLoad = 0.0f;
+        stats->Rays = _raysLastFrame;
+        stats->RaysPerFrame = static_cast<int32_t>(_raysPerFrame);
+        stats->ReverbWet = _reverbWet;
+        stats->ReverbDecay = _reverbDecay;
         if (_backend)
         {
             AudioBackendStats backend = {};
@@ -677,7 +689,10 @@ namespace xg
         }
 
         _raysLeft = static_cast<int32_t>(_raysPerFrame);
+        _raysCast = 0;
         UpdateListener(dt);
+        CollectPortals();
+        UpdateReverb(dt);
         UpdateSources();
         for (auto& [id, state] : _plays)
         {
@@ -685,6 +700,9 @@ namespace xg
             state.Gain = GainOf(state);
         }
         UpdateAcoustics(dt);
+        _raysLastFrame = _raysCast;
+        for (auto& [id, state] : _plays)
+            state.ReverbSend = ReverbSendOf(state);
         for (auto& [id, state] : _plays)
             state.Level = state.Volume * state.Gain * state.DirectGain * BusGain(state.BusIndex);
         if (IsClipBackend())

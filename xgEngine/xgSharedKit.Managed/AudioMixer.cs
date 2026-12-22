@@ -66,7 +66,14 @@ namespace xg
         public uint Priority;
         public float Level;
         public AudioPlayStatus Status;
-        private readonly uint _reserved;
+        // How much goes to the reverb.
+        public float ReverbSend;
+        // Metres to the listener in a straight line; negative for a 2D play.
+        public float Distance;
+        // What the walls leave (1 = clear), its low-pass cutoff (0 = off), and how much of it comes through a portal.
+        public float DirectGain;
+        public float LowPassHz;
+        public float PortalShare;
     }
 
     // The mixer: buses and the voice limit. Games set bus volumes (an options menu); the editor applies the project's

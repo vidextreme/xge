@@ -59,7 +59,6 @@ namespace xgEditor.CoreCLR
         private int _virtual;
         private bool _playingOnly;
         private int _rightTab;
-        private long _lastMeter;
         private Action? _after;
         private static int _hookFrame;
 
@@ -614,20 +613,12 @@ namespace xgEditor.CoreCLR
 
         private void ReadMeters()
         {
-            long now = Environment.TickCount64;
-            float seconds = Math.Clamp((now - _lastMeter) / 1000.0f, 0.0f, 0.25f);
-            _lastMeter = now;
-            float fall = MathF.Pow(0.02f, seconds);
-            float holdFall = MathF.Pow(0.45f, seconds);
-            Span<AudioBusStatus> status = stackalloc AudioBusStatus[64];
-            int count = Math.Min(Math.Min(AudioMixer.GetStatus(status), status.Length), _driver.Applied.Count);
-            for (int i = 0; i < count; i++)
+            AudioMeters.Update();
+            foreach (string bus in _driver.Applied)
             {
-                BusView view = ViewOf(_driver.Applied[i]);
-                view.Left = MathF.Max(status[i].PeakLeft, view.Left * fall);
-                view.Right = MathF.Max(status[i].PeakRight, view.Right * fall);
-                view.Hold = MathF.Max(MathF.Max(view.Left, view.Right), view.Hold * holdFall);
-                view.Voices = status[i].Voices;
+                AudioMeters.Meter meter = AudioMeters.Of(bus);
+                BusView view = ViewOf(bus);
+                (view.Left, view.Right, view.Hold, view.Voices) = (meter.Left, meter.Right, meter.Hold, meter.Voices);
             }
             _voiceCount = AudioMixer.GetVoices(_voices);
             _heard = ViewOf(AudioMixer.Master).Voices;
@@ -707,7 +698,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static string EventName(ResourceGUID guid) => AudioEventLibrary.Find(guid.ToString())?.Id ?? "Preview";
+        internal static string EventName(ResourceGUID guid) => AudioEventLibrary.Find(guid.ToString())?.Id ?? "Preview";
 
         private string StateOf(in AudioVoiceInfo voice)
         {

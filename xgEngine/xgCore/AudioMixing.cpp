@@ -21,6 +21,12 @@ namespace xg
     {
         constexpr uint64_t SourceLayoutHash = 0x6173'0001'0050ull;
         constexpr uint64_t ListenerLayoutHash = 0x616c'0001'0010ull;
+        constexpr uint64_t ZoneLayoutHash = 0x727a'0001'0040ull;
+        constexpr uint64_t PortalLayoutHash = 0x6170'0001'0010ull;
+        // Echo falls off slower than the sound itself, so what is far away is heard mostly as echo.
+        constexpr float MostReverbBoost = 4.0f;
+        constexpr float ShortestDecay = 0.1f;
+        constexpr float LongestDecay = 20.0f;
         constexpr float SilentLevel = 0.001f;
         constexpr float KeepVoiceBias = 1.25f;
         constexpr float VirtualFade = 0.01f;
@@ -83,6 +89,10 @@ namespace xg
         _sourceType = _data->RegisterType(_ownerModuleId, &source);
         const DataTypeDesc listener = { AudioListenerDataKey, sizeof(AudioListenerData), alignof(AudioListenerData), ListenerLayoutHash, DataTypeFlags::None };
         _listenerType = _data->RegisterType(_ownerModuleId, &listener);
+        const DataTypeDesc zone = { ReverbZoneDataKey, sizeof(ReverbZoneData), alignof(ReverbZoneData), ZoneLayoutHash, DataTypeFlags::None };
+        _zoneType = _data->RegisterType(_ownerModuleId, &zone);
+        const DataTypeDesc portal = { AudioPortalDataKey, sizeof(AudioPortalData), alignof(AudioPortalData), PortalLayoutHash, DataTypeFlags::None };
+        _portalType = _data->RegisterType(_ownerModuleId, &portal);
     }
 
     bool AudioSystemImpl::IsClipBackend() const
@@ -250,8 +260,13 @@ namespace xg
         std::vector<AudioVoiceInfo> all;
         all.reserve(_plays.size());
         for (const auto& [id, state] : _plays)
+        {
+            const float to[3] = { state.Position[0] - _listener.Position[0], state.Position[1] - _listener.Position[1], state.Position[2] - _listener.Position[2] };
             all.push_back({ ResourceGUID{ state.OwnerHi, state.OwnerLo }, state.Emitter, id, static_cast<uint32_t>(state.BusIndex), state.Priority,
-                            state.Level, IsHeld(state) && state.Voice ? AudioPlayStatus::Paused : state.Status, 0 });
+                            state.Level, IsHeld(state) && state.Voice ? AudioPlayStatus::Paused : state.Status, state.ReverbSend,
+                            HasFlag(state.Flags, AudioPlayFlags::Spatial) ? std::sqrt(Dot(to, to)) : -1.0f, state.DirectGain,
+                            state.CutoffHz < AcousticSolver::OpenHz ? state.CutoffHz : 0.0f, state.PortalShare });
+        }
         std::sort(all.begin(), all.end(), [](const AudioVoiceInfo& a, const AudioVoiceInfo& b)
             {
                 const bool heardA = a.Status <= AudioPlayStatus::Paused, heardB = b.Status <= AudioPlayStatus::Paused;
@@ -430,15 +445,152 @@ namespace xg
     void AudioSystemImpl::TraceWalls(SceneGraph* graph, PlayState& state)
     {
         const AcousticQuery query = { _listener.Position, _listenerActor, state.Position, state.Emitter, state.SourceRadius,
-                                      !HasFlag(state.Flags, AudioPlayFlags::NoTransmission), _occlusionLayers };
-        _solver.Trace(graph, query, state.Trace);
-        _raysLeft -= AcousticSolver::CostOf(state.SourceRadius);
+                                      !HasFlag(state.Flags, AudioPlayFlags::NoTransmission), _occlusionLayers, state.MinDistance, state.MaxDistance };
+        const int32_t rays = _solver.Trace(graph, query, _portals, state.Trace);
+        _raysLeft -= rays;
+        _raysCast += rays;
         state.Traced = true;
         state.Waited = 0;
-        float energy[3];
-        for (int band = 0; band < 3; ++band)
-            energy[band] = 1.0f + (state.Trace.Energy[band] - 1.0f) * (std::min)(state.SpatialBlend, 1.0f);
+    }
+
+    void AudioSystemImpl::AimAcoustics(PlayState& state, float* shift) const
+    {
+        const float blend = (std::min)(state.SpatialBlend, 1.0f);
+        const AcousticTrace& trace = state.Trace;
+        float energy[3] = { trace.Energy[0], trace.Energy[1], trace.Energy[2] };
+        shift[0] = shift[1] = shift[2] = 0.0f;
+        state.PortalShare = 0.0f;
+        if (trace.Portal)
+        {
+            const float to[3] = { trace.PortalPoint[0] - _listener.Position[0], trace.PortalPoint[1] - _listener.Position[1], trace.PortalPoint[2] - _listener.Position[2] };
+            const float on[3] = { state.Position[0] - trace.PortalPoint[0], state.Position[1] - trace.PortalPoint[1], state.Position[2] - trace.PortalPoint[2] };
+            const float direct[3] = { state.Position[0] - _listener.Position[0], state.Position[1] - _listener.Position[1], state.Position[2] - _listener.Position[2] };
+            const float reach = std::sqrt(Dot(to, to));
+            const float way = reach + std::sqrt(Dot(on, on));
+            const float straight = AudioDistanceGain(std::sqrt(Dot(direct, direct)), state.MinDistance, state.MaxDistance);
+            const float ratio = straight > 0.0f ? AudioDistanceGain(way, state.MinDistance, state.MaxDistance) / straight : 0.0f;
+            const float passed = trace.PortalEnergy[0] * ratio * ratio;
+            if (passed > 0.0f && reach > 1e-3f)
+            {
+                state.PortalShare = passed / (passed + energy[0]);
+                for (int i = 0; i < 3; ++i)
+                    shift[i] = (_listener.Position[i] + to[i] * (way / reach) - state.Position[i]) * state.PortalShare;
+                for (int band = 0; band < 3; ++band)
+                    energy[band] = (std::min)(energy[band] + trace.PortalEnergy[band] * ratio * ratio, 1.0f);
+            }
+        }
+        for (float& band : energy)
+            band = 1.0f + (band - 1.0f) * blend;
         AcousticSolver::ToFilter(energy, state.TargetGain, state.TargetHz);
+    }
+
+    void AudioSystemImpl::SnapAcoustics(PlayState& state) const
+    {
+        AimAcoustics(state, state.Shift);
+        state.DirectGain = state.TargetGain;
+        state.CutoffHz = state.TargetHz;
+    }
+
+    void AudioSystemImpl::CollectPortals()
+    {
+        _portals.clear();
+        if (!_data || !_transforms || _scene == AudioSceneState::Stopped)
+            return;
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        const auto* portals = static_cast<const AudioPortalData*>(_data->GetDenseActive(_portalType, &owners, &count));
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            TransformData world = {};
+            const float strength = (std::min)(portals[i].Strength, 1.0f);
+            if (!(strength > 0.0f) || !_transforms->GetWorld(owners[i], &world))
+                continue;
+            AcousticPortal portal = {};
+            portal.Actor = owners[i];
+            portal.Strength = strength;
+            std::memcpy(portal.Center, world.Position, sizeof(portal.Center));
+            Rotate(world.Rotation, 1.0f, 0.0f, 0.0f, portal.Right);
+            Rotate(world.Rotation, 0.0f, 1.0f, 0.0f, portal.Up);
+            for (int axis = 0; axis < 2; ++axis)
+                portal.HalfSize[axis] = std::fabs(portals[i].Size[axis] * world.Scale[axis]) * 0.5f;
+            if (portal.HalfSize[0] > 0.0f && portal.HalfSize[1] > 0.0f)
+                _portals.push_back(portal);
+        }
+    }
+
+    // ---- Reverb
+
+    void AudioSystemImpl::UpdateReverb(float dt)
+    {
+        float wet = 0.0f;
+        float decay = _reverbDecay;
+        _zones.clear();
+        if (_data && _transforms && _scene != AudioSceneState::Stopped)
+        {
+            const ActorID* owners = nullptr;
+            uint32_t count = 0;
+            const auto* zones = static_cast<const ReverbZoneData*>(_data->GetDenseActive(_zoneType, &owners, &count));
+            for (uint32_t i = 0; i < count; ++i)
+                _zones.push_back({ &zones[i], owners[i] });
+            std::stable_sort(_zones.begin(), _zones.end(), [](const ReverbZone& a, const ReverbZone& b) { return a.Data->Priority < b.Data->Priority; });
+        }
+        for (const ReverbZone& zone : _zones)
+        {
+            float outside = 0.0f;
+            TransformData world = {};
+            if (zone.Data->Shape != ReverbZoneShape::Global)
+            {
+                if (!_transforms->GetWorld(zone.Actor, &world))
+                    continue;
+                const float to[3] = { _listener.Position[0] - world.Position[0], _listener.Position[1] - world.Position[1], _listener.Position[2] - world.Position[2] };
+                if (zone.Data->Shape == ReverbZoneShape::Sphere)
+                {
+                    const float scale = (std::max)({ std::fabs(world.Scale[0]), std::fabs(world.Scale[1]), std::fabs(world.Scale[2]) });
+                    outside = (std::max)(std::sqrt(Dot(to, to)) - std::fabs(zone.Data->Size[0]) * 0.5f * scale, 0.0f);
+                }
+                else
+                {
+                    float squared = 0.0f;
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        float direction[3];
+                        Rotate(world.Rotation, axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f, direction);
+                        const float past = (std::max)(std::fabs(Dot(to, direction)) - std::fabs(zone.Data->Size[axis] * world.Scale[axis]) * 0.5f, 0.0f);
+                        squared += past * past;
+                    }
+                    outside = std::sqrt(squared);
+                }
+            }
+            const float influence = outside <= 0.0f ? 1.0f : zone.Data->BlendDistance > 0.0f ? 1.0f - outside / zone.Data->BlendDistance : 0.0f;
+            if (influence <= 0.0f)
+                continue;
+            const float zoneDecay = (std::clamp)(zone.Data->Decay, ShortestDecay, LongestDecay);
+            decay = wet > 0.0f ? decay + (zoneDecay - decay) * influence : zoneDecay;
+            wet += ((std::clamp)(zone.Data->Wet, 0.0f, 1.0f) - wet) * influence;
+        }
+        const float blend = 1.0f - std::exp(-dt / AcousticSmoothing);
+        _reverbDecay = _reverbWet > 0.0f ? _reverbDecay + (decay - _reverbDecay) * blend : decay;
+        _reverbWet += (wet - _reverbWet) * blend;
+        if (std::fabs(wet - _reverbWet) < 0.0005f)
+            _reverbWet = wet;
+        if (std::fabs(_reverbDecay - _sentDecay) > 0.001f)
+        {
+            _sentDecay = _reverbDecay;
+            const AudioReverbDesc desc = { sizeof(AudioReverbDesc), _reverbDecay };
+            _backend->SetReverb(&desc);
+        }
+    }
+
+    // Buses other than the master aren't between a voice and the reverb, so their volume is in the send.
+    float AudioSystemImpl::ReverbSendOf(const PlayState& state) const
+    {
+        if (_reverbWet <= 0.0f || state.Gain <= 0.0f || HasFlag(state.Flags, AudioPlayFlags::Preview) || !HasFlag(state.Flags, AudioPlayFlags::Spatial))
+            return 0.0f;
+        const float boost = (std::min)(1.0f / std::sqrt(state.Gain), MostReverbBoost);
+        float buses = 1.0f;
+        for (int32_t at = state.BusIndex; at > 0 && IsClipBackend(); at = _buses[at].Parent)
+            buses *= (_buses[at].Flags & AudioBusFlags::Mute) ? 0.0f : _buses[at].Volume * _buses[at].GameVolume;
+        return _reverbWet * (std::min)(state.SpatialBlend, 1.0f) * boost * buses;
     }
 
     // Traces the plays that waited longest for their importance, as far as the frame's rays go, and eases every play to
@@ -473,15 +625,23 @@ namespace xg
             const bool first = !state.Traced;
             TraceWalls(graph, state);
             if (first && state.Fresh)
-            {
-                state.DirectGain = state.TargetGain;
-                state.CutoffHz = state.TargetHz;
-            }
+                SnapAcoustics(state);
         }
 
         const float blend = 1.0f - std::exp(-dt / AcousticSmoothing);
         for (auto& [id, state] : _plays)
         {
+            float shift[3] = {};
+            if (state.Traced && !state.FixedWall)
+                AimAcoustics(state, shift);
+            else
+                state.PortalShare = 0.0f;
+            for (int i = 0; i < 3; ++i)
+            {
+                state.Shift[i] += (shift[i] - state.Shift[i]) * blend;
+                if (std::fabs(shift[i] - state.Shift[i]) < 0.001f)
+                    state.Shift[i] = shift[i];
+            }
             if (state.DirectGain != state.TargetGain)
             {
                 state.DirectGain += (state.TargetGain - state.DirectGain) * blend;
@@ -530,6 +690,9 @@ namespace xg
         std::memcpy(out->RayEnds, state.Trace.RayEnds, sizeof(out->RayEnds));
         for (int32_t i = 0; i < state.Trace.RayCount; ++i)
             out->RayGains[i] = std::sqrt(state.Trace.RayEnergy[i][0]);
+        out->Portal = state.PortalShare > 0.0f ? state.Trace.Portal : 0;
+        std::memcpy(out->PortalPoint, state.Trace.PortalPoint, sizeof(out->PortalPoint));
+        out->PortalShare = state.PortalShare;
         return true;
     }
 

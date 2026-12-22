@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -101,6 +102,7 @@ namespace
         void SetVoicePaused(uint32_t, bool paused) override { PausedVoices += paused ? 1 : -1; }
         uint64_t GetVoiceFrame(uint32_t) const override { return VoiceFrame; }
         int32_t GetBusLevels(AudioBusLevel*, int32_t) override { return 0; }
+        void SetReverb(const AudioReverbDesc* reverb) override { Decay = reverb->DecaySeconds; }
         void SetPaused(bool) override {}
         void Update(float) override { ++Updates; }
         void GetStats(AudioBackendStats* stats) const override
@@ -121,6 +123,7 @@ namespace
         int32_t VoiceCount() const { return static_cast<int32_t>(_parts.size()); }
 
         std::unordered_map<std::string, float> Buses;
+        float Decay = 0.0f;
         int32_t PausedVoices = 0;
         uint64_t VoiceFrame = 0;
         int32_t Sounds = 0;
@@ -831,6 +834,275 @@ namespace
         Check("walls", "without a click", jump < 0.035f);
     }
 
+    AudioListenerPose ListenerAt(float x, float y, float z)
+    {
+        AudioListenerPose pose = {};
+        pose.Position[0] = x;
+        pose.Position[1] = y;
+        pose.Position[2] = z;
+        pose.Forward[2] = 1.0f;
+        pose.Up[1] = 1.0f;
+        return pose;
+    }
+
+    template<typename T>
+    T* AddData(SceneRig& rig, ActorID actor, const char* key)
+    {
+        auto* data = rig.Get<ComponentDataRegistry>();
+        return static_cast<T*>(data->Add(data->FindType(key), actor));
+    }
+
+    void Destroy(SceneRig& rig, std::initializer_list<ActorID> actors)
+    {
+        for (ActorID actor : actors)
+            rig.Graph().DestroyNode(static_cast<HierarchyNode*>(rig.Graph().GetNode(actor)));
+    }
+
+    // A hall 10 m wide with a closet at its end; the listener walks from one into the other.
+    void RunReverb(SceneRig& rig, AudioSystem* audio)
+    {
+        const char* style = "reverb";
+        RecordingAudioBackend backend(false);
+        audio->SetBackend(&backend);
+        const AudioSoundID sound = MakeSound(audio, std::vector<float>(48000));
+        const ActorID hall = rig.CreateActor(0.0f, 0.0f, 0.0f)->Id;
+        const ActorID closet = rig.CreateActor(6.0f, 0.0f, 0.0f)->Id;
+        *AddData<ReverbZoneData>(rig, hall, ReverbZoneDataKey) = { ReverbZoneShape::Box, { 10.0f, 5.0f, 10.0f, 0.0f }, 2.0f, 3.0f, 0.5f, 0, {} };
+        *AddData<ReverbZoneData>(rig, closet, ReverbZoneDataKey) = { ReverbZoneShape::Box, { 2.0f, 3.0f, 2.0f, 0.0f }, 1.0f, 0.3f, 0.1f, 1, {} };
+        AudioPlayDesc desc = DefaultAudioPlay();
+        desc.Flags = AudioPlayFlags::Loop | AudioPlayFlags::Spatial;
+        desc.MinDistance = 100.0f;
+        desc.MaxDistance = 200.0f;
+        audio->Play(sound, &desc);
+        const auto stats = [&]
+        {
+            AudioStats now = {};
+            now.Size = sizeof(AudioStats);
+            audio->GetStats(&now);
+            return now;
+        };
+        const auto stand = [&](float x)
+        {
+            const AudioListenerPose pose = ListenerAt(x, 0.0f, 0.0f);
+            audio->SetListener(&pose);
+            for (int i = 0; i < 200; ++i)
+                audio->Update(0.02f);
+        };
+        stand(0.0f);
+        Check(style, "inside a zone its reverb is heard", std::fabs(stats().ReverbWet - 0.5f) < 1e-3f && std::fabs(backend.Decay - 3.0f) < 1e-2f);
+        Check(style, "each voice sends its share", std::fabs(backend.LastUpdate.Acoustics.ReverbSend - 0.5f) < 1e-3f);
+
+        float largest = 0.0f;
+        float before = stats().ReverbWet;
+        float decayStep = 0.0f;
+        float decayBefore = backend.Decay;
+        for (int i = 0; i <= 200; ++i)
+        {
+            const AudioListenerPose pose = ListenerAt(6.0f * static_cast<float>(i) / 200.0f, 0.0f, 0.0f);
+            audio->SetListener(&pose);
+            audio->Update(0.02f);
+            largest = (std::max)(largest, std::fabs(stats().ReverbWet - before));
+            decayStep = (std::max)(decayStep, std::fabs(backend.Decay - decayBefore));
+            before = stats().ReverbWet;
+            decayBefore = backend.Decay;
+        }
+        stand(6.0f);
+        Check(style, "the closet wins by its priority", std::fabs(stats().ReverbWet - 0.1f) < 1e-3f && std::fabs(backend.Decay - 0.3f) < 1e-2f);
+        Check(style, "and the walk there changes it in small steps", largest < 0.02f && decayStep < 0.12f);
+        stand(-6.0f);
+        Check(style, "halfway out of a zone it is half", std::fabs(stats().ReverbWet - 0.25f) < 1e-3f);
+        stand(-20.0f);
+        Check(style, "outside there is none", stats().ReverbWet == 0.0f && backend.LastUpdate.Acoustics.ReverbSend == 0.0f);
+
+        ApplyBuses(audio, 64, { { "Master", "", 1.0f, 0, 0, AudioBusFull::StopOldest }, { "Effects", "Master", 1.0f, 0, 0, AudioBusFull::StopOldest } });
+        audio->DestroySound(sound);
+        const AudioSoundID again = MakeSound(audio, std::vector<float>(48000));
+        desc.Bus = "Effects";
+        audio->Play(again, &desc);
+        stand(0.0f);
+        audio->SetBusVolume("Effects", 0.5f);
+        audio->Update(0.02f);
+        Check(style, "a bus at half sends half", std::fabs(backend.LastUpdate.Acoustics.ReverbSend - 0.25f) < 1e-3f);
+        audio->SetBusVolume("Effects", 1.0f);
+        desc.Flags = AudioPlayFlags::Loop;
+        audio->Play(again, &desc);
+        Check(style, "nor does a 2D play", backend.LastStart.Acoustics.ReverbSend == 0.0f);
+
+        audio->DestroySound(again);
+        audio->SetBackend(nullptr);
+        Destroy(rig, { hall, closet });
+    }
+
+    // Noise bursts without a zone, in a hall and in a closet, then a tone while the listener crosses into a zone.
+    void RunReverbRender(SceneRig& rig, AudioSystem* audio)
+    {
+        SceneDriver* driver = rig.Get<SceneDriver>();
+        const std::filesystem::path path = std::filesystem::temp_directory_path() / "xgVerify.reverb.wav";
+        SetEnvironment("XG_AUDIO_RENDER", path.string().c_str());
+        if (!XG_VERIFY("reverb: miniaudio renders", driver->SetAudioBackend("xgAudioMiniaudio")))
+            return;
+        std::vector<float> noise(9600);
+        uint32_t seed = 1;
+        for (float& sample : noise)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            sample = 0.4f * (static_cast<float>(seed >> 8) / 8388608.0f - 1.0f);
+        }
+        std::vector<float> tone(48000);
+        for (size_t i = 0; i < tone.size(); ++i)
+            tone[i] = 0.3f * std::sin(static_cast<float>(i) * 440.0f * 6.2831853f / 48000.0f);
+        const AudioSoundID burst = MakeSound(audio, noise);
+        const AudioSoundID hum = MakeSound(audio, tone);
+        const ActorID zone = rig.CreateActor(0.0f, 0.0f, 0.0f)->Id;
+        auto* data = AddData<ReverbZoneData>(rig, zone, ReverbZoneDataKey);
+        AudioPlayDesc desc = DefaultAudioPlay();
+        desc.Flags = AudioPlayFlags::Spatial;
+        desc.Position[2] = 1.0f;
+        AudioListenerPose pose = ListenerAt(0.0f, 0.0f, 0.0f);
+        audio->SetListener(&pose);
+        const ReverbZoneData rooms[3] = { { ReverbZoneShape::Global, {}, 0.0f, 1.0f, 0.0f, 0, {} }, { ReverbZoneShape::Global, {}, 0.0f, 2.0f, 1.0f, 0, {} },
+                                          { ReverbZoneShape::Global, {}, 0.0f, 0.4f, 1.0f, 0, {} } };
+        const auto run = [&](int frames) { for (int i = 0; i < frames; ++i) audio->Update(0.02f); };
+        for (const ReverbZoneData& room : rooms)
+        {
+            *data = room;
+            run(50);
+            audio->Play(burst, &desc);
+            run(150);
+        }
+        *data = { ReverbZoneShape::Sphere, { 4.0f }, 1.0f, 1.5f, 1.0f, 0, {} };
+        pose = ListenerAt(0.0f, 0.0f, -10.0f);
+        audio->SetListener(&pose);
+        run(50);
+        desc.Flags = AudioPlayFlags::Spatial | AudioPlayFlags::Loop;
+        desc.Position[2] = 10.0f;
+        desc.MinDistance = 100.0f;
+        desc.MaxDistance = 200.0f;
+        audio->Play(hum, &desc);
+        for (int i = 0; i < 100; ++i)
+        {
+            pose = ListenerAt(0.0f, 0.0f, -10.0f + 0.1f * static_cast<float>(i));
+            audio->SetListener(&pose);
+            audio->Update(0.02f);
+        }
+        audio->DestroySound(burst);
+        audio->DestroySound(hum);
+        driver->SetAudioBackend(nullptr);
+        SetEnvironment("XG_AUDIO_RENDER", "");
+        Destroy(rig, { zone });
+
+        Rendered sound;
+        const bool read = ReadRendered(path, sound);
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        if (!XG_VERIFY("reverb: the file has a sound", read))
+            return;
+        const auto level = [&](int room, float from, float to) { return sound.Level(sound.Left, 4.0f * room + 1.0f + from, 4.0f * room + 1.0f + to); };
+        const float direct = level(0, 0.05f, 0.15f);
+        std::printf("reverb: direct %.4f, hall %.4f then %.4f and %.5f, closet %.4f then %.6f\n", direct, level(1, 0.05f, 0.15f), level(1, 0.4f, 0.6f),
+                    level(1, 1.4f, 1.6f), level(2, 0.05f, 0.15f), level(2, 0.4f, 0.6f));
+        Check("reverb", "without a zone a sound just ends", level(0, 0.4f, 0.6f) < 1e-4f);
+        Check("reverb", "a hall rings on", level(1, 0.4f, 0.6f) > 0.05f * direct);
+        const float slope = 20.0f * std::log10(level(1, 0.4f, 0.6f) / level(1, 1.4f, 1.6f));
+        Check("reverb", "and dies by its decay: 60 dB in 2 s, the highs sooner", slope > 25.0f && slope < 45.0f);
+        Check("reverb", "a closet is over much sooner", level(2, 0.4f, 0.6f) < 0.1f * level(1, 0.4f, 0.6f));
+        Check("reverb", "the echo never grows past the sound", sound.Level(sound.Left, 5.05f, 5.15f) < 2.0f * direct);
+        float jump = 0.0f;
+        for (size_t i = static_cast<size_t>(13.1f * 48000.0f); i < sound.Left.size(); ++i)
+            jump = (std::max)(jump, std::fabs(sound.Left[i] - sound.Left[i - 1]));
+        Check("reverb", "walking into a zone doesn't click", jump > 0.0f && jump < 0.06f);
+    }
+
+    // Two walls with a doorway 2 m wide between them at z = 5, the listener in front, the source behind the right wall.
+    void RunPortals(SceneRig& rig, AudioSystem* audio)
+    {
+        const char* style = "portals";
+        PhysicsSystem* physics = rig.Get<PhysicsSystem>();
+        SceneDriver* driver = rig.Get<SceneDriver>();
+        if (!XG_VERIFY("portals: the Jolt backend loads", physics && driver->SetPhysicsBackend("xgPhysicsJolt")))
+            return;
+        RecordingAudioBackend backend(false);
+        audio->SetBackend(&backend);
+        const AudioSoundID sound = MakeSound(audio, std::vector<float>(48000));
+        AudioListenerPose pose = ListenerAt(0.0f, 0.0f, 0.0f);
+        audio->SetListener(&pose);
+        const ActorID leftWall = AddWall(rig, -11.0f, 5.0f, 20.0f);
+        const ActorID rightWall = AddWall(rig, 11.0f, 5.0f, 20.0f);
+        const ActorID door = AddWall(rig, 100.0f, 5.0f, 2.0f);
+        const ActorID source = rig.CreateActor(6.0f, 0.0f, 10.0f)->Id;
+        const ActorID opening = rig.CreateActor(0.0f, 0.0f, 5.0f)->Id;
+        auto* portal = AddData<AudioPortalData>(rig, opening, AudioPortalDataKey);
+        *portal = { { 2.0f, 2.0f }, 0.0f, 0 };
+        AudioPlayDesc desc = DefaultAudioPlay();
+        desc.Emitter = source;
+        desc.Flags = AudioPlayFlags::Loop | AudioPlayFlags::Spatial;
+        desc.MinDistance = 1.0f;
+        desc.MaxDistance = 100.0f;
+        const auto read = [&](AudioPlayID play)
+        {
+            AudioAcoustics acoustics = {};
+            acoustics.Size = sizeof(AudioAcoustics);
+            audio->GetAcoustics(play, &acoustics);
+            return acoustics;
+        };
+        const auto settle = [&]
+        {
+            Step(rig);
+            for (int i = 0; i < 150; ++i)
+                audio->Update(0.02f);
+        };
+        settle();
+        const AudioPlayID play = audio->Play(sound, &desc);
+        settle();
+        const AudioAcoustics walled = read(play);
+        Check(style, "a portal with no strength is none", walled.Portal == 0 && walled.Walls == 1 && backend.LastUpdate.Acoustics.Flags == 0);
+
+        portal->Strength = 1.0f;
+        audio->Update(0.02f);
+        const float easing = read(play).DirectGain;
+        settle();
+        const AudioAcoustics open = read(play);
+        const AcousticResult heard = backend.LastUpdate.Acoustics;
+        const float* at = heard.ApparentPosition;
+        const float way = std::sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+        const float bent = std::sqrt(26.0f) + std::sqrt(50.0f);
+        Check(style, "past an open doorway it is louder and clearer than through the wall", open.Portal == opening && open.DirectGain > 2.0f * walled.DirectGain && open.LowPassHz > 1.5f * walled.LowPassHz);
+        Check(style, "eased in", easing < open.DirectGain - 0.05f);
+        Check(style, "it comes from the doorway", (heard.Flags & AcousticFlags::ApparentPosition) && open.PortalShare > 0.85f && std::fabs(at[0] / at[2] - 0.2f) < 0.08f);
+        Check(style, "from as far as the way around", std::fabs(way - bent) < 0.3f && std::fabs(open.PortalPoint[0] - 1.0f) < 1e-3f);
+
+        for (const float shut : { 5.0f, 4.9f, 5.1f })
+        {
+            rig.MoveActor(door, 0.0f, 0.0f, shut);
+            settle();
+            const AudioAcoustics closed = read(play);
+            Check(style, "closing the door muffles it, wherever in the opening it hangs", closed.DirectGain < 0.6f * open.DirectGain && closed.LowPassHz > 0.0f && closed.LowPassHz < 0.8f * (open.LowPassHz > 0.0f ? open.LowPassHz : 20000.0f));
+        }
+        const float closedGain = read(play).DirectGain;
+        rig.MoveActor(door, 1.0f, 0.0f, 5.0f);
+        settle();
+        Check(style, "a half open door lets half in", read(play).DirectGain > closedGain + 0.05f && read(play).DirectGain < open.DirectGain - 0.05f);
+
+        rig.MoveActor(door, 100.0f, 0.0f, 5.0f);
+        rig.MoveActor(source, 0.0f, 0.0f, 10.0f);
+        settle();
+        Check(style, "in the open a source is where it is", read(play).Portal == 0 && read(play).DirectGain == 1.0f && backend.LastUpdate.Acoustics.Flags == 0);
+        rig.MoveActor(source, 6.0f, 0.0f, 3.0f);
+        rig.MoveActor(door, 3.0f, 0.0f, 1.5f);
+        settle();
+        Check(style, "a portal doesn't help on the same side of it", read(play).Portal == 0 && read(play).Walls == 1);
+
+        AudioStats stats = {};
+        stats.Size = sizeof(AudioStats);
+        audio->GetStats(&stats);
+        Check(style, "the rays are counted", stats.Rays == 1 && stats.RaysPerFrame == static_cast<int32_t>(DefaultOcclusionRays));
+
+        audio->DestroySound(sound);
+        audio->SetBackend(nullptr);
+        Destroy(rig, { leftWall, rightWall, door, source, opening });
+        driver->SetPhysicsBackend(nullptr);
+    }
+
     void RunSilent(AudioSystem* audio)
     {
         AudioSoundDesc desc = { sizeof(AudioSoundDesc), AudioSoundKind::Event, "door_open" };
@@ -852,6 +1124,9 @@ namespace
         RunRender(rig, audio);
         RunWalls(rig, audio);
         RunWallRender(rig, audio);
+        RunReverb(rig, audio);
+        RunReverbRender(rig, audio);
+        RunPortals(rig, audio);
     }
 
     verify::VerifyGroup _audio("audio", RunAudio);

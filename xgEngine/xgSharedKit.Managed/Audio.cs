@@ -134,7 +134,14 @@ namespace xg
         public int Plays;
         public int Emitters;
         public int BackendVoices;
+        // The share of the audio thread's time that mixing takes.
         public float BackendLoad;
+        // Rays cast for walls and portals in the last frame, and the most there can be.
+        public int Rays;
+        public int RaysPerFrame;
+        // The reverb at the listener.
+        public float ReverbWet;
+        public float ReverbDecay;
     }
 
     // Streamed plays now and the bytes their buffers hold; frames the backend found missing, refills and bytes read so far.
@@ -161,6 +168,13 @@ namespace xg
         public uint Walls;
         private fixed float _ends[15];
         private fixed float _gains[5];
+        // The AudioPortal it is heard through (0 = none), and how much of what is heard comes that way.
+        public ActorID Portal;
+        private fixed float _portalPoint[3];
+        public float PortalShare;
+
+        // Where it passes the portal.
+        public Vector3 PortalPoint => new(_portalPoint[0], _portalPoint[1], _portalPoint[2]);
 
         public Vector3 Listener => new(_listener[0], _listener[1], _listener[2]);
 
@@ -583,6 +597,10 @@ namespace xg
                     Emitters = stats.Emitters,
                     BackendVoices = stats.BackendVoices,
                     BackendLoad = stats.BackendLoad,
+                    Rays = stats.Rays,
+                    RaysPerFrame = stats.RaysPerFrame,
+                    ReverbWet = stats.ReverbWet,
+                    ReverbDecay = stats.ReverbDecay,
                 };
             }
         }
@@ -699,6 +717,10 @@ namespace xg
             public int Emitters;
             public int BackendVoices;
             public float BackendLoad;
+            public int Rays;
+            public int RaysPerFrame;
+            public float ReverbWet;
+            public float ReverbDecay;
         }
 
         private static partial class Native

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "guid": "c09b29afadf9465ea2f51197f4520c7a",
+  "id": "SampleSteps",
+  "tags": [],
+  "volume": [
+    0.6,
+    0.8
+  ],
+  "pitch": [
+    0.92,
+    1.08
+  ],
+  "loop": false,
+  "spatial": true,
+  "minDistance": 1.5,
+  "maxDistance": 40,
+  "maxPlaying": 4,
+  "bus": "Effects",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "2b8a2e7af74f4888890c74fc9313d854",
+      "name": "Step1",
+      "weight": 1
+    },
+    {
+      "clip": "888337e54e814d329ba08277505c5572",
+      "name": "Step2",
+      "weight": 1
+    },
+    {
+      "clip": "4fe3ffa4900149dab9502049b55ec2af",
+      "name": "Step3",
+      "weight": 1
+    }
+  ]
+}

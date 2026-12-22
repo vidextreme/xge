@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "guid": "8932d4d84c4c481abd161cc6c51f19f8",
+  "tags": [],
+  "importer": {
+    "import": {
+      "loadType": "streamed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "SampleRadio",
+        "useAs": "event",
+        "volume": 1,
+        "pitch": 1,
+        "loop": true,
+        "spatial": true,
+        "minDistance": 2,
+        "maxDistance": 40,
+        "maxPlaying": 0,
+        "bus": "Music"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "4ad67a8090264ed3b8cdd6e313128419"
+    }
+  ]
+}

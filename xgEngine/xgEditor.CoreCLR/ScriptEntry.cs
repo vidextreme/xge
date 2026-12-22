@@ -2172,6 +2172,8 @@ namespace xgEditor.CoreCLR
             xg.editor.ComponentEditors.Register(new CameraDataEditor());
             xg.editor.ComponentEditors.Register(new CameraPreview());
             xg.editor.ComponentEditors.Register(new AudioSourcePreview());
+            xg.editor.ComponentEditors.Register(new AudioPortalPreview());
+            xg.editor.ComponentEditors.Register(new AudioListenerPreview());
             xg.editor.ComponentEditors.Register(_meshRendererEditor);
             xg.editor.ComponentEditors.Register(new ArchetypeDriverDataEditor());
             PlayMode.Initialize();

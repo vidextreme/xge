@@ -129,6 +129,7 @@ namespace xgEditor.CoreCLR
                 draw.PushClip(_context.ViewRect);
                 DrawSelection(draw);
                 tools.DrawScene(_context);
+                AudioPortalHandles.Draw(_context);
                 SceneAssetDrop.Draw(this, draw, _context);
                 ActorPing.DrawScene(draw, _context.Projector(_context.ViewRect), _context.ViewRect);
                 DrawFlyChip(draw);
@@ -515,6 +516,8 @@ namespace xgEditor.CoreCLR
             bool down = (view.Flags & SceneViewFlags.LeftDown) != 0 && !cameraOwnsLeft;
             bool hovered = view.Hovered;
             _test?.Override(_context, ref position, ref down, ref hovered);
+            if (AudioPortalHandles.Update(_context, position, down, hovered) && !_leftDown)
+                down = hovered = false;
             Vector2 delta = new(position.x - _lastPosition.x, position.y - _lastPosition.y);
             bool moved = delta.x != 0.0f || delta.y != 0.0f;
             _lastPosition = position;

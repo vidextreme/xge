@@ -31,7 +31,7 @@ namespace xg
 
         // The resource system and the "audioclip" type that LoadClip reads (null detaches).
         void SetResources(ResourceSystem* resources, ResourceTypeID clipType);
-        // Registers the AudioSource and AudioListener pools.
+        // Registers the AudioSource, AudioListener, ReverbZone and AudioPortal pools.
         void SetComponentData(ComponentDataRegistry* data);
         // Where streamed plays schedule their refills (null refills on the main thread, in Update).
         void SetJobs(JobSystem* jobs) { _jobs = jobs; }
@@ -146,6 +146,10 @@ namespace xg
             float TargetHz = AcousticSolver::OpenHz;
             bool Traced = false;
             bool FixedWall = false;
+            // Where it seems to be, from Position, easing to a portal's direction.
+            float Shift[3] = {};
+            float PortalShare = 0.0f;
+            float ReverbSend = 0.0f;
             uint32_t Waited = 0;
             AcousticTrace Trace = {};
             // Distance, cone and solo; and the whole gain with the buses.
@@ -188,6 +192,12 @@ namespace xg
             AudioPlayID Play = 0;
             bool Started = false;
             bool Seen = false;
+        };
+
+        struct ReverbZone
+        {
+            const ReverbZoneData* Data;
+            ActorID Actor;
         };
 
         struct Candidate
@@ -259,6 +269,12 @@ namespace xg
         bool IsOccludable(const PlayState& state) const;
         SceneGraph* FindGraph() const;
         void TraceWalls(SceneGraph* graph, PlayState& state);
+        // What gets through the walls and a portal together, as the filter's targets; shift = the way to where it seems to be.
+        void AimAcoustics(PlayState& state, float* shift) const;
+        void SnapAcoustics(PlayState& state) const;
+        void CollectPortals();
+        void UpdateReverb(float dt);
+        float ReverbSendOf(const PlayState& state) const;
         void UpdateAcoustics(float dt);
         bool StartVoice(AudioPlayID id, PlayState& state, float fadeInSeconds);
         uint64_t FrameOf(AudioPlayID id, const PlayState& state) const;
@@ -322,5 +338,14 @@ namespace xg
         uint32_t _raysPerFrame = DefaultOcclusionRays;
         uint32_t _occlusionLayers = ~0u;
         int32_t _raysLeft = 0;
+        int32_t _raysCast = 0;
+        int32_t _raysLastFrame = 0;
+        uint32_t _zoneType = 0;
+        uint32_t _portalType = 0;
+        std::vector<AcousticPortal> _portals;
+        std::vector<ReverbZone> _zones;
+        float _reverbWet = 0.0f;
+        float _reverbDecay = 1.0f;
+        float _sentDecay = 0.0f;
     };
 }

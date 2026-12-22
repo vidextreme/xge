@@ -89,6 +89,16 @@ namespace xg.editor
                 xgEditor.CoreCLR.AudioWallsSmoke.Update(mode[6..]);
                 return;
             }
+            if (mode is not null && mode.StartsWith("play:", StringComparison.Ordinal))
+            {
+                xgEditor.CoreCLR.AudioPlaySmoke.Update(mode[5..]);
+                return;
+            }
+            if (mode is not null && mode.StartsWith("rooms:", StringComparison.Ordinal))
+            {
+                xgEditor.CoreCLR.AudioRoomsSmoke.Update(mode[6..]);
+                return;
+            }
             if (mode is not null && mode.StartsWith("source:", StringComparison.Ordinal))
             {
                 xgEditor.CoreCLR.AudioSourceSmoke.Update(mode[7..]);

@@ -201,6 +201,12 @@ namespace xg
         int32_t Emitters;
         int32_t BackendVoices;
         float BackendLoad;
+        // Rays cast for walls and portals in the last update, and the mixer's budget.
+        int32_t Rays;
+        int32_t RaysPerFrame;
+        // The reverb at the listener.
+        float ReverbWet;
+        float ReverbDecay;
     };
 
     // The ring buffer of one streamed play. The audio system's refill jobs write frames and then advance WriteFrame; the
@@ -294,8 +300,12 @@ namespace xg
         float RayEnds[5][3];
         // 1 = clear, 0 = blocked.
         float RayGains[5];
+        // The AudioPortal it is heard through (0 = none), where it passes it, and how much of what is heard comes that way.
+        ActorID Portal;
+        float PortalPoint[3];
+        float PortalShare;
     };
-    static_assert(sizeof(AudioAcoustics) == 112, "AudioAcoustics is mirrored in managed code");
+    static_assert(sizeof(AudioAcoustics) == 136, "AudioAcoustics is mirrored in managed code");
 
     // What a bus does now: its voices (with the buses that play into it) and the loudest sample per side since the last
     // call, after its volume.
@@ -329,8 +339,16 @@ namespace xg
         uint32_t Priority;
         float Level;
         AudioPlayStatus Status;
-        uint32_t Reserved;
+        // How much goes to the reverb.
+        float ReverbSend;
+        // Metres to the listener in a straight line; negative for a 2D play.
+        float Distance;
+        // What the walls leave (1 = clear), its low-pass cutoff (0 = off), and how much of it comes through a portal.
+        float DirectGain;
+        float LowPassHz;
+        float PortalShare;
     };
+    static_assert(sizeof(AudioVoiceInfo) == 64, "AudioVoiceInfo is mirrored in managed code");
 
     // Whether the scene's sounds run: the editor's edit mode is Stopped (AudioSource components are silent), and the
     // player is always Playing.
@@ -403,6 +421,56 @@ namespace xg
     static_assert(sizeof(AudioListenerData) == 16, "AudioListenerData is mirrored in managed code");
 
     inline constexpr const char* AudioListenerDataKey = "xg.AudioListener";
+
+    XG_ENUM()
+    enum class ReverbZoneShape : uint32_t
+    {
+        // Everywhere.
+        Global = 0,
+        // Size is the full extent on each axis, turned with the actor.
+        Box = 1,
+        // Size X is the diameter.
+        Sphere = 2,
+    };
+
+    // A room's echo, for the listener inside it. Zones blend like physics zones: lowest Priority first, each by its
+    // influence (1 inside, fading to 0 over BlendDistance outside). Lives in the "xg.ReverbZone" pool.
+    XG_SERIALIZABLE(managed, key = "xg.ReverbZone")
+    struct ReverbZoneData
+    {
+        ReverbZoneShape Shape;
+        XG_FIELD(type = Vector3, notch = "x,y,z", tooltip = "Box: the full extent on each axis, in metres. Sphere: x is the diameter.")
+        float Size[4];
+        XG_FIELD(min = 0, max = 1000, notch = "m", tooltip = "How far outside the zone its reverb fades to nothing.")
+        float BlendDistance;
+        XG_FIELD(min = 0.1, max = 20, notch = "s", tooltip = "How long the echo takes to die away: about 0.3 in a closet, 2 to 4 in a hall.")
+        float Decay;
+        XG_FIELD(min = 0, max = 1, tooltip = "How much echo there is. 0 = none.")
+        float Wet;
+        XG_FIELD(tooltip = "Where zones overlap, the highest priority wins.")
+        int32_t Priority;
+        XG_FIELD(hide)
+        uint32_t Reserved[7];
+    };
+    static_assert(sizeof(ReverbZoneData) == 64, "ReverbZoneData is mirrored in managed code");
+
+    inline constexpr const char* ReverbZoneDataKey = "xg.ReverbZone";
+
+    // An opening that sound passes when the straight line is blocked: a rectangle in the actor's XY plane. Lives in the
+    // "xg.AudioPortal" pool.
+    XG_SERIALIZABLE(managed, key = "xg.AudioPortal")
+    struct AudioPortalData
+    {
+        XG_FIELD(type = Vector2, notch = "w,h", tooltip = "The opening's width and height, in metres.")
+        float Size[2];
+        XG_FIELD(min = 0, max = 1, tooltip = "How much of the sound passes when nothing is in the opening. 0 = off.")
+        float Strength;
+        XG_FIELD(hide)
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(AudioPortalData) == 16, "AudioPortalData is mirrored in managed code");
+
+    inline constexpr const char* AudioPortalDataKey = "xg.AudioPortal";
 
     using AudioSoundID = uint32_t;
     using AudioPlayID = uint32_t;

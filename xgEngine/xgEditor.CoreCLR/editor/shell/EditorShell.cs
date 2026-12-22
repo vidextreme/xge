@@ -32,6 +32,9 @@ namespace xgEditor.CoreCLR
         private const long TaskPanelGraceMilliseconds = 250;
 
         private static long _taskPanelUntil;
+        private const float StatusGap = 12.0f;
+        private const float MessageMinWidth = 140.0f;
+        private const float TaskChipRoom = 210.0f;
         private static readonly bool _taskPanelPinned = Environment.GetEnvironmentVariable("XG_UI_TEST_TASKS_OPEN") == "1";
 
         private static string? _versionText;
@@ -261,18 +264,26 @@ namespace xgEditor.CoreCLR
 
             _versionText ??= "XGE " + ScriptRuntime.EngineVersion;
             Color32 dim = Style.Color(StyleColor.TextDim);
-            float versionWidth = Gui.MeasureText(_versionText).x;
-            draw.Text(new Vector2(canvas.Size.x - versionWidth, 0.0f), dim, _versionText);
+            float versionWidth = Gui.MeasureText(_versionText).x + StatusGap;
+            float room = canvas.Size.x - MessageMinWidth - LevelMeter.BarWidth - (BackgroundTasks.Tasks.Count > 0 ? TaskChipRoom : 0.0f);
+            bool showVersion = room >= versionWidth;
+            float right = canvas.Size.x;
+            if (showVersion)
+            {
+                draw.Text(new Vector2(right - versionWidth + StatusGap, 0.0f), dim, _versionText);
+                right -= versionWidth;
+            }
+            right = LevelMeter.Draw(draw, right, height, room >= versionWidth + LevelMeter.NumberWidth) - StatusGap;
 
             IReadOnlyList<LogEntry> entries = EditorLog.Entries;
             if (entries.Count == 0)
             {
-                DrawTaskChip(draw, canvas.Size.x - versionWidth - 12.0f, height);
+                DrawTaskChip(draw, right, height);
                 draw.Text(new Vector2(0.0f, 0.0f), dim, "Ready");
                 return;
             }
 
-            float chipLeft = DrawTaskChip(draw, canvas.Size.x - versionWidth - 12.0f, height);
+            float chipLeft = DrawTaskChip(draw, right, height);
             string shortcutStatus = Subsystem.Get<xg.editor.Tools>()?.Shortcuts.Status ?? string.Empty;
             if (shortcutStatus.Length > 0)
             {
