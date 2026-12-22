@@ -23,6 +23,7 @@ namespace xg
     {
         constexpr uint32_t RenderSampleRate = 48000;
         constexpr uint32_t RenderChannels = 2;
+        constexpr uint32_t VolumeSmoothFrames = 480;
 
         // XGE is left-handed (Y up, Z forward) and miniaudio right-handed, so Z flips on the way in.
         ma_vec3f ToMiniaudio(const float* v)
@@ -126,8 +127,56 @@ namespace xg
             std::string Name;
         };
 
+        // Passes a bus's sound through and keeps its loudest sample per side.
+        struct MeterNode
+        {
+            ma_node_base Base = {};
+            uint32_t Channels = 0;
+            std::atomic<float> Left = 0.0f;
+            std::atomic<float> Right = 0.0f;
+
+            static void Raise(std::atomic<float>& peak, float value)
+            {
+                float old = peak.load(std::memory_order_relaxed);
+                while (value > old && !peak.compare_exchange_weak(old, value, std::memory_order_relaxed))
+                {
+                }
+            }
+
+            static void Process(ma_node* node, const float** in, ma_uint32*, float** out, ma_uint32* frameCount)
+            {
+                auto* self = static_cast<MeterNode*>(node);
+                const uint32_t channels = self->Channels;
+                float left = 0.0f;
+                float right = 0.0f;
+                for (ma_uint32 i = 0; i < *frameCount; ++i)
+                {
+                    left = (std::max)(left, std::fabs(in[0][i * channels]));
+                    right = (std::max)(right, std::fabs(in[0][i * channels + (channels > 1 ? 1 : 0)]));
+                }
+                std::memcpy(out[0], in[0], static_cast<size_t>(*frameCount) * channels * sizeof(float));
+                Raise(self->Left, left);
+                Raise(self->Right, right);
+            }
+
+            static constexpr ma_node_vtable VTable = { &Process, nullptr, 1, 1, 0 };
+        };
+
+        // A bus: a sound group (its volume), then its meter, then the parent's group.
+        struct BusNode
+        {
+            std::string Name;
+            std::string Parent;
+            ma_sound_group Group = {};
+            MeterNode Meter;
+            bool GroupReady = false;
+            bool MeterReady = false;
+        };
+
         struct Voice
         {
+            std::string Bus;
+            bool Paused = false;
             ma_audio_buffer Buffer = {};
             StreamSource Stream = {};
             bool Streamed = false;
@@ -147,6 +196,7 @@ namespace xg
                 _rendering = GetEnv("XG_AUDIO_RENDER", renderPath, sizeof(renderPath)) && renderPath[0];
 
                 ma_engine_config config = ma_engine_config_init();
+                config.defaultVolumeSmoothTimeInPCMFrames = VolumeSmoothFrames;
                 if (desc && desc->SampleRate)
                     config.sampleRate = desc->SampleRate;
                 if (desc && desc->Channels)
@@ -192,6 +242,7 @@ namespace xg
                 for (auto& [id, voice] : _voices)
                     Release(*voice);
                 _voices.clear();
+                ReleaseBuses(_buses);
                 if (_encoderReady)
                 {
                     ma_encoder_uninit(&_encoder);
@@ -275,6 +326,8 @@ namespace xg
                     bufferConfig.sampleRate = clip.SampleRate;
                     if (ma_audio_buffer_init(&bufferConfig, &voice->Buffer) != MA_SUCCESS)
                         return 0;
+                    if (desc->StartFrame)
+                        ma_audio_buffer_seek_to_pcm_frame(&voice->Buffer, desc->StartFrame % clip.FrameCount);
                     source = &voice->Buffer;
                 }
                 ma_uint32 flags = HasFlag(desc->Flags, AudioPlayFlags::Spatial) ? 0 : MA_SOUND_FLAG_NO_SPATIALIZATION;
@@ -296,7 +349,12 @@ namespace xg
                 {
                     ma_vec3f position = ToMiniaudio(desc->Position);
                     ma_sound_set_position(&voice->Sound, position.x, position.y, position.z);
+                    ma_sound_set_rolloff(&voice->Sound, 0.0f);
+                    ma_sound_set_directional_attenuation_factor(&voice->Sound, (std::clamp)(desc->SpatialBlend, 0.0f, 1.0f));
+                    ma_sound_set_doppler_factor(&voice->Sound, HasFlag(desc->Flags, AudioPlayFlags::NoDoppler) ? 0.0f : 1.0f);
                 }
+                voice->Bus = desc->Bus ? desc->Bus : "";
+                AttachToBus(*voice);
                 if (desc->FadeInSeconds > 0.0f)
                     ma_sound_set_fade_in_milliseconds(&voice->Sound, 0.0f, 1.0f, static_cast<ma_uint64>(desc->FadeInSeconds * 1000.0f));
                 if (ma_sound_start(&voice->Sound) != MA_SUCCESS)
@@ -355,6 +413,7 @@ namespace xg
                     ma_sound_set_velocity(sound, velocity.x, velocity.y, velocity.z);
                     ma_sound_set_volume(sound, updates[i].Volume * acoustics.DirectGain);
                     ma_sound_set_pitch(sound, updates[i].Pitch > 0.0f ? updates[i].Pitch : 1.0f);
+                    ma_sound_set_directional_attenuation_factor(sound, (std::clamp)(updates[i].SpatialBlend, 0.0f, 1.0f));
                 }
             }
 
@@ -381,7 +440,47 @@ namespace xg
             }
 
             void SetParameter(uint32_t, const char*, float) override {}
-            void SetBuses(const AudioBusDesc*, uint32_t) override {}
+
+            void SetBuses(const AudioBusDesc* buses, uint32_t count) override
+            {
+                bool same = count == _buses.size();
+                for (uint32_t i = 0; same && i < count; ++i)
+                    same = _buses[i]->Name == buses[i].Name && _buses[i]->Parent == (buses[i].Parent ? buses[i].Parent : "");
+                if (!same)
+                    BuildBuses(buses, count);
+                for (uint32_t i = 0; i < count && i < _buses.size(); ++i)
+                    if (_buses[i]->GroupReady)
+                        ma_sound_group_set_volume(&_buses[i]->Group, buses[i].Volume);
+            }
+
+            void SetVoicePaused(uint32_t voice, bool paused) override
+            {
+                auto it = _voices.find(voice);
+                if (it == _voices.end() || it->second->Paused == paused || it->second->Stopping)
+                    return;
+                it->second->Paused = paused;
+                if (paused)
+                    ma_sound_stop(&it->second->Sound);
+                else
+                    ma_sound_start(&it->second->Sound);
+            }
+
+            uint64_t GetVoiceFrame(uint32_t voice) const override
+            {
+                auto it = _voices.find(voice);
+                ma_uint64 cursor = 0;
+                if (it == _voices.end() || ma_sound_get_cursor_in_pcm_frames(&it->second->Sound, &cursor) != MA_SUCCESS)
+                    return 0;
+                return cursor;
+            }
+
+            int32_t GetBusLevels(AudioBusLevel* out, int32_t capacity) override
+            {
+                const int32_t count = static_cast<int32_t>(_buses.size());
+                for (int32_t i = 0; out && i < (std::min)(count, capacity); ++i)
+                    out[i] = { _buses[i]->Meter.Left.exchange(0.0f, std::memory_order_relaxed), _buses[i]->Meter.Right.exchange(0.0f, std::memory_order_relaxed) };
+                return count;
+            }
 
             void SetPaused(bool paused) override
             {
@@ -425,6 +524,72 @@ namespace xg
             }
 
         private:
+            using BusList = std::vector<std::unique_ptr<BusNode>>;
+
+            void AttachToBus(Voice& voice)
+            {
+                ma_node* target = ma_engine_get_endpoint(&_engine);
+                for (const auto& bus : _buses)
+                    if (bus->GroupReady && bus->Name == voice.Bus)
+                        target = &bus->Group;
+                ma_node_attach_output_bus(&voice.Sound, 0, target, 0);
+            }
+
+            void BuildBuses(const AudioBusDesc* buses, uint32_t count)
+            {
+                BusList old = std::move(_buses);
+                _buses.clear();
+                const ma_uint32 channels = ma_engine_get_channels(&_engine);
+                for (uint32_t i = 0; i < count; ++i)
+                {
+                    auto bus = std::make_unique<BusNode>();
+                    bus->Name = buses[i].Name;
+                    bus->Parent = buses[i].Parent ? buses[i].Parent : "";
+                    ma_sound_group_config group = ma_sound_group_config_init_2(&_engine);
+                    group.flags = MA_SOUND_FLAG_NO_SPATIALIZATION | MA_SOUND_FLAG_NO_PITCH | MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT;
+                    bus->GroupReady = ma_sound_group_init_ex(&_engine, &group, &bus->Group) == MA_SUCCESS;
+                    ma_node_config meter = ma_node_config_init();
+                    meter.vtable = &MeterNode::VTable;
+                    meter.pInputChannels = &channels;
+                    meter.pOutputChannels = &channels;
+                    bus->Meter.Channels = channels;
+                    bus->MeterReady = ma_node_init(ma_engine_get_node_graph(&_engine), &meter, nullptr, &bus->Meter) == MA_SUCCESS;
+                    if (!bus->GroupReady || !bus->MeterReady)
+                        xg::Log(MessageType::Error, "[Audio] miniaudio can't make the bus %s", buses[i].Name);
+                    else
+                    {
+                        ma_sound_group_set_volume(&bus->Group, buses[i].Volume);
+                        ma_node_attach_output_bus(&bus->Group, 0, &bus->Meter, 0);
+                    }
+                    _buses.push_back(std::move(bus));
+                }
+                for (const auto& bus : _buses)
+                {
+                    if (!bus->MeterReady)
+                        continue;
+                    ma_node* target = ma_engine_get_endpoint(&_engine);
+                    for (const auto& parent : _buses)
+                        if (parent->GroupReady && parent->Name == bus->Parent)
+                            target = &parent->Group;
+                    ma_node_attach_output_bus(&bus->Meter, 0, target, 0);
+                }
+                for (auto& [id, voice] : _voices)
+                    AttachToBus(*voice);
+                ReleaseBuses(old);
+            }
+
+            static void ReleaseBuses(BusList& buses)
+            {
+                for (const auto& bus : buses)
+                {
+                    if (bus->GroupReady)
+                        ma_sound_group_uninit(&bus->Group);
+                    if (bus->MeterReady)
+                        ma_node_uninit(&bus->Meter, nullptr);
+                }
+                buses.clear();
+            }
+
             void Release(Voice& voice)
             {
                 ma_sound_uninit(&voice.Sound);
@@ -473,6 +638,7 @@ namespace xg
             std::string _renderPath;
             std::unordered_map<uint32_t, Clip> _clips;
             std::unordered_map<uint32_t, std::unique_ptr<Voice>> _voices;
+            BusList _buses;
             std::vector<AudioVoiceEvent> _events;
             uint32_t _nextClip = 1;
             uint32_t _nextVoice = 1;

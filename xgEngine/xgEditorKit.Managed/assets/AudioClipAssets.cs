@@ -54,9 +54,10 @@ namespace xg.editor
     // The clip's own audio event (the meta's importer.process.event): Event ID, Use As and playback settings. Settings hidden
     // by Use As stay stored, so switching back restores them.
     public sealed record AudioEventSettings(string Id, AudioUseAs UseAs = AudioUseAs.Event, float Volume = 1.0f, float Pitch = 1.0f, bool Loop = false,
-        bool Spatial = true, float MinDistance = 1.0f, float MaxDistance = 50.0f, int MaxPlaying = 0, string OldUsesPlay = "", bool ExcludeFromBuild = false)
+        bool Spatial = true, float MinDistance = 1.0f, float MaxDistance = 50.0f, int MaxPlaying = 0, string OldUsesPlay = "", bool ExcludeFromBuild = false, string Bus = AudioEventSettings.DefaultBus)
     {
         public const string Key = "event";
+        public const string DefaultBus = "Effects";
 
         public static string DefaultId(string sourcePath) => Path.GetFileNameWithoutExtension(sourcePath);
 
@@ -81,7 +82,8 @@ namespace xg.editor
                 Number(e, "maxDistance", 50.0f, 0.01f, 100000.0f),
                 (int)Number(e, "maxPlaying", 0.0f, 0.0f, 256.0f),
                 e["oldUsesPlay"] is JsonValue old && old.TryGetValue(out string? oldText) && AssetMeta.IsValidGuid(oldText) ? oldText! : string.Empty,
-                Flag(e, "excludeFromBuild", false));
+                Flag(e, "excludeFromBuild", false),
+                e["bus"] is JsonValue bus && bus.TryGetValue(out string? busText) && !string.IsNullOrWhiteSpace(busText) ? busText.Trim() : DefaultBus);
         }
 
         public void WriteTo(JsonObject process)
@@ -102,6 +104,8 @@ namespace xg.editor
                 process[Key]!["oldUsesPlay"] = OldUsesPlay;
             if (ExcludeFromBuild)
                 process[Key]!["excludeFromBuild"] = true;
+            if (Bus != DefaultBus)
+                process[Key]!["bus"] = Bus;
         }
 
         // A problem that blocks saving, or null.
@@ -144,7 +148,7 @@ namespace xg.editor
 
     // Builds .wav, .flac, .mp3 and .ogg assets into Library/Data/Audio/<guid>.xdu: one "audioclip" item with AUHD (layout
     // version, channels, rate, format 2 = 16-bit, frames, load type, event flags (1 loop, 2 3D), volume, pitch, near and
-    // far distance, max playing, use as), AUPC (interleaved samples) and AUID (the Event ID), read by the engine's
+    // far distance, max playing, use as), AUPC (interleaved samples), AUID (the Event ID) and AUBS (its bus, unless Effects), read by the engine's
     // "audioclip" resource type. The import decodes (raw .xru); the processor adds the event settings, so editing them
     // never decodes again.
     public static class AudioClipAssets
@@ -160,6 +164,7 @@ namespace xg.editor
         public static readonly uint HeaderChunk = ChunkTag.Make("AUHD");
         public static readonly uint SamplesChunk = ChunkTag.Make("AUPC");
         public static readonly uint EventIdChunk = ChunkTag.Make("AUID");
+        public static readonly uint BusChunk = ChunkTag.Make("AUBS");
         public static readonly string[] Extensions = { ".wav", ".flac", ".mp3", ".ogg" };
 
         public delegate AudioPCM? DecodeFunc(byte[] data, int channels, int sampleRate);
@@ -273,12 +278,15 @@ namespace xg.editor
                     int rate = BitConverter.ToInt32(header, 8);
                     long frames = BitConverter.ToInt64(header, 16);
                     AudioLoadType loadType = (AudioLoadType)BitConverter.ToUInt32(header, 24);
-                    items.Add(new AssetDataItem(item.Kind, item.Path, new List<ChunkData>
+                    List<ChunkData> chunks = new()
                     {
                         new(HeaderChunk, Header(channels, rate, frames, loadType, e)),
                         item.Chunks.First(c => c.Type == SamplesChunk),
                         new(EventIdChunk, Encoding.UTF8.GetBytes(e.Id)),
-                    }));
+                    };
+                    if (e.Bus != AudioEventSettings.DefaultBus)
+                        chunks.Add(new ChunkData(BusChunk, Encoding.UTF8.GetBytes(e.Bus)));
+                    items.Add(new AssetDataItem(item.Kind, item.Path, chunks));
                     tags.AddRange(ImportTags(channels, rate, rate > 0 ? (double)frames / rate : 0.0, loadType, e));
                 }
                 return new AssetDataFile(ProcessedExtension, ProcessedKind, items, Tags: tags);

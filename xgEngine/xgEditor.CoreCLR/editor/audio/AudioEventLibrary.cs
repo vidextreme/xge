@@ -154,7 +154,13 @@ namespace xgEditor.CoreCLR
         }
 
         // Writes a clip's Use As (and Old Uses Play) into its meta, which rebuilds it.
-        public static bool SetClipUseAs(string clipPath, AudioUseAs useAs, string? oldUsesPlay = null)
+        public static bool SetClipUseAs(string clipPath, AudioUseAs useAs, string? oldUsesPlay = null) => ChangeClip(clipPath, settings =>
+            settings with { UseAs = useAs, OldUsesPlay = useAs == AudioUseAs.Variation ? oldUsesPlay ?? settings.OldUsesPlay : string.Empty });
+
+        // Writes the bus of a clip's own event.
+        public static bool SetClipBus(string clipPath, string bus) => ChangeClip(clipPath, settings => settings with { Bus = bus });
+
+        private static bool ChangeClip(string clipPath, Func<AudioEventSettings, AudioEventSettings> change)
         {
             if (ProjectService.Assets is not { } assets)
                 return false;
@@ -162,9 +168,7 @@ namespace xgEditor.CoreCLR
             {
                 AssetMeta meta = AssetMetaStore.Read(assets.FullPath(clipPath));
                 var process = meta.ProcessSettings;
-                AudioEventSettings settings = AudioEventSettings.From(process, clipPath);
-                settings = settings with { UseAs = useAs, OldUsesPlay = useAs == AudioUseAs.Variation ? oldUsesPlay ?? settings.OldUsesPlay : string.Empty };
-                settings.WriteTo(process);
+                change(AudioEventSettings.From(process, clipPath)).WriteTo(process);
                 if (!assets.SetProcessSettings(clipPath, process))
                     return false;
             }
@@ -384,6 +388,7 @@ namespace xgEditor.CoreCLR
                 MinDistance = file.MinDistance,
                 MaxDistance = file.MaxDistance,
                 MaxPlaying = file.MaxPlaying,
+                Bus = file.Bus,
             };
             foreach (AudioVariationEntry v in file.Variations)
                 definition.Variations.Add((AudioEvent.FromText(v.Clip).Guid, v.Weight));

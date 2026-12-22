@@ -8,7 +8,8 @@ using System.Text;
 namespace xg.editor
 {
     // The player-facing settings of a project, as the player reads them: the scene it opens, its window, the render tier
-    // and pipeline, and the physics settings (the same JSON table xge reads, PhysicsProjectSettings.ToConfigTable).
+    // and pipeline, and the physics and audio settings (the JSON tables xge reads, PhysicsProjectSettings and
+    // AudioProjectSettings.ToConfigTable).
     public sealed record GameSettingsData
     {
         public string StartScene { get; init; } = string.Empty;
@@ -18,6 +19,7 @@ namespace xg.editor
         public string RenderTier { get; init; } = string.Empty;
         public string RenderPipeline { get; init; } = string.Empty;
         public string PhysicsJSON { get; init; } = string.Empty;
+        public string AudioJSON { get; init; } = string.Empty;
     }
 
     // GameSettings.xgs: the encoded GameSettingsData the player reads from its data folder (xgBase/public/xgGameSettings.h),
@@ -26,6 +28,7 @@ namespace xg.editor
     //         start scene GUID (Hi, Lo), render pipeline GUID (Hi, Lo); zero GUIDs = none
     //   GSTX  the window title (UTF-8)
     //   GSPH  the physics settings table (JSON text)
+    //   GSAU  the audio settings table (JSON text; optional)
     public static class GameSettingsFile
     {
         public const string FileName = "GameSettings.xgs";
@@ -38,6 +41,7 @@ namespace xg.editor
         public static readonly uint HeaderChunk = ChunkTag.Make("GSHD");
         public static readonly uint TitleChunk = ChunkTag.Make("GSTX");
         public static readonly uint PhysicsChunk = ChunkTag.Make("GSPH");
+        public static readonly uint AudioChunk = ChunkTag.Make("GSAU");
 
         private static readonly string[] _tiers = { "", "low", "medium", "high" };
 
@@ -62,6 +66,8 @@ namespace xg.editor
                     new ChunkData(PhysicsChunk, Encoding.UTF8.GetBytes(settings.PhysicsJSON)),
                 },
             };
+            if (settings.AudioJSON.Length > 0)
+                file.Chunks.Add(new ChunkData(AudioChunk, Encoding.UTF8.GetBytes(settings.AudioJSON)));
             return file.ToBytes();
         }
 
@@ -88,6 +94,7 @@ namespace xg.editor
                 RenderPipeline = ReadGuid(span[32..]),
                 WindowTitle = Text(file, TitleChunk),
                 PhysicsJSON = Text(file, PhysicsChunk),
+                AudioJSON = Text(file, AudioChunk),
             };
         }
 

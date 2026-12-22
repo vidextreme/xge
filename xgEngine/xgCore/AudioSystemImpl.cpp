@@ -23,21 +23,6 @@ namespace xg
 
         uint64_t LoadAcquire(uint64_t& value) { return std::atomic_ref<uint64_t>(value).load(std::memory_order_acquire); }
         void StoreRelease(uint64_t& value, uint64_t now) { std::atomic_ref<uint64_t>(value).store(now, std::memory_order_release); }
-
-        AudioVoiceDesc ToVoiceDesc(const AudioPlayDesc& play)
-        {
-            AudioVoiceDesc desc = {};
-            desc.Size = sizeof(AudioVoiceDesc);
-            desc.Flags = play.Flags;
-            desc.Emitter = play.Emitter;
-            std::memcpy(desc.Position, play.Position, sizeof(desc.Position));
-            desc.Volume = play.Volume;
-            desc.Pitch = play.Pitch;
-            desc.FadeInSeconds = play.FadeInSeconds;
-            desc.MinDistance = play.MinDistance;
-            desc.MaxDistance = play.MaxDistance;
-            return desc;
-        }
     }
 
     AudioSystemImpl::AudioSystemImpl(ActorRegistry* registry, TransformSystem* transforms, uint32_t ownerModuleId)
@@ -47,6 +32,7 @@ namespace xg
     {
         if (_registry)
             _registry->AddDestroyListener(_ownerModuleId, &AudioSystemImpl::ActorDestroyed, this);
+        SetDefaultMixer();
     }
 
     AudioSystemImpl::~AudioSystemImpl()
@@ -63,8 +49,10 @@ namespace xg
         UnloadModule();
         ReleaseClips();
         _sounds.clear();
+        _sources.clear();
         _resources = nullptr;
         _transforms = nullptr;
+        _data = nullptr;
     }
 
     void AudioSystemImpl::ActorDestroyed(void* user, ActorID id)
@@ -124,6 +112,7 @@ namespace xg
         _backendName = backend->GetName() ? backend->GetName() : "";
         for (auto& [id, sound] : _sounds)
             sound.BackendId = MakeBackendSound(sound);
+        SendBuses();
         _backend->SetListener(&_listener);
         _backend->SetPaused(_paused);
         xg::Log(MessageType::Info, "[Audio] Backend %s", _backendName.c_str());
@@ -248,41 +237,122 @@ namespace xg
         if (!_backend)
             return 0;
         auto it = _sounds.find(sound);
-        if (it == _sounds.end() || (!it->second.BackendId && !it->second.Streamed))
+        if (it == _sounds.end() || (!it->second.BackendId && !it->second.Streamed) || (it->second.Streamed && !IsClipBackend()))
             return 0;
-        AudioPlayDesc play = {};
-        play.Size = sizeof(AudioPlayDesc);
-        play.Volume = 1.0f;
-        play.Pitch = 1.0f;
-        if (desc && desc->Size >= sizeof(AudioPlayDesc))
-            play = *desc;
-        if (play.Emitter && _transforms && HasFlag(play.Flags, AudioPlayFlags::Spatial))
-        {
-            TransformData world = {};
-            if (_transforms->GetWorld(play.Emitter, &world))
-                std::memcpy(play.Position, world.Position, sizeof(play.Position));
-        }
-        if (it->second.Streamed)
-            return PlayStream(sound, it->second, play);
-        AudioVoiceDesc voiceDesc = ToVoiceDesc(play);
-        uint32_t voice = _backend->StartVoice(it->second.BackendId, &voiceDesc);
-        if (!voice)
+        const AudioPlayDesc play = desc && desc->Size >= sizeof(AudioPlayDesc) ? *desc : DefaultAudioPlay();
+        const int32_t bus = FindBus(play.Bus);
+        const bool limited = IsClipBackend() && !HasFlag(play.Flags, AudioPlayFlags::Preview);
+        if (limited && !MakeRoom(bus))
             return 0;
+
         AudioPlayID id = _nextPlay++;
         if (_nextPlay == 0)
             _nextPlay = 1;
         PlayState& state = _plays[id];
         state.Sound = sound;
-        state.Voice = voice;
         state.Emitter = play.Emitter;
         state.Flags = play.Flags;
-        state.Volume = play.Volume;
-        state.Pitch = play.Pitch;
+        state.Volume = state.EventVolume = play.Volume;
+        state.Pitch = state.EventPitch = play.Pitch > 0.0f ? play.Pitch : 1.0f;
         std::memcpy(state.Position, play.Position, sizeof(state.Position));
-        _playOfVoice[voice] = id;
+        state.SpatialBlend = play.SpatialBlend;
+        state.MinDistance = state.EventMinDistance = play.MinDistance;
+        state.MaxDistance = state.EventMaxDistance = play.MaxDistance;
+        state.ConeInner = play.ConeInner;
+        state.ConeOuter = play.ConeOuter;
+        state.ConeVolume = play.ConeVolume;
+        state.Priority = (std::min)(play.Priority, 255u);
+        state.Bus = play.Bus ? play.Bus : "";
+        state.BusIndex = bus;
+        state.FrameCount = it->second.Desc.FrameCount;
+        state.SampleRate = it->second.Desc.SampleRate;
         if (play.Emitter)
             ++_emitters[play.Emitter];
+        ReadPose(state, 0.0f, false);
+        state.Gain = GainOf(state);
+        state.Level = state.Volume * state.Gain * BusGain(bus);
+        if (limited && CountVoices(0) >= static_cast<int32_t>(_maxVoices))
+        {
+            state.Status = AudioPlayStatus::OverLimit;
+            return id;
+        }
+        if (!StartVoice(id, state, play.FadeInSeconds))
+        {
+            EndPlay(id);
+            return 0;
+        }
         return id;
+    }
+
+    bool AudioSystemImpl::StartVoice(AudioPlayID id, PlayState& state, float fadeInSeconds)
+    {
+        auto it = _sounds.find(state.Sound);
+        if (it == _sounds.end())
+            return false;
+        const uint64_t startFrame = static_cast<uint64_t>(state.Frame);
+        const AudioVoiceUpdate now = UpdateOf(state);
+        AudioVoiceDesc desc = {};
+        desc.Size = sizeof(AudioVoiceDesc);
+        desc.Flags = state.Flags;
+        desc.Emitter = state.Emitter;
+        std::memcpy(desc.Position, state.Position, sizeof(desc.Position));
+        desc.Volume = now.Volume;
+        desc.Pitch = now.Pitch;
+        desc.FadeInSeconds = fadeInSeconds;
+        desc.MinDistance = state.MinDistance;
+        desc.MaxDistance = state.MaxDistance;
+        desc.SpatialBlend = state.SpatialBlend;
+        desc.Bus = _buses[state.BusIndex].Name.c_str();
+        uint32_t backendSound = it->second.BackendId;
+        if (it->second.Streamed)
+        {
+            const bool loop = HasFlag(state.Flags, AudioPlayFlags::Loop);
+            if (!OpenStream(id, it->second, loop, startFrame))
+                return false;
+            backendSound = _streams[id]->BackendSound;
+            desc.Flags = static_cast<AudioPlayFlags>(static_cast<uint32_t>(desc.Flags) & ~static_cast<uint32_t>(AudioPlayFlags::Loop));
+        }
+        else
+            desc.StartFrame = startFrame;
+        const uint32_t voice = _backend->StartVoice(backendSound, &desc);
+        if (!voice)
+        {
+            RetireStream(id);
+            return false;
+        }
+        state.Voice = voice;
+        state.Status = AudioPlayStatus::Playing;
+        state.Sent = now;
+        state.Sent.Voice = voice;
+        _playOfVoice[voice] = id;
+        if (IsHeld(state))
+            _backend->SetVoicePaused(voice, true);
+        return true;
+    }
+
+    uint64_t AudioSystemImpl::FrameOf(AudioPlayID id, const PlayState& state) const
+    {
+        auto it = _streams.find(id);
+        uint64_t frame = 0;
+        if (it != _streams.end())
+            frame = it->second->StartFrame + LoadAcquire(it->second->Buffer.ReadFrame);
+        else
+            frame = _backend->GetVoiceFrame(state.Voice);
+        return HasFlag(state.Flags, AudioPlayFlags::Loop) && state.FrameCount ? frame % state.FrameCount : frame;
+    }
+
+    AudioVoiceUpdate AudioSystemImpl::UpdateOf(const PlayState& state) const
+    {
+        AudioVoiceUpdate update = {};
+        update.Voice = state.Voice;
+        update.Emitter = state.Emitter;
+        std::memcpy(update.Position, state.Position, sizeof(update.Position));
+        std::memcpy(update.Velocity, state.Velocity, sizeof(update.Velocity));
+        update.Volume = state.Volume * state.Gain;
+        update.Pitch = state.Pitch;
+        update.Acoustics = ClearAcoustics();
+        update.SpatialBlend = state.SpatialBlend;
+        return update;
     }
 
     void AudioSystemImpl::Stop(AudioPlayID play, float fadeSeconds)
@@ -290,9 +360,12 @@ namespace xg
         auto it = _plays.find(play);
         if (it == _plays.end() || !_backend)
             return;
-        _backend->StopVoice(it->second.Voice, fadeSeconds);
-        if (fadeSeconds <= 0.0f)
+        if (it->second.Voice)
+            _backend->StopVoice(it->second.Voice, fadeSeconds);
+        if (fadeSeconds <= 0.0f || !it->second.Voice)
             EndPlay(play);
+        else
+            it->second.Stopping = true;
     }
 
     void AudioSystemImpl::StopEmitter(ActorID emitter, float fadeSeconds)
@@ -300,18 +373,23 @@ namespace xg
         if (!emitter || !_backend || !_emitters.contains(emitter))
             return;
         _backend->StopEmitter(emitter, fadeSeconds);
-        if (fadeSeconds > 0.0f)
-            return;
         std::vector<AudioPlayID> ended;
-        for (const auto& [id, state] : _plays)
-            if (state.Emitter == emitter)
+        for (auto& [id, state] : _plays)
+        {
+            if (state.Emitter != emitter)
+                continue;
+            if (fadeSeconds <= 0.0f || !state.Voice)
                 ended.push_back(id);
+            else
+                state.Stopping = true;
+        }
         for (AudioPlayID id : ended)
             EndPlay(id);
     }
 
     void AudioSystemImpl::OnActorDestroyed(ActorID actor)
     {
+        _sources.erase(actor);
         if (!_backend || !_emitters.contains(actor))
             return;
         _backend->ReleaseEmitter(actor);
@@ -339,7 +417,7 @@ namespace xg
             return;
         }
         auto it = _plays.find(play);
-        if (it != _plays.end())
+        if (it != _plays.end() && it->second.Voice)
             _backend->SetParameter(it->second.Voice, name, value);
     }
 
@@ -390,18 +468,20 @@ namespace xg
         ForgetEmitterIfUnused(emitter);
     }
 
-    AudioPlayID AudioSystemImpl::PlayStream(AudioSoundID soundId, const Sound& sound, const AudioPlayDesc& play)
+    bool AudioSystemImpl::OpenStream(AudioPlayID id, const Sound& sound, bool loop, uint64_t startFrame)
     {
-        if (!_resources || !HasCaps(_backend->GetCapabilities(), AudioCaps::PlaysClips))
-            return 0;
+        if (!_resources || startFrame >= sound.Desc.FrameCount)
+            return false;
         auto stream = std::make_unique<Stream>();
         stream->Resources = _resources;
         stream->BytesRead = &_streamBytesRead;
         stream->File = sound.File;
         stream->SampleOffset = sound.SampleOffset;
         stream->ClipFrames = sound.Desc.FrameCount;
-        stream->Loop = HasFlag(play.Flags, AudioPlayFlags::Loop);
-        const uint64_t capacity = (std::min)(static_cast<uint64_t>(sound.Desc.SampleRate) * StreamSeconds, stream->Loop ? UINT64_MAX : sound.Desc.FrameCount);
+        stream->StartFrame = startFrame;
+        stream->Loop = loop;
+        const uint64_t frames = sound.Desc.FrameCount - startFrame;
+        const uint64_t capacity = (std::min)(static_cast<uint64_t>(sound.Desc.SampleRate) * StreamSeconds, stream->Loop ? UINT64_MAX : frames);
         stream->Samples.resize(static_cast<size_t>(capacity * sound.Desc.Channels));
         AudioStreamBuffer& buffer = stream->Buffer;
         buffer.Size = sizeof(AudioStreamBuffer);
@@ -410,12 +490,12 @@ namespace xg
         buffer.Format = AudioSampleFormat::Int16;
         buffer.Samples = stream->Samples.data();
         buffer.CapacityFrames = capacity;
-        buffer.TotalFrames = stream->Loop ? UINT64_MAX : sound.Desc.FrameCount;
+        buffer.TotalFrames = stream->Loop ? UINT64_MAX : frames;
         Refill(*stream);
         if (stream->Failed || buffer.WriteFrame == 0)
         {
             xg::Log(MessageType::Warning, "[Audio] Can't read the stream of %s", sound.Name.c_str());
-            return 0;
+            return false;
         }
         AudioSoundDesc desc = {};
         desc.Size = sizeof(AudioSoundDesc);
@@ -430,33 +510,10 @@ namespace xg
         if (!stream->BackendSound)
         {
             xg::Log(MessageType::Warning, "[Audio] %s can't stream %s", _backendName.c_str(), sound.Name.c_str());
-            return 0;
+            return false;
         }
-        AudioPlayDesc voicePlay = play;
-        voicePlay.Flags = static_cast<AudioPlayFlags>(static_cast<uint32_t>(play.Flags) & ~static_cast<uint32_t>(AudioPlayFlags::Loop));
-        AudioVoiceDesc voiceDesc = ToVoiceDesc(voicePlay);
-        uint32_t voice = _backend->StartVoice(stream->BackendSound, &voiceDesc);
-        if (!voice)
-        {
-            _backend->DestroySound(stream->BackendSound);
-            return 0;
-        }
-        AudioPlayID id = _nextPlay++;
-        if (_nextPlay == 0)
-            _nextPlay = 1;
-        PlayState& state = _plays[id];
-        state.Sound = soundId;
-        state.Voice = voice;
-        state.Emitter = play.Emitter;
-        state.Flags = play.Flags;
-        state.Volume = play.Volume;
-        state.Pitch = play.Pitch;
-        std::memcpy(state.Position, play.Position, sizeof(state.Position));
-        _playOfVoice[voice] = id;
-        if (play.Emitter)
-            ++_emitters[play.Emitter];
         _streams[id] = std::move(stream);
-        return id;
+        return true;
     }
 
     void AudioSystemImpl::Refill(Stream& stream)
@@ -471,7 +528,8 @@ namespace xg
         while (wanted > 0)
         {
             const uint64_t ringAt = write % buffer.CapacityFrames;
-            const uint64_t fileAt = stream.Loop ? write % stream.ClipFrames : write;
+            const uint64_t at = stream.StartFrame + write;
+            const uint64_t fileAt = stream.Loop ? at % stream.ClipFrames : at;
             const uint64_t frames = (std::min)({ wanted, buffer.CapacityFrames - ringAt, stream.ClipFrames - fileAt, StreamReadFrames });
             ResourceBlob blob = {};
             if (!stream.Resources->ReadFileRange(&stream.File, "xdu", stream.SampleOffset + fileAt * frameBytes, frames * frameBytes, &blob, nullptr))
@@ -608,32 +666,26 @@ namespace xg
                 break;
         }
 
-        _updates.clear();
-        if (_transforms)
+        UpdateSources();
+        UpdateListener(dt);
+        for (auto& [id, state] : _plays)
         {
-            for (auto& [id, state] : _plays)
-            {
-                if (!state.Emitter || !HasFlag(state.Flags, AudioPlayFlags::Spatial))
-                    continue;
-                TransformData world = {};
-                if (!_transforms->GetWorld(state.Emitter, &world))
-                    continue;
-                if (std::memcmp(world.Position, state.Position, sizeof(state.Position)) == 0)
-                    continue;
-                AudioVoiceUpdate update = {};
-                update.Voice = state.Voice;
-                update.Emitter = state.Emitter;
-                for (int i = 0; i < 3; ++i)
-                {
-                    update.Position[i] = world.Position[i];
-                    update.Velocity[i] = dt > 0.0f ? (world.Position[i] - state.Position[i]) / dt : 0.0f;
-                }
-                update.Volume = state.Volume;
-                update.Pitch = state.Pitch;
-                update.Acoustics = ClearAcoustics();
-                std::memcpy(state.Position, world.Position, sizeof(state.Position));
-                _updates.push_back(update);
-            }
+            ReadPose(state, dt, !IsHeld(state));
+            state.Gain = GainOf(state);
+            state.Level = state.Volume * state.Gain * BusGain(state.BusIndex);
+        }
+        if (IsClipBackend())
+            SelectVoices(dt);
+        _updates.clear();
+        for (auto& [id, state] : _plays)
+        {
+            if (!state.Voice)
+                continue;
+            const AudioVoiceUpdate update = UpdateOf(state);
+            if (std::memcmp(&update, &state.Sent, sizeof(update)) == 0)
+                continue;
+            state.Sent = update;
+            _updates.push_back(update);
         }
         if (!_updates.empty())
             _backend->UpdateVoices(_updates.data(), static_cast<uint32_t>(_updates.size()));
@@ -740,12 +792,7 @@ namespace xg
         if (!sound)
             return 0;
         const AudioClipInfo* info = _clips[key].Info;
-        AudioPlayDesc play = {};
-        play.Size = sizeof(AudioPlayDesc);
-        play.Volume = 1.0f;
-        play.Pitch = 1.0f;
-        if (desc && desc->Size >= sizeof(AudioPlayDesc))
-            play = *desc;
+        AudioPlayDesc play = desc && desc->Size >= sizeof(AudioPlayDesc) ? *desc : DefaultAudioPlay();
         play.Volume *= info->Volume;
         play.Pitch *= info->Pitch;
         if (info->Flags & AudioClipFlags::Loop)
@@ -756,12 +803,18 @@ namespace xg
             play.MinDistance = info->MinDistance;
         if (play.MaxDistance <= 0.0f)
             play.MaxDistance = info->MaxDistance;
+        if (!play.Bus || !*play.Bus)
+            play.Bus = info->Bus.c_str();
         LimitPlaying(key, info->MaxPlaying);
         AudioPlayID id = Play(sound, &play);
         if (auto it = _plays.find(id); it != _plays.end())
         {
             it->second.OwnerHi = key.Hi;
             it->second.OwnerLo = key.Lo;
+            it->second.EventVolume = info->Volume;
+            it->second.EventPitch = info->Pitch;
+            it->second.EventMinDistance = info->MinDistance;
+            it->second.EventMaxDistance = info->MaxDistance;
         }
         return id;
     }
@@ -820,12 +873,7 @@ namespace xg
         }
         if (!sound)
             return 0;
-        AudioPlayDesc play = {};
-        play.Size = sizeof(AudioPlayDesc);
-        play.Volume = 1.0f;
-        play.Pitch = 1.0f;
-        if (desc && desc->Size >= sizeof(AudioPlayDesc))
-            play = *desc;
+        AudioPlayDesc play = desc && desc->Size >= sizeof(AudioPlayDesc) ? *desc : DefaultAudioPlay();
         float volume = Uniform(def.VolumeMin, def.VolumeMax);
         float pitch = Uniform(def.PitchMin, def.PitchMax);
         play.Volume *= volume;
@@ -838,6 +886,8 @@ namespace xg
             play.MinDistance = def.MinDistance;
         if (play.MaxDistance <= 0.0f)
             play.MaxDistance = def.MaxDistance;
+        if (!play.Bus || !*play.Bus)
+            play.Bus = def.Bus.c_str();
         LimitPlaying(key, def.MaxPlaying);
         AudioPlayID id = Play(sound, &play);
         if (auto it = _plays.find(id); it != _plays.end())
@@ -845,8 +895,10 @@ namespace xg
             it->second.OwnerHi = key.Hi;
             it->second.OwnerLo = key.Lo;
             it->second.Variation = static_cast<int32_t>(chosen);
-            it->second.Volume = play.Volume;
-            it->second.Pitch = play.Pitch;
+            it->second.EventVolume = volume;
+            it->second.EventPitch = pitch;
+            it->second.EventMinDistance = def.MinDistance;
+            it->second.EventMaxDistance = def.MaxDistance;
         }
         return id;
     }
@@ -883,6 +935,7 @@ namespace xg
         def.MinDistance = desc->MinDistance;
         def.MaxDistance = desc->MaxDistance;
         def.MaxPlaying = desc->MaxPlaying;
+        def.Bus = desc->Bus ? desc->Bus : "";
         def.Variations.assign(desc->Variations, desc->Variations + desc->VariationCount);
         if (!def.Name.empty())
             SetEventName(def.Name.c_str(), id);
@@ -899,6 +952,40 @@ namespace xg
             _redirects.erase(key);
         else
             _redirects[key] = *target;
+    }
+
+    bool AudioSystemImpl::GetEventDistances(const ResourceGUID* asset, float* minDistance, float* maxDistance, bool* spatial)
+    {
+        if (!asset)
+            return false;
+        GuidKey key{ asset->Hi, asset->Lo };
+        for (int depth = 0; depth < 4 && !_defined.contains(key) && _redirects.contains(key); ++depth)
+            key = { _redirects[key].Hi, _redirects[key].Lo };
+        float nearest = 0.0f, furthest = 0.0f;
+        bool is3D = false;
+        if (auto it = _defined.find(key); it != _defined.end())
+        {
+            nearest = it->second.MinDistance;
+            furthest = it->second.MaxDistance;
+            is3D = (it->second.Flags & AudioEventFlags::Spatial) != 0;
+        }
+        else
+        {
+            const ResourceGUID clip = { key.Hi, key.Lo };
+            if (!LoadClip(&clip))
+                return false;
+            const AudioClipInfo* info = _clips[key].Info;
+            nearest = info->MinDistance;
+            furthest = info->MaxDistance;
+            is3D = (info->Flags & AudioClipFlags::Spatial) != 0;
+        }
+        if (minDistance)
+            *minDistance = nearest > 0.0f ? nearest : DefaultMinDistance;
+        if (maxDistance)
+            *maxDistance = furthest > 0.0f ? furthest : DefaultMaxDistance;
+        if (spatial)
+            *spatial = is3D;
+        return true;
     }
 
     bool AudioSystemImpl::GetPlayInfo(AudioPlayID play, AudioPlayInfo* info) const
@@ -921,6 +1008,7 @@ namespace xg
         constexpr uint32_t TagTableVariations = MakeChunkTag('A', 'E', 'V', 'R');
         constexpr uint32_t TagTableRedirects = MakeChunkTag('A', 'E', 'R', 'D');
         constexpr uint32_t TagTableNames = MakeChunkTag('A', 'E', 'N', 'M');
+        constexpr uint32_t TagTableBuses = MakeChunkTag('A', 'E', 'B', 'S');
         constexpr uint32_t EventRecordSize = 64;
         constexpr uint32_t VariationRecordSize = 24;
         constexpr uint32_t RedirectRecordSize = 32;
@@ -950,6 +1038,8 @@ namespace xg
         const bool hasRedirects = redirectCount == 0 || (FindChunk(data, size, nullptr, TagTableRedirects, &redirects) && redirects.Size >= uint64_t(redirectCount) * RedirectRecordSize);
         if ((eventCount && !hasEvents) || !hasVariations || !hasRedirects || !FindChunk(data, size, nullptr, TagTableNames, &names))
             return false;
+        ChunkView buses;
+        const bool hasBuses = FindChunk(data, size, nullptr, TagTableBuses, &buses) && buses.Size >= uint64_t(eventCount) * 8;
         std::vector<ResourceGUID> ids;
         for (const auto& [key, def] : _defined)
             ids.push_back(ResourceGUID{ key.Hi, key.Lo });
@@ -976,6 +1066,14 @@ namespace xg
                 list[v].Clip = ReadAt<ResourceGUID>(bytes, vat);
                 list[v].Weight = ReadAt<float>(bytes, vat + 16);
             }
+            std::string bus;
+            if (hasBuses)
+            {
+                const uint32_t busOffset = ReadAt<uint32_t>(bytes, buses.Offset + uint64_t(i) * 8);
+                const uint32_t busLength = ReadAt<uint32_t>(bytes, buses.Offset + uint64_t(i) * 8 + 4);
+                if (uint64_t(busOffset) + busLength <= names.Size)
+                    bus.assign(reinterpret_cast<const char*>(bytes + names.Offset + busOffset), busLength);
+            }
             AudioEventDesc desc = {};
             desc.Size = sizeof(AudioEventDesc);
             desc.Flags = ReadAt<uint32_t>(bytes, at + 16);
@@ -989,6 +1087,7 @@ namespace xg
             desc.MaxPlaying = ReadAt<uint32_t>(bytes, at + 44);
             desc.VariationCount = count;
             desc.Variations = list.data();
+            desc.Bus = bus.c_str();
             DefineEvent(&id, &desc);
         }
         for (uint32_t i = 0; i < redirectCount; ++i)

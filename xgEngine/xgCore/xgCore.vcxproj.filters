@@ -290,6 +290,9 @@
     <ClCompile Include="AudioSystemImpl.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
+    <ClCompile Include="AudioMixing.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
     <ClCompile Include="AudioClipResources.cpp">
       <Filter>private\source</Filter>
     </ClCompile>

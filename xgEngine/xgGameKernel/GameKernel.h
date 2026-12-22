@@ -25,14 +25,6 @@ namespace xg
 
 		SceneGraph* GetSceneGraph() override;
 		void OnMessage(const ScriptMessage& msg) override;
-
-		// XG_RENDER_FEATURE_TEST=native|cross: what every instance of the "kernel.Grayscale" feature type shares (the type's
-		// context): the pass shader (engine/assets/shaders/pass.grayscale.hlsl) and whether setup fails on purpose.
-		struct GrayscaleShared
-		{
-			uint64_t Shader = 0;
-			bool Fail = false;
-		};
 	private:
 		Subsystem* CreateSubsystem(SubsystemFactory* factory, ActorRegistry* actorRegistry, const char* typeKey);
 		static void OnFrame(void* user, const FrameEvent* event);

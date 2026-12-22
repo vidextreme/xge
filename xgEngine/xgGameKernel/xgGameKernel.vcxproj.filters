@@ -35,8 +35,5 @@
     <ClCompile Include="GameKernel.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
-    <ClCompile Include="AudioTest.cpp">
-      <Filter>private\source</Filter>
-    </ClCompile>
   </ItemGroup>
 </Project>

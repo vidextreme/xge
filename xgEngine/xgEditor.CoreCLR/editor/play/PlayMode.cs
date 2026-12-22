@@ -48,6 +48,7 @@ namespace xgEditor.CoreCLR
         public static void Initialize()
         {
             ScriptRuntime.ActorUpdatesPaused = true;
+            Audio.SetSceneState(AudioSceneState.Stopped);
         }
 
         static PlayMode()
@@ -212,6 +213,12 @@ namespace xgEditor.CoreCLR
             if (State == state)
                 return;
             State = state;
+            Audio.SetSceneState(state switch
+            {
+                PlayState.Playing => AudioSceneState.Playing,
+                PlayState.Paused => AudioSceneState.Paused,
+                _ => AudioSceneState.Stopped,
+            });
             Debug.Log($"[Play] {state} (frame {_frames}, {_time:F2} s)");
         }
 

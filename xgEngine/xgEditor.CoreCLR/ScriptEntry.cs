@@ -2171,6 +2171,7 @@ namespace xgEditor.CoreCLR
             SceneUndo.Initialize();
             xg.editor.ComponentEditors.Register(new CameraDataEditor());
             xg.editor.ComponentEditors.Register(new CameraPreview());
+            xg.editor.ComponentEditors.Register(new AudioSourcePreview());
             xg.editor.ComponentEditors.Register(_meshRendererEditor);
             xg.editor.ComponentEditors.Register(new ArchetypeDriverDataEditor());
             PlayMode.Initialize();
@@ -2767,6 +2768,8 @@ namespace xgEditor.CoreCLR
             ProjectService.Update();
             PipelineRuntime.Update();
             PhysicsRuntime.Update();
+            AudioMixerDriver.Shared.Update();
+            AudioMixerPanel.UpdateHook();
             AssetThumbnails.NewFrame();
             xg.editor.DragPayload.Tick();
             AssetDropTest.Update();

@@ -200,7 +200,7 @@ namespace xg.editor
     // chunks AEHD (version 1, event, variation and redirect counts), AEEV 64-byte events (GUID, flags 1 loop | 2 3D |
     // 4 excluded | 256 clip event, volume and pitch ranges, near and far distance, max playing, first variation, variation
     // count, name offset and length), AEVR 24-byte variations (clip GUID, weight), AERD 32-byte redirects (clip, event)
-    // and AENM the UTF-8 names. Events marked Exclude From Build are left out.
+    // AENM the UTF-8 names and AEBS 8 bytes per event (its bus's offset and length in AENM; length 0 = the clip's own). Events marked Exclude From Build are left out.
     public static class AudioEventTable
     {
         public const string FileName = "AudioEvents.xde";
@@ -210,14 +210,15 @@ namespace xg.editor
         public static readonly uint VariationsChunk = ChunkTag.Make("AEVR");
         public static readonly uint RedirectsChunk = ChunkTag.Make("AERD");
         public static readonly uint NamesChunk = ChunkTag.Make("AENM");
+        public static readonly uint BusesChunk = ChunkTag.Make("AEBS");
 
         public static byte[] Build(IEnumerable<AudioEventFile> events, IEnumerable<AudioClipEventEntry> clips, IEnumerable<(string Clip, string Event)> redirects)
         {
-            using MemoryStream eventStream = new(), variationStream = new(), redirectStream = new(), nameStream = new();
-            using BinaryWriter ev = new(eventStream), vr = new(variationStream), rd = new(redirectStream);
+            using MemoryStream eventStream = new(), variationStream = new(), redirectStream = new(), nameStream = new(), busStream = new();
+            using BinaryWriter ev = new(eventStream), vr = new(variationStream), rd = new(redirectStream), bs = new(busStream);
             int eventCount = 0, variationCount = 0, redirectCount = 0;
 
-            void Event(string guid, uint flags, float v0, float v1, float p0, float p1, float near, float far, int maxPlaying, int first, int count, string name)
+            void Event(string guid, uint flags, float v0, float v1, float p0, float p1, float near, float far, int maxPlaying, int first, int count, string name, string bus)
             {
                 byte[] bytes = Encoding.UTF8.GetBytes(name);
                 WriteGuid(ev, guid);
@@ -234,6 +235,10 @@ namespace xg.editor
                 ev.Write((uint)nameStream.Length);
                 ev.Write((uint)bytes.Length);
                 nameStream.Write(bytes);
+                byte[] busBytes = Encoding.UTF8.GetBytes(bus);
+                bs.Write((uint)nameStream.Length);
+                bs.Write((uint)busBytes.Length);
+                nameStream.Write(busBytes);
                 eventCount++;
             }
 
@@ -248,10 +253,10 @@ namespace xg.editor
                     variationCount++;
                 }
                 uint flags = (e.Loop ? 1u : 0u) | (e.Spatial ? 2u : 0u);
-                Event(e.Guid, flags, e.VolumeMin, e.VolumeMax, e.PitchMin, e.PitchMax, e.MinDistance, e.MaxDistance, e.MaxPlaying, first, e.Variations.Count, e.Id);
+                Event(e.Guid, flags, e.VolumeMin, e.VolumeMax, e.PitchMin, e.PitchMax, e.MinDistance, e.MaxDistance, e.MaxPlaying, first, e.Variations.Count, e.Id, e.Bus);
             }
             foreach (AudioClipEventEntry c in clips.Where(c => !c.ExcludeFromBuild).OrderBy(c => c.Id, StringComparer.Ordinal))
-                Event(c.Guid, 256u, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0, 0, 0, c.Id);
+                Event(c.Guid, 256u, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0, 0, 0, c.Id, string.Empty);
             foreach ((string clip, string target) in redirects.OrderBy(r => r.Clip, StringComparer.Ordinal))
             {
                 WriteGuid(rd, clip);
@@ -266,6 +271,7 @@ namespace xg.editor
             ev.Flush();
             vr.Flush();
             rd.Flush();
+            bs.Flush();
             ChunkFile file = new()
             {
                 Kind = Kind,
@@ -277,6 +283,7 @@ namespace xg.editor
                     new(VariationsChunk, variationStream.ToArray()),
                     new(RedirectsChunk, redirectStream.ToArray()),
                     new(NamesChunk, nameStream.ToArray()),
+                    new(BusesChunk, busStream.ToArray()),
                 },
             };
             return file.ToBytes();

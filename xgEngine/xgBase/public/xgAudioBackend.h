@@ -43,12 +43,20 @@ namespace xg
         float Volume;
         float Pitch;
         float FadeInSeconds;
-        // 0 = the backend's default.
+        // The distance curve of an event backend. A clip backend gets it in Volume instead.
         float MinDistance;
         float MaxDistance;
+        // 0 = 2D, 1 = fully 3D.
+        float SpatialBlend;
+        uint32_t Reserved;
+        // Where a clip starts (a virtual voice that is heard again), in its own frames. 0 for streams.
+        uint64_t StartFrame;
+        // A name from SetBuses.
+        const char* Bus;
     };
 
-    // Sent each frame for the voices whose emitter, volume or world changed.
+    // Sent each frame for the voices whose emitter, volume or world changed. For a clip backend, Volume already has the
+    // distance and cone attenuation: it only pans, mixes and shifts the pitch.
     struct AudioVoiceUpdate
     {
         uint32_t Voice;
@@ -59,6 +67,14 @@ namespace xg
         float Volume;
         float Pitch;
         AcousticResult Acoustics;
+        float SpatialBlend;
+        uint32_t Reserved2;
+    };
+
+    struct AudioBusLevel
+    {
+        float Left;
+        float Right;
     };
 
     enum class AudioVoiceEventType : uint32_t
@@ -82,6 +98,7 @@ namespace xg
         const char* Name;
         // Null for the master bus.
         const char* Parent;
+        // 0 while muted.
         float Volume;
         uint32_t Reserved;
     };
@@ -139,6 +156,13 @@ namespace xg
         virtual void SetPaused(bool paused) = 0;
         virtual void Update(float dt) = 0;
         virtual void GetStats(AudioBackendStats* stats) const = 0;
+
+        // Holds a voice where it is.
+        virtual void SetVoicePaused(uint32_t voice, bool paused) = 0;
+        // The clip frame a voice is at; 0 when unknown.
+        virtual uint64_t GetVoiceFrame(uint32_t voice) const = 0;
+        // The loudest sample of each bus since the last call, in SetBuses order, after its volume. Returns how many.
+        virtual int32_t GetBusLevels(AudioBusLevel* out, int32_t capacity) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreateAudioBackend, AudioBackend*, const AudioBackendDesc*);

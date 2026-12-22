@@ -165,3 +165,74 @@ XG_MODULE_EXPORT void XG_AudioGetStreamStats(xg::ScriptEngine* engine, uint32_t 
     if (xg::AudioSystem* audio = AudioOf(engine, moduleId))
         audio->GetStreamStats(stats);
 }
+
+XG_MODULE_EXPORT void XG_AudioSetSceneState(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t state)
+{
+    if (xg::AudioSystem* audio = AudioOf(engine, moduleId))
+        audio->SetSceneState(static_cast<xg::AudioSceneState>(state));
+}
+
+XG_MODULE_EXPORT uint32_t XG_AudioPlaySource(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio ? audio->PlaySource(actor) : 0u;
+}
+
+XG_MODULE_EXPORT void XG_AudioStopSource(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, float fadeSeconds)
+{
+    if (xg::AudioSystem* audio = AudioOf(engine, moduleId))
+        audio->StopSource(actor, fadeSeconds);
+}
+
+XG_MODULE_EXPORT uint32_t XG_AudioGetSourcePlay(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio ? audio->GetSourcePlay(actor) : 0u;
+}
+
+XG_MODULE_EXPORT void XG_AudioSetPlayPaused(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t play, int32_t paused)
+{
+    if (xg::AudioSystem* audio = AudioOf(engine, moduleId))
+        audio->SetPlayPaused(play, paused != 0);
+}
+
+XG_MODULE_EXPORT int32_t XG_AudioGetEventDistances(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* asset, float* minDistance, float* maxDistance, int32_t* spatial)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    bool is3D = false;
+    if (!audio || !audio->GetEventDistances(asset, minDistance, maxDistance, &is3D))
+        return 0;
+    if (spatial)
+        *spatial = is3D ? 1 : 0;
+    return 1;
+}
+
+XG_MODULE_EXPORT int32_t XG_AudioApplyMixer(xg::ScriptEngine* engine, uint32_t moduleId, const xg::AudioMixerSettings* settings)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio && audio->ApplyMixer(settings) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_AudioSetBusVolume(xg::ScriptEngine* engine, uint32_t moduleId, const char* bus, float volume)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio && audio->SetBusVolume(bus, volume) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT float XG_AudioGetBusVolume(xg::ScriptEngine* engine, uint32_t moduleId, const char* bus)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio ? audio->GetBusVolume(bus) : 1.0f;
+}
+
+XG_MODULE_EXPORT int32_t XG_AudioGetBusStatus(xg::ScriptEngine* engine, uint32_t moduleId, xg::AudioBusStatus* out, int32_t capacity)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio ? audio->GetBusStatus(out, capacity) : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_AudioGetVoices(xg::ScriptEngine* engine, uint32_t moduleId, xg::AudioVoiceInfo* out, int32_t capacity)
+{
+    xg::AudioSystem* audio = AudioOf(engine, moduleId);
+    return audio ? audio->GetVoices(out, capacity) : 0;
+}

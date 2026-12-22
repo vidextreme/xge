@@ -26,7 +26,6 @@ namespace xgEditor.CoreCLR
         private static readonly Color32 EventColor = new(169, 139, 224, 255);
         private static readonly string[] _filters = { "All", "Clips", "With Variations", "Unsaved", "Excluded From Build", "No Variations" };
         private static readonly string[] _optionNames = { "", "Filter", "Group By", "Sort By" };
-        private static readonly string[] _buses = { "Master", "Music", "Effects", "Voice", "UI" };
         private static readonly string[] _rightTabs = { "All", "Event", "Tags" };
         private static readonly string[] _groups = { "None", "Tag", "Kind" };
         private static readonly string[] _sorts = { "Name", "Variations" };
@@ -46,6 +45,7 @@ namespace xgEditor.CoreCLR
         private int _selectedVariation = -1;
         private string? _shownId;
         private bool _bookmarksOnly;
+        private bool _bookmarksGroup = true;
         private int _filter;
         private int _group;
         private int _sort;
@@ -107,6 +107,7 @@ namespace xgEditor.CoreCLR
             ["group"] = _group,
             ["sort"] = _sort,
             ["bookmarksOnly"] = _bookmarksOnly,
+            ["bookmarksGroup"] = _bookmarksGroup,
         };
 
         public void LoadState(JsonObject state)
@@ -116,6 +117,7 @@ namespace xgEditor.CoreCLR
             _group = Math.Clamp(LayoutState.Integer(state, "group", 0), 0, _groups.Length - 1);
             _sort = Math.Clamp(LayoutState.Integer(state, "sort", 0), 0, _sorts.Length - 1);
             _bookmarksOnly = state["bookmarksOnly"] is JsonValue b && b.TryGetValue(out bool on) && on;
+            _bookmarksGroup = state["bookmarksGroup"] is not JsonValue g || !g.TryGetValue(out bool grouped) || grouped;
             string selected = LayoutState.Text(state, "selected");
             _selected = selected.Length > 0 ? selected : null;
         }
@@ -349,7 +351,7 @@ namespace xgEditor.CoreCLR
                         "Show only bookmarks", _bookmarksOnly, true, ToggleDot.None).Clicked())
                         _bookmarksOnly = !_bookmarksOnly;
                     OptionButton(draw, 1, Icon.Filter, _filter != 0);
-                    OptionButton(draw, 2, Icon.Stack, _group != 0);
+                    OptionButton(draw, 2, Icon.Stack, _group != 0 || !_bookmarksGroup);
                     OptionButton(draw, 3, Icon.Sort, _sort != 0);
                 }
                 Gui.FlexibleSpace();
@@ -394,7 +396,7 @@ namespace xgEditor.CoreCLR
             int columns = _options == 1 ? 2 : items.Length;
             int lines = (items.Length + columns - 1) / columns;
             float cell = width / columns;
-            float height = 18.0f + lines * (ToolRow + 2.0f);
+            float height = 18.0f + (lines + (_options == 2 ? 1 : 0)) * (ToolRow + 2.0f);
             using var canvas = Gui.Canvas("##ae_options", new Vector2(width, height));
             Painter draw = canvas.Draw;
             draw.Text(new Vector2(2.0f, 1.0f), Style.Color(StyleColor.TextDim), _optionNames[_options]);
@@ -412,6 +414,9 @@ namespace xgEditor.CoreCLR
                 else
                     _sort = i;
             }
+            if (_options == 2 && ToggleButton.Draw(draw, "##bm_group", Rect.FromXYWH(1.0f, 18.0f + lines * (ToolRow + 2.0f), width - 2.0f, ToolRow), Icon.Star, null,
+                "Show Bookmarks Group", null, "List bookmarked events in their own group at the top", _bookmarksGroup, true, ToggleDot.Check).Clicked())
+                _bookmarksGroup = !_bookmarksGroup;
             return height;
         }
 
@@ -423,7 +428,7 @@ namespace xgEditor.CoreCLR
             TreeRowFlags flags = (row.Count > 0 && row.Kind != RowKind.Variation ? TreeRowFlags.HasChildren : TreeRowFlags.None)
                 | (expanded ? TreeRowFlags.Expanded : TreeRowFlags.None) | (selected ? TreeRowFlags.Selected : TreeRowFlags.None);
             using TreeRowScope scope = Gui.TreeRow(index, row.Depth, flags);
-            float width = Gui.AvailableSize.x - row.Depth * TreeIndent;
+            float width = Gui.AvailableSize.x - TreeArrowOffset - row.Depth * TreeIndent;
             bool onStar = row.Kind == RowKind.Event && Gui.MousePosition.x >= width - 20.0f;
             if (scope.Toggled)
             {
@@ -537,7 +542,7 @@ namespace xgEditor.CoreCLR
                 "@state:unsaved" => _driver.IsDirty(e.Guid),
                 "@state:excluded" => file?.ExcludeFromBuild == true || e.Clip?.ExcludeFromBuild == true,
                 "@state:clash" => e.IsClash,
-                _ when tag.StartsWith("@bus:", StringComparison.Ordinal) => string.Equals(file?.Bus ?? "Effects", tag[5..], StringComparison.OrdinalIgnoreCase),
+                _ when tag.StartsWith("@bus:", StringComparison.Ordinal) => string.Equals(AudioMixerDriver.BusOf(e), tag[5..], StringComparison.OrdinalIgnoreCase),
                 _ => e.Kind == AudioEventKind.Clip && HasTag(e.Path, tag),
             };
         }
@@ -587,9 +592,10 @@ namespace xgEditor.CoreCLR
                 ? shown.OrderByDescending(s => s.Entry.File?.Variations.Count ?? 0).ThenBy(s => s.Entry.Id, StringComparer.OrdinalIgnoreCase)
                 : shown.OrderBy(s => s.Entry.Id, StringComparer.OrdinalIgnoreCase)).ToList();
             List<(AudioEventEntry Entry, bool ByVariation)> bookmarks = list.Where(s => PickerHistory.IsFavorite(HistoryKey, s.Entry.Guid)).ToList();
-            if (bookmarks.Count > 0 && !_bookmarksOnly)
+            bool showBookmarks = _bookmarksGroup && bookmarks.Count > 0 && !_bookmarksOnly;
+            if (showBookmarks)
                 AddGroup("Bookmarks", "Bookmarks", bookmarks);
-            if (_group == 0 && bookmarks.Count > 0 && !_bookmarksOnly)
+            if (_group == 0 && showBookmarks)
             {
                 AddGroup("All Events", "All Events", list);
                 return;
@@ -730,10 +736,10 @@ namespace xgEditor.CoreCLR
             if (draft is not null)
             {
                 Audio.DefineEvent(_previewEvent, AudioEventLibrary.Definition(draft, string.Empty));
-                _play = Audio.Play(_previewEvent);
+                _play = Audio.Play(_previewEvent, AudioPlayOptions.EditorPreview);
             }
             else
-                _play = Audio.Play(AudioEvent.FromText(current.Guid));
+                _play = Audio.Play(AudioEvent.FromText(current.Guid), AudioPlayOptions.EditorPreview);
             _lastPick = -1;
             _lastPickText = string.Empty;
             _playStarted = Environment.TickCount64;
@@ -934,11 +940,11 @@ namespace xgEditor.CoreCLR
                 if (Gui.Field("Max Playing", ref maxPlaying))
                     draft.MaxPlaying = Math.Clamp(maxPlaying, 0, 256);
                 Gui.Tooltip("How many may play at once (the oldest stops); 0 = no limit");
-                string[] buses = _buses.Contains(draft.Bus) ? _buses : _buses.Append(draft.Bus).ToArray();
+                string[] buses = AudioMixerDriver.Shared.Choices(draft.Bus);
                 int bus = Array.IndexOf(buses, draft.Bus);
                 if (Gui.Combo("Bus", ref bus, buses))
                     draft.Bus = buses[bus];
-                Gui.Tooltip("Mixer bus (the mixer comes in a later slice)");
+                Gui.Tooltip("The mixer bus it plays on; edit buses in the Audio Mixer");
                 if (Gui.Field("Middleware Name", _middlewareText))
                     draft.Middleware = _middlewareText.Text.Trim();
                 Gui.Tooltip("FMOD or Wwise event name when it differs from the Event ID; only used by those backends");
@@ -1001,6 +1007,7 @@ namespace xgEditor.CoreCLR
                     Gui.Label($"Use As: {s.UseAs}");
                     Gui.Label($"Volume {s.Volume:0.00}, pitch {s.Pitch:0.00}{(s.Loop ? ", loops" : string.Empty)}");
                     Gui.Label(s.Spatial ? $"3D, {s.MinDistance:0.#} m to {s.MaxDistance:0.#} m" : "2D");
+                    Gui.Label($"Bus: {s.Bus}");
                 }
                 Gui.Label("A clip's own event is edited in its Inspector.");
                 if (Gui.Button("Select Clip"))
@@ -1083,6 +1090,10 @@ namespace xgEditor.CoreCLR
                     break;
                 case "bookmark" when Named(arg) is { } e:
                     PickerHistory.ToggleFavorite(HistoryKey, e.Guid);
+                    break;
+                case "bookmarksgroup":
+                    _bookmarksGroup = arg != "off";
+                    _options = 2;
                     break;
                 case "group":
                     _group = Math.Clamp(int.TryParse(arg, out int g) ? g : 0, 0, _groups.Length - 1);

@@ -179,6 +179,7 @@
     <ClCompile Include="LightSystemImpl.cpp" />
     <ClCompile Include="PhysicsSystemImpl.cpp" />
     <ClCompile Include="AudioSystemImpl.cpp" />
+    <ClCompile Include="AudioMixing.cpp" />
     <ClCompile Include="AudioClipResources.cpp" />
     <ClCompile Include="PhysicsMaterialResources.cpp" />
     <ClCompile Include="CollisionResources.cpp" />

@@ -13,6 +13,7 @@ namespace xg
         constexpr uint32_t TagHeader = MakeChunkTag('A', 'U', 'H', 'D');
         constexpr uint32_t TagSamples = MakeChunkTag('A', 'U', 'P', 'C');
         constexpr uint32_t TagEventId = MakeChunkTag('A', 'U', 'I', 'D');
+        constexpr uint32_t TagBus = MakeChunkTag('A', 'U', 'B', 'S');
         constexpr uint32_t LayoutVersion = 1;
         constexpr uint64_t HeaderSize = 56;
         constexpr uint32_t FormatInt16 = 2;
@@ -116,6 +117,8 @@ namespace xg
                     }
                     else if (child.Type == TagEventId && reader.Bytes(child.Offset, child.Size, bytes))
                         info.EventId.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                    else if (child.Type == TagBus && reader.Bytes(child.Offset, child.Size, bytes))
+                        info.Bus.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
                 }
                 if (!header || !samplesAt || info.Channels == 0 || info.SampleRate == 0 || info.FrameCount == 0)
                     return false;

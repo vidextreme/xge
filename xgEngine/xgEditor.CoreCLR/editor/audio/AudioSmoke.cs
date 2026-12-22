@@ -84,6 +84,11 @@ namespace xg.editor
                 xgEditor.CoreCLR.AudioStreamSmoke.Update(mode[7..]);
                 return;
             }
+            if (mode is not null && mode.StartsWith("source:", StringComparison.Ordinal))
+            {
+                xgEditor.CoreCLR.AudioSourceSmoke.Update(mode[7..]);
+                return;
+            }
             if (mode is not null && mode.StartsWith("variations:", StringComparison.Ordinal))
             {
                 xgEditor.CoreCLR.AudioEventsSmoke.Update(mode[11..]);

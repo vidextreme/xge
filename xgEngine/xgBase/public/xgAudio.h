@@ -63,14 +63,41 @@ namespace xg
         Loop = 1u << 0,
         // Positioned in 3D: at the emitter actor, or at Position without one.
         Spatial = 1u << 1,
+        // Movement doesn't change the pitch.
+        NoDoppler = 1u << 2,
+        // An editor preview: outside the scene, so pausing or stopping it (SetSceneState) leaves the play alone, and the
+        // voice limits never pick it.
+        Preview = 1u << 3,
     };
+
+    inline constexpr uint32_t DefaultAudioPriority = 128;
+    inline constexpr uint32_t DefaultMaxVoices = 64;
+    inline constexpr float DefaultMinDistance = 1.0f;
+    inline constexpr float DefaultMaxDistance = 50.0f;
+
+    // How loud a 3D sound is at a distance: 1 up to minDistance, then minDistance / distance, eased to exactly 0 at
+    // maxDistance.
+    inline constexpr float AudioDistanceGain(float distance, float minDistance, float maxDistance)
+    {
+        const float nearest = minDistance > 0.0f ? minDistance : DefaultMinDistance;
+        const float furthest = maxDistance > nearest ? maxDistance : nearest + 0.01f;
+        if (distance <= nearest)
+            return 1.0f;
+        if (distance >= furthest)
+            return 0.0f;
+        const float t = (distance - nearest) / (furthest - nearest);
+        const float window = 1.0f - t * t;
+        return nearest / distance * window * window;
+    }
 
     inline constexpr AudioPlayFlags operator|(AudioPlayFlags a, AudioPlayFlags b) { return static_cast<AudioPlayFlags>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b)); }
     inline constexpr bool HasFlag(AudioPlayFlags value, AudioPlayFlags flag) { return (static_cast<uint32_t>(value) & static_cast<uint32_t>(flag)) != 0; }
 
     // One play. Emitter is the actor the sound belongs to (0 = none: 2D sounds and one-shots at Position); a spatial play
     // with an emitter follows the actor's world position. Volume and Pitch multiply (1 = as authored). Min/MaxDistance
-    // shape the distance attenuation (0 = the clip's event, else the backend's default).
+    // shape the distance attenuation (0 = the clip's event, else the defaults). Priority is 0 (most important) to 255.
+    // SpatialBlend mixes a spatial play from 2D (0) to 3D (1). Bus null = the event's, else Effects. The sound is at full
+    // volume within ConeInner degrees around the emitter's forward, and at ConeVolume outside ConeOuter (0 = no cone).
     struct AudioPlayDesc
     {
         uint32_t Size;
@@ -82,7 +109,25 @@ namespace xg
         float FadeInSeconds;
         float MinDistance;
         float MaxDistance;
+        uint32_t Priority;
+        float SpatialBlend;
+        const char* Bus;
+        float ConeInner;
+        float ConeOuter;
+        float ConeVolume;
+        uint32_t Reserved;
     };
+
+    inline constexpr AudioPlayDesc DefaultAudioPlay()
+    {
+        AudioPlayDesc desc = {};
+        desc.Size = sizeof(AudioPlayDesc);
+        desc.Volume = 1.0f;
+        desc.Pitch = 1.0f;
+        desc.Priority = DefaultAudioPriority;
+        desc.SpatialBlend = 1.0f;
+        return desc;
+    }
 
     // World space; Forward and Up are unit vectors.
     struct AudioListenerPose
@@ -125,6 +170,8 @@ namespace xg
         uint32_t MaxPlaying;
         uint32_t VariationCount;
         const AudioVariation* Variations;
+        // Null or empty = Effects.
+        const char* Bus;
     };
 
     // What a play is: its sound, the variation picked (-1 = not an event with variations) and the volume and pitch it got.
@@ -180,6 +227,154 @@ namespace xg
         uint64_t Refills;
         uint64_t BytesRead;
     };
+
+    inline constexpr const char* MasterAudioBus = "Master";
+    inline constexpr const char* DefaultAudioBus = "Effects";
+
+    namespace AudioBusFlags
+    {
+        inline constexpr uint32_t Mute = 1u << 0;
+        // While any bus is solo, only solo buses and what plays into them are heard.
+        inline constexpr uint32_t Solo = 1u << 1;
+    }
+
+    // What a play does when its bus already has MaxVoices.
+    enum class AudioBusFull : uint32_t
+    {
+        StopOldest = 0,
+        StopQuietest = 1,
+        DontPlay = 2,
+    };
+
+    // A mixer bus. It plays into Output, so the output's volume, mute and limit apply to it too; the master bus has none.
+    // MaxVoices counts the buses that play into it (0 = no limit of its own).
+    struct AudioBusSettings
+    {
+        const char* Name;
+        const char* Output;
+        float Volume;
+        uint32_t Flags;
+        uint32_t MaxVoices;
+        AudioBusFull WhenFull;
+    };
+
+    // The project's mixer (the editor's ProjectSettings/Audio.json, the player's GameSettings.xgs). MaxVoices is how many
+    // plays are heard at once; the least important others go virtual: they keep their place but make no sound.
+    struct AudioMixerSettings
+    {
+        uint32_t Size;
+        uint32_t MaxVoices;
+        const AudioBusSettings* Buses;
+        uint32_t BusCount;
+        uint32_t Reserved;
+    };
+
+    // What a bus does now: its voices (with the buses that play into it) and the loudest sample per side since the last
+    // call, after its volume.
+    struct AudioBusStatus
+    {
+        int32_t Voices;
+        float PeakLeft;
+        float PeakRight;
+        uint32_t Reserved;
+    };
+
+    enum class AudioPlayStatus : uint32_t
+    {
+        Playing = 0,
+        Paused = 1,
+        // Virtual: too quiet to hear.
+        Silent = 2,
+        // Virtual: its bus has its most voices.
+        BusFull = 3,
+        // Virtual: more important plays use every voice.
+        OverLimit = 4,
+    };
+
+    // One play as the mixer shows it. Bus is its index in the applied mixer; Level is its gain after distance and buses.
+    struct AudioVoiceInfo
+    {
+        ResourceGUID Event;
+        ActorID Emitter;
+        uint32_t Play;
+        uint32_t Bus;
+        uint32_t Priority;
+        float Level;
+        AudioPlayStatus Status;
+        uint32_t Reserved;
+    };
+
+    // Whether the scene's sounds run: the editor's edit mode is Stopped (AudioSource components are silent), and the
+    // player is always Playing.
+    enum class AudioSceneState : uint32_t
+    {
+        Stopped = 0,
+        Playing = 1,
+        Paused = 2,
+    };
+
+    XG_ENUM(flags)
+    enum class AudioSourceFlags : uint32_t
+    {
+        None = 0,
+        PlayOnStart = 1u << 0,
+        Loop = 1u << 1,
+        // Movement changes the pitch.
+        Doppler = 1u << 2,
+        // Walls between the source and the listener make it quieter.
+        Occlusion = 1u << 3,
+        // Sound gets through walls, by their material.
+        Transmission = 1u << 4,
+    };
+
+    // Plays an audio event from its actor while the scene runs. Volume and Pitch multiply the event's. Lives in the
+    // "xg.AudioSource" pool.
+    XG_SERIALIZABLE(managed, key = "xg.AudioSource")
+    struct AudioSourceData
+    {
+        XG_FIELD(type = AudioEvent)
+        ResourceGUID Event;
+        XG_FIELD(min = 0, max = 2, tooltip = "Multiplies the event's volume.")
+        float Volume;
+        XG_FIELD(min = 0.05, max = 4, tooltip = "Multiplies the event's pitch.")
+        float Pitch;
+        XG_FIELD(min = 0, max = 1, tooltip = "0 = 2D, 1 = fully 3D. An event that isn't 3D stays 2D.")
+        float SpatialBlend;
+        XG_FIELD(min = 0, max = 255, tooltip = "0 = most important, 255 = least. The least important go silent first when too many sounds play.")
+        uint32_t Priority;
+        XG_FIELD(min = 0, max = 10000, notch = "m", tooltip = "Full volume up to here. 0 = the event's.")
+        float MinDistance;
+        XG_FIELD(min = 0, max = 100000, notch = "m", tooltip = "Silent from here. 0 = the event's.")
+        float MaxDistance;
+        XG_FIELD(min = 0, max = 100, notch = "m", tooltip = "How big the source is, for walls that hide only part of it.")
+        float SourceRadius;
+        AudioSourceFlags Flags;
+        XG_FIELD(min = 0, max = 360, notch = "°", tooltip = "Full volume within this angle around the actor's forward.")
+        float ConeInnerAngle;
+        XG_FIELD(min = 0, max = 360, notch = "°", tooltip = "Cone Outer Volume from this angle on. 360 = no cone.")
+        float ConeOuterAngle;
+        XG_FIELD(min = 0, max = 1)
+        float ConeOuterVolume;
+        XG_FIELD(hide)
+        uint32_t Reserved[5];
+    };
+    static_assert(sizeof(AudioSourceData) == 80, "AudioSourceData is mirrored in managed code");
+
+    inline constexpr const char* AudioSourceDataKey = "xg.AudioSource";
+
+    // Where the scene is heard from: the listener with the highest Priority, else the main camera. Lives in the
+    // "xg.AudioListener" pool.
+    XG_SERIALIZABLE(managed, key = "xg.AudioListener")
+    struct AudioListenerData
+    {
+        XG_FIELD(tooltip = "The listener with the highest priority is used.")
+        int32_t Priority;
+        XG_FIELD(hide)
+        uint32_t Reserved[3];
+    };
+    static_assert(sizeof(AudioListenerData) == 16, "AudioListenerData is mirrored in managed code");
+
+    inline constexpr const char* AudioListenerDataKey = "xg.AudioListener";
 
     using AudioSoundID = uint32_t;
     using AudioPlayID = uint32_t;
@@ -250,5 +445,28 @@ namespace xg
         virtual bool LoadEventTable(const void* data, uint64_t size) = 0;
         virtual bool GetPlayInfo(AudioPlayID play, AudioPlayInfo* info) const = 0;
         virtual void GetStreamStats(AudioStreamStats* stats) const = 0;
+
+        // Stopped ends the scene's plays (all but previews) and forgets its sources; Paused holds them where they are.
+        // While Playing or Paused, an AudioListener or the main camera sets the listener each frame.
+        virtual void SetSceneState(AudioSceneState state) = 0;
+        // The actor's AudioSource: plays its event from the start (0 = nothing to play), stops it, or returns its play.
+        virtual AudioPlayID PlaySource(ActorID actor) = 0;
+        virtual void StopSource(ActorID actor, float fadeSeconds) = 0;
+        virtual AudioPlayID GetSourcePlay(ActorID actor) const = 0;
+        // Holds one play where it is.
+        virtual void SetPlayPaused(AudioPlayID play, bool paused) = 0;
+        // The distances an event plays with. False when it can't be found.
+        virtual bool GetEventDistances(const ResourceGUID* asset, float* minDistance, float* maxDistance, bool* spatial) = 0;
+
+        // Replaces the mixer. A bus with an unknown output (or one that would loop) plays into the master bus.
+        virtual bool ApplyMixer(const AudioMixerSettings* settings) = 0;
+        // The game's own volume for a bus (an options menu), on top of the mixer's; back to 1 when the scene stops.
+        virtual bool SetBusVolume(const char* bus, float volume) = 0;
+        // 1 for an unknown bus.
+        virtual float GetBusVolume(const char* bus) const = 0;
+        // Fills up to capacity buses in mixer order and returns how many there are.
+        virtual int32_t GetBusStatus(AudioBusStatus* out, int32_t capacity) = 0;
+        // Fills up to capacity plays, heard and important ones first, and returns how many there are.
+        virtual int32_t GetVoices(AudioVoiceInfo* out, int32_t capacity) const = 0;
     };
 }

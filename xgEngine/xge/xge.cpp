@@ -12,6 +12,7 @@
 #include "xgStream.h"
 #include "xgPathUtils.h"
 #include "xgEngine.h"
+#include "xgAudio.h"
 #include "xgGameSettings.h"
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
@@ -178,6 +179,82 @@ static bool ApplyPhysicsJSON(xg::Engine& engine, std::string text, const char* s
         return false;
     }
     ApplyPhysicsTable(engine, table, source);
+    return true;
+}
+
+// An audio settings table (the editor writes it from ProjectSettings/Audio.json into GameSettings.xgs, or a config's
+// "AudioSettings" table): the voice limit and the mixer's buses.
+static void ApplyAudioTable(xg::Engine& engine, const xg::JSON& table, const char* source)
+{
+    struct BusText
+    {
+        std::string Name;
+        std::string Output;
+    };
+    const int count = (std::max)(table.GetArraySize("buses"), 0);
+    std::vector<BusText> texts(static_cast<size_t>(count));
+    std::vector<xg::AudioBusSettings> buses;
+    for (int i = 0; i < count; ++i)
+    {
+        xg::JSON bus;
+        if (!table.GetArrayItem("buses", i, bus))
+            continue;
+        BusText& text = texts[static_cast<size_t>(i)];
+        text.Name = bus.GetString("name", "");
+        text.Output = bus.GetString("output", "");
+        const std::string whenFull = bus.GetString("whenFull", "");
+        xg::AudioBusSettings settings = {};
+        settings.Name = text.Name.c_str();
+        settings.Output = text.Output.c_str();
+        settings.Volume = bus.GetFloat("volume", 1.0f);
+        settings.Flags = bus.GetBool("mute") ? xg::AudioBusFlags::Mute : 0u;
+        settings.MaxVoices = static_cast<uint32_t>((std::max)(bus.GetInt("maxVoices"), 0));
+        settings.WhenFull = whenFull == "dontPlay" ? xg::AudioBusFull::DontPlay : whenFull == "stopQuietest" ? xg::AudioBusFull::StopQuietest : xg::AudioBusFull::StopOldest;
+        buses.push_back(settings);
+    }
+    xg::AudioMixerSettings mixer = {};
+    mixer.Size = sizeof(xg::AudioMixerSettings);
+    mixer.MaxVoices = static_cast<uint32_t>((std::max)(table.GetInt("maxVoices", static_cast<int>(xg::DefaultMaxVoices)), 1));
+    mixer.Buses = buses.data();
+    mixer.BusCount = static_cast<uint32_t>(buses.size());
+    struct AudioTargets
+    {
+        xg::Engine* Engine;
+        std::vector<xg::AudioSystem*> Systems;
+    } targets = { &engine, {} };
+    engine.VisitScriptModules([](void* user, const xg::ScriptModuleInfo* info)
+        {
+            auto* targets = static_cast<AudioTargets*>(user);
+            if (!info || info->ModuleId == 0)
+                return;
+            xg::AudioSystem* audio = targets->Engine->GetSubsystem<xg::AudioSystem>(info->ModuleId);
+            if (audio && std::find(targets->Systems.begin(), targets->Systems.end(), audio) == targets->Systems.end())
+                targets->Systems.push_back(audio);
+        }, &targets);
+    for (xg::AudioSystem* audio : targets.Systems)
+        audio->ApplyMixer(&mixer);
+    xg::Log(xg::MessageType::Info, "%s: audio settings: %u bus(es), %u voices", source, mixer.BusCount, mixer.MaxVoices);
+}
+
+static void ApplyAudioSettings(xg::Engine& engine, const xg::JSON& json)
+{
+    xg::JSON table;
+    if (json.GetTable("AudioSettings", table))
+        ApplyAudioTable(engine, table, _configName.c_str());
+}
+
+static bool ApplyAudioJSON(xg::Engine& engine, std::string text, const char* source)
+{
+    if (text.empty())
+        return false;
+    xg::MemoryStreamUnique stream = xg::CreateMemoryStream(text.data(), text.size());
+    xg::JSON table;
+    if (!stream || !table.Load(*stream))
+    {
+        xg::Log(xg::MessageType::Warning, "%s: the audio settings can't be read", source);
+        return false;
+    }
+    ApplyAudioTable(engine, table, source);
     return true;
 }
 
@@ -417,6 +494,8 @@ int main(int argc, char** argv)
         xg::Log(xg::MessageType::Error, "%s: no script modules loaded (add a \"ScriptModules\" table)", _configName.c_str());
     if (!hasGameSettings || !ApplyPhysicsJSON(engine, gameSettings.PhysicsJSON, xg::GameSettingsFileName))
         ApplyPhysicsSettings(engine, gameConfig);
+    if (!hasGameSettings || !ApplyAudioJSON(engine, gameSettings.AudioJSON, xg::GameSettingsFileName))
+        ApplyAudioSettings(engine, gameConfig);
 
 	xg::Log(xg::MessageType::Info, "Initialization complete. Entering main loop.");
 

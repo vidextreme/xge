@@ -73,6 +73,8 @@
     <Compile Include="Light.cs" />
     <Compile Include="Physics.cs" />
     <Compile Include="Audio.cs" />
+    <Compile Include="AudioComponents.cs" />
+    <Compile Include="AudioMixer.cs" />
     <Compile Include="Rendering.cs" />
     <Compile Include="SceneEnvironment.cs" />
     <Compile Include="DataUpdate.cs" />

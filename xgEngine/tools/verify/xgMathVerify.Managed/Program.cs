@@ -127,6 +127,7 @@ internal static partial class Program
         Run(nameof(TestJSONNumber), TestJSONNumber);
         Run(nameof(TestAudioEventFile), TestAudioEventFile);
         Run(nameof(TestAudioEventTable), TestAudioEventTable);
+        Run(nameof(TestAudioProjectSettings), TestAudioProjectSettings);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
         Run(nameof(TestPlacementMath), TestPlacementMath);
@@ -2401,12 +2402,13 @@ internal static partial class Program
             RenderTier = "medium",
             RenderPipeline = "787212615d8c4e49bbf0bf9a00000000",
             PhysicsJSON = "{\"gravity\":[0,-9.81,0],\"fixedUpdateHz\":50}",
+            AudioJSON = "{\"maxVoices\":32}",
         };
         byte[] bytes = GameSettingsFile.ToBytes(settings);
         Check(GameSettingsFile.Parse(bytes) == settings, "round trip");
         ChunkFile file = ChunkFile.Parse(bytes);
-        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 3 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
-            "file-level GSHD, GSTX and GSPH chunks");
+        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 4 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
+            "file-level GSHD, GSTX, GSPH and GSAU chunks");
         Check(BitConverter.ToUInt32(file.Chunks[0].Data, 12) == 2 && BitConverter.ToUInt64(file.Chunks[0].Data, 16) == 0x5c0e0cb82d9d4f0fUL, "tier index and GUID Hi first");
         GameSettingsData empty = GameSettingsFile.Parse(GameSettingsFile.ToBytes(new GameSettingsData()));
         Check(empty.StartScene.Length == 0 && empty.RenderPipeline.Length == 0 && empty.RenderTier.Length == 0 && empty.WindowWidth == GameSettingsFile.DefaultWidth,

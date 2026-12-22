@@ -6,7 +6,7 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // Encodes the project's player-facing settings (Game, Physics, Rendering) into Library/Data/GameSettings.xgs, the
+    // Encodes the project's player-facing settings (Game, Physics, Audio, Rendering) into Library/Data/GameSettings.xgs, the
     // file a standalone or deployed player reads from its data folder instead of its config.
     public static class GameSettingsBuilder
     {
@@ -24,6 +24,7 @@ namespace xgEditor.CoreCLR
                 RenderTier = PipelineRuntime.ProjectTier.ToString().ToLowerInvariant(),
                 RenderPipeline = PipelineRuntime.GamePipeline,
                 PhysicsJSON = PhysicsRuntime.Current.ToConfigTable().ToJsonString(),
+                AudioJSON = AudioProjectSettings.Active.ToConfigTable().ToJsonString(),
             };
         }
 

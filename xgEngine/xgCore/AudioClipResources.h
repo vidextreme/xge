@@ -41,6 +41,8 @@ namespace xg
         uint32_t MaxPlaying = 0;
         uint32_t UseAs = 0;
         std::string EventId;
+        // Empty = Effects.
+        std::string Bus;
         std::vector<int16_t> Samples;
         ResourceGUID File = {};
         uint64_t SampleOffset = 0;
@@ -48,7 +50,7 @@ namespace xg
 
     // Registers the "audioclip" resource type (synchronous): reads <file-guid>.xdu, its AUHD header (layout version,
     // channels, rate, format, frames, load type, event flags, volume, pitch, distances, max playing, use as), AUPC samples
-    // and AUID Event ID, chunk by chunk with ranged reads, so a Streamed clip's samples aren't read. The data is an
+    // AUID Event ID and AUBS bus name (optional), chunk by chunk with ranged reads, so a Streamed clip's samples aren't read. The data is an
     // AudioClipInfo.
     ResourceTypeID RegisterAudioClipResources(ResourceSystem& resources, uint32_t moduleId);
 }

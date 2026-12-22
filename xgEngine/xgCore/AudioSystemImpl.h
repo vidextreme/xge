@@ -15,6 +15,7 @@
 namespace xg
 {
     class TransformSystem;
+    class ComponentDataRegistry;
     class ActorRegistry;
     struct AudioClipInfo;
 
@@ -29,6 +30,8 @@ namespace xg
 
         // The resource system and the "audioclip" type that LoadClip reads (null detaches).
         void SetResources(ResourceSystem* resources, ResourceTypeID clipType);
+        // Registers the AudioSource and AudioListener pools.
+        void SetComponentData(ComponentDataRegistry* data);
         // Where streamed plays schedule their refills (null refills on the main thread, in Update).
         void SetJobs(JobSystem* jobs) { _jobs = jobs; }
 
@@ -64,6 +67,17 @@ namespace xg
         bool LoadEventTable(const void* data, uint64_t size) override;
         bool GetPlayInfo(AudioPlayID play, AudioPlayInfo* info) const override;
         void GetStreamStats(AudioStreamStats* stats) const override;
+        void SetSceneState(AudioSceneState state) override;
+        AudioPlayID PlaySource(ActorID actor) override;
+        void StopSource(ActorID actor, float fadeSeconds) override;
+        AudioPlayID GetSourcePlay(ActorID actor) const override;
+        void SetPlayPaused(AudioPlayID play, bool paused) override;
+        bool GetEventDistances(const ResourceGUID* asset, float* minDistance, float* maxDistance, bool* spatial) override;
+        bool ApplyMixer(const AudioMixerSettings* settings) override;
+        bool SetBusVolume(const char* bus, float volume) override;
+        float GetBusVolume(const char* bus) const override;
+        int32_t GetBusStatus(AudioBusStatus* out, int32_t capacity) override;
+        int32_t GetVoices(AudioVoiceInfo* out, int32_t capacity) const override;
 
     private:
         struct Sound
@@ -88,6 +102,7 @@ namespace xg
             ResourceGUID File = {};
             uint64_t SampleOffset = 0;
             uint64_t ClipFrames = 0;
+            uint64_t StartFrame = 0;
             bool Loop = false;
             bool Failed = false;
             std::atomic<bool> Busy{ false };
@@ -95,6 +110,7 @@ namespace xg
             uint32_t BackendSound = 0;
         };
 
+        // One play. Without a Voice (clip backends) it is virtual: Frame counts where it would be.
         struct PlayState
         {
             AudioSoundID Sound = 0;
@@ -103,10 +119,66 @@ namespace xg
             AudioPlayFlags Flags = AudioPlayFlags::None;
             float Volume = 1.0f;
             float Pitch = 1.0f;
+            float EventVolume = 1.0f;
+            float EventPitch = 1.0f;
             float Position[3] = {};
+            float Velocity[3] = {};
+            float Forward[3] = { 0.0f, 0.0f, 1.0f };
+            float SpatialBlend = 1.0f;
+            float MinDistance = 0.0f;
+            float MaxDistance = 0.0f;
+            float EventMinDistance = 0.0f;
+            float EventMaxDistance = 0.0f;
+            float ConeInner = 0.0f;
+            float ConeOuter = 0.0f;
+            float ConeVolume = 0.0f;
+            // Distance, cone and solo; and the whole gain with the buses.
+            float Gain = 1.0f;
+            float Level = 0.0f;
+            uint32_t Priority = DefaultAudioPriority;
+            std::string Bus;
+            int32_t BusIndex = 0;
+            AudioPlayStatus Status = AudioPlayStatus::Playing;
+            bool Paused = false;
+            bool Stopping = false;
+            // Started since the last update: nothing of it was heard yet.
+            bool Fresh = true;
+            double Frame = 0.0;
+            uint64_t FrameCount = 0;
+            uint32_t SampleRate = 0;
+            AudioVoiceUpdate Sent = {};
             uint64_t OwnerHi = 0;
             uint64_t OwnerLo = 0;
             int32_t Variation = -1;
+        };
+
+        struct Bus
+        {
+            std::string Name;
+            std::string Output;
+            float Volume = 1.0f;
+            float GameVolume = 1.0f;
+            uint32_t Flags = 0;
+            uint32_t MaxVoices = 0;
+            AudioBusFull WhenFull = AudioBusFull::StopOldest;
+            int32_t Parent = -1;
+            bool Heard = true;
+            uint32_t Voices = 0;
+        };
+
+        struct SourceState
+        {
+            AudioSourceData Data = {};
+            AudioPlayID Play = 0;
+            bool Started = false;
+            bool Seen = false;
+        };
+
+        struct Candidate
+        {
+            PlayState* State;
+            AudioPlayID Id;
+            float Level;
         };
 
         static void ActorDestroyed(void* user, ActorID id);
@@ -140,6 +212,7 @@ namespace xg
             float MinDistance = 0.0f;
             float MaxDistance = 0.0f;
             uint32_t MaxPlaying = 0;
+            std::string Bus;
             std::vector<AudioVariation> Variations;
         };
 
@@ -155,7 +228,26 @@ namespace xg
         uint32_t MakeBackendSound(const Sound& sound);
         void EndPlay(AudioPlayID play);
         void ForgetEmitterIfUnused(ActorID emitter);
-        AudioPlayID PlayStream(AudioSoundID soundId, const Sound& sound, const AudioPlayDesc& play);
+        bool IsClipBackend() const;
+        bool IsHeld(const PlayState& state) const;
+        void SetDefaultMixer();
+        void SendBuses();
+        int32_t FindBus(const char* name) const;
+        float BusGain(int32_t bus) const;
+        int32_t CountVoices(int32_t bus) const;
+        float GainOf(const PlayState& state) const;
+        void ReadPose(PlayState& state, float dt, bool moving);
+        bool MakeRoom(int32_t bus);
+        void MakeVirtual(AudioPlayID id, PlayState& state, AudioPlayStatus why);
+        void SelectVoices(float dt);
+        bool StartVoice(AudioPlayID id, PlayState& state, float fadeInSeconds);
+        uint64_t FrameOf(AudioPlayID id, const PlayState& state) const;
+        AudioVoiceUpdate UpdateOf(const PlayState& state) const;
+        AudioPlayID StartSource(ActorID actor, SourceState& source);
+        static void ApplySource(const AudioSourceData& data, PlayState& state);
+        void UpdateSources();
+        void UpdateListener(float dt);
+        bool OpenStream(AudioPlayID id, const Sound& sound, bool loop, uint64_t startFrame);
         void RetireStream(AudioPlayID play);
         void PumpStreams();
         void DropStreams();
@@ -196,5 +288,15 @@ namespace xg
         uint64_t _retiredUnderruns = 0;
         AudioListenerPose _listener = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
         bool _paused = false;
+
+        ComponentDataRegistry* _data = nullptr;
+        uint32_t _sourceType = 0;
+        uint32_t _listenerType = 0;
+        AudioSceneState _scene = AudioSceneState::Playing;
+        std::unordered_map<ActorID, SourceState> _sources;
+        ActorID _listenerActor = 0;
+        std::vector<Bus> _buses;
+        uint32_t _maxVoices = DefaultMaxVoices;
+        std::vector<Candidate> _order;
     };
 }

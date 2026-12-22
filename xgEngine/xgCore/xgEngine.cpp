@@ -516,6 +516,7 @@ namespace xg
             {
                 auto* engine = reg.GetEngine();
                 auto* audio = new AudioSystemImpl(&reg, engine->GetSubsystem<TransformSystem>(moduleID), moduleID);
+                audio->SetComponentData(engine->GetSubsystem<ComponentDataRegistry>(moduleID));
                 audio->SetJobs(engine->GetSubsystem<JobSystem>(moduleID));
                 if (auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID))
                     audio->SetResources(resources, RegisterAudioClipResources(*resources, moduleID));

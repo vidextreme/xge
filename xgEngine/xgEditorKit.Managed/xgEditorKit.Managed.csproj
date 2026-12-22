@@ -66,6 +66,7 @@
     <Compile Include="settings\SettingsModel.cs" />
     <Compile Include="settings\SettingsPages.cs" />
     <Compile Include="settings\PhysicsProjectSettings.cs" />
+    <Compile Include="settings\AudioProjectSettings.cs" />
     <Compile Include="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="assets\AudioClipAssets.cs" />
     <Compile Include="assets\AudioEventFiles.cs" />

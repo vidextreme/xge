@@ -45,7 +45,7 @@ namespace xgEditor.CoreCLR
         {
             if (_preview.IsValid)
                 Audio.Stop(_preview);
-            _preview = Audio.Play(AudioEvent.FromText(guid));
+            _preview = Audio.Play(AudioEvent.FromText(guid), AudioPlayOptions.EditorPreview);
         }
 
         private static AudioEventChoice ToChoice(AudioEventEntry e)

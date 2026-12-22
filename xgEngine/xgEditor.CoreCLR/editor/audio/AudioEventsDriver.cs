@@ -153,6 +153,27 @@ namespace xgEditor.CoreCLR
             return errors;
         }
 
+        // Moves every event on a renamed or removed bus, on disk and in the drafts; other unsaved edits stay unsaved.
+        public List<string> MoveBuses(IReadOnlyDictionary<string, string> moves)
+        {
+            List<string> errors = new();
+            foreach (AudioEventEntry entry in AudioEventLibrary.Entries.Where(e => e.File is not null).ToList())
+            {
+                AudioEventFile? draft = Draft(entry.Guid);
+                if (draft is not null && moves.TryGetValue(draft.Bus, out string? draftBus))
+                    draft.Bus = draftBus;
+                if (!moves.TryGetValue(entry.File!.Bus, out string? bus))
+                    continue;
+                AudioEventFile saved = entry.File.Clone();
+                saved.Bus = bus;
+                if (AudioEventLibrary.Save(saved) is { } error)
+                    errors.Add($"{saved.Id}: {error}");
+                else
+                    _bases[entry.Guid] = saved.Clone();
+            }
+            return errors;
+        }
+
         public void Revert()
         {
             foreach (string guid in _drafts.Keys.ToList())

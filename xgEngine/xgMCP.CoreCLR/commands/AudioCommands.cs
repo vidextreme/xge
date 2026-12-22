@@ -292,7 +292,7 @@ namespace xgMCP.CoreCLR
             JsonArray plays = new();
             for (int i = 0; i < times; i++)
             {
-                AudioPlay play = Audio.Play(AudioEvent.FromText(e.Guid));
+                AudioPlay play = Audio.Play(AudioEvent.FromText(e.Guid), AudioPlayOptions.EditorPreview);
                 if (!play.IsValid)
                 {
                     plays.Add(new JsonObject { ["error"] = "Nothing played (missing clips, or every weight is 0)." });

@@ -10,15 +10,12 @@
 #include "xgHierarchyNode.h"
 #include "xgActorSystem.h"
 #include "xgComponentData.h"
-#include "xgEnv.h"
 #include "xgLights.h"
 #include "xgPhysics.h"
 #include "xgAudio.h"
-#include "AudioTest.h"
 #include "xgTransforms.h"
 #include "xgLog.h"
 #include "xgRenderer.h"
-#include "xgRenderPass.hpp"
 #include "xgRenderScene.h"
 #include "xgResources.h"
 #include <filesystem>
@@ -26,11 +23,6 @@
 #include <iterator>
 #include <string>
 #include <vector>
-#include <algorithm>
-#include <cmath>
-#include <cstddef>
-#include <cstdio>
-#include <cstring>
 
 namespace xg
 {
@@ -48,39 +40,6 @@ namespace xg
 			std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 			if (data.empty() || !audio->LoadEventTable(data.data(), data.size()))
 				xg::Log(MessageType::Warning, "[Audio] %s isn't a valid audio event table", path.c_str());
-		}
-
-		void LogSettings(RenderSceneSystem* scene, uint64_t feature, const char* label)
-		{
-			char text[512] = {};
-			size_t length = 0;
-			const uint64_t type = scene->GetRenderFeatureType(feature);
-			uint8_t block[256] = {};
-			const uint32_t size = scene->GetRenderFeatureSettings(feature, block, sizeof(block));
-			for (uint32_t i = 0; type != 0 && length < sizeof(text) - 64; ++i)
-			{
-				XG_RenderSettingDesc desc = {};
-				desc.Size = sizeof(desc);
-				if (!scene->GetRenderFeatureTypeSetting(type, i, &desc))
-					break;
-				float values[4] = {};
-				uint32_t count = 1;
-				if (desc.Type == XG_RenderSettingInt || desc.Type == XG_RenderSettingBool)
-				{
-					int32_t number = 0;
-					std::memcpy(&number, block + desc.Offset, sizeof(number));
-					values[0] = static_cast<float>(number);
-				}
-				else
-				{
-					count = desc.Type == XG_RenderSettingFloat ? 1u : desc.Type == XG_RenderSettingFloat2 ? 2u : desc.Type == XG_RenderSettingFloat3 ? 3u : 4u;
-					std::memcpy(values, block + desc.Offset, count * sizeof(float));
-				}
-				length += std::snprintf(text + length, sizeof(text) - length, "%s%s=", i ? " " : "", desc.Name);
-				for (uint32_t c = 0; c < count; ++c)
-					length += std::snprintf(text + length, sizeof(text) - length, c ? ",%g" : "%g", values[c]);
-			}
-			xg::Log(xg::MessageType::Info, "[RenderFeature] %s (%u bytes): %s", label, size, text);
 		}
 	}
 
@@ -147,9 +106,6 @@ namespace xg
 				_sceneDriver->SetAudioBackend(config->AudioModule);
 			if (config && config->DataPath && *config->DataPath)
 				LoadAudioEvents(engine, GetModuleId(), config->DataPath);
-			char audioTest[32] = {};
-			if (xg::GetEnv("XG_AUDIO_TEST", audioTest, sizeof(audioTest)) && (!std::strcmp(audioTest, "clips") || !std::strcmp(audioTest, "events") || !std::strcmp(audioTest, "all")))
-				RunAudioTest(engine, GetModuleId(), audioTest);
 		}
 		return true;
 	}

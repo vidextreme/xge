@@ -34,6 +34,8 @@ namespace xg
         public bool IsValid => Id != 0;
         public bool IsPlaying => Audio.IsPlaying(this);
         public void Stop(float fadeSeconds = 0.0f) => Audio.Stop(this, fadeSeconds);
+        public void Pause() => Audio.SetPaused(this, true);
+        public void Resume() => Audio.SetPaused(this, false);
         public override string ToString() => $"AudioPlay({Id})";
     }
 
@@ -51,10 +53,21 @@ namespace xg
         // Distance attenuation; 0 = the event's.
         public float MinDistance;
         public float MaxDistance;
+        // 0 (most important) to 255; the least important go silent first when too many sounds play.
+        public int Priority;
+        // 0 = 2D, 1 = fully 3D.
+        public float SpatialBlend;
+        // A mixer bus; null = the event's.
+        public string? Bus;
+        // Movement doesn't change the pitch.
+        public bool NoDoppler;
+        // An editor preview: play mode and the voice limits leave it alone.
+        public bool Preview;
 
-        public static AudioPlayOptions Default => new() { Volume = 1.0f, Pitch = 1.0f };
-        public static AudioPlayOptions At(Actor actor) => new() { Emitter = actor.ID, Spatial = true, Volume = 1.0f, Pitch = 1.0f };
-        public static AudioPlayOptions At(Vector3 position) => new() { Position = position, Spatial = true, Volume = 1.0f, Pitch = 1.0f };
+        public static AudioPlayOptions EditorPreview => Default with { Preview = true };
+        public static AudioPlayOptions Default => new() { Volume = 1.0f, Pitch = 1.0f, Priority = Audio.DefaultPriority, SpatialBlend = 1.0f };
+        public static AudioPlayOptions At(Actor actor) => new() { Emitter = actor.ID, Spatial = true, Volume = 1.0f, Pitch = 1.0f, Priority = Audio.DefaultPriority, SpatialBlend = 1.0f };
+        public static AudioPlayOptions At(Vector3 position) => new() { Position = position, Spatial = true, Volume = 1.0f, Pitch = 1.0f, Priority = Audio.DefaultPriority, SpatialBlend = 1.0f };
     }
 
     // What a play is: the variation picked (-1 = not an event with variations), the volume and pitch it got, and the event
@@ -81,6 +94,8 @@ namespace xg
         public float MinDistance = 1.0f;
         public float MaxDistance = 50.0f;
         public int MaxPlaying;
+        // Empty = Effects.
+        public string Bus = string.Empty;
         public List<(ResourceGUID Clip, float Weight)> Variations = new();
     }
 
@@ -127,10 +142,20 @@ namespace xg
         public ulong BytesRead;
     }
 
+    // Whether the scene's sounds run; the editor's play mode sets it.
+    public enum AudioSceneState : uint
+    {
+        Stopped = 0,
+        Playing = 1,
+        Paused = 2,
+    }
+
     // The engine's audio (EngineConfig.AudioModule). Without a backend IsAvailable is false and plays return an invalid
     // AudioPlay, so games run silent. Main thread only.
     public static unsafe partial class Audio
     {
+        public const int DefaultPriority = 128;
+
         public static bool IsAvailable => Engine != 0 && Native.IsAvailable(Engine, ScriptRuntime.ModuleID) != 0;
 
         public static string BackendName => Engine != 0 ? Marshal.PtrToStringUTF8(Native.BackendName(Engine, ScriptRuntime.ModuleID)) ?? string.Empty : string.Empty;
@@ -213,13 +238,19 @@ namespace xg
             if (Engine == 0 || !sound.IsValid)
                 return default;
             PlayDescAbi desc = Desc(options);
-            return new AudioPlay(Native.Play(Engine, ScriptRuntime.ModuleID, sound.Id, &desc));
+            fixed (byte* bus = BusName(options))
+            {
+                desc.Bus = bus;
+                return new AudioPlay(Native.Play(Engine, ScriptRuntime.ModuleID, sound.Id, &desc));
+            }
         }
+
+        private static byte[]? BusName(in AudioPlayOptions options) => string.IsNullOrEmpty(options.Bus) ? null : Utf8(options.Bus);
 
         private static PlayDescAbi Desc(in AudioPlayOptions options) => new()
         {
             Size = (uint)sizeof(PlayDescAbi),
-            Flags = (options.Loop ? 1u : 0u) | (options.Spatial ? 2u : 0u),
+            Flags = (options.Loop ? 1u : 0u) | (options.Spatial ? 2u : 0u) | (options.NoDoppler ? 4u : 0u) | (options.Preview ? 8u : 0u),
             Emitter = options.Emitter,
             X = options.Position.x,
             Y = options.Position.y,
@@ -229,6 +260,8 @@ namespace xg
             FadeInSeconds = options.FadeInSeconds,
             MinDistance = options.MinDistance,
             MaxDistance = options.MaxDistance,
+            Priority = (uint)Math.Clamp(options.Priority, 0, 255),
+            SpatialBlend = options.SpatialBlend,
         };
 
         // Loads the event's clip now instead of at its first play.
@@ -251,7 +284,11 @@ namespace xg
                 return default;
             ResourceGUID guid = audioEvent.Guid;
             PlayDescAbi desc = Desc(options);
-            return new AudioPlay(Native.PlayClip(Engine, ScriptRuntime.ModuleID, &guid, &desc));
+            fixed (byte* bus = BusName(options))
+            {
+                desc.Bus = bus;
+                return new AudioPlay(Native.PlayClip(Engine, ScriptRuntime.ModuleID, &guid, &desc));
+            }
         }
 
         // Fire and forget at a world position (3D when the event is; no emitter, so nothing follows an actor).
@@ -272,8 +309,10 @@ namespace xg
             for (int i = 0; i < count; i++)
                 variations[i] = new VariationAbi { Clip = definition.Variations[i].Clip, Weight = definition.Variations[i].Weight };
             byte[] name = System.Text.Encoding.UTF8.GetBytes(definition.Name + "\0");
+            byte[] bus = Utf8(definition.Bus);
             fixed (VariationAbi* list = variations)
             fixed (byte* namePtr = name)
+            fixed (byte* busPtr = bus)
             {
                 EventDescAbi desc = new()
                 {
@@ -289,6 +328,7 @@ namespace xg
                     MaxPlaying = (uint)Math.Max(definition.MaxPlaying, 0),
                     VariationCount = (uint)count,
                     Variations = list,
+                    Bus = busPtr,
                 };
                 return Native.DefineEvent(Engine, ScriptRuntime.ModuleID, &guid, &desc) != 0;
             }
@@ -345,7 +385,11 @@ namespace xg
             if (Engine == 0 || string.IsNullOrEmpty(eventId))
                 return default;
             PlayDescAbi desc = Desc(options);
-            return new AudioPlay(Native.PlayEvent(Engine, ScriptRuntime.ModuleID, eventId, &desc));
+            fixed (byte* bus = BusName(options))
+            {
+                desc.Bus = bus;
+                return new AudioPlay(Native.PlayEvent(Engine, ScriptRuntime.ModuleID, eventId, &desc));
+            }
         }
 
         // The event an Event ID names, or None.
@@ -431,6 +475,47 @@ namespace xg
                 Native.SetPaused(Engine, ScriptRuntime.ModuleID, paused ? 1 : 0);
         }
 
+        // Holds one play where it is.
+        public static void SetPaused(AudioPlay play, bool paused)
+        {
+            if (Engine != 0 && play.IsValid)
+                Native.SetPlayPaused(Engine, ScriptRuntime.ModuleID, play.Id, paused ? 1 : 0);
+        }
+
+        // Stopped ends the scene's sounds and silences AudioSources (edit mode); previews play on.
+        public static void SetSceneState(AudioSceneState state)
+        {
+            if (Engine != 0)
+                Native.SetSceneState(Engine, ScriptRuntime.ModuleID, (uint)state);
+        }
+
+        // An actor's AudioSource; the component's Play and Stop call these.
+        public static AudioPlay PlaySource(ActorID actor) => Engine != 0 ? new AudioPlay(Native.PlaySource(Engine, ScriptRuntime.ModuleID, actor)) : default;
+
+        public static void StopSource(ActorID actor, float fadeSeconds = 0.0f)
+        {
+            if (Engine != 0)
+                Native.StopSource(Engine, ScriptRuntime.ModuleID, actor, fadeSeconds);
+        }
+
+        public static AudioPlay SourcePlay(ActorID actor) => Engine != 0 ? new AudioPlay(Native.GetSourcePlay(Engine, ScriptRuntime.ModuleID, actor)) : default;
+
+        // The distances an event plays with, and whether it is 3D. Loads its clip when it isn't yet.
+        public static bool TryGetDistances(AudioEvent audioEvent, out float min, out float max, out bool spatial)
+        {
+            min = max = 0.0f;
+            spatial = false;
+            if (Engine == 0 || audioEvent.IsNone)
+                return false;
+            ResourceGUID guid = audioEvent.Guid;
+            float nearest = 0.0f, furthest = 0.0f;
+            int is3D = 0;
+            if (Native.GetEventDistances(Engine, ScriptRuntime.ModuleID, &guid, &nearest, &furthest, &is3D) == 0)
+                return false;
+            (min, max, spatial) = (nearest, furthest, is3D != 0);
+            return true;
+        }
+
         public static AudioStats Stats
         {
             get
@@ -485,6 +570,13 @@ namespace xg
             public float FadeInSeconds;
             public float MinDistance;
             public float MaxDistance;
+            public uint Priority;
+            public float SpatialBlend;
+            public byte* Bus;
+            public float ConeInner;
+            public float ConeOuter;
+            public float ConeVolume;
+            public uint Reserved;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -510,6 +602,7 @@ namespace xg
             public uint MaxPlaying;
             public uint VariationCount;
             public VariationAbi* Variations;
+            public byte* Bus;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -557,6 +650,24 @@ namespace xg
 
         private static partial class Native
         {
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioSetPlayPaused")]
+            public static partial void SetPlayPaused(nint engine, uint moduleId, uint play, int paused);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioSetSceneState")]
+            public static partial void SetSceneState(nint engine, uint moduleId, uint state);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioPlaySource")]
+            public static partial uint PlaySource(nint engine, uint moduleId, ulong actor);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioStopSource")]
+            public static partial void StopSource(nint engine, uint moduleId, ulong actor, float fadeSeconds);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioGetSourcePlay")]
+            public static partial uint GetSourcePlay(nint engine, uint moduleId, ulong actor);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioGetEventDistances")]
+            public static partial int GetEventDistances(nint engine, uint moduleId, ResourceGUID* asset, float* minDistance, float* maxDistance, int* spatial);
+
             [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioIsAvailable")]
             public static partial int IsAvailable(nint engine, uint moduleId);
 

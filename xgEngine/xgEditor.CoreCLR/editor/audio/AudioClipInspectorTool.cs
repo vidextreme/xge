@@ -240,7 +240,7 @@ namespace xgEditor.CoreCLR
                 return;
             if (!_sound.IsValid)
                 _sound = Audio.CreateClip("preview", pcm.Samples, pcm.Channels, pcm.SampleRate);
-            AudioPlayOptions options = AudioPlayOptions.Default;
+            AudioPlayOptions options = AudioPlayOptions.EditorPreview;
             options.Volume = settings.Volume;
             options.Pitch = settings.Pitch;
             options.Loop = settings.Loop;
@@ -430,6 +430,11 @@ namespace xgEditor.CoreCLR
                             e = e with { MinDistance = Math.Clamp(distance[0], 0.01f, 10000.0f), MaxDistance = Math.Clamp(distance[1], 0.01f, 100000.0f) };
                         Gui.Tooltip("Full volume up to the first distance, fading out to the second");
                     }
+                    string[] buses = AudioMixerDriver.Shared.Choices(e.Bus);
+                    int bus = Array.IndexOf(buses, e.Bus);
+                    if (Gui.Combo("Bus", ref bus, buses))
+                        e = e with { Bus = buses[bus] };
+                    Gui.Tooltip("The mixer bus it plays on; edit buses in the Audio Mixer");
                     int maxPlaying = e.MaxPlaying;
                     if (Gui.Field("Max Playing", ref maxPlaying))
                         e = e with { MaxPlaying = Math.Clamp(maxPlaying, 0, 256) };
