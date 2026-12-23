@@ -4,6 +4,7 @@
 #include "WindowSDL.h"
 #include "xgEvent.h"
 #include "xgEventHelpers.h"
+#include "xgLog.h"
 
 #include <SDL3/SDL.h>
 #include "platform/xgSDLToEvent.h"
@@ -46,6 +47,40 @@ namespace xg {
                     return &properties;
             return nullptr;
         }
+
+#if defined(__linux__)
+        // Xlib's XErrorEvent, so that xgPlatform builds without the X11 headers.
+        struct X11Error
+        {
+            int Type;
+            void* Display;
+            unsigned long Resource;
+            unsigned long Serial;
+            unsigned char Code;
+            unsigned char Request;
+            unsigned char Minor;
+        };
+
+        int LogX11Error(void*, X11Error* error)
+        {
+            Log(MessageType::Warning, "X11 error %d in request %d.%d (resource 0x%lx)", error->Code, error->Request, error->Minor, error->Resource);
+            return 0;
+        }
+
+        // Xlib's default handler ends the process, which another program can cause: it is enough that it closes while it
+        // asks for the clipboard. SDL's own temporary handlers restore this one.
+        void KeepRunningOnX11Errors()
+        {
+            const char* driver = SDL_GetCurrentVideoDriver();
+            if (!driver || std::strcmp(driver, "x11") != 0)
+                return;
+            static SDL_SharedObject* _x11 = SDL_LoadObject("libX11.so.6");
+            using Handler = int (*)(void*, X11Error*);
+            using SetErrorHandler = Handler (*)(Handler);
+            if (const auto set = _x11 ? reinterpret_cast<SetErrorHandler>(SDL_LoadFunction(_x11, "XSetErrorHandler")) : nullptr)
+                set(LogX11Error);
+        }
+#endif
     }
 
     static SDL_HitTestResult SDLCALL WindowHitTest(SDL_Window*, const SDL_Point* point, void* data)
@@ -65,6 +100,9 @@ namespace xg {
     {
         SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
         SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+#if defined(__linux__)
+        KeepRunningOnX11Errors();
+#endif
 
         _sdlWindow = SDL_CreateWindow(title, _width, _height,
             SDL_WINDOW_RESIZABLE | ((flags & WindowCreateFlagsHidden) ? SDL_WINDOW_HIDDEN : 0));
