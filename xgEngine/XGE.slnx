@@ -124,6 +124,7 @@
       <BuildDependency Project="xgPhysicsJolt/xgPhysicsJolt.vcxproj" />
     </Project>
     <Project Path="tools/verify/xgRenderGraphVerify/xgRenderGraphVerify.vcxproj" Id="f5d3e88c-009a-417c-9174-d6b7b305194d" />
+    <Project Path="tools/verify/xgRenderDeviceVerify/xgRenderDeviceVerify.vcxproj" Id="a3b41c7e-62d8-4f0b-9c15-7e8d2f64b0a9" />
     <Project Path="tools/verify/xgVerify.Managed/xgVerify.Managed.csproj">
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />
       <BuildDependency Project="xgSharedKit.Managed/xgSharedKit.Managed.csproj" />

@@ -20,10 +20,13 @@
 //   - Buffers created with BufferUsage::Storage have a buffer index (BufferIndex) into the global raw buffer array
 //     shaders read (ByteAddressBuffer XGBuffers[], set 0 binding 3 on Vulkan, t0 space3 on DX12). The frame's upload
 //     memory is one, so a TransientSlice can be read at BufferIndex(slice.Buffer) + slice.Offset.
+//   - Device buffers created with BufferUsage::StorageWrite (which includes Storage) can also be written by compute shaders,
+//     at the same index (RWByteAddressBuffer XGRWBuffers[], set 0 binding 3 on Vulkan, u0 space3 on DX12), in
+//     BufferState::Storage. buffer.common.hlsli declares both arrays.
 //   - Compute pipelines share the layout: push constants and both constants blocks work the same after BindPipeline
 //     binds one; Dispatch runs it.
 //   - Barriers are explicit, in TextureState/BufferState terms (stage + access + layout on Vulkan). Storage -> Storage
-//     is a write-after-write barrier between two dispatches.
+//     is a write-after-write barrier between two dispatches, for textures and buffers.
 //   - Viewports are given in top-left pixel space; the backend applies its own clip-space convention.
 //   - Placed textures (Capabilities::PlacedTextures) live at an offset in a heap the caller owns, so textures whose
 //     lifetimes don't overlap can share memory. A placed texture's first use after another one used its memory starts
@@ -114,6 +117,7 @@ namespace xg::rhi {
         CopySrc = 1u << 5,
         CopyDst = 1u << 6,
         AccelerationStructure = 1u << 7,
+        StorageWrite = 1u << 8,
     };
 
     enum class TextureUsage : uint32_t
@@ -163,6 +167,8 @@ namespace xg::rhi {
         HostRead,
         Indirect,
         ShaderRead,
+        // Compute shader reads and writes through XGRWBuffers.
+        Storage,
     };
 
     enum class LoadOp : uint32_t { Load = 0, Clear, DontCare };
@@ -283,6 +289,17 @@ namespace xg::rhi {
         uint32_t ExtraCount = 0;
     };
 
+    // What DrawIndexedIndirect reads (the layout of both APIs). FirstInstance stays 0: SV_InstanceID counts from 0.
+    struct DrawIndexedArguments
+    {
+        uint32_t IndexCount = 0;
+        uint32_t InstanceCount = 0;
+        uint32_t FirstIndex = 0;
+        int32_t VertexOffset = 0;
+        uint32_t FirstInstance = 0;
+    };
+    static_assert(sizeof(DrawIndexedArguments) == 20, "DrawIndexedArguments is read by the GPU");
+
     // Frame upload memory: valid until the frame's work completes. Buffer can be bound or used as a copy source.
     struct TransientSlice
     {
@@ -297,6 +314,7 @@ namespace xg::rhi {
         ShaderFormat Shaders = ShaderFormat::None;
         bool Bindless = false;
         bool TextureCompressionBC = false;
+        // CommandList::DrawIndexedIndirect works.
         bool IndirectDraw = false;
         bool IndirectCount = false;
         bool RayQuery = false;
@@ -376,6 +394,10 @@ namespace xg::rhi {
         // without staging; the source is in CopySrc. Uncompressed formats only; depth textures copy their depth.
         virtual void CopyTextureRegionToBuffer(TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
             BufferHandle destination, uint64_t offset, uint32_t rowPitch) = 0;
+
+        // One DrawIndexed whose arguments (DrawIndexedArguments) the GPU reads from arguments at offset (a multiple of 4).
+        // The buffer has BufferUsage::Indirect and is in BufferState::Indirect.
+        virtual void DrawIndexedIndirect(BufferHandle arguments, uint64_t offset) = 0;
     };
 
     class Device
@@ -425,7 +447,8 @@ namespace xg::rhi {
         virtual PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) = 0;
         // The texture's index into the storage image array; InvalidBindless without TextureUsage::Storage.
         virtual uint32_t StorageIndex(TextureHandle texture) const = 0;
-        // The buffer's index into the raw buffer array; InvalidBindless without BufferUsage::Storage. Any thread.
+        // The buffer's index into the raw buffer array; InvalidBindless without BufferUsage::Storage or
+        // StorageWrite. Any thread.
         virtual uint32_t BufferIndex(BufferHandle buffer) const = 0;
 
         // Placed textures (Capabilities::PlacedTextures; false and empty handles otherwise). DestroyHeap is deferred

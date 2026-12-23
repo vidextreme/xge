@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // Readback resources: GPU -> CPU copies that never wait. Request adds a copy pass that writes a region of a graph
-// texture into a readback buffer, one per key and frame in flight, so a request never touches a buffer the GPU may
+// texture (RequestBuffer: a range of a graph buffer) into a readback buffer, one per key and frame in flight, so a request never touches a buffer the GPU may
 // still be writing. Harvest runs after Device::EndFrame (which waits for the oldest frame context): every copy whose
 // frame the GPU finished is unpacked into tightly packed texels, the key's Latest result. Results arrive
 // FramesInFlight frames after their request.
@@ -25,7 +25,8 @@ namespace xg::rg {
             int32_t X = 0;
             int32_t Y = 0;
             rhi::Format Format = rhi::Format::Unknown;
-            // Width * Height texels of TexelBytes(Format), rows tightly packed.
+            // Width * Height texels of TexelBytes(Format), rows tightly packed. For a buffer: its bytes (Format Unknown,
+            // Width = the byte count, Height = 1, X = Y = 0).
             std::vector<uint8_t> Data;
         };
 
@@ -39,6 +40,9 @@ namespace xg::rg {
         // for an empty region, a format without TexelBytes or a buffer that can't be created.
         bool Request(RenderGraph& graph, uint64_t key, TextureRef texture, rhi::Format format, uint32_t textureWidth, uint32_t textureHeight,
             int32_t x, int32_t y, uint32_t width, uint32_t height, const char* name);
+        // Copies size bytes at offset of buffer (its latest version, created with CopySrc) the same way. A key is for either
+        // textures or buffers. False for size 0 or a buffer that can't be created.
+        bool RequestBuffer(RenderGraph& graph, uint64_t key, BufferRef buffer, uint64_t offset, uint32_t size, const char* name);
         // Unpacks the copies the GPU finished (call after Device::EndFrame) and frees keys unused for KeepFrames frames.
         void Harvest();
         void Clear();
@@ -65,6 +69,7 @@ namespace xg::rg {
             int32_t X = 0;
             int32_t Y = 0;
             uint32_t Pitch = 0;
+            uint32_t RowBytes = 0;
             rhi::Format Format = rhi::Format::Unknown;
         };
 
@@ -79,6 +84,8 @@ namespace xg::rg {
 
         Entry* Find(uint64_t key);
         const Entry* Find(uint64_t key) const;
+        // This frame's slot of key with room for bytes (its last copy unpacked), or null.
+        Slot* Acquire(uint64_t key, uint64_t bytes);
         void Unpack(Entry& entry, Slot& slot);
 
         rhi::Device& _device;

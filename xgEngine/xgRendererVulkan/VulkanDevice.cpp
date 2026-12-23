@@ -167,6 +167,8 @@ namespace xg::rhi {
             case BufferState::ShaderRead:
                 return { VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                     VK_ACCESS_2_SHADER_STORAGE_READ_BIT, VK_IMAGE_LAYOUT_UNDEFINED };
+            case BufferState::Storage:
+                return { VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED };
             default: return { VK_PIPELINE_STAGE_2_NONE, 0, VK_IMAGE_LAYOUT_UNDEFINED };
             }
         }
@@ -484,6 +486,12 @@ namespace xg::rhi {
     void VulkanCommandList::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount)
     {
         vkCmdDrawIndexed(_commands, indexCount, instanceCount, firstIndex, vertexOffset, 0);
+    }
+
+    void VulkanCommandList::DrawIndexedIndirect(BufferHandle arguments, uint64_t offset)
+    {
+        if (const VulkanDevice::Buffer* target = _device._buffers.Get(arguments.Id))
+            vkCmdDrawIndexedIndirect(_commands, target->Handle, offset, 1, sizeof(DrawIndexedArguments));
     }
 
     void VulkanCommandList::CopyBuffer(BufferHandle source, uint64_t sourceOffset, BufferHandle destination, uint64_t destinationOffset, uint64_t size)
@@ -1398,13 +1406,18 @@ namespace xg::rhi {
     {
         if (!_allocator || desc.Size == 0)
             return {};
+        if (Any(desc.Usage, BufferUsage::StorageWrite) && desc.Memory != MemoryKind::Device)
+        {
+            xg::Log(xg::MessageType::Error, "RendererVulkan: buffer \"%s\" can't be written by shaders outside device memory", desc.DebugName ? desc.DebugName : "");
+            return {};
+        }
         VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
         info.size = desc.Size;
         info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         if (Any(desc.Usage, BufferUsage::Vertex)) info.usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
         if (Any(desc.Usage, BufferUsage::Index)) info.usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
         if (Any(desc.Usage, BufferUsage::Uniform)) info.usage |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-        if (Any(desc.Usage, BufferUsage::Storage)) info.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        if (Any(desc.Usage, BufferUsage::Storage | BufferUsage::StorageWrite)) info.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         if (Any(desc.Usage, BufferUsage::Indirect)) info.usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
         if (Any(desc.Usage, BufferUsage::CopySrc)) info.usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         if (Any(desc.Usage, BufferUsage::CopyDst)) info.usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
@@ -1425,7 +1438,7 @@ namespace xg::rhi {
         buffer.Mapped = allocInfo.pMappedData;
         buffer.Size = desc.Size;
         SetObjectName(VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(buffer.Handle), desc.DebugName);
-        if (Any(desc.Usage, BufferUsage::Storage) && desc.Memory != MemoryKind::Readback)
+        if (Any(desc.Usage, BufferUsage::Storage | BufferUsage::StorageWrite) && desc.Memory != MemoryKind::Readback)
         {
             {
                 std::lock_guard<std::mutex> lock(_bufferSlotMutex);

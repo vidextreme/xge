@@ -48,13 +48,18 @@ namespace xg::rg {
 
         bool IsWrite(BufferAccess access)
         {
-            return access == BufferAccess::CopyDst;
+            return access == BufferAccess::CopyDst || access == BufferAccess::StorageWrite;
         }
 
         bool IsWritableState(rhi::TextureState state)
         {
             return state == rhi::TextureState::ColorTarget || state == rhi::TextureState::DepthTarget || state == rhi::TextureState::CopyDst
                 || state == rhi::TextureState::Storage;
+        }
+
+        bool IsWritableState(rhi::BufferState state)
+        {
+            return state == rhi::BufferState::CopyDst || state == rhi::BufferState::Storage;
         }
 
         rhi::TextureUsage UsageOf(TextureAccess access)
@@ -98,6 +103,8 @@ namespace xg::rg {
             case BufferAccess::CopySrc: return "copy-src";
             case BufferAccess::CopyDst: return "copy-dst";
             case BufferAccess::HostRead: return "host-read";
+            case BufferAccess::ShaderRead: return "read";
+            case BufferAccess::StorageWrite: return "storage";
             }
             return "?";
         }
@@ -150,6 +157,7 @@ namespace xg::rg {
         case BufferAccess::CopyDst: return rhi::BufferState::CopyDst;
         case BufferAccess::HostRead: return rhi::BufferState::HostRead;
         case BufferAccess::ShaderRead: return rhi::BufferState::ShaderRead;
+        case BufferAccess::StorageWrite: return rhi::BufferState::Storage;
         }
         return rhi::BufferState::Undefined;
     }
@@ -182,6 +190,7 @@ namespace xg::rg {
         case rhi::BufferState::HostRead: return "HostRead";
         case rhi::BufferState::Indirect: return "Indirect";
         case rhi::BufferState::ShaderRead: return "ShaderRead";
+        case rhi::BufferState::Storage: return "Storage";
         }
         return "?";
     }
@@ -579,9 +588,15 @@ namespace xg::rg {
             if (depths > 1)
                 Error("pass \"%s\" has %u depth attachments (at most 1)", pass.Name.c_str(), depths);
 
-            for (const BufferUse& use : pass.Buffers)
+            for (size_t i = 0; i < pass.Buffers.size(); ++i)
             {
+                const BufferUse& use = pass.Buffers[i];
                 const BufferResource& buffer = _buffers[use.Resource];
+                for (size_t j = 0; j < i; ++j)
+                    if (pass.Buffers[j].Resource == use.Resource && (IsWrite(use.Access) || pass.Buffers[j].Access != use.Access))
+                        Error("pass \"%s\" uses \"%s\" twice (%s and %s)", pass.Name.c_str(), buffer.Name.c_str(), NameOf(pass.Buffers[j].Access), NameOf(use.Access));
+                if (use.Access == BufferAccess::StorageWrite && pass.Type != PassType::Compute)
+                    Error("%s pass \"%s\" writes \"%s\" as storage (compute passes only)", NameOf(pass.Type), pass.Name.c_str(), buffer.Name.c_str());
                 const uint32_t current = bufferVersion[use.Resource];
                 if (IsWrite(use.Access))
                 {
@@ -676,7 +691,7 @@ namespace xg::rg {
             {
                 const rhi::BufferState target = StateOf(use.Access);
                 const rhi::BufferState current = bufferState[use.Resource];
-                if (current != target || target == rhi::BufferState::CopyDst)
+                if (current != target || IsWritableState(target))
                     barriers.push_back({ true, use.Resource, static_cast<uint32_t>(current), static_cast<uint32_t>(target), false });
                 bufferState[use.Resource] = target;
             }

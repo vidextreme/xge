@@ -153,6 +153,7 @@ namespace xg::rhi {
             case BufferState::CopySrc: return D3D12_RESOURCE_STATE_COPY_SOURCE;
             case BufferState::CopyDst: return D3D12_RESOURCE_STATE_COPY_DEST;
             case BufferState::Indirect: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+            case BufferState::Storage: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
             case BufferState::ShaderRead: return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             default: return D3D12_RESOURCE_STATE_COMMON;
             }
@@ -194,6 +195,7 @@ namespace xg::rhi {
         _globalsBound = false;
         _surface = {};
         _bufferStates.clear();
+        _writesBuffers = false;
         _stride = 0;
         _vertexBuffer = 0;
         _vertexOffset = 0;
@@ -312,8 +314,19 @@ namespace xg::rhi {
             return;
         const D3D12_RESOURCE_STATES current = TrackedBufferState(buffer.Id);
         const D3D12_RESOURCE_STATES wanted = ToState(after);
+        if (wanted == D3D12_RESOURCE_STATE_UNORDERED_ACCESS || wanted == D3D12_RESOURCE_STATE_COPY_DEST)
+            _writesBuffers = true;
         if (current == wanted)
+        {
+            if (wanted == D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+            {
+                D3D12_RESOURCE_BARRIER barrier = {};
+                barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+                barrier.UAV.pResource = target->Resource.Get();
+                _commands->ResourceBarrier(1, &barrier);
+            }
             return;
+        }
         if (current != D3D12_RESOURCE_STATE_COMMON)
         {
             const D3D12_RESOURCE_BARRIER barrier = Transition(target->Resource.Get(), current, wanted);
@@ -430,6 +443,8 @@ namespace xg::rhi {
                 D3D12_GPU_DESCRIPTOR_HANDLE buffers = _device._srvHeap->GetGPUDescriptorHandleForHeapStart();
                 buffers.ptr += static_cast<UINT64>(DX12Device::BufferSlotBase) * _device._srvIncrement;
                 _commands->SetComputeRootDescriptorTable(6, buffers);
+                buffers.ptr += static_cast<UINT64>(MaxBindlessBuffers) * _device._srvIncrement;
+                _commands->SetComputeRootDescriptorTable(7, buffers);
                 _computeGlobalsBound = true;
             }
             _commands->SetPipelineState(state);
@@ -533,6 +548,15 @@ namespace xg::rhi {
     {
         ApplyVertexBuffer();
         _commands->DrawIndexedInstanced(indexCount, instanceCount, firstIndex, vertexOffset, 0);
+    }
+
+    void DX12CommandList::DrawIndexedIndirect(BufferHandle arguments, uint64_t offset)
+    {
+        const DX12Device::Buffer* target = _device._buffers.Get(arguments.Id);
+        if (!target || !_device._drawIndexedSignature)
+            return;
+        ApplyVertexBuffer();
+        _commands->ExecuteIndirect(_device._drawIndexedSignature.Get(), 1, target->Resource.Get(), offset, nullptr, 0);
     }
 
     void DX12CommandList::Dispatch(uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
@@ -917,7 +941,10 @@ namespace xg::rhi {
         buffers.RegisterSpace = 3;
         buffers.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE | D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE;
 
-        D3D12_ROOT_PARAMETER1 params[7] = {};
+        D3D12_DESCRIPTOR_RANGE1 writableBuffers = buffers;
+        writableBuffers.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+
+        D3D12_ROOT_PARAMETER1 params[8] = {};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.ShaderRegister = 0;
         params[0].Constants.Num32BitValues = PushConstantBytes / 4;
@@ -946,10 +973,14 @@ namespace xg::rhi {
         params[6].DescriptorTable.NumDescriptorRanges = 1;
         params[6].DescriptorTable.pDescriptorRanges = &buffers;
         params[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        params[7].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[7].DescriptorTable.NumDescriptorRanges = 1;
+        params[7].DescriptorTable.pDescriptorRanges = &writableBuffers;
+        params[7].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
         D3D12_VERSIONED_ROOT_SIGNATURE_DESC desc = {};
         desc.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
-        desc.Desc_1_1.NumParameters = 7;
+        desc.Desc_1_1.NumParameters = 8;
         desc.Desc_1_1.pParameters = params;
         desc.Desc_1_1.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
         ComPtr<ID3DBlob> blob;
@@ -964,9 +995,17 @@ namespace xg::rhi {
         _layoutHash = Hash(HashValue(0xCBF29CE484222325ull, PipelineStateVersion), blob->GetBufferPointer(), blob->GetBufferSize());
         _rootSignature->SetName(L"Global Root Signature");
 
+        D3D12_INDIRECT_ARGUMENT_DESC argument = {};
+        argument.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+        D3D12_COMMAND_SIGNATURE_DESC signature = {};
+        signature.ByteStride = sizeof(DrawIndexedArguments);
+        signature.NumArgumentDescs = 1;
+        signature.pArgumentDescs = &argument;
+        _caps.IndirectDraw = Check(_device->CreateCommandSignature(&signature, nullptr, IID_PPV_ARGS(&_drawIndexedSignature)), "CreateCommandSignature (indexed draw)");
+
         D3D12_DESCRIPTOR_HEAP_DESC srvDesc = {};
         srvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        srvDesc.NumDescriptors = BufferSlotBase + MaxBindlessBuffers;
+        srvDesc.NumDescriptors = BufferWriteBase + MaxBindlessBuffers;
         srvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!Check(_device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&_srvHeap)), "CreateDescriptorHeap (bindless)"))
             return false;
@@ -1005,6 +1044,15 @@ namespace xg::rhi {
         for (uint32_t i = 0; i < MaxBindlessBuffers; ++i)
         {
             _device->CreateShaderResourceView(nullptr, &nullBuffer, cpu);
+            cpu.ptr += _srvIncrement;
+        }
+        D3D12_UNORDERED_ACCESS_VIEW_DESC nullWrite = {};
+        nullWrite.Format = DXGI_FORMAT_R32_TYPELESS;
+        nullWrite.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+        nullWrite.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
+        for (uint32_t i = 0; i < MaxBindlessBuffers; ++i)
+        {
+            _device->CreateUnorderedAccessView(nullptr, nullptr, &nullWrite, cpu);
             cpu.ptr += _srvIncrement;
         }
         _freeBuffers.reserve(MaxBindlessBuffers);
@@ -1179,8 +1227,13 @@ namespace xg::rhi {
             DX12CommandList* list = static_cast<DX12CommandList*>(lists[i]);
             if (!list || !Check(list->_commands->Close(), "CommandList Close"))
                 return false;
+            if (list->_writesBuffers && batched > 0)
+            {
+                _queue->ExecuteCommandLists(batched, batch);
+                batched = 0;
+            }
             batch[batched++] = list->_commands;
-            if (batched == Batch || i + 1 == count)
+            if (batched == Batch || i + 1 == count || list->_writesBuffers)
             {
                 _queue->ExecuteCommandLists(batched, batch);
                 batched = 0;
@@ -1300,6 +1353,12 @@ namespace xg::rhi {
     {
         if (!_device || desc.Size == 0)
             return {};
+        const bool writable = Any(desc.Usage, BufferUsage::StorageWrite);
+        if (writable && desc.Memory != MemoryKind::Device)
+        {
+            xg::Log(xg::MessageType::Error, "RendererDX12: buffer \"%s\" can't be written by shaders outside device memory", desc.DebugName ? desc.DebugName : "");
+            return {};
+        }
         D3D12_RESOURCE_DESC resource = {};
         resource.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
         resource.Width = desc.Size;
@@ -1308,7 +1367,7 @@ namespace xg::rhi {
         resource.MipLevels = 1;
         resource.SampleDesc.Count = 1;
         resource.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-        if (Any(desc.Usage, BufferUsage::Storage) && desc.Memory == MemoryKind::Device)
+        if (writable)
             resource.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 
         const D3D12_HEAP_TYPE heapType = desc.Memory == MemoryKind::Upload ? D3D12_HEAP_TYPE_UPLOAD
@@ -1329,7 +1388,7 @@ namespace xg::rhi {
         }
         buffer.Size = desc.Size;
         buffer.Memory = desc.Memory;
-        if (Any(desc.Usage, BufferUsage::Storage) && desc.Memory != MemoryKind::Readback)
+        if (Any(desc.Usage, BufferUsage::Storage | BufferUsage::StorageWrite) && desc.Memory != MemoryKind::Readback)
         {
             {
                 std::lock_guard<std::mutex> lock(_bufferSlotMutex);
@@ -1352,6 +1411,13 @@ namespace xg::rhi {
                 D3D12_CPU_DESCRIPTOR_HANDLE cpu = _srvHeap->GetCPUDescriptorHandleForHeapStart();
                 cpu.ptr += static_cast<SIZE_T>(BufferSlotBase + buffer.Bindless) * _srvIncrement;
                 _device->CreateShaderResourceView(buffer.Resource.Get(), &srv, cpu);
+                D3D12_UNORDERED_ACCESS_VIEW_DESC uav = {};
+                uav.Format = DXGI_FORMAT_R32_TYPELESS;
+                uav.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+                uav.Buffer.NumElements = writable ? srv.Buffer.NumElements : 0;
+                uav.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
+                cpu.ptr += static_cast<SIZE_T>(MaxBindlessBuffers) * _srvIncrement;
+                _device->CreateUnorderedAccessView(writable ? buffer.Resource.Get() : nullptr, nullptr, &uav, cpu);
             }
         }
         return { _buffers.Add(std::move(buffer)) };

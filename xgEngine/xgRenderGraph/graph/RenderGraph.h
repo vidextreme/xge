@@ -53,9 +53,10 @@ namespace xg::rg {
 
     // How a pass uses a texture. Attachments carry their load/store ops; the rest are plain accesses. StorageWrite is a
     // compute pass writing through the storage view: Load keeps the contents (read-modify-write), anything else
-    // overwrites them.
+    // overwrites them. A buffer's StorageWrite is a compute pass reading and writing through XGRWBuffers; what it doesn't
+    // write keeps its contents.
     enum class TextureAccess : uint8_t { ShaderRead = 0, ColorWrite, DepthWrite, DepthRead, CopySrc, CopyDst, StorageWrite };
-    enum class BufferAccess : uint8_t { Vertex = 0, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead, ShaderRead };
+    enum class BufferAccess : uint8_t { Vertex = 0, Index, Uniform, Indirect, CopySrc, CopyDst, HostRead, ShaderRead, StorageWrite };
 
     struct TextureUse
     {

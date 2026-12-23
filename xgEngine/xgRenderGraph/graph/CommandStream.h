@@ -47,6 +47,7 @@ namespace xg::rg {
         uint32_t WriteTimestamp() override { return UINT32_MAX; }
         void CopyTextureRegionToBuffer(rhi::TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
             rhi::BufferHandle destination, uint64_t offset, uint32_t rowPitch) override;
+        void DrawIndexedIndirect(rhi::BufferHandle arguments, uint64_t offset) override;
 
     private:
         enum class Op : uint8_t
@@ -73,6 +74,7 @@ namespace xg::rg {
             Dispatch,
             AliasTexture,
             CopyTextureRegionToBuffer,
+            DrawIndexedIndirect,
         };
 
         template <typename... Args>

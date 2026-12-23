@@ -121,6 +121,8 @@ namespace xg::rg {
     void CommandStream::Draw(uint32_t vertexCount, uint32_t firstVertex) { Put(Op::Draw, vertexCount, firstVertex); }
     void CommandStream::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) { Put(Op::DrawIndexed, indexCount, firstIndex, vertexOffset, instanceCount); }
 
+    void CommandStream::DrawIndexedIndirect(rhi::BufferHandle arguments, uint64_t offset) { Put(Op::DrawIndexedIndirect, arguments, offset); }
+
     void CommandStream::CopyBuffer(rhi::BufferHandle source, uint64_t sourceOffset, rhi::BufferHandle destination, uint64_t destinationOffset, uint64_t size)
     {
         Put(Op::CopyBuffer, source, sourceOffset, destination, destinationOffset, size);
@@ -312,6 +314,12 @@ namespace xg::rg {
                 const auto destination = in.Get<rhi::BufferHandle>();
                 const uint64_t offset = in.Get<uint64_t>();
                 commands.CopyTextureRegionToBuffer(source, x, y, width, height, destination, offset, in.Get<uint32_t>());
+                break;
+            }
+            case Op::DrawIndexedIndirect:
+            {
+                const auto arguments = in.Get<rhi::BufferHandle>();
+                commands.DrawIndexedIndirect(arguments, in.Get<uint64_t>());
                 break;
             }
             default:

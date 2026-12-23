@@ -230,7 +230,7 @@ namespace xgEditor.CoreCLR
         }
 
         public static string AccessName(FrameResource resource, uint access) => resource.IsBuffer
-            ? access switch { 0 => "vertex", 1 => "index", 2 => "uniform", 3 => "indirect", 4 => "copy source", 5 => "copy destination", 6 => "host read", _ => "buffer" }
+            ? access switch { 0 => "vertex", 1 => "index", 2 => "uniform", 3 => "indirect", 4 => "copy source", 5 => "copy destination", 6 => "host read", 7 => "shader read", 8 => "storage", _ => "buffer" }
             : access switch { 0 => "shader read", 1 => "colour", 2 => "depth", 3 => "depth read", 4 => "copy source", 5 => "copy destination", 6 => "storage", _ => "texture" };
 
         private static void Ensure<T>(ref T[] array, int count)

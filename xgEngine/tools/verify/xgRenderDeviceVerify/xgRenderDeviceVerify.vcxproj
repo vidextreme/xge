@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{a3b41c7e-62d8-4f0b-9c15-7e8d2f64b0a9}</ProjectGuid>
+    <RootNamespace>xgRenderDeviceVerify</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <!-- Compiles the graph sources and both devices directly; output stays next to the project -->
+    <OutDir>$(ProjectDir)bin\$(Configuration)\</OutDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;VK_NO_PROTOTYPES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>..\..\..\xgRenderGraph;..\..\..\xgBase\public;..\..\..\xgBase\math;..\..\..\xgCore\public;..\..\..\xgShaders;..\..\..\3rdparty\D3D12MemoryAllocator\include;..\..\..\3rdparty\vulkan\include;..\..\..\3rdparty\volk;..\..\..\3rdparty\VulkanMemoryAllocator\include;$(IntDir)</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4201;4324</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;VK_NO_PROTOTYPES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>..\..\..\xgRenderGraph;..\..\..\xgBase\public;..\..\..\xgBase\math;..\..\..\xgCore\public;..\..\..\xgShaders;..\..\..\3rdparty\D3D12MemoryAllocator\include;..\..\..\3rdparty\vulkan\include;..\..\..\3rdparty\volk;..\..\..\3rdparty\VulkanMemoryAllocator\include;$(IntDir)</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4201;4324</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\GraphExecutor.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\ReadbackStore.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\CommandStream.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\TransientAliasing.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderGraph.cpp" />
+    <ClCompile Include="..\..\..\xgRendererDX12\DX12Device.cpp" />
+    <ClCompile Include="..\..\..\xgRendererVulkan\VulkanDevice.cpp" />
+    <ClCompile Include="..\..\..\xgRendererVulkan\VulkanMemory.cpp" />
+    <ClCompile Include="..\..\..\xgRendererVulkan\VulkanSurface.cpp" />
+    <ClCompile Include="..\..\..\xgRendererVulkan\SoftwareDriverThreads.cpp" />
+    <ClCompile Include="..\..\..\3rdparty\D3D12MemoryAllocator\src\D3D12MemAlloc.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
+    <ClCompile Include="..\..\..\3rdparty\volk\volk.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <VerifyShader Include="CSFill" Profile="cs_6_0" Entry="CSMain" />
+    <VerifyShader Include="CSStep" Profile="cs_6_0" Entry="CSMain" />
+    <VerifyShader Include="VSMain" Profile="vs_6_0" Entry="VSMain" />
+    <VerifyShader Include="PSMain" Profile="ps_6_0" Entry="PSMain" />
+    <None Include="device.indirect.hlsl" />
+  </ItemGroup>
+  <Target Name="CompileVerifyShaders" BeforeTargets="ClCompile" Inputs="$(MSBuildProjectFile);device.indirect.hlsl;..\..\..\xgShaders\include\buffer.common.hlsli" Outputs="$(IntDir)dxil.%(VerifyShader.Identity).h;$(IntDir)spv.%(VerifyShader.Identity).h">
+    <PropertyGroup>
+      <VerifyDxc>"..\..\..\3rdparty\dxc\bin\x64\dxc.exe" -nologo -HV 2021 -O3 -I "..\..\..\xgShaders\include" -E %(VerifyShader.Identity) -T %(VerifyShader.Profile) device.indirect.hlsl</VerifyDxc>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntDir)" />
+    <Exec Command="$(VerifyDxc) -Wno-ignored-attributes -Vn _dxil%(VerifyShader.Identity) -Fh &quot;$(IntDir)dxil.%(VerifyShader.Identity).h&quot;" WorkingDirectory="$(ProjectDir)" />
+    <Exec Command="$(VerifyDxc) -spirv -fspv-target-env=vulkan1.3 -fspv-entrypoint-name=%(VerifyShader.Entry) -Vn _spv%(VerifyShader.Identity) -Fh &quot;$(IntDir)spv.%(VerifyShader.Identity).h&quot;" WorkingDirectory="$(ProjectDir)" />
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\xgBase\xgBase.vcxproj">
+      <Project>{caa21a27-7e4b-45ca-8915-bf017af8f3af}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

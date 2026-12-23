@@ -10,6 +10,8 @@
 #ifndef XGE_DRAW_COMMON_HLSLI
 #define XGE_DRAW_COMMON_HLSLI
 
+#include "buffer.common.hlsli"
+
 struct XGDrawConstants
 {
     row_major float4x4 ViewProjection;
@@ -21,8 +23,6 @@ struct XGDrawConstants
 };
 
 [[vk::push_constant]] ConstantBuffer<XGDrawConstants> XGDraw : register(b0);
-
-[[vk::binding(3, 0)]] ByteAddressBuffer XGBuffers[] : register(t0, space3);
 
 static const uint XGInstanceStride = 144;
 static const uint XGDirectDraw = 0xFFFFFFFFu;

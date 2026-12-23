@@ -30,7 +30,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 | Built-in features | `features/ForwardFeatures.cpp` |
 | Module features | `features/ExternalFeatures.*`, `features/SettingVolumes.*`, `features/StageCut.h`, `xgBase/public/xgRenderPass.h` (+ `.hpp`) |
 | Engine side | `xgCore/RenderSceneSystemImpl.*`, `xgCore/RenderPipelines.*`, `xgCore/NoCodeFeatures.*` |
-| Checks | `tools/verify/xgRenderGraphVerify` (compiles the graph sources directly, no GPU) |
+| Checks | `tools/verify/xgRenderGraphVerify` (compiles the graph sources directly, no GPU), `tools/verify/xgRenderDeviceVerify` (both devices on a GPU, no engine) |
 
 `xgRenderGraph` links xgBase only and has no precompiled header. The backends contain nothing but a `rhi::Device` and a factory; everything above the device is shared.
 
@@ -73,10 +73,13 @@ The graph never touches D3D12 or Vulkan. What it relies on:
 | Samplers | 2 immutable (0 clamp, 1 wrap) | s0 space1 |
 | Storage textures | set 0 binding 2 | u0 space2 |
 | Raw buffers (`ByteAddressBuffer XGBuffers[]`) | set 0 binding 3, `STORAGE_BUFFER` array | t0 space3, unbounded table |
+| Writable raw buffers (`RWByteAddressBuffer XGRWBuffers[]`) | the same binding | u0 space3, unbounded table |
 
-Constants are carved out of the frame's linear upload arena, so a draw's constants never change under a frame in flight. Every texture created with `TextureUsage::Sampled` gets a bindless index (`Device::BindlessIndex`); storage-capable textures get a storage index. Every `BufferUsage::Storage` buffer (the GPU scene, the frame's upload arena) gets a raw buffer index (`Device::BufferIndex`, up to `MaxBindlessBuffers` = 1024), so shaders read it as `XGBuffers[index].Load(byteOffset)`; `BufferState::ShaderRead` is the state shaders read it in.
+Constants are carved out of the frame's linear upload arena, so a draw's constants never change under a frame in flight. Every texture created with `TextureUsage::Sampled` gets a bindless index (`Device::BindlessIndex`); storage-capable textures get a storage index. Every `BufferUsage::Storage` buffer (the GPU scene, the frame's upload arena) gets a raw buffer index (`Device::BufferIndex`, up to `MaxBindlessBuffers` = 1024), so shaders read it as `XGBuffers[index].Load(byteOffset)`; `BufferState::ShaderRead` is the state shaders read it in. A device buffer created with `BufferUsage::StorageWrite` (which includes `Storage`) can also be written by compute shaders at the same index, as `XGRWBuffers[index]`, in `BufferState::Storage`. `xgShaders/include/buffer.common.hlsli` declares both arrays; a shader uses one of the two for a buffer, never both.
 
-**States and barriers.** Barriers are explicit: `TextureState` is one of `Undefined, ShaderRead, ColorTarget, DepthTarget, CopySrc, CopyDst, Storage`; buffers have their own `BufferState`. `TextureBarrier(texture, before, after, discard)`; `discard` lets the backend drop the contents. `AliasTexture(texture, before, after)` is the barrier for a placed texture taking over memory another placed texture used (DX12: aliasing barrier plus `DiscardResource` for render/depth targets; Vulkan: a transition from `UNDEFINED` after `ALL_COMMANDS`).
+**Indirect draws.** `CommandList::DrawIndexedIndirect(arguments, offset)` is one `DrawIndexed` whose `DrawIndexedArguments` (20 bytes, `FirstInstance` stays 0) the GPU reads from a buffer with `BufferUsage::Indirect` in `BufferState::Indirect`. `Capabilities::IndirectDraw` says whether the device can do it.
+
+**States and barriers.** Barriers are explicit: `TextureState` is one of `Undefined, ShaderRead, ColorTarget, DepthTarget, CopySrc, CopyDst, Storage`; buffers have their own `BufferState`. `Storage` to `Storage` is a write-after-write barrier between two dispatches, for both. DX12 buffers fall back to the common state after each `ExecuteCommandLists`, so `Submit` executes a command list that writes device buffers by itself. `TextureBarrier(texture, before, after, discard)`; `discard` lets the backend drop the contents. `AliasTexture(texture, before, after)` is the barrier for a placed texture taking over memory another placed texture used (DX12: aliasing barrier plus `DiscardResource` for render/depth targets; Vulkan: a transition from `UNDEFINED` after `ALL_COMMANDS`).
 
 **Placed memory.** `GetTextureMemory(desc, requirements)` (size, alignment, memory type bits), `CreateHeap(size, typeBits)`, `CreatePlacedTexture(desc, heap, offset)`. `Capabilities::PlacedTextures` says whether the device can do it (DX12 needs heap tier 2).
 
@@ -143,7 +146,7 @@ Buffers are always imported (`ImportBuffer(name, handle, size, initial, final)`)
 | `ReadDepth(tex)` | `DepthRead` | `DepthTarget` | attachment, no write, no new version |
 | `CopyTo(tex)` | `CopyDst` | `CopyDst` | |
 | `WriteStorage(tex, load)` | `StorageWrite` | `Storage` | compute passes, transients only |
-| `Read(buf, access)` / `Write(buf, access)` | buffer accesses | `BufferState` | |
+| `Read(buf, access)` / `Write(buf, access)` | buffer accesses | `BufferState` | `Write` takes `CopyDst` or `StorageWrite` (compute passes; what isn't written keeps its contents) |
 
 `StateOf(access)` maps accesses to RHI states. A use stores the resource index, the version it touches, the access, load/store ops, the colour slot and the clear value.
 
@@ -189,7 +192,7 @@ Errors are collected (`Error(...)`) rather than stopping at the first, and `Dump
 - Surfaces may only be colour attachments.
 - Attachments (`ColorWrite`, `DepthWrite`, `DepthRead`) only in raster passes; a raster pass must have at least one; all attachments of a pass must be the same size; at most 8 colour slots and one depth. (The executor only wires slots below `rhi::MaxColorTargets`, 4.)
 - `StorageWrite` only in compute passes, only on transients, and not on sRGB, D32 or BC formats.
-- Buffer uses get the same version checks.
+- Buffer uses get the same version checks. `StorageWrite` only in compute passes. A pass may read a buffer twice only with the same access.
 - Each texture's `Usage` is the union of what its uses need (Sampled, ColorTarget, DepthTarget, Storage, CopySrc, CopyDst).
 
 A graph with errors compiles to `Valid = false`; `RendererCore` logs the dump once (`_reportedGraphError`) and fails the frame.
@@ -595,6 +598,7 @@ One entry per key: two textures, `Current` index, `HasPrevious`, `LastUsed`, des
 GPU → CPU copies that never wait.
 
 - `Request(graph, key, texture, format, texW, texH, x, y, w, h, name)`: clips the region; picks the slot `FrameIndex % FramesInFlight` of the key's entry (unpacking it first if it still held a pending result); grows its readback buffer if needed; imports the buffer (`Undefined → HostRead`) and adds a `Copy` pass (`CopySrc` read, `CopyDst` write, `CopyTextureRegionToBuffer` with a 256-aligned pitch). Writing an imported buffer makes the pass live.
+- `RequestBuffer(graph, key, buffer, offset, size, name)`: the same for a range of a graph buffer (created with `CopySrc`). The result is its bytes: format `Unknown`, width = the byte count, height 1.
 - `Harvest()` after `Device::EndFrame`: slots whose frame is at least `FramesInFlight` old are unpacked oldest first into `Latest` (tightly packed rows; an older result never overwrites a newer one). Keys unused for 240 frames are freed.
 - Results arrive `FramesInFlight` frames after the request. Users: the histogram, the resource viewer's probe and min/max stats.
 
@@ -720,7 +724,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 
 | Area | Tests |
 |---|---|
-| Graph | `TestErrors`, `TestCulling`, `TestBuffersAndCopies`, `TestComputePasses`, `TestHashAndReuse`, `TestCompileCache`, `TestCheckpoint`, `TestEditorSchedule` (an editor-like frame built and compiled) |
+| Graph | `TestErrors`, `TestCulling`, `TestBuffersAndCopies`, `TestStorageBuffers`, `TestComputePasses`, `TestHashAndReuse`, `TestCompileCache`, `TestCheckpoint`, `TestEditorSchedule` (an editor-like frame built and compiled) |
 | Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
 | Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
 | Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
@@ -728,3 +732,5 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
 
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.
+
+`tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.

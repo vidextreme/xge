@@ -27,6 +27,34 @@ namespace xg::rg {
         return nullptr;
     }
 
+    ReadbackStore::Slot* ReadbackStore::Acquire(uint64_t key, uint64_t bytes)
+    {
+        Entry* entry = Find(key);
+        if (!entry)
+        {
+            _entries.push_back({});
+            entry = &_entries.back();
+            entry->Key = key;
+        }
+        const uint64_t frame = _device.FrameIndex();
+        Slot& slot = entry->Slots[frame % rhi::FramesInFlight];
+        if (slot.Pending)
+            Unpack(*entry, slot);
+        if (slot.Capacity < bytes)
+        {
+            if (slot.Buffer)
+                _device.DestroyBuffer(slot.Buffer);
+            slot.Buffer = _device.CreateBuffer({ bytes, rhi::BufferUsage::CopyDst, rhi::MemoryKind::Readback, "Readback" });
+            slot.Capacity = slot.Buffer ? bytes : 0;
+            if (!slot.Buffer)
+                return nullptr;
+        }
+        slot.Pending = true;
+        slot.Frame = frame;
+        entry->LastUsed = frame;
+        return &slot;
+    }
+
     bool ReadbackStore::Request(RenderGraph& graph, uint64_t key, TextureRef texture, rhi::Format format, uint32_t textureWidth, uint32_t textureHeight,
         int32_t x, int32_t y, uint32_t width, uint32_t height, const char* name)
     {
@@ -44,37 +72,19 @@ namespace xg::rg {
         const uint32_t regionWidth = static_cast<uint32_t>(right - left);
         const uint32_t regionHeight = static_cast<uint32_t>(bottom - top);
 
-        Entry* entry = Find(key);
-        if (!entry)
-        {
-            _entries.push_back({});
-            entry = &_entries.back();
-            entry->Key = key;
-        }
-        const uint64_t frame = _device.FrameIndex();
-        Slot& slot = entry->Slots[frame % rhi::FramesInFlight];
-        if (slot.Pending)
-            Unpack(*entry, slot);
         const uint32_t pitch = rhi::ReadbackPitch(format, regionWidth);
         const uint64_t bytes = static_cast<uint64_t>(pitch) * regionHeight;
-        if (slot.Capacity < bytes)
-        {
-            if (slot.Buffer)
-                _device.DestroyBuffer(slot.Buffer);
-            slot.Buffer = _device.CreateBuffer({ bytes, rhi::BufferUsage::CopyDst, rhi::MemoryKind::Readback, "Readback" });
-            slot.Capacity = slot.Buffer ? bytes : 0;
-            if (!slot.Buffer)
-                return false;
-        }
-        slot.Pending = true;
-        slot.Frame = frame;
+        Slot* acquired = Acquire(key, bytes);
+        if (!acquired)
+            return false;
+        Slot& slot = *acquired;
         slot.Width = regionWidth;
         slot.Height = regionHeight;
         slot.X = regionX;
         slot.Y = regionY;
         slot.Pitch = pitch;
+        slot.RowBytes = texel * regionWidth;
         slot.Format = format;
-        entry->LastUsed = frame;
 
         const BufferRef target = graph.ImportBuffer(name, slot.Buffer, bytes, rhi::BufferState::Undefined, rhi::BufferState::HostRead);
         PassBuilder pass = graph.AddPass(name, PassType::Copy);
@@ -82,6 +92,31 @@ namespace xg::rg {
         pass.Write(target, BufferAccess::CopyDst);
         pass.SetExecute([texture, target, regionX, regionY, regionWidth, regionHeight, pitch](PassContext& context) {
             context.Commands().CopyTextureRegionToBuffer(context.Texture(texture), regionX, regionY, regionWidth, regionHeight, context.Buffer(target), 0, pitch);
+        });
+        return true;
+    }
+
+    bool ReadbackStore::RequestBuffer(RenderGraph& graph, uint64_t key, BufferRef buffer, uint64_t offset, uint32_t size, const char* name)
+    {
+        if (!buffer || size == 0)
+            return false;
+        Slot* slot = Acquire(key, size);
+        if (!slot)
+            return false;
+        slot->Width = size;
+        slot->Height = 1;
+        slot->X = 0;
+        slot->Y = 0;
+        slot->Pitch = size;
+        slot->RowBytes = size;
+        slot->Format = rhi::Format::Unknown;
+
+        const BufferRef target = graph.ImportBuffer(name, slot->Buffer, size, rhi::BufferState::Undefined, rhi::BufferState::HostRead);
+        PassBuilder pass = graph.AddPass(name, PassType::Copy);
+        pass.Read(buffer, BufferAccess::CopySrc);
+        pass.Write(target, BufferAccess::CopyDst);
+        pass.SetExecute([buffer, target, offset, size](PassContext& context) {
+            context.Commands().CopyBuffer(context.Buffer(buffer), offset, context.Buffer(target), 0, size);
         });
         return true;
     }
@@ -94,7 +129,7 @@ namespace xg::rg {
             return;
         if (entry.HasResult && entry.Latest.Frame > slot.Frame)
             return;
-        const uint32_t row = rhi::TexelBytes(slot.Format) * slot.Width;
+        const uint32_t row = slot.RowBytes;
         Result& result = entry.Latest;
         result.Frame = slot.Frame;
         result.Width = slot.Width;

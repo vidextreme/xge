@@ -57,6 +57,7 @@ namespace xg::rhi {
         uint32_t WriteTimestamp() override;
         void CopyTextureRegionToBuffer(TextureHandle source, int32_t x, int32_t y, uint32_t width, uint32_t height,
             BufferHandle destination, uint64_t offset, uint32_t rowPitch) override;
+        void DrawIndexedIndirect(BufferHandle arguments, uint64_t offset) override;
 
     private:
         friend class DX12Device;
@@ -65,7 +66,8 @@ namespace xg::rhi {
         void ApplyVertexBuffer();
         D3D12_RESOURCE_STATES TrackedBufferState(uint32_t id) const;
 
-        // Buffers decay to COMMON after every ExecuteCommandLists, so their states are tracked per list.
+        // Buffers decay to COMMON after every ExecuteCommandLists, so their states are tracked per list. A list that writes
+        // device buffers (_writesBuffers) is executed by itself: the lists around it see decayed states and wait for it.
         struct TrackedBuffer
         {
             uint32_t Id = 0;
@@ -77,6 +79,7 @@ namespace xg::rhi {
         bool _globalsBound = false;
         SurfaceHandle _surface;
         std::vector<TrackedBuffer> _bufferStates;
+        bool _writesBuffers = false;
         uint32_t _stride = 0;
         uint32_t _vertexBuffer = 0;
         uint64_t _vertexOffset = 0;
@@ -280,6 +283,8 @@ namespace xg::rhi {
         static constexpr uint64_t StagingArenaLimit = 4ull << 20;
         static constexpr uint32_t MaxBindlessTextures = 16384;
         static constexpr uint32_t BufferSlotBase = MaxBindlessTextures + MaxStorageTextures;
+        // The write views of the raw buffers, at the same slots.
+        static constexpr uint32_t BufferWriteBase = BufferSlotBase + MaxBindlessBuffers;
         static constexpr uint32_t MaxTargets = 1024;
 
         Capabilities _caps;
@@ -307,6 +312,7 @@ namespace xg::rhi {
         uint64_t _timestampResultFrame = 0;
 
         ComPtr<ID3D12RootSignature> _rootSignature;
+        ComPtr<ID3D12CommandSignature> _drawIndexedSignature;
         ComPtr<ID3D12DescriptorHeap> _srvHeap;
         ComPtr<ID3D12DescriptorHeap> _samplerHeap;
         uint32_t _srvIncrement = 0;

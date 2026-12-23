@@ -98,6 +98,10 @@ namespace
             std::snprintf(line, sizeof(line), "dispatch %ux%ux%u", x, y, z);
             Log.push_back(line);
         }
+        void DrawIndexedIndirect(rhi::BufferHandle arguments, uint64_t offset) override
+        {
+            Log.push_back("draw-indirect b" + std::to_string(arguments.Id) + "@" + std::to_string(offset));
+        }
         void AliasTexture(rhi::TextureHandle texture, rhi::TextureState before, rhi::TextureState after) override
         {
             char line[128];
@@ -580,6 +584,85 @@ namespace
         }
     }
 
+    // A cull's shape: two compute passes write the arguments and the list, a raster pass draws with them, a copy reads
+    // the arguments back.
+    void TestStorageBuffers()
+    {
+        RecordingDevice device;
+        GraphExecutor executor(device);
+        ReadbackStore store(device);
+        RenderGraph graph;
+        graph.Reset(64, 64);
+        TextureRef target = graph.ImportTexture("Target", ViewColor, 64, 64, rhi::Format::RGBA8Unorm, rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+        BufferRef arguments = graph.ImportBuffer("Arguments", { 7 }, 40, rhi::BufferState::Undefined, rhi::BufferState::Undefined);
+        BufferRef list = graph.ImportBuffer("List", { 8 }, 256, rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
+        for (const char* name : { "Test", "Compact" })
+        {
+            PassBuilder pass = graph.AddPass(name, PassType::Compute);
+            arguments = pass.Write(arguments, BufferAccess::StorageWrite);
+            list = pass.Write(list, BufferAccess::StorageWrite);
+            pass.SetExecute([](PassContext& context) { context.Commands().Dispatch(4, 1, 1); });
+        }
+        {
+            PassBuilder pass = graph.AddPass("Draw");
+            pass.Read(arguments, BufferAccess::Indirect);
+            pass.Read(list, BufferAccess::ShaderRead);
+            target = pass.WriteColor(target, rhi::LoadOp::Clear, Black);
+            pass.SetExecute([arguments](PassContext& context) { context.Commands().DrawIndexedIndirect(context.Buffer(arguments), 20); });
+        }
+        XG_CHECK(!store.RequestBuffer(graph, 3, arguments, 0, 0, "Empty"));
+        XG_CHECK(!store.RequestBuffer(graph, 3, BufferRef{}, 0, 4, "Invalid"));
+        XG_CHECK(store.RequestBuffer(graph, 3, arguments, 20, 20, "Arguments Readback"));
+        XG_CHECK(graph.Compile());
+        const std::vector<std::string> expected = { "Test", "Compact", "Draw", "Arguments Readback" };
+        XG_CHECK(OrderNames(graph) == expected);
+        RecordingCommands commands;
+        XG_CHECK(executor.Execute(graph, commands));
+        XG_CHECK(commands.Exact("barrier b7 Undefined->Storage") == 1 && commands.Exact("barrier b8 ShaderRead->Storage") == 1);
+        XG_CHECK(commands.Exact("barrier b7 Storage->Storage") == 1 && commands.Exact("barrier b8 Storage->Storage") == 1);
+        XG_CHECK(commands.Exact("barrier b7 Storage->Indirect") == 1 && commands.Exact("barrier b8 Storage->ShaderRead") == 1);
+        XG_CHECK(commands.Exact("barrier b7 Indirect->CopySrc") == 1);
+        XG_CHECK(commands.Exact("draw-indirect b7@20") == 1 && commands.Count("copy-buffer") == 1);
+        XG_CHECK(graph.Dump().find("storage Arguments v2") != std::string::npos);
+
+        XG_CHECK(device.Mapped.size() == 1 && device.Mapped[0].second.size() == 20);
+        for (size_t i = 0; i < device.Mapped[0].second.size(); ++i)
+            device.Mapped[0].second[i] = static_cast<uint8_t>(i + 1);
+        store.Harvest();
+        XG_CHECK(store.Pending(3) && !store.Latest(3));
+        device.Frame += rhi::FramesInFlight;
+        store.Harvest();
+        const ReadbackStore::Result* result = store.Latest(3);
+        XG_CHECK(result && result->Frame == 7 && result->Width == 20 && result->Height == 1 && result->Format == rhi::Format::Unknown);
+        XG_CHECK(result && result->Data == device.Mapped[0].second);
+
+        RenderGraph bad;
+        bad.Reset(64, 64);
+        BufferRef buffer = bad.ImportBuffer("Shared", { 9 }, 64, rhi::BufferState::Undefined, rhi::BufferState::Undefined);
+        {
+            PassBuilder pass = bad.AddPass("Copy Storage", PassType::Copy);
+            buffer = pass.Write(buffer, BufferAccess::StorageWrite);
+        }
+        {
+            PassBuilder pass = bad.AddPass("Two States", PassType::Compute);
+            pass.Read(buffer, BufferAccess::ShaderRead);
+            pass.Read(buffer, BufferAccess::Indirect);
+            pass.SideEffect();
+        }
+        XG_CHECK(!bad.Compile());
+        XG_CHECK(HasError(bad, "copy pass \"Copy Storage\" writes \"Shared\" as storage (compute passes only)"));
+        XG_CHECK(HasError(bad, "pass \"Two States\" uses \"Shared\" twice (read and indirect)"));
+
+        RenderGraph same;
+        same.Reset(64, 64);
+        const BufferRef repeated = same.ImportBuffer("Repeated", { 9 }, 64, rhi::BufferState::ShaderRead, rhi::BufferState::Undefined);
+        PassBuilder twice = same.AddPass("Same State", PassType::Compute);
+        twice.Read(repeated, BufferAccess::ShaderRead);
+        twice.Read(repeated, BufferAccess::ShaderRead);
+        twice.SideEffect();
+        XG_CHECK(same.Compile() && same.Compiled().Before[0].empty());
+    }
+
     void TestHashAndReuse()
     {
         RenderGraph graph;
@@ -953,17 +1036,19 @@ namespace
             commands.Dispatch(4, 2, 1);
             commands.AliasTexture({ 7 }, rhi::TextureState::Undefined, rhi::TextureState::Storage);
             commands.CopyBuffer({ 1 }, 0, { 2 }, 16, 64);
+            commands.DrawIndexedIndirect({ 8 }, 40);
             commands.EndEvent();
         };
         RecordingCommands direct;
         record(direct);
         record(stream);
-        XG_CHECK(stream.CommandCount() == 12);
+        XG_CHECK(stream.CommandCount() == 13);
         XG_CHECK(stream.WriteTimestamp() == UINT32_MAX);
         XG_CHECK(!stream.SetConstants(constants, rhi::MaxConstantsBytes + 4));
         RecordingCommands replayed;
         stream.Replay(replayed);
         XG_CHECK(replayed.Log == direct.Log);
+        XG_CHECK(replayed.Count("draw-indirect b8@40") == 1);
         RecordingCommands twice;
         stream.Replay(twice);
         XG_CHECK(twice.Log == direct.Log);
@@ -1914,6 +1999,7 @@ int main()
     TestCulling();
     TestErrors();
     TestBuffersAndCopies();
+    TestStorageBuffers();
     TestHashAndReuse();
     TestExecutor();
     TestTransientReuse();
