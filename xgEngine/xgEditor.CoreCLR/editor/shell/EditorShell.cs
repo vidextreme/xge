@@ -187,7 +187,7 @@ namespace xgEditor.CoreCLR
             draw.CircleFilled(center, RoundSize * 0.5f, fill);
             if (session)
                 draw.Circle(center, RoundSize * 0.5f - 0.5f, tint, 1.0f);
-            Color32 glyph = !canToggle ? Dim() : session ? tint : Style.Color(StyleColor.Text);
+            Color32 glyph = !canToggle ? Dim() : session ? tint : Style.Color(ImUI.IconTints ? StyleColor.Icon : StyleColor.Text);
             Icon icon = state == PlayState.Playing ? Icon.Pause : Icon.Play;
             draw.Icon(icon, new Vector2(center.x + (icon == Icon.Play ? 1.0f : 0.0f), center.y), 14.0f, glyph);
             if (canToggle && hit.Clicked())

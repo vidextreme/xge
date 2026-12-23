@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 57;
+    inline constexpr uint32_t ApiVersion = 58;
 
     struct Context;
     struct PanelEntry;
@@ -488,6 +488,8 @@ namespace xg
     // Whether a docked panel alone in its dock area hides its tab behind a grip bar (ApiVersion 34; default true). False
     // keeps the usual tab strip.
     XG_MODULE_EXPORT void XG_ImUISetLonePanelGrip(bool enabled);
+    // Whether icons drawn in the plain StyleColor::Icon take their own colour (ApiVersion 58; default true).
+    XG_MODULE_EXPORT void XG_ImUISetIconTints(bool enabled);
 
     // Identity
     XG_MODULE_EXPORT void XG_ImUIPushID(imui::Context* ctx, const char* id);

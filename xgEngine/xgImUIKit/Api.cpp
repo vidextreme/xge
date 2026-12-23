@@ -1644,6 +1644,11 @@ namespace xg
         _lonePanelGrip = enabled;
     }
 
+    XG_MODULE_EXPORT void XG_ImUISetIconTints(bool enabled)
+    {
+        imui::detail::_iconTints = enabled;
+    }
+
     XG_MODULE_EXPORT void XG_ImUIResetLayout()
     {
         imui::detail::_resetLayout = true;

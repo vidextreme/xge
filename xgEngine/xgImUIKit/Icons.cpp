@@ -371,8 +371,88 @@ namespace xg::imui::detail
         }
     }
 
+    bool _iconTints = true;
+
+    namespace
+    {
+        // The colour an icon takes when it is drawn in the plain IconColor: things you look for by type and states have
+        // one, commands and tools stay grey (0). Any other colour from the caller wins.
+        constexpr ImU32 IconTint(Icon icon)
+        {
+            switch (icon)
+            {
+            case Icon::Project:
+            case Icon::Folder:
+            case Icon::FolderOpen:
+            case Icon::Actor:
+                return IconObject;
+            case Icon::Scene:
+            case Icon::Blocks:
+            case Icon::Lock:
+            case Icon::Warning:
+                return IconWarning;
+            case Icon::Image:
+            case Icon::Material:
+                return IconMaterial;
+            case Icon::Mesh:
+            case Icon::Submesh:
+            case Icon::Component:
+            case Icon::Script:
+                return IconComponent;
+            case Icon::Data:
+            case Icon::CSharpFile:
+                return IconData;
+            case Icon::Light:
+            case Icon::Star:
+                return IM_COL32(242, 201, 76, 255);
+            case Icon::Lighting:
+                return IM_COL32(127, 209, 168, 255);
+            case Icon::Audio:
+            case Icon::Wave:
+            case Icon::Note:
+                return IM_COL32(118, 196, 126, 255);
+            case Icon::Prefab:
+                return IM_COL32(232, 100, 154, 255);
+            case Icon::Effects:
+                return IM_COL32(110, 196, 226, 255);
+            case Icon::Physics:
+                return IM_COL32(224, 121, 74, 255);
+            case Icon::Game:
+                return IM_COL32(214, 150, 226, 255);
+            case Icon::ShaderFile:
+                return IM_COL32(224, 123, 90, 255);
+            case Icon::MarkdownFile:
+                return IM_COL32(167, 128, 224, 255);
+            case Icon::Puzzle:
+            case Icon::PuzzleUpright:
+                return IM_COL32(80, 196, 182, 255);
+            case Icon::Camera:
+                return IM_COL32(111, 179, 232, 255);
+            case Icon::Globe:
+                return IM_COL32(79, 163, 224, 255);
+            case Icon::Sphere:
+                return IM_COL32(160, 120, 220, 255);
+            case Icon::Info:
+                return IM_COL32(95, 155, 225, 255);
+            case Icon::Error:
+                return IM_COL32(224, 92, 80, 255);
+            case Icon::Play:
+                return IM_COL32(91, 194, 122, 255);
+            case Icon::Magnet:
+                return IM_COL32(216, 96, 88, 255);
+            default:
+                return 0;
+            }
+        }
+    }
+
     void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col)
     {
+        const bool plain = _iconTints && (col & ~IM_COL32_A_MASK) == (IconColor & ~IM_COL32_A_MASK);
+        const auto tinted = [alpha = col & IM_COL32_A_MASK](ImU32 tint) { return (tint & ~IM_COL32_A_MASK) | alpha; };
+        const ImU32 axisX = plain ? tinted(AxisX) : col, axisY = plain ? tinted(AxisY) : col, axisZ = plain ? tinted(AxisZ) : col;
+        if (const ImU32 tint = IconTint(icon); plain && tint)
+            col = tinted(tint);
         const float h = s * 0.5f;
         const Pen p{ dl, ImVec2(ImFloor(c.x + 0.5f), ImFloor(c.y + 0.5f)), s / 16.0f, s <= 20.0f ? 1.25f : s / 16.0f, col };
         const Pen even{ dl, p.O, p.K, (std::max)(2.0f, ImFloor(p.K * 0.65f + 0.5f) * 2.0f), col };
@@ -592,8 +672,8 @@ namespace xg::imui::detail
         case Icon::PivotLocal:
         {
             const ImVec2 o = p.On(-4.5f, 4.5f);
-            p.Pointer(o, ImVec2(p.At(7.4f, 0).x, o.y), 3.4f, 2.4f);
-            p.Pointer(o, ImVec2(o.x, p.At(0, -7.4f).y), 3.4f, 2.4f);
+            p.Pointer(o, ImVec2(p.At(7.4f, 0).x, o.y), 3.4f, 2.4f, axisX);
+            p.Pointer(o, ImVec2(o.x, p.At(0, -7.4f).y), 3.4f, 2.4f, axisY);
             dl->AddCircleFilled(o, 1.9f * p.K, col);
             break;
         }
@@ -663,9 +743,9 @@ namespace xg::imui::detail
         case Icon::Gizmo:
         {
             const ImVec2 o = p.On(-4.5f, 4.5f);
-            p.Pointer(o, p.At(4.6f, -4.6f), 3.2f, 2.0f);
-            p.Pointer(o, ImVec2(p.At(7.4f, 0).x, o.y), 3.2f, 2.2f);
-            p.Pointer(o, ImVec2(o.x, p.At(0, -7.4f).y), 3.2f, 2.2f);
+            p.Pointer(o, p.At(4.6f, -4.6f), 3.2f, 2.0f, axisZ);
+            p.Pointer(o, ImVec2(p.At(7.4f, 0).x, o.y), 3.2f, 2.2f, axisX);
+            p.Pointer(o, ImVec2(o.x, p.At(0, -7.4f).y), 3.2f, 2.2f, axisY);
             break;
         }
         case Icon::Scene:

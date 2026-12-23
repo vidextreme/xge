@@ -16,6 +16,7 @@ namespace xgEditor.CoreCLR
     {
         internal const string HideLonePanelTabsKey = "hideLonePanelTabs";
         internal const string ShowShortcutHintsKey = "showShortcutHints";
+        internal const string TintIconsKey = "tintIcons";
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -37,6 +38,7 @@ namespace xgEditor.CoreCLR
         {
             ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
             Ribbon.ShowShortcutHints = file.GetBool(ShowShortcutHintsKey, true);
+            ImUI.SetIconTints(file.GetBool(TintIconsKey, true));
             ScriptEditor.Kind = ScriptEditor.Parse(file.GetString(ScriptEditor.SettingKey, "auto"));
         }
 
@@ -50,6 +52,11 @@ namespace xgEditor.CoreCLR
         {
             Driver driver = (Driver)data;
             SettingsFile file = driver.File;
+            SettingsCard icons = new SettingsCard("Icons", SettingsScope.Global, driver.Label) { Icon = Icon.Image }
+                .Add(Setting.Toggle(TintIconsKey, "Tint Icons", () => file.GetBool(TintIconsKey, true),
+                    on => file.Set(TintIconsKey, on),
+                    "Assets, actors, components and states have their own icon color; off draws them grey. Icons with a color of their own, like files in the Navigator, keep it",
+                    "icon color colour tint grey gray"));
             SettingsCard panels = new SettingsCard("Panels", SettingsScope.Global, driver.Label) { Icon = Icon.Cards }
                 .Add(Setting.Toggle(HideLonePanelTabsKey, "Hide Lone Panel Tabs", () => file.GetBool(HideLonePanelTabsKey, true),
                     on => file.Set(HideLonePanelTabsKey, on),
@@ -72,7 +79,7 @@ namespace xgEditor.CoreCLR
                     Tooltip = "Opens scripts and shaders (double-click, Open Script) in this editor with the project's solution",
                     Keywords = "ide visual studio code rider script editor external open solution",
                 });
-            return [panels, tools];
+            return [icons, panels, tools];
         }
     }
 

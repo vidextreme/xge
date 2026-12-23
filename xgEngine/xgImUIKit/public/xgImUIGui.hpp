@@ -575,6 +575,7 @@ namespace xg::imui
     inline bool IsLayoutDirty() { return XG_ImUIIsLayoutDirty(); }
     inline void SetDockOutline(Color32 color) { XG_ImUISetDockOutline(color); }
     inline void SetLonePanelGrip(bool enabled) { XG_ImUISetLonePanelGrip(enabled); }
+    inline void SetIconTints(bool enabled) { XG_ImUISetIconTints(enabled); }
 
     // Main menu command, unregistered on destruction. Path "Tools/Rebuild" creates a Tools menu if needed.
     class MenuCommand

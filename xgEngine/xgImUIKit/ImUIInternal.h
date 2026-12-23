@@ -171,6 +171,8 @@ namespace xg::imui::detail
     void ApplyTheme();
     void Arrow(ImDrawList* dl, ImVec2 from, ImVec2 to, ImU32 col, float head, float thickness = 1.5f);
     void BadgeText(ImDrawList* dl, ImVec2 c, const char* text);
+    // Whether icons drawn in the plain IconColor take their own colour.
+    extern bool _iconTints;
     void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col);
     bool IconButton(const char* id, Icon icon, bool active = false, float size = 20.0f, ImU32 iconCol = IconColor);
     bool SearchField(const char* id, char* buffer, size_t size, float width);

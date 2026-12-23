@@ -97,6 +97,17 @@ namespace xg.imui
                 Native.SetLonePanelGrip(enabled ? (byte)1 : (byte)0);
         }
 
+        public static bool IconTints { get; private set; } = true;
+
+        // Whether icons drawn in the plain StyleColor.Icon take their own colour (default true).
+        public static void SetIconTints(bool enabled)
+        {
+            if (!EnsureCompatible())
+                return;
+            Native.SetIconTints(enabled ? (byte)1 : (byte)0);
+            IconTints = enabled;
+        }
+
         internal static void Track(IDisposable resource) => _resources.Add(resource);
         internal static void Untrack(IDisposable resource) => _resources.Remove(resource);
 
