@@ -95,6 +95,7 @@
     <ClCompile Include="..\..\..\xgRenderGraph\graph\DrawSource.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\scene\GpuScene.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\SettingVolumes.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

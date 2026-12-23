@@ -286,8 +286,17 @@ void TestAgent()
     string folder = Path.Combine(root, "agent");
     Directory.CreateDirectory(folder);
     File.WriteAllLines(Path.Combine(folder, "lines.jsonl"), SampleTurn());
-    File.WriteAllText(Path.Combine(folder, "fake agent.cmd"), "@echo off\r\ntype \"%~dp0lines.jsonl\"\r\necho oops 1>&2\r\nexit /b 3\r\n");
-    using StdioAgent stdio = new(new AgentLaunch { Program = Path.Combine(folder, "fake agent.cmd"), WorkingDirectory = folder });
+    string fake = Path.Combine(folder, OperatingSystem.IsWindows() ? "fake agent.cmd" : "fake agent.sh");
+    if (OperatingSystem.IsWindows())
+    {
+        File.WriteAllText(fake, "@echo off\r\ntype \"%~dp0lines.jsonl\"\r\necho oops 1>&2\r\nexit /b 3\r\n");
+    }
+    else
+    {
+        File.WriteAllText(fake, "#!/bin/sh\ncat \"$(dirname \"$0\")/lines.jsonl\"\necho oops >&2\nexit 3\n");
+        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+    using StdioAgent stdio = new(new AgentLaunch { Program = fake, WorkingDirectory = folder });
     stdio.Start();
     events.Clear();
     DateTime until = DateTime.UtcNow.AddSeconds(10);

@@ -637,7 +637,7 @@ namespace
             if (!parent->ChildNodes[0]->IsVisible || !child->IsVisible)
                 return nullptr;
             const ImGuiDockNodeFlags flags = parent->ChildNodes[0]->MergedFlags | child->MergedFlags;
-            return (flags & (ImGuiDockNodeFlags_NoResize | ImGuiDockNodeFlags_NoResizeY)) ? nullptr : parent;
+            return (flags & (static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoResize) | ImGuiDockNodeFlags_NoResizeY)) ? nullptr : parent;
         }
         return nullptr;
     }
@@ -2916,7 +2916,7 @@ namespace xg
         const std::string source(buffer);
         TextFieldCallbackData user{ source.c_str(), flags };
         const bool submit = HasFlag(flags, imui::TextFieldFlags::SubmitOnEnter);
-        ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_Multiline | ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackAlways;
+        ImGuiInputTextFlags inputFlags = static_cast<ImGuiInputTextFlags>(ImGuiInputTextFlags_Multiline) | ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackAlways;
         if (submit)
             inputFlags |= ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine;
         const char* boxId = id ? id : "##textbox";

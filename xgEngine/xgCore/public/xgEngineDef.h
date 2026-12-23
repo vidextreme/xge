@@ -60,6 +60,11 @@ namespace xg
         XG_FIELD()
         const char* RenderTier = nullptr;
 
+        // The resolution the 3D views draw at, relative to their size (0.25 to 1). 0 leaves it to the renderer: half
+        // without a GPU, full with one.
+        XG_FIELD()
+        float RenderScale = 0.0f;
+
         // Editor panel to open and focus after startup (by panel title, e.g. "Modules"); empty for none.
         XG_FIELD()
         const char* FocusPanel = nullptr;
@@ -95,6 +100,10 @@ namespace xg
         // Set by xge.exe with a GameSettings.xgs (the player): the main window shows the main scene camera full size.
         XG_FIELD(hide)
         bool PlayerView = false;
+
+        // Set by xge.exe --build-game <folder>: the editor builds the project into that folder as a game, then quits.
+        XG_FIELD(hide)
+        const char* BuildGamePath = nullptr;
     };
 
     // One entry of gameconfig.json "ScriptModules" (each entry may have nested "Children" loaded under it).

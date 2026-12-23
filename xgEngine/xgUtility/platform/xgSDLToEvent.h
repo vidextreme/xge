@@ -4,9 +4,16 @@
 #include <SDL3/SDL.h>
 #include <cstring>
 #include "xgEvent.h"
+#include "xgInput.h"
 
 namespace xg
 {
+    // Gamepad buttons and axes are passed on by value, so both enums must keep the same order.
+    static_assert(static_cast<int>(GamepadButton::South) == SDL_GAMEPAD_BUTTON_SOUTH && static_cast<int>(GamepadButton::DpadRight) == SDL_GAMEPAD_BUTTON_DPAD_RIGHT
+        && static_cast<int>(GamepadButton::Touchpad) == SDL_GAMEPAD_BUTTON_TOUCHPAD);
+    static_assert(static_cast<int>(GamepadAxis::LeftX) == SDL_GAMEPAD_AXIS_LEFTX && static_cast<int>(GamepadAxis::RightTrigger) == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER
+        && static_cast<int>(GamepadAxis::Count) == SDL_GAMEPAD_AXIS_COUNT);
+
     inline xgKey ToXgKey(SDL_Keycode key, SDL_Scancode scancode)
     {
         switch (scancode)

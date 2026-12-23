@@ -3,6 +3,7 @@
 
 using System.Buffers.Binary;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using xg.math;
@@ -378,12 +379,12 @@ namespace xg
             }
             catch (Exception e)
             {
-                Warn($"{actorName}: {part.Key} ({(e as TargetInvocationException)?.InnerException?.Message ?? e.Message})");
+                ReportMissing($"{actorName}: {part.Key} ({(e as TargetInvocationException)?.InnerException?.Message ?? e.Message})");
                 return null;
             }
             if (component is null)
             {
-                Warn($"{actorName}: {part.Key} (type not found)");
+                ReportMissing($"{actorName}: {part.Key} (type not found)");
                 return null;
             }
             JsonObject? fields = part.Fields;
@@ -393,7 +394,7 @@ namespace xg
                 ActorRef.MapIds(fields, map);
             }
             foreach (string field in ReloadState.ApplyFields(component, fields))
-                Warn($"{actorName}: {field}");
+                ReportMissing($"{actorName}: {field}");
             for (int i = 0; i < part.Data.Length && i < DataCount(component); i++)
             {
                 if (part.Data[i] is not JsonObject saved || GetData(component, i) is not object element)
@@ -404,7 +405,7 @@ namespace xg
                     ActorRef.MapIds(saved, map);
                 }
                 foreach (string field in ReloadState.ApplyFields(element, saved))
-                    Warn($"{actorName}: {field}");
+                    ReportMissing($"{actorName}: {field}");
                 SetData(component, i, element);
             }
             return component;
@@ -430,10 +431,18 @@ namespace xg
             return components.Where(c => c.GetType().FullName == fullName).Skip(nth).FirstOrDefault();
         }
 
-        private void Warn(string what)
+        // How many different components and fields couldn't be restored so far.
+        internal int MissingCount => _warned.Count;
+
+        // An error in a NativeAOT game, which has no other module to find the type in: it's missing from the build.
+        private void ReportMissing(string what)
         {
-            if (_warned.Add(what))
+            if (!_warned.Add(what))
+                return;
+            if (RuntimeFeature.IsDynamicCodeSupported)
                 Debug.LogWarning($"[Prefabs] {Name}: not spawned: {what}");
+            else
+                Debug.LogError($"[Prefabs] {Name}: not spawned: {what}");
         }
 
         // The field values Copy and Capture carry: the Inspector-visible fields without [DontCopy] ones.

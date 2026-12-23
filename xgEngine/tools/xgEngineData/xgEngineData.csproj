@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Builds the engine's built-in assets (gameroot/engine/assets) into runtime data (gameroot/engine/data) with the
-       same asset pipeline as projects. Runs after its own build; skipped when no input changed. -->
+       same asset pipeline as projects. Runs after its own build; skipped when no input changed (the tool writes
+       build.stamp, and leaves it out while shaders can't be compiled). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -47,7 +48,6 @@
   <Target Name="XgeBuildEngineData" AfterTargets="Build" Inputs="@(XgeEngineDataInput);$(TargetPath)" Outputs="$(XgeEngineData)build.stamp"
           Condition="Exists('$(XgeEngineAssets)')">
     <Exec Command="dotnet &quot;$(TargetPath)&quot; --gameroot &quot;$(XgeGameRoot.TrimEnd('\'))&quot;" />
-    <Touch Files="$(XgeEngineData)build.stamp" AlwaysCreate="true" />
   </Target>
 
 </Project>

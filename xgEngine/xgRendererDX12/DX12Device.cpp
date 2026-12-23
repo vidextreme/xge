@@ -1779,10 +1779,10 @@ namespace xg::rhi {
             Retire(removed.State);
     }
 
-    SurfaceHandle DX12Device::CreateSurface(void* nativeWindow, bool lowLatency)
+    SurfaceHandle DX12Device::CreateSurface(const Window& window, bool lowLatency)
     {
         Surface surface;
-        surface.Hwnd = static_cast<HWND>(nativeWindow);
+        surface.Hwnd = static_cast<HWND>(window.GetNativeHandle());
         surface.LowLatency = lowLatency;
         if (!surface.Hwnd || !_device)
         {

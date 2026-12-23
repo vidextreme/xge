@@ -89,6 +89,8 @@ namespace xgEditor.CoreCLR
         public const uint FlagNoClear = 8;
         // Renders through the engine's main scene camera while there is one (the view's own camera otherwise).
         public const uint FlagUseMainCamera = 16;
+        // Shows its last picture again while nothing it draws changed, where drawing is expensive (no GPU).
+        public const uint FlagKeepUnchanged = 64;
 
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewMaterialDraws")]
         public static partial void SetMaterialDraws(ulong id, MaterialDraw* draws, uint count);

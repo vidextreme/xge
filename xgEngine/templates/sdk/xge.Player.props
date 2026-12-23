@@ -1,0 +1,52 @@
+<!--
+  XGE game project SDK (props) for <Name>.Player.csproj: the game's scripts, kits and the managed engine library compiled
+  with NativeAOT into one native module, <Name>.Player. It wraps the script assembly instead of compiling the scripts
+  again: scenes store types as "Full.Name, Assembly", so that assembly has to keep its name.
+  XgeAotRuntime picks the .NET runtime version to compile with, where the package feed lacks the SDK's own. It comes from
+  the command line, the environment variable XGE_AOT_RUNTIME, or xge.Local.props, which the engine build writes.
+-->
+<Project>
+
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\Library\obj\Player\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <XgeAotRuntime Condition="'$(XgeAotRuntime)' == ''">$(XGE_AOT_RUNTIME)</XgeAotRuntime>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)xge.Local.props" Condition="Exists('$(MSBuildThisFileDirectory)xge.Local.props')" />
+
+  <PropertyGroup>
+    <XgePlayerOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</XgePlayerOS>
+    <XgePlayerOS Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</XgePlayerOS>
+    <XgePlayerOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</XgePlayerOS>
+    <XgePlayerArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</XgePlayerArch>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>$(XgeProjectName).Player</AssemblyName>
+    <RootNamespace>$(XgeProjectName).Player</RootNamespace>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- The script project refers to the kit projects; without this they'd be built again over the editor's. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <OutputPath>$(MSBuildProjectDirectory)\Library\Build\Player\managed\</OutputPath>
+    <PublishDir>$(MSBuildProjectDirectory)\Library\Build\Player\</PublishDir>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendConfigurationToOutputPath>false</AppendConfigurationToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+
+    <!-- NativeAOT builds only for the system it runs on. -->
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifier>$(XgePlayerOS)-$(XgePlayerArch)</RuntimeIdentifier>
+    <RuntimeFrameworkVersion Condition="'$(XgeAotRuntime)' != ''">$(XgeAotRuntime)</RuntimeFrameworkVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Messages between modules are written and read by reflection. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- The game's assemblies are kept whole (see the targets), so what the trimmer can't follow is still there. -->
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+  </PropertyGroup>
+
+</Project>

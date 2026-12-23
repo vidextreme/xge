@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "VulkanDevice.h"
+#include "VulkanSurface.h"
+#include "SoftwareDriverThreads.h"
 #include "xgLog.h"
 #include <chrono>
 #include <cstdio>
@@ -55,6 +57,21 @@ namespace xg::rhi {
                 if (std::strcmp(extension.extensionName, name) == 0)
                     return true;
             return false;
+        }
+
+        constexpr const char* LoaderName = XG_PLATFORM_WINDOWS ? "vulkan-1.dll" : "libvulkan";
+
+        // False when there's nothing to draw to, as while minimised.
+        bool DrawableSize(const Window& window, uint32_t& width, uint32_t& height)
+        {
+            int pixelWidth = 0;
+            int pixelHeight = 0;
+            window.GetDrawableSize(&pixelWidth, &pixelHeight);
+            if (pixelWidth <= 0 || pixelHeight <= 0)
+                return false;
+            width = static_cast<uint32_t>(pixelWidth);
+            height = static_cast<uint32_t>(pixelHeight);
+            return true;
         }
 
         double MillisecondsSince(std::chrono::steady_clock::time_point start)
@@ -611,9 +628,10 @@ namespace xg::rhi {
 
     bool VulkanDevice::CreateInstance()
     {
+        LimitSoftwareDriverThreads();
         if (volkInitialize() != VK_SUCCESS)
         {
-            xg::Log(xg::MessageType::Error, "RendererVulkan: Vulkan loader (vulkan-1.dll) not found");
+            xg::Log(xg::MessageType::Error, "RendererVulkan: Vulkan loader (%s) not found", LoaderName);
             return false;
         }
         if (volkGetInstanceVersion() < VK_API_VERSION_1_3)
@@ -622,7 +640,19 @@ namespace xg::rhi {
             return false;
         }
 
-        std::vector<const char*> extensions = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME };
+        _surfaceSource = FindSurfaceSource(_window);
+        if (!_surfaceSource)
+        {
+            xg::Log(xg::MessageType::Error, "RendererVulkan: can't draw into windows of the window system \"%s\"", _window.GetWindowSystem());
+            return false;
+        }
+        if (!HasInstanceExtension(_surfaceSource->Extension))
+        {
+            xg::Log(xg::MessageType::Error, "RendererVulkan: no Vulkan driver can draw into this window (%s is missing); is one installed?", _surfaceSource->Extension);
+            return false;
+        }
+
+        std::vector<const char*> extensions = { VK_KHR_SURFACE_EXTENSION_NAME, _surfaceSource->Extension };
         std::vector<const char*> layers;
         bool debugUtils = false;
 #ifdef _DEBUG
@@ -664,7 +694,18 @@ namespace xg::rhi {
         return true;
     }
 
+    // Whether a GPU can present is asked for a surface, so this makes one that only serves that question.
     bool VulkanDevice::PickPhysicalDevice()
+    {
+        VkSurfaceKHR probe = VK_NULL_HANDLE;
+        if (!Check(_surfaceSource->Create(_instance, _window, probe), "Creating the window's surface"))
+            return false;
+        const bool picked = PickPhysicalDevice(probe);
+        vkDestroySurfaceKHR(_instance, probe, nullptr);
+        return picked;
+    }
+
+    bool VulkanDevice::PickPhysicalDevice(VkSurfaceKHR surface)
     {
         uint32_t count = 0;
         vkEnumeratePhysicalDevices(_instance, &count, nullptr);
@@ -708,7 +749,10 @@ namespace xg::rhi {
             uint32_t family = UINT32_MAX;
             for (uint32_t i = 0; i < familyCount; ++i)
             {
-                if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && vkGetPhysicalDeviceWin32PresentationSupportKHR(device, i))
+                VkBool32 presents = VK_FALSE;
+                if (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)
+                    vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presents);
+                if (presents)
                 {
                     family = i;
                     break;
@@ -732,7 +776,7 @@ namespace xg::rhi {
             if (missing)
                 xg::Log(xg::MessageType::Error, "RendererVulkan: no usable GPU; the best candidate lacks %s", missing);
             else
-                xg::Log(xg::MessageType::Error, "RendererVulkan: no GPU with Vulkan 1.3 and Win32 presentation");
+                xg::Log(xg::MessageType::Error, "RendererVulkan: no GPU with Vulkan 1.3 that can present to the window");
             return false;
         }
 
@@ -741,6 +785,7 @@ namespace xg::rhi {
         properties.pNext = &properties12;
         vkGetPhysicalDeviceProperties2(_physicalDevice, &properties);
         std::snprintf(_caps.AdapterName, sizeof(_caps.AdapterName), "%s", properties.properties.deviceName);
+        _caps.Software = properties.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
         _vendorId = properties.properties.vendorID;
         _deviceId = properties.properties.deviceID;
         std::memcpy(_cacheUUID, properties.properties.pipelineCacheUUID, VK_UUID_SIZE);
@@ -1867,21 +1912,12 @@ namespace xg::rhi {
         _retired.push_back(object);
     }
 
-    SurfaceHandle VulkanDevice::CreateSurface(void* nativeWindow, bool lowLatency)
+    SurfaceHandle VulkanDevice::CreateSurface(const Window& window, bool lowLatency)
     {
         Surface surface;
-        surface.Hwnd = static_cast<HWND>(nativeWindow);
+        surface.Target = &window;
         surface.LowLatency = lowLatency;
-        if (!surface.Hwnd || !_device)
-        {
-            xg::Log(xg::MessageType::Error, "RendererVulkan: window has no native handle");
-            return {};
-        }
-
-        VkWin32SurfaceCreateInfoKHR info = { VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR };
-        info.hinstance = GetModuleHandleW(nullptr);
-        info.hwnd = surface.Hwnd;
-        if (!Check(vkCreateWin32SurfaceKHR(_instance, &info, nullptr, &surface.Handle), "vkCreateWin32SurfaceKHR"))
+        if (!_device || !Check(_surfaceSource->Create(_instance, window, surface.Handle), "Creating the window's surface"))
             return {};
         VkBool32 supported = VK_FALSE;
         vkGetPhysicalDeviceSurfaceSupportKHR(_physicalDevice, _queueFamily, surface.Handle, &supported);
@@ -1934,10 +1970,9 @@ namespace xg::rhi {
                 DestroySurfaceObjects(surface);
                 return {};
             }
-        RECT rect = {};
-        GetClientRect(surface.Hwnd, &rect);
-        surface.Width = static_cast<uint32_t>((std::max)(1L, rect.right - rect.left));
-        surface.Height = static_cast<uint32_t>((std::max)(1L, rect.bottom - rect.top));
+        surface.Width = 1;
+        surface.Height = 1;
+        DrawableSize(window, surface.Width, surface.Height);
         if (!CreateSwapchain(surface))
         {
             DestroySurfaceObjects(surface);
@@ -2072,14 +2107,13 @@ namespace xg::rhi {
     bool VulkanDevice::ResizeIfNeeded(Surface& surface, bool& skip)
     {
         skip = false;
-        RECT rect = {};
-        if (IsIconic(surface.Hwnd) || !GetClientRect(surface.Hwnd, &rect) || rect.right <= rect.left || rect.bottom <= rect.top)
+        uint32_t width = 0;
+        uint32_t height = 0;
+        if (!DrawableSize(*surface.Target, width, height))
         {
             skip = true;
             return true;
         }
-        const uint32_t width = static_cast<uint32_t>(rect.right - rect.left);
-        const uint32_t height = static_cast<uint32_t>(rect.bottom - rect.top);
         if (surface.Swapchain && !surface.Stale && width == surface.Width && height == surface.Height)
             return true;
         Flush();

@@ -6,6 +6,7 @@
 #include "xgEnv.h"
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
+#include "features/ViewFingerprint.h"
 #include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
 #include "dxil.pass.inspect.h"
@@ -38,6 +39,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <string_view>
 #include <thread>
 
 namespace xg {
@@ -105,19 +107,25 @@ namespace xg {
             std::memcpy(out, &viewProjection, sizeof(float) * 16);
         }
 
+        // One line per cell, not one across the grid: a long line that passes the camera is clipped to screen
+        // coordinates so large that a software rasteriser can fill part of the view with it. Short ones beside the camera are culled.
         void BuildTestLines(std::vector<SceneVertex>& vertices)
         {
             vertices.clear();
-            const float extent = 10.0f;
-            for (int i = -10; i <= 10; ++i)
+            constexpr int Extent = 10;
+            for (int i = -Extent; i <= Extent; ++i)
             {
                 const float t = static_cast<float>(i);
                 const Color32 lineX = i == 0 ? Rgba(208, 72, 72) : Rgba(110, 110, 110, 160);
                 const Color32 lineZ = i == 0 ? Rgba(79, 135, 214) : Rgba(110, 110, 110, 160);
-                vertices.push_back({ -extent, 0.0f, t, lineX });
-                vertices.push_back({ extent, 0.0f, t, lineX });
-                vertices.push_back({ t, 0.0f, -extent, lineZ });
-                vertices.push_back({ t, 0.0f, extent, lineZ });
+                for (int cell = -Extent; cell < Extent; ++cell)
+                {
+                    const float start = static_cast<float>(cell);
+                    vertices.push_back({ start, 0.0f, t, lineX });
+                    vertices.push_back({ start + 1.0f, 0.0f, t, lineX });
+                    vertices.push_back({ t, 0.0f, start, lineZ });
+                    vertices.push_back({ t, 0.0f, start + 1.0f, lineZ });
+                }
             }
             vertices.push_back({ 0.0f, 0.0f, 0.0f, Rgba(111, 160, 74) });
             vertices.push_back({ 0.0f, 2.0f, 0.0f, Rgba(111, 160, 74) });
@@ -248,6 +256,10 @@ namespace xg {
             xg::Log(xg::MessageType::Error, "%s: the device has no bindless textures", _name);
             return false;
         }
+        constexpr std::string_view LogPrefix = "Renderer";
+        _label = std::string_view(_name).starts_with(LogPrefix) ? _name + LogPrefix.size() : _name;
+        if (caps.Software)
+            _label += " \xC2\xB7 Software";
         _jobs = _jobSystem && _jobSystem->WorkerCount() > 0 ? _jobSystem : nullptr;
         _syncPipelines = !_jobs || EnvironmentFlag("XG_RENDER_SYNC_PIPELINES");
         char budget[16];
@@ -271,7 +283,7 @@ namespace xg {
         for (uint32_t i = MaxTextures; i > 0; --i)
             _freeTextureSlots.push_back(i - 1);
 
-        _main.Surface = _device->CreateSurface(window.GetNativeHandle(), false);
+        _main.Surface = _device->CreateSurface(window, false);
         if (!_main.Surface)
             return false;
         if (!CreateBuiltinPipelines())
@@ -286,8 +298,8 @@ namespace xg {
             std::snprintf(recording, sizeof(recording), "on, %u workers", parallel.Jobs->WorkerCount());
         else
             std::snprintf(recording, sizeof(recording), "%s", _jobs ? "off (XG_RENDER_PARALLEL)" : "off (no workers)");
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s)", _name,
-            caps.AdapterName, rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording,
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s)", _name,
+            caps.AdapterName, caps.Software ? ", software rendering" : "", rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording,
             _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)");
         return true;
     }
@@ -1043,7 +1055,7 @@ namespace xg {
             drawn += view.Drawn;
             culled += view.Culled;
             xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled, %u draw calls for %u meshes", static_cast<unsigned long long>(view.Id),
-                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : rg::NameOf(KindOf(view)), view.Width, view.Height, view.Drawn, view.Culled,
+                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : view.Active ? rg::NameOf(KindOf(view)) : "unchanged", view.Width, view.Height, view.Drawn, view.Culled,
                 view.DrawCalls, view.DrawInstances);
         }
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
@@ -1110,6 +1122,29 @@ namespace xg {
         return true;
     }
 
+    bool RendererCore::KeepsPicture(RenderViewState& view)
+    {
+        // Frames drawn after a change, for what arrives a frame later.
+        constexpr uint32_t SettleFrames = 2;
+        // Without a GPU only: there a picture is expensive. Effects that build on earlier frames, views that add to their
+        // picture, and views being inspected need every frame.
+        const bool inspected = _snapshotAsked != 0 && _renderedFrames < _snapshotAsked + SnapshotKeepFrames;
+        if (!_device->GetCapabilities().Software || !HasFlag(view.Flags, RenderViewFlags::KeepUnchanged) || HasFlag(view.Flags, RenderViewFlags::NoClear)
+            || inspected || _inspect.Texture || _history->Count() > 0 || view.DebugFlags != RenderViewDebugFlags::None || view.DebugMode != RenderViewDebugMode::None
+            || !ResolveViewCamera(view) || view.CameraNoClear)
+        {
+            view.SettleFrames = SettleFrames;
+            return false;
+        }
+        const uint64_t fingerprint = ViewFingerprint(view, _resources, _resourceVersion + _external.Version());
+        if (!view.EverRendered || fingerprint != view.Fingerprint)
+            view.SettleFrames = SettleFrames;
+        else if (view.SettleFrames > 0)
+            --view.SettleFrames;
+        view.Fingerprint = fingerprint;
+        return view.EverRendered && view.SettleFrames == 0;
+    }
+
     void RendererCore::PlanRenderTargets()
     {
         _targetsRendered = 0;
@@ -1118,7 +1153,7 @@ namespace xg {
         for (RenderViewState& view : _resources.Views)
         {
             view.ReadTargets.clear();
-            view.Active = !view.Target;
+            view.Active = !view.Target && !KeepsPicture(view);
             anyTarget = anyTarget || view.Target;
         }
         if (!anyTarget)
@@ -1373,7 +1408,7 @@ namespace xg {
         if (_failed)
             return 0;
         auto surface = xgMakeUnique<UISurfaceState>();
-        surface->Surface = _device->CreateSurface(window.GetNativeHandle(), true);
+        surface->Surface = _device->CreateSurface(window, true);
         if (!surface->Surface)
             return 0;
         surface->Id = _nextSurfaceId++;
@@ -1500,6 +1535,7 @@ namespace xg {
 
     uint64_t RendererCore::CreateTexture(const TextureDesc* desc, const TextureMip* mips)
     {
+        ++_resourceVersion;
         if (_failed || !desc || !mips || desc->Width <= 0 || desc->Height <= 0 || desc->MipCount <= 0 || desc->MipCount > 16
             || _freeTextureSlots.empty() || !SupportsTextureFormat(desc->Format))
             return 0;
@@ -1530,6 +1566,7 @@ namespace xg {
 
     void RendererCore::DestroyTexture(uint64_t id)
     {
+        ++_resourceVersion;
         if (id == 0 || id == _resources.WhiteTexture)
             return;
         if (const RenderViewState* target = _resources.FindView(id); target && target->Target)
@@ -1545,6 +1582,7 @@ namespace xg {
 
     uint64_t RendererCore::CreateMesh(const MeshDesc* desc)
     {
+        ++_resourceVersion;
         if (_failed || !desc || !desc->Vertices || !desc->Indices || desc->VertexCount <= 0 || desc->IndexCount <= 0
             || desc->Stride != static_cast<int32_t>(sizeof(SceneLitVertex)))
             return 0;
@@ -1576,6 +1614,7 @@ namespace xg {
 
     void RendererCore::DestroyMesh(uint64_t id)
     {
+        ++_resourceVersion;
         const RenderMesh* mesh = _resources.FindMesh(id);
         if (!mesh)
             return;
@@ -1601,6 +1640,7 @@ namespace xg {
 
     uint64_t RendererCore::CreateSurfaceShader(const SurfaceShaderDesc* desc)
     {
+        ++_resourceVersion;
         if (_failed || !_resources.LitPipeline || !desc || desc->Size < sizeof(uint32_t) * 2 + sizeof(void*) * 2 + sizeof(uint64_t) * 2)
             return 0;
         if (desc->Size >= offsetof(SurfaceShaderDesc, CSSize) + sizeof(uint64_t) && desc->Kind == static_cast<uint32_t>(SurfaceShaderKind::Compute))
@@ -1691,6 +1731,7 @@ namespace xg {
 
     void RendererCore::DestroyShader(uint64_t id)
     {
+        ++_resourceVersion;
         if (id == 0 || id > _resources.Shaders.size())
             return;
         RenderShader& shader = _resources.Shaders[static_cast<size_t>(id - 1)];
@@ -1775,6 +1816,7 @@ namespace xg {
                     _device->DestroyPipeline(pipeline);
             return;
         }
+        ++_resourceVersion;
         shader->Pending = false;
         shader->Forward = job.Forward;
         shader->Shadow = job.Shadow;
@@ -1944,6 +1986,7 @@ namespace xg {
 
     uint64_t RendererCore::CreateMaterial(const MaterialDesc* desc)
     {
+        ++_resourceVersion;
         if (_failed || !desc)
             return 0;
         RenderMaterial material;
@@ -1959,6 +2002,10 @@ namespace xg {
         if (!_resources.FindMaterial(id) || !desc)
             return false;
         RenderMaterial& material = _resources.Materials[static_cast<size_t>(id - 1)];
+        if (material.Shader == desc->Shader && std::memcmp(material.Textures, desc->Textures, sizeof(material.Textures)) == 0
+            && std::memcmp(material.Params, desc->Params, sizeof(material.Params)) == 0)
+            return true;
+        ++_resourceVersion;
         material.Shader = desc->Shader;
         std::memcpy(material.Textures, desc->Textures, sizeof(material.Textures));
         std::memcpy(material.Params, desc->Params, sizeof(material.Params));
@@ -1967,6 +2014,7 @@ namespace xg {
 
     void RendererCore::DestroyMaterial(uint64_t id)
     {
+        ++_resourceVersion;
         if (!_resources.FindMaterial(id))
             return;
         _resources.Materials[static_cast<size_t>(id - 1)] = RenderMaterial();
@@ -1984,10 +2032,14 @@ namespace xg {
             view->MaterialDraws.assign(draws, draws ? draws + count : draws);
     }
 
+    // The flags make it a Scene, Game or preview view, which decides the size it draws at.
     void RendererCore::SetRenderViewFlags(uint64_t viewId, RenderViewFlags flags)
     {
         if (RenderViewState* view = _resources.FindView(viewId))
+        {
             view->Flags = flags;
+            FitRenderView(*view);
+        }
     }
 
     void RendererCore::SetSceneLights(const SceneLight* lights, uint32_t count)
@@ -2187,7 +2239,35 @@ namespace xg {
         texture = { color, static_cast<int32_t>(width), static_cast<int32_t>(height), false };
         view.Width = width;
         view.Height = height;
+        view.EverRendered = false;
         return true;
+    }
+
+    bool RendererCore::FitRenderView(RenderViewState& view)
+    {
+        const rg::ViewKind kind = KindOf(view);
+        const float scale = kind == rg::ViewKind::Scene || kind == rg::ViewKind::Game ? GetRenderScale() : 1.0f;
+        const auto scaled = [scale](uint32_t size) { return (std::max)(static_cast<uint32_t>(std::ceil(static_cast<float>(size) * scale)), 1u); };
+        const uint32_t width = scaled(view.ShownWidth);
+        const uint32_t height = scaled(view.ShownHeight);
+        return (width == view.Width && height == view.Height) || CreateRenderViewTargets(view, width, height);
+    }
+
+    float RendererCore::GetRenderScale() const
+    {
+        constexpr float SoftwareScale = 0.5f;
+        return _renderScale > 0.0f ? _renderScale : _device->GetCapabilities().Software ? SoftwareScale : 1.0f;
+    }
+
+    void RendererCore::SetRenderScale(float scale)
+    {
+        const float next = scale > 0.0f ? std::clamp(scale, 0.25f, 1.0f) : 0.0f;
+        if (next == _renderScale)
+            return;
+        _renderScale = next;
+        for (RenderViewState& view : _resources.Views)
+            FitRenderView(view);
+        xg::Log(xg::MessageType::Info, "[Render] 3D views draw at %.0f%% resolution%s", GetRenderScale() * 100.0f, next > 0.0f ? "" : " (automatic)");
     }
 
     uint64_t RendererCore::CreateRenderView(int32_t width, int32_t height)
@@ -2199,7 +2279,9 @@ namespace xg {
         view.Id = static_cast<uint64_t>(_freeTextureSlots.back()) + 1;
         view.Camera = DefaultCamera();
         view.OwnCamera = view.Camera;
-        if (!CreateRenderViewTargets(view, static_cast<uint32_t>((std::max)(width, 1)), static_cast<uint32_t>((std::max)(height, 1))))
+        view.ShownWidth = static_cast<uint32_t>((std::max)(width, 1));
+        view.ShownHeight = static_cast<uint32_t>((std::max)(height, 1));
+        if (!FitRenderView(view))
             return 0;
         _freeTextureSlots.pop_back();
         _resources.Views.push_back(view);
@@ -2223,9 +2305,9 @@ namespace xg {
         view.Target = true;
         view.Active = false;
         view.Update = static_cast<uint32_t>(desc->Update) <= static_cast<uint32_t>(RenderTextureUpdate::Once) ? desc->Update : RenderTextureUpdate::WhenRead;
-        const uint32_t width = static_cast<uint32_t>(std::clamp(desc->Width, 1, 8192));
-        const uint32_t height = static_cast<uint32_t>(std::clamp(desc->Height, 1, 8192));
-        if (!CreateRenderViewTargets(view, width, height))
+        view.ShownWidth = static_cast<uint32_t>(std::clamp(desc->Width, 1, 8192));
+        view.ShownHeight = static_cast<uint32_t>(std::clamp(desc->Height, 1, 8192));
+        if (!FitRenderView(view))
             return 0;
         _freeTextureSlots.pop_back();
         _resources.Views.push_back(view);
@@ -2244,11 +2326,9 @@ namespace xg {
         RenderViewState* view = _resources.FindView(id);
         if (!view)
             return false;
-        const uint32_t w = static_cast<uint32_t>((std::max)(width, 1));
-        const uint32_t h = static_cast<uint32_t>((std::max)(height, 1));
-        if (w == view->Width && h == view->Height)
-            return true;
-        return CreateRenderViewTargets(*view, w, h);
+        view->ShownWidth = static_cast<uint32_t>((std::max)(width, 1));
+        view->ShownHeight = static_cast<uint32_t>((std::max)(height, 1));
+        return FitRenderView(*view);
     }
 
     void RendererCore::DestroyRenderView(uint64_t id)
@@ -2267,10 +2347,11 @@ namespace xg {
         }
     }
 
+    // Gives the size the view was asked for, whatever it drew at.
     bool RendererCore::ReadRenderView(uint64_t viewId, void* rgba, uint64_t capacity)
     {
         RenderViewState* view = _resources.FindView(viewId);
-        if (_failed || !view || !rgba || capacity < static_cast<uint64_t>(view->Width) * view->Height * 4)
+        if (_failed || !view || !rgba || capacity < static_cast<uint64_t>(view->ShownWidth) * view->ShownHeight * 4)
             return false;
         const rhi::TextureHandle color = _resources.Textures[static_cast<size_t>(view->Id - 1)].Texture;
         const uint64_t bytes = static_cast<uint64_t>(view->Width) * view->Height * 4;
@@ -2300,7 +2381,13 @@ namespace xg {
         const bool ok = recorded && _device->Flush();
         const void* mapped = ok ? _device->MappedPointer(readback) : nullptr;
         if (mapped)
-            std::memcpy(rgba, mapped, static_cast<size_t>(bytes));
+        {
+            const uint32_t* source32 = static_cast<const uint32_t*>(mapped);
+            uint32_t* target32 = static_cast<uint32_t*>(rgba);
+            for (uint64_t y = 0; y < view->ShownHeight; ++y)
+                for (uint64_t x = 0; x < view->ShownWidth; ++x)
+                    *target32++ = source32[y * height / view->ShownHeight * width + x * width / view->ShownWidth];
+        }
         _device->DestroyBuffer(readback);
         return mapped != nullptr;
     }
@@ -2394,6 +2481,7 @@ namespace xg {
             if ((viewKinds & (1u << kind)) == 0 || _viewBases[kind] == index)
                 continue;
             _viewBases[kind] = index;
+            ++_resourceVersion;
             xg::Log(xg::MessageType::Info, "[Render] %s views run %s", rg::NameOf(static_cast<rg::ViewKind>(kind)), base);
         }
         return true;
@@ -2463,6 +2551,7 @@ namespace xg {
         const rg::QualityTier next = static_cast<rg::QualityTier>((std::min)(tier, static_cast<uint32_t>(XG_RenderQualityHigh)));
         if (next == _pipeline.Tier())
             return;
+        ++_resourceVersion;
         _pipeline.SetTier(next);
         _deferred.SetTier(next);
         xg::Log(xg::MessageType::Info, "[Render] quality tier %u", static_cast<uint32_t>(next));

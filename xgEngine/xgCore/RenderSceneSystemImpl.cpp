@@ -214,6 +214,20 @@ namespace xg
             _noCode.Register(*this);
         if (changed && renderer && _hasPipelineBudget)
             renderer->SetPipelineBudget(_pipelineBudget);
+        if (changed && renderer && _renderScale > 0.0f)
+            renderer->SetRenderScale(_renderScale);
+    }
+
+    void RenderSceneSystemImpl::SetRenderScale(float scale)
+    {
+        _renderScale = scale;
+        if (_renderer)
+            _renderer->SetRenderScale(scale);
+    }
+
+    float RenderSceneSystemImpl::GetRenderScale() const
+    {
+        return _renderer ? _renderer->GetRenderScale() : 1.0f;
     }
 
     void RenderSceneSystemImpl::SetPipelineBudget(uint32_t budget)

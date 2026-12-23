@@ -15,6 +15,7 @@ namespace xg
         const char* Tagline;
         const char* Version;
         const char* Config;
+        // Version, Config and Renderer are chips under the tagline; null or empty hides one.
         const char* Renderer;
         // Project name shown under the version chips; null or empty hides the line.
         const char* Project;
@@ -36,6 +37,8 @@ namespace xg
         virtual void SetDetail(const char* text) = 0;
         // Handles the splash window's events and redraws it, at most once every 16 ms.
         virtual void Pump() = 0;
+        // Replaces SplashDesc::Renderer, once more is known about it.
+        virtual void SetRenderer(const char* text) = 0;
     };
 
     XG_DECLARE_UNIQUE(SplashScreen)

@@ -8,7 +8,7 @@
 
 namespace xg
 {
-    // Gamepad buttons, in SDL's order (the platform layer passes SDL_GamepadButton values through).
+    // Gamepad buttons. The platform layer reports these values.
     XG_ENUM()
     enum class GamepadButton : uint8_t
     {
@@ -36,7 +36,7 @@ namespace xg
         Count,
     };
 
-    // Gamepad axes, in SDL's order. Sticks are -1..1 (Y down is positive, as SDL reports it), triggers 0..1.
+    // Gamepad axes. Sticks are -1..1 (Y down is positive), triggers 0..1.
     XG_ENUM()
     enum class GamepadAxis : uint8_t
     {
@@ -65,7 +65,7 @@ namespace xg
 
     struct InputGamepadState
     {
-        // SDL joystick instance id, 0 when the slot is empty.
+        // The platform layer's id of the device, 0 when the slot is empty.
         int32_t DeviceId;
         uint32_t Buttons;
         uint32_t PreviousButtons;

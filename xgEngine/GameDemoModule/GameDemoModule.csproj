@@ -21,7 +21,9 @@
     <XGERid Condition="'$(XGERid)' == ''">win-x64</XGERid>
     <RuntimeIdentifier>$(XGERid)</RuntimeIdentifier>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <RuntimeFrameworkVersion>10.0.14</RuntimeFrameworkVersion>
+    <!-- Override where the package feed lacks this version (CMake: XGE_AOT_RUNTIME) -->
+    <XGEAotRuntime Condition="'$(XGEAotRuntime)' == ''">10.0.14</XGEAotRuntime>
+    <RuntimeFrameworkVersion>$(XGEAotRuntime)</RuntimeFrameworkVersion>
   </PropertyGroup>
 
   <!-- Debug build: keep symbols, allow breakpoints -->
@@ -47,7 +49,7 @@
           Condition="'$(Configuration)' == 'Debug'
                      and '$(PublishProtocol)' == ''
                      and '$(_IsPublishing)' != 'true'">
-    <Exec Command="dotnet publish -c Debug -r $(XGERid) -p:XGERid=$(XGERid)" />
+    <Exec Command="dotnet publish -c Debug -r $(XGERid) -p:XGERid=$(XGERid) -p:XGEAotRuntime=$(XGEAotRuntime)" />
   </Target>
 
   <!-- Safe, non-recursive NativeAOT publish -->
@@ -56,7 +58,7 @@
           Condition="'$(Configuration)' == 'Release'
                      and '$(PublishProtocol)' == ''
                      and '$(_IsPublishing)' != 'true'">
-    <Exec Command="dotnet publish -c Release -r $(XGERid) -p:XGERid=$(XGERid)" />
+    <Exec Command="dotnet publish -c Release -r $(XGERid) -p:XGERid=$(XGERid) -p:XGEAotRuntime=$(XGEAotRuntime)" />
   </Target>
 
 </Project>

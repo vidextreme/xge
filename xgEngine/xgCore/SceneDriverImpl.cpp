@@ -68,9 +68,13 @@ namespace xg
         }
 
         const EngineConfig* config = _engine->GetEngineConfig();
-        if (_tierApplied || !_renderScene || !config || !config->RenderTier || !*config->RenderTier)
+        if (_qualityApplied || !_renderScene || !config)
             return;
-        _tierApplied = true;
+        _qualityApplied = true;
+        if (config->RenderScale > 0.0f)
+            _renderScene->SetRenderScale(config->RenderScale);
+        if (!config->RenderTier || !*config->RenderTier)
+            return;
         const std::string tier = config->RenderTier;
         if (tier == "low" || tier == "Low")
             _renderScene->SetRenderQualityTier(XG_RenderQualityLow);

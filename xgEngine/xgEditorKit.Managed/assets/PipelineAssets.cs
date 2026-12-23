@@ -86,8 +86,8 @@ namespace xg.editor
     {
         public const int CurrentVersion = 1;
         public const string Extension = ".xrp";
-        public static readonly string DefaultBase = PipelineBase.Forward.ToString();
-        public static readonly string DeferredBase = PipelineBase.Deferred.ToString();
+        public static readonly string DefaultBase = PipelineBase.Forward.GetDescription();
+        public static readonly string DeferredBase = PipelineBase.Deferred.GetDescription();
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -401,7 +401,7 @@ namespace xg.editor
             {
                 Version = document["version"] is JsonValue version && version.TryGetValue(out int number) ? number : CurrentVersion,
                 Meta = document[AssetMetaStore.EmbeddedKey]?.DeepClone() as JsonObject,
-                Base = Text(document["base"]) is { Length: > 0 } baseName ? baseName : DefaultBase,
+                Base = Text(document["base"]) is { Length: > 0 } baseName ? CurrentBase(baseName) : DefaultBase,
             };
             if (asset.Version > CurrentVersion)
                 throw new InvalidDataException($"Pipeline version {asset.Version} is newer than {CurrentVersion}");
@@ -546,6 +546,14 @@ namespace xg.editor
 
         // 32 hex digits.
         public static bool IsGuid(string? text) => text is { Length: 32 } && text.All(Uri.IsHexDigit);
+
+        // Pipelines created before the base names were fixed say "Forward" or "Deferred".
+        private static string CurrentBase(string name) => name switch
+        {
+            nameof(PipelineBase.Forward) => DefaultBase,
+            nameof(PipelineBase.Deferred) => DeferredBase,
+            _ => name,
+        };
 
         private JsonObject Document(bool withMeta)
         {

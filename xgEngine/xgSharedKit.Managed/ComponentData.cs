@@ -338,7 +338,7 @@ namespace xg
             int offset = 0;
             int maxAlign = 1;
             int end = 0;
-            foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).OrderBy(f => f.MetadataToken))
+            foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).InDeclarationOrder())
             {
                 StringBuilder probe = new();
                 (int fieldSize, int fieldAlign) = Walk(field.FieldType, "", 0, probe);

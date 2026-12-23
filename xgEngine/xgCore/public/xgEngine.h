@@ -121,6 +121,8 @@ namespace xg
         void AddFrameCallback(uint32_t moduleId, FrameCallback fn, void* user) override;
         void RemoveFrameCallbacks(uint32_t moduleId) override;
         xg::Renderer* GetRenderer() const override;
+        void SetExitCode(int code) override { _exitCode = code; }
+        int GetExitCode() const { return _exitCode; }
     private:
         struct FailedModule
         {
@@ -164,6 +166,7 @@ namespace xg
         uint64_t _playerView = 0;
         int _playerWidth = 0;
         int _playerHeight = 0;
+        int _exitCode = 0;
         bool _playerViewFailed = false;
 
         int _startupSteps = 0;

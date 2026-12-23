@@ -1,7 +1,6 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Loader;
 using xg;
@@ -425,6 +424,7 @@ namespace xgEditor.CoreCLR
         public static bool HasEditorAssemblies => AssemblyNames(true).Count > 0;
 
         // The <ItemGroup> the generated project csproj (editor = the editor scripts' csproj) adds for its kits.
+        // A player build (xge.Player.targets) compiles the scripts against the kits the editor has built.
         public static string CsprojItems(bool editor)
         {
             List<(string, bool)> projects = FolderAssemblies().Where(p => p.Assembly.Assembly.IsEditor == editor)
@@ -435,8 +435,19 @@ namespace xgEditor.CoreCLR
                 projects.AddRange(FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => (ProjectPathOf(p.Assembly.Assembly), p.Assembly.Assembly.AutoReferenced)));
                 dlls.AddRange(ManagedDllAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => p.Assembly.File));
             }
-            return KitProjects.ProjectItems(projects, dlls);
+            if (editor)
+                return KitProjects.ProjectItems(projects, dlls);
+            List<string> built = FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor && p.Assembly.Assembly.AutoReferenced).Select(p => p.Assembly.Output).Concat(dlls).ToList();
+            return KitProjects.ProjectItems(projects, dlls, "'$(XgeEditorBuild)' != 'false'")
+                + KitProjects.ProjectItems(Array.Empty<(string, bool)>(), built, "'$(XgeEditorBuild)' == 'false'");
         }
+
+        // Managed runtime assemblies compiled into a built game. The editor builds folder kits into Output.
+        public static IEnumerable<string> PlayerAssemblies() =>
+            FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => p.Assembly.Output)
+                .Concat(ManagedDllAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => p.Assembly.File));
+
+        public static string PlayerCsprojItems() => KitProjects.PlayerItems(PlayerAssemblies().ToList());
 
         // Writes every enabled folder kit's assembly projects and asset manifests. Returns the number written.
         public static int GenerateProjects(ProjectInfo project)
@@ -604,6 +615,15 @@ namespace xgEditor.CoreCLR
                         yield return pdb;
                 }
         }
+
+        // Native DLLs of runtime kits that scripts call, without the ones that are modules of their own.
+        public static IEnumerable<string> NativeRuntimeFiles() =>
+            _kits.Where(k => k.Active && k.IsDll && k.Platform != KitPlatform.Editor).SelectMany(k => k.Assemblies)
+                .Where(a => a.Native && !a.ScriptModule && File.Exists(a.File)).Select(a => a.File);
+
+        // Runtime kits that are C# script modules: each needs a .NET runtime of its own, so a NativeAOT game can't load them.
+        public static IEnumerable<string> ManagedModuleKits() =>
+            _kits.Where(k => k.Active && k.IsDll && k.Platform != KitPlatform.Editor && k.Assemblies.Any(a => a.ScriptModule && !a.Native)).Select(k => k.Id);
 
         public static IEnumerable<(string Id, string File, string Parent)> StandaloneModules() =>
             _kits.Where(k => k.Active && k.IsDll && k.Entry.ScriptModule is { Attach: true } && k.Platform != KitPlatform.Editor)
@@ -961,21 +981,6 @@ namespace xgEditor.CoreCLR
             }
             Debug.LogSuccess($"[Kits] Exported {kit.Name} to {folder}");
             return null;
-        }
-
-        public static void Reveal(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                    Process.Start("explorer.exe", $"/select,\"{path}\"");
-                else if (Directory.Exists(path))
-                    Process.Start("explorer.exe", $"\"{path}\"");
-            }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                Debug.LogWarning($"[Kits] Could not open {path}: {e.Message}");
-            }
         }
 
         private static void TryDelete(string folder)

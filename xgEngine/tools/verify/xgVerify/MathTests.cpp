@@ -386,8 +386,29 @@ static void TestValueTypes()
 //============================================================
 // Matrices
 //============================================================
+// The way the engine reads a transform back (TransformSystemImpl). An optimised build loses x and y here when the compiler
+// assumes that DirectXMath's stores can't change floats (see -fno-strict-aliasing in the root CMakeLists.txt).
+struct StoredTransform
+{
+    float Position[3];
+    float Scale[3];
+};
+
+static StoredTransform ReadTransform(const Mat4x4& matrix)
+{
+    Vec3 scale;
+    Quat rotation;
+    Vec3 translation;
+    matrix.Decompose(scale, rotation, translation);
+    return { { translation.x, translation.y, translation.z }, { scale.x, scale.y, scale.z } };
+}
+
 static void TestMatrices()
 {
+    const StoredTransform stored = ReadTransform(Mat4x4::Scaling(2.0f, 3.0f, 4.0f) * Mat4x4::Translation(5.0f, 7.0f, -12.0f));
+    XG_CHECK_VEC3(Vec3(stored.Position[0], stored.Position[1], stored.Position[2]), Vec3(5.0f, 7.0f, -12.0f), 1e-5f);
+    XG_CHECK_VEC3(Vec3(stored.Scale[0], stored.Scale[1], stored.Scale[2]), Vec3(2.0f, 3.0f, 4.0f), 1e-5f);
+
     Quat q = Quat::FromAxisAngle(Vec3(1.0f, 2.0f, 3.0f), 0.8f);
     Mat3x3 rot = Mat3x3::FromQuat(q);
     Vec3 v(0.3f, -1.2f, 2.0f);

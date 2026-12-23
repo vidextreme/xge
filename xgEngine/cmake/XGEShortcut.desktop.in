@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=@XGE_SHORTCUT_NAME@
+Comment=@XGE_SHORTCUT_COMMENT@
+Exec="@XGE_OUTPUT_DIR@/xge"@XGE_SHORTCUT_ARGUMENTS@
+Path=@XGE_OUTPUT_DIR@
+Icon=@XGE_SHORTCUT_ICON@
+Terminal=false
+StartupNotify=false
+Categories=Development;

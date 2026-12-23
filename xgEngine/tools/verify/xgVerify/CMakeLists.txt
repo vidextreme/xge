@@ -8,6 +8,9 @@ if(NOT DEFINED XGE_ROOT)
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_CXX_EXTENSIONS OFF)
+    if(NOT MSVC)
+        add_compile_options(-fno-strict-aliasing) # as in the root CMakeLists.txt
+    endif()
     get_filename_component(XGE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 endif()
 

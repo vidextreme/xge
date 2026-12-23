@@ -1,0 +1,22 @@
+<!--
+  XGE game project SDK (targets) for <Name>.Player.csproj. The generated project adds the runtime kits as references and
+  as TrimmerRootAssembly items. Reflection finds components, scripts and fields by name, so without those items the
+  trimmer would remove the game's code.
+-->
+<Project>
+
+  <ItemGroup>
+    <Compile Include="Library\Player\*.cs" />
+    <!-- The scripts without XGE_EDITOR, in a folder of their own. They use the kits the editor has built. -->
+    <ProjectReference Include="$(XgeProjectName).csproj" AdditionalProperties="XgeEditorBuild=false" />
+    <Reference Include="xgSharedKit.Managed">
+      <HintPath>$(XgeSdkDir)lib\xgSharedKit.Managed.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="$(XgeProjectName).CoreCLR" />
+    <TrimmerRootAssembly Include="xgSharedKit.Managed" />
+  </ItemGroup>
+
+</Project>

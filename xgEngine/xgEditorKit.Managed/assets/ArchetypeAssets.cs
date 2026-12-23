@@ -492,6 +492,7 @@ namespace xg.editor
             byte[] nodeBytes = new byte[ordered.Count * NodeRecordSize];
             float[][] baked = new float[ordered.Count][];
             int[] parents = new int[ordered.Count];
+            Span<byte> head = stackalloc byte[8];
             for (int i = 0; i < ordered.Count; i++)
             {
                 ArchetypeNodeAsset node = ordered[i];
@@ -530,7 +531,6 @@ namespace xg.editor
                 if (node.Expose == ArchetypeNodeExpose.Actor && node.Components is { Count: > 0 } authored)
                 {
                     byte[] json = Encoding.UTF8.GetBytes(authored.ToJsonString());
-                    Span<byte> head = stackalloc byte[8];
                     BinaryPrimitives.WriteInt32LittleEndian(head, i);
                     BinaryPrimitives.WriteInt32LittleEndian(head[4..], json.Length);
                     components.Write(head);

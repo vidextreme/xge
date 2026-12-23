@@ -114,6 +114,9 @@ namespace xg {
         bool GetFrameInspect(FrameInspectInfo* info) override;
         void SetRenderViewDebug(uint64_t viewId, const RenderViewDebug* debug) override;
         bool GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram) override;
+        const char* GetLabel() const override { return _label.c_str(); }
+        void SetRenderScale(float scale) override;
+        float GetRenderScale() const override;
 
         bool SupportsSurfaces() const override { return !_failed; }
         uint64_t CreateUISurface(Window& window) override;
@@ -139,6 +142,10 @@ namespace xg {
         void StoreDrawList(UISurfaceState& surface, const UIDrawList* list);
         UISurfaceState* FindSurface(uint64_t id);
         bool CreateRenderViewTargets(RenderViewState& view, uint32_t width, uint32_t height);
+        // Creates the view's targets for its shown size and the render scale, unless it has them.
+        bool FitRenderView(RenderViewState& view);
+        // Whether a KeepUnchanged view can show its last picture this frame.
+        bool KeepsPicture(RenderViewState& view);
         void LogFrameStats(double cpuMs);
         void LogTransientHeaps();
         // Every world's and view's GpuScene, before the frame records its draws.
@@ -230,6 +237,10 @@ namespace xg {
 
         xgUniquePtr<rhi::Device> _device;
         const char* _name;
+        std::string _label;
+        float _renderScale = 0.0f;
+        // Changes with every mesh, texture, shader, material, tier and base pipeline (ViewFingerprint).
+        uint64_t _resourceVersion = 0;
         bool _failed = false;
 
         RenderResources _resources;

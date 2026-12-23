@@ -4,7 +4,7 @@
 // xgVerify.Managed - tests for the managed libraries: math, assets, settings, scenes and editor models.
 // - Golden values are the same as verify/xgVerify/MathTests.cpp (GOLDEN): managed mirrors must match native.
 // - P/Invoke smoke tests for the XG_<Op> geometry exports and the existing Vec3/Quat interop.
-// xgScriptNative.dll is loaded from gameroot/bin (found by walking up from the exe, or XG_BIN_DIR).
+// xgScriptNative is loaded from gameroot/bin (found by walking up from the exe, or XG_BIN_DIR).
 
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -112,6 +112,7 @@ internal static partial class Program
         Run(nameof(TestMaterialAsset), TestMaterialAsset);
         Run(nameof(TestEmbeddedMeta), TestEmbeddedMeta);
         Run(nameof(TestArchetypeAsset), TestArchetypeAsset);
+        Run(nameof(TestMemberOrder), TestMemberOrder);
         Run(nameof(TestPipelineAsset), TestPipelineAsset);
         Run(nameof(TestRenderTextureAsset), TestRenderTextureAsset);
         Run(nameof(TestProfileAsset), TestProfileAsset);
@@ -187,13 +188,14 @@ internal static partial class Program
         if (name != "xgScriptNative" && name != "xgEditorKernel")
             return IntPtr.Zero;
 
+        string extension = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so";
         string? dir = Environment.GetEnvironmentVariable("XG_BIN_DIR");
         if (string.IsNullOrEmpty(dir))
         {
             for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
             {
                 string candidate = Path.Combine(d.FullName, "gameroot", "bin");
-                if (File.Exists(Path.Combine(candidate, "xgScriptNative.dll")))
+                if (File.Exists(Path.Combine(candidate, "xgScriptNative" + extension)))
                 {
                     dir = candidate;
                     break;
@@ -201,8 +203,8 @@ internal static partial class Program
             }
         }
         if (string.IsNullOrEmpty(dir))
-            throw new DllNotFoundException("xgScriptNative.dll not found; build the engine or set XG_BIN_DIR");
-        return NativeLibrary.Load(Path.Combine(dir, name + ".dll"));
+            throw new DllNotFoundException($"xgScriptNative{extension} not found; build the engine or set XG_BIN_DIR");
+        return NativeLibrary.Load(Path.Combine(dir, name + extension));
     }
 
     // ------------------------------------------------------------
@@ -1149,7 +1151,8 @@ internal static partial class Program
 
     private sealed class FakeShaderCompiler : IShaderCompiler
     {
-        public string Key => "fake";
+        public string Key => Problem is null ? "fake" : "fake;none";
+        public string? Problem { get; set; }
         public int Calls;
 
         public byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, ShaderEntry entry)
@@ -1245,6 +1248,28 @@ internal static partial class Program
             List<ChunkData> surfaceChunks = ChunkFile.Parse(File.ReadAllBytes(pipeline.FindFile(surfaceGuid, ShaderAssets.ProcessedExtension)!)).Items.Single().Chunks;
             Check(surfaceChunks.Where(c => c.Type == ShaderAssets.BytecodeChunk).Select(c => c.Extra).Order().SequenceEqual([0x100UL, 0x101UL, 0x102UL, 0x103UL, 0x200UL, 0x201UL, 0x202UL, 0x203UL]), "the G-buffer stage is SHBC stage 3");
 
+            string missingLibrary = Path.Combine(root, "Missing", "Data");
+            AssetBuildResult BuildWith(FakeShaderCompiler with)
+            {
+                AssetPipeline other = new(missingLibrary);
+                ShaderAssets.Register(other, with);
+                AssetMeta meta = new() { Guid = surfaceGuid };
+                return other.Build(new AssetBuildRequest(surfaceGuid, surfacePath, null, meta.ImportSettings, meta.ProcessSettings, meta.Items, items => AssetItemTable.Update(meta.Items, items)));
+            }
+            File.WriteAllText(surfacePath, SampleShader);
+            FakeShaderCompiler missing = new() { Problem = "not installed" };
+            string uncompiled = Path.Combine(missingLibrary, "Shaders", surfaceGuid + ShaderAssets.ProcessedExtension);
+            Check(BuildWith(missing).Status == AssetBuildStatus.Imported && missing.Calls == 0 && Resources.ValidateChunkFile(File.ReadAllBytes(uncompiled)) == ChunkFileStatus.Valid,
+                "without a compiler a shader still builds a valid .xds");
+            List<ChunkData> bare = ChunkFile.Parse(File.ReadAllBytes(uncompiled)).Items.Single().Chunks;
+            Check(bare.All(c => c.Type != ShaderAssets.BytecodeChunk) && bare.Single(c => c.Type == ShaderAssets.ParamsChunk).Data.Length == 3 * ShaderAssets.ParamRecordSize
+                && bare.Single(c => c.Type == ShaderAssets.TexturesChunk).Data.Length == 2 * ShaderAssets.TextureRecordSize, "it holds the params and textures, and no bytecode");
+            Check(File.ReadAllText(uncompiled + ".json").Contains("@shader:uncompiled") && BuildWith(missing).Status == AssetBuildStatus.UpToDate, "it's tagged uncompiled and isn't built again");
+            FakeShaderCompiler found = new();
+            Check(BuildWith(found).Status is AssetBuildStatus.Imported or AssetBuildStatus.Processed && found.Calls == 6
+                && ChunkFile.Parse(File.ReadAllBytes(uncompiled)).Items.Single().Chunks.Count(c => c.Type == ShaderAssets.BytecodeChunk) == 6
+                && !File.ReadAllText(uncompiled + ".json").Contains("@shader:uncompiled"), "a shader compiles by itself once the compiler is there");
+
             const string materialGuid = "0000000000000000000000000000e001";
             string materialPath = Path.Combine(root, "Bear.xcm");
             material.Write(materialPath);
@@ -1276,6 +1301,17 @@ internal static partial class Program
         ArchetypeDriverData data = (ArchetypeDriverData)boxed;
         Check(skipped.Count == 0 && data.Archetype.Guid.Hi == 0x0f2fa22886f649f7UL && data.Flags == ArchetypeDriverFlags.Hidden,
             "data saved under the old field name (Object) and enum name (ObjectDriverFlags) applies to the renamed ones");
+    }
+
+#pragma warning disable CS0649
+    private struct Ordered { public float Zeta; public int Alpha; private bool _mid; public double Beta; public bool Mid => _mid; }
+#pragma warning restore CS0649
+
+    private static void TestMemberOrder()
+    {
+        FieldInfo[] fields = typeof(Ordered).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        Check(fields.Reverse().InDeclarationOrder().Select(f => f.Name).SequenceEqual(["Zeta", "Alpha", "_mid", "Beta"]), "fields sort in declaration order");
+        Check(fields.InDeclarationOrder().Select(f => (int)Marshal.OffsetOf<Ordered>(f.Name)).SequenceEqual(fields.Select(f => (int)Marshal.OffsetOf<Ordered>(f.Name)).Order()), "and so by offset");
     }
 
     private static void TestPipelineAsset()
@@ -1392,6 +1428,13 @@ internal static partial class Program
         Check(System.Text.Encoding.UTF8.GetString(deferredStrings, baseOffset, Array.IndexOf(deferredStrings, (byte)0, baseOffset) - baseOffset) == "xg.Deferred"
             && deferred.Problems(null).Count == 0, "a deferred pipeline stores its base");
         Check(PipelineAsset.Parse("{ \"base\": \"xg.Nope\", \"features\": [] }").Problems(null).Any(p => p.Contains("xg.Nope")), "an unknown base is a problem");
+        PipelineAsset created = PipelineAsset.Parse(new PipelineAsset().ToJSON());
+        Check(created.Base == "xg.Forward" && created.ToJSON().Contains("\"base\": \"xg.Forward\"") && created.Problems(null).Count == 0, "a new pipeline runs xg.Forward");
+        foreach ((string old, string current) in new[] { ("Forward", "xg.Forward"), ("Deferred", "xg.Deferred") })
+        {
+            PipelineAsset renamed = PipelineAsset.Parse($"{{ \"base\": \"{old}\", \"features\": [] }}");
+            Check(renamed.Base == current && renamed.ToJSON().Contains($"\"base\": \"{current}\"") && renamed.Problems(null).Count == 0, $"the old base name {old} reads and saves as {current}");
+        }
         Check(new[] { PhysicsMaterialAssets.ProcessedExtension, RenderTextureAssets.ProcessedExtension, ProfileAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
                 ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension, CollisionAssets.ProcessedExtension }
                 .All(e => !e.Equals(PipelineAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase))

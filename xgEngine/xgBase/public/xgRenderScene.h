@@ -386,5 +386,9 @@ namespace xg
         // The project's pipeline variant budget (0 = none), kept across renderer changes; the renderer warns when its
         // live pipelines go over it.
         virtual void SetPipelineBudget(uint32_t budget) = 0;
+        // The resolution the 3D views draw at, relative to their size (0.25 to 1; 0 = the renderer's choice), kept across
+        // renderer changes. Get gives what it comes to (1 without a renderer).
+        virtual void SetRenderScale(float scale) = 0;
+        virtual float GetRenderScale() const = 0;
     };
 }

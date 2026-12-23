@@ -341,7 +341,7 @@ namespace xgEditor.CoreCLR
                 else if (archetype)
                     AssetCreate.ArchetypeFromModel(driver.Path);
                 else if (reveal && ProjectService.Assets is { } assets)
-                    NavigatorPanel.RevealInExplorer(assets.FullPath(driver.Path));
+                    FileManager.Reveal(assets.FullPath(driver.Path));
                 else if (open)
                     ModelEditorPanel.Open(driver.Path);
             }

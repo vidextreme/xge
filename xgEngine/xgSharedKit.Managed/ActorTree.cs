@@ -101,8 +101,8 @@ namespace xg
             return Marshal.PtrToStringUTF8(name) ?? string.Empty;
         }
 
-        // Live component objects of an actor from every CoreCLR module (they share this runtime), including other
-        // modules' components. Their types may come from another load context, so compare them by name, not identity.
+        // Live component objects of an actor from every module in this .NET runtime: all CoreCLR modules (they share one),
+        // or this module only in NativeAOT. That includes other modules' components. Their types may come from another load context, so compare them by name, not identity.
         public static void GetComponents(ActorID id, List<object> result)
         {
             result.Clear();
@@ -111,16 +111,15 @@ namespace xg
                 return;
             if (Transform.Exists(id))
                 result.Add(Transform.Of(id));
-            if (!RuntimeFeature.IsDynamicCodeSupported)
-                return;
+            int kind = ActorRegistry.RuntimeKind(ScriptRuntime.ModuleID);
             nint* handles = stackalloc nint[64];
-            int count = XG_ActorGetComponentHandles(engine, id, 1, handles, 64);
+            int count = XG_ActorGetComponentHandles(engine, id, kind, handles, 64);
             if (count > 64)
             {
                 nint[] large = new nint[count];
                 fixed (nint* p = large)
                 {
-                    count = Math.Min(XG_ActorGetComponentHandles(engine, id, 1, p, count), count);
+                    count = Math.Min(XG_ActorGetComponentHandles(engine, id, kind, p, count), count);
                     Resolve(p, count, result);
                 }
                 return;
@@ -137,10 +136,8 @@ namespace xg
                 return false;
             if (type == typeof(Transform) || type.FullName == typeof(Transform).FullName)
                 return Transform.Exists(id) || Transform.Add(id);
-            if (!RuntimeFeature.IsDynamicCodeSupported)
-                return false;
             string key = $"{type.FullName}, {type.Assembly.GetName().Name}";
-            return XG_ActorAddComponent(engine, id, key, 1) == 1;
+            return XG_ActorAddComponent(engine, id, key, ActorRegistry.RuntimeKind(ScriptRuntime.ModuleID)) == 1;
         }
 
         // Adds a component by its type key ("Full.Name, Assembly"), through the module that owns the actor or defines the
@@ -148,9 +145,9 @@ namespace xg
         public static bool AddComponent(ActorID id, string typeKey)
         {
             nint engine = ScriptRuntime._enginePtr;
-            if (engine == 0 || string.IsNullOrEmpty(typeKey) || !RuntimeFeature.IsDynamicCodeSupported)
+            if (engine == 0 || string.IsNullOrEmpty(typeKey))
                 return false;
-            return XG_ActorAddComponent(engine, id, typeKey, 1) == 1;
+            return XG_ActorAddComponent(engine, id, typeKey, ActorRegistry.RuntimeKind(ScriptRuntime.ModuleID)) == 1;
         }
 
         private static void Resolve(nint* handles, int count, List<object> result)

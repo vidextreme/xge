@@ -18,6 +18,7 @@ namespace xgEditor.CoreCLR
         public const string SceneKey = "scenePipeline";
         public const string GameKey = "gamePipeline";
         public const string TierKey = "tier";
+        public const string ResolutionKey = "resolution";
         public const string BudgetKey = "pipelineBudget";
         public const int DefaultBudget = 512;
 
@@ -37,12 +38,16 @@ namespace xgEditor.CoreCLR
         private static string _scene = string.Empty;
         private static string _game = string.Empty;
         private static RenderQualityTier _tier = RenderQualityTier.High;
+        private static float _renderScale;
+        private static float _sentRenderScale;
         private static uint _budget = DefaultBudget;
         private static uint? _sentBudget;
 
         // The tier the Pipeline Editor previews (not saved); null runs the project's tier.
         public static RenderQualityTier? EditorTier { get; set; }
         public static RenderQualityTier ProjectTier => _tier;
+        // The project's 3D resolution as a render scale; 0 leaves it to the renderer.
+        public static float ProjectRenderScale => _renderScale;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
         public static string DefaultPipeline => _default;
         // The pipeline the Scene view and the editor's previews run (empty: the engine's forward.xrp).
@@ -51,6 +56,9 @@ namespace xgEditor.CoreCLR
         public static string GamePipeline => _game.Length > 0 ? _game : _default;
         // Changes whenever the engine rebuilds the pipelines' instances.
         public static int Version => (int)RenderPipelines.Version;
+
+        // automatic, full or half.
+        public static float ParseResolution(string text) => text switch { "full" => 1.0f, "half" => 0.5f, _ => 0.0f };
 
         public static RenderQualityTier ParseTier(string text) => PipelineAsset.ParseTier(text) ?? RenderQualityTier.High;
 
@@ -116,6 +124,7 @@ namespace xgEditor.CoreCLR
             RenderQualityTier tier = Tier;
             if (SceneViews.HasRenderer() != 0 && RenderFeatures.QualityTier != tier)
                 RenderFeatures.QualityTier = tier;
+            SendRenderScale(_renderScale);
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, _default);
             Assign(RenderPipelineSlot.Scene, _scene);
@@ -153,6 +162,8 @@ namespace xgEditor.CoreCLR
                     RenderPipelines.SetDraft(id.File, ReadOnlySpan<byte>.Empty);
             _dropped.Clear();
             _default = _scene = _game = string.Empty;
+            _renderScale = 0.0f;
+            SendRenderScale(_renderScale);
             _budget = DefaultBudget;
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, string.Empty);
@@ -160,6 +171,15 @@ namespace xgEditor.CoreCLR
             Assign(RenderPipelineSlot.Game, string.Empty);
             _settingsPath = string.Empty;
             _settingsStamp = default;
+        }
+
+        // Sent only when it changes, so a config's RenderScale stays while the project leaves it to the renderer.
+        private static void SendRenderScale(float scale)
+        {
+            if (scale == _sentRenderScale)
+                return;
+            RenderFeatures.RenderScale = scale;
+            _sentRenderScale = scale;
         }
 
         private static void SendBudget(uint budget)
@@ -217,6 +237,7 @@ namespace xgEditor.CoreCLR
             _scene = file.GetString(SceneKey);
             _game = file.GetString(GameKey);
             _tier = ParseTier(file.GetString(TierKey, "high"));
+            _renderScale = ParseResolution(file.GetString(ResolutionKey));
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
         }
     }

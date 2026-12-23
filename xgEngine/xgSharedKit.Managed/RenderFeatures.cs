@@ -591,8 +591,8 @@ namespace xg
                 throw new ArgumentException($"{type.FullName}: the allowed gaps don't include the default gap {attribute.Default}", nameof(type));
 
             List<(RenderFeatureSlotInfo, MemberInfo)> slots = new();
-            IEnumerable<MemberInfo> members = type.GetFields(BindingFlags.Instance | BindingFlags.Public).OrderBy(f => f.MetadataToken).Cast<MemberInfo>()
-                .Concat(type.GetProperties(BindingFlags.Instance | BindingFlags.Public).OrderBy(p => p.MetadataToken));
+            IEnumerable<MemberInfo> members = type.GetFields(BindingFlags.Instance | BindingFlags.Public).InDeclarationOrder().Cast<MemberInfo>()
+                .Concat(type.GetProperties(BindingFlags.Instance | BindingFlags.Public).InDeclarationOrder());
             foreach (MemberInfo member in members)
             {
                 SlotAttribute? slot = member.GetCustomAttribute<SlotAttribute>();

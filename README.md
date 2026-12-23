@@ -5,7 +5,7 @@
 
 A work-in-progress, modular C++20 engine focused on **foundational architecture** and **clean systems engineering** rather than production features. XGE explores a hierarchical module runtime, reflection-driven data, and dual-runtime C# scripting (CoreCLR + NativeAOT) behind a stable C ABI.
 
-> **Work in progress.** Windows only for now (MSVC, .NET 10). Expect APIs to change.
+> **Work in progress.** Windows (MSVC, .NET 10) is the main platform. The editor also builds and runs on Linux, with the Vulkan renderer. Expect APIs to change.
 
 ## Contents
 
@@ -79,8 +79,8 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 
 ### Requirements
 
-- Windows 10/11 x64 (Linux - planned)
-- Visual Studio 2026 with the C++ desktop workload (toolset v145, other compile - planned)
+- Windows 10/11 x64: Visual Studio 2026 with the C++ desktop workload (toolset v145)
+- Linux x64: GCC, CMake 3.25+, Ninja and SDL3 3.4+ (see [Building on Linux and WSL](docs/xge-build-linux.md))
 - .NET 10 SDK
 
 ### Build
@@ -94,6 +94,13 @@ cd xgEngine
 
 The NativeAOT publish of `GameDemoModule` needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer` (for `vswhere.exe`) on `PATH` when MSBuild is started from a plain shell.
 
+On Linux, with the packages from [Building on Linux and WSL](docs/xge-build-linux.md):
+
+```bash
+cmake -S xgEngine -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+```
+
 Binaries go to `gameroot/bin`.
 
 ### Run
@@ -105,6 +112,8 @@ cd gameroot\bin
 .\xge.exe --project ..\..\samples\SampleGame      # open a game project in the editor
 .\xge.exe --new-project D:\Games\SpaceShooter     # create a project from the template, then open it
 ```
+
+On Linux, double-click **XGE Editor** or **XGE Hub** in the repository root (written by the build), or run `./xge --config linux.config` or `./xge --config hub.config` from `gameroot/bin`. The options are the same. If a double click opens the shortcut as text, see [Shortcuts](docs/xge-build-linux.md#shortcuts). The Vulkan renderer draws there, on a GPU or on the CPU.
 
 By default xge reads `gameconfig.json` next to `xge.exe`, wherever it's started from. The config has two tables: engine settings, and the module tree to load:
 
@@ -359,6 +368,7 @@ XGE/
 ## Documentation
 
 - [Building on Linux and WSL](docs/xge-build-linux.md) — packages, copying the source into WSL, the CMake build, running the editor through WSLg, troubleshooting
+- [Building a game](docs/xge-player.md) — a folder that runs without .NET or the editor: how to build it, what's in it, what differs
 - [Command line and config files](docs/xge-command-line.md) — xge options, startup order, `EngineConfig` and `ScriptModules`, shipped configs, game settings, examples
 - [Runtime architecture](docs/xge-architecture.md) — HSM, the Modules panel, scoped subsystems, script hosts, UI host, Messenger, reflection, logging
 - [SceneGraph and actors](docs/xge-scenegraph.md) — ActorRegistry, the actor tree, destroy listeners, node mixins
@@ -381,7 +391,7 @@ Each document describes the current code and lists unbuilt work under "Future de
 ## Roadmap
 
 **Near term**
-- Player packaging and a NativeAOT player build that loads scenes
+- Release engine files for games built on Windows, and packing only the assets a game uses
 - Additive scenes (load several, pick the active one, move actors between them)
 - Transform gizmos in the Archetype Editor's preview
 - Undo (Inspector and prefab edits)

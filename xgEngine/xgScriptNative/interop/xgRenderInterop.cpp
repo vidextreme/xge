@@ -204,6 +204,19 @@ XG_MODULE_EXPORT void XG_RenderSetQualityTier(xg::ScriptEngine* engine, uint32_t
         scene->SetRenderQualityTier(tier);
 }
 
+// The resolution the 3D views draw at, relative to their size (0 = the renderer's choice); Get gives what it comes to.
+XG_MODULE_EXPORT void XG_RenderSetScale(xg::ScriptEngine* engine, uint32_t moduleId, float scale)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetRenderScale(scale);
+}
+
+XG_MODULE_EXPORT float XG_RenderGetScale(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->GetRenderScale() : 1.0f;
+}
+
 // The project's pipeline variant budget (0 = none).
 XG_MODULE_EXPORT void XG_RenderSetPipelineBudget(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t budget)
 {

@@ -20,6 +20,9 @@
     <RootNamespace>$(XgeProjectName)</RootNamespace>
 
     <OutputPath>$(MSBuildProjectDirectory)\Library\Build\Editor\</OutputPath>
+    <!-- A player build (see xge.Player.targets) leaves the editor's build alone. -->
+    <OutputPath Condition="'$(XgeEditorBuild)' == 'false'">$(MSBuildProjectDirectory)\Library\Build\Player\scripts\</OutputPath>
+    <IntermediateOutputPath Condition="'$(XgeEditorBuild)' == 'false'">$(MSBuildProjectDirectory)\Library\obj\Player\scripts\$(Configuration)\</IntermediateOutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendConfigurationToOutputPath>false</AppendConfigurationToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

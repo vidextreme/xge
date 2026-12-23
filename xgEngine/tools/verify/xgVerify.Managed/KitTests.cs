@@ -111,6 +111,10 @@ internal static partial class Program
         Check(items.Contains("<ProjectReference Include=\"C:/P/Weather.csproj\" Private=\"false\" />") && items.Contains("<Reference Include=\"Fx\">")
             && items.Contains("Hidden.csproj\" ReferenceOutputAssembly=\"false\"") && !items.Contains("<Private>true"), "project items stay in Library/Kits");
         Check(KitProjects.ProjectItems(Array.Empty<(string, bool)>(), Array.Empty<string>()).Length == 0, "no kits, no items");
+        Check(KitProjects.ProjectItems(Array.Empty<(string, bool)>(), new[] { "C:/K/A.dll" }, "'$(X)' == 'a'").Contains("<ItemGroup Label=\"Kits\" Condition=\"&apos;$(X)&apos; == &apos;a&apos;\">"), "kit items can have a condition");
+        string player = KitProjects.PlayerItems(new[] { "/Kits/Weather.dll" });
+        Check(player.Contains("<HintPath>/Kits/Weather.dll</HintPath>") && !player.Contains("Private") && player.Contains("<TrimmerRootAssembly Include=\"Weather\" />")
+            && KitProjects.PlayerItems(Array.Empty<string>()).Length == 0, "a built game compiles each kit in and keeps it whole");
     }
 
     private static void TestKitAssets()

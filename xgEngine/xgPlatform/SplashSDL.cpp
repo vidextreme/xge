@@ -7,6 +7,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -249,14 +250,9 @@ namespace xg
             auto copy = [](const char* text) { return std::string(text ? text : ""); };
             _title = copy(desc.Title);
             _tagline = copy(desc.Tagline);
-            for (const char* chip : { desc.Version, desc.Config, desc.Renderer })
-            {
-                if (chip && *chip)
-                    _chips.emplace_back(chip);
-            }
+            _chips = { copy(desc.Version), copy(desc.Config), copy(desc.Renderer) };
             _project = copy(desc.Project);
             _copyright = copy(desc.Copyright);
-            _chipTexts = std::vector<TextImage>(_chips.size());
 
             if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
                 return false;
@@ -327,6 +323,12 @@ namespace xg
         void SetDetail(const char* text) override
         {
             _detail = text ? text : "";
+            _dirty = true;
+        }
+
+        void SetRenderer(const char* text) override
+        {
+            _chips[RendererChip] = text ? text : "";
             _dirty = true;
         }
 
@@ -436,6 +438,8 @@ namespace xg
             float chipX = left;
             for (size_t i = 0; i < _chips.size(); ++i)
             {
+                if (_chips[i].empty())
+                    continue;
                 const float textWidth = MeasureText(_regular.Get(), (std::max)(1, static_cast<int>(std::lround(Px(11.0f)))), _chips[i], 0.0f) / _scale;
                 const float chipWidth = textWidth + 12.0f;
                 if (chipX + chipWidth > right)
@@ -507,7 +511,8 @@ namespace xg
 
         std::string _title;
         std::string _tagline;
-        std::vector<std::string> _chips;
+        static constexpr size_t RendererChip = 2;
+        std::array<std::string, RendererChip + 1> _chips;
         std::string _project;
         std::string _copyright;
         std::string _step;
@@ -518,7 +523,7 @@ namespace xg
 
         TextImage _titleText;
         TextImage _taglineText;
-        std::vector<TextImage> _chipTexts;
+        std::array<TextImage, RendererChip + 1> _chipTexts;
         TextImage _projectLabelText;
         TextImage _projectText;
         TextImage _stepText;

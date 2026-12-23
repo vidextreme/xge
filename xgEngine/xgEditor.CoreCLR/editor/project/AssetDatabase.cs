@@ -194,7 +194,10 @@ namespace xgEditor.CoreCLR
             TextureAssets.Register(Pipeline, DecodeImage);
             MeshAssets.Register(Pipeline);
             PrimitiveAssets.Register(Pipeline);
-            ShaderAssets.Register(Pipeline, new DxcShaderCompiler(ProjectFiles.SdkDirectory));
+            IShaderCompiler shaderCompiler = new DxcShaderCompiler(ProjectFiles.SdkDirectory);
+            if (shaderCompiler.Problem is { } problem)
+                Debug.LogWarning($"[Assets] No shader compiler: {problem}. Shaders are stored without compiled code and can't be drawn.");
+            ShaderAssets.Register(Pipeline, shaderCompiler);
             MaterialAssets.Register(Pipeline);
             ArchetypeAssets.Register(Pipeline);
             RenderTextureAssets.Register(Pipeline);

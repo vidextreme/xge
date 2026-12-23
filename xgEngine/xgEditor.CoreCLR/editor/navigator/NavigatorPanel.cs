@@ -257,7 +257,7 @@ namespace xgEditor.CoreCLR
                 else
                     _bookmarks?.AddItem(path);
             }, ContextMenu.EntryType.Button, _bookmarks is not null);
-            menu.Item("Reveal in Explorer", Icon.Folder, () => RevealInExplorer(entry!.FullPath), ContextMenu.EntryType.Button, entry is not null);
+            menu.Item(FileManager.MenuLabel, Icon.Folder, () => FileManager.Reveal(entry!.FullPath), ContextMenu.EntryType.Button, entry is not null);
         }
 
         // Selects an asset or folder in the grid (one that was just created).
@@ -2110,21 +2110,6 @@ namespace xgEditor.CoreCLR
             catch (Exception e)
             {
                 Debug.LogError($"[Navigator] Could not open {path}: {e.Message}");
-            }
-        }
-
-        internal static void RevealInExplorer(string path)
-        {
-            try
-            {
-                if (OperatingSystem.IsWindows())
-                    Process.Start("explorer.exe", $"/select,\"{path}\"");
-                else
-                    Process.Start(new ProcessStartInfo(Path.GetDirectoryName(path) ?? path) { UseShellExecute = true });
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[Navigator] Could not reveal {path}: {e.Message}");
             }
         }
 

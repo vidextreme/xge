@@ -17,6 +17,7 @@
 namespace xg::rhi {
 
     class VulkanDevice;
+    struct SurfaceSource;
 
     class VulkanCommandList final : public CommandList
     {
@@ -73,7 +74,8 @@ namespace xg::rhi {
     class VulkanDevice final : public Device
     {
     public:
-        VulkanDevice() = default;
+        // window picks the instance extensions and the GPU; only used during Initialize.
+        explicit VulkanDevice(const Window& window) : _window(window) {}
         ~VulkanDevice() override;
 
         bool Initialize() override;
@@ -91,7 +93,7 @@ namespace xg::rhi {
         PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
         PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) override;
         void DestroyPipeline(PipelineHandle pipeline) override;
-        SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) override;
+        SurfaceHandle CreateSurface(const Window& window, bool lowLatency) override;
         void DestroySurface(SurfaceHandle surface) override;
         bool AcquireSurface(SurfaceHandle surface, uint32_t& width, uint32_t& height, Format& format, bool& failed) override;
         CommandList* BeginCommands() override;
@@ -163,7 +165,7 @@ namespace xg::rhi {
 
         struct Surface
         {
-            HWND Hwnd = nullptr;
+            const Window* Target = nullptr;
             bool LowLatency = false;
             VkSurfaceKHR Handle = VK_NULL_HANDLE;
             VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
@@ -217,6 +219,8 @@ namespace xg::rhi {
 
         bool CreateInstance();
         bool PickPhysicalDevice();
+        // The best GPU that can present to surface.
+        bool PickPhysicalDevice(VkSurfaceKHR surface);
         bool CreateLogicalDevice();
         bool CreateAllocator();
         bool CreateFrames();
@@ -256,6 +260,8 @@ namespace xg::rhi {
         static constexpr uint32_t ConstantsSets = 64;
 
         Capabilities _caps;
+        const Window& _window;
+        const SurfaceSource* _surfaceSource = nullptr;
         VkInstance _instance = VK_NULL_HANDLE;
         VkDebugUtilsMessengerEXT _debugMessenger = VK_NULL_HANDLE;
         bool _debugUtils = false;

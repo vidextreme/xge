@@ -133,12 +133,12 @@ namespace xg.editor
 
         // The items a project csproj adds for the kit assemblies it builds with (copied next to its own build). A project
         // that isn't auto-referenced still builds, but the project's scripts can't use it.
-        public static string ProjectItems(IReadOnlyList<(string Project, bool Reference)> kitProjects, IReadOnlyList<string> kitDlls)
+        public static string ProjectItems(IReadOnlyList<(string Project, bool Reference)> kitProjects, IReadOnlyList<string> kitDlls, string condition = "")
         {
             if (kitProjects.Count == 0 && kitDlls.Count == 0)
                 return string.Empty;
             StringBuilder text = new();
-            text.Append("  <ItemGroup Label=\"Kits\">\r\n");
+            text.Append($"  <ItemGroup Label=\"Kits\"{(condition.Length > 0 ? $" Condition=\"{Escape(condition)}\"" : string.Empty)}>\r\n");
             foreach ((string project, bool reference) in kitProjects)
                 text.Append(reference
                     ? $"    <ProjectReference Include=\"{Escape(project)}\" Private=\"false\" />\r\n"
@@ -149,6 +149,25 @@ namespace xg.editor
                 text.Append($"      <HintPath>{Escape(dll)}</HintPath>\r\n");
                 text.Append("      <Private>false</Private>\r\n");
                 text.Append("    </Reference>\r\n");
+            }
+            text.Append("  </ItemGroup>\r\n");
+            return text.ToString();
+        }
+
+        // A game's NativeAOT module compiles the kits in and keeps them whole: their components are found by name.
+        public static string PlayerItems(IReadOnlyList<string> assemblies)
+        {
+            if (assemblies.Count == 0)
+                return string.Empty;
+            StringBuilder text = new();
+            text.Append("  <ItemGroup Label=\"Kits\">\r\n");
+            foreach (string dll in assemblies)
+            {
+                string name = Escape(Path.GetFileNameWithoutExtension(dll));
+                text.Append($"    <Reference Include=\"{name}\">\r\n");
+                text.Append($"      <HintPath>{Escape(dll)}</HintPath>\r\n");
+                text.Append("    </Reference>\r\n");
+                text.Append($"    <TrimmerRootAssembly Include=\"{name}\" />\r\n");
             }
             text.Append("  </ItemGroup>\r\n");
             return text.ToString();

@@ -9,16 +9,6 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Test hook: a managed subsystem registered through xg.Subsystem. Logs its lifecycle.
-    internal sealed class SampleSubsystem : ISubsystem
-    {
-        public string Name { get; set; } = "sample";
-
-        public void Initialize() => Debug.Log($"[Debug] Subsystem {Name}: initialized");
-        public void Update(float dt) { }
-        public void Shutdown() => Debug.Log($"[Debug] Subsystem {Name}: shutdown");
-    }
-
     // Test hook (XG_RESOURCE_TEST_TEXTURE=<asset path>): builds the image asset, acquires its texture through the resource
     // system by breadcrumb <asset guid>/<texture item guid> (loaded on a job worker, uploaded on the main thread) and binds
     // it to the Scene panel's view.
@@ -2187,15 +2177,6 @@ namespace xgEditor.CoreCLR
 
             // Example: register a managed log callback
             ScriptRuntime.AddLogCallback(OnLog);
-            TestVector3();
-            TestVector2();
-            TestQuaternion();
-            TestMatrix4x4();
-            
-            Subsystem.Register<SampleSubsystem>("managed.system").Name = "managed.system";
-            Subsystem.Register(new SampleSubsystem { Name = "managed.temp" }, "managed.temp");
-            Debug.Log($"[Debug] Subsystem managed.temp unregistered: {Subsystem.Unregister("managed.temp")}, registered: [{string.Join(", ", Subsystem.Names)}]");
-            Subsystem.Register<SampleSubsystem>("managed.system");
 
             if (ModulesPanel.Standalone)
             {
@@ -2367,7 +2348,6 @@ namespace xgEditor.CoreCLR
             xg.imui.Panel.Open<ManagedSceneViewWindow>();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_FOCUS") == "managed")
                 _testWindow.Focus();
-            Debug.Log($"[Debug] Managed Test registered: {_testWindow.IsRegistered}, xgImUIKit API {xg.imui.ImUI.NativeApiVersion}");
             string? inspectAsset = Environment.GetEnvironmentVariable("XG_UI_TEST_INSPECT_ASSET");
             if (!string.IsNullOrEmpty(inspectAsset))
             {
@@ -2768,6 +2748,7 @@ namespace xgEditor.CoreCLR
         {
             ProjectService.Assets?.Update();
             ProjectService.Update();
+            GameBuilder.Update();
             PipelineRuntime.Update();
             PhysicsRuntime.Update();
             AudioMixerDriver.Shared.Update();
@@ -2899,245 +2880,5 @@ namespace xgEditor.CoreCLR
                 Debug.LogException(e);
             }
         }
-
-        public static void TestVector3()
-        {
-            Console.WriteLine("=== XGE Vec3 Interop Test ===");
-
-            Vector3 a = new Vector3(1, 2, 3);
-            Vector3 b = new Vector3(4, 5, 6);
-            Vector3 min = new Vector3(0, 0, 0);
-            Vector3 max = new Vector3(10, 10, 10);
-
-            Matrix4x4 identity = new Matrix4x4
-            {
-                m00 = 1,
-                m01 = 0,
-                m02 = 0,
-                m03 = 0,
-                m10 = 0,
-                m11 = 1,
-                m12 = 0,
-                m13 = 0,
-                m20 = 0,
-                m21 = 0,
-                m22 = 1,
-                m23 = 0,
-                m30 = 0,
-                m31 = 0,
-                m32 = 0,
-                m33 = 1
-            };
-
-            // Arithmetic
-            Console.WriteLine($"Add: {a.Add(b).x}, {a.Add(b).y}, {a.Add(b).z}");
-            Console.WriteLine($"Sub: {a.Sub(b).x}, {a.Sub(b).y}, {a.Sub(b).z}");
-            Console.WriteLine($"Mul: {a.Mul(2).x}, {a.Mul(2).y}, {a.Mul(2).z}");
-            Console.WriteLine($"Div: {a.Div(2).x}, {a.Div(2).y}, {a.Div(2).z}");
-
-            // Vector math
-            Console.WriteLine($"Length(a): {a.Length()}");
-            Console.WriteLine($"LengthSquared(a): {a.LengthSquared()}");
-            Vector3 norm = a.Normalized();
-            Console.WriteLine($"Normalize(a): {norm.x}, {norm.y}, {norm.z}");
-
-            Console.WriteLine($"Dot(a,b): {a.Dot(b)}");
-            Vector3 cross = a.Cross(b);
-            Console.WriteLine($"Cross(a,b): {cross.x}, {cross.y}, {cross.z}");
-
-            // Distance
-            Console.WriteLine($"Distance(a,b): {a.Distance(b)}");
-            Console.WriteLine($"DistanceSquared(a,b): {a.DistanceSquared(b)}");
-
-            // Lerp / Min / Max / Clamp
-            Vector3 lerp = a.Lerp(b, 0.5f);
-            Console.WriteLine($"Lerp(a,b,0.5): {lerp.x}, {lerp.y}, {lerp.z}");
-
-            Vector3 minv = a.Min(b);
-            Console.WriteLine($"Min(a,b): {minv.x}, {minv.y}, {minv.z}");
-
-            Vector3 maxv = a.Max(b);
-            Console.WriteLine($"Max(a,b): {maxv.x}, {maxv.y}, {maxv.z}");
-
-            Vector3 clamped = a.Clamp(min, max);
-            Console.WriteLine($"Clamp(a,0..10): {clamped.x}, {clamped.y}, {clamped.z}");
-
-            // Transform
-            Vector3 transformed = a.Transform(identity);
-            Console.WriteLine($"Transform(a, identity): {transformed.x}, {transformed.y}, {transformed.z}");
-
-            Vector3 dirTransformed = a.TransformDirection(identity);
-            Console.WriteLine($"TransformDirection(a, identity): {dirTransformed.x}, {dirTransformed.y}, {dirTransformed.z}");
-
-            // Utility
-            Console.WriteLine($"IsZero(a): {a.IsZero()}");
-            Console.WriteLine($"IsEqual(a,b): {a.IsEqual(b)}");
-            Console.WriteLine($"IsEqual(a,a): {a.IsEqual(a)}");
-
-            Console.WriteLine("=== XGE Vec3 Interop Test Complete ===");
-        }
-
-        public static void TestVector2()
-        {
-            Console.WriteLine("=== XGE Vec2 Interop Test ===");
-
-            Vector2 a = new Vector2(3f, 4f);
-            Vector2 b = new Vector2(1f, 2f);
-            Vector2 min = new Vector2(0f, 0f);
-            Vector2 max = new Vector2(10f, 10f);
-
-            // Arithmetic
-            Vector2 add = a.Add(b);
-            Console.WriteLine($"Add(a,b): {add.x}, {add.y}");
-
-            Vector2 sub = a.Sub(b);
-            Console.WriteLine($"Sub(a,b): {sub.x}, {sub.y}");
-
-            Vector2 mul = a.Mul(2f);
-            Console.WriteLine($"Mul(a,2): {mul.x}, {mul.y}");
-
-            Vector2 div = a.Div(2f);
-            Console.WriteLine($"Div(a,2): {div.x}, {div.y}");
-
-            // Vector math
-            Console.WriteLine($"Length(a): {a.Length()}");
-            Console.WriteLine($"LengthSquared(a): {a.LengthSquared()}");
-
-            Vector2 norm = a.Normalized();
-            Console.WriteLine($"Normalize(a): {norm.x}, {norm.y}");
-
-            Console.WriteLine($"Dot(a,b): {a.Dot(b)}");
-
-            // Distance
-            Console.WriteLine($"Distance(a,b): {a.Distance(b)}");
-            Console.WriteLine($"DistanceSquared(a,b): {a.DistanceSquared(b)}");
-
-            // Lerp / Min / Max / Clamp
-            Vector2 lerp = a.Lerp(b, 0.5f);
-            Console.WriteLine($"Lerp(a,b,0.5): {lerp.x}, {lerp.y}");
-
-            Vector2 minv = a.Min(b);
-            Console.WriteLine($"Min(a,b): {minv.x}, {minv.y}");
-
-            Vector2 maxv = a.Max(b);
-            Console.WriteLine($"Max(a,b): {maxv.x}, {maxv.y}");
-
-            Vector2 clamped = a.Clamp(min, max);
-            Console.WriteLine($"Clamp(a,0..10): {clamped.x}, {clamped.y}");
-
-            // Utility
-            Console.WriteLine($"IsZero(a): {a.IsZero()}");
-            Console.WriteLine($"IsEqual(a,b): {a.IsEqual(b)}");
-            Console.WriteLine($"IsEqual(a,a): {a.IsEqual(a)}");
-
-            Console.WriteLine("=== XGE Vec2 Interop Test Complete ===");
-        }
-
-        public static void TestQuaternion()
-        {
-            Console.WriteLine("=== XGE Quaternion Interop Test ===");
-
-            Quaternion qA = new Quaternion(0, 0.7071067f, 0, 0.7071067f); // 90° around Y
-            Quaternion qB = new Quaternion(0.7071067f, 0, 0, 0.7071067f); // 90° around X
-
-            // Arithmetic
-            Quaternion add = qA.Add(qB);
-            Console.WriteLine($"Add: {add.x}, {add.y}, {add.z}, {add.w}");
-
-            Quaternion sub = qA.Sub(qB);
-            Console.WriteLine($"Sub: {sub.x}, {sub.y}, {sub.z}, {sub.w}");
-
-            Quaternion mulScalar = qA.Mul(2.0f);
-            Console.WriteLine($"MulScalar: {mulScalar.x}, {mulScalar.y}, {mulScalar.z}, {mulScalar.w}");
-
-            // Quaternion math
-            Console.WriteLine($"Length(qA): {qA.Length()}");
-            Console.WriteLine($"LengthSquared(qA): {qA.LengthSquared()}");
-
-            Quaternion norm = qA.Normalized();
-            Console.WriteLine($"Normalize(qA): {norm.x}, {norm.y}, {norm.z}, {norm.w}");
-
-            Console.WriteLine($"Dot(qA,qB): {qA.Dot(qB)}");
-
-            Quaternion conj = qA.Conjugate();
-            Console.WriteLine($"Conjugate(qA): {conj.x}, {conj.y}, {conj.z}, {conj.w}");
-
-            Quaternion inv = qA.Inverse();
-            Console.WriteLine($"Inverse(qA): {inv.x}, {inv.y}, {inv.z}, {inv.w}");
-
-            Quaternion mul = qA.Mul(qB);
-            Console.WriteLine($"MulQuat(qA,qB): {mul.x}, {mul.y}, {mul.z}, {mul.w}");
-
-            // Slerp
-            Quaternion slerp = qA.Slerp(qB, 0.5f);
-            Console.WriteLine($"Slerp(qA,qB,0.5): {slerp.x}, {slerp.y}, {slerp.z}, {slerp.w}");
-
-            // Rotate vector
-            Vector3 v = new Vector3(1, 0, 0);
-            Vector3 vRot = qA.RotateVec3(v);
-            Console.WriteLine($"RotateVec3(qA, (1,0,0)): {vRot.x}, {vRot.y}, {vRot.z}");
-
-            // Identity check
-            Console.WriteLine($"IsIdentity(qA): {qA.IsIdentity()}");
-
-            // Equality
-            Console.WriteLine($"IsEqual(qA,qB): {qA.IsEqual(qB)}");
-            Console.WriteLine($"IsEqual(qA,qA): {qA.IsEqual(qA)}");
-
-            Console.WriteLine("=== XGE Quaternion Interop Test Complete ===");
-        }
-
-        public static void TestMatrix4x4()
-        {
-            Console.WriteLine("=== XGE Matrix4x4 Interop Test ===");
-
-            Matrix4x4 I = Matrix4x4.Identity();
-            Console.WriteLine("Identity:");
-            Console.WriteLine(I);
-
-            Matrix4x4 T = Matrix4x4.Translation(3, 4, 5);
-            Console.WriteLine("Translation(3,4,5):");
-            Console.WriteLine(T);
-
-            Matrix4x4 S = Matrix4x4.Scaling(2, 2, 2);
-            Console.WriteLine("Scaling(2,2,2):");
-            Console.WriteLine(S);
-
-            Matrix4x4 RY = Matrix4x4.RotationY(MathF.PI * 0.5f);
-            Console.WriteLine("RotationY(90°):");
-            Console.WriteLine(RY);
-
-            Matrix4x4 M = T * RY * S;
-            Console.WriteLine("M = T * RY * S:");
-            Console.WriteLine(M);
-
-            Matrix4x4 MT = M.Transposed();
-            Console.WriteLine("Transpose(M):");
-            Console.WriteLine(MT);
-
-            Matrix4x4 MI = M.Inverse();
-            Console.WriteLine("Inverse(M):");
-            Console.WriteLine(MI);
-
-            float det = M.Determinant();
-            Console.WriteLine($"Determinant(M): {det}");
-
-            Vector3 p = new Vector3(1, 2, 3);
-            Vector3 p2 = M.TransformPoint(p);
-            Console.WriteLine($"TransformPoint(M, (1,2,3)): {p2}");
-
-            Vector3 d = new Vector3(0, 1, 0);
-            Vector3 d2 = M.TransformDirection(d);
-            Console.WriteLine($"TransformDirection(M, (0,1,0)): {d2}");
-
-            M.Decompose(out Vector3 scale, out Quaternion rot, out Vector3 trans);
-            Console.WriteLine("Decompose(M):");
-            Console.WriteLine($"  Scale: {scale}");
-            Console.WriteLine($"  Rotation: {rot}");
-            Console.WriteLine($"  Translation: {trans}");
-
-            Console.WriteLine("=== XGE Matrix4x4 Interop Test Complete ===");
-        }
-
     }
 }

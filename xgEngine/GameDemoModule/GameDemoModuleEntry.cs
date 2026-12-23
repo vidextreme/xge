@@ -21,7 +21,6 @@ namespace GameDemoModule
 
             // Example: register a managed log callback
             ScriptRuntime.AddLogCallback(OnLog);
-            Console.WriteLine("wow");
 
             _enemy = Actor.Create("demo enemy").AddComponent<DemoEnemy>();
             if (Environment.GetEnvironmentVariable("XG_RESOURCE_TEST") == "1")

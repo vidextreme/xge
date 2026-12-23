@@ -39,8 +39,9 @@ namespace xg {
         // Pump OS/platform events
         virtual void PollEvents() = 0;
 
-        // Native OS window handle (HWND on Windows, NSWindow* on macOS, etc.)
+        // The window system's handle of this window.
         virtual void* GetNativeHandle() const noexcept = 0;
+        // The platform layer's own window object. Only the platform layer knows its type.
         virtual void* GetPlatformWindow() const noexcept = 0;
 
         // Dimensions
@@ -103,6 +104,14 @@ namespace xg {
         // Borderless fullscreen on the window's display.
         virtual void SetFullscreen(bool fullscreen) = 0;
         virtual bool IsFullscreen() const noexcept = 0;
+
+        // Size in pixels of the area a renderer draws to; 0 by 0 while nothing can be drawn, as while minimised.
+        virtual void GetDrawableSize(int* width, int* height) const noexcept = 0;
+
+        // Which window system GetNativeHandle belongs to, and the connection its windows are created on (nullptr when it
+        // has none). For a renderer, which knows what to do with them.
+        virtual const char* GetWindowSystem() const noexcept = 0;
+        virtual void* GetWindowSystemConnection() const noexcept = 0;
     };
 
     // Factory implemented in xgPlatform

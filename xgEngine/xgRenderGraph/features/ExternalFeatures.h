@@ -139,6 +139,8 @@ namespace xg {
         uint64_t CreateProfile(const RenderProfileDesc* desc);
         void DestroyProfile(uint64_t profile);
         void SetVolumes(const SceneVolume* volumes, uint32_t count);
+        // Changes when anything that decides what features draw does: types, instances, settings, profiles, volumes.
+        uint64_t Version() const { return _version; }
         // Like GetSettings, blended by the volumes at position.
         uint32_t GetSettingsAt(uint64_t id, const float* position, void* data, uint32_t size) const;
         // The instance's settings blended at position into out; false when no volume changes them (out is left empty).
@@ -164,6 +166,7 @@ namespace xg {
         std::vector<ExternalFeature> _features;
         std::vector<VolumeProfile> _profiles;
         std::vector<SceneVolume> _volumes;
+        uint64_t _version = 0;
         uint64_t _nextProfile = 1;
         uint64_t _nextType = 1;
         uint64_t _nextId = 1;

@@ -145,6 +145,31 @@ XG_MODULE_EXPORT const char* XG_GetNewProjectPath(xg::ScriptEngine* engine)
     return config && config->NewProjectPath ? config->NewProjectPath : "";
 }
 
+XG_MODULE_EXPORT const char* XG_GetRendererModule(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->RendererModule ? config->RendererModule : "";
+}
+
+// Valid while the renderer runs.
+XG_MODULE_EXPORT const char* XG_GetRendererLabel(xg::ScriptEngine* engine)
+{
+    const xg::Renderer* renderer = engine ? engine->GetRenderer() : nullptr;
+    return renderer ? renderer->GetLabel() : xg::NoRendererLabel;
+}
+
+XG_MODULE_EXPORT const char* XG_GetBuildGamePath(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->BuildGamePath ? config->BuildGamePath : "";
+}
+
+XG_MODULE_EXPORT void XG_SetExitCode(xg::ScriptEngine* engine, int32_t code)
+{
+    if (engine)
+        engine->SetExitCode(code);
+}
+
 // Every script tree node, then the failed loads (see ScriptEngine::VisitScriptModules). Main thread only.
 XG_MODULE_EXPORT void XG_VisitScriptModules(xg::ScriptEngine* engine, xg::ScriptModuleVisitor visitor, void* user)
 {

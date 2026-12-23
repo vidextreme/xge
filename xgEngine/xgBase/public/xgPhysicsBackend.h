@@ -11,7 +11,7 @@ namespace xg
     class JobSystem;
     class Logger;
 
-    // What a physics backend module (EngineConfig.PhysicsModule, e.g. xgPhysicsJolt) implements for the engine's
+    // What a physics backend module (EngineConfig.PhysicsModule) implements for the engine's
     // PhysicsSystem. Only C types cross: poses are float triples and xyzw quaternions in world space, bodies are
     // backend ids (0 = none) carrying the engine's 64-bit user value. Called on the main thread only; a backend may use
     // the engine's job workers inside Step. New virtuals are appended.

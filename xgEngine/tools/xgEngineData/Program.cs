@@ -13,6 +13,8 @@ namespace xgEngineData;
 //   xgEngineData [--gameroot <dir>]              build every asset (fails on an asset without a meta)
 //   xgEngineData [--gameroot <dir>] --new <path>  write a meta with a new GUID for a new asset (path relative to assets)
 // Engine GUIDs are referenced by projects, so the build never creates or replaces a meta by itself.
+// Without a shader compiler, shaders are stored without compiled code and a warning is given. data/build.stamp is written only when
+// everything is complete, so the build step runs again until it's there.
 internal static class Program
 {
     private static string _bin = string.Empty;
@@ -50,14 +52,24 @@ internal static class Program
         TextureAssets.Register(pipeline, DecodeImage);
         MeshAssets.Register(pipeline);
         PrimitiveAssets.Register(pipeline);
-        ShaderAssets.Register(pipeline, new DxcShaderCompiler(Path.Combine(gameroot, "sdk")));
+        IShaderCompiler shaderCompiler = new DxcShaderCompiler(Path.Combine(gameroot, "sdk"));
+        ShaderAssets.Register(pipeline, shaderCompiler);
         MaterialAssets.Register(pipeline);
         ArchetypeAssets.Register(pipeline);
         PipelineAssets.Register(pipeline);
 
         if (newAssets.Count > 0)
             return CreateMetas(pipeline, assets, newAssets);
-        return Build(pipeline, assets);
+
+        string stamp = Path.Combine(data, "build.stamp");
+        Directory.CreateDirectory(data);
+        File.Delete(stamp);
+        int result = Build(pipeline, assets);
+        if (result == 0 && shaderCompiler.Problem is null)
+            File.WriteAllText(stamp, string.Empty);
+        else if (result == 0)
+            Console.WriteLine($"xgEngineData : warning XGE0001: {shaderCompiler.Problem}. The built-in shaders are stored without compiled code and can't be drawn.");
+        return result;
     }
 
     private static int CreateMetas(AssetPipeline pipeline, string assets, List<string> paths)

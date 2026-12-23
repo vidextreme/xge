@@ -34,6 +34,11 @@ namespace xgEditor.CoreCLR
         public string EditorCsprojPath => Path.Combine(Root, Name + ".Editor.csproj");
         public string EditorAssemblyName => Name + ".Editor";
         public string EditorAssemblyPath => Path.Combine(LibraryPath, "Build", "Editor", EditorAssemblyName + ".dll");
+        // The scripts, kits and managed engine library as one NativeAOT module, for a game that runs without .NET.
+        public string PlayerCsprojPath => Path.Combine(Root, Name + ".Player.csproj");
+        public string PlayerModuleName => Name + ".Player";
+        public string PlayerBuildPath => Path.Combine(LibraryPath, "Build", "Player");
+        public string PlayerSourcePath => Path.Combine(LibraryPath, "Player");
         // Record of the inputs (path, time, size) of the last successful script build.
         public string InputsStampPath => Path.Combine(LibraryPath, "Build", "Editor", "inputs.txt");
         // Present while the latest script build failed; the kernel then notes it is loading the last good build.

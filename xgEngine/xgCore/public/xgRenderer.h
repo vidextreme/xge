@@ -302,6 +302,9 @@ namespace xg {
         UseMainCamera = 1u << 4,
         // A player's window: no test cube or grid; the view kind still follows the other flags (Game with UseMainCamera).
         PlayerView = 1u << 5,
+        // The view may show its last picture again while nothing it draws changed. Render features that move by themselves
+        // stand still meanwhile. The renderer decides whether it's worth it: it draws every frame on a GPU.
+        KeepUnchanged = 1u << 6,
     };
 
     enum class SceneCameraFlags : uint32_t
@@ -794,7 +797,19 @@ namespace xg {
         // arrives a few frames late; GetRenderViewHistogram is false until then and after the flag is cleared.
         virtual void SetRenderViewDebug(uint64_t viewId, const RenderViewDebug* debug) = 0;
         virtual bool GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram) = 0;
+
+        // What to call this renderer on screen: its name, and whether it draws without a GPU. UTF-8, valid while it exists.
+        virtual const char* GetLabel() const = 0;
+
+        // The resolution Scene views, Game views and render textures draw at, relative to their size (0.25 to 1); they're
+        // shown at full size.
+        // 0 leaves it to the renderer: half without a GPU, full with one. GetRenderScale is what it comes to.
+        virtual void SetRenderScale(float scale) = 0;
+        virtual float GetRenderScale() const = 0;
     };
+
+    // The label when there is no renderer.
+    inline constexpr const char* NoRendererLabel = "UI only";
 
     class JobSystem;
 

@@ -7,10 +7,11 @@ namespace xg
 {
     public static class Enums
     {
+        // The value's text when it has no field: a combination of flags, or a value the enum doesn't name.
         public static string GetDescription(this Enum value)
         {
             var field = value.GetType().GetField(value.ToString());
-            var attribute = Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) as DescriptionAttribute;
+            var attribute = field is null ? null : Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) as DescriptionAttribute;
             return attribute == null ? value.ToString() : attribute.Description;
         }
 
@@ -20,7 +21,7 @@ namespace xg
             {
                 var attribute = Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) as DescriptionAttribute;
                 if (attribute != null && attribute.Description == description)
-                    return (T)field.GetValue(null);
+                    return (T)field.GetValue(null)!;
             }
             throw new ArgumentException($"No enum value with description '{description}' found in {typeof(T)}");
         }
@@ -31,7 +32,7 @@ namespace xg
             {
                 var attribute = Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) as DescriptionAttribute;
                 if (attribute != null && attribute.Description == description)
-                    return (T)field.GetValue(null);
+                    return (T)field.GetValue(null)!;
             }
             return defaultValue;
         }

@@ -158,7 +158,7 @@ namespace xg
             List<FieldInfo> fields = new();
             List<RenderFeatureSettingInfo> settings = new();
             uint offset = 0;
-            foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public).OrderBy(f => f.MetadataToken))
+            foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public).InDeclarationOrder())
             {
                 RenderSettingType kind = TypeOf(field.FieldType)
                     ?? throw new ArgumentException($"{type.FullName}.{field.Name}: {field.FieldType.Name} isn't a setting type (float, int, bool, Vector2, Vector3, Vector4, Color)", nameof(type));

@@ -18,10 +18,15 @@
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
 #include "xgVersion.h"
+#if !XG_PLATFORM_WINDOWS
+#include "xgModules.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <string_view>
 
 namespace
 {
@@ -66,14 +71,10 @@ namespace
 
     const char* RendererLabel(const char* module)
     {
+        constexpr std::string_view Prefix = "xgRenderer";
         if (!module || !*module)
-            return "SDL GPU";
-        const std::string name = module;
-        if (name.find("DX12") != std::string::npos)
-            return "DX12";
-        if (name.find("Vulkan") != std::string::npos)
-            return "Vulkan";
-        return module;
+            return xg::NoRendererLabel;
+        return std::string_view(module).starts_with(Prefix) ? module + Prefix.size() : module;
     }
 
     int CountScriptModules(const xg::JSON& json, const char* key)
@@ -117,10 +118,16 @@ namespace
     }
 }
 
+// A built game's log, next to its executable (games usually have no console). Not open in the editor, nor in Play
+// Standalone, which shares the editor's folder: only a built game has its data next to its executable.
+static std::ofstream _playerLog;
+
 void _LogMsg(xg::MessageType _type, const char* _message)
 {
     printf("%s\n", _message);
     fflush(stdout);
+    if (_playerLog.is_open())
+        _playerLog << _message << std::endl;
 }
 
 // A physics settings table (the editor writes it from ProjectSettings/Physics.json into GameSettings.xgs, or a config's
@@ -352,6 +359,8 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
     return loaded;
 }
 
+// Outside Windows, the shipped configs may ask for a renderer the system doesn't have. The build names the one to use
+// instead (XGE_DEFAULT_RENDERER), and without any renderer the UI still draws.
 int main(int argc, char** argv)
 {
     xg::Engine engine;
@@ -400,12 +409,15 @@ int main(int argc, char** argv)
     if (config.DataPath && *config.DataPath)
         dataPath = ToUtf8((configPath.parent_path() / FromUtf8(config.DataPath)).lexically_normal());
     std::string newProjectPath;
+    std::string buildGamePath;
     for (int i = 1; i + 1 < argc; ++i)
     {
         if (std::strcmp(argv[i], "--project") == 0)
             projectPath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
         else if (std::strcmp(argv[i], "--new-project") == 0)
             newProjectPath = projectPath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
+        else if (std::strcmp(argv[i], "--build-game") == 0)
+            buildGamePath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
         else if (std::strcmp(argv[i], "--config") == 0)
             ++i;
     }
@@ -428,6 +440,8 @@ int main(int argc, char** argv)
     if (hasGameSettings)
     {
         config.PlayerView = !config.EditorUI;
+        if (config.PlayerView && FromUtf8(dataPath.c_str()).parent_path() == ExecutableDirectory())
+            _playerLog.open(ExecutableDirectory() / "player.log", std::ios::trunc);
         const xg::GameSettingsHeader& header = gameSettings.Header;
         if (!gameSettings.WindowTitle.empty())
             config.WindowTitle = gameSettings.WindowTitle.c_str();
@@ -457,10 +471,26 @@ int main(int argc, char** argv)
         if (!pathError)
             xg::Log(xg::MessageType::Info, "Working directory: %s", ToUtf8(exeDirectory).c_str());
     }
+#if !XG_PLATFORM_WINDOWS
+    const auto missing = [&pathError](const char* module) {
+        char path[4096];
+        return xg::ToPlatformModulePath(module, path, sizeof(path)) && !fs::exists(FromUtf8(path), pathError);
+    };
+    if (missing(config.RendererModule))
+    {
+        const char* replacement = XGE_DEFAULT_RENDERER[0] != '\0' && !missing(XGE_DEFAULT_RENDERER) ? XGE_DEFAULT_RENDERER : nullptr;
+        if (replacement)
+            xg::Log(xg::MessageType::Info, "Renderer %s isn't available on this platform; using %s", config.RendererModule, replacement);
+        else
+            xg::Log(xg::MessageType::Warning, "Renderer %s isn't available on this platform; drawing the UI only (no 3D views)", config.RendererModule);
+        config.RendererModule = replacement;
+    }
+#endif
     config.ProjectPath = projectPath.empty() ? nullptr : projectPath.c_str();
     config.ConfigPath = configResult == ConfigResult::Loaded ? configPathUtf8.c_str() : nullptr;
     config.NewProjectPath = newProjectPath.empty() ? nullptr : newProjectPath.c_str();
     config.DataPath = dataPath.empty() ? nullptr : dataPath.c_str();
+    config.BuildGamePath = buildGamePath.empty() ? nullptr : buildGamePath.c_str();
     if (config.ProjectPath)
         xg::Log(xg::MessageType::Info, "Project: %s%s", config.ProjectPath, config.NewProjectPath ? " (new)" : "");
 
@@ -493,6 +523,8 @@ int main(int argc, char** argv)
         hasRenderer ? (std::string(config.RendererModule) + ".dll").c_str() : "", 0.07f);
     if (!engine.Initialize(config))
         return -1;
+    if (engine.Splash && engine.GetRenderer())
+        engine.Splash->SetRenderer(engine.GetRenderer()->GetLabel());
 
     if (LoadScriptModules(engine, gameConfig, "ScriptModules", nullptr, nullptr, nullptr, configStrings) == 0)
         xg::Log(xg::MessageType::Error, "%s: no script modules loaded (add a \"ScriptModules\" table)", _configName.c_str());
@@ -513,5 +545,5 @@ int main(int argc, char** argv)
     //
     engine.Shutdown();
     
-    return 0;
+    return engine.GetExitCode();
 }

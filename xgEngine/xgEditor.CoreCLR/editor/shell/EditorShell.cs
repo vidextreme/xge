@@ -44,6 +44,7 @@ namespace xgEditor.CoreCLR
         {
             ImUI.SetShellBar(ShellBar.Toolbar, DrawToolbar);
             ImUI.SetShellBar(ShellBar.StatusBar, DrawStatusBar);
+            Menu.Add("File/Build Game...", BuildGameDialog.Open);
             Menu.Add("File/Project Settings...", () => ProjectSettingsDialog.Open());
         }
 
@@ -85,6 +86,7 @@ namespace xgEditor.CoreCLR
             Subsystem.Get<xg.editor.UndoSystem>()?.SampleInput();
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
+            BuildGameDialog.OnGUI();
             CreateDialog.OnGUI();
             CreateScriptDialog.OnGUI();
             SaveAsDialog.OnGUI();
@@ -262,7 +264,7 @@ namespace xgEditor.CoreCLR
             using var canvas = Gui.Canvas("##shell_status", new Vector2(0.0f, height));
             Painter draw = canvas.Draw;
 
-            _versionText ??= "XGE " + ScriptRuntime.EngineVersion;
+            _versionText ??= $"{ScriptRuntime.RendererLabel}  |  XGE {ScriptRuntime.EngineVersion}";
             Color32 dim = Style.Color(StyleColor.TextDim);
             float versionWidth = Gui.MeasureText(_versionText).x + StatusGap;
             float room = canvas.Size.x - MessageMinWidth - LevelMeter.BarWidth - (BackgroundTasks.Tasks.Count > 0 ? TaskChipRoom : 0.0f);

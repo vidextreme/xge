@@ -350,11 +350,15 @@ namespace xg.editor
     //   SHPK: the kind (32-bit SurfaceShaderKind; //@pass fullscreen: VS and PS only; //@pass compute: CS only)
     //   SHPR: per param a 32-byte name, type, slot and the default float4
     //   SHTX: per texture a 32-byte name, usage and slot
+    // Without a shader compiler there are no SHBC chunks: renderers refuse the file, but the params and textures are known.
+    // It's tagged @shader:uncompiled and builds again once the compiler is there.
     public static class ShaderAssets
     {
         public const string ItemKind = "shader";
         public const string RawExtension = ".xrs";
         public const string ProcessedExtension = ".xds";
+        // Manifest tag of a shader built without a compiler.
+        public const string UncompiledTag = "@shader:uncompiled";
         public const int LayoutVersion = 1;
         public const int StageVertex = 0;
         public const int StagePixel = 1;
@@ -477,7 +481,7 @@ namespace xg.editor
                     ShaderEntry entry = compute ? ShaderEntry.Compute : fullscreen ? ShaderEntry.Fullscreen : generated ? ShaderEntry.Surface : ShaderEntry.Source;
                     int[] stages = compute ? new[] { StageCompute } : fullscreen ? new[] { StageVertex, StagePixel }
                         : generated ? new[] { StageVertex, StagePixel, StageShadowVertex, StageGBufferPixel } : new[] { StageVertex, StagePixel, StageShadowVertex };
-                    foreach (int backend in new[] { BackendDXIL, BackendSPIRV })
+                    foreach (int backend in _compiler.Problem is null ? new[] { BackendDXIL, BackendSPIRV } : Array.Empty<int>())
                     {
                         foreach (int stage in stages)
                         {
@@ -495,6 +499,8 @@ namespace xg.editor
                         tags.Add("@shader:pass");
                     if (compute)
                         tags.Add("@shader:compute");
+                    if (_compiler.Problem is not null)
+                        tags.Add(UncompiledTag);
                     items.Add(new AssetDataItem(item.Kind, item.Path, chunks));
                     tags.Add($"@shader:{annotations.Params.Count}params");
                     tags.Add($"@shader:{annotations.Textures.Count}textures");
@@ -519,8 +525,10 @@ namespace xg.editor
 
     public interface IShaderCompiler
     {
-        // Part of the processor's build key: changes when the compiler or the shared shader headers change.
+        // Part of the processor's build key: changes when the compiler, its availability or the shared shader headers change.
         string Key { get; }
+        // Why nothing can be compiled, or null when it can. Shaders are then stored without bytecode and Compile isn't called.
+        string? Problem => null;
         // StageShadowVertex is always XGShadowVS, StageGBufferPixel XGGBufferPS (Surface entries only).
         byte[] Compile(byte[] source, string sourceDirectory, string fileName, int stage, int backend, ShaderEntry entry);
     }
@@ -536,10 +544,12 @@ namespace xg.editor
         {
             _includeDirectory = Path.Combine(sdkDirectory, "shaders");
             _dxc = Find(sdkDirectory);
-            Key = HeaderHash(_includeDirectory);
+            Key = HeaderHash(_includeDirectory) + (Problem is null ? string.Empty : ";none");
         }
 
         public string Key { get; }
+
+        public string? Problem => _dxc is null ? "dxc wasn't found in the SDK, XG_DXC or PATH" : null;
 
         public static string? Find(string sdkDirectory)
         {
@@ -563,7 +573,7 @@ namespace xg.editor
         {
             bool generated = entry == ShaderEntry.Surface;
             if (_dxc is null)
-                throw new InvalidOperationException("No shader compiler: dxc wasn't found in the SDK, XG_DXC or PATH");
+                throw new InvalidOperationException($"No shader compiler: {Problem}");
             string work = Path.Combine(Path.GetTempPath(), "xge-shaders", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             try

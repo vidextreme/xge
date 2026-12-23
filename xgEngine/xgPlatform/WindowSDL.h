@@ -74,6 +74,9 @@ namespace xg {
         void ShowWithoutActivation() override;
         void SetFullscreen(bool fullscreen) override;
         bool IsFullscreen() const noexcept override;
+        void GetDrawableSize(int* width, int* height) const noexcept override;
+        const char* GetWindowSystem() const noexcept override;
+        void* GetWindowSystemConnection() const noexcept override;
 
         int HitTestPoint(int x, int y) const noexcept;
 

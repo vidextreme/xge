@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Diagnostics;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
@@ -41,7 +40,7 @@ namespace xgEditor.CoreCLR
                 Debug.LogWarning("[Play] No script build to run standalone (build the scripts first)");
                 return null;
             }
-            PrepareData();
+            PlayerData.Prepare();
             string root = Path.Combine(project.LibraryPath, "Play", "Standalone");
             RemoveOldRuns(root);
             string folder = Path.Combine(root, FolderPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
@@ -89,37 +88,14 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // Writes GameSettings.xgs and builds the Start Scene, so the player reads current data.
-        private static void PrepareData()
-        {
-            GameSettingsData? settings = GameSettingsBuilder.Write();
-            if (settings is null || ProjectService.Assets is not { } assets)
-                return;
-            if (settings.StartScene.Length == 0)
-            {
-                Debug.LogWarning("[Play] No Start Scene (Project Settings > Game); the standalone starts with an empty world");
-                return;
-            }
-            if (assets.PathOf(settings.StartScene) is not { } path || !SceneAsset.IsScene(path))
-            {
-                Debug.LogWarning($"[Play] The Start Scene {settings.StartScene} is missing (Project Settings > Game)");
-                return;
-            }
-            if (SceneManager.Scenes.FirstOrDefault(s => s.Guid == settings.StartScene) is { IsDirty: true })
-                Debug.LogWarning($"[Play] {path} has unsaved changes; the standalone plays the saved version");
-            assets.RequestBuild(path);
-            assets.BuildAll();
-            if (assets.Pipeline.FindFile(settings.StartScene, SceneDataAssets.ProcessedExtension) is null)
-                Debug.LogError($"[Play] {path} didn't build; the standalone starts with an empty world");
-        }
-
         private static JsonObject Config(ProjectInfo project, string scripts)
         {
             JsonObject engine = new()
             {
-                ["RendererModule"] = DefaultEngineValue("RendererModule", "xgRendererDX12"),
-                ["PhysicsModule"] = DefaultEngineValue("PhysicsModule", string.Empty),
-                ["AudioModule"] = DefaultEngineValue("AudioModule", string.Empty),
+                ["RendererModule"] = PlayerData.Renderer,
+                ["RenderScale"] = PipelineRuntime.ProjectRenderScale,
+                ["PhysicsModule"] = PlayerData.EngineDefault("PhysicsModule"),
+                ["AudioModule"] = PlayerData.EngineDefault("AudioModule"),
                 ["EditorUI"] = false,
                 ["EditorMultiViewport"] = false,
                 ["Splash"] = false,
@@ -143,21 +119,6 @@ namespace xgEditor.CoreCLR
                 },
             };
             return new JsonObject { ["EngineConfig"] = engine, ["ScriptModules"] = modules };
-        }
-
-        // An EngineConfig value of the default gameconfig.json next to xge.exe (fallback without one).
-        private static string DefaultEngineValue(string key, string fallback)
-        {
-            try
-            {
-                string path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath ?? string.Empty) ?? string.Empty, "gameconfig.json");
-                if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path))?["EngineConfig"]?[key] is JsonNode value)
-                    return value.GetValue<string>();
-            }
-            catch (Exception e) when (e is IOException or JsonException or InvalidOperationException)
-            {
-            }
-            return fallback;
         }
 
         private static void RemoveOldRuns(string root)

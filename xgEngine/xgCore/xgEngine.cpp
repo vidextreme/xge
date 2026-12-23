@@ -87,26 +87,29 @@ namespace xg
 
     namespace
     {
-        // The engine's built-in assets: <gameroot>/engine/data next to the executable's bin folder, shared by every
-        // module, the editor and players.
+        // The engine's built-in assets: engine/data next to the executable (a built game), or <gameroot>/engine/data next to
+        // its bin folder, shared by every module, the editor and Play Standalone.
         void AddEngineDataSource(ResourceSystem& resources, uint32_t moduleId)
         {
             char exe[1024];
             if (GetExecutablePath(exe, sizeof(exe)) == 0)
                 return;
-            std::string path = exe;
+            std::string folder = exe;
+            std::string path;
             for (int up = 0; up < 2; ++up)
             {
-                const size_t slash = path.find_last_of("/\\");
+                const size_t slash = folder.find_last_of("/\\");
                 if (slash == std::string::npos)
                     return;
-                path.resize(slash);
+                folder.resize(slash);
+                path = folder + "/engine/data";
+                if (resources.AddDirectorySource(moduleId, path.c_str()) != 0)
+                {
+                    xg::Log(xg::MessageType::Info, "[Resources] Engine data: %s", path.c_str());
+                    return;
+                }
             }
-            path += "/engine/data";
-            if (resources.AddDirectorySource(moduleId, path.c_str()) != 0)
-                xg::Log(xg::MessageType::Info, "[Resources] Engine data: %s", path.c_str());
-            else
-                xg::Log(xg::MessageType::Warning, "[Resources] Built-in assets are unavailable; build xgEngineData to create %s", path.c_str());
+            xg::Log(xg::MessageType::Warning, "[Resources] Built-in assets are unavailable; build xgEngineData to create %s", path.c_str());
         }
     }
 
@@ -1222,6 +1225,7 @@ namespace xg
         return module;
     }
 
+    // A game without a renderer runs at 60 frames a second: no frame is presented, so nothing else paces it.
     void Engine::Run()
     {
         static constexpr float MaxDeltaTime = 0.25f;
@@ -1286,6 +1290,9 @@ namespace xg
                 else
                     Splash->Pump();
             }
+
+            if (_config.PlayerView && !Renderer)
+                std::this_thread::sleep_until(now + std::chrono::microseconds(16667));
         }
         CloseSplash();
     }

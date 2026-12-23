@@ -270,6 +270,16 @@ A pipeline asset (`.xrp`) stores only what a project changes on top of a base: w
 - A feature whose type isn't loaded (its module is gone, or its C# didn't compile) stays in the asset, shows greyed and is skipped.
 - At run time, `RenderPipeline.Active.Get<T>(name)` returns a live instance, and Stop restores the pipelines as they were before Play.
 
+### Without a GPU
+
+With a CPU driver the renderer saves work by itself:
+
+- **Half resolution:** Scene views, Game views and render textures draw at half their size and are shown stretched. The UI stays sharp, and previews and thumbnails stay at full size. Project Settings > Rendering > 3D Resolution sets it to Automatic, Full or Half (`"resolution"` in `Rendering.json`); it goes along with Play Standalone and a built game, as `RenderScale` in their config. From code: `RenderFeatures.RenderScale`.
+- **Unchanged views keep their picture:** outside Play mode, the Scene and Game views draw again only when something they show changed: the camera, objects, lights, materials, settings or debug lines. A render feature that moves by itself, from a clock for example, stands still meanwhile. Views with features that use history textures always draw. Games always draw.
+- **Fewer driver threads** where waking threads is slow, as in many virtual machines. The log says so. Set `LP_NUM_THREADS` to choose the number yourself.
+
+A pass then has a fixed price of its own, about 0.5 to 2 ms, however little it draws. Effects made of many small passes, such as a bloom, cost the most.
+
 ### Pipeline Editor
 
 ![Pipeline Editor](images/pipeline-editor.png)

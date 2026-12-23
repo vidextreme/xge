@@ -33,6 +33,8 @@ namespace xg
             if (prefab.ActorCount > 0)
                 prefab.SpawnAll();
             Debug.Log($"[Scenes] Loaded {scene}: {prefab.ActorCount} actor(s), {components} component(s)");
+            if (prefab.MissingCount > 0)
+                Debug.LogError($"[Scenes] Scene {scene}: {prefab.MissingCount} component(s) or field(s) couldn't be restored; see the messages above");
             if (skippedOverrides > 0)
                 Debug.LogWarning($"[Scenes] Scene {scene}: {skippedOverrides} Composition Actor override(s) not applied (not supported at runtime yet)");
             return true;

@@ -104,7 +104,6 @@ namespace xg.editor
             public required int Order;
             public MethodInfo? Validator;
             public ToolUsability Usability = ToolUsability.Usable;
-            public bool State;
             public ComponentIcon Icon;
             public bool HasSeparator = false;
             public bool AllowLocked;

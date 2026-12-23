@@ -25,6 +25,7 @@
 #include "features/RenderResources.h"
 #include "features/SettingVolumes.h"
 #include "features/StageCut.h"
+#include "features/ViewFingerprint.h"
 #include "xgRenderPass.h"
 #include "xgHandles.h"
 #include "xgPointers.h"
@@ -184,7 +185,7 @@ namespace
         rhi::PipelineHandle CreateComputePipeline(const rhi::ComputePipelineDesc&) override { return { NextId++ }; }
         rhi::PipelineHandle CreateGraphicsPipeline(const rhi::GraphicsPipelineDesc&) override { return { NextId++ }; }
         void DestroyPipeline(rhi::PipelineHandle) override {}
-        rhi::SurfaceHandle CreateSurface(void*, bool) override { return { NextId++ }; }
+        rhi::SurfaceHandle CreateSurface(const Window&, bool) override { return { NextId++ }; }
         void DestroySurface(rhi::SurfaceHandle) override {}
         bool AcquireSurface(rhi::SurfaceHandle, uint32_t&, uint32_t&, rhi::Format&, bool& failed) override
         {
@@ -1699,6 +1700,80 @@ namespace
         explicit CountedDerived(int value) : Value(value) {}
     };
 
+    // A view that keeps its picture has to notice every change of what it shows. Another world's changes don't matter until
+    // the view shows it.
+    void TestViewFingerprint()
+    {
+        RenderResources resources;
+        resources.Worlds.resize(2);
+        for (RenderWorld& world : resources.Worlds)
+        {
+            world.Alive = true;
+            world.Draws.push_back(SceneDraw{});
+            world.Lights.push_back(SceneLight{});
+            world.HasEnvironment = true;
+        }
+        resources.Cameras.push_back(SceneCamera{});
+        RenderViewState view;
+        view.Width = 640;
+        view.Height = 360;
+        uint64_t last = ViewFingerprint(view, resources, 1);
+        XG_CHECK(ViewFingerprint(view, resources, 1) == last);
+        RenderViewState copy = view;
+        XG_CHECK(ViewFingerprint(copy, resources, 1) == last);
+
+        auto changed = [&](uint64_t version = 1) {
+            const uint64_t next = ViewFingerprint(view, resources, version);
+            const bool differs = next != last;
+            last = next;
+            return differs;
+        };
+        view.Camera.Eye.y += 0.001f;
+        XG_CHECK(changed());
+        view.Camera.FovY += 0.1f;
+        XG_CHECK(changed());
+        view.OrthographicSize = 4.0f;
+        XG_CHECK(changed());
+        view.Width = 641;
+        XG_CHECK(changed());
+        view.Flags = RenderViewFlags::HideEditorHidden;
+        XG_CHECK(changed());
+        view.MaterialDraws.push_back(SceneDraw{});
+        XG_CHECK(changed());
+        view.Draws.push_back(RenderViewDraw{});
+        XG_CHECK(changed());
+        RenderWorld& world = resources.Worlds[0];
+        world.Draws[0].World[12] += 0.001f;
+        XG_CHECK(changed());
+        world.Draws[0].Material = 7;
+        XG_CHECK(changed());
+        world.Draws[0].Flags = SceneDrawFlags::EditorSelected;
+        XG_CHECK(changed());
+        world.Draws.push_back(SceneDraw{});
+        XG_CHECK(changed());
+        world.Lights[0].Color[0] = 2.0f;
+        XG_CHECK(changed());
+        world.Lights.clear();
+        XG_CHECK(changed());
+        world.Environment.ShadowResolution = 1024;
+        XG_CHECK(changed());
+        world.HasEnvironment = false;
+        XG_CHECK(changed());
+        resources.Cameras[0].Eye[1] = 3.0f;
+        XG_CHECK(changed());
+        resources.DebugLines.push_back(DebugLine{});
+        XG_CHECK(changed());
+        resources.ClearColor[2] = 0.9f;
+        XG_CHECK(changed());
+        XG_CHECK(changed(2));
+        resources.Worlds[1].Draws[0].Mesh = 5;
+        XG_CHECK(!changed(2));
+        view.World = 1;
+        XG_CHECK(changed(2));
+        resources.Worlds[1].Draws[0].Mesh = 6;
+        XG_CHECK(changed(2));
+    }
+
     void TestPointers()
     {
         CountedBase::_alive = 0;
@@ -1860,6 +1935,7 @@ int main()
     TestInstanceBatches();
     TestGpuScene();
     TestSettingVolumes();
+    TestViewFingerprint();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);
     return _failures == 0 ? 0 : 1;
 }

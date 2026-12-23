@@ -38,7 +38,7 @@ namespace xg
         Engine* _engine = nullptr;
         uint32_t _moduleId = 0;
         bool _bound = false;
-        bool _tierApplied = false;
+        bool _qualityApplied = false;
 
         TransformSystem* _transforms = nullptr;
         MeshRenderSystemImpl* _meshes = nullptr;

@@ -125,11 +125,13 @@ namespace xgHub.CoreCLR
         public const string PopupId = "hub_runconfig";
         private const float Width = 600.0f;
         private const float TreeRow = 20.0f;
-        private static readonly string[] _renderers = { "From file", "DX12", "Vulkan" };
 
         private readonly object _lock = new();
         private readonly List<string> _files = new();
         private readonly List<string> _fileLabels = new();
+        // The choices of the Renderer field and their module names; the first keeps the file's.
+        private readonly List<string> _rendererLabels = new();
+        private readonly List<string> _rendererModules = new();
         private readonly List<string> _projectLabels = new();
         private readonly List<string> _projectPaths = new();
         private string? _browsed;
@@ -162,6 +164,15 @@ namespace xgHub.CoreCLR
             _project = 0;
             _console = false;
             _noSplash = false;
+            _rendererLabels.Clear();
+            _rendererModules.Clear();
+            _rendererLabels.Add("From file");
+            _rendererModules.Add(string.Empty);
+            foreach (string module in RendererModules.Installed())
+            {
+                _rendererLabels.Add(RendererModules.Label(module));
+                _rendererModules.Add(module);
+            }
             _projectLabels.Clear();
             _projectPaths.Clear();
             _projectLabels.Add("From file");
@@ -218,7 +229,7 @@ namespace xgHub.CoreCLR
                     Reload();
                 }
             }
-            Gui.Combo("Renderer", ref _renderer, _renderers);
+            Gui.Combo("Renderer", ref _renderer, _rendererLabels);
             Gui.Combo("Project", ref _project, _projectLabels);
             Gui.Checkbox("Open with console", ref _console);
             Gui.Checkbox("No splash", ref _noSplash);
@@ -349,7 +360,7 @@ namespace xgHub.CoreCLR
 
         private string SummaryText()
         {
-            string renderer = _renderer switch { 1 => "xgRendererDX12", 2 => "xgRendererVulkan", _ => _preview.Renderer };
+            string renderer = _renderer == 0 ? _preview.Renderer : _rendererModules[_renderer];
             string project = _project switch { 0 => _preview.Project, 1 => string.Empty, _ => _projectPaths[_project] };
             return $"{(renderer.Length > 0 ? renderer : "no renderer")}  |  {(project.Length > 0 ? System.IO.Path.GetFileName(project.TrimEnd('/', '\\')) : "no project")}";
         }
@@ -403,7 +414,7 @@ namespace xgHub.CoreCLR
             }
             string folder = System.IO.Path.GetDirectoryName(_preview.Path)!;
             if (_renderer != 0)
-                engine["RendererModule"] = _renderer == 1 ? "xgRendererDX12" : "xgRendererVulkan";
+                engine["RendererModule"] = _rendererModules[_renderer];
             if (_project == 1)
                 engine.Remove("ProjectPath");
             else if (_project > 1)

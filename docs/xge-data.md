@@ -112,7 +112,7 @@ Readers reject a bad magic, a newer version, truncated data, zero or repeated it
 - **Shaders:**
   - Project `.hlsl` files follow the surface contract in `surface.common.hlsli`, which is installed with the SDK: engine constants, the lit vertex, `XGMaterial` (four `float4` params), four textures and a wrap sampler.
   - Annotations declare the material slots: `//@group`, `//@param name type [default] [notchtags=...] [range=min,max]`, `//@texture name usage`.
-  - They compile with DXC for both renderers into `.xds` (bytecode per stage and backend, plus param and texture records).
+  - They compile with DXC for both renderers into `.xds` (bytecode per stage and backend, plus param and texture records). Without DXC the `.xds` holds the records but no bytecode and is tagged `@shader:uncompiled`: renderers refuse it, and it builds again once DXC is there.
 - **Materials (`.xcm`):**
   - JSON with the embedded meta, `shader`, `params` (by name) and `textures` (by name), built to `.xdm`.
   - Params stay keyed by name; the runtime maps them to the shader's slots once the shader and textures are loaded.
@@ -131,7 +131,7 @@ The engine ships its own assets, which work exactly like project assets: same im
 | `textures/` | `white.png`, `black.png`, `normal.png` (flat), uncompressed; `checker.png` (the Model Editor's UV checker) |
 
 - **Primitive meshes (`.xcp`):** a small JSON composition `{ "version": 1, "meta": {...}, "shape": "sphere", "size": 1, "segments": 48, "rings": 24 }` (cube, sphere, plane or quad). Like every `.xc*` file it carries its meta inside (no `.xmd`). It builds to the same `.xdv`/`.xdh` model data as an FBX, so `MeshRenderer` draws it unchanged, and editing the tags doesn't rebuild it. Projects can use `.xcp` files too.
-- **Build:** `tools/xgEngineData` runs the asset pipeline over `gameroot/engine/assets` into `gameroot/engine/data` (lower-case type folders, untracked) as part of the solution build. It is skipped when nothing changed.
+- **Build:** `tools/xgEngineData` runs the asset pipeline over `gameroot/engine/assets` into `gameroot/engine/data` (lower-case type folders, untracked) as part of the solution build and the CMake build. It is skipped when nothing changed. Without DXC it gives one warning, and checks again on every build until DXC is there.
 - **GUIDs are permanent:** the metas are committed, and projects keep pointing at those GUIDs. The build fails on an asset without a meta instead of making one up. Add a new built-in once with `dotnet tools/xgEngineData/bin/Debug/net10.0/xgEngineData.dll --new <path under assets>` and commit its meta.
 - **Runtime:** the engine adds `gameroot/engine/data` as a resource source when it starts, so the editor, the hub, standalone runs and players all find built-ins.
 - **Engine materials are internal:** `default`, `unlit` and `error`, and the error shader, are never listed in pickers, assigned or opened in an editor. The engine draws them itself:

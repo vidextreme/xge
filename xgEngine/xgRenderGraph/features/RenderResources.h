@@ -107,8 +107,11 @@ namespace xg {
     struct RenderViewState
     {
         uint64_t Id = 0;
+        // The size it draws at, and the size it was asked for (larger with a render scale below 1).
         uint32_t Width = 0;
         uint32_t Height = 0;
+        uint32_t ShownWidth = 0;
+        uint32_t ShownHeight = 0;
         // The camera the view renders with this frame: OwnCamera, or the main scene camera (RenderViewFlags::UseMainCamera).
         RenderViewCamera Camera = {};
         RenderViewCamera OwnCamera = {};
@@ -139,6 +142,10 @@ namespace xg {
         RenderTextureUpdate Update = RenderTextureUpdate::WhenRead;
         bool Active = true;
         bool EverRendered = false;
+        // RenderViewFlags::KeepUnchanged: what its picture was made from (ViewFingerprint), and the frames it still draws
+        // after the last change.
+        uint64_t Fingerprint = 0;
+        uint32_t SettleFrames = 0;
         // Render textures this view's materials sample, declared as reads of their colour this frame.
         std::vector<uint64_t> ReadTargets;
         // Stage preview (Renderer::SetRenderViewStage): render features run up to StageFeature. StageMissing is set

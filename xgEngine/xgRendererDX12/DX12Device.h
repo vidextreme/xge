@@ -108,7 +108,7 @@ namespace xg::rhi {
         PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
         PipelineHandle CreateComputePipeline(const ComputePipelineDesc& desc) override;
         void DestroyPipeline(PipelineHandle pipeline) override;
-        SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) override;
+        SurfaceHandle CreateSurface(const Window& window, bool lowLatency) override;
         void DestroySurface(SurfaceHandle surface) override;
         bool AcquireSurface(SurfaceHandle surface, uint32_t& width, uint32_t& height, Format& format, bool& failed) override;
         CommandList* BeginCommands() override;

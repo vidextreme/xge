@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 #include "platform/xgSDLToEvent.h"
 
+#include <cstring>
 #include <unordered_map>
 
 namespace xg {
@@ -17,6 +18,33 @@ namespace xg {
         {
             static std::unordered_map<SDL_WindowID, WindowSDL*> windows;
             return windows;
+        }
+
+        // What differs per window system: where SDL keeps a window's handle and connection, and whether hidden windows can
+        // be drawn into. Where they can't, presenting to one waits until it's shown.
+        struct NativeProperties
+        {
+            const char* WindowSystem;
+            const char* Handle;
+            bool HandleIsNumber;
+            const char* Connection;
+            bool DrawsWhileHidden;
+        };
+
+        constexpr NativeProperties WindowSystems[] = {
+            { "windows", SDL_PROP_WINDOW_WIN32_HWND_POINTER, false, nullptr, true },
+            { "x11", SDL_PROP_WINDOW_X11_WINDOW_NUMBER, true, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, true },
+            { "wayland", SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, false, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, false },
+            { "cocoa", SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, false, nullptr, true },
+        };
+
+        const NativeProperties* CurrentWindowSystem()
+        {
+            const char* driver = SDL_GetCurrentVideoDriver();
+            for (const NativeProperties& properties : WindowSystems)
+                if (driver && std::strcmp(properties.WindowSystem, driver) == 0)
+                    return &properties;
+            return nullptr;
         }
     }
 
@@ -180,20 +208,17 @@ namespace xg {
     }
 
     // ------------------------------------------------------------
-    // Native handle (Win32 HWND)
+    // Native handle
     // ------------------------------------------------------------
     void* WindowSDL::GetNativeHandle() const noexcept
     {
-#if XG_PLATFORM_WINDOWS
-        SDL_PropertiesID props = SDL_GetWindowProperties(_sdlWindow);
-        return SDL_GetPointerProperty(
-            props,
-            SDL_PROP_WINDOW_WIN32_HWND_POINTER,
-            nullptr
-        );
-#else
-        return nullptr;
-#endif
+        const NativeProperties* properties = CurrentWindowSystem();
+        if (!properties)
+            return nullptr;
+        const SDL_PropertiesID window = SDL_GetWindowProperties(_sdlWindow);
+        if (properties->HandleIsNumber)
+            return reinterpret_cast<void*>(static_cast<uintptr_t>(SDL_GetNumberProperty(window, properties->Handle, 0)));
+        return SDL_GetPointerProperty(window, properties->Handle, nullptr);
     }
 
     // ------------------------------------------------------------
@@ -253,6 +278,28 @@ namespace xg {
     bool WindowSDL::IsFullscreen() const noexcept
     {
         return (SDL_GetWindowFlags(_sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+    }
+
+    void WindowSDL::GetDrawableSize(int* width, int* height) const noexcept
+    {
+        *width = 0;
+        *height = 0;
+        const NativeProperties* properties = CurrentWindowSystem();
+        const SDL_WindowFlags undrawable = SDL_WINDOW_MINIMIZED | (properties && !properties->DrawsWhileHidden ? SDL_WINDOW_HIDDEN : 0);
+        if (!(SDL_GetWindowFlags(_sdlWindow) & undrawable))
+            SDL_GetWindowSizeInPixels(_sdlWindow, width, height);
+    }
+
+    const char* WindowSDL::GetWindowSystem() const noexcept
+    {
+        const char* driver = SDL_GetCurrentVideoDriver();
+        return driver ? driver : "";
+    }
+
+    void* WindowSDL::GetWindowSystemConnection() const noexcept
+    {
+        const NativeProperties* properties = CurrentWindowSystem();
+        return properties && properties->Connection ? SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), properties->Connection, nullptr) : nullptr;
     }
 
     void WindowSDL::SetCustomFrame(bool enabled)

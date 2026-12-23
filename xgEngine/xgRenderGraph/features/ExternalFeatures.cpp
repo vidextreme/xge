@@ -944,6 +944,7 @@ namespace xg {
 
     uint64_t ExternalFeatures::RegisterType(uint32_t owner, const XG_RenderFeatureTypeDesc* desc)
     {
+        ++_version;
         char error[256] = {};
         const char* id = desc && desc->Size >= TypeDescWithoutSettings && HasText(desc->Id) ? desc->Id : nullptr;
         const bool hasSettings = desc && desc->Size >= TypeDescWithoutIcon && desc->SettingCount != 0;
@@ -1159,6 +1160,7 @@ namespace xg {
 
     uint64_t ExternalFeatures::Add(uint32_t owner, uint64_t typeHandle, const XG_RenderFeatureDesc* desc)
     {
+        ++_version;
         char error[256] = {};
         const ExternalFeatureType* type = FindTypeOf(typeHandle);
         ExternalFeature feature;
@@ -1258,6 +1260,7 @@ namespace xg {
 
     bool ExternalFeatures::Remove(uint64_t id)
     {
+        ++_version;
         for (auto it = _features.begin(); it != _features.end(); ++it)
         {
             if (it->Id == id)
@@ -1274,6 +1277,7 @@ namespace xg {
 
     bool ExternalFeatures::UnregisterType(uint64_t typeHandle)
     {
+        ++_version;
         const ExternalFeatureType* type = FindTypeOf(typeHandle);
         if (!type)
             return false;
@@ -1301,6 +1305,7 @@ namespace xg {
 
     uint32_t ExternalFeatures::UnregisterOwner(uint32_t owner)
     {
+        ++_version;
         if (owner == XG_RenderBuiltinOwner)
             return 0;
         std::vector<uint64_t> types;
@@ -1336,6 +1341,8 @@ namespace xg {
     {
         if (ExternalFeature* feature = Find(id))
         {
+            if (feature->Enabled != enabled || (enabled && feature->Failed))
+                ++_version;
             feature->Enabled = enabled;
             if (enabled)
                 feature->Failed = false;
@@ -1409,6 +1416,7 @@ namespace xg {
 
     uint64_t ExternalFeatures::CreateProfile(const RenderProfileDesc* desc)
     {
+        ++_version;
         if (!desc || desc->Size < sizeof(RenderProfileDesc) || (desc->OverrideCount != 0 && !desc->Overrides) || desc->OverrideCount > 4096)
         {
             xg::Log(xg::MessageType::Warning, "[RenderFeatures] CreateRenderProfile: invalid desc");
@@ -1433,13 +1441,17 @@ namespace xg {
 
     void ExternalFeatures::DestroyProfile(uint64_t profile)
     {
+        ++_version;
         _profiles.erase(std::remove_if(_profiles.begin(), _profiles.end(), [profile](const VolumeProfile& p) { return p.Id == profile; }), _profiles.end());
     }
 
     void ExternalFeatures::SetVolumes(const SceneVolume* volumes, uint32_t count)
     {
-        _volumes.assign(volumes, volumes + (volumes ? count : 0));
-        SortVolumes(_volumes);
+        std::vector<SceneVolume> next(volumes, volumes + (volumes ? count : 0));
+        SortVolumes(next);
+        if (next.size() != _volumes.size() || (!next.empty() && std::memcmp(next.data(), _volumes.data(), next.size() * sizeof(SceneVolume)) != 0))
+            ++_version;
+        _volumes = std::move(next);
     }
 
     bool ExternalFeatures::BlendAt(const ExternalFeature& feature, const float* position, std::vector<uint8_t>& out) const
@@ -1508,6 +1520,8 @@ namespace xg {
                     && std::memcmp(before.data() + setting.Offset, feature->Settings.data() + setting.Offset, SettingSize(setting.Type)) != 0)
                     feature->Failed = false;
             }
+        if (before != feature->Settings)
+            ++_version;
         return true;
     }
 
@@ -1516,6 +1530,7 @@ namespace xg {
         ExternalFeature* feature = Find(id);
         if (!feature || feature->Failed)
             return;
+        ++_version;
         feature->Failed = true;
         char owner[32];
         if (feature->Owner == XG_RenderBuiltinOwner)

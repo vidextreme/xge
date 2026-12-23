@@ -236,5 +236,8 @@ namespace xg
         virtual void AddFrameCallback(uint32_t moduleId, FrameCallback fn, void* user) = 0;
         virtual void RemoveFrameCallbacks(uint32_t moduleId) = 0;
         virtual Renderer* GetRenderer() const = 0;
+
+        // What the process returns when the main loop ends (0 by default).
+        virtual void SetExitCode(int code) = 0;
     };
 }

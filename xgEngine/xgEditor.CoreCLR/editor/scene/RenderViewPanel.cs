@@ -154,7 +154,7 @@ namespace xgEditor.CoreCLR
                 SceneViews.SetProjection(_view, CameraOrthographicSize);
                 (_sentOrthographic, _projectionView) = (CameraOrthographicSize, _view);
             }
-            uint flags = ViewFlags;
+            uint flags = ViewFlags | (PlayMode.State == PlayState.Playing ? 0u : SceneViews.FlagKeepUnchanged);
             if (flags != _sentFlags || _flagsView != _view)
             {
                 SceneViews.SetFlags(_view, flags);

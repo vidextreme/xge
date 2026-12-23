@@ -6,9 +6,9 @@ On Windows, xge builds from `xgEngine/XGE.slnx` with MSBuild. On Linux (and macO
 
 What works on Linux today:
 
-- xge loads the whole module tree: `editor.kernel` > `game.kernel` > `editor` (CoreCLR), plus physics (Jolt) and the NativeAOT `GameDemoModule`.
-- The full editor UI draws through the **SDL GPU fallback** (Vulkan). In WSL this runs on Mesa's software Vulkan driver (lavapipe).
-- The DX12 and Vulkan **renderer modules are Windows-only** for now (both create Win32 surfaces). So the Scene and Game views show *No 3D renderer* on Linux.
+- xge loads the whole module tree: `editor.kernel` > `game.kernel` > `editor` (CoreCLR), plus physics (Jolt), audio (miniaudio) and the NativeAOT `GameDemoModule`.
+- The **Vulkan renderer** draws the editor, the Scene and Game views and games started with Play Standalone. It needs a Vulkan 1.3 driver. A GPU isn't needed: Mesa's lavapipe does everything on the CPU, slower, with 3D at half resolution (see [Without a GPU](xge-rendergraph.md#without-a-gpu)). The splash screen and the status bar then say `Vulkan · Software`. The DX12 renderer is for Windows only.
+- [Built games](xge-player.md) draw with the same renderer.
 
 ---
 
@@ -48,7 +48,7 @@ sudo apt install -y build-essential cmake ninja-build git pkg-config \
 | `pkg-config` | Lets CMake find the installed SDL3. |
 | `libsdl3-dev` | SDL3 **3.4 or newer**. If it's missing or older, CMake builds SDL `release-3.4.20` from source instead, which needs network access and SDL's own build dependencies. |
 | `dotnet-sdk-10.0` | Builds the managed projects. xgScriptCoreCLR finds the installed .NET runtime through `nethost`, which comes from this SDK's apphost pack. |
-| `mesa-vulkan-drivers`, `libvulkan1` | Vulkan for the SDL GPU fallback. In WSL this is lavapipe, a CPU Vulkan driver. |
+| `mesa-vulkan-drivers`, `libvulkan1` | Vulkan, for the renderer and the SDL GPU fallback. In WSL this is lavapipe, a CPU Vulkan driver. |
 
 On other distros, install the same things under their local names. If your distro has no .NET 10 package, use Microsoft's `dotnet-install.sh` and set `DOTNET_ROOT`. CMake then looks for `nethost` under `$DOTNET_ROOT/packs`.
 
@@ -101,22 +101,53 @@ Everything goes to `gameroot/bin`: the `xge` executable, the native modules (`xg
 | `CMAKE_BUILD_TYPE` | — | `Debug` or `Release`. |
 | `XGE_OUTPUT_DIR` | `gameroot/bin` | Folder that receives xge, the modules and the managed assemblies. |
 | `XGE_BUILD_MANAGED` | `ON` | Build the managed projects with `dotnet` along with the native targets. |
-| `XGE_BUILD_RENDERERS` | `ON` on Windows only | Build the DX12/Vulkan renderer modules. Leave it off on Linux. |
+| `XGE_BUILD_RENDERERS` | `ON` on Windows and Linux | Build the renderer modules: DX12 and Vulkan on Windows, Vulkan on Linux. A build folder configured before Linux had one keeps `OFF`: configure it again with `-DXGE_BUILD_RENDERERS=ON`. |
 | `XGE_BUILD_VERIFY` | `ON` | Build the native verify suites (`tools/verify`) into `build/verify`. |
+| `XGE_AOT_RUNTIME` | empty | NativeAOT runtime version for `GameDemoModule` and built games. Empty uses the version `GameDemoModule`'s csproj pins, and the SDK's own for games. |
+
+### Shader compiler
+
+The repository has DXC for Windows only. Without it the build still succeeds, with the warning `XGE0001`: shaders are stored without compiled code, so the renderer can't use them. Meshes then draw in plain white, without materials, and post effects are missing.
+
+To compile shaders, download the Linux release of [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases) (`linux_dxc_<date>.x86_x64.tar.gz`), unpack it, then configure and build again:
+
+```bash
+mkdir -p ~/.local/opt/dxc
+tar -xzf linux_dxc_*.tar.gz -C ~/.local/opt/dxc
+cmake -S xgEngine -B build        # prints: XGE: shader compiler .../bin/dxc
+cmake --build build
+```
+
+CMake also finds `dxc` on `PATH` and in the Vulkan SDK; for another place, pass `-DXGE_DXC=<path to dxc>`. It links it into `gameroot/sdk/dxc`, so xge finds it however it's started. Projects compile their shaders the next time they're opened.
 
 ## 5. Run
 
-The tracked `gameroot/bin/gameconfig.json` asks for the DX12 renderer, which doesn't exist on Linux. Make a Linux copy with an empty `RendererModule`, and keep the tracked file unchanged:
+From the command line:
 
 ```bash
 cd gameroot/bin
-sed 's/"RendererModule": "xgRendererDX12"/"RendererModule": ""/' gameconfig.json > linux.config
-./xge --config linux.config
+./xge --config linux.config                                          # the editor
+./xge --config hub.config                                            # the Project Hub
+./xge --config linux.config --project ../../samples/SampleGame       # open a project in the editor
 ```
+
+`linux.config` is `gameconfig.json` with the Vulkan renderer. The other shipped configs ask for the DX12 renderer, which doesn't exist on Linux: xge then uses Vulkan, so the Hub and projects opened from it work too. With `"RendererModule": ""` xge draws the UI only, without 3D views, which also works with drivers older than Vulkan 1.3. All options are in [Command line and config files](xge-command-line.md).
+
+### Shortcuts
+
+The build writes **XGE Editor.desktop** and **XGE Hub.desktop** into the repository root. They hold absolute paths, so build again after moving the folder; they aren't committed.
+
+Many file managers run them with a double click. If yours opens them as text instead, register them once:
+
+```bash
+xgEngine/tools/linux/shortcuts.sh install      # undo with: shortcuts.sh uninstall
+```
+
+That only affects shortcuts in an xge folder and in the folders of [built games](xge-player.md). Other `.desktop` files still open in the text editor.
 
 ![xge starting in WSL](images/linux-wsl-run.png)
 
-In WSL, WSLg shows the window on the Windows desktop like any other app. Its taskbar entry is *xgEngine (Ubuntu-26.04)*. The editor draws with the SDL GPU fallback. The Scene and Game views say *No 3D renderer* because no renderer module is loaded:
+In WSL, WSLg shows the window on the Windows desktop like any other app. Its taskbar entry is *xgEngine (Ubuntu-26.04)*. This picture is from before Linux had a renderer; the Scene and Game views now show the scene:
 
 ![The xge editor running in WSL through WSLg](images/linux-wsl-editor.png)
 
@@ -128,12 +159,14 @@ Editor settings and the remembered layout go to `~/ExtremeFocusGames/XGE/UserSet
 |---|---|
 | `XGE: nethost not found under …/packs` | Install the .NET 10 **SDK** (not just the runtime). For a non-packaged install, set `DOTNET_ROOT` to its folder. |
 | `SDL3 not installed, building release-3.4.20 from source` | The distro's SDL3 is missing or older than 3.4. Either let CMake build it (needs git and network access) or install a newer `libsdl3-dev`. |
-| Configure fails while building tree-sitter | git or network access is missing. CMake clones tree-sitter `v0.25.10` and tree-sitter-cpp `v0.23.4` once into `xgEngine/tools`. |
+| Configure fails while building tree-sitter | git or network access is missing. CMake clones tree-sitter `v0.25.10` and tree-sitter-cpp `v0.23.4` once into `xgEngine/tools`. Where only crates.io is reachable, run `bash xgEngine/cmake/treesitter/build-offline.sh` first. |
+| `NU1102: Unable to find package Microsoft.NETCore.App.Runtime.NativeAOT…` | The package feed lacks the pinned runtime version. Configure with `-DXGE_AOT_RUNTIME=<a version it has>`. |
 | No window appears in WSL | Check `wsl -l -v` shows version 2, run `wsl --update`, and check `echo $DISPLAY $WAYLAND_DISPLAY` prints values. |
 | Very slow builds in WSL | The source is under `/mnt/<drive>`. Copy it into the Linux file system (section 3). |
-| `xge` exits right away | Look at its output. The usual cause is the DX12 `RendererModule` from the tracked config. Run with `--config linux.config`. |
+| `xge` exits right away | Look at its output. A missing or invalid `--config` file is the usual cause. |
+| `RendererVulkan: no Vulkan driver can draw into this window` or `no GPU with Vulkan 1.3` | Install a Vulkan driver. On Ubuntu, `mesa-vulkan-drivers` covers most GPUs and includes the CPU driver. |
+| Double-clicking a shortcut opens it as text | The file manager doesn't run programs. Run `xgEngine/tools/linux/shortcuts.sh install` once. |
 
 ## Future design
 
-- Linux renderer modules (Vulkan with a non-Win32 surface), so the Scene and Game views work outside Windows.
 - macOS: the SDL GPU fallback needs MSL shaders.

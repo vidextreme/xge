@@ -130,6 +130,18 @@ namespace xg
             }
         }
 
+        // The resolution 3D views draw at, relative to their size (0.25 to 1); they're shown at full size and the UI stays
+        // sharp. Set 0 to leave it to the renderer: half without a GPU, full with one. Get gives what it comes to.
+        public static float RenderScale
+        {
+            get => ScriptRuntime._enginePtr == 0 ? 1.0f : XG_RenderGetScale(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+            set
+            {
+                if (ScriptRuntime._enginePtr != 0)
+                    XG_RenderSetScale(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, value);
+            }
+        }
+
         // Sets the project's pipeline variant budget (0 = none): the renderer warns each time its live pipelines go over
         // it. RenderStats has the counts.
         public static void SetPipelineBudget(uint budget)
@@ -208,6 +220,12 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetQualityTier")]
         private static partial void XG_RenderSetQualityTier(nint engine, uint moduleId, uint tier);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetScale")]
+        private static partial float XG_RenderGetScale(nint engine, uint moduleId);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetScale")]
+        private static partial void XG_RenderSetScale(nint engine, uint moduleId, float scale);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipelineBudget")]
         private static partial void XG_RenderSetPipelineBudget(nint engine, uint moduleId, uint budget);

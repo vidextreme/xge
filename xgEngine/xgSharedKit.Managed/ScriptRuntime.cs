@@ -223,6 +223,15 @@ namespace xg
         // Set when xge.exe was started with --new-project: the editor should create the project at ProjectPath.
         public static string NewProjectPath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetNewProjectPath(_enginePtr)) ?? string.Empty;
 
+        // The renderer module this process runs with (EngineConfig.RendererModule), empty without one.
+        public static string RendererModule => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererModule(_enginePtr)) ?? string.Empty;
+
+        // What to call the renderer on screen, for example in a status bar. Says when it draws without a GPU.
+        public static string RendererLabel => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererLabel(_enginePtr)) ?? string.Empty;
+
+        // The folder of xge.exe --build-game: the editor builds the project into it as a game, then quits.
+        public static string BuildGamePath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildGamePath(_enginePtr)) ?? string.Empty;
+
         // False when xge.exe was started with --no-script-build (or gameconfig ProjectAutoBuild is false).
         public static bool ProjectAutoBuild => _enginePtr == 0 || XG_GetProjectAutoBuild(_enginePtr);
 
@@ -233,11 +242,14 @@ namespace xg
 
         public static bool RemoveScriptModule(string id) => _enginePtr != 0 && XG_RemoveScriptModule(_enginePtr, id);
 
-        // Closes the main window at the end of the frame; the engine then shuts down normally.
-        public static void RequestQuit()
+        // Closes the main window at the end of the frame; the engine then shuts down normally and the process returns
+        // exitCode.
+        public static void RequestQuit(int exitCode = 0)
         {
-            if (_enginePtr != 0)
-                XG_RequestQuit(_enginePtr);
+            if (_enginePtr == 0)
+                return;
+            XG_SetExitCode(_enginePtr, exitCode);
+            XG_RequestQuit(_enginePtr);
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RequestQuit")]
@@ -266,6 +278,18 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_GetNewProjectPath")]
         private static partial nint XG_GetNewProjectPath(nint enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetRendererModule")]
+        private static partial nint XG_GetRendererModule(nint enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetRendererLabel")]
+        private static partial nint XG_GetRendererLabel(nint enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetBuildGamePath")]
+        private static partial nint XG_GetBuildGamePath(nint enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_SetExitCode")]
+        private static partial void XG_SetExitCode(nint enginePtr, int code);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RegisterSubsystemWithAlias", StringMarshalling = StringMarshalling.Utf8)]
         public static unsafe partial IntPtr RegisterSubsystemWithAlias(nint engine, uint moduleID, nint instancePtr,

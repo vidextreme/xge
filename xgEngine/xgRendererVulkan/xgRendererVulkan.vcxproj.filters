@@ -29,6 +29,12 @@
     <ClInclude Include="VulkanMemory.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="VulkanSurface.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SoftwareDriverThreads.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -38,6 +44,12 @@
       <Filter>private\sources</Filter>
     </ClCompile>
     <ClCompile Include="VulkanMemory.cpp">
+      <Filter>private\sources</Filter>
+    </ClCompile>
+    <ClCompile Include="VulkanSurface.cpp">
+      <Filter>private\sources</Filter>
+    </ClCompile>
+    <ClCompile Include="SoftwareDriverThreads.cpp">
       <Filter>private\sources</Filter>
     </ClCompile>
     <ClCompile Include="RendererFactory.cpp">

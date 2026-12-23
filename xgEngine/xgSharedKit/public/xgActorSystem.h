@@ -65,7 +65,8 @@ XG_MODULE_EXPORT void XG_SetFixedUpdate(xg::ScriptEngine* engine, int hz, int ma
 XG_MODULE_EXPORT int XG_GetMaxFixedSteps(xg::ScriptEngine* engine);
 
 // Component sources: each managed module registers a callback that writes GCHandle values (as intptr_t) for an actor's
-// components. runtimeKind tells which runtime owns the handles (1 = CoreCLR, 2 = NativeAOT); handles are only valid
+// components. runtimeKind tells which runtime owns the handles (1 = CoreCLR, which all its modules share; each
+// NativeAOT module has its own and uses its own number); handles are only valid
 // inside that runtime and stay valid until the source's next call.
 typedef int (*XG_ActorComponentSourceFn)(xg::ActorID id, intptr_t* out, int capacity);
 XG_MODULE_EXPORT void XG_ActorRegisterComponentSource(xg::ScriptEngine* engine, uint32_t moduleId, int runtimeKind, XG_ActorComponentSourceFn source);

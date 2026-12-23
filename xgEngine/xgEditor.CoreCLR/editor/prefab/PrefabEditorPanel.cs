@@ -702,6 +702,7 @@ namespace xgEditor.CoreCLR
                 ("rotation", "Rotation", Euler(source.Rotation), 0.5f),
                 ("scale", "Scale", source.Scale, 0.01f),
             };
+            Span<float> v = stackalloc float[3];
             foreach ((string field, string label, float[] value, float speed) in rows)
             {
                 if (isRoot && field == "position")
@@ -712,7 +713,7 @@ namespace xgEditor.CoreCLR
                 }
                 Vector2 at = Gui.CursorPosition;
                 float width = Gui.AvailableSize.x;
-                Span<float> v = stackalloc float[3] { value[0], value[1], value[2] };
+                value.AsSpan(0, 3).CopyTo(v);
                 Gui.TakeRowRightClick();
                 Gui.SetCursorX(at.x + EditorRows.Lead);
                 if (Gui.Field(label, v, NumberFieldStyle.Tagged("x,y,z"), speed))

@@ -94,6 +94,8 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="VulkanDevice.h" />
     <ClInclude Include="VulkanMemory.h" />
+    <ClInclude Include="VulkanSurface.h" />
+    <ClInclude Include="SoftwareDriverThreads.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -102,6 +104,8 @@
     </ClCompile>
     <ClCompile Include="VulkanDevice.cpp" />
     <ClCompile Include="VulkanMemory.cpp" />
+    <ClCompile Include="VulkanSurface.cpp" />
+    <ClCompile Include="SoftwareDriverThreads.cpp" />
     <ClCompile Include="RendererFactory.cpp" />
     <ClCompile Include="..\3rdparty\volk\volk.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

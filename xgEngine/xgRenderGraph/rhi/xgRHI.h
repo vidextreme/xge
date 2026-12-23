@@ -42,6 +42,8 @@
 #include <vector>
 #include "xgRenderer.h"
 
+namespace xg { class Window; }
+
 namespace xg::rhi {
 
     inline constexpr uint32_t FramesInFlight = 2;
@@ -303,6 +305,8 @@ namespace xg::rhi {
         bool Multiview = false;
         uint32_t MaxBindlessTextures = 0;
         char AdapterName[128] = {};
+        // The adapter draws on the CPU.
+        bool Software = false;
         // CreateHeap, CreatePlacedTexture and AliasTexture work (transient aliasing).
         bool PlacedTextures = false;
         // CommandList::WriteTimestamp and Device::ReadTimestamps work.
@@ -388,8 +392,9 @@ namespace xg::rhi {
         virtual PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) = 0;
         virtual void DestroyPipeline(PipelineHandle pipeline) = 0;
 
-        // Presentation targets for native windows (HWND on Windows). lowLatency prefers mailbox/immediate presentation.
-        virtual SurfaceHandle CreateSurface(void* nativeWindow, bool lowLatency) = 0;
+        // Presentation targets for windows; destroy one before its window. lowLatency prefers mailbox/immediate
+        // presentation.
+        virtual SurfaceHandle CreateSurface(const Window& window, bool lowLatency) = 0;
         virtual void DestroySurface(SurfaceHandle surface) = 0;
         // Resizes when the window changed and acquires the next image. False = nothing to draw this frame (minimised,
         // out of date); failed = a device error.

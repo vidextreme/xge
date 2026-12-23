@@ -78,6 +78,8 @@
     <Compile Include="Rendering.cs" />
     <Compile Include="SceneEnvironment.cs" />
     <Compile Include="DataUpdate.cs" />
+    <Compile Include="MemberOrder.cs" />
+    <Compile Include="AssemblyAttributes.cs" />
     <Compile Include="Debug.cs" />
     <Compile Include="Matrix4x4Interop.cs" />
     <Compile Include="QuaternionInterop.cs" />
@@ -149,12 +151,24 @@
       <XgeSdkFiles Include="$(MSBuildThisFileDirectory)..\templates\sdk\*.props;$(MSBuildThisFileDirectory)..\templates\sdk\*.targets" />
       <XgeSdkLib Include="$(TargetPath)" />
       <XgeSdkLib Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+      <!-- Licence texts of what a built game contains (xgEditor.CoreCLR GamePackager copies them). -->
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\..\LICENSE" Library="xge" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\SDL3\LICENSE.txt" Library="SDL3" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\JoltPhysics\LICENSE" Library="JoltPhysics" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\miniaudio\LICENSE" Library="miniaudio" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\freetype\LICENSE.TXT" Library="FreeType" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\imgui-docking\LICENSE.txt" Library="DearImGui" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\json\LICENSE.MIT" Library="nlohmann-json" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\D3D12MemoryAllocator\LICENSE.txt" Library="D3D12MemoryAllocator" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\VulkanMemoryAllocator\LICENSE.txt" Library="VulkanMemoryAllocator" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\volk\LICENSE.md" Library="volk" />
       <XgeSdkTemplates Include="$(MSBuildThisFileDirectory)..\templates\**\*" Exclude="$(MSBuildThisFileDirectory)..\templates\sdk\**" />
       <XgeSdkShaders Include="$(MSBuildThisFileDirectory)..\xgShaders\include\*.hlsli" />
       <XgeSdkDxc Include="$(MSBuildThisFileDirectory)..\3rdparty\dxc\bin\x64\*.exe;$(MSBuildThisFileDirectory)..\3rdparty\dxc\bin\x64\*.dll" Condition="'$(OS)' == 'Windows_NT'" />
     </ItemGroup>
     <Copy SourceFiles="@(XgeSdkFiles)" DestinationFolder="$(XgeSdkInstallDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(XgeSdkLib)" DestinationFolder="$(XgeSdkInstallDir)lib\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(XgeSdkLicense)" DestinationFiles="@(XgeSdkLicense->'$(XgeSdkInstallDir)licenses\%(Library).txt')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(XgeSdkShaders)" DestinationFolder="$(XgeSdkInstallDir)shaders\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(XgeSdkDxc)" DestinationFolder="$(XgeSdkInstallDir)dxc\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(XgeSdkTemplates)" DestinationFiles="@(XgeSdkTemplates->'$(XgeSdkInstallDir)templates\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />

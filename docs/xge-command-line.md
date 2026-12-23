@@ -5,7 +5,7 @@
 `xge.exe` is the launcher. It reads a config file, creates the main window, starts the engine and loads the module tree the config describes. Everything that differs between the editor, the Project Hub or a game runtime comes from the config file and a few command-line options.
 
 ```
-xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-script-build] [--no-splash]
+xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--build-game <folder>] [--no-script-build] [--no-splash]
 ```
 
 ---
@@ -17,6 +17,7 @@ xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--no-sc
 | `--config <file>` | Config file, relative to the **current working directory** or absolute. | Uses this file instead of the default `gameconfig.json` next to `xge.exe`. A missing or unreadable file is an error: xge logs it and exits with code 1. |
 | `--project <folder>` | Game project folder, relative to the working directory or absolute. | Opens that project in the editor (overrides `EngineConfig.ProjectPath`). |
 | `--new-project <folder>` | Folder to create, relative to the working directory or absolute. | Creates a project there from the template, builds its scripts, then opens it. |
+| `--build-game <folder>` | Output folder, relative to the working directory or absolute. | Builds the open project into that folder as a game, then quits. Returns 1 when it fails. See [Building a game](xge-player.md). |
 | `--no-script-build` | None | Skips the automatic script build when a project opens (same as `"ProjectAutoBuild": false`). The last good build is loaded. |
 | `--no-splash` | None | Skips the startup splash (same as `"Splash": false`). |
 
@@ -49,7 +50,7 @@ INFO: Module editor.kernel from gameconfig.json (group group.main, dispatch main
 | Exit code | Meaning |
 |---|---|
 | 0 | Normal shutdown (main window closed). |
-| 1 | The `--config` file is missing or isn't a valid config. |
+| 1 | The `--config` file is missing or isn't a valid config, or `--build-game` failed. |
 | -1 | `Engine::Initialize` failed. |
 
 ---
@@ -62,7 +63,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `RendererModule` | string | empty | Renderer DLL to load, for example `xgRendererDX12` or `xgRendererVulkan`. When it's empty, the UI draws through xgPlatform's SDL GPU fallback (D3D12, no 3D views). |
+| `RendererModule` | string | empty | Renderer DLL to load, for example `xgRendererDX12` or `xgRendererVulkan`. When it's empty, the UI draws through xgPlatform's SDL GPU fallback (D3D12 on Windows, Vulkan on Linux; no 3D views). Outside Windows, xge uses `xgRendererVulkan` when the renderer isn't there, and the same fallback when there's no Vulkan renderer either. |
 | `PhysicsModule` | string | empty | Physics backend DLL, for example `xgPhysicsJolt`. Empty runs without simulation. See [Physics](xge-physics.md). |
 | `FixedUpdateHz` | int | `60` | Fixed steps per second (`OnFixedUpdate`, `[GameFixedUpdate]`, physics). |
 | `MaxFixedSteps` | int | `4` | The most fixed steps one frame runs; time beyond that is dropped. |
@@ -76,6 +77,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 | `DataPath` | string | empty | A folder of built data (a project's `Library/Data`), mounted as a resource source; relative to the config file. A built game gets its data this way, and its `GameSettings.xgs` is read from there. |
 | `RenderPipeline` | string | empty | The default render pipeline by asset GUID; empty runs the engine's `forward.xrp`. |
 | `RenderTier` | string | empty | `low`, `medium` or `high`; empty keeps the renderer's. |
+| `RenderScale` | number | 0 | The resolution 3D draws at, relative to its size: 0.25 to 1. 0 is automatic: half without a GPU, full with one. |
 | `WindowTitle` | string | `xgEngine` | Main window title. |
 | `WindowWidth` | int | `1280` | Initial main window width. |
 | `WindowHeight` | int | `720` | Initial main window height. |
@@ -135,6 +137,10 @@ Loading rules:
 
 The NativeAOT test module (`GameDemoModule.dll`) isn't loaded by default; add `"game.demo": "GameDemoModule.dll"` under `game.kernel` in a copy of this file to run it.
 
+### `gameroot/bin/linux.config` (the editor on Linux)
+
+`gameconfig.json` with the Vulkan renderer.
+
 ### `gameroot/bin/hub.config` (the Project Hub)
 
 ```json
@@ -154,7 +160,7 @@ The NativeAOT test module (`GameDemoModule.dll`) isn't loaded by default; add `"
 }
 ```
 
-The hub module starts the UI host itself (no editor kernel). Its project list lives in `%USERPROFILE%\ExtremeFocusGames\XGE\hub.json`. Opening or creating a project starts a separate `xge.exe --project` / `--new-project` with the default config, then the hub closes. The hub's Run Config... runs any config file (with optional renderer and project overrides) and keeps a list of recent configs.
+The hub module starts the UI host itself (no editor kernel). Its project list lives in `%USERPROFILE%\ExtremeFocusGames\XGE\hub.json`. Opening or creating a project starts a separate `xge.exe --project` / `--new-project` with the default config, then the hub closes. The hub's Run Config... runs any config file (with optional renderer and project overrides; it lists the renderers installed next to xge) and keeps a list of recent configs.
 
 ### `gameroot/bin/emptytree.config` (the module tree on its own)
 
@@ -176,7 +182,7 @@ When xge mounts a `DataPath` that holds one, it overrides the config's window, t
 
 ## Examples
 
-Run these from `gameroot/bin`, or from anywhere using the full path to xge.exe.
+Run these from `gameroot/bin`, or from anywhere using the full path to xge.exe. On Linux the options are the same: `./xge --config linux.config` for the editor, `./xge --config hub.config` for the Project Hub, or the [shortcuts](xge-build-linux.md#shortcuts) the build writes.
 
 ```powershell
 # Editor (default gameconfig.json next to xge.exe)

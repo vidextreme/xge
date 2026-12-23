@@ -292,6 +292,10 @@ namespace xg
             return null;
         }
 
+        // Which modules can exchange component handles: those in the same .NET runtime. CoreCLR modules all share one; a
+        // NativeAOT module has its own, so it only ever sees its own components.
+        internal static int RuntimeKind(uint moduleId) => RuntimeFeature.IsDynamicCodeSupported ? 1 : 0x10000 + (int)moduleId;
+
         internal static void Attach(nint enginePtr, uint moduleId)
         {
             if (_attached || enginePtr == 0)
@@ -299,9 +303,8 @@ namespace xg
             ScriptThread.SetMain();
             XG_RegisterActorUpdate(enginePtr, moduleId, &NativeUpdate);
             XG_RegisterActorFixedUpdate(enginePtr, moduleId, &NativeFixedUpdate);
-            XG_ActorRegisterComponentSource(enginePtr, moduleId, RuntimeFeature.IsDynamicCodeSupported ? 1 : 2, &NativeComponentSource);
-            if (RuntimeFeature.IsDynamicCodeSupported)
-                XG_ActorRegisterComponentFactory(enginePtr, moduleId, 1, &NativeComponentFactory);
+            XG_ActorRegisterComponentSource(enginePtr, moduleId, RuntimeKind(moduleId), &NativeComponentSource);
+            XG_ActorRegisterComponentFactory(enginePtr, moduleId, RuntimeKind(moduleId), &NativeComponentFactory);
             XG_ActorRegisterDestroyListener(enginePtr, moduleId, &NativeActorDestroyed, 0);
             XG_ActorRegisterActiveListener(enginePtr, moduleId, &NativeActorActive, 0);
             _moduleId = moduleId;

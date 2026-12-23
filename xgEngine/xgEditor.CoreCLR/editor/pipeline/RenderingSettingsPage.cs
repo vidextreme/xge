@@ -8,11 +8,12 @@ using xg.imui;
 namespace xgEditor.CoreCLR
 {
     // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones), the quality
-    // tier and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
+    // tier, the 3D resolution and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
     [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the quality tier and the pipeline budget")]
     internal sealed class RenderingSettingsPage : ISettingsPage
     {
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
+        private static readonly string[] _resolutions = { "Automatic", "Full", "Half" };
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -56,6 +57,18 @@ namespace xgEditor.CoreCLR
                         file.Set(PipelineRuntime.TierKey, _tiers[index].ToLowerInvariant());
                     Gui.Tooltip("Features below their minimum tier don't run, and tier overrides apply");
                 }) { Tooltip = "The tier the renderer runs at", Keywords = "quality tier low medium high" })
+                .Add(new Setting(PipelineRuntime.ResolutionKey, "3D Resolution", () =>
+                {
+                    int index = Math.Max(Array.FindIndex(_resolutions, r => r.Equals(file.GetString(PipelineRuntime.ResolutionKey), StringComparison.OrdinalIgnoreCase)), 0);
+                    if (Gui.Combo("3D Resolution", ref index, _resolutions))
+                    {
+                        if (index == 0)
+                            file.Remove(PipelineRuntime.ResolutionKey);
+                        else
+                            file.Set(PipelineRuntime.ResolutionKey, _resolutions[index].ToLowerInvariant());
+                    }
+                    Gui.Tooltip("Automatic draws 3D at half resolution without a GPU, and at full resolution with one. The UI always stays sharp");
+                }) { Tooltip = "The resolution the 3D views and the game draw at", Keywords = "resolution scale half full automatic software gpu speed" })
                 .Add(Setting.Int(PipelineRuntime.BudgetKey, "Pipeline Budget",
                     () => file.GetInt(PipelineRuntime.BudgetKey, PipelineRuntime.DefaultBudget),
                     value => file.Set(PipelineRuntime.BudgetKey, value),

@@ -665,7 +665,7 @@ namespace xgEditor.CoreCLR
             Gui.CardAction(Icon.FolderOpen, "Reveal in Library: show the copy in the Library folder");
             using var card = Gui.Card("##kit_bin", "Binary", Icon.Code, null, KitGui.DllColor);
             if (Gui.TakeCardAction())
-                KitService.Reveal(kit.StoreFull);
+                FileManager.OpenFolder(kit.StoreFull);
             if (!card.IsOpen)
                 return;
             Gui.PropertyLabel("Source", kit.Entry.Source);

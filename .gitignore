@@ -68,9 +68,31 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# .NET build output
+obj/
+xgEngine/GameDemoModule/bin/
+xgEngine/tools/**/bin/
+xgEngine/xgMCP.Tests/bin/
+xgEngine/tools/*.json
+gameroot/bin/*.deps.json
+gameroot/bin/*.runtimeconfig.json
+# The launcher outside Windows
+gameroot/bin/xge
+# Engine files for built games (target xge_player_engine)
+gameroot/player/
+
+# Binaries that belong to the repository: the bundled .NET runtime and vendored libraries
+!gameroot/coreclr/**/*.dll
+!xgEngine/3rdparty/**/*.dll
+!xgEngine/3rdparty/**/*.lib
+!xgEngine/3rdparty/**/*.pdb
+
 # Game-project SDK installed by the engine build (xgSharedKit.Managed XgeInstallSdk target)
 gameroot/sdk/
 # Project Hub shortcut written by the xgHub.CoreCLR build (absolute paths)
 gameroot/bin/*.lnk
+# Linux shortcuts written by the CMake build (absolute paths)
+/*.desktop
 # Built-in asset data written by the engine build (tools/xgEngineData) from gameroot/engine/assets
 gameroot/engine/data/
