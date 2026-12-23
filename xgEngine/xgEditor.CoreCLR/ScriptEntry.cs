@@ -2167,6 +2167,7 @@ namespace xgEditor.CoreCLR
             xg.editor.ComponentEditors.Register(_meshRendererEditor);
             xg.editor.ComponentEditors.Register(new ArchetypeDriverDataEditor());
             PlayMode.Initialize();
+            StandaloneDebug.Initialize();
             ProjectService.Open();
             if (!ModulesPanel.Standalone)
                 EditorLayout.Load();
@@ -2749,6 +2750,7 @@ namespace xgEditor.CoreCLR
             ProjectService.Assets?.Update();
             ProjectService.Update();
             GameBuilder.Update();
+            StandaloneDebug.Update();
             BuildProfiles.Update();
             BuildProfileCommands.UpdateMenu();
             BuildProfilesPanel.UpdateHook();

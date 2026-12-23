@@ -180,6 +180,9 @@ namespace xg.editor
             _open = true;
         }
 
+        // Moves an open menu with the control it belongs to (OnGUI's draw space).
+        public void MoveTo(Vector2 position) => _position = position;
+
         // Builds the entries the context menu tools add for context.
         public static ContextMenu Build(ContextMenuContext context)
         {

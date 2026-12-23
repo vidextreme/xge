@@ -33,6 +33,16 @@ namespace xg
             public float DpiScale;
         }
 
+        public static string Title
+        {
+            get => ScriptRuntime._enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetMainWindowTitle(ScriptRuntime._enginePtr)) ?? string.Empty;
+            set
+            {
+                if (ScriptRuntime._enginePtr != 0)
+                    XG_SetMainWindowTitle(ScriptRuntime._enginePtr, value);
+            }
+        }
+
         public static bool TryGet(out State state)
         {
             state = default;
@@ -70,6 +80,12 @@ namespace xg
                 return list;
             }
         }
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetMainWindowTitle")]
+        private static partial nint XG_GetMainWindowTitle(nint engine);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_SetMainWindowTitle", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial void XG_SetMainWindowTitle(nint engine, string title);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_GetMainWindowState")]
         [return: MarshalAs(UnmanagedType.U1)]

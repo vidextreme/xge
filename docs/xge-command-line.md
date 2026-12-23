@@ -171,6 +171,14 @@ The editor tree without a project, shown as the Modules panel alone (`"Standalon
 
 Play Standalone copies the project's build to `Library/Play/Standalone/run-<time>/` and writes a config there with only `game.kernel` > `game.project`, `EditorUI` and `Splash` off, and `DataPath` pointing at the project's `Library/Data`. Everything else comes from the data folder's `GameSettings.xgs`.
 
+**Debug Standalone** (Scene > Play, Shift+F8, or Play and Wait for Debugger in the menu of the arrow beside the toolbar's Play Standalone button) starts the same game, but no script runs until a C# debugger is attached, so breakpoints in `[GameInit]` methods and the start scene's components are hit too. The game's window shows the process to attach to.
+
+- With Visual Studio as the script editor and the project's solution open in it, the editor attaches it. Otherwise attach any .NET debugger to that process yourself (in Visual Studio: Debug > Attach to Process, "Managed (.NET Core, .NET 5+)").
+- Enter in the game's window starts it without a debugger.
+- The x on the task in the status bar, or closing the window, cancels.
+
+The editor passes the path of a file to the game in `XGE_WAIT_FOR_DEBUGGER`; the game waits while the file exists. Built games ignore it, because their scripts are native code.
+
 ---
 
 ## Game settings (`GameSettings.xgs`)

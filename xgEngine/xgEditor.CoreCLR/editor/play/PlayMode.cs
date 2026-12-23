@@ -34,7 +34,8 @@ namespace xgEditor.CoreCLR
         private static PlayState _outline = PlayState.Edit;
         private static readonly Queue<string> _testActions = new();
         private static int _testFrames;
-        private static bool _testStandalone = Environment.GetEnvironmentVariable("XG_UI_TEST_PLAY_STANDALONE") == "1";
+        private static bool _testStandalone = Environment.GetEnvironmentVariable("XG_UI_TEST_PLAY_STANDALONE") is "1" or "debug" or "debug,cancel";
+        private static bool _testCancel = Environment.GetEnvironmentVariable("XG_UI_TEST_PLAY_STANDALONE") == "debug,cancel";
 
         public static PlayState State { get; private set; } = PlayState.Edit;
         public static bool IsActive => State != PlayState.Edit;
@@ -224,7 +225,7 @@ namespace xgEditor.CoreCLR
 
         private static void UpdateTestHooks()
         {
-            if (_testActions.Count == 0 && !_testStandalone)
+            if (_testActions.Count == 0 && !_testStandalone && !_testCancel)
                 return;
             if (++_testFrames < TestStepFrames)
                 return;
@@ -232,7 +233,16 @@ namespace xgEditor.CoreCLR
             if (_testStandalone)
             {
                 _testStandalone = false;
-                StandaloneLauncher.Launch();
+                if (Environment.GetEnvironmentVariable("XG_UI_TEST_PLAY_STANDALONE") != "1")
+                    StandaloneDebug.Launch();
+                else
+                    StandaloneLauncher.Launch();
+                return;
+            }
+            if (_testCancel)
+            {
+                _testCancel = false;
+                StandaloneDebug.CancelAll();
                 return;
             }
             switch (_testActions.Dequeue())

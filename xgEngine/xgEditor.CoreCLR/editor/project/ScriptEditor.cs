@@ -107,6 +107,9 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // The editor scripts open in: the setting, or what Auto picks.
+        public static ScriptEditorKind Current => Resolve(Kind);
+
         private static ScriptEditorKind Resolve(ScriptEditorKind kind)
         {
             Detect();

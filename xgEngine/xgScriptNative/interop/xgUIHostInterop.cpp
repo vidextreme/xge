@@ -70,6 +70,20 @@ XG_MODULE_EXPORT void XG_RequestQuit(xg::ScriptEngine* engine)
         window->RequestClose();
 }
 
+XG_MODULE_EXPORT void XG_SetMainWindowTitle(xg::ScriptEngine* engine, const char* title)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    if (window && title)
+        window->SetTitle(title);
+}
+
+// The title stays valid until it changes.
+XG_MODULE_EXPORT const char* XG_GetMainWindowTitle(xg::ScriptEngine* engine)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    return window ? window->GetTitle() : nullptr;
+}
+
 struct XG_WindowState
 {
     int32_t X;

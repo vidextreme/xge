@@ -18,22 +18,34 @@ namespace xgEditor.CoreCLR
     {
         private const string FolderPrefix = "run-";
 
+        internal const string DebuggerWaitVariable = "XGE_WAIT_FOR_DEBUGGER";
+        private const string WaitFileName = "waiting-for-debugger";
+
         private static readonly List<Process> _running = new();
+        private static readonly Dictionary<Process, string> _folders = new();
 
         // Standalone processes started from this editor that are still running.
         public static int RunningCount
         {
             get
             {
-                _running.RemoveAll(p => HasExited(p));
+                foreach (Process ended in _running.Where(HasExited).ToList())
+                {
+                    _running.Remove(ended);
+                    _folders.Remove(ended);
+                }
                 return _running.Count;
             }
         }
 
         public static bool CanLaunch => ProjectService.Current is { } project && File.Exists(project.ScriptAssemblyPath);
 
-        public static Process? Launch()
+        public static Process? Launch() => Launch(false, out _);
+
+        // With wait, the game holds its scripts back until a debugger is attached; waitFile exists until then.
+        internal static Process? Launch(bool wait, out string waitFile)
         {
+            waitFile = string.Empty;
             ProjectInfo? project = ProjectService.Current;
             if (project is null || !File.Exists(project.ScriptAssemblyPath))
             {
@@ -72,6 +84,12 @@ namespace xgEditor.CoreCLR
                 };
                 info.ArgumentList.Add("--config");
                 info.ArgumentList.Add(config);
+                if (wait)
+                {
+                    waitFile = Path.Combine(folder, WaitFileName);
+                    File.WriteAllText(waitFile, string.Empty);
+                    info.Environment[DebuggerWaitVariable] = waitFile;
+                }
                 Process? process = Process.Start(info);
                 if (process is null)
                 {
@@ -79,6 +97,7 @@ namespace xgEditor.CoreCLR
                     return null;
                 }
                 _running.Add(process);
+                _folders[process] = folder;
                 Debug.Log($"[Play] Standalone started (pid {process.Id}) from {folder}");
                 return process;
             }
@@ -126,8 +145,11 @@ namespace xgEditor.CoreCLR
         {
             if (!Directory.Exists(root))
                 return;
+            HashSet<string> inUse = RunningCount > 0 ? new(_folders.Values, StringComparer.OrdinalIgnoreCase) : [];
             foreach (string folder in Directory.EnumerateDirectories(root, FolderPrefix + "*"))
             {
+                if (inUse.Contains(folder))
+                    continue;
                 try
                 {
                     Directory.Delete(folder, true);
@@ -138,7 +160,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static bool HasExited(Process process)
+        internal static bool HasExited(Process process)
         {
             try
             {

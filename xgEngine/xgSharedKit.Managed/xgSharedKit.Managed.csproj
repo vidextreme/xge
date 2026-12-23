@@ -98,6 +98,7 @@
     <Compile Include="ScriptRuntime.cs" />
     <Compile Include="UIHost.cs" />
     <Compile Include="PlatformDialogs.cs" />
+    <Compile Include="DebuggerWait.cs" />
     <Compile Include="MainWindow.cs" />
     <Compile Include="xgID.cs" />
     <Compile Include="ColorInterop.cs" />

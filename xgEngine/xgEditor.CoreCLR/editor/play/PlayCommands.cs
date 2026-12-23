@@ -10,13 +10,15 @@ using xg.imui;
 namespace xgEditor.CoreCLR
 {
     // The toolbar's play buttons as commands, so they have shortcuts: F5 plays, pauses and resumes, F6 steps one frame
-    // while paused, F7 stops (all three also while the Game view has focus), F8 starts a standalone player.
+    // while paused, F7 stops (all three also while the Game view has focus), F8 starts a standalone player,
+    // Shift+F8 one that waits for a debugger.
     public static class PlayCommands
     {
         public const string PlayPauseId = "xgEditor.CoreCLR.PlayCommands.PlayPause";
         public const string StepId = "xgEditor.CoreCLR.PlayCommands.StepOneFrame";
         public const string StopId = "xgEditor.CoreCLR.PlayCommands.Stop";
         public const string StandaloneId = "xgEditor.CoreCLR.PlayCommands.PlayStandalone";
+        public const string DebugStandaloneId = "xgEditor.CoreCLR.PlayCommands.DebugStandalone";
 
         [ToolButton("Play / Pause", Shortcut = "F5", ShortcutInPlay = true, Category = "Scene", Group = "Play", Icon = nameof(Icon.Play), Priority = 10,
             Tooltip = "Play in the editor; while playing, pause, and while paused, resume")]
@@ -39,6 +41,10 @@ namespace xgEditor.CoreCLR
         [ToolButton("Play Standalone", Shortcut = "F8", Category = "Scene", Group = "Play", Icon = nameof(Icon.PlayWindow), Priority = 20,
             Validate = nameof(CanLaunch), Tooltip = "Start the game in its own process, without the editor")]
         public static void PlayStandalone() => StandaloneLauncher.Launch();
+
+        [ToolButton("Debug Standalone", Shortcut = "Shift+F8", Category = "Scene", Group = "Play", Icon = nameof(Icon.Code), Priority = 21,
+            Validate = nameof(CanLaunch), Tooltip = "Start the game in its own process and wait for a C# debugger before any script runs; attaches Visual Studio when it has the project open")]
+        public static void DebugStandalone() => StandaloneDebug.Launch();
 
         [ToolValidator]
         public static ToolUsability CanLaunch() => StandaloneLauncher.CanLaunch ? ToolUsability.Usable : ToolUsability.Unusable;

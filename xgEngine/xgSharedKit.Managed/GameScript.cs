@@ -70,6 +70,13 @@ namespace xg
         {
             ScriptRuntime.Initialize(engine, moduleID);
             ScriptAssembly = scripts;
+            if (IsReload || !DebuggerWait.Begin())
+                Start(scripts);
+            return true;
+        }
+
+        private static void Start(Assembly scripts)
+        {
             Collect(scripts);
             RenderFeatures.RegisterTypes(_renderFeatureTypes);
             _renderFeatureTypes.Clear();
@@ -77,11 +84,16 @@ namespace xg
                 Invoke(init);
             if (!IsReload && ScriptRuntime.StartScene is { IsZero: false } startScene)
                 SceneLoader.Load(startScene);
-            return true;
         }
 
         public static void Update(float deltaTime)
         {
+            if (DebuggerWait.IsWaiting)
+            {
+                if (DebuggerWait.Update(deltaTime) && ScriptAssembly is { } scripts)
+                    Start(scripts);
+                return;
+            }
             foreach (Action<float> update in _update)
             {
                 try
