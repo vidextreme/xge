@@ -319,7 +319,7 @@ namespace xgEditor.CoreCLR
                     else
                     {
                         Color32 glyph = Style.Color(drawn ? StyleColor.TextDim : StyleColor.Border);
-                        draw.Icon(Icon.Data, new Vector2(check + 26.0f, RowHeight * 0.5f), 11.0f, glyph);
+                        draw.Icon(Icon.Submesh, new Vector2(check + 26.0f, RowHeight * 0.5f), 11.0f, glyph);
                         draw.Text(new Vector2(check + 35.0f, MathF.Round(RowHeight * 0.5f - Gui.MeasureText(name).y * 0.5f)),
                             Style.Color(drawn ? StyleColor.Text : StyleColor.TextDim), Fit(name, labelWidth - check - 37.0f));
                     }

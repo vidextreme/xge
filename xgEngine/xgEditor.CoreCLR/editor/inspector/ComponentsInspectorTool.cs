@@ -231,7 +231,7 @@ namespace xgEditor.CoreCLR
                 return;
             using var canvas = Gui.Canvas("##copy_rows", new Vector2(ContextMenu.Width, ContextMenu.RowHeight + ContextMenu.Padding * 2.0f));
             Rect row = Rect.FromXYWH(ContextMenu.Padding, ContextMenu.Padding, ContextMenu.Width - ContextMenu.Padding * 2.0f, ContextMenu.RowHeight);
-            if (ToggleButton.Draw(canvas.Draw, "##copy", row, Icon.File, null, "Copy Value", null, $"{view.CopyLabel}: {text}", false, true, ToggleDot.None).Clicked())
+            if (ToggleButton.Draw(canvas.Draw, "##copy", row, Icon.Copy, null, "Copy Value", null, $"{view.CopyLabel}: {text}", false, true, ToggleDot.None).Clicked())
             {
                 Gui.SetClipboard(text);
                 Debug.Log($"[Debug] Inspector copied {view.CopyLabel}: {text}");

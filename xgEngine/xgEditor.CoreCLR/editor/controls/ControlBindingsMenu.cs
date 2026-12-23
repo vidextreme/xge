@@ -66,7 +66,7 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < _schemeLabels.Length; i++)
             {
                 ControlScheme value = (ControlScheme)i;
-                schemes.Add(new ContextMenu.ListItem(_schemeLabels[i], i == 2 ? Icon.Game : i == 1 ? Icon.Cursor : Icon.Cards,
+                schemes.Add(new ContextMenu.ListItem(_schemeLabels[i], i == 2 ? Icon.Game : i == 1 ? Icon.Keyboard : Icon.Cards,
                     () => driver.Edit(control, index, b => b.Scheme = value), value != scheme, value == scheme ? "It uses this scheme" : null));
             }
             menu.List("Scheme", schemes);
@@ -77,9 +77,9 @@ namespace xgEditor.CoreCLR
                     () => driver.Edit(control, index, b => b.Interaction = value), value != interaction, value == interaction ? "It uses this interaction" : null));
             menu.List("Interaction", interactions);
             menu.Separator();
-            menu.Item("Duplicate", Icon.Stack, () => view.SelectBinding(driver.DuplicateBinding(control, index)), tooltip: "Add a copy below it", shortcut: "Ctrl+D", keywords: "clone");
-            menu.Item("Copy Binding", Icon.File, () => ControlProfileEditorView.Copy(binding), tooltip: "Copy it to paste into this or another control", shortcut: "Ctrl+C");
-            menu.Item("Paste Binding", Icon.File, () => view.Paste(control, index + 1), enabled: ControlProfileEditorView.Clipboard is not null,
+            menu.Item("Duplicate", Icon.Duplicate, () => view.SelectBinding(driver.DuplicateBinding(control, index)), tooltip: "Add a copy below it", shortcut: "Ctrl+D", keywords: "clone");
+            menu.Item("Copy Binding", Icon.Copy, () => ControlProfileEditorView.Copy(binding), tooltip: "Copy it to paste into this or another control", shortcut: "Ctrl+C");
+            menu.Item("Paste Binding", Icon.Paste, () => view.Paste(control, index + 1), enabled: ControlProfileEditorView.Clipboard is not null,
                 tooltip: ControlProfileEditorView.Clipboard is { } copied ? $"Insert {copied.DisplayName} below it (Ctrl+V)" : "Copy a binding first");
             menu.Item("Move Up", Icon.None, () => view.Move(control, index, -1), enabled: index > 0, tooltip: "Try it earlier when bindings tie");
             menu.Item("Move Down", Icon.None, () => view.Move(control, index, 1), enabled: index < count - 1, tooltip: "Try it later when bindings tie");
@@ -107,7 +107,7 @@ namespace xgEditor.CoreCLR
             menu.Separator();
             menu.Item("Clear Path", Icon.Trash, () => driver.Edit(control, index, b => b.Parts[part] = string.Empty), enabled: path.Length > 0,
                 tooltip: "Leave the part unbound");
-            menu.Item("Copy Path", Icon.File, () => Gui.SetClipboard(path), enabled: path.Length > 0, tooltip: path.Length > 0 ? $"Copy \"{path}\"" : "The part has no path");
+            menu.Item("Copy Path", Icon.Copy, () => Gui.SetClipboard(path), enabled: path.Length > 0, tooltip: path.Length > 0 ? $"Copy \"{path}\"" : "The part has no path");
         }
 
         private static void ListEntries(ContextMenu menu, ControlProfileEditorView view, ControlProfileDriver driver, string control)
@@ -116,7 +116,7 @@ namespace xgEditor.CoreCLR
             menu.Item("Add 2D Composite", Icon.Move, () => view.AddComposite(control, true), tooltip: "Up, Down, Left and Right parts read as a 2D axis");
             menu.Item("Add 1D Composite", Icon.Split, () => view.AddComposite(control, false), tooltip: "Negative and Positive parts read as a 1D axis");
             menu.Separator();
-            menu.Item("Paste Binding", Icon.File, () => view.Paste(control, -1), enabled: ControlProfileEditorView.Clipboard is not null,
+            menu.Item("Paste Binding", Icon.Paste, () => view.Paste(control, -1), enabled: ControlProfileEditorView.Clipboard is not null,
                 tooltip: ControlProfileEditorView.Clipboard is { } copied ? $"Add {copied.DisplayName} at the end (Ctrl+V)" : "Copy a binding first");
             if (driver.DefaultsOf(control).Count > 0)
                 menu.Item("Reset to Defaults", Icon.Sort, () => view.ResetToDefaults(control), tooltip: $"Replace {control}'s bindings with its [Bind] defaults");

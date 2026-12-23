@@ -69,15 +69,15 @@ namespace xgEditor.CoreCLR
                 Selection.Set(created.ID);
         }
 
-        [ToolButton("Copy", Shortcut = "Ctrl+C", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Cards), Priority = 22,
+        [ToolButton("Copy", Shortcut = "Ctrl+C", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Copy), Priority = 22,
             AllowLocked = true, Validate = nameof(CanCopy), Tooltip = "Copy the selected actors and groups with everything in them, as JSON text")]
         public static void CopySelected() => SceneManager.Copy(Selection.Objects);
 
-        [ToolButton("Paste", Shortcut = "Ctrl+V", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.File), Priority = 23,
+        [ToolButton("Paste", Shortcut = "Ctrl+V", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Paste), Priority = 23,
             AllowLocked = true, Validate = nameof(CanPaste), Hint = nameof(PasteHint), Tooltip = "Paste the copied actors and groups next to the selected actor or group, else in the selected scene")]
         public static void PasteCopied() => Paste(SceneManager.CurrentPlace(), Selection.ActiveObject);
 
-        [ToolButton("Duplicate", Shortcut = "Ctrl+D", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Stack), Priority = 25,
+        [ToolButton("Duplicate", Shortcut = "Ctrl+D", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Duplicate), Priority = 25,
             Validate = nameof(CanDuplicate), Tooltip = "Copy the selected actors and groups with everything in them, next to them")]
         public static void DuplicateSelected() => Duplicate(Selection.Objects);
 

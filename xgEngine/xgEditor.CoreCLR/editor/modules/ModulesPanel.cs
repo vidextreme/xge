@@ -982,7 +982,7 @@ namespace xgEditor.CoreCLR
             Entry("Remove...", Icon.Trash, RemoveTip, RemoveReason, () => ConfirmRemove(info));
             menu.Separator();
             menu.Item("Save Config...", Icon.Save, () => _saveDialog.Open(), tooltip: SaveTip);
-            menu.Item("Copy Id", Icon.File, () => Gui.SetClipboard(info.Id), tooltip: "Copies the node id");
+            menu.Item("Copy Id", Icon.Copy, () => Gui.SetClipboard(info.Id), tooltip: "Copies the node id");
         }
 
         // Startup focus (gameconfig EngineConfig.FocusPanel, XG_UI_TEST_FOCUS=modules) and test hooks.

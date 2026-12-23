@@ -35,7 +35,7 @@ namespace xgEditor.CoreCLR
             object[] items = Selection.Contains(row) ? Selection.Objects : new[] { row };
             string many = items.Length > 1 ? $" {items.Length} Items" : string.Empty;
             string? copyWhy = SceneManager.CopyBlockedReason(row);
-            menu.Item("Copy" + many, Icon.Cards, () => SceneManager.Copy(items), enabled: copyWhy is null, tooltip: copyWhy ?? "Copy with everything in it, as JSON text",
+            menu.Item("Copy" + many, Icon.Copy, () => SceneManager.Copy(items), enabled: copyWhy is null, tooltip: copyWhy ?? "Copy with everything in it, as JSON text",
                 shortcut: ContextMenu.ShortcutOf(SceneCommands.CopyId));
             PasteItem(menu, "Paste", SceneManager.PlaceBeside(row), row);
             if (row is GroupRef)
@@ -44,7 +44,7 @@ namespace xgEditor.CoreCLR
                 PasteItem(menu, "Paste as Child", ActorPlace.Under((ActorID)row), null);
             string? duplicateWhy = SceneManager.DuplicateBlockedReason(row)
                 ?? (group is not null && SceneManager.IsGroupLocked(scene!, group.Id) || row is ActorID actor && ActorEditorState.IsLockedInHierarchy(actor) ? "It is locked" : null);
-            menu.Item("Duplicate" + many, Icon.Stack, () => SceneCommands.Duplicate(items), enabled: duplicateWhy is null,
+            menu.Item("Duplicate" + many, Icon.Duplicate, () => SceneCommands.Duplicate(items), enabled: duplicateWhy is null,
                 tooltip: duplicateWhy ?? "Copy with everything in it, next to it",
                 shortcut: ContextMenu.ShortcutOf(SceneCommands.DuplicateId), keywords: "clone");
         }
@@ -52,7 +52,7 @@ namespace xgEditor.CoreCLR
         private static void PasteItem(ContextMenu menu, string label, ActorPlace place, object? after)
         {
             NameHint hint = SceneManager.PasteHint(place);
-            menu.Item(label, Icon.File, () => SceneCommands.Paste(place, after), enabled: SceneManager.PasteBlockedReason(place) is null,
+            menu.Item(label, Icon.Paste, () => SceneCommands.Paste(place, after), enabled: SceneManager.PasteBlockedReason(place) is null,
                 tooltip: hint.Tooltip!(), shortcut: label == "Paste" ? ContextMenu.ShortcutOf(SceneCommands.PasteId) : null,
                 hint: label == "Paste" ? hint : null);
         }

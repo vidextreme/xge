@@ -891,7 +891,7 @@ namespace xgEditor.CoreCLR
             Painter draw = canvas.Draw;
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
             string[] labels = { "All", "Keyboard and Mouse", "Gamepad" };
-            Icon[] icons = { Icon.Cards, Icon.Cursor, Icon.Game };
+            Icon[] icons = { Icon.Cards, Icon.Keyboard, Icon.Game };
             float cell = (width - 2.0f) / labels.Length;
             for (int i = 0; i < labels.Length; i++)
                 if (ToggleButton.Draw(draw, "##scheme" + i, Rect.FromXYWH(1.0f + i * cell, 1.0f, cell - 2.0f, RowHeight), icons[i], null, labels[i], null,
@@ -1271,7 +1271,7 @@ namespace xgEditor.CoreCLR
         {
             ControlScheme.Gamepad => (Icon.Game, GamepadColor),
             ControlScheme.KeyboardMouse when path.StartsWith("Mouse", StringComparison.OrdinalIgnoreCase) => (Icon.Cursor, MouseColor),
-            ControlScheme.KeyboardMouse => (Icon.Rect, KeyboardColor),
+            ControlScheme.KeyboardMouse => (Icon.Keyboard, KeyboardColor),
             _ => (Icon.Link, Style.Color(StyleColor.TextDim)),
         };
 

@@ -2037,7 +2037,7 @@ namespace xgEditor.CoreCLR
             if (item.IsItem)
             {
                 bool hierarchy = item.Item!.Kind == MeshAssets.HierarchyKind;
-                draw.Icon(hierarchy ? Icon.Hierarchy : Icon.Data, rect.Center, size, hierarchy ? Style.Color(StyleColor.Icon) : new Color32(110, 190, 230, 255));
+                draw.Icon(hierarchy ? Icon.Hierarchy : Icon.Submesh, rect.Center, size, hierarchy ? Style.Color(StyleColor.Icon) : new Color32(110, 190, 230, 255));
                 return;
             }
             if (item.Up)

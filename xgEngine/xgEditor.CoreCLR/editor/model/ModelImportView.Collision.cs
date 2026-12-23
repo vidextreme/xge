@@ -231,7 +231,7 @@ namespace xgEditor.CoreCLR
                             EditorStyle.SelectionBar(draw, 0.0f, CollisionRowHeight);
                         }
                         Color32 textColor = Style.Color(itemSelected ? StyleColor.Text : StyleColor.TextDim);
-                        draw.Icon(Icon.Data, new Vector2(40.0f, cy), 11.0f, textColor);
+                        draw.Icon(Icon.Submesh, new Vector2(40.0f, cy), 11.0f, textColor);
                         draw.Text(new Vector2(50.0f, MathF.Round(cy - Gui.MeasureText(name).y * 0.5f)), textColor, Fit(name, width - EyeSize - 56.0f));
                         if (DrawEye(draw, width, itemShown, shown, $"{(itemShown ? "Hide" : "Show")} this submesh's {shows} in the preview"))
                         {
@@ -336,7 +336,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Horizontal())
             {
                 using (var icon = Gui.Canvas("##detail_icon", new Vector2(16.0f, 18.0f)))
-                    icon.Draw.Icon(Icon.Data, new Vector2(8.0f, 9.0f), 13.0f, Style.Color(StyleColor.TextDim));
+                    icon.Draw.Icon(Icon.Submesh, new Vector2(8.0f, 9.0f), 13.0f, Style.Color(StyleColor.TextDim));
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label(Fit(ModelSubmeshes.NameOf(item), MathF.Max(Gui.AvailableSize.x - 20.0f, 40.0f)));
             }

@@ -20,7 +20,7 @@ namespace xgEditor.CoreCLR
             Priority = 10, Validate = nameof(CanFrame), Tooltip = "Move the Scene view's camera to the selected actors")]
         public static void FrameSelected() => Scene?.FrameSelection();
 
-        [ToolToggle("Isometric", Shortcut = "Keypad5", ShortcutContext = "Scene", Category = "Scene", Group = "Navigate", Icon = nameof(Icon.TwoD),
+        [ToolToggle("Isometric", Shortcut = "Keypad5", ShortcutContext = "Scene", Category = "Scene", Group = "Navigate", Icon = nameof(Icon.Mesh),
             Priority = 20, State = nameof(IsIsometric), Validate = nameof(HasScene),
             Tooltip = "Orthographic projection with no perspective; from a free angle it turns the view to the isometric angle")]
         public static bool Isometric(bool requested)

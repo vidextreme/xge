@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "ImUIInternal.h"
+#include <algorithm>
 #include <cmath>
 
 namespace xg::imui::detail
@@ -298,56 +299,127 @@ namespace xg::imui::detail
         dl->AddConcavePolyFilled(points, count, col);
     }
 
+    namespace
+    {
+        // Draws on a 16-unit grid centred on O, a whole pixel. Edge and Mid put a coordinate on a pixel edge or centre, the
+        // same distance on both sides, so straight lines stay sharp and icons stay centred at every size.
+        struct Pen
+        {
+            ImDrawList* List;
+            ImVec2 O;
+            float K;
+            float T;
+            ImU32 Col;
+
+            float Edge(float v) const { const float a = ImFloor(ImFabs(v) * K + 0.5f); return v < 0.0f ? -a : a; }
+            float Mid(float v) const { const float a = (std::max)(ImFloor(ImFabs(v) * K), 0.0f) + 0.5f; return v < 0.0f ? -a : a; }
+            ImVec2 At(float x, float y) const { return ImVec2(O.x + x * K, O.y + y * K); }
+            ImVec2 On(float x, float y) const { return ImVec2(O.x + Mid(x), O.y + Mid(y)); }
+
+            void Path(std::initializer_list<ImVec2> points, bool closed = false, float width = 0.0f) const
+            {
+                List->AddPolyline(points.begin(), static_cast<int>(points.size()), Col, closed ? ImDrawFlags_Closed : ImDrawFlags_None, width > 0.0f ? width : T);
+            }
+            void Shape(std::initializer_list<ImVec2> points, ImU32 col = 0) const
+            {
+                ImVec2 p[16];
+                int n = 0;
+                for (const ImVec2& v : points)
+                    p[n++] = v;
+                float area = 0.0f;
+                for (int i = 0; i < n; ++i)
+                    area += p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y;
+                if (area < 0.0f)
+                    std::reverse(p, p + n);
+                List->AddConcavePolyFilled(p, n, col ? col : Col);
+            }
+            void Fill(float x0, float y0, float x1, float y1, float r = 0.0f, ImU32 col = 0) const
+            {
+                List->AddRectFilled(ImVec2(O.x + Edge(x0), O.y + Edge(y0)), ImVec2(O.x + Edge(x1), O.y + Edge(y1)), col ? col : Col, r * K);
+            }
+            void Box(float x0, float y0, float x1, float y1, float r = 0.0f) const
+            {
+                const ImVec2 a = On(x0, y0), b = On(x1, y1);
+                List->AddRect(ImVec2(a.x - 0.5f, a.y - 0.5f), ImVec2(b.x + 0.5f, b.y + 0.5f), Col, r * K, 0, T);
+            }
+            void Ring(float x, float y, float r, float width = 0.0f) const { List->AddCircle(At(x, y), r * K + 0.5f, Col, 0, width > 0.0f ? width : T); }
+            void Dot(float x, float y, float r, ImU32 col = 0) const { List->AddCircleFilled(At(x, y), r * K, col ? col : Col); }
+            void Arc(float x, float y, float r, float from, float to, float width = 0.0f) const
+            {
+                List->PathArcTo(At(x, y), r * K, from * IM_PI, to * IM_PI, 20);
+                List->PathStroke(Col, ImDrawFlags_None, width > 0.0f ? width : T);
+            }
+            // The shaft stops inside the head, so the tip stays sharp and both share one axis.
+            void Pointer(ImVec2 from, ImVec2 to, float head, float half, ImU32 col = 0) const
+            {
+                const float dx = to.x - from.x, dy = to.y - from.y;
+                const float length = sqrtf(dx * dx + dy * dy);
+                const ImVec2 d(dx / length, dy / length);
+                const float reach = head * K, side = half * K;
+                const ImVec2 base(to.x - d.x * reach, to.y - d.y * reach);
+                const ImVec2 shaft[] = { from, ImVec2(base.x + d.x * 0.5f, base.y + d.y * 0.5f) };
+                List->AddPolyline(shaft, 2, col ? col : Col, ImDrawFlags_None, T);
+                Shape({ to, ImVec2(base.x - d.y * side, base.y + d.x * side), ImVec2(base.x + d.y * side, base.y - d.x * side) }, col);
+            }
+        };
+
+        ImU32 Shade(ImU32 col, float by)
+        {
+            ImVec4 v = ImGui::ColorConvertU32ToFloat4(col);
+            auto mix = [by](float x) { return by >= 0.0f ? x + (1.0f - x) * by : x * (1.0f + by); };
+            return ImGui::ColorConvertFloat4ToU32(ImVec4(mix(v.x), mix(v.y), mix(v.z), v.w));
+        }
+    }
+
     void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col)
     {
         const float h = s * 0.5f;
+        const Pen p{ dl, ImVec2(ImFloor(c.x + 0.5f), ImFloor(c.y + 0.5f)), s / 16.0f, s <= 20.0f ? 1.25f : s / 16.0f, col };
+        const Pen even{ dl, p.O, p.K, (std::max)(2.0f, ImFloor(p.K * 0.65f + 0.5f) * 2.0f), col };
+        const ImU32 ink = IM_COL32(24, 24, 24, col >> IM_COL32_A_SHIFT);
         switch (icon)
         {
         case Icon::None:
             break;
         case Icon::Hierarchy:
-            for (int i = 0; i < 3; ++i)
-            {
-                float y = c.y - h * 0.6f + i * h * 0.6f;
-                float x = c.x - h * 0.7f + (i == 0 ? 0.0f : h * 0.35f);
-                dl->AddRectFilled(ImVec2(x, y - 1.5f), ImVec2(x + 3.0f, y + 1.5f), col);
-                dl->AddLine(ImVec2(x + 5.0f, y), ImVec2(c.x + h * 0.8f, y), col, 1.5f);
-            }
+            p.Fill(-7, -7, -3, -3, 0.5f);
+            p.Fill(1, -2, 7, 2, 0.5f);
+            p.Fill(1, 4, 7, 7.9f, 0.5f);
+            p.Path({ ImVec2(p.O.x + p.Mid(-5), p.O.y + p.Edge(-3)), p.On(-5, 6), ImVec2(p.O.x + p.Edge(1), p.O.y + p.Mid(6)) });
+            p.Path({ p.On(-5, 0.1f), ImVec2(p.O.x + p.Edge(1), p.O.y + p.Mid(0.1f)) });
             break;
         case Icon::SceneGrid:
-            for (int i = -1; i <= 1; i += 2)
-            {
-                dl->AddLine(ImVec2(c.x + i * h * 0.3f, c.y - h * 0.8f), ImVec2(c.x + i * h * 0.3f, c.y + h * 0.8f), col, 1.3f);
-                dl->AddLine(ImVec2(c.x - h * 0.8f, c.y + i * h * 0.3f), ImVec2(c.x + h * 0.8f, c.y + i * h * 0.3f), col, 1.3f);
-            }
+            p.Path({ p.At(-3.6f, -4.6f), p.At(3.6f, -4.6f), p.At(7.4f, 5.4f), p.At(-7.4f, 5.4f) }, true);
+            p.Path({ p.At(-1.2f, -4.6f), p.At(-2.5f, 5.4f) });
+            p.Path({ p.At(1.2f, -4.6f), p.At(2.5f, 5.4f) });
+            p.Path({ ImVec2(p.At(-5.0f, 0).x, p.O.y + p.Mid(-1.0f)), ImVec2(p.At(5.0f, 0).x, p.O.y + p.Mid(-1.0f)) });
             break;
         case Icon::Game:
-            dl->AddRect(ImVec2(c.x - h * 0.9f, c.y - h * 0.5f), ImVec2(c.x + h * 0.9f, c.y + h * 0.55f), col, h * 0.4f, 0, 1.3f);
-            dl->AddLine(ImVec2(c.x - h * 0.65f, c.y), ImVec2(c.x - h * 0.2f, c.y), col, 1.3f);
-            dl->AddLine(ImVec2(c.x - h * 0.42f, c.y - h * 0.23f), ImVec2(c.x - h * 0.42f, c.y + h * 0.23f), col, 1.3f);
-            dl->AddCircleFilled(ImVec2(c.x + h * 0.3f, c.y + h * 0.05f), 1.4f, col);
-            dl->AddCircleFilled(ImVec2(c.x + h * 0.55f, c.y - h * 0.15f), 1.4f, col);
+            p.Shape({ p.At(-4.5f, -4), p.At(4.5f, -4), p.At(6.5f, -2.8f), p.At(7.8f, 3), p.At(7, 5), p.At(5.4f, 5), p.At(3, 2.4f), p.At(-3, 2.4f),
+                p.At(-5.4f, 5), p.At(-7, 5), p.At(-7.8f, 3), p.At(-6.5f, -2.8f) });
+            p.Fill(-5.2f, -1.4f, -1.4f, -0.1f, 0, ink);
+            p.Fill(-4, -2.7f, -2.6f, 1.2f, 0, ink);
+            p.Dot(2.4f, 0.1f, 1.0f, ink);
+            p.Dot(4.6f, -1.6f, 1.0f, ink);
             break;
         case Icon::Inspector:
-        case Icon::Stats:
-            dl->AddCircle(c, h * 0.82f, col, 16, 1.3f);
-            dl->AddCircleFilled(ImVec2(c.x, c.y - h * 0.38f), 1.2f, col);
-            dl->AddLine(ImVec2(c.x, c.y - h * 0.1f), ImVec2(c.x, c.y + h * 0.45f), col, 1.5f);
+            p.Ring(0, 0, 6.8f);
+            p.Fill(-1, -4, 1, -2);
+            p.Fill(-1, -0.8f, 1, 4);
             break;
-        case Icon::Project:
+        case Icon::Stats:
+            p.Fill(-7, 1, -3, 7, 0.4f);
+            p.Fill(-2, -3, 2, 7, 0.4f);
+            p.Fill(3, -7, 7, 7, 0.4f);
+            break;
         case Icon::Folder:
-            dl->AddRectFilled(ImVec2(c.x - h * 0.85f, c.y - h * 0.65f), ImVec2(c.x - h * 0.1f, c.y - h * 0.3f), col, 1.0f);
-            dl->AddRectFilled(ImVec2(c.x - h * 0.85f, c.y - h * 0.45f), ImVec2(c.x + h * 0.85f, c.y + h * 0.65f), col, 1.5f);
+        case Icon::Project:
+            p.Shape({ p.At(-7, -5.6f), p.At(-1.6f, -5.6f), p.At(0.2f, -3.6f), p.At(7, -3.6f), p.At(7, 5.8f), p.At(-7, 5.8f) });
             break;
         case Icon::FolderOpen:
-        {
-            dl->AddRectFilled(ImVec2(c.x - h * 0.85f, c.y - h * 0.65f), ImVec2(c.x - h * 0.1f, c.y - h * 0.3f), col, 1.0f);
-            dl->AddRect(ImVec2(c.x - h * 0.85f, c.y - h * 0.45f), ImVec2(c.x + h * 0.7f, c.y + h * 0.65f), col, 1.5f, 0, 1.2f);
-            const ImVec2 front[] = { ImVec2(c.x - h * 0.6f, c.y - h * 0.05f), ImVec2(c.x + h * 1.0f, c.y - h * 0.05f), ImVec2(c.x + h * 0.7f, c.y + h * 0.65f),
-                ImVec2(c.x - h * 0.85f, c.y + h * 0.65f) };
-            dl->AddConvexPolyFilled(front, 4, col);
+            p.Shape({ p.At(-7, -5.6f), p.At(-1.8f, -5.6f), p.At(0, -3.6f), p.At(5.4f, -3.6f), p.At(5.4f, -1.6f), p.At(-4.4f, -1.6f), p.At(-7, 4.4f) }, Shade(col, -0.3f));
+            p.Shape({ p.At(-3.8f, -0.6f), p.At(7.8f, -0.6f), p.At(5.2f, 5.8f), p.At(-6.6f, 5.8f) });
             break;
-        }
         case Icon::Link:
         {
             const ImVec2 u(0.7071f, -0.7071f);
@@ -373,43 +445,44 @@ namespace xg::imui::detail
         case Icon::Group:
         case Icon::GroupOpen:
         {
-            const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.85f) + 0.5f);
-            const ImVec2 hi(ImFloor(c.x + h * 0.85f) + 0.5f, ImFloor(c.y + h * 0.85f) + 0.5f);
-            const float arm = h * 0.5f;
-            const ImVec2 corners[4][3] = {
-                { ImVec2(lo.x, lo.y + arm), lo, ImVec2(lo.x + arm, lo.y) },
-                { ImVec2(hi.x - arm, lo.y), ImVec2(hi.x, lo.y), ImVec2(hi.x, lo.y + arm) },
-                { ImVec2(hi.x, hi.y - arm), hi, ImVec2(hi.x - arm, hi.y) },
-                { ImVec2(lo.x + arm, hi.y), ImVec2(lo.x, hi.y), ImVec2(lo.x, hi.y - arm) },
-            };
-            for (const auto& corner : corners)
-                dl->AddPolyline(corner, 3, col, ImDrawFlags_None, 1.4f);
-            const float inner = h * 0.42f;
+            const ImVec2 a = p.On(-6.8f, -6.8f), b = p.On(6.8f, 6.8f);
+            const float arm = ImFloor(3.6f * p.K);
+            p.Path({ ImVec2(a.x, a.y + arm), a, ImVec2(a.x + arm, a.y) });
+            p.Path({ ImVec2(b.x - arm, a.y), ImVec2(b.x, a.y), ImVec2(b.x, a.y + arm) });
+            p.Path({ ImVec2(b.x, b.y - arm), b, ImVec2(b.x - arm, b.y) });
+            p.Path({ ImVec2(a.x + arm, b.y), ImVec2(a.x, b.y), ImVec2(a.x, b.y - arm) });
             if (icon == Icon::Group)
-                dl->AddRectFilled(ImVec2(c.x - inner, c.y - inner), ImVec2(c.x + inner, c.y + inner), col, 1.5f);
+                p.Fill(-3.6f, -3.6f, 3.6f, 3.6f, 0.6f);
             else
-                dl->AddRect(ImVec2(c.x - inner, c.y - inner), ImVec2(c.x + inner, c.y + inner), col, 1.5f, 0, 1.2f);
+                p.Box(-3.2f, -3.2f, 3.2f, 3.2f, 0.6f);
             break;
         }
         case Icon::Console:
-            dl->AddRect(ImVec2(c.x - h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.85f, c.y + h * 0.7f), col, 1.5f, 0, 1.2f);
-            dl->AddLine(ImVec2(c.x - h * 0.5f, c.y - h * 0.3f), ImVec2(c.x - h * 0.15f, c.y), col, 1.3f);
-            dl->AddLine(ImVec2(c.x - h * 0.15f, c.y), ImVec2(c.x - h * 0.5f, c.y + h * 0.3f), col, 1.3f);
-            dl->AddLine(ImVec2(c.x + h * 0.05f, c.y + h * 0.35f), ImVec2(c.x + h * 0.5f, c.y + h * 0.35f), col, 1.3f);
+            p.Box(-7, -6, 7, 6, 1.2f);
+            p.Path({ p.At(-4.4f, -2.8f), p.At(-1.6f, 0), p.At(-4.4f, 2.8f) });
+            p.Path({ p.On(0.3f, 2.8f), p.On(4.4f, 2.8f) });
             break;
         case Icon::Lighting:
-        case Icon::Light:
-            dl->AddCircleFilled(c, h * 0.35f, col);
+            p.Ring(0, 0, 3.6f);
+            dl->PathArcTo(p.At(0, 0), 3.6f * p.K, IM_PI * 0.5f, IM_PI * 1.5f, 16);
+            dl->PathFillConvex(col);
             for (int i = 0; i < 8; ++i)
             {
-                float a = i * (IM_PI / 4.0f);
-                dl->AddLine(ImVec2(c.x + cosf(a) * h * 0.55f, c.y + sinf(a) * h * 0.55f),
-                            ImVec2(c.x + cosf(a) * h * 0.9f, c.y + sinf(a) * h * 0.9f), col, 1.2f);
+                const float a = i * IM_PI * 0.25f, x = cosf(a), y = sinf(a);
+                even.Path({ p.At(x * 5.5f, y * 5.5f), p.At(x * 7.4f, y * 7.4f) });
+            }
+            break;
+        case Icon::Light:
+            p.Dot(0, 0, 3.1f);
+            for (int i = 0; i < 8; ++i)
+            {
+                const float a = i * IM_PI * 0.25f, x = cosf(a), y = sinf(a);
+                even.Path({ p.At(x * 4.6f, y * 4.6f), p.At(x * 7.2f, y * 7.2f) });
             }
             break;
         case Icon::Plus:
-            dl->AddLine(ImVec2(c.x - h * 0.7f, c.y), ImVec2(c.x + h * 0.7f, c.y), col, 1.5f);
-            dl->AddLine(ImVec2(c.x, c.y - h * 0.7f), ImVec2(c.x, c.y + h * 0.7f), col, 1.5f);
+            p.Fill(-6, -1, 6, 1);
+            p.Fill(-1, -6, 1, 6);
             break;
         case Icon::Search:
             dl->AddCircle(ImVec2(c.x - h * 0.15f, c.y - h * 0.15f), h * 0.5f, col, 12, 1.5f);
@@ -417,19 +490,18 @@ namespace xg::imui::detail
             break;
         case Icon::Star:
         {
-            ImVec2 pts[10];
+            ImVec2 points[10];
             for (int i = 0; i < 10; ++i)
             {
-                float a = -IM_PI * 0.5f + i * IM_PI / 5.0f;
-                float r = (i % 2) ? h * 0.4f : h * 0.9f;
-                pts[i] = ImVec2(c.x + cosf(a) * r, c.y + sinf(a) * r + h * 0.08f);
+                const float a = IM_PI * (i * 0.2f - 0.5f), r = i % 2 ? 3.1f : 7.0f;
+                points[i] = p.At(cosf(a) * r, sinf(a) * r + 0.6f);
             }
-            dl->AddPolyline(pts, 10, col, ImDrawFlags_Closed, 1.2f);
+            dl->AddPolyline(points, 10, col, ImDrawFlags_Closed, p.T);
             break;
         }
         case Icon::Kebab:
-            for (int i = -1; i <= 1; ++i)
-                dl->AddCircleFilled(ImVec2(c.x, c.y + i * h * 0.55f), 1.3f, col);
+            for (float y : { -5.0f, 0.0f, 5.0f })
+                p.Fill(-1.2f, y - 1.2f, 1.2f, y + 1.2f, 0.8f);
             break;
         case Icon::Account:
             dl->AddCircle(c, h * 0.85f, col, 20, 1.2f);
@@ -444,169 +516,175 @@ namespace xg::imui::detail
             dl->AddRectFilled(ImVec2(c.x - h * 0.4f, c.y + h * 0.1f), ImVec2(c.x + h * 0.5f, c.y + h * 0.5f), col);
             break;
         case Icon::Branch:
-            dl->AddLine(ImVec2(c.x - h * 0.4f, c.y - h * 0.45f), ImVec2(c.x - h * 0.4f, c.y + h * 0.45f), col, 1.3f);
-            dl->AddBezierQuadratic(ImVec2(c.x + h * 0.45f, c.y - h * 0.15f), ImVec2(c.x + h * 0.45f, c.y + h * 0.3f),
-                                   ImVec2(c.x - h * 0.4f, c.y + h * 0.3f), col, 1.3f);
-            dl->AddCircle(ImVec2(c.x - h * 0.4f, c.y - h * 0.62f), h * 0.18f, col, 8, 1.2f);
-            dl->AddCircle(ImVec2(c.x - h * 0.4f, c.y + h * 0.62f), h * 0.18f, col, 8, 1.2f);
-            dl->AddCircle(ImVec2(c.x + h * 0.45f, c.y - h * 0.32f), h * 0.18f, col, 8, 1.2f);
+            p.Path({ p.At(-4, -3), p.At(-4, 3) });
+            p.Arc(-0.5f, -1.5f, 4.5f, 0, 0.5f);
+            p.Path({ p.At(-0.5f, 3), p.At(-4, 3.6f) });
+            p.Dot(-4, -5, 2.2f);
+            p.Dot(-4, 5, 2.2f);
+            p.Dot(4, -3.4f, 2.2f);
             break;
         case Icon::Play:
-            dl->AddTriangleFilled(ImVec2(c.x - h * 0.5f, c.y - h * 0.7f), ImVec2(c.x + h * 0.7f, c.y), ImVec2(c.x - h * 0.5f, c.y + h * 0.7f), col);
+            p.Shape({ p.At(-4.6f, -6.4f), p.At(6.6f, 0), p.At(-4.6f, 6.4f) });
             break;
         case Icon::Pause:
-            dl->AddRectFilled(ImVec2(c.x - h * 0.55f, c.y - h * 0.65f), ImVec2(c.x - h * 0.15f, c.y + h * 0.65f), col);
-            dl->AddRectFilled(ImVec2(c.x + h * 0.15f, c.y - h * 0.65f), ImVec2(c.x + h * 0.55f, c.y + h * 0.65f), col);
+            p.Fill(-5, -6, -1.4f, 6, 0.5f);
+            p.Fill(1.4f, -6, 5, 6, 0.5f);
             break;
         case Icon::Step:
-            dl->AddRectFilled(ImVec2(c.x + h * 0.4f, c.y - h * 0.65f), ImVec2(c.x + h * 0.65f, c.y + h * 0.65f), col);
-            dl->AddTriangleFilled(ImVec2(c.x - h * 0.65f, c.y - h * 0.65f), ImVec2(c.x + h * 0.3f, c.y), ImVec2(c.x - h * 0.65f, c.y + h * 0.65f), col);
+            p.Shape({ p.At(-6, -6), p.At(2.8f, 0), p.At(-6, 6) });
+            p.Fill(3.4f, -6, 6, 6);
             break;
         case Icon::Hand:
-            dl->AddRectFilled(ImVec2(c.x - h * 0.5f, c.y - h * 0.1f), ImVec2(c.x + h * 0.5f, c.y + h * 0.8f), col, h * 0.3f);
+        {
+            const float w = 2.0f * p.K;
+            const float tops[] = { -4.6f, -6.6f, -6.2f, -4.0f };
             for (int i = 0; i < 4; ++i)
             {
-                float x = c.x - h * 0.375f + i * h * 0.25f;
-                float top = c.y - h * ((i == 1 || i == 2) ? 0.85f : 0.65f);
-                dl->AddLine(ImVec2(x, c.y), ImVec2(x, top), col, h * 0.2f);
+                const float x = -2.6f + i * 2.5f;
+                const ImVec2 a = p.At(x, 1), b = p.At(x, tops[i]);
+                dl->AddRectFilled(ImVec2(b.x - w * 0.5f, b.y), ImVec2(a.x + w * 0.5f, a.y), col, w * 0.5f, ImDrawFlags_RoundCornersTop);
             }
-            dl->AddLine(ImVec2(c.x - h * 0.45f, c.y + h * 0.3f), ImVec2(c.x - h * 0.85f, c.y - h * 0.05f), col, h * 0.2f);
-            break;
-        case Icon::Move:
-            Arrow(dl, c, ImVec2(c.x + h * 0.9f, c.y), col, h * 0.35f);
-            Arrow(dl, c, ImVec2(c.x - h * 0.9f, c.y), col, h * 0.35f);
-            Arrow(dl, c, ImVec2(c.x, c.y + h * 0.9f), col, h * 0.35f);
-            Arrow(dl, c, ImVec2(c.x, c.y - h * 0.9f), col, h * 0.35f);
-            break;
-        case Icon::Rotate:
-            dl->PathArcTo(c, h * 0.7f, IM_PI * 0.15f, IM_PI * 1.75f, 16);
-            dl->PathStroke(col, 0, 1.6f);
-            Arrow(dl, ImVec2(c.x + cosf(IM_PI * 1.6f) * h * 0.7f, c.y + sinf(IM_PI * 1.6f) * h * 0.7f),
-                      ImVec2(c.x + cosf(IM_PI * 1.78f) * h * 0.72f, c.y + sinf(IM_PI * 1.78f) * h * 0.72f), col, h * 0.4f);
-            break;
-        case Icon::Scale:
-            dl->AddRect(ImVec2(c.x - h * 0.85f, c.y - h * 0.2f), ImVec2(c.x + h * 0.2f, c.y + h * 0.85f), col, 1.0f, 0, 1.3f);
-            Arrow(dl, ImVec2(c.x - h * 0.1f, c.y + h * 0.1f), ImVec2(c.x + h * 0.85f, c.y - h * 0.85f), col, h * 0.4f);
-            break;
-        case Icon::Rect:
-        {
-            ImVec2 a(c.x - h * 0.7f, c.y - h * 0.55f), b(c.x + h * 0.7f, c.y + h * 0.55f);
-            dl->AddRect(a, b, col, 0.0f, 0, 1.2f);
-            const ImVec2 corners[4] = { a, ImVec2(b.x, a.y), b, ImVec2(a.x, b.y) };
-            for (const ImVec2& k : corners)
-                dl->AddRectFilled(ImVec2(k.x - 1.5f, k.y - 1.5f), ImVec2(k.x + 1.5f, k.y + 1.5f), col);
+            p.Shape({ p.At(-3.6f, 0), p.At(5.9f, 0), p.At(5.9f, 3.4f), p.At(4.6f, 6.2f), p.At(2.8f, 7.4f), p.At(-0.6f, 7.4f), p.At(-2.6f, 6), p.At(-6.9f, 1.4f),
+                p.At(-6.3f, 0.2f), p.At(-5.2f, 0.2f), p.At(-3.6f, 1.7f) });
             break;
         }
+        case Icon::Move:
         case Icon::Transform:
-            DrawIcon(dl, Icon::Move, c, s * 0.8f, col);
-            dl->AddCircle(c, h * 0.95f, col, 16, 1.2f);
-            break;
-        case Icon::PivotCenter:
-            dl->AddCircle(c, h * 0.62f, col, 16, 1.3f);
-            dl->AddCircleFilled(c, h * 0.2f, col);
+        {
+            const bool ring = icon == Icon::Transform;
+            const float reach = ring ? 5.4f : 7.8f, head = ring ? 2.4f : 2.9f, half = ring ? 1.9f : 2.3f;
             for (int i = 0; i < 4; ++i)
             {
-                float a = i * IM_PI * 0.5f;
-                dl->AddLine(ImVec2(c.x + cosf(a) * h * 0.62f, c.y + sinf(a) * h * 0.62f),
-                            ImVec2(c.x + cosf(a) * h * 0.95f, c.y + sinf(a) * h * 0.95f), col, 1.3f);
+                const float x = i == 0 ? 1.0f : i == 1 ? -1.0f : 0.0f, y = i == 2 ? 1.0f : i == 3 ? -1.0f : 0.0f;
+                even.Pointer(p.At(0, 0), p.At(x * reach, y * reach), head, half);
+            }
+            if (ring)
+                p.Ring(0, 0, 7.3f);
+            break;
+        }
+        case Icon::Rotate:
+            p.Arc(0, 0.4f, 5.8f, -0.02f, 1.62f, (std::max)(1.4f, p.K * 1.4f));
+            p.Shape({ p.At(1.6f, -8), p.At(6.4f, -4.4f), p.At(1.0f, -2.2f) });
+            break;
+        case Icon::Scale:
+            p.Box(-7, -0.6f, 0.6f, 7, 0.5f);
+            p.Pointer(p.At(-3, 3), p.At(7.2f, -7.2f), 3.8f, 2.4f);
+            break;
+        case Icon::Rect:
+            p.Box(-5.5f, -4.5f, 5.5f, 4.5f);
+            for (float x : { -5.5f, 5.5f })
+                for (float y : { -4.5f, 4.5f })
+                {
+                    const ImVec2 k = p.On(x, y);
+                    const float r = (std::max)(1.5f, ImFloor(1.5f * p.K) + 0.5f);
+                    dl->AddRectFilled(ImVec2(k.x - r, k.y - r), ImVec2(k.x + r, k.y + r), col);
+                }
+            break;
+        case Icon::PivotCenter:
+            p.Ring(0, 0, 4.8f);
+            p.Dot(0, 0, 1.6f);
+            for (int i = 0; i < 4; ++i)
+            {
+                const float x = i == 0 ? 1.0f : i == 1 ? -1.0f : 0.0f, y = i == 2 ? 1.0f : i == 3 ? -1.0f : 0.0f;
+                even.Path({ p.At(x * 4.8f, y * 4.8f), p.At(x * 7.7f, y * 7.7f) });
             }
             break;
         case Icon::PivotLocal:
         {
-            ImVec2 o(c.x - h * 0.45f, c.y + h * 0.45f);
-            Arrow(dl, o, ImVec2(o.x + h * 1.25f, o.y), col, h * 0.3f, 1.3f);
-            Arrow(dl, o, ImVec2(o.x, o.y - h * 1.25f), col, h * 0.3f, 1.3f);
-            dl->AddCircleFilled(o, h * 0.22f, col);
+            const ImVec2 o = p.On(-4.5f, 4.5f);
+            p.Pointer(o, ImVec2(p.At(7.4f, 0).x, o.y), 3.4f, 2.4f);
+            p.Pointer(o, ImVec2(o.x, p.At(0, -7.4f).y), 3.4f, 2.4f);
+            dl->AddCircleFilled(o, 1.9f * p.K, col);
             break;
         }
         case Icon::Globe:
-            dl->AddCircle(c, h * 0.8f, col, 16, 1.3f);
-            dl->AddLine(ImVec2(c.x - h * 0.8f, c.y), ImVec2(c.x + h * 0.8f, c.y), col, 1.0f);
-            dl->AddEllipse(c, ImVec2(h * 0.35f, h * 0.8f), col, 0.0f, 16, 1.0f);
+        case Icon::Wire:
+        {
+            const float r = 6.7f, thin = (std::max)(1.0f, p.K);
+            p.Ring(0, 0, r);
+            dl->AddEllipse(p.At(0, 0), ImVec2(2.9f * p.K, r * p.K), col, 0.0f, 24, thin);
+            if (icon == Icon::Wire)
+                dl->AddEllipse(p.At(0, 0), ImVec2(r * p.K, 2.9f * p.K), col, 0.0f, 24, thin);
+            else
+                for (float y : { -2.4f, 2.4f })
+                    p.Path({ ImVec2(p.At(-6.2f, 0).x, p.O.y + p.Mid(y)), ImVec2(p.At(6.2f, 0).x, p.O.y + p.Mid(y)) }, false, thin);
             break;
+        }
         case Icon::Magnet:
-            dl->PathArcTo(ImVec2(c.x, c.y + h * 0.05f), h * 0.55f, 0.0f, IM_PI, 12);
-            dl->PathStroke(col, 0, h * 0.32f);
-            dl->AddLine(ImVec2(c.x - h * 0.55f, c.y + h * 0.05f), ImVec2(c.x - h * 0.55f, c.y - h * 0.75f), col, h * 0.32f);
-            dl->AddLine(ImVec2(c.x + h * 0.55f, c.y + h * 0.05f), ImVec2(c.x + h * 0.55f, c.y - h * 0.75f), col, h * 0.32f);
+        {
+            const float w = 3.4f * p.K;
+            const ImU32 pole = Shade(col, 0.6f);
+            dl->PathLineTo(p.At(-4.6f, -2.4f));
+            dl->PathArcTo(p.At(0, 1.6f), 4.6f * p.K, IM_PI, 0.0f, 20);
+            dl->PathLineTo(p.At(4.6f, -2.4f));
+            dl->PathStroke(col, ImDrawFlags_None, w);
+            p.Fill(-6.3f, -6.8f, -2.9f, -3.5f, 0, pole);
+            p.Fill(2.9f, -6.8f, 6.3f, -3.5f, 0, pole);
             break;
+        }
         case Icon::Sphere:
             dl->AddCircleFilled(c, h * 0.78f, WithAlpha(col, 0.85f), 20);
             dl->AddCircleFilled(ImVec2(c.x - h * 0.25f, c.y - h * 0.25f), h * 0.25f, WithAlpha(IM_COL32_WHITE, 0.45f), 12);
             break;
-        case Icon::Wire:
-            dl->AddCircle(c, h * 0.75f, col, 16, 1.2f);
-            dl->AddEllipse(c, ImVec2(h * 0.75f, h * 0.3f), col, 0.0f, 16, 1.0f);
-            dl->AddEllipse(c, ImVec2(h * 0.3f, h * 0.75f), col, 0.0f, 16, 1.0f);
-            break;
         case Icon::TwoD:
         {
-            ImFont* bold = ImGui::GetIO().Fonts->Fonts.Size > 2 ? ImGui::GetIO().Fonts->Fonts[2] : ImGui::GetFont();
-            const float size = 11.0f;
-            ImVec2 ts = bold->CalcTextSizeA(size, FLT_MAX, 0.0f, "2D");
-            dl->AddText(bold, size, ImVec2(ImFloor(c.x - ts.x * 0.5f), ImFloor(c.y - ts.y * 0.5f)), col, "2D");
+            ImFont* bold = FontSlot(2);
+            const float size = ImFloor((std::max)(s * 0.95f, 11.0f));
+            const ImVec2 extent = bold->CalcTextSizeA(size, FLT_MAX, 0.0f, "2D");
+            dl->AddText(bold, size, ImVec2(ImFloor(p.O.x - extent.x * 0.5f + 0.5f), ImFloor(p.O.y - extent.y * 0.5f)), col, "2D");
             break;
         }
         case Icon::Audio:
-            dl->AddRectFilled(ImVec2(c.x - h * 0.8f, c.y - h * 0.25f), ImVec2(c.x - h * 0.45f, c.y + h * 0.25f), col);
-            dl->AddTriangleFilled(ImVec2(c.x - h * 0.5f, c.y - h * 0.25f), ImVec2(c.x + h * 0.05f, c.y - h * 0.7f), ImVec2(c.x + h * 0.05f, c.y + h * 0.7f), col);
-            dl->AddTriangleFilled(ImVec2(c.x - h * 0.5f, c.y - h * 0.25f), ImVec2(c.x + h * 0.05f, c.y + h * 0.7f), ImVec2(c.x - h * 0.5f, c.y + h * 0.25f), col);
-            dl->PathArcTo(ImVec2(c.x + h * 0.05f, c.y), h * 0.45f, -IM_PI * 0.3f, IM_PI * 0.3f, 6);
-            dl->PathStroke(col, 0, 1.2f);
-            dl->PathArcTo(ImVec2(c.x + h * 0.05f, c.y), h * 0.8f, -IM_PI * 0.3f, IM_PI * 0.3f, 8);
-            dl->PathStroke(col, 0, 1.2f);
+            p.Shape({ p.At(-7, -2.4f), p.At(-4.2f, -2.4f), p.At(-0.2f, -6), p.At(-0.2f, 6), p.At(-4.2f, 2.4f), p.At(-7, 2.4f) });
+            p.Arc(-0.6f, 0, 3.7f, -0.27f, 0.27f);
+            p.Arc(-0.6f, 0, 7.2f, -0.27f, 0.27f);
             break;
         case Icon::Effects:
-        {
-            auto sparkle = [&](ImVec2 p, float r)
+            for (const ImVec4& star : { ImVec4(-1.6f, 1.2f, 6.2f, 1.7f), ImVec4(5.0f, -5.0f, 2.9f, 0.9f) })
             {
-                dl->AddQuadFilled(ImVec2(p.x, p.y - r), ImVec2(p.x + r * 0.22f, p.y), ImVec2(p.x, p.y + r), ImVec2(p.x - r * 0.22f, p.y), col);
-                dl->AddQuadFilled(ImVec2(p.x - r, p.y), ImVec2(p.x, p.y - r * 0.22f), ImVec2(p.x + r, p.y), ImVec2(p.x, p.y + r * 0.22f), col);
-            };
-            sparkle(ImVec2(c.x - h * 0.15f, c.y + h * 0.1f), h * 0.75f);
-            sparkle(ImVec2(c.x + h * 0.6f, c.y - h * 0.55f), h * 0.35f);
+                const float r = star.z, w = star.w;
+                p.Shape({ p.At(star.x, star.y - r), p.At(star.x + w, star.y - w), p.At(star.x + r, star.y), p.At(star.x + w, star.y + w), p.At(star.x, star.y + r),
+                    p.At(star.x - w, star.y + w), p.At(star.x - r, star.y), p.At(star.x - w, star.y - w) });
+            }
+            break;
+        case Icon::Eye:
+        case Icon::EyeOff:
+        {
+            const float r = 8.6f, d = 4.0f, a = asinf(6.9f / r) / IM_PI;
+            const float reach = sqrtf(r * r - 6.9f * 6.9f);
+            dl->PathArcTo(p.At(0, reach), r * p.K, IM_PI * (1.5f - a), IM_PI * (1.5f + a), 16);
+            dl->PathArcTo(p.At(0, -reach), r * p.K, IM_PI * (0.5f - a), IM_PI * (0.5f + a), 16);
+            dl->PathStroke(col, ImDrawFlags_Closed, p.T);
+            p.Dot(0, 0, d * 0.58f);
+            if (icon == Icon::EyeOff)
+                p.Path({ p.At(-6.2f, 6.2f), p.At(6.2f, -6.2f) }, false, (std::max)(1.6f, 1.6f * p.K));
             break;
         }
-        case Icon::Eye:
-            dl->PathArcTo(ImVec2(c.x, c.y + h * 0.75f), h * 1.05f, IM_PI * 1.22f, IM_PI * 1.78f, 12);
-            dl->PathArcTo(ImVec2(c.x, c.y - h * 0.75f), h * 1.05f, IM_PI * 0.22f, IM_PI * 0.78f, 12);
-            dl->PathStroke(col, ImDrawFlags_Closed, 1.2f);
-            dl->AddCircleFilled(c, h * 0.3f, col);
-            break;
-        case Icon::EyeOff:
-            dl->PathArcTo(ImVec2(c.x, c.y + h * 0.75f), h * 1.05f, IM_PI * 1.22f, IM_PI * 1.78f, 12);
-            dl->PathArcTo(ImVec2(c.x, c.y - h * 0.75f), h * 1.05f, IM_PI * 0.22f, IM_PI * 0.78f, 12);
-            dl->PathStroke(col, ImDrawFlags_Closed, 1.2f);
-            dl->AddCircleFilled(c, h * 0.28f, col);
-            dl->AddLine(ImVec2(c.x - h * 0.75f, c.y + h * 0.75f), ImVec2(c.x + h * 0.75f, c.y - h * 0.75f), col, 1.4f);
-            break;
         case Icon::Gizmo:
         {
-            ImVec2 o(c.x - h * 0.45f, c.y + h * 0.4f);
-            Arrow(dl, o, ImVec2(o.x + h * 1.3f, o.y), col, h * 0.3f, 1.2f);
-            Arrow(dl, o, ImVec2(o.x, o.y - h * 1.3f), col, h * 0.3f, 1.2f);
-            Arrow(dl, o, ImVec2(o.x + h * 0.9f, o.y - h * 0.9f), col, h * 0.3f, 1.2f);
+            const ImVec2 o = p.On(-4.5f, 4.5f);
+            p.Pointer(o, p.At(4.6f, -4.6f), 3.2f, 2.0f);
+            p.Pointer(o, ImVec2(p.At(7.4f, 0).x, o.y), 3.2f, 2.2f);
+            p.Pointer(o, ImVec2(o.x, p.At(0, -7.4f).y), 3.2f, 2.2f);
             break;
         }
         case Icon::Scene:
-            dl->AddCircleFilled(ImVec2(c.x - h * 0.3f, c.y + h * 0.3f), h * 0.45f, col);
-            dl->AddTriangleFilled(ImVec2(c.x + h * 0.3f, c.y - h * 0.85f), ImVec2(c.x - h * 0.2f, c.y), ImVec2(c.x + h * 0.85f, c.y), col);
+            p.Shape({ p.At(2.6f, -7), p.At(7.6f, 1.4f), p.At(0.6f, 1.4f), p.At(-0.6f, 0), p.At(-1.2f, -0.7f) });
+            p.Dot(-3.3f, 3.3f, 3.8f);
             break;
         case Icon::Camera:
-            dl->AddRectFilled(ImVec2(c.x - h * 0.85f, c.y - h * 0.45f), ImVec2(c.x + h * 0.3f, c.y + h * 0.45f), col, 1.5f);
-            dl->AddTriangleFilled(ImVec2(c.x + h * 0.3f, c.y), ImVec2(c.x + h * 0.9f, c.y - h * 0.45f), ImVec2(c.x + h * 0.9f, c.y + h * 0.45f), col);
+            p.Fill(-7.4f, -4.4f, 2.4f, 4.4f, 1.2f);
+            p.Shape({ p.At(3.2f, -1), p.At(7.4f, -3.8f), p.At(7.4f, 3.8f), p.At(3.2f, 1) });
             break;
         case Icon::Mesh:
-        {
-            ImVec2 top(c.x, c.y - h * 0.9f), l(c.x - h * 0.8f, c.y - h * 0.45f), r(c.x + h * 0.8f, c.y - h * 0.45f);
-            ImVec2 m(c.x, c.y), bl(c.x - h * 0.8f, c.y + h * 0.45f), br(c.x + h * 0.8f, c.y + h * 0.45f), b(c.x, c.y + h * 0.9f);
-            dl->AddQuad(top, r, m, l, col, 1.2f);
-            dl->AddQuad(l, m, b, bl, col, 1.2f);
-            dl->AddQuad(m, r, br, b, col, 1.2f);
+            p.Path({ p.At(0, -7.2f), p.At(6.4f, -3.6f), p.At(6.4f, 3.6f), p.At(0, 7.2f), p.At(-6.4f, 3.6f), p.At(-6.4f, -3.6f) }, true);
+            p.Path({ p.At(-6.4f, -3.6f), p.At(0, 0), p.At(6.4f, -3.6f) });
+            p.Path({ p.At(0, 0), p.At(0, 7.2f) });
             break;
-        }
         case Icon::Object:
-            dl->AddRectFilled(ImVec2(c.x - h * 0.6f, c.y - h * 0.6f), ImVec2(c.x + h * 0.6f, c.y + h * 0.6f), col, 2.0f);
+            p.Fill(-7, -6, 7, -2.6f, 0.6f);
+            p.Shape({ p.At(-6, -1.4f), p.At(6, -1.4f), p.At(6, 6.4f), p.At(-6, 6.4f) });
+            p.Fill(-2, 0.6f, 2, 2.4f, 0, ink);
             break;
         case Icon::Actor:
         {
@@ -630,48 +708,31 @@ namespace xg::imui::detail
         }
         case Icon::Message:
         {
-            const ImVec2 points[] = {
-                ImVec2(c.x - h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.85f, c.y + h * 0.4f),
-                ImVec2(c.x - h * 0.1f, c.y + h * 0.4f), ImVec2(c.x - h * 0.45f, c.y + h * 0.85f), ImVec2(c.x - h * 0.45f, c.y + h * 0.4f),
-                ImVec2(c.x - h * 0.85f, c.y + h * 0.4f) };
-            dl->AddPolyline(points, 7, col, ImDrawFlags_Closed, 1.3f);
-            dl->AddLine(ImVec2(c.x - h * 0.5f, c.y - h * 0.32f), ImVec2(c.x + h * 0.5f, c.y - h * 0.32f), col, 1.2f);
-            dl->AddLine(ImVec2(c.x - h * 0.5f, c.y + h * 0.02f), ImVec2(c.x + h * 0.15f, c.y + h * 0.02f), col, 1.2f);
+            const ImVec2 a = p.On(-7, -6.4f), b = p.On(7, 3.4f);
+            p.Path({ a, ImVec2(b.x, a.y), b, ImVec2(p.At(-0.2f, 0).x, b.y), p.At(-3.8f, 6.8f), ImVec2(p.At(-3.8f, 0).x, b.y), ImVec2(a.x, b.y) }, true);
+            p.Path({ p.On(-4.2f, -3.2f), p.On(4.2f, -3.2f) });
+            p.Path({ p.On(-4.2f, 0.1f), p.On(1.4f, 0.1f) });
             break;
         }
         case Icon::Dismount:
         case Icon::Mount:
         {
-            const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.45f) + 0.5f);
-            const ImVec2 hi(ImFloor(c.x + h * 0.45f) + 0.5f, ImFloor(c.y + h * 0.85f) + 0.5f);
-            dl->PathLineTo(ImVec2(c.x - h * 0.1f, lo.y));
-            dl->PathLineTo(lo);
-            dl->PathLineTo(ImVec2(lo.x, hi.y));
-            dl->PathLineTo(hi);
-            dl->PathLineTo(ImVec2(hi.x, c.y + h * 0.1f));
-            dl->PathStroke(col, ImDrawFlags_None, 1.3f);
-            const ImVec2 inner(c.x - h * 0.15f, c.y + h * 0.15f);
-            const ImVec2 outer(c.x + h * 0.9f, c.y - h * 0.9f);
+            const ImVec2 a = p.On(-6.8f, -3.8f), b = p.On(3.8f, 6.8f);
+            p.Path({ ImVec2(p.At(-1.4f, 0).x, a.y), a, ImVec2(a.x, b.y), b, ImVec2(b.x, p.At(0, 1.4f).y) });
             if (icon == Icon::Dismount)
-                Arrow(dl, inner, outer, col, h * 0.45f, 1.3f);
+                p.Pointer(p.At(-1.8f, 1.8f), p.At(7.2f, -7.2f), 4.2f, 2.7f);
             else
-                Arrow(dl, outer, inner, col, h * 0.45f, 1.3f);
+                p.Pointer(p.At(7.2f, -7.2f), p.At(-1.8f, 1.8f), 4.2f, 2.7f);
             break;
         }
         case Icon::Compact:
-        {
-            static const float minimize[][4] = { {18, 10, 14, 10}, {14, 10, 14, 6}, {20, 4, 14, 10}, {6, 14, 10, 14}, {10, 14, 10, 18}, {10, 14, 4, 20} };
-            for (const auto& l : minimize)
-                dl->AddLine(OnGrid(c, h, l[0], l[1]), OnGrid(c, h, l[2], l[3]), col, 1.3f);
-            break;
-        }
         case Icon::Expand:
-        {
-            static const float maximize[][4] = { {16, 4, 20, 4}, {20, 4, 20, 8}, {14, 10, 20, 4}, {8, 20, 4, 20}, {4, 20, 4, 16}, {4, 20, 10, 14} };
-            for (const auto& l : maximize)
-                dl->AddLine(OnGrid(c, h, l[0], l[1]), OnGrid(c, h, l[2], l[3]), col, 1.3f);
+            for (float m : { -1.0f, 1.0f })
+            {
+                const ImVec2 in = p.At(m * 1.2f, -m * 1.2f), out = p.At(m * 7.0f, -m * 7.0f);
+                p.Pointer(icon == Icon::Compact ? out : in, icon == Icon::Compact ? in : out, 4.0f, 2.8f);
+            }
             break;
-        }
         case Icon::Pin:
         {
             const ImVec2 body[] = { OnGrid(c, h, 15, 4.5f), OnGrid(c, h, 11, 8.5f), OnGrid(c, h, 7, 10), OnGrid(c, h, 5.5f, 11.5f),
@@ -696,12 +757,10 @@ namespace xg::imui::detail
             break;
         case Icon::Prefab:
         {
-            const float r = h * 0.25f;
-            const ImU32 fill = (col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(((col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) * 0.25f) << IM_COL32_A_SHIFT);
-            dl->AddRect(OnGrid(c, h, 6.75f, 2.25f), OnGrid(c, h, 21.75f, 17.25f), col, r, ImDrawFlags_None, 1.3f);
-            dl->AddRectFilled(OnGrid(c, h, 2.25f, 6.75f), OnGrid(c, h, 17.25f, 21.75f), fill, r);
-            dl->AddRect(OnGrid(c, h, 2.25f, 6.75f), OnGrid(c, h, 17.25f, 21.75f), col, r, ImDrawFlags_None, 1.3f);
-            dl->AddCircleFilled(OnGrid(c, h, 9.75f, 14.25f), h * 0.2f, col, 12);
+            const ImVec2 a = p.On(-3.4f, -7), b = p.On(7, 3.4f);
+            p.Path({ ImVec2(a.x, p.At(0, -5.0f).y), a, ImVec2(b.x, a.y), b, ImVec2(p.At(5.0f, 0).x, b.y) });
+            p.Box(-7, -3.4f, 3.4f, 7, 1.0f);
+            p.Dot(-1.8f, 1.8f, 2.2f);
             break;
         }
         case Icon::Undo:
@@ -726,11 +785,13 @@ namespace xg::imui::detail
         }
         case Icon::Wave:
         {
-            constexpr float heights[] = { 3.0f, 6.5f, 10.0f, 5.5f, 8.0f, 3.5f };
+            constexpr float heights[] = { 2.0f, 4.6f, 7.0f, 3.8f, 5.6f, 2.4f };
+            const float step = (std::max)(ImFloor(2.5f * p.K + 0.25f), 2.0f), width = (std::max)(ImFloor(step * 0.6f + 0.1f), 1.0f);
+            const float left = p.O.x - ImFloor((step * 5.0f + width) * 0.5f + 0.5f);
             for (int i = 0; i < 6; ++i)
             {
-                const float x = 4.5f + i * 3.0f;
-                dl->AddLine(OnGrid(c, h, x, 12.0f - heights[i]), OnGrid(c, h, x, 12.0f + heights[i]), col, 1.5f);
+                const float r = p.Edge(heights[i]);
+                dl->AddRectFilled(ImVec2(left + i * step, p.O.y - r), ImVec2(left + i * step + width, p.O.y + r), col);
             }
             break;
         }
@@ -749,130 +810,122 @@ namespace xg::imui::detail
             break;
         }
         case Icon::Split:
-        {
-            const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.65f) + 0.5f);
-            const ImVec2 hi(ImFloor(c.x + h * 0.85f) + 0.5f, ImFloor(c.y + h * 0.65f) + 0.5f);
-            const float mid = ImFloor(c.x) + 0.5f;
-            const ImU32 shade = (col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(((col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) * 0.55f) << IM_COL32_A_SHIFT);
-            dl->AddRectFilled(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(mid, hi.y - 1.0f), shade);
-            dl->AddRect(lo, hi, col, 1.5f, ImDrawFlags_None, 1.3f);
-            dl->AddLine(ImVec2(mid, c.y - h), ImVec2(mid, c.y + h), col, 1.4f);
+            p.Fill(-6.4f, -5, 0, 5, 0, WithAlpha(col, 0.5f));
+            p.Box(-7, -5.4f, 7, 5.4f, 0.8f);
+            p.Path({ ImVec2(p.O.x + 0.5f, p.At(0, -7.6f).y), ImVec2(p.O.x + 0.5f, p.At(0, 7.6f).y) });
             break;
-        }
         case Icon::Component:
-            dl->AddLine(ImVec2(c.x - h * 0.7f, c.y + h * 0.7f), ImVec2(c.x + h * 0.3f, c.y - h * 0.3f), col, 3.0f);
-            dl->AddCircle(ImVec2(c.x + h * 0.4f, c.y - h * 0.4f), h * 0.4f, col, 10, 2.0f);
+            p.Path({ p.At(-5.6f, 5.6f), p.At(1.2f, -1.2f) }, false, 3.2f * p.K);
+            p.Dot(-5.6f, 5.6f, 1.6f);
+            p.Arc(3, -3, 3.4f, 0.0f, 1.5f, 2.3f * p.K);
             break;
         case Icon::Physics:
-            dl->AddCircle(ImVec2(c.x, c.y - h * 0.2f), h * 0.45f, col, 12, 1.4f);
-            Arrow(dl, ImVec2(c.x, c.y + h * 0.1f), ImVec2(c.x, c.y + h * 0.9f), col, h * 0.3f);
+            p.Shape({ p.At(-7, -1.6f), p.At(7, 6.8f), p.At(-7, 6.8f) });
+            p.Dot(2.4f, -2.0f, 4.0f);
             break;
         case Icon::Data:
-            dl->AddTriangle(ImVec2(c.x, c.y - h * 0.8f), ImVec2(c.x - h * 0.8f, c.y + h * 0.6f), ImVec2(c.x + h * 0.8f, c.y + h * 0.6f), col, 1.5f);
+            dl->AddEllipseFilled(p.At(0, -4.6f), ImVec2(6 * p.K, 2.4f * p.K), col, 0.0f, 24);
+            for (float y : { -1.6f, 1.6f, 4.8f })
+            {
+                dl->PathEllipticalArcTo(p.At(0, y), ImVec2(5.6f * p.K, 2.2f * p.K), 0.0f, 0.0f, IM_PI, 16);
+                dl->PathStroke(col, ImDrawFlags_None, p.T);
+            }
+            for (float x : { -5.6f, 5.6f })
+                p.Path({ p.At(x, -4.4f), p.At(x, 4.8f) });
             break;
         case Icon::Material:
-            dl->AddCircleFilled(c, h * 0.75f, col);
-            dl->AddCircleFilled(ImVec2(c.x - h * 0.25f, c.y - h * 0.25f), h * 0.22f, WithAlpha(IM_COL32_WHITE, 0.6f));
+            p.Dot(0, 0, 6.8f, Shade(col, -0.42f));
+            p.Dot(-1.0f, -1.0f, 5.4f);
+            p.Dot(-2.6f, -2.8f, 1.7f, Shade(col, 0.65f));
             break;
         case Icon::Script:
-            dl->AddLine(ImVec2(c.x - h * 0.35f, c.y - h * 0.5f), ImVec2(c.x - h * 0.85f, c.y), col, 1.4f);
-            dl->AddLine(ImVec2(c.x - h * 0.85f, c.y), ImVec2(c.x - h * 0.35f, c.y + h * 0.5f), col, 1.4f);
-            dl->AddLine(ImVec2(c.x + h * 0.35f, c.y - h * 0.5f), ImVec2(c.x + h * 0.85f, c.y), col, 1.4f);
-            dl->AddLine(ImVec2(c.x + h * 0.85f, c.y), ImVec2(c.x + h * 0.35f, c.y + h * 0.5f), col, 1.4f);
-            dl->AddLine(ImVec2(c.x + h * 0.15f, c.y - h * 0.7f), ImVec2(c.x - h * 0.15f, c.y + h * 0.7f), col, 1.2f);
+            for (float m : { -1.0f, 1.0f })
+                p.Path({ p.At(m * 2.2f, -6.4f), p.At(m * 4.2f, -6.0f), p.At(m * 4.6f, -4.8f), p.At(m * 4.6f, -1.8f), p.At(m * 5.2f, -0.5f), p.At(m * 6.4f, 0),
+                    p.At(m * 5.2f, 0.5f), p.At(m * 4.6f, 1.8f), p.At(m * 4.6f, 4.8f), p.At(m * 4.2f, 6.0f), p.At(m * 2.2f, 6.4f) });
+            p.Fill(-2.4f, -1, -0.4f, 1);
+            p.Fill(0.6f, -1, 2.6f, 1);
             break;
         case Icon::Info:
-            dl->AddCircleFilled(c, h * 0.85f, col, 16);
-            BadgeText(dl, c, "i");
+            p.Dot(0, 0, 7);
+            p.Fill(-1, -4.4f, 1, -2.4f, 0, ink);
+            p.Fill(-1, -1.2f, 1, 4.4f, 0, ink);
             break;
         case Icon::Warning:
-            dl->AddTriangleFilled(ImVec2(c.x, c.y - h * 0.9f), ImVec2(c.x + h * 0.95f, c.y + h * 0.75f), ImVec2(c.x - h * 0.95f, c.y + h * 0.75f), col);
-            BadgeText(dl, ImVec2(c.x, c.y + h * 0.1f), "!");
+            p.Shape({ p.At(0, -7), p.At(7.6f, 6.4f), p.At(-7.6f, 6.4f) });
+            p.Fill(-1, -2.6f, 1, 2.0f, 0, ink);
+            p.Fill(-1, 3.0f, 1, 5.0f, 0, ink);
             break;
         case Icon::Error:
-            dl->AddCircleFilled(c, h * 0.85f, col, 16);
-            BadgeText(dl, c, "!");
+            p.Dot(0, 0, 7);
+            p.Fill(-1, -4.4f, 1, 1.2f, 0, ink);
+            p.Fill(-1, 2.4f, 1, 4.4f, 0, ink);
             break;
         case Icon::WinMinimize:
-            dl->AddLine(ImVec2(ImFloor(c.x - h) + 0.5f, ImFloor(c.y) + 0.5f), ImVec2(ImFloor(c.x + h) + 0.5f, ImFloor(c.y) + 0.5f), col, 1.0f);
+            p.Path({ ImVec2(p.O.x - s * 0.5f, p.O.y + 0.5f), ImVec2(p.O.x + s * 0.5f, p.O.y + 0.5f) }, false, 1.0f);
             break;
         case Icon::WinMaximize:
-            dl->AddRect(ImVec2(ImFloor(c.x - h) + 0.5f, ImFloor(c.y - h) + 0.5f), ImVec2(ImFloor(c.x + h) + 0.5f, ImFloor(c.y + h) + 0.5f), col, 1.0f, 0, 1.0f);
+            dl->AddRect(ImVec2(p.O.x - ImFloor(s * 0.5f), p.O.y - ImFloor(s * 0.5f)), ImVec2(p.O.x + ImFloor(s * 0.5f), p.O.y + ImFloor(s * 0.5f)), col, 1.0f, 0, 1.0f);
             break;
         case Icon::WinRestore:
         {
-            const float o = ImFloor(h * 0.4f);
-            ImVec2 a(ImFloor(c.x - h) + 0.5f, ImFloor(c.y - h + o) + 0.5f), b(ImFloor(c.x + h - o) + 0.5f, ImFloor(c.y + h) + 0.5f);
-            dl->AddRect(a, b, col, 1.0f, 0, 1.0f);
-            dl->AddLine(ImVec2(a.x + o, a.y), ImVec2(a.x + o, a.y - o), col, 1.0f);
-            dl->AddLine(ImVec2(a.x + o, a.y - o), ImVec2(b.x + o, a.y - o), col, 1.0f);
-            dl->AddLine(ImVec2(b.x + o, a.y - o), ImVec2(b.x + o, b.y - o), col, 1.0f);
-            dl->AddLine(ImVec2(b.x + o, b.y - o), ImVec2(b.x, b.y - o), col, 1.0f);
+            const float e = ImFloor(s * 0.5f), o = (std::max)(ImFloor(s * 0.2f), 2.0f);
+            dl->AddRect(ImVec2(p.O.x - e, p.O.y - e + o), ImVec2(p.O.x + e - o, p.O.y + e), col, 1.0f, 0, 1.0f);
+            p.Path({ ImVec2(p.O.x - e + o + 0.5f, p.O.y - e + o), ImVec2(p.O.x - e + o + 0.5f, p.O.y - e + 0.5f), ImVec2(p.O.x + e - 0.5f, p.O.y - e + 0.5f),
+                ImVec2(p.O.x + e - 0.5f, p.O.y + e - o - 0.5f), ImVec2(p.O.x + e - o, p.O.y + e - o - 0.5f) }, false, 1.0f);
             break;
         }
         case Icon::WinClose:
-            dl->AddLine(ImVec2(c.x - h, c.y - h), ImVec2(c.x + h, c.y + h), col, 1.1f);
-            dl->AddLine(ImVec2(c.x + h, c.y - h), ImVec2(c.x - h, c.y + h), col, 1.1f);
+            p.Path({ p.At(-7.4f, -7.4f), p.At(7.4f, 7.4f) }, false, 1.1f);
+            p.Path({ p.At(7.4f, -7.4f), p.At(-7.4f, 7.4f) }, false, 1.1f);
             break;
         case Icon::Image:
-            dl->AddRect(ImVec2(c.x - h * 0.9f, c.y - h * 0.7f), ImVec2(c.x + h * 0.9f, c.y + h * 0.7f), col, 1.5f, 0, 1.3f);
-            dl->AddCircleFilled(ImVec2(c.x + h * 0.4f, c.y - h * 0.3f), h * 0.16f, col);
-            dl->AddTriangleFilled(ImVec2(c.x - h * 0.7f, c.y + h * 0.5f), ImVec2(c.x - h * 0.2f, c.y - h * 0.15f), ImVec2(c.x + h * 0.3f, c.y + h * 0.5f), col);
-            dl->AddTriangleFilled(ImVec2(c.x, c.y + h * 0.5f), ImVec2(c.x + h * 0.35f, c.y + h * 0.1f), ImVec2(c.x + h * 0.7f, c.y + h * 0.5f), col);
+            p.Box(-7, -6, 7, 6, 0.8f);
+            p.Dot(3.4f, -2.6f, 1.5f);
+            p.Shape({ p.At(-5.4f, 4.4f), p.At(-1.8f, -1.6f), p.At(1, 2.4f), p.At(2.8f, 0.4f), p.At(5.4f, 4.4f) });
             break;
         case Icon::Trash:
-            dl->AddLine(ImVec2(c.x - h * 0.85f, c.y - h * 0.55f), ImVec2(c.x + h * 0.85f, c.y - h * 0.55f), col, 1.4f);
-            dl->AddRectFilled(ImVec2(c.x - h * 0.3f, c.y - h * 0.85f), ImVec2(c.x + h * 0.3f, c.y - h * 0.6f), col, 1.0f);
-            dl->AddQuad(ImVec2(c.x - h * 0.65f, c.y - h * 0.4f), ImVec2(c.x + h * 0.65f, c.y - h * 0.4f),
-                ImVec2(c.x + h * 0.5f, c.y + h * 0.85f), ImVec2(c.x - h * 0.5f, c.y + h * 0.85f), col, 1.3f);
-            dl->AddLine(ImVec2(c.x - h * 0.2f, c.y - h * 0.15f), ImVec2(c.x - h * 0.17f, c.y + h * 0.6f), col, 1.2f);
-            dl->AddLine(ImVec2(c.x + h * 0.2f, c.y - h * 0.15f), ImVec2(c.x + h * 0.17f, c.y + h * 0.6f), col, 1.2f);
-            break;
-        case Icon::Cards:
-        {
-            const float row = ImMax(ImFloor(s * 0.27f), 3.0f);
-            const float gap = ImMax(ImFloor(s * 0.13f), 1.0f);
-            const float left = ImFloor(c.x - h * 0.9f) + 0.5f;
-            const float right = ImFloor(c.x + h * 0.9f) + 0.5f;
-            float top = ImFloor(c.y - (row * 3.0f + gap * 2.0f) * 0.5f) + 0.5f;
-            for (int i = 0; i < 3; ++i)
+            p.Fill(-6.6f, -5.2f, 6.6f, -3.6f);
+            p.Fill(-2.4f, -7, 2.4f, -5);
+            p.Shape({ p.At(-5.2f, -2.4f), p.At(5.2f, -2.4f), p.At(4.4f, 7), p.At(-4.4f, 7) });
+            for (float x : { -1.7f, 1.7f })
             {
-                dl->AddRect(ImVec2(left, top), ImVec2(right, top + row), col, 1.0f, 0, 1.0f);
-                top += row + gap;
+                const float mid = p.O.x + p.Mid(x), half = (std::max)(0.5f, ImFloor(0.6f * p.K + 0.5f) * 0.5f);
+                dl->AddRectFilled(ImVec2(mid - half, p.O.y + p.Edge(-0.6f)), ImVec2(mid + half, p.O.y + p.Edge(5.4f)), ink);
             }
             break;
-        }
+        case Icon::Cards:
+            for (float y : { -5.0f, 0.0f, 5.0f })
+            {
+                const float half = (std::max)(1.5f, ImFloor(3.4f * p.K) * 0.5f);
+                const float mid = p.O.y + ImFloor(y * p.K + 0.5f);
+                dl->AddRectFilled(ImVec2(p.O.x + p.Edge(-7), mid - ImFloor(half)), ImVec2(p.O.x + p.Edge(7), mid - ImFloor(half) + half * 2.0f), col, 0.8f * p.K);
+            }
+            break;
         case Icon::Tag:
         {
-            const ImVec2 points[] = {
-                ImVec2(c.x - h * 0.85f, c.y - h * 0.55f), ImVec2(c.x + h * 0.3f, c.y - h * 0.55f), ImVec2(c.x + h * 0.85f, c.y),
-                ImVec2(c.x + h * 0.3f, c.y + h * 0.55f), ImVec2(c.x - h * 0.85f, c.y + h * 0.55f) };
-            dl->AddPolyline(points, 5, col, ImDrawFlags_Closed, 1.2f);
-            dl->AddCircleFilled(ImVec2(c.x - h * 0.45f, c.y), h * 0.14f, col);
+            const ImVec2 a = p.On(-7, -4.6f), b = p.On(2.6f, 4.6f);
+            p.Path({ a, ImVec2(b.x, a.y), ImVec2(p.At(7.2f, 0).x, p.O.y), b, ImVec2(a.x, b.y) }, true);
+            p.Dot(-3.6f, 0, 1.4f);
             break;
         }
         case Icon::File:
         {
-            const ImVec2 points[] = {
-                ImVec2(c.x - h * 0.6f, c.y - h * 0.85f), ImVec2(c.x + h * 0.2f, c.y - h * 0.85f), ImVec2(c.x + h * 0.6f, c.y - h * 0.45f),
-                ImVec2(c.x + h * 0.6f, c.y + h * 0.85f), ImVec2(c.x - h * 0.6f, c.y + h * 0.85f) };
-            dl->AddPolyline(points, 5, col, ImDrawFlags_Closed, 1.2f);
-            const ImVec2 fold[] = { ImVec2(c.x + h * 0.2f, c.y - h * 0.85f), ImVec2(c.x + h * 0.2f, c.y - h * 0.45f), ImVec2(c.x + h * 0.6f, c.y - h * 0.45f) };
-            dl->AddPolyline(fold, 3, col, ImDrawFlags_None, 1.2f);
+            const ImVec2 a = p.On(-5, -7), b = p.On(5, 7);
+            const float fold = ImFloor(3.6f * p.K + 0.5f);
+            p.Path({ a, ImVec2(b.x - fold, a.y), ImVec2(b.x, a.y + fold), b, ImVec2(a.x, b.y) }, true);
+            p.Path({ ImVec2(b.x - fold, a.y), ImVec2(b.x - fold, a.y + fold), ImVec2(b.x, a.y + fold) });
             break;
         }
         case Icon::Filter:
+            p.Shape({ p.At(-7, -6.4f), p.At(7, -6.4f), p.At(7, -4.8f), p.At(1.7f, 0.8f), p.At(1.7f, 5), p.At(-1.7f, 7), p.At(-1.7f, 0.8f), p.At(-7, -4.8f) });
+            break;
+        case Icon::Sort:
         {
-            const ImVec2 points[] = {
-                ImVec2(c.x - h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.85f, c.y - h * 0.7f), ImVec2(c.x + h * 0.15f, c.y + h * 0.05f),
-                ImVec2(c.x + h * 0.15f, c.y + h * 0.75f), ImVec2(c.x - h * 0.15f, c.y + h * 0.55f), ImVec2(c.x - h * 0.15f, c.y + h * 0.05f) };
-            dl->AddPolyline(points, 6, col, ImDrawFlags_Closed, 1.2f);
+            const float x = p.Mid(3.4f);
+            p.Pointer(ImVec2(p.O.x - x, p.At(0, -6.8f).y), ImVec2(p.O.x - x, p.At(0, 7).y), 3.6f, 2.8f);
+            p.Pointer(ImVec2(p.O.x + x, p.At(0, 6.8f).y), ImVec2(p.O.x + x, p.At(0, -7).y), 3.6f, 2.8f);
             break;
         }
-        case Icon::Sort:
-            Arrow(dl, ImVec2(c.x - h * 0.4f, c.y - h * 0.8f), ImVec2(c.x - h * 0.4f, c.y + h * 0.8f), col, h * 0.4f, 1.2f);
-            Arrow(dl, ImVec2(c.x + h * 0.4f, c.y + h * 0.8f), ImVec2(c.x + h * 0.4f, c.y - h * 0.8f), col, h * 0.4f, 1.2f);
-            break;
         case Icon::View:
         {
             const float cell = ImMax(ImFloor(h * 0.75f), 2.0f);
@@ -891,23 +944,18 @@ namespace xg::imui::detail
         case Icon::Unlock:
         {
             const bool open = icon == Icon::Unlock;
-            const float halfWidth = h * 0.72f;
-            const ImVec2 bodyMin(ImFloor(c.x - halfWidth), ImFloor(c.y - h * 0.05f));
-            const ImVec2 bodyMax(ImFloor(c.x + halfWidth), ImFloor(c.y + h * 0.85f));
-            dl->AddRectFilled(bodyMin, bodyMax, col, 1.5f);
-            const float radius = h * 0.42f;
-            const float cx = open ? c.x + h * 0.32f : c.x;
-            const float cy = c.y - h * 0.42f;
-            dl->PathArcTo(ImVec2(cx, cy), radius, IM_PI, IM_PI * 2.0f, 12);
-            dl->PathStroke(col, ImDrawFlags_None, 1.4f);
-            dl->AddLine(ImVec2(cx - radius, cy), ImVec2(cx - radius, open ? cy + radius * 0.35f : bodyMin.y), col, 1.4f);
-            dl->AddLine(ImVec2(cx + radius, cy), ImVec2(cx + radius, bodyMin.y), col, 1.4f);
+            const float width = (std::max)(1.5f, 1.6f * p.K);
+            p.Fill(-6, -0.6f, 6, 7, 1.0f);
+            dl->PathLineTo(p.At(-3.4f, open ? -2.6f : 0));
+            dl->PathArcTo(p.At(0, -3.4f), 3.4f * p.K, IM_PI, IM_PI * 2.0f, 16);
+            dl->PathLineTo(p.At(3.4f, 0));
+            dl->PathStroke(col, ImDrawFlags_None, width);
+            p.Fill(-1, 1.6f, 1, 4.6f, 0.4f, ink);
             break;
         }
         case Icon::Clock:
-            dl->AddCircle(c, h * 0.85f, col, 20, 1.3f);
-            dl->AddLine(c, ImVec2(c.x, c.y - h * 0.55f), col, 1.3f);
-            dl->AddLine(c, ImVec2(c.x + h * 0.4f, c.y + h * 0.2f), col, 1.3f);
+            p.Ring(0, 0, 6.8f);
+            p.Path({ p.At(0, -4.6f), p.At(0, 0.3f), p.At(3.2f, 2.2f) }, false, (std::max)(1.4f, p.K * 1.4f));
             break;
         case Icon::Blocks:
         {
@@ -919,60 +967,67 @@ namespace xg::imui::detail
             break;
         }
         case Icon::Stack:
-        {
-            const ImVec2 top[] = { ImVec2(c.x, c.y - h * 0.85f), ImVec2(c.x + h * 0.9f, c.y - h * 0.4f), ImVec2(c.x, c.y + h * 0.05f), ImVec2(c.x - h * 0.9f, c.y - h * 0.4f) };
-            dl->AddPolyline(top, 4, col, ImDrawFlags_Closed, 1.2f);
-            const ImVec2 middle[] = { ImVec2(c.x - h * 0.9f, c.y + h * 0.05f), ImVec2(c.x, c.y + h * 0.5f), ImVec2(c.x + h * 0.9f, c.y + h * 0.05f) };
-            dl->AddPolyline(middle, 3, col, ImDrawFlags_None, 1.2f);
-            const ImVec2 bottom[] = { ImVec2(c.x - h * 0.9f, c.y + h * 0.45f), ImVec2(c.x, c.y + h * 0.9f), ImVec2(c.x + h * 0.9f, c.y + h * 0.45f) };
-            dl->AddPolyline(bottom, 3, col, ImDrawFlags_None, 1.2f);
+            p.Shape({ p.At(0, -7), p.At(7.2f, -3.4f), p.At(0, 0.2f), p.At(-7.2f, -3.4f) });
+            p.Path({ p.At(-7, 0.4f), p.At(0, 3.8f), p.At(7, 0.4f) });
+            p.Path({ p.At(-7, 3.6f), p.At(0, 7.0f), p.At(7, 3.6f) });
             break;
-        }
         case Icon::PlayWindow:
-        {
-            const ImVec2 lo(ImFloor(c.x - h * 1.0f) + 0.5f, ImFloor(c.y - h * 0.82f) + 0.5f);
-            const ImVec2 hi(ImFloor(c.x + h * 1.0f) + 0.5f, ImFloor(c.y + h * 0.82f) + 0.5f);
-            dl->AddRect(lo, hi, col, h * 0.22f, 0, 1.3f);
-            const float bar = lo.y + (hi.y - lo.y) * 0.26f;
-            dl->AddLine(ImVec2(lo.x, bar), ImVec2(hi.x, bar), col, 1.2f);
-            const float mid = (bar + hi.y) * 0.5f;
-            const float s = (hi.y - bar) * 0.3f;
-            dl->AddTriangleFilled(ImVec2(c.x - s * 0.8f, mid - s), ImVec2(c.x + s * 1.1f, mid), ImVec2(c.x - s * 0.8f, mid + s), col);
+            p.Box(-7.4f, -6.4f, 7.4f, 6.4f, 1.2f);
+            p.Fill(-7.4f, -6.4f, 7.4f, -3.4f);
+            p.Shape({ p.At(-2.2f, -1.8f), p.At(3.4f, 1.4f), p.At(-2.2f, 4.6f) });
             break;
-        }
         case Icon::Settings:
-        {
-            constexpr int Teeth = 8;
-            for (int i = 0; i < Teeth; ++i)
+            for (int i = 0; i < 8; ++i)
             {
-                const float a = IM_PI * 2.0f * static_cast<float>(i) / Teeth;
-                const ImVec2 d(ImCos(a), ImSin(a));
-                dl->AddLine(ImVec2(c.x + d.x * h * 0.55f, c.y + d.y * h * 0.55f), ImVec2(c.x + d.x * h * 0.92f, c.y + d.y * h * 0.92f), col, 2.2f);
+                const float a = i * IM_PI * 0.25f, x = cosf(a), y = sinf(a);
+                p.Path({ p.At(x * 4.6f, y * 4.6f), p.At(x * 7.5f, y * 7.5f) }, false, 2.5f * p.K);
             }
-            dl->AddCircle(c, h * 0.6f, col, 16, 1.4f);
-            dl->AddCircle(c, h * 0.22f, col, 10, 1.3f);
+            p.Ring(0, 0, 4.0f, 2.8f * p.K);
             break;
-        }
         case Icon::Code:
-        {
-            const ImVec2 left[] = { ImVec2(c.x - h * 0.35f, c.y - h * 0.6f), ImVec2(c.x - h * 0.95f, c.y), ImVec2(c.x - h * 0.35f, c.y + h * 0.6f) };
-            dl->AddPolyline(left, 3, col, ImDrawFlags_None, 1.4f);
-            const ImVec2 right[] = { ImVec2(c.x + h * 0.35f, c.y - h * 0.6f), ImVec2(c.x + h * 0.95f, c.y), ImVec2(c.x + h * 0.35f, c.y + h * 0.6f) };
-            dl->AddPolyline(right, 3, col, ImDrawFlags_None, 1.4f);
-            dl->AddLine(ImVec2(c.x + h * 0.18f, c.y - h * 0.8f), ImVec2(c.x - h * 0.18f, c.y + h * 0.8f), col, 1.3f);
+            for (float m : { -1.0f, 1.0f })
+                p.Path({ p.At(m * 3.6f, -4.4f), p.At(m * 7.0f, 0), p.At(m * 3.6f, 4.4f) }, false, (std::max)(1.4f, p.K * 1.4f));
+            p.Path({ p.At(1.4f, -6.2f), p.At(-1.4f, 6.2f) });
             break;
-        }
         case Icon::Save:
         {
-            const ImVec2 lo(ImFloor(c.x - h * 0.85f) + 0.5f, ImFloor(c.y - h * 0.85f) + 0.5f);
-            const ImVec2 hi(ImFloor(c.x + h * 0.85f) + 0.5f, ImFloor(c.y + h * 0.85f) + 0.5f);
-            const float cut = h * 0.4f;
-            const ImVec2 outline[] = { lo, ImVec2(hi.x - cut, lo.y), ImVec2(hi.x, lo.y + cut), hi, ImVec2(lo.x, hi.y) };
-            dl->AddPolyline(outline, 5, col, ImDrawFlags_Closed, 1.3f);
-            dl->AddRectFilled(ImVec2(lo.x + h * 0.35f, lo.y), ImVec2(hi.x - h * 0.6f, lo.y + h * 0.55f), col);
-            dl->AddRect(ImVec2(lo.x + h * 0.3f, c.y + h * 0.15f), ImVec2(hi.x - h * 0.3f, hi.y), col, 0.0f, 0, 1.2f);
+            const ImVec2 a = p.On(-6.8f, -6.8f), b = p.On(6.8f, 6.8f);
+            const float cut = 3.0f * p.K;
+            p.Path({ a, ImVec2(b.x - cut, a.y), ImVec2(b.x, a.y + cut), b, ImVec2(a.x, b.y) }, true);
+            p.Fill(-3.6f, -6.8f, 2.6f, -2.6f);
+            p.Fill(-4.4f, 1.2f, 4.4f, 6.8f);
             break;
         }
+        case Icon::Copy:
+        case Icon::Duplicate:
+        {
+            const ImVec2 a = p.On(-6.4f, -7), b = p.On(2.6f, 3.4f);
+            p.Path({ ImVec2(p.At(-3.8f, 0).x, b.y), ImVec2(a.x, b.y), a, ImVec2(b.x, a.y), ImVec2(b.x, p.At(0, -4.6f).y) });
+            p.Fill(-2.6f, -3.4f, 6.6f, 7, 0.6f);
+            if (icon == Icon::Duplicate)
+            {
+                const float x = p.O.x + p.Edge(2.0f), y = p.O.y + p.Edge(2.0f), arm = ImFloor(2.8f * p.K + 0.5f), half = even.T * 0.5f;
+                dl->AddRectFilled(ImVec2(x - arm, y - half), ImVec2(x + arm, y + half), ink);
+                dl->AddRectFilled(ImVec2(x - half, y - arm), ImVec2(x + half, y + arm), ink);
+            }
+            break;
+        }
+        case Icon::Paste:
+            p.Box(-5.6f, -5.6f, 5.6f, 7, 0.6f);
+            p.Fill(-3, -7.2f, 3, -3.6f, 0.6f);
+            p.Path({ p.On(-2.8f, 0.1f), p.On(2.8f, 0.1f) });
+            p.Path({ p.On(-2.8f, 3.4f), p.On(2.8f, 3.4f) });
+            break;
+        case Icon::Keyboard:
+            p.Box(-7.4f, -4.8f, 7.4f, 4.8f, 1.0f);
+            for (float x : { -4.6f, -1.6f, 1.6f, 4.6f })
+                p.Fill(x - 0.8f, -2.6f, x + 0.8f, -0.8f);
+            p.Fill(-4, 1.2f, 4, 2.6f);
+            break;
+        case Icon::Submesh:
+            p.Path({ p.At(0, -6.6f), p.At(7.2f, 5.8f), p.At(-7.2f, 5.8f) }, true);
+            p.Shape({ p.At(-3.6f, -0.4f), p.At(3.6f, -0.4f), p.At(0, 5.8f) });
+            break;
         }
     }
 }

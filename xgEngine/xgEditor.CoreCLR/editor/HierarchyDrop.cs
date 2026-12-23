@@ -496,7 +496,7 @@ namespace xgEditor.CoreCLR
             Color32 edge = drag.Refused is null ? HierarchyStyle.DropValid : HierarchyStyle.DropRefused;
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, size.x, size.y), new Color32(43, 43, 43, 235), 4.0f);
             draw.Rect(Rect.FromXYWH(0.5f, 0.5f, size.x - 1.0f, size.y - 1.0f), edge, 4.0f);
-            draw.Icon(drag.Items.Count == 1 && drag.Items[0] is SceneGroup ? Icon.Group : Icon.Object, new Vector2(14.0f, size.y * 0.5f), 12.0f,
+            draw.Icon(drag.Items.Count == 1 && drag.Items[0] is SceneGroup ? Icon.Group : Icon.Actor, new Vector2(14.0f, size.y * 0.5f), 12.0f,
                 drag.Items.Count == 1 && drag.Items[0] is SceneGroup ? HierarchyStyle.GroupIcon : Style.Color(StyleColor.Text));
             draw.Text(new Vector2(26.0f, MathF.Round((size.y - Gui.MeasureText(text).y) * 0.5f)), drag.Refused is null ? Style.Color(StyleColor.Text) : HierarchyStyle.DropRefused, text);
         }

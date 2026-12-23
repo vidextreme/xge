@@ -272,7 +272,7 @@ namespace xgEditor.CoreCLR
                 float top = 0.0f;
                 if (_embedded)
                 {
-                    if (ToggleButton.Draw(draw, "##auto_apply", Rect.FromXYWH(1.0f, 0.0f, width - 2.0f, ActionRowHeight), Icon.Object, null, "Auto Apply", null,
+                    if (ToggleButton.Draw(draw, "##auto_apply", Rect.FromXYWH(1.0f, 0.0f, width - 2.0f, ActionRowHeight), Icon.Eye, null, "Auto Apply", null,
                             "Show the unsaved edits on the object right away (Save writes them)", AutoApply, driver is not null, ToggleDot.Check).Clicked())
                         AutoApply = !AutoApply;
                     top = ActionRowHeight + 2.0f;

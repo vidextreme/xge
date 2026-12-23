@@ -162,6 +162,8 @@ namespace xg::imui::detail
         Undo, Redo,
         // ApiVersion 53.
         Wave, Note,
+        // ApiVersion 57.
+        Copy, Paste, Duplicate, Keyboard, Submesh,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

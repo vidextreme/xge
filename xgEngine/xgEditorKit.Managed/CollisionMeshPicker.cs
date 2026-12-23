@@ -146,7 +146,7 @@ namespace xg.editor
                             if (first)
                                 _rows.Add(new Row(RowKind.Header, "Meshes and submeshes", Icon.None, null, string.Empty, string.Empty, null, null, null));
                             first = false;
-                            _rows.Add(new Row(RowKind.Choice, $"{choice.Name} / {mesh.Replace("/", " / ")}", mesh.Contains('/') ? Icon.Data : Icon.Mesh,
+                            _rows.Add(new Row(RowKind.Choice, $"{choice.Name} / {mesh.Replace("/", " / ")}", mesh.Contains('/') ? Icon.Submesh : Icon.Mesh,
                                 ChipOf(summary, Triangles), choice.Guid, guid, null, null, choice.Path));
                         }
                 }
@@ -190,7 +190,7 @@ namespace xg.editor
                 if (!header)
                     _rows.Add(new Row(RowKind.Header, "Submeshes", Icon.None, null, string.Empty, string.Empty, null, null, null));
                 header = true;
-                _rows.Add(new Row(RowKind.Choice, name, Icon.Data, ChipOf(summary, Triangles), model, guid, null, null, mesh));
+                _rows.Add(new Row(RowKind.Choice, name, Icon.Submesh, ChipOf(summary, Triangles), model, guid, null, null, mesh));
             }
         }
 

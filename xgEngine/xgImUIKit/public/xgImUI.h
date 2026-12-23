@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 56;
+    inline constexpr uint32_t ApiVersion = 57;
 
     struct Context;
     struct PanelEntry;
@@ -141,6 +141,8 @@ namespace xg::imui
         Undo, Redo,
         // ApiVersion 53: an audio clip (waveform bars) and an audio event (two beamed notes).
         Wave, Note,
+        // ApiVersion 57: Submesh is one part of a mesh.
+        Copy, Paste, Duplicate, Keyboard, Submesh,
         Count
     };
 

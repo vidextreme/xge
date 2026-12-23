@@ -303,7 +303,7 @@ namespace xgEditor.CoreCLR
 
             if (Tool(0, Icon.Plus, ProfileGui.Blue, "Add Profile...", true, "Make another profile"))
                 BuildProfileCommands.Add(entry);
-            if (Tool(1, Icon.Cards, null, many ? $"Duplicate ({group.Entries.Count})" : "Duplicate...", true, many ? "Copy each of them" : null))
+            if (Tool(1, Icon.Duplicate, null, many ? $"Duplicate ({group.Entries.Count})" : "Duplicate...", true, many ? "Copy each of them" : null))
                 BuildProfileCommands.Duplicate(group.Entries);
             top += each;
 

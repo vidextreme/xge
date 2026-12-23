@@ -23,7 +23,7 @@ namespace xgEditor.CoreCLR
             new("Release", Icon.Play, "For players: small and fast."),
             new("Development", Icon.Code, "For testing: debug symbols and a console."),
             new("No Graphics Card", Icon.Effects, "Low quality, half resolution and half-size textures."),
-            new("Copy of the selected profile", Icon.Cards, "Starts with the same settings."),
+            new("Copy of the selected profile", Icon.Duplicate, "Starts with the same settings."),
         };
         private static readonly BuildSystem[] _systems = { BuildSystem.Windows, BuildSystem.Linux };
 
@@ -348,7 +348,7 @@ namespace xgEditor.CoreCLR
                 bool exists = Directory.Exists(folder);
                 menu.Item("Show Target Folder", Icon.FolderOpen, () => FileManager.OpenFolder(folder), enabled: exists, tooltip: exists ? folder : $"{folder} doesn't exist yet. A build makes it");
                 menu.Separator();
-                menu.Item("Duplicate...", Icon.Cards, () => BuildProfileCommands.Duplicate(entry));
+                menu.Item("Duplicate...", Icon.Duplicate, () => BuildProfileCommands.Duplicate(entry));
                 menu.Item("Rename...", Icon.Tag, () => BuildProfileCommands.Rename(entry));
                 menu.Item("Remove", Icon.Trash, () => BuildProfileCommands.Remove(entries), enabled: BuildProfileCommands.CanRemove(store, entries));
                 return;
@@ -356,7 +356,7 @@ namespace xgEditor.CoreCLR
             menu.Item($"Build {entries.Count} Profiles", Icon.Component, () => BuildBatch.Start(BuildProfileCommands.Ready(project, store, entries)),
                 enabled: idle && entries.Any(e => e.Profile.System == BuildProfile.CurrentSystem));
             menu.Separator();
-            menu.Item($"Duplicate ({entries.Count})", Icon.Cards, () => BuildProfileCommands.Duplicate(entries));
+            menu.Item($"Duplicate ({entries.Count})", Icon.Duplicate, () => BuildProfileCommands.Duplicate(entries));
             menu.Item($"Remove ({entries.Count})", Icon.Trash, () => BuildProfileCommands.Remove(entries), enabled: BuildProfileCommands.CanRemove(store, entries));
         }
     }

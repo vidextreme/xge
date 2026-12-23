@@ -629,7 +629,7 @@ namespace xgEditor.CoreCLR
             FbxContents.Part? part = view.SelectedSlot is string slot ? driver.PartsOf(mesh).FirstOrDefault(p => p.Material == slot) : null;
             bool on = driver.Draft.IsMeshImported(mesh);
             string title = part is null ? mesh : $"{mesh} / {part.Material}";
-            using (Gui.Card("##model_selection", title, part is null ? Icon.Mesh : Icon.Data, null, part is null ? _meshColor : Style.Color(StyleColor.IconMaterial)))
+            using (Gui.Card("##model_selection", title, part is null ? Icon.Mesh : Icon.Submesh, null, part is null ? _meshColor : Style.Color(StyleColor.IconMaterial)))
             {
                 if (part is null)
                 {
