@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 53;
+    inline constexpr uint32_t ApiVersion = 55;
 
     struct Context;
     struct PanelEntry;
@@ -196,6 +196,8 @@ namespace xg::imui
         CaptureNavKeys = 1 << 1,
         // Text boxes: Enter reports Submitted and Shift+Enter or Ctrl+Enter adds a line. ApiVersion 32.
         SubmitOnEnter  = 1 << 2,
+        // Single-line fields: a magnifier icon at the left. ApiVersion 55.
+        SearchIcon     = 1 << 3,
     };
     XG_ENABLE_FLAGS(TextFieldFlags)
 
@@ -561,6 +563,11 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUISetKeyboardFocusHere(imui::Context* ctx);
     // Puts UTF-8 text on the system clipboard (ApiVersion 16).
     XG_MODULE_EXPORT void XG_ImUISetClipboardText(imui::Context* ctx, const char* text);
+    // The system clipboard's UTF-8 text, empty when it holds none (ApiVersion 54). Valid until the next call.
+    // Both clipboard functions also work outside OnGUI (ctx may be null).
+    XG_MODULE_EXPORT const char* XG_ImUIGetClipboardText(imui::Context* ctx);
+    // Changes whenever the system clipboard does, also from other programs (ApiVersion 55), so its text is read only then.
+    XG_MODULE_EXPORT uint32_t XG_ImUIGetClipboardVersion();
     // Rect of the previous item in the current draw space (to place an overlay or popup under a field).
     XG_MODULE_EXPORT bool XG_ImUIGetItemRect(imui::Context* ctx, Rect* out);
     // Mouse cursor in the current draw space (ApiVersion 20), e.g. to open a context menu at the cursor.
@@ -589,6 +596,12 @@ namespace xg
     // right edge. Closed with EndPopup.
     XG_MODULE_EXPORT bool XG_ImUIBeginPopupPadded(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size, float padding);
     XG_MODULE_EXPORT void XG_ImUIEndPopup(imui::Context* ctx);
+    // Escape doesn't close the next popup this frame (ApiVersion 55), for a popup whose search field takes it first.
+    XG_MODULE_EXPORT void XG_ImUIKeepPopupOnEscape(imui::Context* ctx, bool keep);
+    // The tallest the last begun popup can be on its screen (ApiVersion 55); taller content scrolls.
+    XG_MODULE_EXPORT float XG_ImUIGetPopupMaxHeight(imui::Context* ctx);
+    // Scrolls the scroll areas around rect (current draw space) as little as needed to show it (ApiVersion 55).
+    XG_MODULE_EXPORT void XG_ImUIScrollToRect(imui::Context* ctx, const Rect* rect);
     // Overlay (ApiVersion 12): a borderless floating box drawn above everything at position in the current draw space,
     // size.x wide (size.y <= 0 fits the content), that never takes keyboard focus when it appears, so a text field
     // keeps editing (autocomplete lists). Shown on every frame it is submitted; the caller decides when to stop.

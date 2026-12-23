@@ -195,6 +195,8 @@ namespace xg::imui
         bool AnyItemActive() const { return XG_ImUIIsAnyItemActive(_ctx); }
         void FocusNext() const { XG_ImUISetKeyboardFocusHere(_ctx); }
         void SetClipboard(const char* text) const { XG_ImUISetClipboardText(_ctx, text); }
+        uint32_t ClipboardVersion() const { return XG_ImUIGetClipboardVersion(); }
+        const char* GetClipboard() const { return XG_ImUIGetClipboardText(_ctx); }
         xg::Rect ItemRect() const { xg::Rect rect; XG_ImUIGetItemRect(_ctx, &rect); return rect; }
         xg::Vec2 MousePosition() const { xg::Vec2 position; XG_ImUIGetMousePosition(_ctx, &position); return position; }
         // Inside a scroll area: its scroll offset, the largest offset, and a new offset applied next frame.
@@ -475,6 +477,9 @@ namespace xg::imui
         void CardAction(Icon icon, const char* tooltip, bool enabled = true) const { XG_ImUISetCardAction(_ctx, icon, tooltip, enabled); }
         bool TakeCardAction() const { return XG_ImUITakeCardAction(_ctx); }
         void CardDrag(bool enabled) const { XG_ImUISetCardDrag(_ctx, enabled); }
+        float PopupMaxHeight() const { return XG_ImUIGetPopupMaxHeight(_ctx); }
+        void ScrollTo(const Rect& rect) const { XG_ImUIScrollToRect(_ctx, &rect); }
+        void KeepPopupOnEscape(bool keep) const { XG_ImUIKeepPopupOnEscape(_ctx, keep); }
         bool TakeCardDrag() const { return XG_ImUITakeCardDrag(_ctx); }
         void CardMenu(const char* tooltip) const { XG_ImUISetCardMenu(_ctx, tooltip); }
         bool TakeCardMenu() const { return XG_ImUITakeCardMenu(_ctx); }

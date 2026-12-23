@@ -31,7 +31,8 @@ namespace xg.editor
         public bool OpensUI { get; set; }
         // Default keyboard shortcut: "Ctrl+G", "Shift+F2" or a chord "Ctrl+K, Ctrl+S" (users rebind it in Project Settings).
         public string? Shortcut { get; set; }
-        // Where the shortcut works: "Global" or a panel tool name ("Scene"), whose focus makes it win over a Global one.
+        // Where the shortcut works: "Global" or panel tool names ("Scene", "Hierarchy, Scene"), whose focus makes it win over
+        // a Global one.
         public string ShortcutContext { get; set; } = ShortcutRules.GlobalContext;
         // The shortcut also runs while play mode has the Game view focused, when other editor shortcuts leave the keys to
         // the game (Play/Pause).
@@ -67,6 +68,9 @@ namespace xg.editor
         public string Label { get; }
         // Name of a [ToolValidator] method on the same type.
         public string? Validate { get; set; }
+        // Name of a static or same-target NameHint? M() naming what the button acts on, shown after its label. Re-read when
+        // the validators run.
+        public string? Hint { get; set; }
     }
 
     // A ribbon toggle: bool M(bool requested) returns the accepted state, which the Tools subsystem's ToggleStore keeps.

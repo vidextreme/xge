@@ -47,6 +47,11 @@ internal static partial class Program
         Check(ShortcutRules.Lookup(bindings, Shortcut.Parse("W")!.Value, "Console")?.Id == "frame", "Global elsewhere");
         Check(ShortcutRules.Lookup(bindings, Shortcut.Parse("Q")!.Value, null) is null, "a panel shortcut needs its panel");
         Check(ShortcutRules.StartsChord(bindings, new KeyChord(Key.K, KeyModifiers.Ctrl), "Scene"), "Ctrl+K starts a Global chord");
+        bindings.Add(Bind("copy", "Hierarchy, Scene", "Ctrl+C"));
+        Shortcut copy = Shortcut.Parse("Ctrl+C")!.Value;
+        Check(ShortcutRules.Lookup(bindings, copy, "Hierarchy")?.Id == "copy" && ShortcutRules.Lookup(bindings, copy, "Scene")?.Id == "copy", "a shortcut works in each of its contexts");
+        Check(ShortcutRules.Lookup(bindings, copy, "Console") is null && ShortcutRules.Lookup(bindings, copy, null) is null, "and nowhere else");
+        Check(ShortcutRules.Overlap("Hierarchy, Scene", "Scene") && !ShortcutRules.Overlap("Hierarchy, Scene", "Console"), "several contexts overlap by name");
 
         Dictionary<string, string> overrides = new() { ["move"] = "Shift+W", ["select"] = "" };
         Check(ShortcutRules.Effective(Shortcut.Parse("W"), overrides, "move")?.ToString() == "Shift+W", "an override wins");

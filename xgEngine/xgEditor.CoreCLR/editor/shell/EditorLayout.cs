@@ -117,6 +117,20 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // The default arrangement: reopens the panels a new project starts with and rebuilds the docking. Other open panels
+        // stay open, back in their default place.
+        public static void Reset()
+        {
+            Panel.Open<ScenePanel>();
+            Panel.Open<GamePanel>();
+            Panel.Open<HierarchyPanel>();
+            Panel.Open<InspectorPanel>();
+            Panel.Open<ConsolePanel>();
+            Panel.Open<NavigatorPanel>();
+            Panel.Open<ToolsPanel>();
+            ImUI.ResetLayout();
+        }
+
         public static void Tick()
         {
             _frames++;

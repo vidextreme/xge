@@ -72,6 +72,9 @@ namespace xgEditor.CoreCLR
                 SceneEntries(menu, scene ?? SceneManager.SelectedGroup?.Scene ?? SceneManager.Active, scene is null ? SceneManager.SelectedGroup?.Group : null);
         }
 
+        private const string LockKeywords = "unlock protect";
+        private const string HideKeywords = "show visible visibility";
+
         // Lock and visibility apply to the selection when the clicked actor is part of it.
         private static IReadOnlyList<ActorID> Targets(ActorID actor) => Selection.Contains(actor) ? Selection.Actors : new[] { actor };
 
@@ -81,9 +84,9 @@ namespace xgEditor.CoreCLR
             bool locked = ActorEditorState.IsLocked(actor);
             bool hidden = ActorEditorState.IsHidden(actor);
             bool composed = ArchetypeDriver.IsCompositionActor(actor);
-            menu.Item(locked ? "Unlock" : "Lock", locked ? Icon.Unlock : Icon.Lock, () => ActorEditorState.SetLocked(targets, !locked),
-                enabled: !composed, tooltip: composed ? "Composition Actors are driven by their object" : null);
-            menu.Item(hidden ? "Show" : "Hide", hidden ? Icon.Eye : Icon.EyeOff, () => ActorEditorState.SetHidden(targets, !hidden));
+            menu.Toggle("Lock", Icon.Lock, locked, on => ActorEditorState.SetLocked(targets, on),
+                enabled: !composed, tooltip: composed ? "Composition Actors are driven by their object" : null, keywords: LockKeywords);
+            menu.Toggle("Hide", Icon.EyeOff, hidden, on => ActorEditorState.SetHidden(targets, on), keywords: HideKeywords);
             if (hierarchy is not null)
                 menu.Item("Change Icon...", Icon.Image, () => hierarchy.OpenIconPicker(actor), enabled: EditorIcons.CanEdit(actor),
                     tooltip: composed ? "Composition Actors keep their archetype icon" : ActorEditorState.IsLockedInHierarchy(actor) ? "The actor is locked" : null);
@@ -160,8 +163,8 @@ namespace xgEditor.CoreCLR
             (_, List<object> items) = HierarchyPanel.Payload(Selection.Contains(self) ? Selection.Objects : new object[] { self }, self);
             OrderEntries(menu, scene, group, items, SceneManager.MoveBlockedReason(scene, group));
             menu.Separator();
-            menu.Item(group.Locked ? "Unlock" : "Lock", group.Locked ? Icon.Unlock : Icon.Lock, () => SceneManager.SetGroupLocked(scene, group, !group.Locked));
-            menu.Item(group.Hidden ? "Show" : "Hide", group.Hidden ? Icon.Eye : Icon.EyeOff, () => SceneManager.SetGroupHidden(scene, group, !group.Hidden));
+            menu.Toggle("Lock", Icon.Lock, group.Locked, on => SceneManager.SetGroupLocked(scene, group, on), keywords: LockKeywords);
+            menu.Toggle("Hide", Icon.EyeOff, group.Hidden, on => SceneManager.SetGroupHidden(scene, group, on), keywords: HideKeywords);
         }
 
         private static void SceneEntries(ContextMenu menu, EditorScene? scene, SceneGroup? parent)
@@ -170,8 +173,8 @@ namespace xgEditor.CoreCLR
                 return;
             menu.Item("New Group", Icon.Group, () => PromptGroup(scene, parent), enabled: !SceneManager.IsGroupLocked(scene, parent?.Id),
                 tooltip: SceneManager.IsGroupLocked(scene, parent?.Id) ? "The scene or the group is locked" : parent is not null ? $"Adds a group inside {parent.Name}" : null);
-            menu.Item(scene.Locked ? "Unlock Scene" : "Lock Scene", scene.Locked ? Icon.Unlock : Icon.Lock, () => SceneManager.SetSceneLocked(scene, !scene.Locked));
-            menu.Item(scene.Hidden ? "Show Scene" : "Hide Scene", scene.Hidden ? Icon.Eye : Icon.EyeOff, () => SceneManager.SetSceneHidden(scene, !scene.Hidden));
+            menu.Toggle("Lock Scene", Icon.Lock, scene.Locked, on => SceneManager.SetSceneLocked(scene, on), keywords: LockKeywords);
+            menu.Toggle("Hide Scene", Icon.EyeOff, scene.Hidden, on => SceneManager.SetSceneHidden(scene, on), keywords: HideKeywords);
         }
 
         public static string GroupPath(EditorScene scene, SceneGroup group)

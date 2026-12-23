@@ -399,7 +399,8 @@ namespace xgEditor.CoreCLR
         // hidegroup:<group>,lockgroup:<group>,selectgroup:<group>,lockscene,hidescene,create:<name>,removeactor:<actor>,
         // removegroup:<group>,converttoprefab:<Assets/...xcf>=<actor>[+<actor>] (writes the file),convertdialog:<actor>[+<actor>] (opens Convert to Prefab),removecomponent:<actor>=<type name>,movecomponent:<actor>=<type name>:<index>,icon:<actor>=<icon name or path>,save), applied in order 120 frames
         // after start (SceneManager.Update); '|' starts a stage that runs 120 frames after the previous one. save writes the
-        // active scene, so restore it.
+        // active scene, so restore it. Also copy, paste, pastein, duplicate (as the ribbon and the menu do, on the selection)
+        // and tree (logs the scenes' groups and actors).
         public static void StateHook(string spec)
         {
             foreach (string raw in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -526,6 +527,21 @@ namespace xgEditor.CoreCLR
                         SceneManager.Destroy(doomed);
                         Selection.Validate();
                         break;
+                    case "copy":
+                        SceneCommands.CopySelected();
+                        break;
+                    case "paste":
+                        SceneCommands.PasteCopied();
+                        break;
+                    case "pastein" when SceneManager.CurrentInside() is { } pasteInside:
+                        SceneCommands.Paste(pasteInside);
+                        break;
+                    case "duplicate":
+                        SceneCommands.DuplicateSelected();
+                        break;
+                    case "tree":
+                        LogTree();
+                        break;
                     case "createhere":
                         LogPlace(SceneManager.CreateActor(arg.Length > 0 ? arg : "Here", SceneManager.CurrentPlace()));
                         break;
@@ -606,6 +622,32 @@ namespace xgEditor.CoreCLR
                         continue;
                 }
                 Debug.Log($"[Debug] Hierarchy state hook: {raw}");
+            }
+        }
+
+        private static void LogTree()
+        {
+            void Walk(EditorScene scene, ulong owner, string group, string indent)
+            {
+                foreach (object item in SceneManager.Siblings(scene, owner, group))
+                {
+                    if (item is SceneGroup nested)
+                    {
+                        Debug.Log($"[Tree] {indent}[{nested.Name}]{(nested.Locked ? " locked" : string.Empty)}");
+                        Walk(scene, owner, nested.Id, indent + "  ");
+                    }
+                    else if (item is ActorID actor)
+                    {
+                        string pose = Transform.Exists(actor) ? $" at {Transform.Of(actor).Position}" : string.Empty;
+                        Debug.Log($"[Tree] {indent}{ActorTree.GetName(actor)}{pose}{(ActorEditorState.IsLocked(actor) ? " locked" : string.Empty)}{(PrefabInstances.IsRoot(actor) ? " prefab" : string.Empty)}");
+                        Walk(scene, actor.Value, string.Empty, indent + "  ");
+                    }
+                }
+            }
+            foreach (EditorScene scene in SceneManager.Scenes)
+            {
+                Debug.Log($"[Tree] scene {scene.Name}: {scene.Members.Count} actor(s), {scene.Groups.Count} group(s)");
+                Walk(scene, 0, string.Empty, "  ");
             }
         }
 

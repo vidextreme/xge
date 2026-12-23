@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 53;
+        public const uint ApiVersion = 55;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -208,6 +208,15 @@ namespace xg.imui
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginPopup")]
         public static partial byte BeginPopup(nint ctx, byte* id, Vector2* position, Vector2* size);
 
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetPopupMaxHeight")]
+        public static partial float GetPopupMaxHeight(nint ctx);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIScrollToRect")]
+        public static partial void ScrollToRect(nint ctx, Rect* rect);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIKeepPopupOnEscape")]
+        public static partial void KeepPopupOnEscape(nint ctx, [MarshalAs(UnmanagedType.U1)] bool keep);
+
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginPopupPadded")]
         public static partial byte BeginPopupPadded(nint ctx, byte* id, Vector2* position, Vector2* size, float padding);
 
@@ -249,6 +258,12 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetClipboardText")]
         public static partial void SetClipboardText(nint ctx, byte* text);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetClipboardVersion")]
+        public static partial uint GetClipboardVersion();
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetClipboardText")]
+        public static partial nint GetClipboardText(nint ctx);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetItemRect")]
         public static partial byte GetItemRect(nint ctx, Rect* rect);

@@ -93,7 +93,7 @@ namespace xgEditor.CoreCLR
             }
 
             List<string> contexts = new() { AllContexts, ShortcutRules.GlobalContext };
-            contexts.AddRange(shortcuts.Commands.Select(c => c.Context).Where(c => c != ShortcutRules.GlobalContext).Distinct().OrderBy(c => c, StringComparer.Ordinal));
+            contexts.AddRange(shortcuts.Commands.SelectMany(c => ShortcutRules.Split(c.Context)).Where(c => c != ShortcutRules.GlobalContext).Distinct().OrderBy(c => c, StringComparer.Ordinal));
             _contextFilter = Math.Clamp(_contextFilter, 0, contexts.Count - 1);
             string filter = contexts[_contextFilter];
 
@@ -125,7 +125,7 @@ namespace xgEditor.CoreCLR
             cards.Add(options);
 
             foreach (var group in shortcuts.Commands
-                .Where(c => filter == AllContexts || c.Context == filter)
+                .Where(c => filter == AllContexts || ShortcutRules.Contains(c.Context, filter))
                 .GroupBy(c => (c.Category, c.Group)))
             {
                 List<Row> rows = group.Select(c =>
@@ -172,7 +172,7 @@ namespace xgEditor.CoreCLR
                 float textY = MathF.Round((RowHeight - Gui.MeasureText("A").y) * 0.5f);
 
                 float fieldX = MathF.Max(size.x - FieldWidth - 30.0f, size.x * 0.55f);
-                float contextX = MathF.Max(fieldX - 96.0f, size.x * 0.35f);
+                float contextX = MathF.Max(fieldX - 126.0f, size.x * 0.35f);
                 draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, contextX - 6.0f, size.y));
                 draw.Text(new Vector2(6.0f, textY), text, command.Label);
                 draw.PopClip();

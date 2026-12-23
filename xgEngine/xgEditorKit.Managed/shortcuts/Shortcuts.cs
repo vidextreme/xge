@@ -23,7 +23,7 @@ namespace xg.editor
         public required string Category { get; init; }
         public required string Group { get; init; }
         public required ShortcutCommandKind Kind { get; init; }
-        // "Global" or a panel tool name ("Scene"): where the shortcut works.
+        // "Global", a panel tool name ("Scene") or several ("Hierarchy, Scene"): where the shortcut works.
         public required string Context { get; init; }
         public Shortcut? Default { get; init; }
         // Runs even while Shortcuts.Blocked holds the others back (ToolLayoutAttribute.ShortcutInPlay).

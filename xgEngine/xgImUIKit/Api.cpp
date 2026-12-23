@@ -3,6 +3,7 @@
 #include "xgImUI.h"
 #include "ImUIInternal.h"
 #include "ImUIHost.h"
+#include "backends/UIPlatformBackend.h"
 #include "xgUIDraw.h"
 #include "xgEnv.h"
 
@@ -44,6 +45,7 @@ namespace xg::imui
         // A docked panel alone in its dock node has no tab bar; its tab is drawn over the top edge while hovered.
         bool TabRevealed = false;
         ImGuiID RevealTabId = 0;
+        ImGuiID RevealCloseId = 0;
         float ResizeGrab = 0.0f;
         // The floating window this panel draws the expand button for (itself, or its dock node's host), from the
         // last frame: the expanded state is kept up to date through it before the next Begin.
@@ -97,6 +99,8 @@ namespace xg::imui
         bool CardActionEnabled = true;
         bool CardActionClicked = false;
         bool CardDragEnabled = false;
+        bool KeepPopupOnEscape = false;
+        float PopupMaxHeight = 0.0f;
         bool CardDragStarted = false;
         bool CardMenuSet = false;
         std::string CardMenuTooltip;
@@ -780,8 +784,8 @@ namespace
     }
 
     // The tab of a panel alone in its dock node: hidden, shown when the mouse is over the grip bar (over the grip, or under
-    // it when the grip lines resize) and kept while the mouse is over the grip and the strip. It focuses, closes and
-    // undocks the panel like the real tab.
+    // it when the grip lines resize) and kept while the mouse is over the grip and the strip. It focuses, closes
+    // (also with a middle click) and undocks the panel like the real tab.
     void DrawRevealTab(PanelEntry* entry, ImGuiWindow* window, const LoneFrame& frame, bool& open)
     {
         constexpr float IconSize = 13.0f;
@@ -790,7 +794,7 @@ namespace
         const ImRect bar(ImVec2(window->Pos.x + LoneEdge, barTop), ImVec2(window->Pos.x + window->Size.x - LoneEdge, barTop + barHeight));
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         const ImGuiID active = ImGui::GetActiveID();
-        const bool ownActive = active != 0 && active == entry->RevealTabId;
+        const bool ownActive = active != 0 && (active == entry->RevealTabId || active == entry->RevealCloseId);
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && mouse.x >= bar.Min.x && mouse.x < bar.Max.x
             && mouse.y >= frame.GripTop;
         if (ownActive)
@@ -821,7 +825,8 @@ namespace
             {
                 const ImVec2 closePos(tab.Max.x - style.FramePadding.x - ImGui::GetFontSize(), tab.Min.y + (barHeight - ImGui::GetFontSize()) * 0.5f);
                 textRight = closePos.x - style.ItemInnerSpacing.x;
-                if (ImGui::CloseButton(ImGui::GetID("##close"), closePos))
+                entry->RevealCloseId = ImGui::GetID("##close");
+                if (ImGui::CloseButton(entry->RevealCloseId, closePos))
                     open = false;
             }
             const ImRect textClip(tab.Min, ImVec2(textRight, tab.Max.y));
@@ -839,6 +844,8 @@ namespace
                 ImGui::FocusWindow(window);
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
                 ImGui::StartMouseMovingWindowOrNode(window, window->DockNode, true);
+            if (window->HasCloseButton && ImGui::IsWindowHovered() && tab.Contains(mouse) && ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
+                open = false;
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
@@ -2881,13 +2888,17 @@ namespace xg
         ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_CallbackAlways;
         if (HasFlag(flags, imui::TextFieldFlags::CaptureNavKeys))
             inputFlags |= ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackHistory;
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
+        const bool searchIcon = HasFlag(flags, imui::TextFieldFlags::SearchIcon);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(searchIcon ? 22.0f : 6.0f, 4.0f));
         ImGui::SetNextItemWidth(fieldWidth);
         const bool changed = ImGui::InputTextWithHint(id ? id : "##textfield", hint ? hint : "", buffer, static_cast<size_t>(capacity),
             inputFlags, TextFieldCallback, &user);
         const imui::Result result = ItemResult(changed || (HasFlag(flags, imui::TextFieldFlags::SetText) && source != buffer));
         ImGui::PopStyleVar();
-        imui::detail::DrawFieldFrame(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::IsItemHovered(), ImGui::IsItemActive());
+        const ImRect field(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        imui::detail::DrawFieldFrame(field, ImGui::IsItemHovered(), ImGui::IsItemActive());
+        if (searchIcon)
+            imui::detail::DrawIcon(ImGui::GetWindowDrawList(), imui::detail::Icon::Search, ImVec2(field.Min.x + 12.0f, field.GetCenter().y), 11.0f, imui::detail::TextDim);
         return result;
     }
 
@@ -3000,10 +3011,21 @@ namespace xg
             ImGui::SetKeyboardFocusHere(0);
     }
 
-    XG_MODULE_EXPORT void XG_ImUISetClipboardText(imui::Context* ctx, const char* text)
+    XG_MODULE_EXPORT void XG_ImUISetClipboardText(imui::Context*, const char* text)
     {
-        if (ctx && text)
+        if (text && ImGui::GetCurrentContext())
             ImGui::SetClipboardText(text);
+    }
+
+    XG_MODULE_EXPORT uint32_t XG_ImUIGetClipboardVersion()
+    {
+        return imui::detail::platform::ClipboardVersion();
+    }
+
+    XG_MODULE_EXPORT const char* XG_ImUIGetClipboardText(imui::Context*)
+    {
+        const char* text = ImGui::GetCurrentContext() ? ImGui::GetClipboardText() : nullptr;
+        return text ? text : "";
     }
 
     XG_MODULE_EXPORT bool XG_ImUIGetItemRect(imui::Context* ctx, Rect* out)
@@ -3212,8 +3234,9 @@ namespace xg
     {
         // Places the next popup at position, shifted up and left so it stays inside the main window (or the monitor, for
         // popups of other OS windows and popups taller or wider than the window). The size comes from the popup's window,
-        // so the shift starts on its second frame; the first is hidden while it measures itself.
-        void PlacePopup(ImVec2 position, const Vec2& requested)
+        // so the shift starts on its second frame; the first is hidden while it measures itself. A popup that shrinks while
+        // it is open (a filtered menu) keeps its top edge.
+        void PlacePopup(imui::Context* ctx, ImVec2 position, const Vec2& requested)
         {
             const float margin = 4.0f;
             ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -3230,7 +3253,9 @@ namespace xg
             if (hasMonitor)
                 area.ClipWithFull(screen);
 
-            const float maxHeight = (std::max)(screen.GetHeight() - margin * 2.0f, 64.0f);
+            const float room = hasMonitor ? screen.GetHeight() : main->WorkSize.y;
+            const float maxHeight = (std::max)(room - margin * 2.0f, 64.0f);
+            ctx->PopupMaxHeight = maxHeight;
             if (requested.x > 0.0f)
                 ImGui::SetNextWindowSizeConstraints(ImVec2(requested.x, requested.y > 0.0f ? requested.y : 0.0f),
                     ImVec2(requested.x, requested.y > 0.0f ? requested.y : maxHeight));
@@ -3238,14 +3263,33 @@ namespace xg
             ImGuiWindow* popup = index < g.OpenPopupStack.Size ? g.OpenPopupStack[index].Window : nullptr;
             if (popup)
             {
+                const ImGuiID anchorX = ImHashStr("##popupanchorx", 0, popup->ID);
+                const ImGuiID anchorY = ImHashStr("##popupanchory", 0, popup->ID);
+                const bool sameAnchor = popup->WasActive && !popup->Hidden && popup->StateStorage.GetFloat(anchorX, FLT_MAX) == position.x
+                    && popup->StateStorage.GetFloat(anchorY, FLT_MAX) == position.y;
+                popup->StateStorage.SetFloat(anchorX, position.x);
+                popup->StateStorage.SetFloat(anchorY, position.y);
                 const ImVec2 size = ImGui::CalcWindowNextAutoFitSize(popup);
                 if (size.x > area.GetWidth() - margin * 2.0f || size.y > area.GetHeight() - margin * 2.0f)
                     area = screen;
                 position.x = (std::max)((std::min)(position.x, area.Max.x - margin - size.x), area.Min.x + margin);
                 position.y = (std::max)((std::min)(position.y, area.Max.y - margin - size.y), area.Min.y + margin);
+                if (sameAnchor)
+                    position.y = (std::min)(position.y, popup->Pos.y);
             }
             ImGui::SetNextWindowPos(ImVec2(ImFloor(position.x), ImFloor(position.y)), ImGuiCond_Always);
         }
+    }
+
+    XG_MODULE_EXPORT float XG_ImUIGetPopupMaxHeight(imui::Context* ctx)
+    {
+        return ctx ? ctx->PopupMaxHeight : 0.0f;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIKeepPopupOnEscape(imui::Context* ctx, bool keep)
+    {
+        if (ctx)
+            ctx->KeepPopupOnEscape = keep;
     }
 
     XG_MODULE_EXPORT bool XG_ImUIBeginPopup(imui::Context* ctx, const char* id, const Vec2* position, const Vec2* size)
@@ -3257,11 +3301,12 @@ namespace xg
     {
         if (!ctx || !id)
             return false;
+        const bool keepOnEscape = std::exchange(ctx->KeepPopupOnEscape, false);
         const std::string name = std::string("###") + id;
         if (!ImGui::IsPopupOpen(name.c_str()))
             return false;
         const Vec2 requested = LoadVec2(size);
-        PlacePopup(ctx->ToScreen(LoadVec2(position)), requested);
+        PlacePopup(ctx, ctx->ToScreen(LoadVec2(position)), requested);
         const float pad = (std::max)(padding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
         ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 4.0f);
@@ -3274,7 +3319,12 @@ namespace xg
         ImGui::PopStyleVar(3);
         if (!open)
             return false;
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+        // ImGui keeps a popup open on a right press elsewhere while one of its text fields is active.
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && g.OpenPopupStack.Size == g.BeginPopupStack.Size
+            && !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem | ImGuiHoveredFlags_AllowWhenBlockedByPopup))
+            ImGui::CloseCurrentPopup();
+        if (!keepOnEscape && ImGui::IsKeyPressed(ImGuiKey_Escape) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
             ImGui::CloseCurrentPopup();
         BeginLayout(ctx, false, -1.0f, false);
         return true;
@@ -3794,6 +3844,15 @@ namespace xg
         const Vec2 value = interop::Load(scroll);
         ImGui::SetScrollX((std::max)(value.x, 0.0f));
         ImGui::SetScrollY((std::max)(value.y, 0.0f));
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIScrollToRect(imui::Context* ctx, const Rect* rect)
+    {
+        if (!ctx || !rect)
+            return;
+        const Rect r = interop::Load(rect);
+        ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect(ctx->ToScreen(r.min), ctx->ToScreen(r.max)),
+            ImGuiScrollFlags_KeepVisibleEdgeX | ImGuiScrollFlags_KeepVisibleEdgeY);
     }
 
     XG_MODULE_EXPORT bool XG_ImUIBeginRegion(imui::Context* ctx, const char* id, const Rect* rect, Vec2* contentSize)
@@ -4320,7 +4379,19 @@ namespace xg
 
         ImGuiIO& io = ImGui::GetIO();
         const bool hovered = HasFlag(result, imui::Result::Hovered);
-        const bool active = HasFlag(result, imui::Result::Active);
+        bool active = HasFlag(result, imui::Result::Active);
+        // A right press beside an open popup closes it and moves the camera at once, instead of only closing it.
+        if (!hovered && !active && ImGui::GetCurrentContext()->OpenPopupStack.Size > 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Right)
+            && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle)
+            && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem | ImGuiHoveredFlags_AllowWhenOverlapped))
+        {
+            ImGuiWindow* window = ImGui::GetCurrentWindow();
+            ImGui::ClosePopupsOverWindow(window, false);
+            ImGui::SetActiveID(ImGui::GetItemID(), window);
+            ImGui::GetCurrentContext()->ActiveIdMouseButton = ImGuiMouseButton_Right;
+            ImGui::FocusWindow(window);
+            active = true;
+        }
         if (hovered)
             ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
 

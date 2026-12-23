@@ -32,6 +32,7 @@
     <Compile Include="ImUI.cs" />
     <Compile Include="TabStrip.cs" />
     <Compile Include="SideTabs.cs" />
+    <Compile Include="NameHint.cs" />
     <Compile Include="ToggleButton.cs" />
     <Compile Include="Ribbon.cs" />
   </ItemGroup>

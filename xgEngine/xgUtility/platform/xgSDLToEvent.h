@@ -160,6 +160,10 @@ namespace xg
             e.Type = xgEventType::WindowCloseRequested;
             break;
 
+        case SDL_EVENT_CLIPBOARD_UPDATE:
+            e.Type = xgEventType::ClipboardChanged;
+            break;
+
         case SDL_EVENT_KEY_DOWN:
             e.Type = xgEventType::KeyDown;
             e.Key.Key = static_cast<int>(sdl.key.key);

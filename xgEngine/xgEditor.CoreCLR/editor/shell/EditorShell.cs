@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using xg;
+using xg.editor;
 using xg.imui;
 using xg.math;
 
@@ -12,10 +13,8 @@ namespace xgEditor.CoreCLR
     // Hovering the task chip opens a panel above it with one card per task (progress bar, stage, cancel).
     internal static class EditorShell
     {
-        private const string LayoutPopupId = "##shell_layout";
         private const float ButtonHeight = 20.0f;
         private const float ButtonGap = 4.0f;
-        private const float LayoutPopupWidth = 150.0f;
         private const float CapsuleHeight = 28.0f;
         private const float ButtonTop = (CapsuleHeight - ButtonHeight) * 0.5f;
         private const float TimerFontSize = 15.0f;
@@ -123,21 +122,11 @@ namespace xgEditor.CoreCLR
             if (_openLayoutFrames > 0 && --_openLayoutFrames == 0)
                 openLayout = true;
             if (openLayout)
-                Gui.OpenPopup(LayoutPopupId);
+                LayoutMenu.Open();
 
             StandaloneMenu.OnGUI(new Vector2(chevron.max.x - StandaloneWidth, chevron.max.y + CapsulePad + 3.0f));
 
-            using var popup = Gui.Popup(LayoutPopupId, new Vector2(actions.max.x - LayoutPopupWidth, actions.max.y - ButtonTop + 3.0f), new Vector2(LayoutPopupWidth, 0.0f));
-            if (!popup.IsOpen)
-                return;
-            float inner = LayoutPopupWidth - 8.0f;
-            using var rows = Gui.Canvas("##shell_layout_rows", new Vector2(LayoutPopupWidth, ButtonHeight + 8.0f));
-            if (ToggleButton.Draw(rows.Draw, "##reset_layout", Rect.FromXYWH(4.0f, 4.0f, inner, ButtonHeight), Icon.View, null, "Reset Layout", null, null,
-                false, true, ToggleDot.None).Clicked())
-            {
-                ImUI.ResetLayout();
-                Gui.ClosePopup();
-            }
+            LayoutMenu.OnGUI(new Vector2(actions.max.x - ContextMenu.Width, actions.max.y - ButtonTop + 3.0f));
         }
 
         private const float CollapsedCapsuleWidth = CapsulePad + RoundSize + PillGap + StandaloneWidth + CapsulePad;

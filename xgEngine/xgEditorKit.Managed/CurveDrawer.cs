@@ -459,6 +459,11 @@ namespace xg.editor
 
         public string ContextMenuGroup => "Curve";
 
+        public ContextMenuTarget? OnContextMenuTarget(ContextMenuContext context) =>
+            context.Targets.FirstOrDefault() is not FloatCurveDrawer.MenuTarget target ? null
+                : target.Key < 0 ? new ContextMenuTarget(Icon.Wave, "Curve", $"Time {target.Time:0.###}")
+                : new ContextMenuTarget(Icon.Wave, $"Key {target.Key + 1}", $"Time {target.Time:0.###}, value {target.Value:0.###}");
+
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
         public ToolUsability OnContextMenu(ContextMenuContext context) =>

@@ -62,6 +62,7 @@
     <Compile Include="assets\PipelineAssets.cs" />
     <Compile Include="assets\RenderTextureAssets.cs" />
     <Compile Include="assets\ProfileAssets.cs" />
+    <Compile Include="assets\ActorClip.cs" />
     <Compile Include="assets\SceneAssets.cs" />
     <Compile Include="assets\SceneDataAssets.cs" />
     <Compile Include="assets\PrefabAssets.cs" />
@@ -81,6 +82,7 @@
     <Compile Include="tools\ToolUsability.cs" />
     <Compile Include="tools\ITool.cs" />
     <Compile Include="tools\ContextMenus.cs" />
+    <Compile Include="tools\MenuSearch.cs" />
     <Compile Include="tools\EditorTool.cs" />
     <Compile Include="tools\ToolDriver.cs" />
     <Compile Include="tools\ToolSelection.cs" />

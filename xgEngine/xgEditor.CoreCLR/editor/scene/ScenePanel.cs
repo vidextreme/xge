@@ -10,7 +10,8 @@ namespace xgEditor.CoreCLR
 {
     // The Scene view: a render view with an orbit camera. Right-drag orbits, middle-drag pans, the wheel zooms; Alt+left
     // orbits, Alt+right zooms and Alt+middle pans. Holding the right button with W/A/S/D (Q/E down/up, Shift faster) flies:
-    // the mouse looks around and the wheel changes the fly speed. The axis widget's knobs snap to the six axis views, and
+    // the mouse looks around and the wheel changes the fly speed. A short right click that did none of these opens the
+    // context menu of the actor under it, or of the scene. The axis widget's knobs snap to the six axis views, and
     // SceneNavigationCommands frame the selection and pick views (animated). Isometric switches to an orthographic
     // projection (half height = distance x tan(fov / 2), so the pivot keeps its size), from the projection button (a cube symbol) under
     // the axis widget or the Isometric toggle. The left button and the wheel go to the
@@ -19,6 +20,8 @@ namespace xgEditor.CoreCLR
     public sealed class ScenePanel : RenderViewPanel, IPanelTool, IPersistentPanel
     {
         private const float DragThreshold = 4.0f;
+        // Holding the right button longer than this is the start of flying, not a click.
+        private const float RightClickSeconds = 0.5f;
         private const float MaxPitch = 1.56f;
         private const float AnimationSeconds = 0.25f;
         private const float FastMultiplier = 3.0f;
@@ -37,6 +40,12 @@ namespace xgEditor.CoreCLR
         private Vector2 _pressPosition;
         private Vector2 _lastPosition;
         private bool _altLeft;
+        private readonly ContextMenuHost _contextMenu = new("##scene_context_menu");
+        private bool _rightDown;
+        private bool _rightClick;
+        private float _rightSeconds;
+        private Vector2 _rightDrag;
+        private Vector2 _rightPress;
         private bool _flying;
         private float _flySpeed = 5.0f;
         private long _lastTicks;
@@ -112,7 +121,8 @@ namespace xgEditor.CoreCLR
             else if (!leftDown)
                 _altLeft = false;
             UpdateFly(rightDown, dt, ref wheel);
-            ApplyCameraDrag(view, alt);
+            bool rightClicked = UpdateRightClick(view, dt, alt, out Vector2 rightDrag);
+            ApplyCameraDrag(view, alt, rightDrag);
             Navigating = rightDown || middleDown || _altLeft || _flying;
             Animate(dt);
             RunTestHook();
@@ -134,6 +144,9 @@ namespace xgEditor.CoreCLR
                 ActorPing.DrawScene(draw, _context.Projector(_context.ViewRect), _context.ViewRect);
                 DrawFlyChip(draw);
                 draw.PopClip();
+                if (rightClicked)
+                    OpenContextMenu();
+                _contextMenu.OnGUI();
             }
             if (wheel != 0.0f)
             {
@@ -378,6 +391,47 @@ namespace xgEditor.CoreCLR
                 _pivot.z + (look.z * forward + sinYaw * right) * speed);
         }
 
+        // True when the right button was released as a click: not moved, held long, or used to fly, zoom or drag. While it can
+        // still be a click the camera waits, and drag gets the whole movement once it can't.
+        private bool UpdateRightClick(in SceneViewState view, float dt, bool alt, out Vector2 drag)
+        {
+            bool down = (view.Flags & SceneViewFlags.RightDown) != 0;
+            bool others = (view.Flags & (SceneViewFlags.LeftDown | SceneViewFlags.MiddleDown)) != 0;
+            bool clicked = _rightDown && !down && _rightClick && view.Hovered;
+            if (down && !_rightDown)
+            {
+                _rightClick = true;
+                _rightSeconds = 0.0f;
+                _rightDrag = default;
+                _rightPress = view.MousePosition;
+            }
+            _rightDown = down;
+            drag = view.DragRight;
+            if (!down || !_rightClick)
+                return clicked;
+            _rightSeconds += dt;
+            _rightDrag = new Vector2(_rightDrag.x + drag.x, _rightDrag.y + drag.y);
+            bool moved = _rightDrag.x * _rightDrag.x + _rightDrag.y * _rightDrag.y >= DragThreshold * DragThreshold;
+            _rightClick = !(moved || others || alt || _flying || view.Wheel != 0.0f || _rightSeconds > RightClickSeconds);
+            drag = _rightClick ? default : _rightDrag;
+            return false;
+        }
+
+        // The Hierarchy's menu for the actor under the mouse (selected first when it isn't), or for the active scene.
+        private void OpenContextMenu()
+        {
+            ActorID actor = SceneViews.HasRenderer() != 0 ? ScenePicking.ActorAt(_context, _rightPress) : ActorID.InvalidID;
+            if (actor.Value != ActorID.InvalidID.Value)
+            {
+                if (!Selection.Contains(actor))
+                    Selection.Set(actor);
+                _contextMenu.Open(new ContextMenuContext(SceneContextMenu.ItemSource, [actor], this));
+                return;
+            }
+            object[] scene = SceneManager.Active is { } active ? [active] : [];
+            _contextMenu.Open(new ContextMenuContext(SceneContextMenu.BackgroundSource, scene, this));
+        }
+
         private bool FlyKeyDown(Key key) => Gui.KeyDown(key) || (_testKeys is not null && _testKeys.Contains(key));
 
         private static Vector3 EyeOffset(float yaw, float pitch, float distance)
@@ -388,9 +442,9 @@ namespace xgEditor.CoreCLR
 
         protected override void DrawOverlay(Rect rect) => CameraGizmos.Draw(rect, CameraEye, CameraTarget, CameraUp, CameraFovY, CameraOrthographicSize);
 
-        private void ApplyCameraDrag(in SceneViewState view, bool alt)
+        private void ApplyCameraDrag(in SceneViewState view, bool alt, Vector2 rightDrag)
         {
-            Vector2 orbit = _altLeft ? view.DragLeft : alt ? default : view.DragRight;
+            Vector2 orbit = _altLeft ? view.DragLeft : alt ? default : rightDrag;
             if (orbit.x != 0.0f || orbit.y != 0.0f)
             {
                 _animating = false;
@@ -400,10 +454,10 @@ namespace xgEditor.CoreCLR
                 if (_flying)
                     _pivot = eye - EyeOffset(_yaw, _pitch, _distance);
             }
-            if (alt && !_altLeft && (view.DragRight.x != 0.0f || view.DragRight.y != 0.0f))
+            if (alt && !_altLeft && (rightDrag.x != 0.0f || rightDrag.y != 0.0f))
             {
                 _animating = false;
-                _distance = Math.Clamp(_distance * MathF.Pow(0.99f, view.DragRight.x - view.DragRight.y), 0.5f, 200.0f);
+                _distance = Math.Clamp(_distance * MathF.Pow(0.99f, rightDrag.x - rightDrag.y), 0.5f, 200.0f);
             }
             if (view.DragMiddle.x == 0.0f && view.DragMiddle.y == 0.0f)
                 return;

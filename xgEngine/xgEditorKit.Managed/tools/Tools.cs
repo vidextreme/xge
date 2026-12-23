@@ -66,6 +66,8 @@ namespace xg.editor
             public required int Order;
             public MethodInfo? Validator;
             public MethodInfo? StateGetter;
+            public MethodInfo? HintGetter;
+            public NameHint? Hint;
             public ToolUsability Usability = ToolUsability.Usable;
             public bool State;
             public NonCompactAttribute? NonCompact;
@@ -196,7 +198,8 @@ namespace xg.editor
                 {
                     if (ctxMenu.HasSeparator)
                         menu.Separator();
-                    menu.Item(ctxMenu.Label, ctxMenu.Icon.Icon, () => { using (Undo.Group(ctxMenu.Label)) ctxMenu.Method.Invoke(null, null); }, ContextMenu.EntryType.Button, true, ctxMenu.Tooltip);
+                    menu.Item(ctxMenu.Label, ctxMenu.Icon.Icon, () => { using (Undo.Group(ctxMenu.Label)) ctxMenu.Method.Invoke(null, null); }, ContextMenu.EntryType.Button, true, ctxMenu.Tooltip,
+                        ContextMenu.ShortcutOf(ctxMenu.Key));
                 }
             }
         }
@@ -558,6 +561,13 @@ namespace xg.editor
                 ? ToolUsability.Unusable : usability;
         }
 
+        internal ContextMenuTarget? SafeMenuTarget(IContextMenuTool tool, ContextMenuContext context)
+        {
+            ContextMenuTarget? target = null;
+            Safe(tool.GetType().Name, () => target = tool.OnContextMenuTarget(context));
+            return target;
+        }
+
         internal void SafeMenuGUI(IContextMenuTool tool, ContextMenu menu, ContextMenuContext context) =>
             Safe(tool.GetType().Name, () => tool.OnContextMenuGUI(menu, context));
 
@@ -731,6 +741,14 @@ namespace xg.editor
                         Debug.LogError($"[Tools] {where}: State = \"{stateName}\" must name a bool {stateName}() on {type.Name}");
                     else
                         entry.StateGetter = getter;
+                }
+                if (button?.Hint is string hintName)
+                {
+                    MethodInfo? getter = type.GetMethod(hintName, flags);
+                    if (getter is null || getter.ReturnType != typeof(NameHint) || getter.GetParameters().Length != 0 || (!getter.IsStatic && target is null))
+                        Debug.LogError($"[Tools] {where}: Hint = \"{hintName}\" must name a NameHint? {hintName}() on {type.Name}");
+                    else
+                        entry.HintGetter = getter;
                 }
                 if (isToggle)
                     entry.State = ToggleStore.TryGet(key, out bool stored) ? stored : toggle!.Default;
@@ -930,6 +948,8 @@ namespace xg.editor
                     : SafeUsability(control.Key, () => (ToolUsability)validator.Invoke(validator.IsStatic ? null : control.Target, null)!), locked, control.Layout.AllowLocked);
                 if (control.StateGetter is MethodInfo getter)
                     Safe(control.Key, () => control.State = (bool)getter.Invoke(getter.IsStatic ? null : control.Target, null)!);
+                if (control.HintGetter is MethodInfo hint)
+                    Safe(control.Key, () => control.Hint = (NameHint?)hint.Invoke(hint.IsStatic ? null : control.Target, null));
             }
         }
 
@@ -1257,6 +1277,7 @@ namespace xg.editor
                 Clicked = () => Invoke(control),
                 NonCompact = control.NonCompact is not null,
                 Shortcut = ShortcutOf(control.Key),
+                Hint = control.HintGetter is null ? null : () => control.Hint,
             };
             ApplyIcon(item, control.Icon, a.IconColor);
             ApplyCompactIcon(item, control.CompactIcon, control.NonCompact?.IconColor);

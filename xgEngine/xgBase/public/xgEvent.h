@@ -44,6 +44,9 @@ namespace xg {
 
         WindowMoved,
         WindowCloseRequested,
+
+        // The system clipboard has new content.
+        ClipboardChanged,
     };
 
     //

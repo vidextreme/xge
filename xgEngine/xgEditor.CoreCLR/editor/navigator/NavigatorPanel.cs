@@ -250,13 +250,13 @@ namespace xgEditor.CoreCLR
             bool canTag = entry is { IsFolder: false };
             menu.Item("Edit Tags...", Icon.Tag, () => OpenEditTags(path), ContextMenu.EntryType.Button, canTag, canTag ? null : "Folders have no tags");
             bool bookmarked = _bookmarks?.IsBookmarked(path) ?? false;
-            menu.Item(bookmarked ? "Remove Bookmark" : "Bookmark", Icon.Star, () =>
+            menu.Toggle("Bookmark", Icon.Star, bookmarked, on =>
             {
-                if (bookmarked)
-                    _bookmarks?.RemoveItem(path);
-                else
+                if (on)
                     _bookmarks?.AddItem(path);
-            }, ContextMenu.EntryType.Button, _bookmarks is not null);
+                else
+                    _bookmarks?.RemoveItem(path);
+            }, _bookmarks is not null, keywords: "favorite remove");
             menu.Item(FileManager.MenuLabel, Icon.Folder, () => FileManager.Reveal(entry!.FullPath), ContextMenu.EntryType.Button, entry is not null);
         }
 

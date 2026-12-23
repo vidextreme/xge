@@ -93,6 +93,8 @@ internal static partial class Program
         Run(nameof(TestResourceID), TestResourceID);
         Run(nameof(TestToolSelection), TestToolSelection);
         Run(nameof(TestShortcuts), TestShortcuts);
+        Run(nameof(TestMenuSearch), TestMenuSearch);
+        Run(nameof(TestNameHint), TestNameHint);
         Run(nameof(TestComponentOrder), TestComponentOrder);
         Run(nameof(TestPickerModel), TestPickerModel);
         Run(nameof(TestAssetScope), TestAssetScope);
@@ -118,6 +120,7 @@ internal static partial class Program
         Run(nameof(TestProfileAsset), TestProfileAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
+        Run(nameof(TestActorClip), TestActorClip);
         Run(nameof(TestSceneData), TestSceneData);
         Run(nameof(TestPrefabAsset), TestPrefabAsset);
         Run(nameof(TestPrefabCycles), TestPrefabCycles);

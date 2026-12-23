@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 
+#include <cstdint>
+
 namespace xg {
     class Window;
     class PlatformServices;
@@ -16,6 +18,8 @@ namespace xg::imui::detail::platform
     void Shutdown();
     void NewFrame(float deltaTime);
     void ProcessEvent(const xgEvent& e);
+    // Counts the changes of the system clipboard.
+    uint32_t ClipboardVersion();
     // After ImGui::NewFrame: replaces ImGui's frame-timed click counts with the OS counts from the press events,
     // so double-clicks follow the system setting and event timestamps.
     void ApplyClickCounts();

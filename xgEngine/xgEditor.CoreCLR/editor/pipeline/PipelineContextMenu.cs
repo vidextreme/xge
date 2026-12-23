@@ -45,8 +45,8 @@ namespace xgEditor.CoreCLR
         private static void FeatureEntries(ContextMenu menu, PipelineEditorView view, PipelineToolDriver driver, PipelineFeatureAsset feature)
         {
             string id = feature.Id;
-            menu.Item(feature.Enabled ? "Disable Feature" : "Enable Feature", Icon.Eye, () => driver.Edit(id, f => f.Enabled = !f.Enabled),
-                tooltip: feature.Enabled ? "Keep it in the pipeline without running it" : "Run it again");
+            menu.Toggle("Enable Feature", Icon.Eye, feature.Enabled, on => driver.Edit(id, f => f.Enabled = on),
+                tooltip: "Off keeps it in the pipeline without running it", keywords: "disable");
             menu.Separator();
             List<PipelineFeatureAsset> inGap = driver.Draft.InGap(feature.Gap).ToList();
             RenderFeatureTypeInfo? type = PipelineTypes.Find(feature.Type);

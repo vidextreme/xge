@@ -14,6 +14,13 @@ namespace xgEditor.CoreCLR
     {
         private static bool _registered;
 
+        // Command ids of the shortcuts the context menus show.
+        public const string CreateId = "xgEditor.CoreCLR.SceneCommands.CreateEmpty";
+        public const string CopyId = "xgEditor.CoreCLR.SceneCommands.CopySelected";
+        public const string PasteId = "xgEditor.CoreCLR.SceneCommands.PasteCopied";
+        public const string DuplicateId = "xgEditor.CoreCLR.SceneCommands.DuplicateSelected";
+        public const string RemoveId = "xgEditor.CoreCLR.SceneCommands.RemoveSelectedActors";
+
         public static void RegisterMenus()
         {
             if (_registered)
@@ -62,22 +69,60 @@ namespace xgEditor.CoreCLR
                 Selection.Set(created.ID);
         }
 
-        [ToolButton("Duplicate", Shortcut = "Ctrl+D", ShortcutContext = "Hierarchy", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Stack), Priority = 25,
-            Validate = nameof(ActorsDuplicable), Tooltip = "Copy the selected scene actors with their children, next to them")]
-        public static void DuplicateSelected() => Duplicate(Selection.Actors);
+        [ToolButton("Copy", Shortcut = "Ctrl+C", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Cards), Priority = 22,
+            AllowLocked = true, Validate = nameof(CanCopy), Tooltip = "Copy the selected actors and groups with everything in them, as JSON text")]
+        public static void CopySelected() => SceneManager.Copy(Selection.Objects);
+
+        [ToolButton("Paste", Shortcut = "Ctrl+V", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.File), Priority = 23,
+            AllowLocked = true, Validate = nameof(CanPaste), Hint = nameof(PasteHint), Tooltip = "Paste the copied actors and groups next to the selected actor or group, else in the selected scene")]
+        public static void PasteCopied() => Paste(SceneManager.CurrentPlace(), Selection.ActiveObject);
+
+        [ToolButton("Duplicate", Shortcut = "Ctrl+D", ShortcutContext = CopyContext, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Stack), Priority = 25,
+            Validate = nameof(CanDuplicate), Tooltip = "Copy the selected actors and groups with everything in them, next to them")]
+        public static void DuplicateSelected() => Duplicate(Selection.Objects);
+
+        // Copy, Paste and Duplicate work in these panels.
+        private const string CopyContext = "Hierarchy, Scene";
 
         [ToolValidator]
-        public static ToolUsability ActorsDuplicable() =>
-            Selection.Actors.Any(a => SceneManager.DuplicateBlockedReason(a) is null) ? ToolUsability.Usable : ToolUsability.Unusable;
+        public static ToolUsability CanCopy() => Usable(Selection.Objects.Any(i => SceneManager.CopyBlockedReason(i) is null));
 
-        // Copies the actors as one undo step and selects the copies.
-        public static void Duplicate(IEnumerable<ActorID> actors)
+        [ToolValidator]
+        public static ToolUsability CanPaste() => Usable(SceneManager.PasteBlockedReason(SceneManager.CurrentPlace()) is null);
+
+        [ToolValidator]
+        public static ToolUsability CanDuplicate() => Usable(Selection.Objects.Any(i => SceneManager.DuplicateBlockedReason(i) is null));
+
+        private static NameHint PasteHint() => SceneManager.PasteHint(SceneManager.CurrentPlace());
+
+        private static ToolUsability Usable(bool usable) => usable ? ToolUsability.Usable : ToolUsability.Unusable;
+
+        // Pastes the clipboard as one undo step and selects the new items.
+        public static void Paste(ActorPlace place, object? after = null)
         {
-            List<ActorID> sources = actors.ToList();
-            using IDisposable? step = Subsystem.Get<Tools>()?.Undo.Group(sources.Count == 1 ? $"Duplicate {ActorTree.GetName(sources[0])}" : $"Duplicate {sources.Count} Actors");
-            List<ActorID> copies = SceneManager.Duplicate(sources);
-            if (copies.Count > 0)
-                Selection.Set(copies.Cast<object>().ToArray());
+            if (!SceneManager.ReadClipboard())
+            {
+                Debug.LogWarning($"[Scenes] {SceneManager.PasteBlockedReason(place)}");
+                return;
+            }
+            using IDisposable? step = Subsystem.Get<Tools>()?.Undo.Group($"Paste {SceneManager.ClipboardLabel}");
+            SelectItems(SceneManager.Paste(place, after));
+        }
+
+        // Copies actors and groups (ActorID, GroupRef) next to themselves as one undo step and selects the copies.
+        public static void Duplicate(IEnumerable<object> items)
+        {
+            List<object> sources = items.Where(i => SceneManager.DuplicateBlockedReason(i) is null).ToList();
+            string label = sources.Count != 1 ? $"{sources.Count} Items"
+                : sources[0] is GroupRef group ? SceneManager.Resolve(group)!.Value.Group.Name : ActorTree.GetName((ActorID)sources[0]);
+            using IDisposable? step = Subsystem.Get<Tools>()?.Undo.Group($"Duplicate {label}");
+            SelectItems(SceneManager.Duplicate(sources));
+        }
+
+        private static void SelectItems(List<object> items)
+        {
+            if (items.Count > 0)
+                Selection.Set(items.ToArray());
         }
 
         [ToolButton("Remove Actor", Shortcut = "Del", ShortcutContext = "Hierarchy", OpensUI = true, Category = "Scene", Group = "Actors", Icon = nameof(Icon.Trash), Priority = 30,
@@ -243,14 +288,15 @@ namespace xgEditor.CoreCLR
 
             bool open = !place.IsLocked;
             string where = open ? $"Adds to {place.Path}" : $"{place.Path} is locked";
-            menu.Item("Create Actor", Icon.Actor, () => SceneCommands.Select(SceneManager.CreateActor("Actor", place)), enabled: open, tooltip: where);
+            menu.Item("Create Actor", Icon.Actor, () => SceneCommands.Select(SceneManager.CreateActor("Actor", place)), enabled: open, tooltip: where,
+                shortcut: ContextMenu.ShortcutOf(SceneCommands.CreateId), keywords: "new add");
             if (inside is { } inner)
             {
                 bool innerOpen = !inner.IsLocked;
                 menu.Item(insideLabel, Icon.Actor, () => SceneCommands.Select(SceneManager.CreateActor("Actor", inner)), enabled: innerOpen,
-                    tooltip: innerOpen ? $"Adds to {inner.Path}" : $"{inner.Path} is locked");
+                    tooltip: innerOpen ? $"Adds to {inner.Path}" : $"{inner.Path} is locked", keywords: "new add");
             }
-            menu.Item("Create Camera", Icon.Camera, () => SceneCommands.Select(SceneManager.CreateCamera(place)), enabled: open, tooltip: where);
+            menu.Item("Create Camera", Icon.Camera, () => SceneCommands.Select(SceneManager.CreateCamera(place)), enabled: open, tooltip: where, keywords: "new add");
             string? objectPath = SceneCommands.SelectedArchetype();
             menu.Item(objectPath is null ? "Add Selected Archetype" : $"Add {AssetNames.DisplayName(objectPath)}", Icon.Blocks, () =>
             {
@@ -263,13 +309,10 @@ namespace xgEditor.CoreCLR
             string why = composed ? "Composition Actors belong to their object" : "Only scene actors can be changed here";
             menu.Separator();
             menu.Item("Rename...", Icon.File, () => RenameActor(chosen), enabled: member && !composed, tooltip: member && !composed ? null : why);
-            List<ActorID> sources = (Selection.Contains(chosen) ? Selection.Actors.Append(chosen) : new[] { chosen }).Distinct().ToList();
-            string? blocked = SceneManager.DuplicateBlockedReason(chosen);
-            menu.Item(sources.Count > 1 ? $"Duplicate {sources.Count} Actors" : "Duplicate", Icon.Stack, () => SceneCommands.Duplicate(sources),
-                enabled: blocked is null, tooltip: blocked ?? "Copy with its children, next to it (Ctrl+D)");
             List<ActorID> removable = SceneCommands.RemovableActors(Selection.Contains(chosen) ? Selection.Actors.Append(chosen) : new[] { chosen });
             menu.Item(removable.Count > 1 ? $"Remove {removable.Count} Actors" : "Remove Actor", Icon.Trash, () => SceneCommands.ConfirmRemoveActors(removable),
-                enabled: member && !composed && removable.Count > 0, tooltip: member && !composed ? removable.Count > 0 ? null : "The actor or one under it is locked" : why);
+                enabled: member && !composed && removable.Count > 0, tooltip: member && !composed ? removable.Count > 0 ? null : "The actor or one under it is locked" : why,
+                shortcut: ContextMenu.ShortcutOf(SceneCommands.RemoveId));
         }
     }
 }

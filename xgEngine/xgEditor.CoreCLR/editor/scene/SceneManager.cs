@@ -63,6 +63,7 @@ namespace xgEditor.CoreCLR
         public static void Update()
         {
             _frames++;
+            UpdateClipboard();
             SyncSelection();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_HIERARCHY_STATE") is { Length: > 0 } stateHook)
             {
@@ -1112,18 +1113,20 @@ namespace xgEditor.CoreCLR
             Prune(scene);
             SceneAsset asset = new() { Meta = scene.Meta, Extra = scene.Extra.DeepClone().AsObject(), Hidden = scene.Hidden, Locked = scene.Locked };
             foreach (SceneGroup group in scene.Groups)
-                asset.Groups.Add(new SceneGroupAsset
-                {
-                    Id = group.Id, Name = group.Name, Parent = group.Parent, Order = group.Order, Note = group.Note, Hidden = group.Hidden, Locked = group.Locked,
-                    Owner = group.Parent.Length == 0 && group.Owner != 0 ? scene.IdOf(new ActorID(group.Owner)) ?? string.Empty : string.Empty,
-                    Icon = group.Icon?.Name ?? string.Empty, IconColor = group.Icon?.Color ?? string.Empty,
-                });
+                asset.Groups.Add(CaptureGroup(scene, group));
             List<ActorID> roots = new();
             ActorTree.GetRoots(roots);
             foreach (ActorID root in roots)
                 CaptureTree(scene, asset, root, string.Empty);
             return asset;
         }
+
+        private static SceneGroupAsset CaptureGroup(EditorScene scene, SceneGroup group) => new()
+        {
+            Id = group.Id, Name = group.Name, Parent = group.Parent, Order = group.Order, Note = group.Note, Hidden = group.Hidden, Locked = group.Locked,
+            Owner = group.Parent.Length == 0 && group.Owner != 0 ? scene.IdOf(new ActorID(group.Owner)) ?? string.Empty : string.Empty,
+            Icon = group.Icon?.Name ?? string.Empty, IconColor = group.Icon?.Color ?? string.Empty,
+        };
 
         private static void CaptureTree(EditorScene scene, SceneAsset asset, ActorID actor, string parentId)
         {

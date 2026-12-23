@@ -55,6 +55,8 @@ namespace xg.imui
         // The keyboard shortcut's text ("Ctrl+G"), read every frame: drawn small at the bottom-right and added to the
         // tooltip. Null or empty = none.
         public Func<string?>? Shortcut { get; set; }
+        // Names what the item acts on after its label, read every frame. Its tooltip, if any, replaces Tooltip.
+        public Func<NameHint?>? Hint { get; set; }
 
         internal float GuiHeight { get; set; } = 22.0f;
         internal bool IsCell => OnGUI == null && Style == RibbonItemStyle.Icon;
@@ -1555,9 +1557,11 @@ namespace xg.imui
             Result hit = Gui.HitArea("##item", rect);
             bool iconOnly = placed.Kind is PlacedKind.Cell or PlacedKind.Compact;
             string? shortcut = item.Shortcut?.Invoke();
+            NameHint? hint = item.Hint?.Invoke();
+            string? about = hint?.Tooltip is { } describe && hit.Hovered() ? describe() : item.Tooltip;
             string? tip = placed.Kind == PlacedKind.Compact && !item.IsCell
-                ? (string.IsNullOrEmpty(item.Tooltip) ? item.Label : $"{item.Label}\n{item.Tooltip}")
-                : item.Tooltip ?? (iconOnly || !string.IsNullOrEmpty(shortcut) ? item.Label : null);
+                ? (string.IsNullOrEmpty(about) ? item.Label : $"{item.Label}\n{about}")
+                : about ?? (iconOnly || !string.IsNullOrEmpty(shortcut) ? item.Label : null);
             if (!string.IsNullOrEmpty(shortcut))
                 tip = $"{tip}\nShortcut: {shortcut}";
             if (!string.IsNullOrEmpty(tip))
@@ -1575,6 +1579,8 @@ namespace xg.imui
                 float cy = rect.min.y + rect.Height * 0.5f;
                 DrawItemIcon(draw, item, Rect.FromCenterSize(new Vector2(rect.min.x + 8.0f + 7.0f, cy), new Vector2(14.0f, 14.0f)), iconColor, false);
                 draw.Text(new Vector2(rect.min.x + 8.0f + 14.0f + 8.0f, MathF.Round(cy - _lineHeight * 0.5f)), textColor, item.Label);
+                if (hint is not null)
+                    DrawNameHint(draw, rect, item, hint, shortcut, toggled, enabled);
             }
 
             if (item.Dot != ToggleDot.None)
@@ -1589,6 +1595,21 @@ namespace xg.imui
                 return false;
             item.Clicked?.Invoke();
             return true;
+        }
+
+        private void DrawNameHint(Painter draw, Rect rect, RibbonItem item, NameHint hint, string? shortcut, bool toggled, bool enabled)
+        {
+            float x = rect.min.x + 8.0f + 14.0f + 8.0f + Gui.MeasureText(item.Label).x + 8.0f;
+            float right = rect.max.x - 6.0f;
+            if (ShowShortcutHints && !string.IsNullOrEmpty(shortcut))
+                using (Gui.Font(FontStyle.Default, HintFontSize))
+                    right -= Gui.MeasureText(shortcut).x + 3.0f;
+            string text = hint.Fit(right - x, s => Gui.MeasureText(s).x);
+            if (text.Length == 0)
+                return;
+            Color32 color = Style.Color(toggled ? StyleColor.TextOnAccent : StyleColor.TextDim);
+            color.a = (byte)(enabled ? color.a : 120);
+            draw.Text(new Vector2(x, MathF.Round(rect.Center.y - _lineHeight * 0.5f)), color, text);
         }
 
         private void DrawShortcutHint(Painter draw, Rect rect, RibbonItem item, string shortcut, bool iconOnly, bool toggled, bool enabled)

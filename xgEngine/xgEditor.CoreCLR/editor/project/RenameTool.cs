@@ -10,6 +10,8 @@ namespace xgEditor.CoreCLR
     // for the single selected asset. Both open the shared RenameDialog.
     public sealed class RenameTool : IContextMenuTool
     {
+        private const string RenameId = "xgEditor.CoreCLR.RenameTool.RenameSelected";
+
         public string ContextMenuGroup => "Edit";
         public int ContextMenuPriority => 100;
 
@@ -21,7 +23,8 @@ namespace xgEditor.CoreCLR
         {
             AssetRef target = (AssetRef)context.Targets[0];
             bool exists = ProjectService.Assets?.Index.Find(target.Path) is not null;
-            menu.Item("Rename...", Icon.File, () => RenameDialog.Open(target.Path), ContextMenu.EntryType.Button, exists);
+            menu.Item("Rename...", Icon.File, () => RenameDialog.Open(target.Path), enabled: exists,
+                shortcut: ContextMenu.ShortcutOf(RenameId));
         }
 
         [ToolButton("Rename", Shortcut = "F2", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.File), Priority = 30,

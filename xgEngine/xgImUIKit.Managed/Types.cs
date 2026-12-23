@@ -118,6 +118,8 @@ namespace xg.imui
         CaptureNavKeys = 1 << 1,
         // Text boxes: Enter reports Submitted and Shift+Enter or Ctrl+Enter adds a line.
         SubmitOnEnter = 1 << 2,
+        // Single-line fields: a magnifier icon at the left.
+        SearchIcon = 1 << 3,
     }
 
     // Mirrors xg::imui::StyleColor. Order is part of the ABI: append only.

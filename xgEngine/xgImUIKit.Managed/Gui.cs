@@ -391,12 +391,18 @@ namespace xg.imui
         // Gives keyboard focus to the next item (a text field starts editing).
         public static void FocusNext() => Native.SetKeyboardFocusHere(Context);
 
-        // Puts text on the system clipboard.
+        // Puts text on the system clipboard. Both clipboard functions also work outside OnGUI, on the main thread.
         public static void SetClipboard(string text)
         {
             fixed (byte* p = Utf8.Encode(text.AsSpan()))
-                Native.SetClipboardText(Context, p);
+                Native.SetClipboardText(_context, p);
         }
+
+        // Changes whenever the system clipboard does, also from other programs, so its text is read only then.
+        public static uint ClipboardVersion => Native.GetClipboardVersion();
+
+        // The system clipboard's text, empty when it holds none (ApiVersion 54).
+        public static string GetClipboard() => System.Runtime.InteropServices.Marshal.PtrToStringUTF8(Native.GetClipboardText(_context)) ?? string.Empty;
 
         // Rect of the previous item in the current draw space (to place an overlay or popup under a field).
         public static Rect ItemRect
@@ -504,6 +510,15 @@ namespace xg.imui
                 open = Native.BeginPopupPadded(ctx, p, &position, &size, padding);
             return new PopupScope(ctx, open != 0);
         }
+
+        // The tallest the last begun popup can be on its screen; taller content scrolls.
+        public static float PopupMaxHeight => Native.GetPopupMaxHeight(Context);
+
+        // Scrolls the scroll areas around rect (draw space) as little as needed to show it.
+        public static void ScrollTo(Rect rect) => Native.ScrollToRect(Context, &rect);
+
+        // Escape doesn't close the next popup this frame: call it before Popup while a search field in it holds text.
+        public static void KeepPopupOnEscape(bool keep) => Native.KeepPopupOnEscape(Context, keep);
 
         // Closes the current popup or modal.
         public static void ClosePopup() => Native.CloseModal(Context);

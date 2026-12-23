@@ -100,7 +100,7 @@ namespace xg::imui::detail
             DrawRegisteredMenu(name);
         if (ImGui::BeginMenu("Window"))
         {
-            if (ImGui::BeginMenu("Layouts"))
+            if (!HasRegisteredMenuItems("Window") && ImGui::BeginMenu("Layouts"))
             {
                 if (ImGui::MenuItem("Reset Layout"))
                     _resetLayout = true;

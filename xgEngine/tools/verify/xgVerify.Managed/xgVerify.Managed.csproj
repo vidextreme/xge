@@ -25,6 +25,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\game\ListSelection.cs" Link="game\ListSelection.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\game\WindowsGameFile.cs" Link="game\WindowsGameFile.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\IconImage.cs" Link="IconImage.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\tools\MenuSearch.cs" Link="tools\MenuSearch.cs" />
     <Compile Include="..\..\..\xgImUIKit.Managed\RichTextLayout.cs" Link="RichTextLayout.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGeometry.cs" Link="SceneGeometry.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGizmos.cs" Link="SceneGizmos.cs" />
@@ -57,6 +58,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioClipAssets.cs" Link="assets\AudioClipAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioEventFiles.cs" Link="assets\AudioEventFiles.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ControlProfileAssets.cs" Link="assets\ControlProfileAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\ActorClip.cs" Link="assets\ActorClip.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneAssets.cs" Link="assets\SceneAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneDataAssets.cs" Link="assets\SceneDataAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PrefabAssets.cs" Link="assets\PrefabAssets.cs" />
@@ -75,6 +77,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\ToolSelection.cs" Link="tools\ToolSelection.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\ToolView.cs" Link="tools\ToolView.cs" />
     <Compile Include="..\..\..\xgImUIKit.Managed\Keys.cs" Link="imui\Keys.cs" />
+    <Compile Include="..\..\..\xgImUIKit.Managed\NameHint.cs" Link="imui\NameHint.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\shortcuts\ShortcutModel.cs" Link="shortcuts\ShortcutModel.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetScope.cs" Link="assets\AssetScope.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\tags\TagQuery.cs" Link="tags\TagQuery.cs" />

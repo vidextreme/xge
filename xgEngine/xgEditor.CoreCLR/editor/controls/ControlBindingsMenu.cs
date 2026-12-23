@@ -77,8 +77,8 @@ namespace xgEditor.CoreCLR
                     () => driver.Edit(control, index, b => b.Interaction = value), value != interaction, value == interaction ? "It uses this interaction" : null));
             menu.List("Interaction", interactions);
             menu.Separator();
-            menu.Item("Duplicate", Icon.Stack, () => view.SelectBinding(driver.DuplicateBinding(control, index)), tooltip: "Add a copy below it (Ctrl+D)");
-            menu.Item("Copy Binding", Icon.File, () => ControlProfileEditorView.Copy(binding), tooltip: "Copy it to paste into this or another control (Ctrl+C)");
+            menu.Item("Duplicate", Icon.Stack, () => view.SelectBinding(driver.DuplicateBinding(control, index)), tooltip: "Add a copy below it", shortcut: "Ctrl+D", keywords: "clone");
+            menu.Item("Copy Binding", Icon.File, () => ControlProfileEditorView.Copy(binding), tooltip: "Copy it to paste into this or another control", shortcut: "Ctrl+C");
             menu.Item("Paste Binding", Icon.File, () => view.Paste(control, index + 1), enabled: ControlProfileEditorView.Clipboard is not null,
                 tooltip: ControlProfileEditorView.Clipboard is { } copied ? $"Insert {copied.DisplayName} below it (Ctrl+V)" : "Copy a binding first");
             menu.Item("Move Up", Icon.None, () => view.Move(control, index, -1), enabled: index > 0, tooltip: "Try it earlier when bindings tie");
@@ -93,7 +93,7 @@ namespace xgEditor.CoreCLR
             if (defaults.Count > 0)
                 menu.Item("Reset to Defaults", Icon.Sort, () => view.ResetToDefaults(control),
                     tooltip: $"Replace {control}'s bindings with its [Bind] defaults: {string.Join(", ", defaults)}");
-            menu.Item("Remove", Icon.Trash, () => view.Remove(control, index), tooltip: "Remove the binding (Del)");
+            menu.Item("Remove", Icon.Trash, () => view.Remove(control, index), tooltip: "Remove the binding", shortcut: "Del");
         }
 
         private static void PartEntries(ContextMenu menu, ControlProfileEditorView view, ControlProfileDriver driver, ControlBindingTarget target, ControlBinding binding)

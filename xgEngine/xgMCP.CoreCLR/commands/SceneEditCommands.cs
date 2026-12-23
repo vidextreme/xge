@@ -389,7 +389,7 @@ namespace xgMCP.CoreCLR
             ActorID previous = source;
             for (int i = 0; i < count; i++)
             {
-                List<ActorID> made = SceneManager.Duplicate([previous]);
+                List<ActorID> made = SceneManager.Duplicate([previous]).OfType<ActorID>().ToList();
                 Require(made.Count == 1, "it can't be duplicated. See console_read.");
                 previous = made[0];
                 if (offset is { } by)

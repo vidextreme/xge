@@ -492,6 +492,16 @@ namespace xg::imui::detail::platform
         }
     }
 
+    namespace
+    {
+        uint32_t _clipboardVersion = 1;
+    }
+
+    uint32_t ClipboardVersion()
+    {
+        return _clipboardVersion;
+    }
+
     void ProcessEvent(const xgEvent& e)
     {
         BackendData* bd = GetData();
@@ -556,6 +566,10 @@ namespace xg::imui::detail::platform
         case xgEventType::MouseWheel:
             io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
             io.AddMouseWheelEvent(-e.MouseWheel.X, e.MouseWheel.Y);
+            break;
+
+        case xgEventType::ClipboardChanged:
+            ++_clipboardVersion;
             break;
 
         case xgEventType::MouseLeave:

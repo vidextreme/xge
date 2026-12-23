@@ -169,7 +169,7 @@ namespace xg.editor
         public static IReadOnlyList<Key> All { get; } = Enum.GetValues<Key>().Where(k => k != Key.None).ToArray();
     }
 
-    // A command's binding as the rules see it: Context is "Global" or a panel tool name.
+    // A command's binding as the rules see it: Context is "Global", a panel tool name or several ("Hierarchy, Scene").
     public readonly record struct ShortcutBinding(string Id, string Label, string Context, Shortcut? Shortcut);
 
     public readonly record struct ShortcutConflict(ShortcutBinding A, ShortcutBinding B, string Message);
@@ -180,7 +180,12 @@ namespace xg.editor
         public const string GlobalContext = "Global";
 
         public static bool Overlap(string a, string b) =>
-            a == GlobalContext || b == GlobalContext || string.Equals(a, b, StringComparison.Ordinal);
+            a == GlobalContext || b == GlobalContext || Split(a).Any(context => Contains(b, context));
+
+        // The panel names of a binding's context.
+        public static string[] Split(string contexts) => contexts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        public static bool Contains(string contexts, string context) => Split(contexts).Contains(context, StringComparer.Ordinal);
 
         // Pairs that clash: the same shortcut, or a single chord that starts the other's chord, in overlapping contexts.
         public static List<ShortcutConflict> Conflicts(IReadOnlyList<ShortcutBinding> bindings)
@@ -213,7 +218,7 @@ namespace xg.editor
             {
                 if (binding.Shortcut != shortcut)
                     continue;
-                if (context is not null && binding.Context == context)
+                if (context is not null && Contains(binding.Context, context))
                     return binding;
                 if (binding.Context == GlobalContext && global is null)
                     global = binding;
@@ -226,7 +231,7 @@ namespace xg.editor
         {
             foreach (ShortcutBinding binding in bindings)
                 if (binding.Shortcut is Shortcut s && s.IsChord && s.First == chord
-                    && (binding.Context == GlobalContext || binding.Context == context))
+                    && (binding.Context == GlobalContext || (context is not null && Contains(binding.Context, context))))
                     return true;
             return false;
         }

@@ -497,7 +497,7 @@ namespace xgEditor.CoreCLR
                 if (!value.TryGetValue(out string? text))
                     return value.DeepClone();
                 if (instance.Actors.TryGetValue(text, out ActorID member))
-                    return JsonValue.Create(member.Value);
+                    return JsonValue.Create((ulong)member);
                 return bySceneId.TryGetValue(text, out ulong found) ? JsonValue.Create(found) : null;
             }
             int added = 0;

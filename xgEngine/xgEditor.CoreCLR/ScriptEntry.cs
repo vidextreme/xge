@@ -2186,6 +2186,7 @@ namespace xgEditor.CoreCLR
                 return 1;
             }
             EditorShell.Install();
+            xg.imui.Menu.Add("Window/Layouts/Reset Layout", EditorLayout.Reset);
             ScenePanel scene = xg.imui.Panel.Open<ScenePanel>();
             GamePanel game = xg.imui.Panel.Open<GamePanel>();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_FOCUS") == "scenepanel")

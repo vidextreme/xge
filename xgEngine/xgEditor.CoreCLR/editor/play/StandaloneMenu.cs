@@ -58,10 +58,10 @@ namespace xgEditor.CoreCLR
         {
             string? blocked = Blocked;
             menu.Item("Play Standalone", Icon.PlayWindow, () => StandaloneLauncher.Launch(), enabled: blocked is null,
-                tooltip: blocked ?? "Start the game in its own process" + PlayCommands.ShortcutSuffix(PlayCommands.StandaloneId));
+                tooltip: blocked ?? "Start the game in its own process", shortcut: ContextMenu.ShortcutOf(PlayCommands.StandaloneId));
             menu.Item("Play and Wait for Debugger", Icon.Code, StandaloneDebug.Launch, enabled: blocked is null,
-                tooltip: blocked ?? "Debug Standalone: start the game and wait for a C# debugger before any script runs" +
-                    PlayCommands.ShortcutSuffix(PlayCommands.DebugStandaloneId));
+                tooltip: blocked ?? "Debug Standalone: start the game and wait for a C# debugger before any script runs",
+                shortcut: ContextMenu.ShortcutOf(PlayCommands.DebugStandaloneId));
         }
     }
 }

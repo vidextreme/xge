@@ -207,10 +207,10 @@ namespace xgEditor.CoreCLR
             PrefabEditorDriver driver = t.Driver;
             bool parameter = driver.IsParameter(t.Path, t.Component, t.Field);
             bool locked = driver.IsLocked(t.Path, t.Component, t.Field);
-            menu.Item(parameter ? "Remove Parameter" : "Make Parameter", Icon.Star, () => driver.SetParameter(t.Path, t.Component, t.Field, !parameter),
-                tooltip: "Parameters show first on every instance");
-            menu.Item(locked ? "Unlock" : "Lock", locked ? Icon.Unlock : Icon.Lock, () => driver.SetLocked(t.Path, t.Component, t.Field, !locked),
-                tooltip: "Instances and variants can't change a locked field");
+            menu.Toggle("Parameter", Icon.Star, parameter, on => driver.SetParameter(t.Path, t.Component, t.Field, on),
+                tooltip: "Parameters show first on every instance", keywords: "make remove");
+            menu.Toggle("Lock", Icon.Lock, locked, on => driver.SetLocked(t.Path, t.Component, t.Field, on),
+                tooltip: "Instances and variants can't change a locked field", keywords: "unlock protect");
             bool overrides = driver.Overrides(t.Path, t.Component, t.Field);
             menu.Separator();
             menu.Item("Revert", Icon.Rotate, () => driver.RevertField(t.Path, t.Component, t.Field), enabled: overrides,
