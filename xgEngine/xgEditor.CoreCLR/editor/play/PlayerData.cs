@@ -11,12 +11,11 @@ namespace xgEditor.CoreCLR
     // What a game needs from the editor before it runs without it: Play Standalone and Build Game share it.
     internal static class PlayerData
     {
-        // Writes GameSettings.xgs and builds the Start Scene, so the player reads current data. Returns false without a
-        // scene to start with.
-        public static bool Prepare()
+        // Builds the Start Scene and whatever else changed, so the player reads current data. Returns false without a scene
+        // to start with.
+        public static bool Prepare(GameSettingsData settings)
         {
-            GameSettingsData? settings = GameSettingsBuilder.Write();
-            if (settings is null || ProjectService.Assets is not { } assets)
+            if (ProjectService.Assets is not { } assets)
                 return false;
             if (settings.StartScene.Length == 0)
             {

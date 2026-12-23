@@ -4,11 +4,13 @@
   again: scenes store types as "Full.Name, Assembly", so that assembly has to keep its name.
   XgeAotRuntime picks the .NET runtime version to compile with, where the package feed lacks the SDK's own. It comes from
   the command line, the environment variable XGE_AOT_RUNTIME, or xge.Local.props, which the engine build writes.
+  A build profile sets XgePlayerKey (the folder, one per choice of defines and kits), XgeDefines and XgeExcludedKits.
 -->
 <Project>
 
   <PropertyGroup>
-    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\Library\obj\Player\</BaseIntermediateOutputPath>
+    <XgePlayerKey Condition="'$(XgePlayerKey)' == ''">release</XgePlayerKey>
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\Library\obj\Player\$(XgePlayerKey)\</BaseIntermediateOutputPath>
     <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
     <XgeAotRuntime Condition="'$(XgeAotRuntime)' == ''">$(XGE_AOT_RUNTIME)</XgeAotRuntime>
   </PropertyGroup>
@@ -32,8 +34,8 @@
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
 
-    <OutputPath>$(MSBuildProjectDirectory)\Library\Build\Player\managed\</OutputPath>
-    <PublishDir>$(MSBuildProjectDirectory)\Library\Build\Player\</PublishDir>
+    <OutputPath>$(MSBuildProjectDirectory)\Library\Build\Player\$(XgePlayerKey)\managed\</OutputPath>
+    <PublishDir>$(MSBuildProjectDirectory)\Library\Build\Player\$(XgePlayerKey)\</PublishDir>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendConfigurationToOutputPath>false</AppendConfigurationToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

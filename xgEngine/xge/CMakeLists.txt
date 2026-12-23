@@ -7,6 +7,12 @@ xge_target(xge EXECUTABLE
     LINKS xgBase xgPlatform xgCore
     DEFINES XGE_DEFAULT_RENDERER="${XGE_DEFAULT_RENDERER}"
     NO_EXPORTS)
+# A built game has its modules in bin, next to the program.
+if(UNIX AND NOT APPLE)
+    set_target_properties(xge PROPERTIES BUILD_RPATH "$ORIGIN;$ORIGIN/bin")
+elseif(APPLE)
+    set_target_properties(xge PROPERTIES BUILD_RPATH "@loader_path;@loader_path/bin")
+endif()
 
 # Shortcuts to double-click in the repository root, as xgHub.CoreCLR writes xgHub.lnk on Windows. They hold absolute
 # paths, so they're written for each checkout and never committed. The engine build for games has none.

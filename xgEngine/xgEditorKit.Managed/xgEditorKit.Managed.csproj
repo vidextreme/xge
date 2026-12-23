@@ -18,6 +18,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="game\BuildHistory.cs" />
+    <Compile Include="game\BuildProfile.cs" />
+    <Compile Include="game\BuildProfileStore.cs" />
+    <Compile Include="game\GameFolder.cs" />
+    <Compile Include="game\GameIconImage.cs" />
+    <Compile Include="game\ListSelection.cs" />
+    <Compile Include="game\WindowsGameFile.cs" />
     <Compile Include="PropertyDrawer.cs" />
     <Compile Include="CurveDrawer.cs" />
     <Compile Include="DragPayload.cs" />

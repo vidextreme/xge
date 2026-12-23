@@ -44,8 +44,7 @@ namespace xgEditor.CoreCLR
         {
             ImUI.SetShellBar(ShellBar.Toolbar, DrawToolbar);
             ImUI.SetShellBar(ShellBar.StatusBar, DrawStatusBar);
-            Menu.Add("File/Build Game...", BuildGameDialog.Open);
-            Menu.Add("File/Project Settings...", () => ProjectSettingsDialog.Open());
+            BuildProfileCommands.UpdateMenu();
         }
 
         // "/ <scene>" after the project name, with an amber dot while the active scene has unsaved changes.
@@ -86,7 +85,6 @@ namespace xgEditor.CoreCLR
             Subsystem.Get<xg.editor.UndoSystem>()?.SampleInput();
             RenameDialog.OnGUI();
             ProjectSettingsDialog.OnGUI();
-            BuildGameDialog.OnGUI();
             CreateDialog.OnGUI();
             CreateScriptDialog.OnGUI();
             SaveAsDialog.OnGUI();
@@ -99,6 +97,7 @@ namespace xgEditor.CoreCLR
             float layoutWidth = ToggleButton.Measure("Layout", null, false);
             float settingsWidth = ButtonHeight + 4.0f;
             bool openLayout;
+            BuildProfilePicker.OnGUI(CapsuleHeight, ButtonTop, ButtonHeight);
             using (var gear = Gui.Canvas("##shell_settings", new Vector2(settingsWidth, CapsuleHeight)))
             {
                 if (ToggleButton.Draw(gear.Draw, "##settings", Rect.FromXYWH(0.0f, ButtonTop, settingsWidth, ButtonHeight), Icon.Settings, null, null, null,

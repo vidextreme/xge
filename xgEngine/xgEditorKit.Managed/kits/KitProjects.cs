@@ -155,12 +155,12 @@ namespace xg.editor
         }
 
         // A game's NativeAOT module compiles the kits in and keeps them whole: their components are found by name.
-        public static string PlayerItems(IReadOnlyList<string> assemblies)
+        public static string PlayerItems(IReadOnlyList<string> assemblies, string condition = "")
         {
             if (assemblies.Count == 0)
                 return string.Empty;
             StringBuilder text = new();
-            text.Append("  <ItemGroup Label=\"Kits\">\r\n");
+            text.Append($"  <ItemGroup Label=\"Kits\"{(condition.Length > 0 ? $" Condition=\"{Escape(condition)}\"" : string.Empty)}>\r\n");
             foreach (string dll in assemblies)
             {
                 string name = Escape(Path.GetFileNameWithoutExtension(dll));
@@ -172,6 +172,15 @@ namespace xg.editor
             text.Append("  </ItemGroup>\r\n");
             return text.ToString();
         }
+
+        // The MSBuild property with the kits a build profile leaves out, as ;key;key; and the condition a kit's items have.
+        public const string ExcludedProperty = "XgeExcludedKits";
+
+        public static string ExcludedValue(IEnumerable<string> kitIds) => string.Concat(kitIds.Select(k => ";" + KitKey(k)).Distinct()) is { Length: > 0 } keys ? keys + ";" : string.Empty;
+
+        public static string IncludedCondition(string kitId) => $"!$({ExcludedProperty}.Contains(';{KitKey(kitId)};'))";
+
+        private static string KitKey(string id) => string.Concat(id.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '_'));
 
         private static string Folder(string path)
         {

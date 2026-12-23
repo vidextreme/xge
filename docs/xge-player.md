@@ -6,16 +6,16 @@ A game build is a folder that runs on a computer without .NET and without the xg
 
 ## Build
 
-**In the editor:** File > Build Game... Choose a folder, then Build, or Build and Run. The result and any problem show in the window, with details in the Console. You can close it while it builds: the status bar shows the progress. The folder is remembered per project.
+**In the editor:** File > Build Profiles... Choose a profile, then Build, or Build and Run. The panel shows the progress, and afterwards what the game contains. Details are in the Console. File > Build and the list in the toolbar work with the active profile without opening the panel.
 
 **From the command line:**
 
 ```bash
 cd gameroot/bin
-./xge --config linux.config --project <project folder> --build-game <output folder>
+./xge --config linux.config --project <project folder> --build-game [output folder] [--build-profile <name>]
 ```
 
-The editor opens, builds the scripts, the assets and the game, and quits. The exit code is 0 when the game was built, and 1 when it wasn't; the log says why.
+Without a folder the game goes into the profile's own. Without a profile the active one is built. The editor opens, builds the scripts, the assets and the game, and quits. The exit code is 0 when the game was built, and 1 when it wasn't; the log says why.
 
 **Once, and after engine changes,** build the engine files for games. They're a Release build, smaller and faster than the editor's:
 
@@ -23,7 +23,13 @@ The editor opens, builds the scripts, the assets and the game, and quits. The ex
 cmake --build build --target xge_player_engine
 ```
 
-Without them the game gets the editor's own engine files, with a warning. The Visual Studio solution doesn't build them yet, so a game built on Windows gets the editor's Debug files. Those need the Visual C++ debug runtime, which only computers with Visual Studio have.
+On Windows, build the project `xgPlayerEngine` in `XGE.slnx` (under tools; right-click it and choose Build). Building the whole solution skips it. From a Developer PowerShell in `xgEngine`:
+
+```powershell
+MSBuild tools\xgPlayerEngine\xgPlayerEngine.vcxproj -m -p:Configuration=Release -p:Platform=x64
+```
+
+They go into `gameroot/player` and leave the editor's own files alone. Without them the game gets the editor's engine files, with a warning. On Windows those are usually Debug files, which need the Visual C++ debug runtime that only computers with Visual Studio have.
 
 **What it needs:**
 
@@ -39,21 +45,71 @@ Without them the game gets the editor's own engine files, with a warning. The Vi
 
 **Physics and audio:** a game uses the `PhysicsModule` and `AudioModule` of the editor's `gameconfig.json`.
 
+## Build profiles
+
+A build profile is a named set of build settings, such as "Windows Release" or "Windows Development". Each is a file, `ProjectSettings/BuildProfiles/<name>.xbp`, that you share with the project. A new project starts with a Release profile for your system; it becomes a file when you save it.
+
+| Setting | What |
+|---|---|
+| Name | The profile's name and its file's. Press Enter or leave the field to rename it |
+| System | Windows or Linux. A profile for another system can be edited here and built there |
+| Build | Release for players, or Development: defines `DEVELOPMENT` and ships the debug symbols of the scripts |
+| Folder | Where the game goes. Kept for you only, in `UserSettings/BuildProfiles.json`. The default is `XGE Games` in your user folder |
+| Start Scene, Quality Tier, 3D Resolution, Window Title, Icon, Window Size, Starts As | From Project Settings, unless the profile has its own value |
+| Defines | Symbols for `#if` in the scripts |
+| Kits | Kits this profile leaves out |
+| Version, Build Number | Written to `player.log`, and on Windows to the program's file properties |
+| Console Window with the Log | Windows: shows the log in a console. Linux: the shortcut opens a terminal |
+| Show the Folder, Shortcut | After the build. The shortcut is for Linux |
+
+**Own values:** the square at the left of a setting is filled when the profile has its own value. Otherwise the setting is dimmed and follows Project Settings. Changing it gives the profile its own value; click the square to go back.
+
+**Icon** is an image of the project, best square and at least 256 pixels wide. Other shapes get empty borders. Set it in Project Settings > Game, or per profile. On Windows it's written into the program, and Explorer, the taskbar and the window show it. On Linux the shortcut and the window have it (`icon.png`), because program files there have no icon.
+
+**Several profiles at once:** Ctrl+click adds or removes a profile, Shift+click selects a range, Escape goes back to one. A change goes to all selected profiles. Values that differ show as Mixed and stay as they are until you change them. An outlined define or kit is only in some of them; click it to give it to all. Name and Folder are set one profile at a time. Build, Save, Revert, Duplicate and Remove work on the whole selection. Build leaves out profiles that have something to fix or are for another system.
+
+**Add Profile...** asks for a system and what to start from: Release, Development, No Graphics Card (low quality and half resolution) or a copy of the selected profile. Leave the name empty to take the suggested one.
+
+**Batch Build** builds several profiles side by side, up to four at once (fewer on computers with less than 16 processor threads). Check them at the right of the list, then click Batch Build in Tools. Overview shows how far each one is. Cancel stops one build and the others go on; Cancel Batch stops them all. A profile that can't be built is skipped and named in the Console at the end. Profiles with the same kind of build, defines and kits take turns compiling their scripts. Give each profile a folder of its own, not inside another's; a warning under the button names the ones that clash. The checks are kept for you only. Profiles for another system can't be checked.
+
+**The active profile** is the one Play Standalone and File > Build use. The editor compiles the scripts with the defines of its saved version, so code in `#if CHEATS` runs in the editor when the active profile defines `CHEATS`. Which profile is active is kept for you only.
+
+**Right-click a profile** for its menu. Show Target Folder opens the folder it builds into, once that exists.
+
+**Checks** list what stops a build and what may be wrong, with a button to fix it or to go to the setting. A build saves the profile first.
+
+**Last Build** shows the size by kind and the largest files. **History** lists the last 30 builds of each profile. They're kept in the project's `Library` folder.
+
 ## The folder
 
 | File | What |
 |---|---|
 | `<Name>` or `<Name>.exe` | Starts the game. Double-click it on Windows |
 | `Play <Name>.desktop` | Linux only: a shortcut to double-click. It starts the game next to it, so the folder can be moved or shared. If a file manager opens it as text, see [Shortcuts](xge-build-linux.md#shortcuts) |
-| `<Name>.Player.so` or `.dll` | The scripts, the runtime kits and the managed engine library |
-| `xgCore`, `xgPlatform`, ... | Only the engine modules a game needs |
+| `bin/` | Everything the program loads. The game needs it next to the program |
+| `bin/<Name>.Player.so` or `.dll` | The scripts, the runtime kits and the managed engine library |
+| `bin/xgCore`, `bin/xgPlatform`, ... | Only the engine modules a game needs |
+| `bin/msvcp140.dll`, `bin/vcruntime140.dll`, ... | Windows only: the Visual C++ runtime, so players don't have to install it |
+| `icon.png` | Linux only: the icon of the shortcut and the window |
 | `gameconfig.json` | Which modules to load |
-| `data/` | All of the project's built data. `GameSettings.xgs` holds the window, start scene, physics, audio and quality |
+| `bin/<Name>.Player.pdb` or `.so.dbg` | Development builds only: debug symbols of the scripts |
+| `gamefiles.json` | The files the build wrote. The next build replaces those and keeps the others |
+| `data/` | All of the project's built data. `GameSettings.xgs` holds the window, start scene, version, physics, audio and quality |
 | `engine/data/` | The built-in assets |
 | `licenses/` | Licence texts of xge and the libraries in the game. Keep them when you share it |
 | `player.log` | Written each time the game runs |
 
-Building again replaces the whole folder, including files the game or you added to it. xge refuses a folder that has other files in it.
+**When the folder isn't empty**, it depends on what's in it:
+
+| The folder | What the build does |
+|---|---|
+| Is new or empty | Builds into it |
+| Has an earlier build | Replaces the game's files, including any you changed, and keeps files that you or the game added, such as saves. `player.log` isn't kept |
+| Has other files and no built game | Refuses before it changes anything. Checks shows it too |
+
+If the game has a file of its own in the same place as an added one, the game's file wins, with a warning. The same goes for an added DLL next to the program that has the name of one in `bin`, because the game would load it instead. The new build is put together next to the folder and swapped in at the end, so a build that fails or is cancelled leaves the old game as it is. If the game is running, the build fails.
+
+Builds from before there was a `bin` folder change to the new layout the next time you build into them.
 
 ## What differs from the editor
 
@@ -69,10 +125,13 @@ Building again replaces the whole folder, including files the game or you added 
 | Piece | Where |
 |---|---|
 | Running a build | `xgEditor.CoreCLR/editor/play/GameBuilder.cs` |
-| Its steps: checks, compiling the scripts, packing | `GameBuildPlan.cs`, `GameScriptPublisher.cs`, `GamePackager.cs` next to it |
-| The Build Game window | `xgEditor.CoreCLR/editor/play/BuildGameDialog.cs` |
+| Its steps: plan, compiling the scripts, packing | `GameBuildPlan.cs`, `GameScriptPublisher.cs`, `GamePackager.cs` next to it |
+| The Build Profiles panel, the checks and the toolbar list | `xgEditor.CoreCLR/editor/profiles/` |
+| Profile files, build history, version and console of the Windows program | `xgEditorKit.Managed/game/` |
 | The game's native module | `<Name>.Player.csproj`, generated by `ProjectFiles.cs`; settings in `templates/sdk/xge.Player.props` and `.targets` |
-| Engine files for games | `cmake/XGEPlayer.cmake`, into `gameroot/player` |
+| The program of a Windows game: a launcher that runs the engine from `bin/xgGameMain.dll` in the same process | `xgGameLauncher/`, `xgGameMain/` (`xge/xge.cpp` as a DLL) |
+| Keeping added files, replacing the folder | `xgEditorKit.Managed/game/GameFolder.cs` |
+| Engine files for games | `tools/xgPlayerEngine` (Visual Studio) and `cmake/XGEPlayer.cmake`, into `gameroot/player` |
 | Comparison with the editor's build | `tools/verify/xgPlayerVerify/run.sh` |
 
 The native module wraps the built script assembly instead of compiling the scripts again. Scenes store component types as `"Full.Name, Assembly"`, so that assembly has to keep its name.
@@ -81,7 +140,6 @@ The .NET runtime version comes from the SDK, or from `XGE_AOT_RUNTIME` when the 
 
 ## Future design
 
-- A fuller Build Game window.
+- The renderer, texture sizes and formats per build profile.
 - Only the assets a game uses, in one package.
-- The game's own icon and version.
 - Play Standalone with the NativeAOT build.

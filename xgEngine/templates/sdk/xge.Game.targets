@@ -5,12 +5,14 @@
   Scripts inside a folder named Editor (Assets\**\Editor\**) are editor-only: they build into <Name>.Editor.dll
   (xge.Editor.props/.targets) and never into this runtime assembly, which cannot reference the editor API.
   XgeEditorBuild (default true) defines XGE_EDITOR; a player build sets it to false.
+  XgeDefines has the build profile's defines: the active profile's in the project file, a game's own on the command line.
 -->
 <Project>
 
   <PropertyGroup>
     <XgeEditorBuild Condition="'$(XgeEditorBuild)' == ''">true</XgeEditorBuild>
     <DefineConstants Condition="'$(XgeEditorBuild)' == 'true'">$(DefineConstants);XGE_EDITOR</DefineConstants>
+    <DefineConstants Condition="'$(XgeDefines)' != ''">$(DefineConstants);$(XgeDefines)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

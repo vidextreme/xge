@@ -7,11 +7,15 @@ using xg.editor;
 namespace xgEditor.CoreCLR
 {
     // Encodes the project's player-facing settings (Game, Physics, Audio, Rendering) into Library/Data/GameSettings.xgs, the
-    // file a standalone or deployed player reads from its data folder instead of its config.
+    // file a standalone or deployed player reads from its data folder instead of its config. A build profile's own values
+    // take the project's place; the file in Library/Data has the active profile's.
     public static class GameSettingsBuilder
     {
         public static string PathOf(ProjectInfo project) => Path.Combine(project.LibraryPath, "Data", GameSettingsFile.FileName);
 
+        public static GameSettingsData Collect(ProjectInfo project, BuildProfile profile) => profile.Apply(Collect(project));
+
+        // The project's own settings.
         public static GameSettingsData Collect(ProjectInfo project)
         {
             GameProjectSettings game = GameSettingsPage.Load(project.Root);
@@ -19,8 +23,10 @@ namespace xgEditor.CoreCLR
             {
                 StartScene = game.StartScene,
                 WindowTitle = game.WindowTitle.Length > 0 ? game.WindowTitle : project.Name,
+                Icon = game.Icon,
                 WindowWidth = game.WindowWidth,
                 WindowHeight = game.WindowHeight,
+                StartsAs = game.StartsAs,
                 RenderTier = PipelineRuntime.ProjectTier.ToString().ToLowerInvariant(),
                 RenderPipeline = PipelineRuntime.GamePipeline,
                 PhysicsJSON = PhysicsRuntime.Current.ToConfigTable().ToJsonString(),
@@ -34,7 +40,7 @@ namespace xgEditor.CoreCLR
             if (ProjectService.Current is not { } project)
                 return null;
             string path = PathOf(project);
-            GameSettingsData settings = Collect(project);
+            GameSettingsData settings = Collect(project, BuildProfiles.For(project).Active.Profile);
             byte[] bytes = GameSettingsFile.ToBytes(settings);
             try
             {

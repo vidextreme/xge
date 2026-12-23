@@ -13,7 +13,7 @@ namespace xgEditor.CoreCLR
     // launch copies the build into its own folder under Library/Play/Standalone (so the running game never locks the
     // editor's build output) and writes a config there that loads only game.kernel and the scripts. The player's settings
     // (Start Scene, window, rendering, physics) come from Library/Data/GameSettings.xgs, as in a deployed build, so the
-    // config only names the modules and the data folder.
+    // config only names the modules and the data folder. They are the active build profile's.
     public static class StandaloneLauncher
     {
         private const string FolderPrefix = "run-";
@@ -40,7 +40,8 @@ namespace xgEditor.CoreCLR
                 Debug.LogWarning("[Play] No script build to run standalone (build the scripts first)");
                 return null;
             }
-            PlayerData.Prepare();
+            if (GameSettingsBuilder.Write() is { } settings)
+                PlayerData.Prepare(settings);
             string root = Path.Combine(project.LibraryPath, "Play", "Standalone");
             RemoveOldRuns(root);
             string folder = Path.Combine(root, FolderPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
@@ -93,7 +94,7 @@ namespace xgEditor.CoreCLR
             JsonObject engine = new()
             {
                 ["RendererModule"] = PlayerData.Renderer,
-                ["RenderScale"] = PipelineRuntime.ProjectRenderScale,
+                ["RenderScale"] = BuildProfiles.RenderScale(BuildProfiles.For(project).Active.Profile),
                 ["PhysicsModule"] = PlayerData.EngineDefault("PhysicsModule"),
                 ["AudioModule"] = PlayerData.EngineDefault("AudioModule"),
                 ["EditorUI"] = false,

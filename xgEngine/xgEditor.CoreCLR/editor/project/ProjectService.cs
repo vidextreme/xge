@@ -67,6 +67,7 @@ namespace xgEditor.CoreCLR
             Startup.Report($"Opening {Current.Name}", Current.Root, Startup.Indeterminate);
             KitService.Open(Current);
             ProjectFiles.Generate(Current);
+            BuildProfiles.KeepDefines(Current);
             Menu.Add("Assets/Open C# Project", OpenCSharpProject);
             Menu.Add("Assets/Build Scripts", () => BuildScripts());
             Menu.Add("Assets/Refresh", () => Assets?.Refresh());
@@ -369,6 +370,7 @@ namespace xgEditor.CoreCLR
             }
 
             ProjectFiles.Generate(project);
+            BuildProfiles.KeepDefines(project);
             Debug.Log($"[Project] Building {project.Name} scripts...");
             CancellationTokenSource cancel = new();
             _buildCancel = cancel;

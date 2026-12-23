@@ -45,6 +45,12 @@
     </Project>
     <Project Path="xgShaders/xgShaders.vcxproj" Id="6d3a8f21-4c2e-4b7a-9e15-2f8c0b9d4a63" />
     <Project Path="xgUtility/xgUtility.vcxproj" Id="f7226bfd-67ad-4c0f-adbb-a2f04c2a100a" />
+    <Project Path="xgGameLauncher/xgGameLauncher.vcxproj" Id="90500adc-8c71-4c0d-b835-bbbf238800ea" />
+    <Project Path="xgGameMain/xgGameMain.vcxproj" Id="b38a7ca3-cc3a-4568-aa71-989f56b81585">
+      <BuildDependency Project="xgBase/xgBase.vcxproj" />
+      <BuildDependency Project="xgCore/xgCore.vcxproj" />
+      <BuildDependency Project="xgPlatform/xgPlatform.vcxproj" />
+    </Project>
   </Folder>
   <Folder Name="/engine/kits/">
     <Project Path="xgEditorKit/xgEditorKit.vcxproj" Id="892b1e84-d1ce-4bda-b38b-0e7ed2cf0788">
@@ -124,6 +130,9 @@
     </Project>
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/xgPlayerEngine/xgPlayerEngine.vcxproj" Id="2562fce0-1a3f-40f7-9da3-922fa713d3c3">
+      <Build Project="false" />
+    </Project>
     <Project Path="tools/xgReflectGen/xgReflectGen.csproj" />
     <Project Path="tools/xgEngineData/xgEngineData.csproj">
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />

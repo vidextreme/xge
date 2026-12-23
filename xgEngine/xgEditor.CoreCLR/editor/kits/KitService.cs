@@ -437,17 +437,28 @@ namespace xgEditor.CoreCLR
             }
             if (editor)
                 return KitProjects.ProjectItems(projects, dlls);
-            List<string> built = FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor && p.Assembly.Assembly.AutoReferenced).Select(p => p.Assembly.Output).Concat(dlls).ToList();
             return KitProjects.ProjectItems(projects, dlls, "'$(XgeEditorBuild)' != 'false'")
-                + KitProjects.ProjectItems(Array.Empty<(string, bool)>(), built, "'$(XgeEditorBuild)' == 'false'");
+                + PlayerItems(true, (kit, built) => KitProjects.ProjectItems(Array.Empty<(string, bool)>(), built, $"'$(XgeEditorBuild)' == 'false' And {KitProjects.IncludedCondition(kit)}"));
         }
 
         // Managed runtime assemblies compiled into a built game. The editor builds folder kits into Output.
-        public static IEnumerable<string> PlayerAssemblies() =>
-            FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => p.Assembly.Output)
-                .Concat(ManagedDllAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => p.Assembly.File));
+        private static IEnumerable<(Kit Kit, KitAssemblyInfo Assembly, string File)> PlayerAssemblies() =>
+            FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => (p.Kit, p.Assembly, p.Assembly.Output))
+                .Concat(ManagedDllAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => (p.Kit, p.Assembly, p.Assembly.File)));
 
-        public static string PlayerCsprojItems() => KitProjects.PlayerItems(PlayerAssemblies().ToList());
+        public static string PlayerCsprojItems() => PlayerItems(false, (kit, files) => KitProjects.PlayerItems(files, KitProjects.IncludedCondition(kit)));
+
+        // Each kit's items on their own, so a build profile can leave the kit out.
+        private static string PlayerItems(bool referencedOnly, Func<string, IReadOnlyList<string>, string> items) =>
+            string.Concat(PlayerAssemblies().Where(p => !referencedOnly || p.Assembly.Dll is not null || p.Assembly.Assembly.AutoReferenced)
+                .GroupBy(p => p.Kit.Id).Select(g => items(g.Key, g.Select(p => p.File).ToList())));
+
+        // The kits a game can have, whether or not a build profile leaves them out.
+        public static IEnumerable<Kit> GameKits => _kits.Where(k => k.Active && k.Platform != KitPlatform.Editor && k.Assemblies.Any(a => !a.Assembly.IsEditor));
+
+        // The active kits that refer to one of this kit's assemblies.
+        public static IEnumerable<Kit> KitsUsing(Kit kit) =>
+            GameKits.Where(k => k != kit && k.Assemblies.Any(a => a.Assembly.References.Any(r => kit.Assemblies.Any(o => string.Equals(o.Assembly.Name, r, StringComparison.OrdinalIgnoreCase)))));
 
         // Writes every enabled folder kit's assembly projects and asset manifests. Returns the number written.
         public static int GenerateProjects(ProjectInfo project)
@@ -617,16 +628,18 @@ namespace xgEditor.CoreCLR
         }
 
         // Native DLLs of runtime kits that scripts call, without the ones that are modules of their own.
-        public static IEnumerable<string> NativeRuntimeFiles() =>
-            _kits.Where(k => k.Active && k.IsDll && k.Platform != KitPlatform.Editor).SelectMany(k => k.Assemblies)
+        public static IEnumerable<string> NativeRuntimeFiles(IReadOnlyCollection<string>? excluded = null) =>
+            _kits.Where(k => k.Active && k.IsDll && k.Platform != KitPlatform.Editor && !IsExcluded(k, excluded)).SelectMany(k => k.Assemblies)
                 .Where(a => a.Native && !a.ScriptModule && File.Exists(a.File)).Select(a => a.File);
 
         // Runtime kits that are C# script modules: each needs a .NET runtime of its own, so a NativeAOT game can't load them.
-        public static IEnumerable<string> ManagedModuleKits() =>
-            _kits.Where(k => k.Active && k.IsDll && k.Platform != KitPlatform.Editor && k.Assemblies.Any(a => a.ScriptModule && !a.Native)).Select(k => k.Id);
+        public static IEnumerable<string> ManagedModuleKits(IReadOnlyCollection<string>? excluded = null) =>
+            _kits.Where(k => k.Active && k.IsDll && !IsExcluded(k, excluded) && k.Platform != KitPlatform.Editor && k.Assemblies.Any(a => a.ScriptModule && !a.Native)).Select(k => k.Id);
 
-        public static IEnumerable<(string Id, string File, string Parent)> StandaloneModules() =>
-            _kits.Where(k => k.Active && k.IsDll && k.Entry.ScriptModule is { Attach: true } && k.Platform != KitPlatform.Editor)
+        private static bool IsExcluded(Kit kit, IReadOnlyCollection<string>? excluded) => excluded is not null && excluded.Contains(kit.Id, StringComparer.OrdinalIgnoreCase);
+
+        public static IEnumerable<(string Id, string File, string Parent)> StandaloneModules(IReadOnlyCollection<string>? excluded = null) =>
+            _kits.Where(k => k.Active && k.IsDll && !IsExcluded(k, excluded) && k.Entry.ScriptModule is { Attach: true } && k.Platform != KitPlatform.Editor)
                 .SelectMany(k => k.Assemblies.Where(a => a.Native && a.ScriptModule).Select(a => (k.Entry.ScriptModule!.Id, a.File, k.Entry.ScriptModule.Parent)));
 
         // ------------------------------------------------------------

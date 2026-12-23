@@ -14,4 +14,5 @@ add_custom_target(xge_player_engine
             -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
             -DXGE_BUILD_MANAGED=OFF -DXGE_BUILD_VERIFY=OFF -DXGE_BUILD_RENDERERS=${XGE_BUILD_RENDERERS} "-DXGE_OUTPUT_DIR=${_playerDir}"
     COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/player"
+    COMMAND ${CMAKE_COMMAND} -E touch "${_playerDir}/engine.stamp"
     COMMENT "Building the engine for games (Release) into gameroot/player" USES_TERMINAL VERBATIM)

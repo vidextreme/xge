@@ -164,6 +164,18 @@ XG_MODULE_EXPORT const char* XG_GetBuildGamePath(xg::ScriptEngine* engine)
     return config && config->BuildGamePath ? config->BuildGamePath : "";
 }
 
+XG_MODULE_EXPORT bool XG_GetBuildGame(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->BuildGame;
+}
+
+XG_MODULE_EXPORT const char* XG_GetBuildProfile(xg::ScriptEngine* engine)
+{
+    const xg::EngineConfig* config = engine ? engine->GetEngineConfig() : nullptr;
+    return config && config->BuildProfile ? config->BuildProfile : "";
+}
+
 XG_MODULE_EXPORT void XG_SetExitCode(xg::ScriptEngine* engine, int32_t code)
 {
     if (engine)

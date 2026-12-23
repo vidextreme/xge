@@ -50,7 +50,7 @@ check coreclr
     "$work/moved/SampleGame" > "$work/nativeaot.log" 2>&1) &
 game_pid=$!
 reported nativeaot
-grep -q "$work/moved/xgCore.so" "/proc/$game_pid/maps" || fail "the built game isn't running" "$work/nativeaot.log"
+grep -q "$work/moved/bin/xgCore.so" "/proc/$game_pid/maps" || fail "the built game isn't running" "$work/nativeaot.log"
 foreign="$(grep -oE "($root|[^ ]*(dotnet|coreclr|hostfxr))[^ ]*" "/proc/$game_pid/maps" | sort -u || true)"
 kill "$game_pid" 2>/dev/null || true
 wait "$game_pid" 2>/dev/null || true

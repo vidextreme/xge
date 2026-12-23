@@ -17,6 +17,13 @@
   <!-- Pure asset meta logic from xgEditorKit.Managed, linked so it runs without the UI kit. -->
   <ItemGroup>
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\JSONFile.cs" Link="assets\JSONFile.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\BuildHistory.cs" Link="game\BuildHistory.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\BuildProfile.cs" Link="game\BuildProfile.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\BuildProfileStore.cs" Link="game\BuildProfileStore.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\GameFolder.cs" Link="game\GameFolder.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\GameIconImage.cs" Link="game\GameIconImage.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\ListSelection.cs" Link="game\ListSelection.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\game\WindowsGameFile.cs" Link="game\WindowsGameFile.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\IconImage.cs" Link="IconImage.cs" />
     <Compile Include="..\..\..\xgImUIKit.Managed\RichTextLayout.cs" Link="RichTextLayout.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGeometry.cs" Link="SceneGeometry.cs" />

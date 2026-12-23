@@ -11,14 +11,15 @@ namespace xg
 {
     // GameSettings.xgs: a project's player-facing settings, encoded by the editor (xgEditorKit.Managed GameSettingsFile)
     // into the player's data folder, so they can't be changed outside the build. A chunk file of kind "XGS " with
-    // file-level chunks GSHD (GameSettingsHeader), GSTX (window title, UTF-8), GSPH (the physics settings table, JSON) and
-    // GSAU (the audio settings table, JSON; optional).
+    // file-level chunks GSHD (GameSettingsHeader), GSTX (window title, UTF-8), GSPH (the physics settings table, JSON),
+    // GSAU (the audio settings table, JSON; optional) and GSPL (startsAs, version and buildNumber, JSON; optional).
     inline constexpr const char* GameSettingsFileName = "GameSettings.xgs";
     inline constexpr uint32_t GameSettingsKind = MakeChunkTag('X', 'G', 'S', ' ');
     inline constexpr uint32_t GameSettingsHeaderChunk = MakeChunkTag('G', 'S', 'H', 'D');
     inline constexpr uint32_t GameSettingsTitleChunk = MakeChunkTag('G', 'S', 'T', 'X');
     inline constexpr uint32_t GameSettingsPhysicsChunk = MakeChunkTag('G', 'S', 'P', 'H');
     inline constexpr uint32_t GameSettingsAudioChunk = MakeChunkTag('G', 'S', 'A', 'U');
+    inline constexpr uint32_t GameSettingsPlayerChunk = MakeChunkTag('G', 'S', 'P', 'L');
     inline constexpr int32_t GameSettingsLayoutVersion = 1;
 
     struct GameSettingsHeader
@@ -39,6 +40,7 @@ namespace xg
         std::string WindowTitle;
         std::string PhysicsJSON;
         std::string AudioJSON;
+        std::string PlayerJSON;
     };
 
     inline const char* GameSettingsTierName(uint32_t tier)
@@ -68,12 +70,15 @@ namespace xg
         out.WindowTitle.clear();
         out.PhysicsJSON.clear();
         out.AudioJSON.clear();
+        out.PlayerJSON.clear();
         if (FindChunk(bytes, size, nullptr, GameSettingsTitleChunk, &chunk))
             out.WindowTitle.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
         if (FindChunk(bytes, size, nullptr, GameSettingsPhysicsChunk, &chunk))
             out.PhysicsJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
         if (FindChunk(bytes, size, nullptr, GameSettingsAudioChunk, &chunk))
             out.AudioJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
+        if (FindChunk(bytes, size, nullptr, GameSettingsPlayerChunk, &chunk))
+            out.PlayerJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
         return true;
     }
 }

@@ -2749,6 +2749,9 @@ namespace xgEditor.CoreCLR
             ProjectService.Assets?.Update();
             ProjectService.Update();
             GameBuilder.Update();
+            BuildProfiles.Update();
+            BuildProfileCommands.UpdateMenu();
+            BuildProfilesPanel.UpdateHook();
             PipelineRuntime.Update();
             PhysicsRuntime.Update();
             AudioMixerDriver.Shared.Update();
@@ -2799,6 +2802,7 @@ namespace xgEditor.CoreCLR
                 EditorLayout.Save();
             xg.imui.ImUI.ShutdownAll();
             ProjectService.Assets?.Flush();
+            GameBuilder.Shutdown();
             ProjectService.Shutdown();
             EditorLog.Detach();
             ScriptRuntime.Shutdown();

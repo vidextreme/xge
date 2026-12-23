@@ -7,8 +7,8 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // What the game starts with, as the player runs it (ProjectSettings/Game.json): the scene it opens and its window.
-    public sealed record GameProjectSettings(string StartScene, string WindowTitle, int WindowWidth, int WindowHeight);
+    // What the game starts with, as the player runs it (ProjectSettings/Game.json): the scene it opens, its window and its icon.
+    public sealed record GameProjectSettings(string StartScene, string WindowTitle, int WindowWidth, int WindowHeight, string StartsAs, string Icon);
 
     // Game: the Start Scene and the player's window. GameSettingsBuilder encodes them, with Physics and Rendering, into
     // Library/Data/GameSettings.xgs, which Play Standalone and the player build read.
@@ -18,10 +18,14 @@ namespace xgEditor.CoreCLR
         public const string Id = "Game";
         public const string StartSceneKey = "startScene";
         public const string WindowTitleKey = "windowTitle";
+        public const string IconKey = "icon";
         public const string WindowWidthKey = "windowWidth";
         public const string WindowHeightKey = "windowHeight";
-        private const int MinWidth = 320;
-        private const int MinHeight = 200;
+        public const string StartsAsKey = "startsAs";
+        public static readonly string[] StartsAsValues = { GameSettingsFile.StartsAsWindow, GameSettingsFile.StartsAsMaximised, GameSettingsFile.StartsAsFullscreen };
+        public static readonly string[] StartsAsLabels = { "Window", "Maximised", "Fullscreen" };
+        public const int MinWidth = 320;
+        public const int MinHeight = 200;
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -29,6 +33,7 @@ namespace xgEditor.CoreCLR
 
             public string Label { get; }
             public readonly AssetPicker StartScene = new();
+            public readonly AssetPicker Icon = GameIcon.NewPicker();
 
             public override void Apply()
             {
@@ -46,8 +51,12 @@ namespace xgEditor.CoreCLR
                 file.GetString(StartSceneKey),
                 file.GetString(WindowTitleKey),
                 Math.Max(file.GetInt(WindowWidthKey, GameSettingsFile.DefaultWidth), MinWidth),
-                Math.Max(file.GetInt(WindowHeightKey, GameSettingsFile.DefaultHeight), MinHeight));
+                Math.Max(file.GetInt(WindowHeightKey, GameSettingsFile.DefaultHeight), MinHeight),
+                StartsAsValues[StartsAsIndex(file.GetString(StartsAsKey))],
+                file.GetString(IconKey));
         }
+
+        public static int StartsAsIndex(string value) => Math.Max(Array.IndexOf(StartsAsValues, value), 0);
 
         public ISettingsDriver CreateDriver(SettingsPageContext context)
         {
@@ -87,6 +96,14 @@ namespace xgEditor.CoreCLR
                     value => SetOrRemove(file, WindowTitleKey, value.Trim()),
                     tooltip: "The game window's title (empty = the project name)",
                     keywords: "window title caption name"))
+                .Add(new Setting(IconKey, "Icon", () =>
+                {
+                    string guid = file.GetString(IconKey);
+                    if (driver.Icon.Field(IconKey, "Icon", GameIcon.Kind, ref guid))
+                        SetOrRemove(file, IconKey, guid);
+                    Gui.Tooltip(GameIcon.PickTip);
+                    GameIcon.DrawPreviews("##icon_sizes", guid, KitGui.LabelWidth(MathF.Max(Gui.AvailableSize.x, 160.0f)));
+                }) { Tooltip = GameIcon.PickTip, Keywords = "icon picture image exe taskbar window logo" })
                 .Add(Setting.Int(WindowWidthKey, "Window Width",
                     () => file.GetInt(WindowWidthKey, GameSettingsFile.DefaultWidth),
                     value => file.Set(WindowWidthKey, value),
@@ -96,7 +113,14 @@ namespace xgEditor.CoreCLR
                     () => file.GetInt(WindowHeightKey, GameSettingsFile.DefaultHeight),
                     value => file.Set(WindowHeightKey, value),
                     value => value < MinHeight ? $"At least {MinHeight}" : null,
-                    "The game window's client height in pixels", "window height size resolution", "px"));
+                    "The game window's client height in pixels", "window height size resolution", "px"))
+                .Add(new Setting(StartsAsKey, "Starts As", () =>
+                {
+                    int index = StartsAsIndex(file.GetString(StartsAsKey));
+                    if (Gui.Combo("Starts As", ref index, StartsAsLabels))
+                        SetOrRemove(file, StartsAsKey, index == 0 ? string.Empty : StartsAsValues[index]);
+                    Gui.Tooltip("How the game's window opens. Fullscreen covers the screen without a frame");
+                }) { Tooltip = "How the game's window opens", Keywords = "window maximised maximized fullscreen borderless start" });
             return [start, window];
         }
 

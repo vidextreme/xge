@@ -64,12 +64,19 @@ namespace xgEditor.CoreCLR
             written += WriteIfChanged(project.CsprojPath, Csproj(project));
             written += WriteIfChanged(project.EditorCsprojPath, EditorCsproj(project));
             written += WriteIfChanged(project.SlnxPath, Slnx(project));
-            Directory.CreateDirectory(project.PlayerSourcePath);
-            written += WriteIfChanged(project.PlayerCsprojPath, PlayerCsproj(project));
-            written += WriteIfChanged(Path.Combine(project.PlayerSourcePath, "PlayerEntry.g.cs"), PlayerEntry(project));
+            written += WritePlayer(project);
             written += WriteIfChanged(Path.Combine(project.GeneratedPath, "ScriptEntry.g.cs"), ScriptEntry(project));
             if (written > 0)
                 xg.Debug.Log($"[Project] Generated {written} project file(s) for {project.Name}");
+        }
+
+        // Only the files of a game's own module. Changing the others makes the editor's build of the scripts out of date.
+        public static void GeneratePlayer(ProjectInfo project) => WritePlayer(project);
+
+        private static int WritePlayer(ProjectInfo project)
+        {
+            Directory.CreateDirectory(project.PlayerSourcePath);
+            return WriteIfChanged(project.PlayerCsprojPath, PlayerCsproj(project)) + WriteIfChanged(Path.Combine(project.PlayerSourcePath, "PlayerEntry.g.cs"), PlayerEntry(project));
         }
 
         private static int WriteIfChanged(string path, string content)
@@ -87,6 +94,7 @@ namespace xgEditor.CoreCLR
               <PropertyGroup>
                 <XgeProjectName>{project.Name}</XgeProjectName>
                 <XgeSdkDir>{SdkDirectory}</XgeSdkDir>
+                <XgeDefines>{BuildProfiles.EditorDefines(project)}</XgeDefines>
               </PropertyGroup>
               <Import Project="$(XgeSdkDir)xge.Game.props" />
               <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
@@ -102,6 +110,7 @@ namespace xgEditor.CoreCLR
               <PropertyGroup>
                 <XgeProjectName>{project.Name}</XgeProjectName>
                 <XgeSdkDir>{SdkDirectory}</XgeSdkDir>
+                <XgeDefines>{BuildProfiles.EditorDefines(project)}</XgeDefines>
               </PropertyGroup>
               <Import Project="$(XgeSdkDir)xge.Editor.props" />
               <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />

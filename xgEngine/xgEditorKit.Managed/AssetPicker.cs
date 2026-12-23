@@ -112,6 +112,10 @@ namespace xg.editor
         // Which assets of the kind the popup offers (every source and "Use Selected"); null offers all.
         public Func<AssetChoice, bool>? Filter { get; set; }
 
+        // The field stands for several objects with different values: it shows "Mixed", and any pick counts as a change.
+        public bool Mixed { get; set; }
+        private const string MixedValue = "mixed";
+
         // Offers the None row (clears the field). Off for pickers that add something, like Popup used to add clips.
         public bool AllowNone { get; set; } = true;
 
@@ -158,13 +162,16 @@ namespace xg.editor
             using (Gui.Id(id))
             {
                 IAssetBrowser? browser = AssetBrowser.Current;
+                if (Mixed)
+                    guid = string.Empty;
+                string current = Mixed ? MixedValue : guid;
                 bool pending = guid.StartsWith(PendingPrefix, StringComparison.Ordinal);
                 bool empty = string.IsNullOrEmpty(guid);
                 Icon icon = empty ? Icon.None : pending ? Icon.File : browser?.IconOf(kind) ?? Icon.File;
                 Color32 pendingColor = new(240, 196, 106, 255);
                 Color32 iconColor = pending ? pendingColor : browser?.IconColorOf(kind) ?? Style.Color(StyleColor.Icon);
                 Texture? thumbnail = empty || pending ? null : browser?.ThumbnailOf(guid);
-                string text = pending ? guid[PendingPrefix.Length..] : AssetBrowser.NameOf(guid);
+                string text = Mixed ? "Mixed" : pending ? guid[PendingPrefix.Length..] : AssetBrowser.NameOf(guid);
                 bool large = browser?.HasThumbnails(kind) ?? false;
                 string? path = empty || pending ? null : browser?.PathOf(guid) ?? EngineAssets.PathOf(guid);
                 bool editorOnly = AssetScope.IsEditorOnly(path);
@@ -175,7 +182,7 @@ namespace xg.editor
                 Rect fieldRect = Gui.ItemRect;
                 if (DropTarget(browser, label, kind, fieldRect) is string dropped)
                 {
-                    changed = dropped != guid;
+                    changed = dropped != current;
                     guid = dropped;
                 }
                 if (pending)
@@ -184,7 +191,7 @@ namespace xg.editor
                     Gui.Draw.Rect(fieldRect, new Color32(222, 92, 80, 255), 2.0f, 1.0f);
                 Gui.Tooltip(pending ? $"{text} from this file isn't extracted yet; it's assigned once it is" :
                     blocked ? $"{path}\n{EditorOnlyError}" :
-                    path ?? (empty ? $"Click to pick a {kind}" : $"No asset has the GUID {guid}"));
+                    path ?? (Mixed ? $"Different values. Click to pick a {kind} for all" : empty ? $"Click to pick a {kind}" : $"No asset has the GUID {guid}"));
                 bool testField = !string.IsNullOrEmpty(_testOpen) && !_testOpened && TestKind is string testKind && (testKind == "1" || testKind == kind);
                 if (testField && _testFirstDrawn == 0)
                     _testFirstDrawn = Environment.TickCount64;
@@ -195,19 +202,19 @@ namespace xg.editor
                 if (opening)
                 {
                     _popupPosition = new Vector2(MathF.Max(fieldRect.max.x - _source.Width, fieldRect.min.x), fieldRect.max.y + 2.0f);
-                    _picker.Open(popupId, _browsedFor != guid);
+                    _picker.Open(popupId, _browsedFor != current);
                     if (testOpen)
                         _picker.ApplyTest(_source, TestOption);
                 }
                 bool wasOpen = _open;
-                if (_picker.DrawPopup(popupId, _popupPosition, _source, guid) is string picked)
+                if (_picker.DrawPopup(popupId, _popupPosition, _source, current) is string picked)
                 {
-                    changed = picked != guid;
+                    changed = picked != current;
                     guid = picked;
                 }
                 _open = _picker.IsOpen;
                 if (wasOpen && !_open)
-                    _browsedFor = guid;
+                    _browsedFor = current;
                 if (blocked && InlineError)
                     Gui.PropertyLabel(" ", EditorOnlyError);
             }

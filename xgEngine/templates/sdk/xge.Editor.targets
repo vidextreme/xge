@@ -7,6 +7,7 @@
 
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);XGE_EDITOR</DefineConstants>
+    <DefineConstants Condition="'$(XgeDefines)' != ''">$(DefineConstants);$(XgeDefines)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

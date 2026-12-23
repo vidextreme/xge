@@ -44,10 +44,10 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <OutDir>$(SolutionDir)..\gameroot\bin\</OutDir>
+    <OutDir>$(XgeBinDir)\</OutDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <OutDir>$(SolutionDir)..\gameroot\bin\</OutDir>
+    <OutDir>$(XgeBinDir)\</OutDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -66,9 +66,9 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <ImportLibrary>$(SolutionDir)lib\$(TargetName).lib</ImportLibrary>
+      <ImportLibrary>$(XgeLibDir)\$(TargetName).lib</ImportLibrary>
       <AdditionalDependencies>xgBase.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>..\lib</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(XgeLibDir)</AdditionalLibraryDirectories>
     </Link>
     <PreBuildEvent>
       <Command>dotnet run --project "$(SolutionDir)tools\xgReflectGen" "$(ProjectDir)." "$(ProjectDir)Generated" "$(SolutionDir)xgSharedKit.Managed\Generated"
@@ -94,9 +94,9 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <ImportLibrary>$(SolutionDir)lib\$(TargetName).lib</ImportLibrary>
+      <ImportLibrary>$(XgeLibDir)\$(TargetName).lib</ImportLibrary>
       <AdditionalDependencies>xgBase.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>..\lib</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(XgeLibDir)</AdditionalLibraryDirectories>
     </Link>
     <PreBuildEvent>
       <Command>dotnet run --project "$(SolutionDir)tools\xgReflectGen" "$(ProjectDir)." "$(ProjectDir)Generated" "$(SolutionDir)xgSharedKit.Managed\Generated"

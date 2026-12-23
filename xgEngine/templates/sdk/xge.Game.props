@@ -11,6 +11,11 @@
     <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
   </PropertyGroup>
 
+  <!-- Names the folders of a player build, one per choice of defines and kits. -->
+  <PropertyGroup>
+    <XgePlayerKey Condition="'$(XgePlayerKey)' == ''">release</XgePlayerKey>
+  </PropertyGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -21,8 +26,8 @@
 
     <OutputPath>$(MSBuildProjectDirectory)\Library\Build\Editor\</OutputPath>
     <!-- A player build (see xge.Player.targets) leaves the editor's build alone. -->
-    <OutputPath Condition="'$(XgeEditorBuild)' == 'false'">$(MSBuildProjectDirectory)\Library\Build\Player\scripts\</OutputPath>
-    <IntermediateOutputPath Condition="'$(XgeEditorBuild)' == 'false'">$(MSBuildProjectDirectory)\Library\obj\Player\scripts\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath Condition="'$(XgeEditorBuild)' == 'false'">$(MSBuildProjectDirectory)\Library\Build\Player\$(XgePlayerKey)\scripts\</OutputPath>
+    <IntermediateOutputPath Condition="'$(XgeEditorBuild)' == 'false'">$(MSBuildProjectDirectory)\Library\obj\Player\$(XgePlayerKey)\scripts\$(Configuration)\</IntermediateOutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendConfigurationToOutputPath>false</AppendConfigurationToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

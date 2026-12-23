@@ -4,22 +4,30 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace xg.editor
 {
     // The player-facing settings of a project, as the player reads them: the scene it opens, its window, the render tier
-    // and pipeline, and the physics and audio settings (the JSON tables xge reads, PhysicsProjectSettings and
-    // AudioProjectSettings.ToConfigTable).
+    // and pipeline, the physics and audio settings (the JSON tables xge reads, PhysicsProjectSettings and
+    // AudioProjectSettings.ToConfigTable), how the window starts and the game's version.
     public sealed record GameSettingsData
     {
         public string StartScene { get; init; } = string.Empty;
         public string WindowTitle { get; init; } = string.Empty;
+        // The image the game's icon is made from. Not in the file: the build puts the icon into the game's program.
+        public string Icon { get; init; } = string.Empty;
         public int WindowWidth { get; init; } = GameSettingsFile.DefaultWidth;
         public int WindowHeight { get; init; } = GameSettingsFile.DefaultHeight;
         public string RenderTier { get; init; } = string.Empty;
         public string RenderPipeline { get; init; } = string.Empty;
         public string PhysicsJSON { get; init; } = string.Empty;
         public string AudioJSON { get; init; } = string.Empty;
+        // window, maximised or fullscreen.
+        public string StartsAs { get; init; } = GameSettingsFile.StartsAsWindow;
+        public string Version { get; init; } = string.Empty;
+        public int BuildNumber { get; init; }
     }
 
     // GameSettings.xgs: the encoded GameSettingsData the player reads from its data folder (xgBase/public/xgGameSettings.h),
@@ -29,6 +37,7 @@ namespace xg.editor
     //   GSTX  the window title (UTF-8)
     //   GSPH  the physics settings table (JSON text)
     //   GSAU  the audio settings table (JSON text; optional)
+    //   GSPL  how the window starts, the version and the build number (JSON text; optional)
     public static class GameSettingsFile
     {
         public const string FileName = "GameSettings.xgs";
@@ -36,12 +45,16 @@ namespace xg.editor
         public const int HeaderSize = 48;
         public const int DefaultWidth = 1280;
         public const int DefaultHeight = 720;
+        public const string StartsAsWindow = "window";
+        public const string StartsAsMaximised = "maximised";
+        public const string StartsAsFullscreen = "fullscreen";
 
         public static readonly uint Kind = ChunkTag.Make("XGS ");
         public static readonly uint HeaderChunk = ChunkTag.Make("GSHD");
         public static readonly uint TitleChunk = ChunkTag.Make("GSTX");
         public static readonly uint PhysicsChunk = ChunkTag.Make("GSPH");
         public static readonly uint AudioChunk = ChunkTag.Make("GSAU");
+        public static readonly uint PlayerChunk = ChunkTag.Make("GSPL");
 
         private static readonly string[] _tiers = { "", "low", "medium", "high" };
 
@@ -68,6 +81,11 @@ namespace xg.editor
             };
             if (settings.AudioJSON.Length > 0)
                 file.Chunks.Add(new ChunkData(AudioChunk, Encoding.UTF8.GetBytes(settings.AudioJSON)));
+            if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0)
+            {
+                JsonObject player = new() { ["startsAs"] = settings.StartsAs, ["version"] = settings.Version, ["buildNumber"] = settings.BuildNumber };
+                file.Chunks.Add(new ChunkData(PlayerChunk, Encoding.UTF8.GetBytes(player.ToJsonString())));
+            }
             return file.ToBytes();
         }
 
@@ -85,6 +103,7 @@ namespace xg.editor
             if (version < 1 || version > LayoutVersion)
                 throw new InvalidDataException($"Unsupported game settings layout {version}");
             uint tier = BinaryPrimitives.ReadUInt32LittleEndian(span[12..]);
+            JsonObject player = PlayerTable(Text(file, PlayerChunk));
             return new GameSettingsData
             {
                 WindowWidth = BinaryPrimitives.ReadInt32LittleEndian(span[4..]),
@@ -95,7 +114,22 @@ namespace xg.editor
                 WindowTitle = Text(file, TitleChunk),
                 PhysicsJSON = Text(file, PhysicsChunk),
                 AudioJSON = Text(file, AudioChunk),
+                StartsAs = player["startsAs"]?.GetValue<string>() ?? StartsAsWindow,
+                Version = player["version"]?.GetValue<string>() ?? string.Empty,
+                BuildNumber = player["buildNumber"]?.GetValue<int>() ?? 0,
             };
+        }
+
+        private static JsonObject PlayerTable(string text)
+        {
+            try
+            {
+                return text.Length > 0 && JsonNode.Parse(text) is JsonObject table ? table : new JsonObject();
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidDataException($"The game settings' GSPL chunk can't be read: {e.Message}");
+            }
         }
 
         private static string Text(ChunkFile file, uint type) =>

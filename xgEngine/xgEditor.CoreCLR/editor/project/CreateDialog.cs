@@ -21,6 +21,11 @@ namespace xgEditor.CoreCLR
         // Extra rows under the name (returns true when a value changed, which validates again).
         public Func<bool>? DrawExtra { get; init; }
         public required Func<string, string?> Commit { get; init; }
+        // See NameDialogContent.
+        public string? CommitLabel { get; init; }
+        public Func<string>? Suggest { get; init; }
+        public Func<bool>? DrawBelow { get; init; }
+        public Func<bool>? HoldsKeys { get; init; }
     }
 
     // The editor's Create dialog, the one way to make anything with a name: it asks for the name, validates it while the
@@ -33,7 +38,13 @@ namespace xgEditor.CoreCLR
 
         // Opens after delayFrames frames (a context menu closing in the same frame would close a modal opened with it).
         public static void Open(CreateRequest request, int delayFrames = 2) => _dialog.Open(() => new NameDialogContent(request.Title, request.Context,
-            request.Name, request.Extension, request.DrawPreview, request.Validate, request.Commit, request.DrawExtra), delayFrames);
+            request.Name, request.Extension, request.DrawPreview, request.Validate, request.Commit, request.DrawExtra)
+        {
+            CommitLabel = request.CommitLabel,
+            Suggest = request.Suggest,
+            DrawBelow = request.DrawBelow,
+            HoldsKeys = request.HoldsKeys,
+        }, delayFrames);
 
         public static void OnGUI() => _dialog.OnGUI();
 

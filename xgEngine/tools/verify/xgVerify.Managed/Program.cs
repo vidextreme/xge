@@ -125,6 +125,13 @@ internal static partial class Program
         Run(nameof(TestHiddenFields), TestHiddenFields);
         Run(nameof(TestOperations), TestOperations);
         Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
+        Run(nameof(TestGameFolder), TestGameFolder);
+        Run(nameof(TestBuildProfile), TestBuildProfile);
+        Run(nameof(TestBuildProfileStore), TestBuildProfileStore);
+        Run(nameof(TestBuildHistory), TestBuildHistory);
+        Run(nameof(TestWindowsGameFile), TestWindowsGameFile);
+        Run(nameof(TestGameIconImage), TestGameIconImage);
+        Run(nameof(TestListSelection), TestListSelection);
         Run(nameof(TestJSONNumber), TestJSONNumber);
         Run(nameof(TestAudioEventFile), TestAudioEventFile);
         Run(nameof(TestAudioEventTable), TestAudioEventTable);
@@ -2444,6 +2451,312 @@ internal static partial class Program
             threw = true;
         }
         Check(threw, "a scene that can't load fails the build");
+    }
+
+    private static void TestBuildProfile()
+    {
+        BuildProfile profile = BuildProfile.Create("Windows Release", BuildSystem.Windows);
+        BuildProfile read = BuildProfile.Parse(profile.Name, profile.ToJSON());
+        Check(read.ToJSON() == profile.ToJSON() && read.Guid.Length == 32 && read.System == BuildSystem.Windows && !read.Development && !read.Console, "a profile's file reads back");
+        Check(profile.ToJSON().Contains("\r\n  \"system\": \"windows\"") && profile.ToJSON().EndsWith("}\r\n", StringComparison.Ordinal), "the file is pretty-printed");
+
+        GameSettingsData project = new() { StartScene = new string('a', 32), WindowTitle = "Game", WindowWidth = 1600, RenderTier = "high", StartsAs = GameSettingsFile.StartsAsMaximised };
+        GameSettingsData plain = profile.Apply(project);
+        Check(plain == project with { Version = "0.1.0", BuildNumber = 1 }, "without own values the project's settings stay");
+        profile.SetOwn(BuildProfile.WindowTitleKey, "Game (dev)");
+        profile.SetOwn(BuildProfile.WindowWidthKey, 800);
+        profile.SetOwn(BuildProfile.QualityTierKey, "low");
+        profile.SetOwn(BuildProfile.StartsAsKey, GameSettingsFile.StartsAsFullscreen);
+        profile.SetOwn(BuildProfile.StartSceneKey, new string('b', 32));
+        GameSettingsData own = profile.Apply(project);
+        Check(own.WindowTitle == "Game (dev)" && own.WindowWidth == 800 && own.WindowHeight == project.WindowHeight && own.RenderTier == "low" && own.StartsAs == "fullscreen" && own.StartScene[0] == 'b', "own values replace the project's");
+        Check(profile.Owns(BuildProfile.WindowTitleKey) && !profile.Owns(BuildProfile.ResolutionKey), "a profile knows its own values");
+        profile.SetOwn(BuildProfile.WindowTitleKey, string.Empty);
+        Check(profile.Apply(project).WindowTitle == "Game", "an empty title is the project's");
+        profile.ClearOwn(BuildProfile.WindowWidthKey);
+        Check(profile.Apply(project).WindowWidth == 1600, "a value goes back to the project's");
+
+        BuildProfile later = BuildProfile.Parse("Later", "{ \"guid\": \"1\", \"textures\": { \"downscale\": \"half\" }, \"buildNumber\": \"x\", \"defines\": 5, \"own\": { \"futureKey\": [1] } }");
+        later.Version = "2.0.0";
+        Check(later.ToJSON().Contains("\"downscale\": \"half\"") && later.ToJSON().Contains("futureKey"), "unknown keys are kept");
+        Check(later.BuildNumber == 0 && later.Defines.Count == 0 && !later.Shortcut, "values of the wrong type count as missing");
+        bool refused = false;
+        try { BuildProfile.Parse("List", "[]"); }
+        catch (InvalidDataException) { refused = true; }
+        Check(refused, "a file that isn't an object is refused");
+
+        BuildProfile release = BuildProfile.Create("A", BuildSystem.Linux), dev = BuildProfile.Create("B", BuildSystem.Linux, true);
+        Check(release.ScriptKey == "release" && release.ScriptDefines.Count == 0 && dev.ScriptKey == "development" && dev.ScriptDefines.SequenceEqual(new[] { "DEVELOPMENT" }) && dev.Console, "the two kinds of build");
+        release.Defines = new[] { "B", "A" };
+        BuildProfile same = release.Copy("Same");
+        same.Defines = new[] { "A", "B" };
+        Check(release.ScriptKey == same.ScriptKey && release.ScriptKey.StartsWith("release-", StringComparison.Ordinal) && same.Guid != release.Guid, "profiles with the same defines share compiled scripts");
+        same.ExcludedKits = new[] { "xg.Kit" };
+        Check(release.ScriptKey != same.ScriptKey, "kits change the compiled scripts");
+        Check(release.DefineProblem("CHEATS") is null && release.DefineProblem("A") is not null && release.DefineProblem("1A") is not null && release.DefineProblem("A;B") is not null && release.DefineProblem("XGE_EDITOR") is not null, "defines are checked");
+        Check(BuildProfile.Default(BuildSystem.Linux).Guid == BuildProfile.Default(BuildSystem.Linux).Guid && BuildProfile.Default(BuildSystem.Linux).Guid != BuildProfile.Default(BuildSystem.Windows).Guid, "the first profile's guid never changes");
+
+        Check(KitProjects.ExcludedValue(new[] { "xg.Sample Kit", "B" }) == ";xg.sample_kit;b;" && KitProjects.ExcludedValue(Array.Empty<string>()).Length == 0, "the excluded kits as a property");
+        Check(KitProjects.IncludedCondition("xg.Sample Kit") == "!$(XgeExcludedKits.Contains(';xg.sample_kit;'))", "a kit's condition matches the property");
+
+        GameSettingsData settings = new() { WindowTitle = "Game", StartsAs = GameSettingsFile.StartsAsFullscreen, Version = "1.2.3", BuildNumber = 7 };
+        Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(settings)) == settings, "the player's settings read back");
+        byte[] old = GameSettingsFile.ToBytes(new GameSettingsData { WindowTitle = "Game" });
+        Check(ChunkFile.Parse(old).Chunks.All(c => c.Type != GameSettingsFile.PlayerChunk) && GameSettingsFile.Parse(old).StartsAs == GameSettingsFile.StartsAsWindow, "a file without them starts in a window");
+    }
+
+    private static void TestBuildProfileStore()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "xgVerify-profiles-" + Guid.NewGuid().ToString("N"));
+        BuildProfileStore Open() => new(root, BuildSystem.Windows, Path.Combine(root, "Games", "Circus"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "UserSettings"));
+            File.WriteAllText(Path.Combine(root, "UserSettings", "BuildGame.json"), "{ \"folder\": \"D:/Old\" }");
+            BuildProfileStore store = Open();
+            BuildProfileStore.Entry first = store.Active;
+            Check(store.Entries.Count == 1 && first.Profile.Name == "Windows Release" && !first.IsSaved && !first.HasChanges && !Directory.Exists(store.Folder), "a project without profiles has one, and no file");
+            Check(store.FolderOf(first) == "D:/Old", "the Build Game window's folder is taken over");
+            first.Profile.Version = "0.2.0";
+            store.Refresh();
+            Check(store.Active.HasChanges && store.Active.Profile.Version == "0.2.0", "edits outlive a refresh");
+
+            BuildProfileStore.Entry dev = store.Add(BuildProfile.Create("Windows Development", BuildSystem.Windows, true));
+            Check(File.Exists(store.PathOf("Windows Release")) && File.Exists(store.PathOf("Windows Development")) && store.Entries[0] == dev, "adding one saves the first too, sorted by name");
+            Check(store.FolderOf(dev) == Path.Combine(root, "Games", "Circus Windows Development"), "a profile's default folder has its name");
+            Check(store.Active == first && Open().Active.Profile.Guid == first.Profile.Guid, "adding one leaves the active one, whatever the names");
+            store.SetActive(dev);
+            store.SetFolder(dev, "D:/Dev");
+            Check(Open().Active.Profile.Guid == dev.Profile.Guid && Open().FolderOf(Open().Active) == "D:/Dev", "the active profile and folders are remembered");
+
+            Check(!store.IsChecked(dev) && !store.IsChecked(first), "nothing is checked at first");
+            store.SetChecked(dev, true);
+            store.SetChecked(first, true);
+            store.SetChecked(first, false);
+            Check(Open() is var again && again.IsChecked(again.Find("Windows Development")!) && !again.IsChecked(again.Find("Windows Release")!) && !dev.HasChanges, "checks are remembered per user, not in the profile");
+
+            string guid = dev.Profile.Guid;
+            store.Rename(dev, "Testing");
+            Check(File.Exists(store.PathOf("Testing")) && !File.Exists(store.PathOf("Windows Development")) && Open().Find("testing")?.Profile.Guid == guid && store.FolderOf(dev) == "D:/Dev" && store.IsChecked(dev), "a rename keeps the guid, folder and check");
+            Check(store.NameProblem("windows release") is not null && store.NameProblem("Testing", dev) is null && store.NameProblem("New") is null, "names are taken once");
+
+            dev.Profile.Console = false;
+            Check(dev.HasChanges && dev.Saved.Console, "a change waits for Save");
+            store.Revert(dev);
+            Check(!dev.HasChanges && dev.Profile.Console, "Revert drops it");
+            dev.Profile.BuildNumber = 9;
+            store.Save(dev);
+            Check(!dev.HasChanges && Open().Find("Testing")!.Profile.BuildNumber == 9 && !store.Refresh(), "Save writes it, and that isn't news");
+
+            File.WriteAllText(store.PathOf("Broken"), "{ nope");
+            File.Copy(store.PathOf("Testing"), store.PathOf("Zopy"));
+            Check(store.Refresh() && store.Errors.Count == 1 && store.Entries.Count == 3 && File.ReadAllText(store.PathOf("Broken")) == "{ nope", "a broken file is reported and left alone");
+            Check(store.Entries.Select(e => e.Profile.Guid).Distinct().Count() == 3 && store.Find("Zopy")!.HasChanges, "a copied file gets a guid of its own");
+            File.Delete(store.PathOf("Zopy"));
+            store.Refresh();
+            Check(store.Remove(store.Find("Testing")!) && !File.Exists(store.PathOf("Testing")) && store.Active.Profile.Name == "Windows Release" && !File.ReadAllText(store.UserPath).Contains(guid), "removing the active one falls back and forgets its check");
+            Check(!store.Remove(store.Active), "the last one stays");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void TestBuildHistory()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "xgVerify-history-" + Guid.NewGuid().ToString("N"), "a.json");
+        try
+        {
+            Check(BuildHistory.Load(path).Count == 0, "no history yet");
+            BuildRecord Built(int number)
+            {
+                BuildRecord record = new() { Profile = "Release", Version = "1.0", BuildNumber = number, Built = true, Time = DateTime.UtcNow, Seconds = 3.5 };
+                record.Measure(new[] { new BuildFileInfo { File = "a.dll", Kind = BuildFileKind.Engine, Size = 10 }, new BuildFileInfo { File = "b.dll", Kind = BuildFileKind.Engine, Size = 30 },
+                    new BuildFileInfo { File = "t.xdt", Kind = BuildFileKind.Textures, Size = 25, From = "Assets/t.png" } }, 2);
+                return record;
+            }
+            BuildHistory.Add(path, Built(1));
+            BuildRecord read = BuildHistory.Load(path)[0];
+            Check(read.Size == 65 && read.Sizes[BuildFileKind.Engine] == 40 && read.LargestFiles.Select(f => f.File).SequenceEqual(new[] { "b.dll", "t.xdt" }) && read.LargestFiles[1].From == "Assets/t.png", "a build's sizes read back");
+            BuildHistory.Add(path, new BuildRecord { Problem = "The scripts didn't compile" });
+            Check(BuildHistory.Load(path) is [{ Built: false, Problem.Length: > 0 }, { LargestFiles.Count: 2 }], "a failed build keeps the last good one's files");
+            for (int i = 2; i < 40; i++)
+                BuildHistory.Add(path, Built(i));
+            List<BuildRecord> all = BuildHistory.Load(path);
+            Check(all.Count == BuildHistory.MostKept && all[0].BuildNumber == 39 && all[0].LargestFiles.Count == 2 && all[1].LargestFiles.Count == 0, "newest first, and only the newest lists files");
+            File.WriteAllText(path, "broken");
+            Check(BuildHistory.Load(path).Count == 0, "a damaged history counts as empty");
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    private static void TestWindowsGameFile()
+    {
+        Check(WindowsGameFile.Numbers("1.2.3") == (1, 2, 3) && WindowsGameFile.Numbers("2.5-beta") == (2, 5, 0) && WindowsGameFile.Numbers("next") == (0, 0, 0), "version numbers");
+        byte[] info = WindowsGameFile.VersionInfo("Circus", "1.2.3", 7, "Circus.exe");
+        Check(BitConverter.ToUInt16(info, 0) == info.Length && BitConverter.ToUInt16(info, 2) == 52 && BitConverter.ToUInt32(info, 40) == 0xFEEF04BD, "a version resource's start");
+        string path = Path.Combine(Path.GetTempPath(), "xgVerify-exe-" + Guid.NewGuid().ToString("N") + ".exe");
+        try
+        {
+            File.WriteAllText(path, "not a program, but longer than the header of one would be, so that its offsets can be read");
+            bool refused = false;
+            try { WindowsGameFile.SetConsole(path, true); }
+            catch (InvalidDataException) { refused = true; }
+            Check(refused, "only Windows programs are changed");
+            if (!OperatingSystem.IsWindows())
+                return;
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "xgVerify.Managed.exe"), path, true);
+            WindowsGameFile.SetVersion(path, "Zirkus \u00FC", "1.2.3-beta", 7);
+            WindowsGameFile.SetConsole(path, false);
+            Check(!WindowsGameFile.HasConsole(path), "no console");
+            WindowsGameFile.SetConsole(path, true);
+            Check(WindowsGameFile.HasConsole(path), "a console");
+            System.Diagnostics.FileVersionInfo version = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+            Check(version.ProductName == "Zirkus \u00FC" && version.FileDescription == "Zirkus \u00FC" && version.ProductVersion == "1.2.3-beta (7)" && version.FileVersion == "1.2.3.7", "Windows reads the name and version");
+            byte[] red = new byte[64 * 64 * 4];
+            for (int i = 0; i < red.Length; i += 4)
+                (red[i], red[i + 3]) = ((byte)255, (byte)255);
+            WindowsGameFile.SetIcon(path, red, 64, 64);
+            Check(WindowsGameFile.HasConsole(path) && System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductName == "Zirkus \u00FC", "an icon leaves the version and the console");
+            Check(version.FileMajorPart == 1 && version.FileMinorPart == 2 && version.FileBuildPart == 3 && version.FilePrivatePart == 7, "Windows reads the numbers");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void TestGameIconImage()
+    {
+        Check(GameIconImage.SizesFor(1024, 1024).SequenceEqual(new[] { 16, 24, 32, 48, 64, 128, 256 }), "a large image gives every size");
+        Check(GameIconImage.SizesFor(64, 20).SequenceEqual(new[] { 16, 24, 32, 48, 64 }) && GameIconImage.SizesFor(8, 8).SequenceEqual(new[] { 16 }), "no size is larger than the image, but there is always one");
+        byte[] wide = new byte[8 * 4 * 4];
+        for (int i = 0; i < wide.Length; i += 4)
+            (wide[i], wide[i + 1], wide[i + 2], wide[i + 3]) = ((byte)200, (byte)100, (byte)50, (byte)255);
+        byte[] square = GameIconImage.Square(wide, 8, 4, 4);
+        int At(int x, int y) => (y * 4 + x) * 4;
+        Check(square.Length == 64 && square[At(0, 0) + 3] == 0 && square[At(3, 3) + 3] == 0, "a wide image has empty rows above and below");
+        Check(square[At(1, 1)] == 200 && square[At(1, 1) + 1] == 100 && square[At(1, 1) + 2] == 50 && square[At(2, 2) + 3] == 255, "and its colours in the middle");
+        byte[] half = { 255, 0, 0, 255, 0, 255, 0, 0, 255, 0, 0, 255, 0, 255, 0, 0 };
+        Check(GameIconImage.Square(half, 2, 2, 1).SequenceEqual(new byte[] { 255, 0, 0, 128 }), "transparent pixels don't tint the edge");
+        Check(GameIconImage.Square(wide, 8, 4, 16)[(8 * 16 + 8) * 4] == 200, "a small image is enlarged");
+        byte[] icon = GameIconImage.ToResource(square, 4);
+        Check(icon.Length == 40 + 64 + 16 && BitConverter.ToInt32(icon, 8) == 8 && BitConverter.ToInt16(icon, 14) == 32, "an icon's header");
+        int second = 40 + (1 * 4 + 1) * 4;
+        Check(icon[second] == 50 && icon[second + 1] == 100 && icon[second + 2] == 200 && icon[second + 3] == 255 && icon[40 + 3] == 0, "its rows go from bottom to top, as BGRA");
+        byte[] group = GameIconImage.ToGroup(new[] { 16, 256 }, new[] { 10, 20 });
+        Check(group.Length == 34 && group[2] == 1 && group[4] == 2 && group[6] == 16 && group[20] == 0 && BitConverter.ToInt32(group, 28) == 20 && group[32] == 2, "a group lists the icons; 256 is written as 0");
+    }
+
+    private static void TestListSelection()
+    {
+        string[] order = { "a", "b", "c", "d" };
+        ListSelection list = new();
+        string Now() => string.Concat(order.Where(list.Contains)) + ":" + list.Primary;
+        void Expect(string state, string what) => Check(Now() == state, $"{what} (is {Now()})");
+        list.Keep(order, "b");
+        Expect("b:b", "the fallback is selected");
+        list.Click("d", false, false, order);
+        Expect("d:d", "a click selects one");
+        list.Click("a", true, false, order);
+        Expect("ad:a", "Ctrl+click adds");
+        list.Click("a", true, false, order);
+        Expect("d:d", "Ctrl+click again removes, and another one becomes the primary");
+        list.Click("d", true, false, order);
+        Expect("d:d", "the last one stays");
+        list.Click("b", false, true, order);
+        Expect("bcd:b", "Shift+click selects a range upwards");
+        list.Click("c", false, true, order);
+        Expect("cd:c", "a second Shift+click starts from the same row");
+        list.Set(new[] { "a", "c" });
+        Expect("ac:c", "several at once");
+        list.Keep(new[] { "a", "b" }, "b");
+        Expect("a:a", "a row that is gone isn't selected");
+        list.Keep(new[] { "b" }, "b");
+        Expect("b:b", "with none left the fallback is");
+        list.Click("c", false, true, order);
+        Expect("bc:c", "a range starts at the fallback");
+    }
+
+    private static void TestGameFolder()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "xgVerify-game-" + Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(root, "Game"), work = game + ".building", previous = game + ".previous";
+        void Put(string folder, params string[] files)
+        {
+            foreach (string file in files)
+            {
+                string path = Path.Combine(folder, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, Path.GetFileName(folder) + ":" + file);
+            }
+        }
+        string settings = "data/" + GameSettingsFile.FileName;
+        try
+        {
+            Put(work, "Game.exe", "old.dll", "gameconfig.json", settings, "data/old.xdt");
+            GameFolder.WriteList(work);
+            Check(GameFolder.Swap(work, game) is null && GameFolder.IsBuilt(game) && !Directory.Exists(work), "the first build moves in");
+            Check(GameFolder.Others(game).Count == 0, "a new build has only its own files");
+
+            Put(game, "saves/slot1.sav", "data/mod.xdt", "new.dll", "extra/file", GameFolder.LogName);
+            Check(GameFolder.Others(game).SequenceEqual(new[] { "data/mod.xdt", "extra/file", "new.dll", "saves/slot1.sav" }), "added files, without player.log");
+            Put(work, "Game.exe", "new.dll", "extra", "gameconfig.json", settings);
+            GameFolder.WriteList(work);
+            Check(GameFolder.KeepOthers(game, work).SequenceEqual(new[] { "extra/file", "new.dll" }), "the game's own files win");
+            Check(GameFolder.Swap(work, game) is null && !Directory.Exists(previous), "the second build replaces the first");
+            Check(File.ReadAllText(Path.Combine(game, "saves/slot1.sav")) == "Game:saves/slot1.sav" && File.Exists(Path.Combine(game, "data/mod.xdt")), "added files are kept");
+            Check(File.ReadAllText(Path.Combine(game, "new.dll")).StartsWith("Game.building", StringComparison.Ordinal), "the new file is the build's");
+            Check(!File.Exists(Path.Combine(game, "old.dll")) && !File.Exists(Path.Combine(game, "data/old.xdt")) && !File.Exists(Path.Combine(game, GameFolder.LogName)), "files of the last build are gone");
+            Check(GameFolder.Others(game).SequenceEqual(new[] { "data/mod.xdt", "saves/slot1.sav" }), "kept files stay the user's");
+
+            File.Delete(Path.Combine(game, GameFolder.ListName));
+            Check(GameFolder.Others(game).Contains("saves/slot1.sav") && !GameFolder.Others(game).Any(f => f.StartsWith("data/", StringComparison.Ordinal)), "a game without a list");
+            File.WriteAllText(Path.Combine(game, GameFolder.ListName), "{ broken");
+            Check(GameFolder.Others(game).Contains("saves/slot1.sav"), "a damaged list keeps added files");
+
+            Put(game, "xgCore.dll", "mine.dll");
+            Put(work, "Game.exe", "bin/xgCore.dll", "gameconfig.json", settings);
+            GameFolder.WriteList(work);
+            Check(!GameFolder.KeepOthers(game, work).Contains("xgCore.dll") && !File.Exists(Path.Combine(work, "xgCore.dll")) && File.Exists(Path.Combine(work, "mine.dll")), "an old build's DLLs don't stay next to the program");
+            GameFolder.WriteList(game);
+            Put(game, "xgPlatform.dll");
+            Put(work, "bin/xgPlatform.dll");
+            Check(GameFolder.KeepOthers(game, work).SequenceEqual(new[] { "xgPlatform.dll" }), "an added DLL that would replace one in bin is left out");
+            Directory.Delete(work, true);
+
+            Directory.Move(game, previous);
+            GameFolder.Recover(game);
+            Check(GameFolder.IsBuilt(game) && !Directory.Exists(previous), "an interrupted swap is undone");
+
+            Put(previous, "notes.txt");
+            Put(work, "gameconfig.json", settings);
+            bool refused = false;
+            try { GameFolder.Swap(work, game); }
+            catch (IOException) { refused = true; }
+            Check(refused && File.Exists(Path.Combine(previous, "notes.txt")) && File.Exists(Path.Combine(game, "saves/slot1.sav")), "another folder in the way is left alone");
+            Directory.Delete(previous, true);
+
+            if (OperatingSystem.IsWindows())
+            {
+                bool inUse = false;
+                using (File.Open(Path.Combine(game, "Game.exe"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    try { GameFolder.Swap(work, game); }
+                    catch (IOException e) { inUse = e.Message.Contains("in use", StringComparison.Ordinal); }
+                }
+                Check(inUse && File.Exists(Path.Combine(game, "saves/slot1.sav")) && !Directory.Exists(previous), "a running game keeps its folder");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
     }
 
     private static void TestGameSettingsFile()

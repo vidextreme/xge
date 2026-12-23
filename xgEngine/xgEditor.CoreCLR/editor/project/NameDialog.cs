@@ -9,7 +9,17 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     internal sealed record NameDialogContent(string Title, string Context, string Name, string Extension, Action<Painter, Rect>? DrawPreview,
-        Func<string, string?>? Validate, Func<string, string?> Commit, Func<bool>? DrawExtra = null);
+        Func<string, string?>? Validate, Func<string, string?> Commit, Func<bool>? DrawExtra = null)
+    {
+        // Replaces the dialog's button label.
+        public string? CommitLabel { get; init; }
+        // The name an empty field stands for, shown as its hint. It may change while the dialog is open.
+        public Func<string>? Suggest { get; init; }
+        // Rows over the whole width, under the preview and the name (true = a value changed, which validates again).
+        public Func<bool>? DrawBelow { get; init; }
+        // Whether Enter and Escape belong to something else, such as an open list.
+        public Func<bool>? HoldsKeys { get; init; }
+    }
 
     // The modal behind RenameDialog and CreateDialog: a preview, the context line, a name with a read-only extension,
     // inline errors, then Cancel (Escape) and the commit button (Enter), which is disabled while the name is invalid.
@@ -81,8 +91,17 @@ namespace xgEditor.CoreCLR
                     preview.Draw.Rect(rect, Style.Color(StyleColor.Border), 4.0f);
                 }
                 using (Gui.Vertical())
-                    DrawBody(content);
+                {
+                    DrawName(content);
+                    if (content.DrawBelow is null)
+                        DrawAnswer(content);
+                }
             }
+            if (content.DrawBelow is null)
+                return;
+            if (content.DrawBelow())
+                _error = Check(content, _text.Text.Trim());
+            DrawAnswer(content);
         }
 
         private void Begin()
@@ -98,7 +117,7 @@ namespace xgEditor.CoreCLR
             _open = true;
         }
 
-        private void DrawBody(NameDialogContent content)
+        private void DrawName(NameDialogContent content)
         {
             if (content.Context.Length > 0)
             {
@@ -118,7 +137,7 @@ namespace xgEditor.CoreCLR
                     Gui.FocusNext();
                 TextFieldFlags flags = _setText ? TextFieldFlags.SetText : TextFieldFlags.None;
                 _setText = false;
-                if ((Gui.TextField("##name", _text, "Name", 0.0f, flags) & Result.Changed) != 0)
+                if ((Gui.TextField("##name", _text, content.Suggest?.Invoke() ?? "Name", 0.0f, flags) & Result.Changed) != 0)
                     _error = Check(content, _text.Text.Trim());
                 if (content.Extension.Length > 0)
                     DrawExtension(content.Extension);
@@ -131,16 +150,21 @@ namespace xgEditor.CoreCLR
                 error.Draw.Icon(Icon.Warning, new Vector2(7.0f, 9.0f), 12.0f, Style.Color(StyleColor.IconWarning));
                 error.Draw.Text(new Vector2(18.0f, 2.0f), Style.Color(StyleColor.IconWarning), _error);
             }
+        }
+
+        private void DrawAnswer(NameDialogContent content)
+        {
             Gui.Space(4.0f);
-            bool commit = Gui.KeyPressed(Key.Enter, false);
-            bool cancel = Gui.KeyPressed(Key.Escape, false);
+            bool keys = content.HoldsKeys?.Invoke() != true;
+            bool commit = keys && Gui.KeyPressed(Key.Enter, false);
+            bool cancel = keys && Gui.KeyPressed(Key.Escape, false);
             float width = MathF.Max(Gui.AvailableSize.x, ButtonWidth * 2.0f + 4.0f);
             using (var buttons = Gui.Canvas("##name_buttons", new Vector2(width, 22.0f)))
             {
                 cancel |= ToggleButton.Draw(buttons.Draw, "##name_cancel", Rect.FromXYWH(width - ButtonWidth * 2.0f - 4.0f, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
                     "Cancel", null, null, false, true, ToggleDot.None).Clicked();
                 commit |= ToggleButton.Draw(buttons.Draw, "##name_commit", Rect.FromXYWH(width - ButtonWidth, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
-                    _commitLabel, null, _error, _error is null, _error is null, ToggleDot.None).Clicked();
+                    content.CommitLabel ?? _commitLabel, null, _error, _error is null, _error is null, ToggleDot.None).Clicked();
             }
             if (HookAnswer is bool answer)
             {
@@ -155,7 +179,7 @@ namespace xgEditor.CoreCLR
             }
             if (!commit)
                 return;
-            string name = _text.Text.Trim();
+            string name = NameOf(content, _text.Text.Trim());
             _error = Check(content, name);
             if (_error is not null)
                 return;
@@ -178,10 +202,12 @@ namespace xgEditor.CoreCLR
             _content = null;
         }
 
-        private static string? Check(NameDialogContent content, string name) =>
-            name.Length == 0 ? "Enter a name" : content.Validate?.Invoke(name);
+        private static string NameOf(NameDialogContent content, string typed) => typed.Length == 0 && content.Suggest is not null ? content.Suggest() : typed;
 
-        private void DrawExtension(string extension)
+        private static string? Check(NameDialogContent content, string typed) =>
+            NameOf(content, typed) is { Length: > 0 } name ? content.Validate?.Invoke(name) : "Enter a name";
+
+        internal static void DrawExtension(string extension)
         {
             float height = MathF.Round(Gui.MeasureText("Ag").y) + 8.0f;
             float width;

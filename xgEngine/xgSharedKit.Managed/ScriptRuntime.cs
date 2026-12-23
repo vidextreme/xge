@@ -229,7 +229,13 @@ namespace xg
         // What to call the renderer on screen, for example in a status bar. Says when it draws without a GPU.
         public static string RendererLabel => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererLabel(_enginePtr)) ?? string.Empty;
 
-        // The folder of xge.exe --build-game: the editor builds the project into it as a game, then quits.
+        // Set when xge.exe was started with --build-game: the editor builds the project as a game, then quits.
+        public static bool BuildGame => _enginePtr != 0 && XG_GetBuildGame(_enginePtr);
+
+        // The build profile of xge.exe --build-profile, empty without one.
+        public static string BuildProfile => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildProfile(_enginePtr)) ?? string.Empty;
+
+        // The folder of xge.exe --build-game, empty when it named none.
         public static string BuildGamePath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildGamePath(_enginePtr)) ?? string.Empty;
 
         // False when xge.exe was started with --no-script-build (or gameconfig ProjectAutoBuild is false).
@@ -287,6 +293,13 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_GetBuildGamePath")]
         private static partial nint XG_GetBuildGamePath(nint enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetBuildGame")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_GetBuildGame(nint enginePtr);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_GetBuildProfile")]
+        private static partial nint XG_GetBuildProfile(nint enginePtr);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_SetExitCode")]
         private static partial void XG_SetExitCode(nint enginePtr, int code);

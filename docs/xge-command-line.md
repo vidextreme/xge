@@ -5,7 +5,7 @@
 `xge.exe` is the launcher. It reads a config file, creates the main window, starts the engine and loads the module tree the config describes. Everything that differs between the editor, the Project Hub or a game runtime comes from the config file and a few command-line options.
 
 ```
-xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--build-game <folder>] [--no-script-build] [--no-splash]
+xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--build-game [folder]] [--build-profile <name>] [--no-script-build] [--no-splash]
 ```
 
 ---
@@ -17,7 +17,8 @@ xge.exe [--config <file>] [--project <folder> | --new-project <folder>] [--build
 | `--config <file>` | Config file, relative to the **current working directory** or absolute. | Uses this file instead of the default `gameconfig.json` next to `xge.exe`. A missing or unreadable file is an error: xge logs it and exits with code 1. |
 | `--project <folder>` | Game project folder, relative to the working directory or absolute. | Opens that project in the editor (overrides `EngineConfig.ProjectPath`). |
 | `--new-project <folder>` | Folder to create, relative to the working directory or absolute. | Creates a project there from the template, builds its scripts, then opens it. |
-| `--build-game <folder>` | Output folder, relative to the working directory or absolute. | Builds the open project into that folder as a game, then quits. Returns 1 when it fails. See [Building a game](xge-player.md). |
+| `--build-game [folder]` | Output folder, relative to the working directory or absolute. Without it, the folder of the build profile. | Builds the open project as a game, then quits. Returns 1 when it fails. See [Building a game](xge-player.md). |
+| `--build-profile <name>` | A build profile of the project. | The profile `--build-game` builds, instead of the active one. On its own it builds too. |
 | `--no-script-build` | None | Skips the automatic script build when a project opens (same as `"ProjectAutoBuild": false`). The last good build is loaded. |
 | `--no-splash` | None | Skips the startup splash (same as `"Splash": false`). |
 
@@ -50,7 +51,7 @@ INFO: Module editor.kernel from gameconfig.json (group group.main, dispatch main
 | Exit code | Meaning |
 |---|---|
 | 0 | Normal shutdown (main window closed). |
-| 1 | The `--config` file is missing or isn't a valid config, or `--build-game` failed. |
+| 1 | The `--config` file is missing or isn't a valid config, or the game build failed. |
 | -1 | `Engine::Initialize` failed. |
 
 ---

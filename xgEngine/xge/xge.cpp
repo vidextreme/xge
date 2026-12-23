@@ -14,6 +14,7 @@
 #include "xgEngine.h"
 #include "xgAudio.h"
 #include "xgGameSettings.h"
+#include "xgImage.h"
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
@@ -359,9 +360,46 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
     return loaded;
 }
 
-// Outside Windows, the shipped configs may ask for a renderer the system doesn't have. The build names the one to use
-// instead (XGE_DEFAULT_RENDERER), and without any renderer the UI still draws.
-int main(int argc, char** argv)
+// How a game's window starts and what version it is (the GSPL table of GameSettings.xgs).
+struct PlayerSettings
+{
+    std::string StartsAs;
+    std::string Version;
+    int BuildNumber = 0;
+};
+
+static PlayerSettings ReadPlayerSettings(std::string text)
+{
+    PlayerSettings settings;
+    if (text.empty())
+        return settings;
+    xg::MemoryStreamUnique stream = xg::CreateMemoryStream(text.data(), text.size());
+    xg::JSON table;
+    if (!stream || !table.Load(*stream))
+    {
+        xg::Log(xg::MessageType::Warning, "%s: the window and version settings can't be read", xg::GameSettingsFileName);
+        return settings;
+    }
+    settings.StartsAs = table.GetString("startsAs", "");
+    settings.Version = table.GetString("version", "");
+    settings.BuildNumber = table.GetInt("buildNumber");
+    return settings;
+}
+
+// A built game's icon.png, where the program itself can't have an icon (Linux).
+static void SetWindowIcon(xg::Window& window, const fs::path& path)
+{
+    std::error_code error;
+    xg::ImageRGBA image = {};
+    if (!fs::is_regular_file(path, error) || !xg::LoadImageRGBA(ToUtf8(path).c_str(), &image))
+        return;
+    window.SetIconRGBA(image.Pixels, image.Width, image.Height);
+    xg::FreeImageRGBA(&image);
+}
+
+// Runs the editor, or a game. Outside Windows, the shipped configs may ask for a renderer the system doesn't have. The build
+// names the one to use instead (XGE_DEFAULT_RENDERER), and without any renderer the UI still draws.
+static int RunEngine(int argc, char** argv)
 {
     xg::Engine engine;
     engine.AddLogCallback(_LogMsg);
@@ -410,14 +448,27 @@ int main(int argc, char** argv)
         dataPath = ToUtf8((configPath.parent_path() / FromUtf8(config.DataPath)).lexically_normal());
     std::string newProjectPath;
     std::string buildGamePath;
-    for (int i = 1; i + 1 < argc; ++i)
+    std::string buildProfile;
+    for (int i = 1; i < argc; ++i)
     {
+        if (std::strcmp(argv[i], "--build-game") == 0)
+        {
+            config.BuildGame = true;
+            if (i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0)
+                buildGamePath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
+            continue;
+        }
+        if (i + 1 >= argc)
+            break;
         if (std::strcmp(argv[i], "--project") == 0)
             projectPath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
         else if (std::strcmp(argv[i], "--new-project") == 0)
             newProjectPath = projectPath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
-        else if (std::strcmp(argv[i], "--build-game") == 0)
-            buildGamePath = ToUtf8(fs::absolute(fs::path(argv[++i]), pathError).lexically_normal());
+        else if (std::strcmp(argv[i], "--build-profile") == 0)
+        {
+            buildProfile = ToUtf8(fs::path(argv[++i]));
+            config.BuildGame = true;
+        }
         else if (std::strcmp(argv[i], "--config") == 0)
             ++i;
     }
@@ -432,16 +483,22 @@ int main(int argc, char** argv)
         newProjectPath = projectPath;
 
     xg::GameSettings gameSettings;
+    PlayerSettings player;
     std::string startScene;
     std::string renderPipeline;
     config.StartScene = nullptr;
     config.PlayerView = false;
+    bool isBuiltGame = false;
     const bool hasGameSettings = !dataPath.empty() && LoadGameSettingsFile(FromUtf8(dataPath.c_str()) / xg::GameSettingsFileName, gameSettings);
     if (hasGameSettings)
     {
         config.PlayerView = !config.EditorUI;
-        if (config.PlayerView && FromUtf8(dataPath.c_str()).parent_path() == ExecutableDirectory())
+        isBuiltGame = config.PlayerView && FromUtf8(dataPath.c_str()).parent_path() == ExecutableDirectory();
+        if (isBuiltGame)
             _playerLog.open(ExecutableDirectory() / "player.log", std::ios::trunc);
+        player = ReadPlayerSettings(gameSettings.PlayerJSON);
+        if (!player.Version.empty())
+            xg::Log(xg::MessageType::Info, "%s %s (build %d)", gameSettings.WindowTitle.c_str(), player.Version.c_str(), player.BuildNumber);
         const xg::GameSettingsHeader& header = gameSettings.Header;
         if (!gameSettings.WindowTitle.empty())
             config.WindowTitle = gameSettings.WindowTitle.c_str();
@@ -491,6 +548,7 @@ int main(int argc, char** argv)
     config.NewProjectPath = newProjectPath.empty() ? nullptr : newProjectPath.c_str();
     config.DataPath = dataPath.empty() ? nullptr : dataPath.c_str();
     config.BuildGamePath = buildGamePath.empty() ? nullptr : buildGamePath.c_str();
+    config.BuildProfile = buildProfile.empty() ? nullptr : buildProfile.c_str();
     if (config.ProjectPath)
         xg::Log(xg::MessageType::Info, "Project: %s%s", config.ProjectPath, config.NewProjectPath ? " (new)" : "");
 
@@ -518,6 +576,12 @@ int main(int argc, char** argv)
     const char* windowTitle = (config.WindowTitle && *config.WindowTitle) ? config.WindowTitle : "xgEngine";
     engine.MainWindow = xg::NewWindow(windowTitle, config.WindowWidth > 0 ? config.WindowWidth : 1280,
         config.WindowHeight > 0 ? config.WindowHeight : 720, engine.Splash ? xg::WindowCreateFlagsHidden : 0u);
+    if (isBuiltGame && engine.MainWindow)
+        SetWindowIcon(*engine.MainWindow, ExecutableDirectory() / "icon.png");
+    if (config.PlayerView && player.StartsAs == "maximised")
+        engine.MainWindow->Maximize();
+    else if (config.PlayerView && player.StartsAs == "fullscreen")
+        engine.MainWindow->SetFullscreen(true);
     const bool hasRenderer = config.RendererModule && *config.RendererModule;
     engine.ReportStartup(hasRenderer ? "Creating renderer" : "Starting engine",
         hasRenderer ? (std::string(config.RendererModule) + ".dll").c_str() : "", 0.07f);
@@ -546,4 +610,14 @@ int main(int argc, char** argv)
     engine.Shutdown();
     
     return engine.GetExitCode();
+}
+
+// xge.exe, or xgGameMain.dll, which a built Windows game's launcher (xgGameLauncher) loads from the game's bin folder.
+#ifdef XGE_GAME_MAIN
+extern "C" __declspec(dllexport) int XG_RunGame(int argc, char** argv)
+#else
+int main(int argc, char** argv)
+#endif
+{
+    return RunEngine(argc, argv);
 }

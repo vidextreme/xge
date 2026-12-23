@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The engine files that go into built games: a Release build of the native modules in gameroot/player, next to the editor's own
+  build in gameroot/bin. A solution build skips it, because only Build Game needs it. In Visual Studio, build this project;
+  from the command line:
+    MSBuild tools\xgPlayerEngine\xgPlayerEngine.vcxproj -m -p:Configuration=Release -p:Platform=x64
+  The modules are Release builds in every configuration. cmake/XGEPlayer.cmake does the same for the CMake build.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{2562fce0-1a3f-40f7-9da3-922fa713d3c3}</ProjectGuid>
+    <RootNamespace>xgPlayerEngine</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Utility</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IntDir>obj\$(Configuration)\</IntDir>
+    <OutDir>obj\$(Configuration)\</OutDir>
+    <PlayerDir>$(XgEngineRoot)..\gameroot\player\</PlayerDir>
+  </PropertyGroup>
+  <!-- In steps: a module links the libraries of the steps before it. -->
+  <ItemGroup>
+    <PlayerStep1 Include="xgBase;xgShaders" />
+    <PlayerStep2 Include="xgCore;xgPlatform;xgImUIKit;xgRenderGraph;xgPhysicsJolt;xgAudioMiniaudio" />
+    <PlayerStep3 Include="xgEditorKit;xgSharedKit" />
+    <PlayerStep4 Include="xgScriptNative;xgGameKernel;xgRendererDX12;xgRendererVulkan;xgGameMain;xgGameLauncher" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <PropertyGroup>
+    <PlayerProperties>Configuration=Release;Platform=x64;XgePlayerEngine=true;SolutionDir=$(XgEngineRoot)</PlayerProperties>
+    <PlayerRemove>CurrentSolutionConfigurationContents;ShouldUnsetParentConfigurationAndPlatform;BuildProjectReferences;SolutionPath;SolutionName;SolutionFileName;SolutionExt</PlayerRemove>
+  </PropertyGroup>
+  <Target Name="BuildPlayerEngine" AfterTargets="Build">
+    <MSBuild Projects="@(PlayerStep1->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
+    <MSBuild Projects="@(PlayerStep2->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
+    <MSBuild Projects="@(PlayerStep3->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
+    <MSBuild Projects="@(PlayerStep4->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
+    <!-- Windows doesn't come with the Visual C++ runtime, so games carry it. vccorlib is only for C++/CX. -->
+    <ItemGroup>
+      <PlayerRuntime Include="$(VCToolsRedistInstallDir)x64\Microsoft.VC*.CRT\*.dll" Exclude="$(VCToolsRedistInstallDir)x64\Microsoft.VC*.CRT\vccorlib*.dll" Condition="'$(VCToolsRedistInstallDir)' != ''" />
+    </ItemGroup>
+    <Warning Condition="'@(PlayerRuntime)' == ''" Text="The Visual C++ redistributable files weren't found, so games need them installed. Add them with the Visual Studio Installer (MSVC build tools, x64/x86)." />
+    <Copy SourceFiles="@(PlayerRuntime)" DestinationFolder="$(PlayerDir)vcruntime" SkipUnchangedFiles="true" />
+    <Touch Files="$(PlayerDir)engine.stamp" AlwaysCreate="true" />
+    <Message Text="xgPlayerEngine -> $(PlayerDir)" Importance="high" />
+  </Target>
+</Project>

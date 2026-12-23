@@ -104,6 +104,14 @@ namespace xg
         // Set by xge.exe --build-game <folder>: the editor builds the project into that folder as a game, then quits.
         XG_FIELD(hide)
         const char* BuildGamePath = nullptr;
+
+        // Set by xge.exe --build-game: build a game and quit. Without BuildGamePath it goes into the build profile's folder.
+        XG_FIELD(hide)
+        bool BuildGame = false;
+
+        // Set by xge.exe --build-profile <name>: the build profile to build; the active one without it.
+        XG_FIELD(hide)
+        const char* BuildProfile = nullptr;
     };
 
     // One entry of gameconfig.json "ScriptModules" (each entry may have nested "Children" loaded under it).
