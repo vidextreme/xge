@@ -250,7 +250,7 @@ namespace xg
             auto copy = [](const char* text) { return std::string(text ? text : ""); };
             _title = copy(desc.Title);
             _tagline = copy(desc.Tagline);
-            _chips = { copy(desc.Version), copy(desc.Config), copy(desc.Renderer) };
+            _chips = { copy(desc.Version), copy(desc.Config), copy(desc.Renderer), std::string() };
             _project = copy(desc.Project);
             _copyright = copy(desc.Copyright);
 
@@ -328,8 +328,12 @@ namespace xg
 
         void SetRenderer(const char* text) override
         {
-            _chips[RendererChip] = text ? text : "";
-            _dirty = true;
+            SetChip(RendererChip, text);
+        }
+
+        void SetAudio(const char* text) override
+        {
+            SetChip(AudioChip, text);
         }
 
         void Pump() override
@@ -358,6 +362,15 @@ namespace xg
         }
 
     private:
+        void SetChip(size_t index, const char* text)
+        {
+            const std::string value = text ? text : "";
+            if (_chips[index] == value)
+                return;
+            _chips[index] = value;
+            _dirty = true;
+        }
+
         std::vector<TextImage*> AllTexts()
         {
             std::vector<TextImage*> images = { &_titleText, &_taglineText, &_projectLabelText, &_projectText, &_stepText,
@@ -512,7 +525,8 @@ namespace xg
         std::string _title;
         std::string _tagline;
         static constexpr size_t RendererChip = 2;
-        std::array<std::string, RendererChip + 1> _chips;
+        static constexpr size_t AudioChip = 3;
+        std::array<std::string, AudioChip + 1> _chips;
         std::string _project;
         std::string _copyright;
         std::string _step;
@@ -523,7 +537,7 @@ namespace xg
 
         TextImage _titleText;
         TextImage _taglineText;
-        std::array<TextImage, RendererChip + 1> _chipTexts;
+        std::array<TextImage, AudioChip + 1> _chipTexts;
         TextImage _projectLabelText;
         TextImage _projectText;
         TextImage _stepText;

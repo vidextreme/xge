@@ -345,6 +345,9 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
         }
         xg::Log(xg::MessageType::Info, "Module %s from %s (group %s, dispatch %s)%s", desc.Id, _configName.c_str(),
             desc.Group ? desc.Group : "default", desc.DispatchGroup ? desc.DispatchGroup : "-", desc.Path ? "" : " (null node)");
+        if (engine.Splash)
+            if (const xg::AudioSystem* audio = engine.GetSubsystem<xg::AudioSystem>(module))
+                engine.Splash->SetAudio(audio->GetBackendName());
         if (desc.Paused)
             engine.SetModulePaused(desc.Id, true);
         ++loaded;

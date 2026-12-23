@@ -39,6 +39,8 @@ namespace xg
         virtual void Pump() = 0;
         // Replaces SplashDesc::Renderer, once more is known about it.
         virtual void SetRenderer(const char* text) = 0;
+        // The audio backend's chip, after the renderer's; null or empty (the default) hides it.
+        virtual void SetAudio(const char* text) = 0;
     };
 
     XG_DECLARE_UNIQUE(SplashScreen)

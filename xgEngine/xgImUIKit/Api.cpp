@@ -3183,7 +3183,7 @@ namespace xg
             ImGui::OpenPopup((std::string("###") + id).c_str());
     }
 
-    XG_MODULE_EXPORT bool XG_ImUIBeginModal(imui::Context* ctx, const char* id, const char* title, const Vec2* size)
+    static bool BeginModalWindow(imui::Context* ctx, const char* id, const char* title, const Vec2* size, bool card)
     {
         if (!ctx || !id)
             return false;
@@ -3197,21 +3197,35 @@ namespace xg
             ImGui::SetNextWindowSizeConstraints(ImVec2(requested.x, 0.0f), ImVec2(requested.x, FLT_MAX));
         else
             ImGui::SetNextWindowSize(ImVec2((std::max)(requested.x, 0.0f), (std::max)(requested.y, 0.0f)), ImGuiCond_Appearing);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, card ? ImVec2(0.0f, 0.0f) : ImVec2(14.0f, 12.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 6.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, card ? 0.0f : ImGui::GetStyle().PopupRounding);
         ImGui::PushStyleColor(ImGuiCol_PopupBg, imui::detail::DropdownBg);
         ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, IM_COL32(0, 0, 0, 120));
         const bool open = ImGui::BeginPopupModal(name.c_str(), nullptr,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse
+            | (card ? ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None)
             | (requested.y <= 0.0f ? ImGuiWindowFlags_AlwaysAutoResize : ImGuiWindowFlags_None));
         ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
         if (!open)
             return false;
         if (ImGui::IsKeyPressed(ImGuiKey_Escape) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
             ImGui::CloseCurrentPopup();
+        if (card)
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
         BeginLayout(ctx, false, -1.0f, false);
         return true;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIBeginModal(imui::Context* ctx, const char* id, const char* title, const Vec2* size)
+    {
+        return BeginModalWindow(ctx, id, title, size, false);
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIBeginCardModal(imui::Context* ctx, const char* id, const Vec2* size)
+    {
+        return BeginModalWindow(ctx, id, nullptr, size, true);
     }
 
     XG_MODULE_EXPORT void XG_ImUIEndModal(imui::Context* ctx)
@@ -3221,6 +3235,9 @@ namespace xg
         const imui::Context::LayoutFrame* frame = CurrentLayout(ctx);
         if (frame && !frame->Group)
             EndLayout(ctx);
+        constexpr ImGuiWindowFlags cardFlags = ImGuiWindowFlags_Modal | ImGuiWindowFlags_NoTitleBar;
+        if ((ImGui::GetCurrentWindow()->Flags & cardFlags) == cardFlags)
+            ImGui::PopStyleVar();
         ImGui::EndPopup();
     }
 

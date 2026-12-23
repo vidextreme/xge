@@ -7,7 +7,7 @@ using Debug = xg.Debug;
 
 namespace xgEditor.CoreCLR
 {
-    // Shows files and folders in the system's file manager.
+    // Shows files and folders in the system's file manager, and web pages in its browser.
     internal static class FileManager
     {
         public static string MenuLabel => OperatingSystem.IsWindows() ? "Reveal in Explorer" : OperatingSystem.IsMacOS() ? "Reveal in Finder" : "Show in Files";
@@ -28,6 +28,8 @@ namespace xgEditor.CoreCLR
             else
                 Start(folder, OperatingSystem.IsWindows() ? new ProcessStartInfo("explorer.exe", $"\"{folder}\"") : new ProcessStartInfo(folder) { UseShellExecute = true });
         }
+
+        public static void OpenLink(string url) => Start(url, new ProcessStartInfo(url) { UseShellExecute = true });
 
         private static void Start(string path, ProcessStartInfo info)
         {

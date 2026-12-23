@@ -47,6 +47,7 @@ namespace xgEditor.CoreCLR
             ImUI.SetShellBar(ShellBar.Toolbar, DrawToolbar);
             ImUI.SetShellBar(ShellBar.StatusBar, DrawStatusBar);
             BuildProfileCommands.UpdateMenu();
+            AboutDialog.Install();
         }
 
         // "/ <scene>" after the project name, with an amber dot while the active scene has unsaved changes.
@@ -92,6 +93,7 @@ namespace xgEditor.CoreCLR
             CreateScriptDialog.OnGUI();
             SaveAsDialog.OnGUI();
             ConfirmDialog.OnGUI();
+            AboutDialog.OnGUI();
             SceneDialogs.OnGUI();
             DragGhost.OnGUI();
             Gui.FlexibleSpace();

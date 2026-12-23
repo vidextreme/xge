@@ -222,6 +222,8 @@ namespace xg::imui
         public:
             ModalScope(Context* ctx, const char* id, const char* title, const Vec2& size)
                 : _ctx(ctx), _open(XG_ImUIBeginModal(ctx, id, title, &size)) {}
+            ModalScope(Context* ctx, const char* id, const Vec2& size)
+                : _ctx(ctx), _open(XG_ImUIBeginCardModal(ctx, id, &size)) {}
             ~ModalScope() { if (_ctx && _open) XG_ImUIEndModal(_ctx); }
             ModalScope(const ModalScope&) = delete;
             ModalScope& operator=(const ModalScope&) = delete;
@@ -234,6 +236,8 @@ namespace xg::imui
 
         void OpenPopup(const char* id) const { XG_ImUIOpenPopup(_ctx, id); }
         [[nodiscard]] ModalScope Modal(const char* id, const char* title, const Vec2& size = Vec2(0.0f, 0.0f)) const { return ModalScope(_ctx, id, title, size); }
+        // Without the title bar, padding and item spacing, for a card that draws its whole face.
+        [[nodiscard]] ModalScope CardModal(const char* id, const Vec2& size) const { return ModalScope(_ctx, id, size); }
         void CloseModal() const { XG_ImUICloseModal(_ctx); }
 
         // Flyout: gui.OpenPopup(id) once, then each frame if (auto popup = gui.Popup(id, position, size)) { ... }.

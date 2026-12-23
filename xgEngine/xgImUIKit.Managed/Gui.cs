@@ -497,6 +497,16 @@ namespace xg.imui
             return new ModalScope(ctx, open != 0);
         }
 
+        // A modal without the title bar, padding and item spacing, for a card that draws its whole face.
+        public static ModalScope CardModal(string id, Vector2 size)
+        {
+            nint ctx = Context;
+            byte open;
+            fixed (byte* p = Utf8.Encode(id.AsSpan()))
+                open = Native.BeginCardModal(ctx, p, &size);
+            return new ModalScope(ctx, open != 0);
+        }
+
         public static void CloseModal() => Native.CloseModal(Context);
 
         // Flyout: Gui.OpenPopup(id) once, then every frame using (var p = Gui.Popup(id, position, size)) { if (p.IsOpen) { ... } }.

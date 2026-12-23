@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 55;
+    inline constexpr uint32_t ApiVersion = 56;
 
     struct Context;
     struct PanelEntry;
@@ -586,6 +586,8 @@ namespace xg
     // The modal is centered on the main window and dims it; size.y <= 0 fits the content. Escape closes it.
     XG_MODULE_EXPORT void XG_ImUIOpenPopup(imui::Context* ctx, const char* id);
     XG_MODULE_EXPORT bool XG_ImUIBeginModal(imui::Context* ctx, const char* id, const char* title, const Vec2* size);
+    // BeginModal without the title bar, padding and item spacing (ApiVersion 56), for a card that draws its whole face. Closed with EndModal.
+    XG_MODULE_EXPORT bool XG_ImUIBeginCardModal(imui::Context* ctx, const char* id, const Vec2* size);
     XG_MODULE_EXPORT void XG_ImUIEndModal(imui::Context* ctx);
     // Closes the current popup or modal.
     XG_MODULE_EXPORT void XG_ImUICloseModal(imui::Context* ctx);
