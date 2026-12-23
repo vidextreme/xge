@@ -14,6 +14,10 @@ namespace xg {
         return WindowUnique(MakeWindowSDLUniqueHandle(new WindowSDL(title, width, height, flags)));
     }
 
+    XG_API bool ShowErrorMessage(const char* title, const char* text) {
+        return SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, nullptr);
+    }
+
 } // namespace xg
 
 

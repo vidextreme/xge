@@ -703,6 +703,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | `XG_RENDER_STATS=1` | periodic frame stats, compile cache and pipeline logs |
 | `XG_RENDER_GRAPH_DUMP=1` | recompiles with reason and pass list, cache reuse, history resets |
 | `XG_RENDER_NO_ALIAS=1` | pool instead of placed transients |
+| `XG_RENDER_NO_GPU=1` | software adapters only (`rhi::AdapterChoice`) |
 | `XG_RENDER_PARALLEL=0` | single-list recording |
 | `XG_RENDER_INSTANCING=0` | one draw per mesh (no batches) |
 | `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |

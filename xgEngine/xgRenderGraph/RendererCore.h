@@ -24,6 +24,8 @@ namespace xg {
     // is kept in (UTF-8; empty = not kept) and the engine's job system (material pipelines compile on its workers).
     void SetRendererCacheFolder(const char* folder);
     void SetRendererJobSystem(JobSystem* jobs);
+    // Whether the renderer may draw with the processor when there's no graphics card it can use. On by default.
+    void SetRendererSoftware(bool allowed);
 
     class RendererCore : public Renderer {
     public:

@@ -2485,6 +2485,25 @@ internal static partial class Program
         catch (InvalidDataException) { refused = true; }
         Check(refused, "a file that isn't an object is refused");
 
+        Check(later.Downscale == TextureScale.Half && later.Compression == ProfileCompression.Automatic && later.TextureKey == "half" && later.Renderer == BuildProfile.AutomaticRenderer, "texture choices read from an older file");
+        BuildProfile graphics = BuildProfile.Create("G", BuildSystem.Windows);
+        Check(graphics is { RendererModule: "xgRendererDX12", SoftwareRendering: false, TextureKey: null }, "Windows games draw with DX12 and need a graphics card");
+        graphics.Renderer = BuildProfile.VulkanRenderer;
+        Check(graphics.RendererModule == "xgRendererVulkan", "a profile picks its renderer");
+        graphics.Renderer = BuildProfile.DX12Renderer;
+        graphics.System = BuildSystem.Linux;
+        Check(graphics is { Renderer: BuildProfile.AutomaticRenderer, RendererModule: "xgRendererVulkan" }, "Linux has no DX12");
+        graphics.System = BuildSystem.Windows;
+        Check(graphics.Renderer == BuildProfile.DX12Renderer, "the choice is back with the system");
+        Check(BuildProfile.Parse("Old", "{ \"system\": \"linux\" }").SoftwareRendering && !BuildProfile.Parse("Old", "{ \"system\": \"windows\" }").SoftwareRendering, "without a value Linux games draw without a graphics card");
+        graphics.SoftwareRendering = true;
+        Check(BuildProfile.Parse("G", graphics.ToJSON()).SoftwareRendering && graphics.ToJSON().Contains("\"withoutGPU\": \"installed\""), "drawing without a graphics card is stored");
+        TextureSettings shared = new() { Type = TextureUsage.Normal }, fixedBC = shared with { Format = TextureCompression.BC };
+        Check(graphics.Apply(shared) is { Format: TextureCompression.BC, Scale: TextureScale.None, Type: TextureUsage.Normal }, "a plain profile makes what the editor makes");
+        graphics.Compression = ProfileCompression.Uncompressed;
+        graphics.Downscale = TextureScale.Quarter;
+        Check(graphics.TextureKey == "uncompressed-quarter" && graphics.Apply(shared) is { Format: TextureCompression.Uncompressed, Scale: TextureScale.Quarter, Type: TextureUsage.Normal } && graphics.Apply(fixedBC) == fixedBC, "a texture's own settings win over the profile's");
+
         BuildProfile release = BuildProfile.Create("A", BuildSystem.Linux), dev = BuildProfile.Create("B", BuildSystem.Linux, true);
         Check(release.ScriptKey == "release" && release.ScriptDefines.Count == 0 && dev.ScriptKey == "development" && dev.ScriptDefines.SequenceEqual(new[] { "DEVELOPMENT" }) && dev.Console, "the two kinds of build");
         release.Defines = new[] { "B", "A" };
@@ -2547,6 +2566,11 @@ internal static partial class Program
             dev.Profile.BuildNumber = 9;
             store.Save(dev);
             Check(!dev.HasChanges && Open().Find("Testing")!.Profile.BuildNumber == 9 && !store.Refresh(), "Save writes it, and that isn't news");
+
+            dev.Profile.Version = "7.7.7";
+            store.SaveChange(dev, p => p.Downscale = TextureScale.Half);
+            Check(dev.HasChanges && Open().Find("Testing")!.Profile is { Downscale: TextureScale.Half, Version: not "7.7.7" } && dev.Profile is { Downscale: TextureScale.Half, Version: "7.7.7" }, "saving one change leaves the others unsaved");
+            store.Revert(dev);
 
             File.WriteAllText(store.PathOf("Broken"), "{ nope");
             File.Copy(store.PathOf("Testing"), store.PathOf("Zopy"));
@@ -3306,6 +3330,9 @@ internal static partial class Program
         legacy.WriteTo(process);
         Check(process["mipmaps"] is null && process["custom"] is not null && TextureSettings.From(process) == legacy, "settings round trip and drop the old flag");
         Check(new TextureSettings().WithText("format=uncompressed,type=normal,flipGreen=true,mipFilter=none") is { Format: TextureCompression.Uncompressed, Type: TextureUsage.Normal, FlipGreen: true, MipFilter: TextureMipFilter.None }, "text settings parse");
+
+        Check(new TextureSettings().FromProfile && new TextureSettings().WithText("scale=half") is { FromProfile: false, Format: TextureCompression.BC, Scale: TextureScale.Half }, "standard with a scale is BC of its own");
+        Check(new TextureSettings().WithText("format=bc") is { FromProfile: false, Scale: TextureScale.None } own && own.WithText(string.Empty) == own, "BC at full size can be a texture's own setting");
 
         TextureImportDraft draft = new(color);
         draft.Draft = color with { Type = TextureUsage.Normal };

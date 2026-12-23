@@ -20,7 +20,9 @@ namespace xg.editor
     // The [Description] of each setting value is its label in the editor.
     public enum TextureCompression
     {
-        [Description("Standard (BC)")] Standard,
+        // The format and the scale come from the build profile. The editor builds these as BC, at full size.
+        [Description("From the Build Profile")] Standard,
+        [Description("BC")] BC,
         [Description("Uncompressed")] Uncompressed,
     }
 
@@ -70,20 +72,26 @@ namespace xg.editor
         public TextureScale Scale { get; init; } = TextureScale.None;
         public bool FlipGreen { get; init; }
 
+        // Whether the build profile decides the format and the scale.
+        public bool FromProfile => Format == TextureCompression.Standard;
+
+        // "standard" with a scale is older than build profiles and means BC at that scale.
         public static TextureSettings From(JsonObject process)
         {
             JsonObject values = process[Section] as JsonObject ?? new JsonObject();
             TextureMipFilter mipDefault = process["mipmaps"] is JsonValue legacy && legacy.TryGetValue(out bool mipmaps) && !mipmaps
                 ? TextureMipFilter.None
                 : TextureMipFilter.Box;
+            TextureCompression format = Read(values, "format", TextureCompression.Standard);
+            TextureScale scale = Read(values, "scale", TextureScale.None);
             return new TextureSettings
             {
-                Format = Read(values, "format", TextureCompression.Standard),
+                Format = format == TextureCompression.Standard && scale != TextureScale.None ? TextureCompression.BC : format,
                 Type = Read(values, "type", TextureUsage.Color),
                 Alpha = Read(values, "alpha", TextureAlpha.Auto),
                 Quality = Read(values, "quality", TextureQuality.Normal),
                 MipFilter = Read(values, "mipFilter", mipDefault),
-                Scale = Read(values, "scale", TextureScale.None),
+                Scale = scale,
                 FlipGreen = values["flipGreen"] is JsonValue flip && flip.TryGetValue(out bool flipped) && flipped,
             };
         }

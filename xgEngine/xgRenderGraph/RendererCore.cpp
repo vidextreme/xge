@@ -69,6 +69,7 @@ namespace xg {
 
         std::string _cacheFolder;
         JobSystem* _jobSystem = nullptr;
+        bool _softwareAllowed = true;
 
         std::filesystem::path Utf8Path(const std::string& text)
         {
@@ -213,6 +214,11 @@ namespace xg {
         _jobSystem = jobs;
     }
 
+    void SetRendererSoftware(bool allowed)
+    {
+        _softwareAllowed = allowed;
+    }
+
     RendererCore::RendererCore(xgUniquePtr<rhi::Device> device, const char* name)
         : _device(std::move(device)), _name(name)
     {
@@ -248,7 +254,10 @@ namespace xg {
     {
         _statsEnabled = EnvironmentFlag("XG_RENDER_STATS");
         _dumpGraphs = EnvironmentFlag("XG_RENDER_GRAPH_DUMP");
-        if (!_device || !_device->Initialize())
+        rhi::AdapterChoice adapters;
+        adapters.GraphicsCards = !EnvironmentFlag("XG_RENDER_NO_GPU");
+        adapters.Software = _softwareAllowed;
+        if (!_device || !_device->Initialize(adapters))
             return false;
         const rhi::Capabilities& caps = _device->GetCapabilities();
         if (!caps.Bindless)

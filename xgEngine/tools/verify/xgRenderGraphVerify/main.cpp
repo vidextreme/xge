@@ -140,7 +140,7 @@ namespace
         uint32_t Destroyed = 0;
         uint32_t NextId = 100;
 
-        bool Initialize() override { return true; }
+        bool Initialize(const xg::rhi::AdapterChoice&) override { return true; }
         const rhi::Capabilities& GetCapabilities() const override { return _caps; }
         void* GetNativeHandle() const override { return nullptr; }
         rhi::BufferHandle CreateBuffer(const rhi::BufferDesc& desc) override

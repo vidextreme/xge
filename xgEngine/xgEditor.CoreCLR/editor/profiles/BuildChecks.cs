@@ -25,6 +25,7 @@ namespace xgEditor.CoreCLR
         Target,
         Content,
         Graphics,
+        Textures,
         Scripts,
         Player,
         After,
@@ -41,7 +42,7 @@ namespace xgEditor.CoreCLR
 
         // What every profile shares, looked up at most every two seconds.
         private sealed record ProjectState(string Root, long Time, string? ScriptsProblem, HashSet<string> ScriptReferences, string EngineFolder, bool ReleaseEngine, bool OldEngine,
-            string Renderer, IReadOnlyList<string> UncompiledShaders);
+            IReadOnlyList<string> UncompiledShaders);
 
         private static readonly Dictionary<string, (DateTime Time, bool Uncompiled)> _shaders = new();
         private static ProjectState? _state;
@@ -84,14 +85,22 @@ namespace xgEditor.CoreCLR
             else
                 Add(CheckLevel.Ok, "The scripts compile");
 
-            if (state.Renderer.Length == 0)
-                Add(CheckLevel.Warning, "The editor runs without a renderer, so the game has none: it runs, but its window stays empty");
-            else if (!File.Exists(Path.Combine(state.EngineFolder, GameBuildPlan.ModuleFile(state.Renderer))))
-                Add(CheckLevel.Error, $"The engine files for games ({state.EngineFolder}) don't include the renderer {state.Renderer}. Build {EngineCommand}");
+            string renderer = BuildProfiles.RendererOf(profile);
+            if (renderer.Length == 0)
+                Add(CheckLevel.Warning, "The editor runs without a renderer, so with Automatic the game has none: it runs, but its window stays empty", ProfilePage.Graphics);
+            else if (profile.System == BuildProfile.CurrentSystem && !File.Exists(Path.Combine(state.EngineFolder, GameBuildPlan.ModuleFile(renderer))))
+                Add(CheckLevel.Error, $"The engine files for games ({state.EngineFolder}) don't include the renderer {renderer}. Build {EngineCommand}", ProfilePage.Graphics);
             else if (state.UncompiledShaders.Count > 0)
                 Add(CheckLevel.Error, $"{state.UncompiledShaders.Count} shader(s) have no compiled code, for example {state.UncompiledShaders[0]}. Install the shader compiler (docs/xge-build-linux.md), then open the project again");
             else
                 Add(CheckLevel.Ok, "The shaders are compiled");
+
+            if (!profile.SoftwareRendering)
+                Add(CheckLevel.Warning, "The game won't start on computers without a graphics card", ProfilePage.Graphics);
+            else if (profile is { System: BuildSystem.Windows, RendererModule: "xgRendererVulkan" })
+                Add(CheckLevel.Warning, "Windows has no CPU driver for Vulkan, so without a graphics card the game needs one installed. DX12 has its own", ProfilePage.Graphics);
+            if (profile.Compression == ProfileCompression.Uncompressed)
+                Add(CheckLevel.Warning, "Textures are uncompressed: the game gets larger and needs more graphics memory", ProfilePage.Textures);
 
             if (!state.ReleaseEngine)
                 Add(CheckLevel.Warning, $"There is no Release engine in gameroot/player; the game gets the editor's engine files, which may not run on other computers. Build {EngineCommand}");
@@ -193,7 +202,7 @@ namespace xgEditor.CoreCLR
                 : !File.Exists(project.ScriptAssemblyPath) || ProjectService.ScriptsStaleReason(project) is not null
                     ? "There is no build of the current scripts; fix the errors in the Console, or build them (Assets > Build Scripts)" : null;
             return _state = new ProjectState(project.Root, Environment.TickCount64, scripts, ReferencesOf(project.ScriptAssemblyPath), release ? engine : bin, release,
-                release && File.GetLastWriteTimeUtc(stamp) < File.GetLastWriteTimeUtc(Path.Combine(bin, core)), PlayerData.Renderer,
+                release && File.GetLastWriteTimeUtc(stamp) < File.GetLastWriteTimeUtc(Path.Combine(bin, core)),
                 UncompiledShaders(Path.Combine(project.LibraryPath, "Data"), Path.Combine(GameRoot, "engine", "data")));
         }
 

@@ -37,7 +37,7 @@ namespace xgEditor.CoreCLR
             return false;
         }
 
-        // Games draw with the renderer the editor runs with.
+        // The renderer the editor runs with.
         public static string Renderer => ScriptRuntime.RendererModule;
 
         // An EngineConfig value of the default gameconfig.json next to xge.exe; empty without one, as the engine reads it.

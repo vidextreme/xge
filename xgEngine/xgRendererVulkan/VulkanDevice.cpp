@@ -614,10 +614,10 @@ namespace xg::rhi {
         vkSetDebugUtilsObjectNameEXT(_device, &info);
     }
 
-    bool VulkanDevice::Initialize()
+    bool VulkanDevice::Initialize(const AdapterChoice& choice)
     {
         _caps.Shaders = ShaderFormat::SPIRV;
-        if (!CreateInstance() || !PickPhysicalDevice() || !CreateLogicalDevice() || !CreateAllocator() || !CreateFrames() || !CreateBindingModel())
+        if (!CreateInstance() || !PickPhysicalDevice(choice) || !CreateLogicalDevice() || !CreateAllocator() || !CreateFrames() || !CreateBindingModel())
             return false;
         CreateTimestamps();
         VkPipelineCacheCreateInfo cacheInfo = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
@@ -695,17 +695,17 @@ namespace xg::rhi {
     }
 
     // Whether a GPU can present is asked for a surface, so this makes one that only serves that question.
-    bool VulkanDevice::PickPhysicalDevice()
+    bool VulkanDevice::PickPhysicalDevice(const AdapterChoice& choice)
     {
         VkSurfaceKHR probe = VK_NULL_HANDLE;
         if (!Check(_surfaceSource->Create(_instance, _window, probe), "Creating the window's surface"))
             return false;
-        const bool picked = PickPhysicalDevice(probe);
+        const bool picked = PickPhysicalDevice(choice, probe);
         vkDestroySurfaceKHR(_instance, probe, nullptr);
         return picked;
     }
 
-    bool VulkanDevice::PickPhysicalDevice(VkSurfaceKHR surface)
+    bool VulkanDevice::PickPhysicalDevice(const AdapterChoice& choice, VkSurfaceKHR surface)
     {
         uint32_t count = 0;
         vkEnumeratePhysicalDevices(_instance, &count, nullptr);
@@ -714,12 +714,19 @@ namespace xg::rhi {
 
         int bestScore = -1;
         const char* missing = nullptr;
+        bool softwareLeftOut = false;
         for (VkPhysicalDevice device : devices)
         {
             VkPhysicalDeviceProperties properties = {};
             vkGetPhysicalDeviceProperties(device, &properties);
             if (properties.apiVersion < VK_API_VERSION_1_3 || !HasDeviceExtension(device, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
                 continue;
+            const bool software = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+            if (!(software ? choice.Software : choice.GraphicsCards))
+            {
+                softwareLeftOut |= software;
+                continue;
+            }
 
             VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
             VkPhysicalDeviceVulkan13Features features13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
@@ -762,7 +769,7 @@ namespace xg::rhi {
                 continue;
 
             const int score = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
-                : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+                : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : software ? 0 : 1;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -775,6 +782,8 @@ namespace xg::rhi {
         {
             if (missing)
                 xg::Log(xg::MessageType::Error, "RendererVulkan: no usable GPU; the best candidate lacks %s", missing);
+            else if (softwareLeftOut)
+                xg::Log(xg::MessageType::Error, "RendererVulkan: no graphics card with Vulkan 1.3, and drawing without one is off (SoftwareRendering)");
             else
                 xg::Log(xg::MessageType::Error, "RendererVulkan: no GPU with Vulkan 1.3 that can present to the window");
             return false;

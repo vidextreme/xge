@@ -55,7 +55,7 @@ namespace xg
     {
         renderer.reset();
     }
-    RendererUnique CreateRenderer(Window& window, JobSystem* jobs)
+    RendererUnique CreateRenderer(Window& window, JobSystem* jobs, bool software)
     {
         EnsureRendererLoaded();
 
@@ -68,6 +68,9 @@ namespace xg
         XG_MODULE_PROCEDURE_NAMED(xg, Renderer, XG_RendererSetCacheFolder, setCacheFolder);
         if (XG_MODULE_CALL_NAMED(setCacheFolder))
             XG_MODULE_CALL_NAMED(setCacheFolder)(PipelineCacheFolder().c_str());
+        XG_MODULE_PROCEDURE_NAMED(xg, Renderer, XG_RendererSetSoftware, setSoftware);
+        if (XG_MODULE_CALL_NAMED(setSoftware))
+            XG_MODULE_CALL_NAMED(setSoftware)(software);
 
         XG_MODULE_PROCEDURE(xg, Renderer, XG_CreateRenderer);
         if (!XG_MODULE_CALL(XG_CreateRenderer))

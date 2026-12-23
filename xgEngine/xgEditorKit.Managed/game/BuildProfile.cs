@@ -15,6 +15,14 @@ namespace xg.editor
         MacOS,
     }
 
+    // What a build makes of textures without a setting of their own. Automatic is what the system's graphics cards read.
+    public enum ProfileCompression
+    {
+        Automatic,
+        BC,
+        Uncompressed,
+    }
+
     // One named set of build settings: ProjectSettings/BuildProfiles/<name>.xbp, shared with the team. The guid keeps its
     // folder and history when the file is renamed. The "own" table holds the project settings this profile replaces; a key
     // that isn't there means the project's value. Keys this version doesn't know are kept.
@@ -34,9 +42,19 @@ namespace xg.editor
         public const string QualityTierKey = "qualityTier";
         public const string ResolutionKey = "resolution";
 
+        // Values of Renderer.
+        public const string AutomaticRenderer = "automatic";
+        public const string DX12Renderer = "dx12";
+        public const string VulkanRenderer = "vulkan";
+
         private const string GuidKey = "guid";
         private const string SystemKey = "system";
         private const string BuildKey = "build";
+        private const string RendererKey = "renderer";
+        private const string WithoutGPUKey = "withoutGPU";
+        private const string TexturesKey = "textures";
+        private const string CompressionKey = "compression";
+        private const string DownscaleKey = "downscale";
         private const string DefinesKey = "defines";
         private const string ExcludedKitsKey = "excludedKits";
         private const string VersionKey = "version";
@@ -76,6 +94,62 @@ namespace xg.editor
             get => Text(_root, BuildKey) == "development";
             set => _root[BuildKey] = value ? "development" : "release";
         }
+
+        // One the system doesn't have counts as automatic, so it's back when the system is.
+        public string Renderer
+        {
+            get => Text(_root, RendererKey) is { } renderer && RenderersOf(System).Contains(renderer) ? renderer : AutomaticRenderer;
+            set => _root[RendererKey] = value;
+        }
+
+        // The engine module the game draws with.
+        public string RendererModule => Renderer switch
+        {
+            DX12Renderer => "xgRendererDX12",
+            VulkanRenderer => "xgRendererVulkan",
+            _ => System == BuildSystem.Windows ? "xgRendererDX12" : "xgRendererVulkan",
+        };
+
+        // Whether the game draws with the processor on a computer without a graphics card; otherwise it doesn't start there.
+        public bool SoftwareRendering
+        {
+            get => Text(_root, WithoutGPUKey) is { } value ? value != "no" : System != BuildSystem.Windows;
+            set => _root[WithoutGPUKey] = value ? "installed" : "no";
+        }
+
+        public ProfileCompression Compression
+        {
+            get => _root[TexturesKey] is JsonObject textures ? Choice<ProfileCompression>(textures, CompressionKey) : default;
+            set => Table(TexturesKey)[CompressionKey] = value.ToString().ToLowerInvariant();
+        }
+
+        public TextureScale Downscale
+        {
+            get => _root[TexturesKey] is JsonObject textures ? Choice<TextureScale>(textures, DownscaleKey) : default;
+            set => Table(TexturesKey)[DownscaleKey] = value.ToString().ToLowerInvariant();
+        }
+
+        // Names the folder of the textures built for this profile's choices; null when they are what the editor builds.
+        // Profiles with the same choices share one.
+        public string? TextureKey
+        {
+            get
+            {
+                List<string> parts = new();
+                if (Compression == ProfileCompression.Uncompressed)
+                    parts.Add("uncompressed");
+                if (Downscale != TextureScale.None)
+                    parts.Add(Downscale.ToString().ToLowerInvariant());
+                return parts.Count == 0 ? null : string.Join('-', parts);
+            }
+        }
+
+        // The settings a texture is built with for this profile's games. One with settings of its own keeps them.
+        public TextureSettings Apply(TextureSettings texture) => !texture.FromProfile ? texture : texture with
+        {
+            Format = Compression == ProfileCompression.Uncompressed ? TextureCompression.Uncompressed : TextureCompression.BC,
+            Scale = Downscale,
+        };
 
         public IReadOnlyList<string> Defines
         {
@@ -182,6 +256,10 @@ namespace xg.editor
                 Guid = NewGuid(),
                 System = system,
                 Development = development,
+                Renderer = AutomaticRenderer,
+                SoftwareRendering = system != BuildSystem.Windows,
+                Compression = ProfileCompression.Automatic,
+                Downscale = TextureScale.None,
                 Defines = global::System.Array.Empty<string>(),
                 ExcludedKits = global::System.Array.Empty<string>(),
                 Version = FirstVersion,
@@ -211,6 +289,9 @@ namespace xg.editor
 
         public static string SystemName(BuildSystem system) => system == BuildSystem.MacOS ? "macOS" : system.ToString();
 
+        public static IReadOnlyList<string> RenderersOf(BuildSystem system) =>
+            system == BuildSystem.Windows ? new[] { AutomaticRenderer, DX12Renderer, VulkanRenderer } : new[] { AutomaticRenderer, VulkanRenderer };
+
         // Why a define can't be added, or null.
         public string? DefineProblem(string define)
         {
@@ -239,6 +320,9 @@ namespace xg.editor
         private static string? Text(JsonObject table, string key) => table[key] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 
         private static int? Number(JsonObject table, string key) => table[key] is JsonValue value && value.TryGetValue(out int number) ? number : null;
+
+        private static T Choice<T>(JsonObject table, string key) where T : struct, Enum =>
+            Enum.TryParse(Text(table, key), true, out T value) && Enum.IsDefined(value) ? value : default;
 
         private static bool Flag(JsonObject table, string key) => table[key] is JsonValue value && value.TryGetValue(out bool on) && on;
     }

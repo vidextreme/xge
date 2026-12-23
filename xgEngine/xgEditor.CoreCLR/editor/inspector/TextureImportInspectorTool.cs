@@ -64,7 +64,9 @@ namespace xgEditor.CoreCLR
             using (Gui.Card("##configuration", "Configuration", Icon.View, null, iconColor))
             {
                 Gui.PropertyLabel("Default", plan.Format.ToString());
-                settings = Choice("Format", settings, settings.Format, (s, v) => s with { Format = v });
+                settings = Choice("Format", settings, settings.Format, (s, v) => s with { Format = v, Scale = v == TextureCompression.Standard ? TextureScale.None : s.Scale });
+                if (settings.FromProfile && BuildProfiles.Active is { } active)
+                    Gui.PropertyLabel(active.Profile.Name, BuildPages.TextureText(active.Profile));
             }
             Gui.Space(2.0f);
 
@@ -82,12 +84,15 @@ namespace xgEditor.CoreCLR
 
             using (Gui.Card("##compression", "Compression", Icon.Filter, null, iconColor))
             {
-                if (settings.Format == TextureCompression.Standard)
+                if (settings.Format != TextureCompression.Uncompressed)
                     settings = Choice("Quality", settings, settings.Quality, (s, v) => s with { Quality = v });
                 if (settings.Type == TextureUsage.Color)
                     settings = Choice("Alpha channel", settings, settings.Alpha, (s, v) => s with { Alpha = v });
                 settings = Choice("Mipmap filtering", settings, settings.MipFilter, (s, v) => s with { MipFilter = v });
-                settings = Choice("Scale", settings, settings.Scale, (s, v) => s with { Scale = v });
+                if (settings.FromProfile)
+                    Gui.PropertyLabel("Scale", EnumDescriptions<TextureCompression>.Labels[EnumDescriptions<TextureCompression>.IndexOf(TextureCompression.Standard)]);
+                else
+                    settings = Choice("Scale", settings, settings.Scale, (s, v) => s with { Scale = v });
                 plan = TextureFormats.Plan(settings, width, height, driver.HasAlpha);
                 Gui.PropertyLabel("Import format", plan.Format.ToString());
                 Gui.PropertyLabel("Output", $"{plan.Width} x {plan.Height}, {plan.MipCount} mip(s), {FormatSize(plan.ByteSize)}");

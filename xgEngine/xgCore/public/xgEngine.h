@@ -164,6 +164,7 @@ namespace xg
         std::vector<FrameCallbackEntry> _frameCallbacks;
         float _fixedAccumulator = 0.0f;
         uint64_t _playerView = 0;
+        bool _softwareRendering = true;
         int _playerWidth = 0;
         int _playerHeight = 0;
         int _exitCode = 0;

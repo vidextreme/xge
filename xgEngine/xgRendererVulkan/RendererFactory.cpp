@@ -21,6 +21,11 @@ XG_MODULE_EXPORT void XG_RendererSetCacheFolder(const char* folder)
     xg::SetRendererCacheFolder(folder);
 }
 
+XG_MODULE_EXPORT void XG_RendererSetSoftware(bool allowed)
+{
+    xg::SetRendererSoftware(allowed);
+}
+
 XG_MODULE_EXPORT xg::Renderer* XG_CreateRenderer(xg::Window& window)
 {
     auto* renderer = new xg::RendererCore(xg::xgMakeUnique<xg::rhi::VulkanDevice>(window), "RendererVulkan");

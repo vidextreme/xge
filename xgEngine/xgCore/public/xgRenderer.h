@@ -821,10 +821,12 @@ namespace xg {
     // driver's pipeline cache is kept in (UTF-8).
     XG_DECLARE_MODULE_FUNCTION(XG_RendererSetJobSystem, void, JobSystem*);
     XG_DECLARE_MODULE_FUNCTION(XG_RendererSetCacheFolder, void, const char*);
+    // Optional, before XG_CreateRenderer: whether to draw with the processor when there's no graphics card.
+    XG_DECLARE_MODULE_FUNCTION(XG_RendererSetSoftware, void, bool);
 
 	XG_DECLARE_UNIQUE(Renderer)
 
-    XG_API RendererUnique CreateRenderer(Window& window, JobSystem* jobs = nullptr);
+    XG_API RendererUnique CreateRenderer(Window& window, JobSystem* jobs = nullptr, bool software = true);
     XG_API void      DestroyRenderer(RendererUnique& renderer);
 
 }

@@ -156,11 +156,11 @@ namespace xgEditor.CoreCLR
 
         // A label and one button per choice. isOn says whether the selected profiles have a choice: all, none or (null) some.
         // Returns the clicked one, or -1.
-        public static int Segments(string id, string label, Func<int, bool?> isOn, IReadOnlyList<string> choices, IReadOnlyList<string>? tooltips = null, string? tooltip = null)
+        public static int Segments(string id, string label, Func<int, bool?> isOn, IReadOnlyList<string> choices, IReadOnlyList<string>? tooltips = null, string? tooltip = null, float gutter = Gutter)
         {
             float width = MathF.Max(Gui.AvailableSize.x, 160.0f);
             using var canvas = Gui.Canvas(id, new Vector2(width, RowHeight));
-            float x = Label(canvas.Draw, label, width, tooltip);
+            float x = Label(canvas.Draw, label, width, tooltip, gutter);
             float each = (width - x - SegmentGap * (choices.Count - 1)) / choices.Count;
             int clicked = -1;
             for (int i = 0; i < choices.Count; i++)
@@ -190,14 +190,55 @@ namespace xgEditor.CoreCLR
             return changed;
         }
 
+        // Test hook: the id of a list to open.
+        internal static string HookList = string.Empty;
+
+        // A drop-down list whose entries say what they are for. index is the shown entry, or -1 when the selected profiles
+        // differ. Returns the clicked one, or -1.
+        public static int NoteList(string id, string label, int index, IReadOnlyList<(string Label, string Note)> entries, Icon icon, string tooltip, float gutter = Gutter)
+        {
+            float width = MathF.Max(Gui.AvailableSize.x, 160.0f), x;
+            bool open;
+            using (var canvas = Gui.Canvas("##" + id, new Vector2(width, RowHeight)))
+            {
+                x = Label(canvas.Draw, label, width, tooltip, gutter);
+                Rect rect = Rect.FromXYWH(x, 0.0f, width - x, RowHeight);
+                Result hit = Gui.HitArea("##field_" + id, rect);
+                float middle = RowHeight * 0.5f;
+                canvas.Draw.RectFilled(rect, Style.Color(StyleColor.SegmentBg), 2.0f);
+                canvas.Draw.Rect(rect, Style.Color(hit.Hovered() ? StyleColor.AccentHover : StyleColor.Border), 2.0f);
+                canvas.Draw.Text(new Vector2(x + 7.0f, KitGui.TextY(0.0f, RowHeight)), Style.Color(index < 0 ? StyleColor.TextDim : StyleColor.Text), index < 0 ? MixedText : entries[index].Label);
+                canvas.Draw.TriangleFilled(new Vector2(width - 16.0f, middle - 2.0f), new Vector2(width - 8.0f, middle - 2.0f), new Vector2(width - 12.0f, middle + 3.0f), Style.Color(StyleColor.TextDim));
+                open = hit.Clicked();
+            }
+            Rect field = Gui.ItemRect;
+            if (open || HookList == id)
+            {
+                HookList = string.Empty;
+                Gui.OpenPopup(id);
+            }
+            float inner = MathF.Max(field.Width, entries.Max(e => Gui.MeasureText(e.Label).x + Gui.MeasureText(e.Note).x) + 64.0f);
+            using var popup = Gui.Popup(id, new Vector2(field.max.x - inner, field.max.y + 2.0f), new Vector2(inner, 0.0f));
+            if (!popup.IsOpen)
+                return -1;
+            int picked = -1;
+            using var rows = Gui.Canvas("##rows_" + id, new Vector2(inner, entries.Count * ListRowHeight + 6.0f));
+            for (int i = 0; i < entries.Count; i++)
+                if (ListRow(rows.Draw, i, 4.0f + i * ListRowHeight, inner - 8.0f, entries[i].Label, i == index, null, icon, entries[i].Note))
+                    picked = i;
+            if (picked >= 0)
+                Gui.ClosePopup();
+            return picked;
+        }
+
         // Draws a row's label and returns where its value starts.
-        public static float Label(Painter draw, string label, float width, string? tooltip = null)
+        public static float Label(Painter draw, string label, float width, string? tooltip = null, float gutter = Gutter)
         {
             float x = KitGui.LabelWidth(width);
-            draw.Text(new Vector2(Gutter, KitGui.TextY(0.0f, RowHeight)), Style.Color(StyleColor.TextDim), label);
+            draw.Text(new Vector2(gutter, KitGui.TextY(0.0f, RowHeight)), Style.Color(StyleColor.TextDim), label);
             if (tooltip is not null)
             {
-                Gui.HitArea("##label_" + label, Rect.FromXYWH(Gutter, 0.0f, x - Gutter, RowHeight));
+                Gui.HitArea("##label_" + label, Rect.FromXYWH(gutter, 0.0f, x - gutter, RowHeight));
                 Gui.Tooltip(tooltip);
             }
             return x;
@@ -308,13 +349,13 @@ namespace xgEditor.CoreCLR
         }
 
         // A dim paragraph.
-        public static void Note(string id, string text, Color32? color = null)
+        public static void Note(string id, string text, Color32? color = null, float gutter = Gutter)
         {
             float width = MathF.Max(Gui.AvailableSize.x, 80.0f), line = Gui.MeasureText("Ag").y;
-            string[] lines = Wrap(text, width - Gutter);
+            string[] lines = Wrap(text, width - gutter);
             using var canvas = Gui.Canvas(id, new Vector2(width, lines.Length * line + 4.0f));
             for (int i = 0; i < lines.Length; i++)
-                canvas.Draw.Text(new Vector2(Gutter, 2.0f + i * line), color ?? Style.Color(StyleColor.TextDim), lines[i]);
+                canvas.Draw.Text(new Vector2(gutter, 2.0f + i * line), color ?? Style.Color(StyleColor.TextDim), lines[i]);
         }
     }
 }

@@ -110,10 +110,11 @@ namespace xgEditor.CoreCLR
 
         private static JsonObject Config(ProjectInfo project, string scripts)
         {
+            BuildProfile profile = BuildProfiles.For(project).Active.Profile;
             JsonObject engine = new()
             {
-                ["RendererModule"] = PlayerData.Renderer,
-                ["RenderScale"] = BuildProfiles.RenderScale(BuildProfiles.For(project).Active.Profile),
+                ["RendererModule"] = profile.System == BuildProfile.CurrentSystem ? BuildProfiles.RendererOf(profile) : PlayerData.Renderer,
+                ["RenderScale"] = BuildProfiles.RenderScale(profile),
                 ["PhysicsModule"] = PlayerData.EngineDefault("PhysicsModule"),
                 ["AudioModule"] = PlayerData.EngineDefault("AudioModule"),
                 ["EditorUI"] = false,

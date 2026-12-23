@@ -65,6 +65,11 @@ namespace xg
         XG_FIELD()
         float RenderScale = 0.0f;
 
+        // Draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU
+        // driver for Vulkan. Without it the renderer, and so xge, doesn't start there.
+        XG_FIELD()
+        bool SoftwareRendering = true;
+
         // Editor panel to open and focus after startup (by panel title, e.g. "Modules"); empty for none.
         XG_FIELD()
         const char* FocusPanel = nullptr;

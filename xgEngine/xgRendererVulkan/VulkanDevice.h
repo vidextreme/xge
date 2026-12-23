@@ -78,7 +78,7 @@ namespace xg::rhi {
         explicit VulkanDevice(const Window& window) : _window(window) {}
         ~VulkanDevice() override;
 
-        bool Initialize() override;
+        bool Initialize(const AdapterChoice& choice) override;
         const Capabilities& GetCapabilities() const override { return _caps; }
         void* GetNativeHandle() const override { return _device; }
 
@@ -218,9 +218,9 @@ namespace xg::rhi {
         };
 
         bool CreateInstance();
-        bool PickPhysicalDevice();
+        bool PickPhysicalDevice(const AdapterChoice& choice);
         // The best GPU that can present to surface.
-        bool PickPhysicalDevice(VkSurfaceKHR surface);
+        bool PickPhysicalDevice(const AdapterChoice& choice, VkSurfaceKHR surface);
         bool CreateLogicalDevice();
         bool CreateAllocator();
         bool CreateFrames();

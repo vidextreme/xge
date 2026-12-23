@@ -586,7 +586,15 @@ static int RunEngine(int argc, char** argv)
     engine.ReportStartup(hasRenderer ? "Creating renderer" : "Starting engine",
         hasRenderer ? (std::string(config.RendererModule) + ".dll").c_str() : "", 0.07f);
     if (!engine.Initialize(config))
+    {
+        if (isBuiltGame && hasRenderer && !engine.GetRenderer())
+        {
+            const std::string text = std::string(windowTitle) + " can't start on this computer: it needs a graphics card, with a current driver.\n\nplayer.log, next to the game, has the details.";
+            engine.MainWindow.reset();
+            xg::ShowErrorMessage(windowTitle, text.c_str());
+        }
         return -1;
+    }
     if (engine.Splash && engine.GetRenderer())
         engine.Splash->SetRenderer(engine.GetRenderer()->GetLabel());
 

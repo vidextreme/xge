@@ -3,13 +3,15 @@
 
 using xg;
 using xg.editor;
+using xg.math;
 using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
     // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones), the quality
     // tier, the 3D resolution and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
-    [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the quality tier and the pipeline budget")]
+    // The Textures card edits the active build profile's file.
+    [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the quality tier, the pipeline budget and textures")]
     internal sealed class RenderingSettingsPage : ISettingsPage
     {
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
@@ -24,10 +26,38 @@ namespace xgEditor.CoreCLR
             public readonly AssetPicker Scene = new();
             public readonly AssetPicker Game = new();
 
+            // Edited texture settings by the profile's guid, so another profile can be made active before Apply.
+            public readonly Dictionary<string, (ProfileCompression Compression, TextureScale Downscale)> Textures = new();
+
+            public override bool HasPendingChanges => base.HasPendingChanges || Textures.Count > 0;
+
+            public (ProfileCompression Compression, TextureScale Downscale) TexturesOf(BuildProfile profile) =>
+                Textures.TryGetValue(profile.Guid, out var edited) ? edited : (profile.Compression, profile.Downscale);
+
+            public void SetTextures(BuildProfile profile, ProfileCompression compression, TextureScale downscale)
+            {
+                if ((compression, downscale) == (profile.Compression, profile.Downscale))
+                    Textures.Remove(profile.Guid);
+                else
+                    Textures[profile.Guid] = (compression, downscale);
+            }
+
             public override void Apply()
             {
-                base.Apply();
-                PipelineRuntime.ReloadSettings();
+                if (base.HasPendingChanges)
+                {
+                    base.Apply();
+                    PipelineRuntime.ReloadSettings();
+                }
+                foreach ((string guid, (ProfileCompression compression, TextureScale downscale)) in Textures.ToList())
+                    if (BuildProfiles.Current?.Entries.FirstOrDefault(e => e.Profile.Guid == guid) is not { } entry || BuildProfiles.SaveChange(entry, p => (p.Compression, p.Downscale) = (compression, downscale)))
+                        Textures.Remove(guid);
+            }
+
+            public override void Revert()
+            {
+                base.Revert();
+                Textures.Clear();
             }
         }
 
@@ -75,7 +105,59 @@ namespace xgEditor.CoreCLR
                     value => value < 0 ? "Can't be negative" : null,
                     "Pipeline variants the project may have before the renderer warns (0 = no budget); the Frame panel shows the count",
                     "pipeline variants budget shaders permutations"));
-            return [pipelines, quality];
+            return BuildProfiles.Active is { } active ? [pipelines, quality, Textures(driver, active)] : [pipelines, quality];
+        }
+
+        // XG_UI_TEST_SETTINGS_TEXTURES=<compression>-<downscale>: edits the Textures card once, before XG_UI_TEST_SETTINGS applies.
+        private static string? _textureHook = Environment.GetEnvironmentVariable("XG_UI_TEST_SETTINGS_TEXTURES");
+
+        private static SettingsCard Textures(Driver driver, BuildProfileStore.Entry active)
+        {
+            BuildProfile profile = active.Profile;
+            if (_textureHook?.Split('-') is [var format, var size])
+                driver.SetTextures(profile, Enum.Parse<ProfileCompression>(format, true), Enum.Parse<TextureScale>(size, true));
+            _textureHook = null;
+            ProfileSelection group = new(active, [active]);
+            (ProfileCompression compression, TextureScale downscale) = driver.TexturesOf(profile);
+            return new SettingsCard("Textures", SettingsScope.Shared, BuildProfiles.DisplayPath(profile)) { Icon = Icon.Image }
+                .Add(new Setting("activeProfile", "Active build profile", () => DrawActive(active)) { Keywords = "build profile " + profile.Name })
+                .Add(new Setting("textureCompression", "Compression", () =>
+                {
+                    if (BuildProfileSettings.CompressionRow("settings", group, 0.0f, _ => compression) is { } picked)
+                        driver.SetTextures(profile, picked, downscale);
+                }) { Keywords = "texture compression format bc uncompressed" })
+                .Add(new Setting("textureDownscale", "Downscale", () =>
+                {
+                    if (BuildProfileSettings.DownscaleRow("settings", group, 0.0f, _ => downscale) is { } picked)
+                        driver.SetTextures(profile, compression, picked);
+                }) { Keywords = "texture size scale half quarter" })
+                .Add(new Setting("textureNote", string.Empty, () =>
+                {
+                    ProfileGui.Note("##textures_note", "These are the active profile's values, saved in its file. Make another profile active to see and change its values.", null, 0.0f);
+                    if (BuildProfiles.Current?.Entries.Where(e => e != active && driver.Textures.ContainsKey(e.Profile.Guid)).Select(e => e.Profile.Name).ToList() is { Count: > 0 } others)
+                        ProfileGui.Note("##textures_others", $"Not applied yet: changes for {string.Join(", ", others)}.", KitGui.WarnColor, 0.0f);
+                }));
+        }
+
+        private static void DrawActive(BuildProfileStore.Entry active)
+        {
+            const string open = "Open in Build Profiles";
+            float width = MathF.Max(Gui.AvailableSize.x, 200.0f), button = ToggleButton.Measure(open, null, false) + 8.0f;
+            using var canvas = Gui.Canvas("##active_profile", new Vector2(width, ProfileGui.ButtonHeight + 2.0f));
+            float text = KitGui.TextY(0.0f, ProfileGui.ButtonHeight);
+            const string label = "Active build profile: ";
+            ProfileGui.SystemIcon(canvas.Draw, active.Profile.System, new Vector2(8.0f, ProfileGui.ButtonHeight * 0.5f), 13.0f, ProfileGui.Blue);
+            canvas.Draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, width - button - 6.0f, ProfileGui.ButtonHeight));
+            canvas.Draw.Text(new Vector2(22.0f, text), Style.Color(StyleColor.TextDim), label);
+            float x = 22.0f + Gui.MeasureText(label).x;
+            using (Gui.Font(FontStyle.Bold))
+                canvas.Draw.Text(new Vector2(x, text), Style.Color(StyleColor.Text), active.Profile.Name);
+            canvas.Draw.PopClip();
+            if (ToggleButton.Draw(canvas.Draw, "##open_profile", Rect.FromXYWH(width - button, 0.0f, button, ProfileGui.ButtonHeight), Icon.None, null, open, null, "Shows the active profile's texture settings there", false, true, ToggleDot.None).Clicked())
+            {
+                BuildProfilesPanel.Show(active, ProfilePage.Textures);
+                ProjectSettingsDialog.Close();
+            }
         }
 
         private static Setting PipelineSetting(SettingsFile file, AssetPicker picker, string key, string label, string tooltip) => new(key, label, () =>

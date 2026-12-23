@@ -18,6 +18,21 @@ namespace xgEditor.CoreCLR
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
         private static readonly string[] _resolutions = { "Automatic", "Full", "Half" };
 
+        private static readonly string[] _withoutGPU = { "No", "If Installed" };
+        private static readonly string[] _withoutGPUTips =
+        {
+            "The game doesn't start without a graphics card",
+            "Draws with the processor, which is slow. DX12 has what it needs in Windows; Vulkan needs a CPU driver on the player's computer",
+        };
+        private static readonly (string, string)[] _compressions =
+        {
+            ("Automatic", "What the system reads: BC here"),
+            ("BC", "BC1 to BC5. Desktop graphics cards"),
+            ("Uncompressed", "RGBA8: exact, and 4 to 8 times larger"),
+        };
+        private static readonly string[] _scales = { "None", "Half", "Quarter" };
+        private static readonly string[] _scaleTips = { "Full size", "Half the width and height: a quarter of the size", "A sixteenth of the size" };
+
         private readonly AssetPicker _startScene = new();
         private readonly AssetPicker _icon = GameIcon.NewPicker();
         private readonly object _lock = new();
@@ -42,6 +57,8 @@ namespace xgEditor.CoreCLR
                     DrawContent(group, settings);
                 if (Shows(ProfilePage.Graphics))
                     DrawGraphics(group, settings);
+                if (Shows(ProfilePage.Textures))
+                    DrawTextures(group);
                 if (Shows(ProfilePage.Scripts))
                     DrawScripts(group);
                 if (Shows(ProfilePage.Player))
@@ -148,9 +165,50 @@ namespace xgEditor.CoreCLR
         private static void DrawGraphics(ProfileSelection group, GameSettingsData project)
         {
             using var card = Gui.Card("##graphics", "Graphics", Icon.Effects, null, Style.Color(StyleColor.Icon));
+            List<string> renderers = BuildProfile.RenderersOf(BuildSystem.Windows).Where(r => group.Profiles.All(p => BuildProfile.RenderersOf(p.System).Contains(r))).ToList();
+            ProfileGui.Row(() =>
+            {
+                int renderer = Math.Max(renderers.IndexOf(group.Profile.Renderer), 0);
+                if (ProfileGui.Combo("Renderer", ref renderer, renderers.Select(RendererLabel).ToList(), group.Mixed(p => p.Renderer)))
+                    group.Each(p => p.Renderer = renderers[renderer]);
+                Gui.Tooltip("Automatic takes the system's default: DX12 on Windows, Vulkan on Linux");
+            });
+            int software = ProfileGui.Segments("##without_gpu", "Without a GPU", i => group.Share(p => p.SoftwareRendering == (i == 1)), _withoutGPU, _withoutGPUTips);
+            if (software >= 0)
+                group.Each(p => p.SoftwareRendering = software == 1);
             OwnCombo(group, BuildProfile.QualityTierKey, "Quality Tier", project.RenderTier, _tiers, "Features below their minimum tier don't run");
             string resolution = PipelineRuntime.ProjectRenderScale switch { 1.0f => "full", 0.5f => "half", _ => "automatic" };
             OwnCombo(group, BuildProfile.ResolutionKey, "3D Resolution", resolution, _resolutions, "Automatic is half resolution without a graphics card");
+        }
+
+        internal static string RendererLabel(string renderer) => renderer switch
+        {
+            BuildProfile.DX12Renderer => "DX12",
+            BuildProfile.VulkanRenderer => "Vulkan",
+            _ => "Automatic",
+        };
+
+        private static void DrawTextures(ProfileSelection group)
+        {
+            using var card = Gui.Card("##textures", "Textures", Icon.Image, null, Style.Color(StyleColor.Icon));
+            if (CompressionRow("profile", group, ProfileGui.Gutter, p => p.Compression) is { } compression)
+                group.Each(p => p.Compression = compression);
+            if (DownscaleRow("profile", group, ProfileGui.Gutter, p => p.Downscale) is { } scale)
+                group.Each(p => p.Downscale = scale);
+            ProfileGui.Note("##textures_note", "A texture with its own setting keeps it. While this profile is active, Project Settings > Rendering shows these two as well.");
+        }
+
+        // The two texture settings, also for Project Settings. They return what was picked.
+        internal static ProfileCompression? CompressionRow(string id, ProfileSelection group, float gutter, Func<BuildProfile, ProfileCompression> value)
+        {
+            int picked = ProfileGui.NoteList("compression_" + id, "Compression", group.Mixed(value) ? -1 : (int)value(group.Profile), _compressions, Icon.Image, "The format of textures without a setting of their own", gutter);
+            return picked < 0 ? null : (ProfileCompression)picked;
+        }
+
+        internal static TextureScale? DownscaleRow(string id, ProfileSelection group, float gutter, Func<BuildProfile, TextureScale> value)
+        {
+            int picked = ProfileGui.Segments("##downscale_" + id, "Downscale", i => group.Share(p => value(p) == (TextureScale)i), _scales, _scaleTips, "The size of textures without a setting of their own", gutter);
+            return picked < 0 ? null : (TextureScale)picked;
         }
 
         private void DrawScripts(ProfileSelection group)

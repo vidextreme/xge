@@ -221,6 +221,7 @@ namespace xg
             else
                 xg::Log(xg::MessageType::Warning, "Data folder %s can't be mounted", config.DataPath);
         }
+        _softwareRendering = config.SoftwareRendering;
         if (config.RendererModule && !SetRendererModule(config.RendererModule))
             return false;
 
@@ -258,7 +259,7 @@ namespace xg
         xg::RendererDLL = path;
         xg::RendererLib = nullptr;
 
-        Renderer = CreateRenderer(*MainWindow, GetSubsystem<JobSystem>());
+        Renderer = CreateRenderer(*MainWindow, GetSubsystem<JobSystem>(), _softwareRendering);
         if (!Renderer.valid())
             return false;
         if (resources)

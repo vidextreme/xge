@@ -339,6 +339,35 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // The builds that make the project's textures as the profile's games have them: none when that is what Library/Data
+        // holds already. Textures with settings of their own are left out. The metas aren't changed.
+        internal IReadOnlyList<AssetBuildRequest> TextureBuildsFor(BuildProfile profile)
+        {
+            List<AssetBuildRequest> builds = new();
+            if (profile.TextureKey is null)
+                return builds;
+            foreach (AssetCache.Record record in _cache.ByPath.Values.OrderBy(r => r.Path, StringComparer.Ordinal))
+            {
+                if (!_metas.TryGetValue(record.Path, out MetaInfo? info) || !Pipeline.CanImport(record.Path) || AssetIndex.KindOf(Path.GetExtension(record.Path).TrimStart('.')) != AssetKind.Image)
+                    continue;
+                try
+                {
+                    AssetMeta meta = AssetMetaStore.Read(FullPath(record.Path));
+                    TextureSettings settings = TextureSettings.From(meta.ProcessSettings);
+                    if (!settings.FromProfile)
+                        continue;
+                    System.Text.Json.Nodes.JsonObject process = (System.Text.Json.Nodes.JsonObject)meta.ProcessSettings.DeepClone();
+                    profile.Apply(settings).WriteTo(process);
+                    builds.Add(new AssetBuildRequest(info.Guid, FullPath(record.Path), record.Hash, meta.ImportSettings, process, meta.Items, items => AssetItemTable.Update(meta.Items, items)));
+                }
+                catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+                {
+                    Debug.LogError($"[Assets] Could not read the settings of {record.Path}: {e.Message}");
+                }
+            }
+            return builds;
+        }
+
         // Asset builds in progress or queued.
         public int PendingBuilds => _runningBuilds.Count + _buildQueue.Count;
 
@@ -960,7 +989,7 @@ namespace xgEditor.CoreCLR
             return samples is null ? null : new AudioPCM(samples, outChannels, outRate);
         }
 
-        private static DecodedImage? DecodeImage(string path)
+        internal static DecodedImage? DecodeImage(string path)
         {
             byte[]? pixels = ImageFile.LoadRGBA(path, out int width, out int height);
             return pixels is null ? null : new DecodedImage(width, height, pixels);

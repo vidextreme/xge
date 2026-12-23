@@ -704,9 +704,9 @@ namespace xg::rhi {
         return false;
     }
 
-    bool DX12Device::Initialize()
+    bool DX12Device::Initialize(const AdapterChoice& choice)
     {
-        if (!CreateDevice() || !CreateAllocator() || !CreateBindingModel())
+        if (!CreateDevice(choice) || !CreateAllocator() || !CreateBindingModel())
             return false;
         CreateTimestamps();
         D3D12_FEATURE_DATA_SHADER_CACHE shaderCache = {};
@@ -783,7 +783,7 @@ namespace xg::rhi {
         return Check(D3D12MA::CreateAllocator(&desc, &_allocator), "D3D12MA::CreateAllocator");
     }
 
-    bool DX12Device::CreateDevice()
+    bool DX12Device::CreateDevice(const AdapterChoice& choice)
     {
         UINT dxgiFlags = 0;
 #ifdef _DEBUG
@@ -798,24 +798,32 @@ namespace xg::rhi {
             return false;
 
         ComPtr<IDXGIAdapter1> adapter;
-        for (UINT i = 0; _factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
+        const auto open = [&]() {
+            if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device))))
+                return false;
+            DXGI_ADAPTER_DESC1 desc = {};
+            adapter->GetDesc1(&desc);
+            WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, _caps.AdapterName, static_cast<int>(sizeof(_caps.AdapterName)), nullptr, nullptr);
+            std::snprintf(_caps.PipelineCacheName, sizeof(_caps.PipelineCacheName), "dx12-%04x-%04x", desc.VendorId, desc.DeviceId);
+            _caps.Software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+            return true;
+        };
+        for (UINT i = 0; choice.GraphicsCards && !_device && _factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
         {
             DXGI_ADAPTER_DESC1 desc = {};
             adapter->GetDesc1(&desc);
-            if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0 && SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device))))
-            {
-                WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, _caps.AdapterName, static_cast<int>(sizeof(_caps.AdapterName)), nullptr, nullptr);
-                std::snprintf(_caps.PipelineCacheName, sizeof(_caps.PipelineCacheName), "dx12-%04x-%04x", desc.VendorId, desc.DeviceId);
-                break;
-            }
-            adapter.Reset();
+            if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0)
+                open();
         }
-        if (!_device)
+        if (!_device && !choice.Software)
         {
-            if (!Check(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device)), "D3D12CreateDevice"))
-                return false;
-            std::snprintf(_caps.AdapterName, sizeof(_caps.AdapterName), "default adapter");
-            std::snprintf(_caps.PipelineCacheName, sizeof(_caps.PipelineCacheName), "dx12-default");
+            xg::Log(xg::MessageType::Error, "RendererDX12: no graphics card with DirectX 12, and drawing without one is off (SoftwareRendering)");
+            return false;
+        }
+        if (!_device && (!Check(_factory->EnumWarpAdapter(IID_PPV_ARGS(&adapter)), "EnumWarpAdapter") || !open()))
+        {
+            xg::Log(xg::MessageType::Error, "RendererDX12: no graphics card with DirectX 12, and Windows' software renderer didn't start");
+            return false;
         }
 
         D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};

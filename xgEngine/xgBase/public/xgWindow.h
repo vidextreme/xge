@@ -120,4 +120,7 @@ namespace xg {
     // flags are WindowCreateFlags (xgPlatformServices.h); the main window honours WindowCreateFlagsHidden only.
     XG_API WindowUnique NewWindow(const char* title, int width, int height, uint32_t flags);
 
+    // Shows a message with an OK button and waits for it. UTF-8; works without a window. False when it can't be shown.
+    XG_API bool ShowErrorMessage(const char* title, const char* text);
+
 } // namespace xg

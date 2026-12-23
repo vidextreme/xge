@@ -79,6 +79,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 | `RenderPipeline` | string | empty | The default render pipeline by asset GUID; empty runs the engine's `forward.xrp`. |
 | `RenderTier` | string | empty | `low`, `medium` or `high`; empty keeps the renderer's. |
 | `RenderScale` | number | 0 | The resolution 3D draws at, relative to its size: 0.25 to 1. 0 is automatic: half without a GPU, full with one. |
+| `SoftwareRendering` | bool | true | Whether to draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU driver for Vulkan. When it's false, xge exits with an error there. |
 | `WindowTitle` | string | `xgEngine` | Main window title. |
 | `WindowWidth` | int | `1280` | Initial main window width. |
 | `WindowHeight` | int | `720` | Initial main window height. |

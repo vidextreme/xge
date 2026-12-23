@@ -77,6 +77,15 @@ namespace xgEditor.CoreCLR
             _requestedSearch = search;
         }
 
+        // Closes the window; with unsaved changes it asks first.
+        public static void Close()
+        {
+            if (AnyDirty())
+                AskClose();
+            else
+                _closeNow = true;
+        }
+
         public static void OnGUI()
         {
             RunHook();

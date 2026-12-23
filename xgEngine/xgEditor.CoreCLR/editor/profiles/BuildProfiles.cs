@@ -82,6 +82,14 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Game] Saved {DisplayPath(entry.Profile)}");
         });
 
+        // Saves one change and leaves the profile's other edits unsaved.
+        internal static bool SaveChange(BuildProfileStore.Entry entry, Action<BuildProfile> change) => Try($"save {entry.Profile.Name}", () =>
+        {
+            Current?.SaveChange(entry, change);
+            _refreshed = 0;
+            Debug.Log($"[Game] Saved {DisplayPath(entry.Profile)}");
+        });
+
         // Runs a change to the files; a failure is reported and returned as false.
         public static bool Try(string what, Action change)
         {
@@ -100,6 +108,10 @@ namespace xgEditor.CoreCLR
         // The render scale a game built with the profile starts with; 0 leaves it to the renderer.
         internal static float RenderScale(BuildProfile profile) =>
             profile.OwnText(BuildProfile.ResolutionKey) is { } own ? PipelineRuntime.ParseResolution(own) : PipelineRuntime.ProjectRenderScale;
+
+        // The renderer module of the profile's games. Automatic is none when the editor has none.
+        internal static string RendererOf(BuildProfile profile) =>
+            profile.Renderer == BuildProfile.AutomaticRenderer && PlayerData.Renderer.Length == 0 ? string.Empty : profile.RendererModule;
 
         // ------------------------------------------------------------
         // Builds

@@ -86,7 +86,8 @@ Readers reject a bad magic, a newer version, truncated data, zero or repeated it
 ## Textures
 
 - PNG and BMP build to `.xdt`: a `TXHD` header (size, mips, usage, flags) and one `TXPX` chunk per hardware format.
-- **Formats:** Uncompressed (RGBA8); Standard color without alpha (BC1), with alpha (BC3); luminance (BC4); normal (BC5).
+- **Formats:** From the Build Profile (`standard` in the meta) and BC build the same in the editor: color without alpha (BC1), with alpha (BC3); luminance (BC4); normal (BC5). Uncompressed is RGBA8.
+- **Build profiles** decide the format and size of textures set to From the Build Profile. When they differ from the editor's, a game build makes them in `Library/BuildData/<choice>/` (for example `half` or `uncompressed-quarter`) with the same pipeline, and `Library/Data` stays as it is. An older `standard` with a scale counts as BC at that scale.
 - **Mips:** color mips are averaged in linear space, normal mips are renormalized, and BC textures are resized to multiples of 4.
 - **Settings** live in the meta's `importer.process.texture`, and the texture inspector edits them with a live preview.
 - **Runtime:** the `texture` resource type loads the first format the renderer supports and creates the GPU texture; color formats sample through sRGB views. Render views render in linear color through sRGB targets on both renderers.

@@ -179,13 +179,21 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        // What the profile makes of textures without a setting of their own.
+        internal static string TextureText(BuildProfile profile) => (profile.Compression == ProfileCompression.Uncompressed ? "Uncompressed" : "BC") + profile.Downscale switch
+        {
+            TextureScale.Half => ", half size",
+            TextureScale.Quarter => ", quarter size",
+            _ => ", full size",
+        };
+
         private static void DrawSummary(ProjectInfo project, BuildProfileStore store, BuildProfileStore.Entry entry)
         {
             BuildProfile profile = entry.Profile;
             GameSettingsData settings = GameSettingsBuilder.Collect(project, profile);
             string scene = ProjectService.Assets?.PathOf(settings.StartScene) is { } path ? AssetNames.DisplayName(path) : "None";
             string tier = settings.RenderTier.Length > 0 ? char.ToUpperInvariant(settings.RenderTier[0]) + settings.RenderTier[1..] : "High";
-            string renderer = PlayerData.Renderer.Replace("xgRenderer", string.Empty);
+            string renderer = BuildProfiles.RendererOf(profile).Replace("xgRenderer", string.Empty);
             List<(string, string)> facts = new()
             {
                 ("Game", $"{settings.WindowTitle}  {profile.Version} #{profile.BuildNumber}"),
@@ -193,6 +201,8 @@ namespace xgEditor.CoreCLR
                 ("Starts with", scene),
                 ("Build", ProfileGui.BuildName(profile.Development)),
                 ("Graphics", $"{(renderer.Length > 0 ? renderer : "None")}, {tier}"),
+                ("Without a GPU", profile.SoftwareRendering ? profile.RendererModule == "xgRendererDX12" ? "Draws with the processor" : "If a driver is installed" : "Not possible"),
+                ("Textures", TextureText(profile)),
                 ("Window", settings.StartsAs == GameSettingsFile.StartsAsFullscreen ? "Fullscreen" : $"{settings.WindowWidth} x {settings.WindowHeight}{(settings.StartsAs == GameSettingsFile.StartsAsMaximised ? ", maximised" : string.Empty)}"),
             };
             if (BuildProfiles.HistoryOf(profile).FirstOrDefault(r => r.Built) is { } last)
@@ -201,7 +211,7 @@ namespace xgEditor.CoreCLR
             using var card = Gui.Card("##summary", "Summary", Icon.Info, null, Style.Color(StyleColor.Icon));
             float width = MathF.Max(Gui.AvailableSize.x, 160.0f);
             int columns = width >= 420.0f ? 2 : 1;
-            float each = width / columns;
+            float each = width / columns, labels = MathF.Max(facts.Max(f => Gui.MeasureText(f.Item1).x) + 12.0f, 84.0f);
             using var canvas = Gui.Canvas("##facts", new Vector2(width, (facts.Count + columns - 1) / columns * RowHeight));
             for (int i = 0; i < facts.Count; i += columns)
                 ProfileGui.Stripe(canvas.Draw, Rect.FromXYWH(0.0f, i / columns * RowHeight, width, RowHeight), i / columns);
@@ -212,7 +222,7 @@ namespace xgEditor.CoreCLR
                 float y = KitGui.TextY(cell.min.y, RowHeight);
                 canvas.Draw.PushClip(cell);
                 canvas.Draw.Text(new Vector2(cell.min.x + 4.0f, y), Style.Color(StyleColor.TextDim), label);
-                canvas.Draw.Text(new Vector2(cell.min.x + 84.0f, y), Style.Color(StyleColor.Text), value);
+                canvas.Draw.Text(new Vector2(cell.min.x + labels, y), Style.Color(StyleColor.Text), value);
                 canvas.Draw.PopClip();
             }
         }

@@ -112,6 +112,19 @@ namespace xg.editor
             Stamp();
         }
 
+        // Writes one change to the file and leaves other unsaved edits unsaved.
+        public void SaveChange(Entry entry, Action<BuildProfile> change)
+        {
+            BuildProfile saved = entry.Saved;
+            change(saved);
+            string text = saved.ToJSON();
+            JSONFile.WriteText(PathOf(entry.SavedName), text);
+            entry.SavedText = text;
+            entry.IsSaved = true;
+            change(entry.Profile);
+            Stamp();
+        }
+
         public void Revert(Entry entry) => entry.Profile = entry.Saved;
 
         // Saves a new profile. The one a project without files has is saved with it, or it would be gone.

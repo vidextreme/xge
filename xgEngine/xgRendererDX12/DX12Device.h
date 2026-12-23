@@ -93,7 +93,7 @@ namespace xg::rhi {
         DX12Device() = default;
         ~DX12Device() override;
 
-        bool Initialize() override;
+        bool Initialize(const AdapterChoice& choice) override;
         const Capabilities& GetCapabilities() const override { return _caps; }
         void* GetNativeHandle() const override { return _device.Get(); }
 
@@ -248,7 +248,7 @@ namespace xg::rhi {
 
         // AllocateTransient with the slice's GPU address; any recording thread.
         bool AllocateTransient(uint64_t size, uint64_t alignment, TransientSlice& slice, D3D12_GPU_VIRTUAL_ADDRESS& gpu);
-        bool CreateDevice();
+        bool CreateDevice(const AdapterChoice& choice);
         bool CreateAllocator();
         bool CreateBindingModel();
         bool CreateTimestamps();

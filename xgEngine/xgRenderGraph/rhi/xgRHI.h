@@ -317,6 +317,13 @@ namespace xg::rhi {
         char PipelineCacheName[64] = {};
     };
 
+    // The adapters Device::Initialize may pick. A graphics card always comes before software.
+    struct AdapterChoice
+    {
+        bool GraphicsCards = true;
+        bool Software = true;
+    };
+
     class CommandList
     {
     public:
@@ -376,7 +383,7 @@ namespace xg::rhi {
     public:
         virtual ~Device() = default;
 
-        virtual bool Initialize() = 0;
+        virtual bool Initialize(const AdapterChoice& choice) = 0;
         virtual const Capabilities& GetCapabilities() const = 0;
         virtual void* GetNativeHandle() const = 0;
 

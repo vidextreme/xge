@@ -40,7 +40,8 @@ namespace xgEditor.CoreCLR
             (ProfilePage.All, Icon.Cards, "All settings"),
             (ProfilePage.Target, Icon.View, "Target: name, system, build and folder"),
             (ProfilePage.Content, Icon.Scene, "Content: the Start Scene"),
-            (ProfilePage.Graphics, Icon.Effects, "Graphics: quality and resolution"),
+            (ProfilePage.Graphics, Icon.Effects, "Graphics: renderer and quality"),
+            (ProfilePage.Textures, Icon.Image, "Textures: compression and size"),
             (ProfilePage.Scripts, Icon.Script, "Scripts: defines and kits"),
             (ProfilePage.Player, Icon.PlayWindow, "Player: window, title and version"),
             (ProfilePage.After, Icon.Pin, "After the build"),
@@ -79,8 +80,8 @@ namespace xgEditor.CoreCLR
             _tab = Enum.TryParse(LayoutState.Text(state, "tab"), out ProfilePage tab) ? Math.Max(Array.FindIndex(_tabs, t => t.Page == tab), 0) : 0;
         }
 
-        // Opens the panel, on the checks of a profile when one is given.
-        internal static void Show(BuildProfileStore.Entry? entry = null)
+        // Opens the panel, on the checks of a profile when one is given, or on one of its settings tabs.
+        internal static void Show(BuildProfileStore.Entry? entry = null, ProfilePage? tab = null)
         {
             bool wasOpen = ImUI.RegisteredPanels.OfType<BuildProfilesPanel>().Any(p => p.IsOpen);
             BuildProfilesPanel panel = Open<BuildProfilesPanel>();
@@ -91,6 +92,8 @@ namespace xgEditor.CoreCLR
                 return;
             panel._selection.Only(entry.Profile.Guid);
             panel._page = WorkPage.Overview;
+            if (tab is { } page)
+                panel.ShowTab(page);
         }
 
         // Selects several profiles in the open panel.
@@ -506,7 +509,7 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
 
         // XG_UI_TEST_BUILD_GAME=<step>,... (one step every 20 frames from frame 90): open, select:<name>, also:<name> (Ctrl+click), range:<name> (Shift+click), menu (the context menu), page:<Overview |
-        // LastBuild | History>, tab:<page>, active:<name>, add[:<template>], systems, ok, rename[:<name>], remove, check:<name>, batch, picker, save, own:<key>=<value>, icon:<asset path>, folder:<path>, define:<name>, revert, duplicate, buildselected, build[:<folder>],
+        // LastBuild | History>, tab:<page>, active:<name>, add[:<template>], systems, ok, rename[:<name>], remove, check:<name>, batch, picker, save, own:<key>=<value>, renderer:<name>, software:<0 | 1>, textures:<compression>-<downscale>, list:<id> (opens a drop-down list), icon:<asset path>, folder:<path>, define:<name>, revert, duplicate, buildselected, build[:<folder>],
         // run[:<folder>], cancel[:<name>]. A step after build, run or batch waits for the end of the builds, except select, page and cancel.
         private static readonly string[] _whileBuilding = { "select", "page", "cancel" };
 
@@ -597,6 +600,18 @@ namespace xgEditor.CoreCLR
                     break;
                 case "own" when value.Split('=') is [var key, var text]:
                     group.Each(p => p.SetOwn(key, text));
+                    break;
+                case "renderer":
+                    group.Each(p => p.Renderer = value);
+                    break;
+                case "software":
+                    group.Each(p => p.SoftwareRendering = value == "1");
+                    break;
+                case "textures" when value.Split('-') is [var compression, var scale]:
+                    group.Each(p => (p.Compression, p.Downscale) = (Enum.Parse<ProfileCompression>(compression, true), Enum.Parse<TextureScale>(scale, true)));
+                    break;
+                case "list":
+                    ProfileGui.HookList = value;
                     break;
                 case "icon":
                     group.Each(p => p.SetOwn(BuildProfile.IconKey, ProjectService.Assets?.GuidOf(value) ?? string.Empty));

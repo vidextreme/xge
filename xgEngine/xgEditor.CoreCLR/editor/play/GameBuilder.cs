@@ -14,6 +14,7 @@ namespace xgEditor.CoreCLR
     {
         Scripts,
         Engine,
+        Textures,
         Data,
         Settings,
         Finish,
@@ -30,7 +31,7 @@ namespace xgEditor.CoreCLR
         private const int SettleFrames = 30;
         private const int ShutdownMilliseconds = 5000;
 
-        public static readonly string[] StepLabels = { "Compiling the scripts", "Copying the engine", "Copying the data", "Writing settings and licences", "Finishing" };
+        public static readonly string[] StepLabels = { "Compiling the scripts", "Copying the engine", "Building the textures", "Copying the data", "Writing settings and licences", "Finishing" };
 
         private static readonly List<GameBuild> _builds = new();
         private static bool? _request;
@@ -172,7 +173,7 @@ namespace xgEditor.CoreCLR
             void Step(GameBuildStep step)
             {
                 build.Begin(step);
-                if (step == GameBuildStep.Data)
+                if (step == GameBuildStep.Textures)
                     Unlock();
             }
             void Unlock()

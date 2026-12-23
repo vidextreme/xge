@@ -27,9 +27,11 @@ namespace xgEditor.CoreCLR
                 step(GameBuildStep.Engine);
                 CopyEngine(plan, game, report);
                 cancel.ThrowIfCancellationRequested();
+                step(GameBuildStep.Textures);
+                IReadOnlyDictionary<string, string> textures = GameTextures.Build(plan, report, cancel);
                 step(GameBuildStep.Data);
-                CopyData(Path.Combine(plan.Project.LibraryPath, "Data"), "data", game, false, cancel);
-                CopyData(Path.Combine(plan.GameRoot, "engine", "data"), "engine/data", game, true, cancel);
+                CopyData(Path.Combine(plan.Project.LibraryPath, "Data"), "data", game, textures, cancel);
+                CopyData(Path.Combine(plan.GameRoot, "engine", "data"), "engine/data", game, null, cancel);
                 step(GameBuildStep.Settings);
                 File.WriteAllBytes(game.Add("data/" + GameSettingsFile.FileName, BuildFileKind.Data), GameSettingsFile.ToBytes(plan.Settings));
                 CopyLicenses(plan, game, report);
@@ -141,8 +143,10 @@ namespace xgEditor.CoreCLR
         }
 
         // Built data without raw import results (.xr*) and the editor's records: manifests, thumbnails and unfinished files.
-        private static void CopyData(string from, string to, PackedGame game, bool builtIn, CancellationToken cancel)
+        // textures replace the project's by GUID; null for the built-in assets.
+        private static void CopyData(string from, string to, PackedGame game, IReadOnlyDictionary<string, string>? textures, CancellationToken cancel)
         {
+            bool builtIn = textures is null;
             foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
             {
                 cancel.ThrowIfCancellationRequested();
@@ -151,7 +155,7 @@ namespace xgEditor.CoreCLR
                     continue;
                 string name = Path.GetFileNameWithoutExtension(file);
                 BuildFileKind kind = builtIn ? BuildFileKind.BuiltIn : file.EndsWith(TextureAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase) ? BuildFileKind.Textures : BuildFileKind.Data;
-                game.Copy(file, $"{to}/{Path.GetRelativePath(from, file)}", kind, !builtIn && AssetMeta.IsValidGuid(name) ? name : string.Empty);
+                game.Copy(kind == BuildFileKind.Textures && textures!.TryGetValue(name, out string? texture) ? texture : file, $"{to}/{Path.GetRelativePath(from, file)}", kind, !builtIn && AssetMeta.IsValidGuid(name) ? name : string.Empty);
             }
         }
 
@@ -196,6 +200,7 @@ namespace xgEditor.CoreCLR
             JsonObject engine = new()
             {
                 ["RendererModule"] = plan.Renderer,
+                ["SoftwareRendering"] = plan.Profile.SoftwareRendering,
                 ["RenderScale"] = plan.RenderScale,
                 ["PhysicsModule"] = plan.Physics,
                 ["AudioModule"] = plan.Audio,

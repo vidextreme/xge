@@ -421,6 +421,7 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_STATS=1` | Logs CPU and GPU frame times, per-view draws and culls, and compile cache counts |
 | `XG_RENDER_GRAPH_DUMP=1` | Logs graph recompiles with the reason and the pass list |
 | `XG_RENDER_NO_ALIAS=1` | Turns transient aliasing off |
+| `XG_RENDER_NO_GPU=1` | Ignores graphics cards, to see what a computer without one does |
 | `XG_RENDER_PARALLEL=0`, `XG_RENDER_PARALLEL_CHUNKS=<n>` | Single-threaded recording, or a fixed chunk count |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |

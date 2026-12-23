@@ -22,7 +22,7 @@ namespace xgEditor.CoreCLR
         {
             new("Release", Icon.Play, "For players: small and fast."),
             new("Development", Icon.Code, "For testing: debug symbols and a console."),
-            new("No Graphics Card", Icon.Effects, "Low quality and half resolution. Doesn't ship a CPU driver yet."),
+            new("No Graphics Card", Icon.Effects, "Low quality, half resolution and half-size textures."),
             new("Copy of the selected profile", Icon.Cards, "Starts with the same settings."),
         };
         private static readonly BuildSystem[] _systems = { BuildSystem.Windows, BuildSystem.Linux };
@@ -125,6 +125,8 @@ namespace xgEditor.CoreCLR
             profile.Console = false;
             profile.SetOwn(BuildProfile.QualityTierKey, "low");
             profile.SetOwn(BuildProfile.ResolutionKey, "half");
+            profile.SoftwareRendering = true;
+            profile.Downscale = TextureScale.Half;
             return profile;
         }
 
