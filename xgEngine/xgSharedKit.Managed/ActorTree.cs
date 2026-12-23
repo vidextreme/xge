@@ -55,6 +55,17 @@ namespace xg
             return engine == 0 ? 0 : XG_ActorGetChildren(engine, id, null, 0, ScriptRuntime.ModuleID);
         }
 
+        // Changes with every actor added, destroyed, reparented, renamed or (de)activated in any module, so what was read
+        // from the tree can be kept until then.
+        public static ulong Version
+        {
+            get
+            {
+                nint engine = ScriptRuntime._enginePtr;
+                return engine == 0 ? 0 : XG_ActorGetTreeVersion(engine, ScriptRuntime.ModuleID);
+            }
+        }
+
         // Returns null when the actor has no parent or does not exist.
         public static ActorID? GetParent(ActorID id)
         {
@@ -178,6 +189,9 @@ namespace xg
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetChildren")]
         private static partial int XG_ActorGetChildren(nint engine, ulong id, ulong* output, int capacity, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetTreeVersion")]
+        private static partial ulong XG_ActorGetTreeVersion(nint engine, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetParent")]
         private static partial ulong XG_ActorGetParent(nint engine, ulong id, uint moduleId);

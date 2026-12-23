@@ -37,17 +37,27 @@ namespace xgEditor.CoreCLR
         internal static UndoScope ScopeOf(EditorScene scene) => new(UndoScopeKind.Scene, scene.Guid, $"Scene: {scene.Name}");
     }
 
-    // Every loaded scene, captured as its content JSON (the same capture the dirty check compares).
+    // Every loaded scene as its content JSON (SceneContent, the same text the dirty check compares).
     internal sealed class SceneUndoSource : IUndoSource
     {
         private readonly SceneUndoResolver _resolver;
+        private int _remembered;
 
         public SceneUndoSource(SceneUndoResolver resolver) => _resolver = resolver;
 
-        public void Collect(List<(UndoScope Scope, string State)> states)
+        public void Collect(List<(UndoScope Scope, string State)> states, bool poll)
         {
+            HashCode members = new();
             foreach (EditorScene scene in SceneManager.Scenes)
-                states.Add((SceneUndo.ScopeOf(scene), SceneManager.Capture(scene).ContentJSON()));
+            {
+                states.Add((SceneUndo.ScopeOf(scene), poll ? scene.Content.Latest() : scene.Content.Refresh()));
+                members.Add(scene.Guid);
+                members.Add(scene.Content.Refreshes);
+            }
+            int version = members.ToHashCode();
+            if (_remembered == version)
+                return;
+            _remembered = version;
             _resolver.Remember();
         }
 

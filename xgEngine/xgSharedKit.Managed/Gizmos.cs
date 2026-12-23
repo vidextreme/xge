@@ -44,6 +44,9 @@ namespace xg
         private static readonly List<DebugLine> _batch = new();
         private static readonly HashSet<Type> _failed = new();
         private static bool _collecting;
+        // This module's attached IDrawGizmos components, so a frame doesn't visit the actors without one.
+        private static readonly Dictionary<IDrawGizmos, Actor> _drawers = new(ReferenceEqualityComparer.Instance);
+        private static readonly List<KeyValuePair<IDrawGizmos, Actor>> _drawing = new();
         private static TransformData _space = TransformData.Identity;
 
         public static Color Color { get; set; } = Color.White();
@@ -168,6 +171,10 @@ namespace xg
             }
         }
 
+        internal static void Add(IDrawGizmos drawer, Actor actor) => _drawers[drawer] = actor;
+
+        internal static void Remove(IDrawGizmos drawer) => _drawers.Remove(drawer);
+
         // Called by the editor once a frame in every module: runs OnDrawGizmos of this module's IDrawGizmos components.
         // actorState(id) returns bit 0 = selected, bit 1 = skip (hidden).
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -179,39 +186,32 @@ namespace xg
             _collecting = true;
             try
             {
-                foreach (Actor actor in ActorRegistry.Actors)
+                _drawing.AddRange(_drawers);
+                foreach ((IDrawGizmos drawer, Actor actor) in _drawing)
                 {
                     if (!actor.IsValid)
                         continue;
                     int state = actorState(actor.ID.Value);
                     if ((state & 2) != 0)
                         continue;
-                    GizmoContext? context = null;
-                    foreach (object component in actor.Components)
+                    bool hasTransform = Transform.Exists(actor.ID);
+                    GizmoContext context = new(actor.ID, (state & 1) != 0, hasTransform,
+                        hasTransform ? Transform.Of(actor.ID).World : TransformData.Identity, camera);
+                    Reset();
+                    try
                     {
-                        if (component is not IDrawGizmos drawer)
-                            continue;
-                        if (context is null)
-                        {
-                            bool hasTransform = Transform.Exists(actor.ID);
-                            context = new GizmoContext(actor.ID, (state & 1) != 0, hasTransform,
-                                hasTransform ? Transform.Of(actor.ID).World : TransformData.Identity, camera);
-                        }
-                        Reset();
-                        try
-                        {
-                            drawer.OnDrawGizmos(context.Value);
-                        }
-                        catch (Exception e)
-                        {
-                            if (_failed.Add(component.GetType()))
-                                Debug.LogException(e, actor);
-                        }
+                        drawer.OnDrawGizmos(context);
+                    }
+                    catch (Exception e)
+                    {
+                        if (_failed.Add(drawer.GetType()))
+                            Debug.LogException(e, actor);
                     }
                 }
             }
             finally
             {
+                _drawing.Clear();
                 _collecting = false;
                 Reset();
                 Flush();

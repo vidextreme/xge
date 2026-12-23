@@ -32,6 +32,11 @@ namespace xgEditor.CoreCLR
         public int SettleFrames { get; internal set; }
         public bool IsDirty { get; internal set; }
         internal long CheckedAt { get; set; }
+        // Bumped by SceneManager.Touch: an edit through the editor changed the scene (actors, groups, order, flags).
+        internal int Revision { get; set; }
+        // The content JSON, checked for changes incrementally (dirty check and undo).
+        internal SceneContent Content => _content ??= new SceneContent(this);
+        private SceneContent? _content;
 
         public string Name => Path is null ? "Untitled" : AssetNames.DisplayName(Path);
 

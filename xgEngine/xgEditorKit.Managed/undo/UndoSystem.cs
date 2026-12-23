@@ -46,6 +46,8 @@ namespace xg.editor
         public Func<bool>? Suspended { get; set; }
         // Tick waits while this returns true (an edit in progress that input alone doesn't show, like a gizmo drag).
         public Func<bool>? Busy { get; set; }
+        // True while something is being dragged or typed, so Tick waits.
+        public bool IsHeld => _inputBusy || Busy?.Invoke() == true;
 
         public event Action? Changed;
 
@@ -89,7 +91,7 @@ namespace xg.editor
                 _pending.Add(step);
                 return;
             }
-            Sync();
+            Sync(step is SelectionUndoStep);
             Push(new List<IUndoStep> { step }, label ?? "Edit", mergeKey);
         }
 
@@ -104,7 +106,7 @@ namespace xg.editor
             if (pruning && _depth == 0)
             {
                 List<IUndoStep> steps = new() { step };
-                CommitContent(steps);
+                CommitContent(steps, false);
                 if (steps.OfType<SnapshotUndoStep>().FirstOrDefault() is { } snapshot)
                     Push(steps, Describe(snapshot), null);
                 return;
@@ -136,7 +138,7 @@ namespace xg.editor
             _groupLabel = null;
             if (IsSuspended)
                 return;
-            CommitContent(steps);
+            CommitContent(steps, false);
             if (_discard)
             {
                 _discard = false;
@@ -176,14 +178,14 @@ namespace xg.editor
 
         // Appends a snapshot step per source scope whose state changed since it was last recorded, and drops the history
         // when a scope went away (its scene closed), since its entries can't be applied any more.
-        private void CommitContent(List<IUndoStep> into)
+        private void CommitContent(List<IUndoStep> into, bool poll)
         {
             bool removed = false;
             HashSet<string> seen = new();
             foreach (IUndoSource source in _sources)
             {
                 _states.Clear();
-                source.Collect(_states);
+                source.Collect(_states, poll);
                 foreach ((UndoScope scope, string state) in _states)
                 {
                     seen.Add(scope.Key);
@@ -244,7 +246,7 @@ namespace xg.editor
             foreach (IUndoSource source in _sources)
             {
                 _states.Clear();
-                source.Collect(_states);
+                source.Collect(_states, false);
                 foreach ((UndoScope scope, string state) in _states)
                 {
                     if (source.IsBusy(scope))
@@ -255,15 +257,16 @@ namespace xg.editor
             }
         }
 
-        // Records changes made outside any group as their own entry. Returns true when it recorded one.
-        public bool Sync()
+        // Records changes made outside any group as their own entry. Returns true when it recorded one. poll: see
+        // IUndoSource.Collect.
+        public bool Sync(bool poll = false)
         {
             if (IsApplying || IsSuspended || _depth > 0)
                 return false;
             _syncedAt = Environment.TickCount64;
             List<IUndoStep> steps = new();
             int before = _entries.Count;
-            CommitContent(steps);
+            CommitContent(steps, poll);
             if (steps.Count == 0)
                 return before != _entries.Count;
             string label = steps.Count == 1 && steps[0] is SnapshotUndoStep snapshot
@@ -315,9 +318,9 @@ namespace xg.editor
                 Rebaseline();
                 return;
             }
-            if (_inputBusy || Busy?.Invoke() == true || Environment.TickCount64 - _syncedAt < SyncMilliseconds)
+            if (IsHeld || Environment.TickCount64 - _syncedAt < SyncMilliseconds)
                 return;
-            Sync();
+            Sync(true);
         }
 
         // ------------------------------------------------------------

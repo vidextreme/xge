@@ -16,6 +16,8 @@ XG_MODULE_EXPORT int XG_ActorGetRoots(xg::ScriptEngine* engine, xg::ActorID* out
 XG_MODULE_EXPORT int XG_ActorGetChildren(xg::ScriptEngine* engine, xg::ActorID id, xg::ActorID* out, int capacity, uint32_t moduleId);
 // Returns 0 when the actor has no parent or does not exist.
 XG_MODULE_EXPORT xg::ActorID XG_ActorGetParent(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
+// Changes with every actor added, destroyed, reparented, renamed or (de)activated.
+XG_MODULE_EXPORT uint64_t XG_ActorGetTreeVersion(xg::ScriptEngine* engine, uint32_t moduleId);
 // parent 0 makes the actor a root. Returns false for unknown ids or when parent is the actor or one of its descendants.
 XG_MODULE_EXPORT bool XG_ActorSetParent(xg::ScriptEngine* engine, xg::ActorID child, xg::ActorID parent, uint32_t moduleId);
 // keepWorld keeps the child's world pose when it has a transform (XG_ActorSetParent passes true).

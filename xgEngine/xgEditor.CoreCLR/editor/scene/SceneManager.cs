@@ -27,6 +27,7 @@ namespace xgEditor.CoreCLR
         private static readonly List<ActorID> _children = new();
         private static readonly List<ulong> _hidden = new();
         private static readonly List<ulong> _pushedHidden = new();
+        private static (ulong Tree, int Flags, int Scenes) _hiddenVersions;
         private static string? _openAfter;
         private static int _frames;
         private static bool _hooked;
@@ -94,19 +95,42 @@ namespace xgEditor.CoreCLR
                     if (!_pendingOverrides.Keys.Any(k => scene.Contains(new ActorID(k.Driver))) || scene.SettleFrames > SettleLimitFrames)
                     {
                         scene.SettleFrames = 0;
-                        scene.Snapshot = Capture(scene).ContentJSON();
+                        scene.Snapshot = scene.Content.Refresh();
                         scene.IsDirty = false;
                     }
                     continue;
                 }
-                if (now - scene.CheckedAt < DirtyCheckMilliseconds || PlayMode.IsActive || HoldDirtyCheck)
+                if (PlayMode.IsActive || HoldDirtyCheck)
+                    continue;
+                scene.Content.Scan();
+                if (now - scene.CheckedAt < DirtyCheckMilliseconds)
                     continue;
                 scene.CheckedAt = now;
-                scene.IsDirty = Capture(scene).ContentJSON() != scene.Snapshot;
+                CheckDirty(scene);
             }
         }
 
-        public static EditorScene? SceneOf(ActorID actor) => _scenes.FirstOrDefault(s => s.Contains(actor));
+        // While a drag or a text edit is in progress any change counts as unsaved; the content is compared once it ends.
+        private static void CheckDirty(EditorScene scene)
+        {
+            if (SceneUndo.System?.IsHeld == true)
+            {
+                scene.IsDirty |= scene.Content.HasChanges();
+                return;
+            }
+            string content = scene.Content.Latest();
+            scene.IsDirty = content != scene.Snapshot;
+            if (!scene.IsDirty)
+                scene.Snapshot = content;
+        }
+
+        public static EditorScene? SceneOf(ActorID actor)
+        {
+            foreach (EditorScene scene in _scenes)
+                if (scene.Contains(actor))
+                    return scene;
+            return null;
+        }
 
         public static bool IsMember(ActorID actor) => SceneOf(actor) is not null;
 
@@ -122,6 +146,7 @@ namespace xgEditor.CoreCLR
             if (scene is null)
                 return;
             scene.CheckedAt = 0;
+            scene.Revision++;
         }
 
         private static bool Blocked(string action)
@@ -143,7 +168,7 @@ namespace xgEditor.CoreCLR
             EditorScene scene = new(null, AssetMeta.NewGuid());
             _scenes.Add(scene);
             Active = scene;
-            scene.Snapshot = Capture(scene).ContentJSON();
+            scene.Snapshot = scene.Content.Refresh();
             Changed?.Invoke(scene);
         }
 
@@ -643,7 +668,7 @@ namespace xgEditor.CoreCLR
             return scene;
         }
 
-        private static void Prune(EditorScene scene)
+        internal static void Prune(EditorScene scene)
         {
             foreach (ulong id in scene.Members.Keys.ToArray())
                 if (!ActorRegistry.TryGet(new ActorID(id), out _))
@@ -732,6 +757,10 @@ namespace xgEditor.CoreCLR
             bool any = ActorEditorState.AnyHidden || _scenes.Any(s => s.Hidden || s.Groups.Any(f => f.Hidden));
             if (!any && _pushedHidden.Count == 0)
                 return;
+            (ulong, int, int) versions = (ActorTree.Version, ActorEditorState.Version, _scenes.Sum(s => s.Revision));
+            if (_hiddenVersions == versions)
+                return;
+            _hiddenVersions = versions;
             _hidden.Clear();
             if (any)
             {
@@ -1111,13 +1140,20 @@ namespace xgEditor.CoreCLR
         public static SceneAsset Capture(EditorScene scene)
         {
             Prune(scene);
-            SceneAsset asset = new() { Meta = scene.Meta, Extra = scene.Extra.DeepClone().AsObject(), Hidden = scene.Hidden, Locked = scene.Locked };
-            foreach (SceneGroup group in scene.Groups)
-                asset.Groups.Add(CaptureGroup(scene, group));
+            SceneAsset asset = CaptureShell(scene);
             List<ActorID> roots = new();
             ActorTree.GetRoots(roots);
             foreach (ActorID root in roots)
                 CaptureTree(scene, asset, root, string.Empty);
+            return asset;
+        }
+
+        // The scene without its actors.
+        internal static SceneAsset CaptureShell(EditorScene scene)
+        {
+            SceneAsset asset = new() { Meta = scene.Meta, Extra = scene.Extra.DeepClone().AsObject(), Hidden = scene.Hidden, Locked = scene.Locked };
+            foreach (SceneGroup group in scene.Groups)
+                asset.Groups.Add(CaptureGroup(scene, group));
             return asset;
         }
 
@@ -1148,7 +1184,8 @@ namespace xgEditor.CoreCLR
                 CaptureTree(scene, asset, child, childParent);
         }
 
-        internal static SceneActorAsset CaptureActor(EditorScene scene, ActorID actor, string id, string parentId)
+        // references gets the runtime ids of the actors its component fields refer to.
+        internal static SceneActorAsset CaptureActor(EditorScene scene, ActorID actor, string id, string parentId, List<ulong>? references = null)
         {
             SceneActorAsset saved = new()
             {
@@ -1174,8 +1211,13 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < components.Count; i++)
             {
                 saved.Components.Add(CaptureComponent(components[i], ids[i]));
-                ActorRef.MapIds(saved.Components[^1].Fields, value => value.TryGetValue(out ulong runtime) && runtime != 0
-                    && scene.IdOf(new ActorID(runtime)) is string local ? JsonValue.Create(local) : null);
+                ActorRef.MapIds(saved.Components[^1].Fields, value =>
+                {
+                    if (!value.TryGetValue(out ulong runtime) || runtime == 0)
+                        return null;
+                    references?.Add(runtime);
+                    return scene.IdOf(new ActorID(runtime)) is string local ? JsonValue.Create(local) : null;
+                });
                 if (components[i].GetType().FullName == "xg.ArchetypeDriver")
                     CaptureCompositions(actor, components[i], saved);
             }
@@ -1328,10 +1370,12 @@ namespace xgEditor.CoreCLR
         }
 
         internal static int DataCount(object component) =>
-            IsDataSet(component.GetType()) && component.GetType().GetProperty("DataCount")?.GetValue(component) is int count ? count : 0;
+            component is ComponentDataSet set ? set.DataCount
+            : IsDataSet(component.GetType()) && component.GetType().GetProperty("DataCount")?.GetValue(component) is int count ? count : 0;
 
         internal static object? GetData(object component, int index) =>
-            component.GetType().GetMethod("GetData", new[] { typeof(int) })?.Invoke(component, new object[] { index });
+            component is ComponentDataSet set ? set.GetData(index)
+            : component.GetType().GetMethod("GetData", new[] { typeof(int) })?.Invoke(component, new object[] { index });
 
         internal static void SetData(object component, int index, object value) =>
             component.GetType().GetMethod("SetData", new[] { typeof(int), typeof(object) })?.Invoke(component, new[] { index, value });

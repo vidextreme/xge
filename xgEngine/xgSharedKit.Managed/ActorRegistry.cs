@@ -44,8 +44,20 @@ namespace xg
 
         internal static void Register(Actor actor) => _actors[actor.ID] = actor;
         internal static void Unregister(Actor actor) => _actors.Remove(actor.ID);
-        internal static void SetOwner(object component, Actor owner) => _owners.AddOrUpdate(component, owner);
-        internal static void ClearOwner(object component) => _owners.Remove(component);
+        internal static void SetOwner(object component, Actor owner)
+        {
+            _owners.AddOrUpdate(component, owner);
+            if (component is IDrawGizmos drawer)
+                Gizmos.Add(drawer, owner);
+        }
+
+        internal static void ClearOwner(object component)
+        {
+            _owners.Remove(component);
+            if (component is IDrawGizmos drawer)
+                Gizmos.Remove(drawer);
+        }
+
         internal static void AddGroup(IComponentUpdateGroup group) => _groups.Add(group);
         internal static void AddFixedGroup(IComponentUpdateGroup group) => _fixedGroups.Add(group);
 

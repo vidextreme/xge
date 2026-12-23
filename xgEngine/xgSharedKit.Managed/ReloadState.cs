@@ -240,7 +240,7 @@ namespace xg
             return fields;
         }
 
-        private static JsonNode? WriteValue(object? value, Type type, int depth)
+        internal static JsonNode? WriteValue(object? value, Type type, int depth)
         {
             if (value is null)
                 return null;

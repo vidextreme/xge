@@ -33,8 +33,9 @@ namespace xg.editor
     // and records the difference as a snapshot step, so edits made anywhere are undoable.
     public interface IUndoSource
     {
-        // Appends the current state of every scope this source owns.
-        void Collect(List<(UndoScope Scope, string State)> states);
+        // Appends the current state of every scope this source owns. poll = asked regularly, not because an edit ended: a
+        // source whose state is slow to capture may return one that misses a change for about a second.
+        void Collect(List<(UndoScope Scope, string State)> states, bool poll);
 
         // True while a scope's capture isn't settled yet (loading, a preview in progress); it isn't compared then.
         bool IsBusy(UndoScope scope);

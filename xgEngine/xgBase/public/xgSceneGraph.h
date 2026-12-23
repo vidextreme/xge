@@ -34,6 +34,11 @@ namespace xg
         virtual bool SetActive(ActorID id, bool active) = 0;
         virtual bool IsActiveSelf(ActorID id) const = 0;
         virtual bool IsActiveInHierarchy(ActorID id) const = 0;
+
+        // Changes whenever a node is added, destroyed, reparented, renamed or has its own active flag set, so callers can
+        // keep what they read from the tree. MarkChanged is for changes the graph doesn't see itself (names).
+        virtual uint64_t GetVersion() const = 0;
+        virtual void MarkChanged() = 0;
     protected:
         ActorRegistry* _registry;
     };

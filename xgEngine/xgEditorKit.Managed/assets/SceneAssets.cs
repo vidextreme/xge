@@ -152,6 +152,43 @@ namespace xg.editor
         // The scene's JSON without the meta block.
         public string ContentJSON() => Document(false).ToJsonString(JSONFile.Options) + "\r\n";
 
+        // One actor as ContentJSON writes it, for WithActors.
+        public static string ActorText(SceneActorAsset actor) => ActorJSON(actor).ToJsonString(JSONFile.Options).Replace("\n", "\n    ");
+
+        // The content JSON of a scene without actors, with these actors (ActorText) added: the same text ContentJSON gives
+        // for the whole scene.
+        public static string WithActors(string content, IReadOnlyList<string> actors)
+        {
+            const string Empty = "\n  \"actors\": []";
+            const string Separator = ",\r\n    ";
+            const string Open = "\r\n    ";
+            const string Close = "\r\n  ";
+            int at = content.IndexOf(Empty, StringComparison.Ordinal);
+            if (at < 0)
+                throw new ArgumentException("The content already has actors.", nameof(content));
+            if (actors.Count == 0)
+                return content;
+            at += Empty.Length - 1;
+            int length = content.Length + Open.Length + Close.Length + (actors.Count - 1) * Separator.Length + actors.Sum(a => a.Length);
+            return string.Create(length, (content, actors, at), static (span, source) =>
+            {
+                int next = Append(span, 0, source.content.AsSpan(0, source.at));
+                for (int i = 0; i < source.actors.Count; i++)
+                {
+                    next = Append(span, next, i == 0 ? Open : Separator);
+                    next = Append(span, next, source.actors[i]);
+                }
+                next = Append(span, next, Close);
+                Append(span, next, source.content.AsSpan(source.at));
+            });
+
+            static int Append(Span<char> span, int at, ReadOnlySpan<char> text)
+            {
+                text.CopyTo(span[at..]);
+                return at + text.Length;
+            }
+        }
+
         public string ToJSON() => Document(true).ToJsonString(JSONFile.Options) + "\r\n";
 
         public bool Write(string path) => JSONFile.WriteText(path, ToJSON());

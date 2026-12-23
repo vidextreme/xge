@@ -29,6 +29,7 @@ namespace xg
         h->Owner = node;
 
         _nodes[node->Id] = h;
+        ++_version;
 
         // Register membership
         _registry->RegisterGraphNode(node->Id, this, node);
@@ -63,6 +64,7 @@ namespace xg
             _nodes.erase(id);
             delete owner;
         }
+        ++_version;
     }
 
     void TreeSceneGraph::SetParent(SceneNode* childNode, SceneNode* parentNode)
@@ -75,6 +77,7 @@ namespace xg
         RemoveChild(child);
         if (parent)
             AddChild(parent, child);
+        ++_version;
         RefreshActive(child);
     }
 
@@ -137,6 +140,7 @@ namespace xg
         if (node->ActiveSelf == active)
             return true;
         node->ActiveSelf = active;
+        ++_version;
         RefreshActive(node);
         return true;
     }

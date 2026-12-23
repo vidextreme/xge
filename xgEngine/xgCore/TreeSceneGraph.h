@@ -24,11 +24,14 @@ namespace xg
         bool SetActive(ActorID id, bool active) override;
         bool IsActiveSelf(ActorID id) const override;
         bool IsActiveInHierarchy(ActorID id) const override;
+        uint64_t GetVersion() const override { return _version; }
+        void MarkChanged() override { ++_version; }
 
     private:
 
         // Graph-specific storage (SceneNode* → SceneNodeHierarchy*)
         std::unordered_map<ActorID, SceneNodeHierarchy*> _nodes;
+        uint64_t _version = 1;
 
         void AddChild(SceneNodeHierarchy* parent, SceneNodeHierarchy* child);
         void RemoveChild(SceneNodeHierarchy* child);

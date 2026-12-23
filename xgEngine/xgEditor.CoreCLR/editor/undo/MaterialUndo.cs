@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
         private readonly ConditionalWeakTable<MaterialDriver, string> _keys = new();
         private int _next;
 
-        public void Collect(List<(UndoScope Scope, string State)> states)
+        public void Collect(List<(UndoScope Scope, string State)> states, bool poll)
         {
             foreach (IAssetDriver driver in AssetDrafts.All)
                 if (driver is MaterialDriver material && material.Error is null)

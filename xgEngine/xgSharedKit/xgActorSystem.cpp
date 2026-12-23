@@ -87,6 +87,12 @@ ActorID XG_ActorGetParent(ScriptEngine* engine, ActorID id, uint32_t moduleId)
     return node && node->Parent ? node->Parent->Owner->Id : 0;
 }
 
+uint64_t XG_ActorGetTreeVersion(ScriptEngine* engine, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph ? sceneGraph->GetVersion() : 0;
+}
+
 bool XG_ActorSetParent(ScriptEngine* engine, ActorID child, ActorID parent, uint32_t moduleId)
 {
     return XG_ActorSetParentEx(engine, child, parent, true, moduleId);
@@ -123,7 +129,10 @@ void XG_SetActorName(xg::ScriptEngine* engine, xg::ActorID id, const char* newNa
     SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
     SceneNode* node = sceneGraph ? sceneGraph->GetNode(id) : nullptr;
     if (HierarchyNode* hNode = node ? node->Get<HierarchyNode>() : nullptr)
+    {
         _SetActorName(hNode, newName);
+        sceneGraph->MarkChanged();
+    }
 }
 
 void XG_DestroyActor(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
