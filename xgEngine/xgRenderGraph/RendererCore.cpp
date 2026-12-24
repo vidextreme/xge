@@ -7,6 +7,9 @@
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
 #include "features/ViewFingerprint.h"
+#include "dxil.cull.compact.h"
+#include "dxil.cull.count.h"
+#include "dxil.cull.test.h"
 #include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
 #include "dxil.pass.inspect.h"
@@ -19,6 +22,9 @@
 #include "dxil.scene.overdraw.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
+#include "spv.cull.compact.h"
+#include "spv.cull.count.h"
+#include "spv.cull.test.h"
 #include "spv.pass.blur.h"
 #include "spv.pass.copy.h"
 #include "spv.pass.inspect.h"
@@ -239,6 +245,8 @@ namespace xg {
             view.Instances.Release(_resources);
         _resources.History = nullptr;
         _history.reset();
+        _resources.CullBuffers = nullptr;
+        _cullBuffers.reset();
         _resources.Readbacks = nullptr;
         _readbacks.reset();
         _executor.reset();
@@ -286,6 +294,9 @@ namespace xg {
         _resources.History = _history.get();
         _readbacks = xgMakeUnique<rg::ReadbackStore>(*_device);
         _resources.Readbacks = _readbacks.get();
+        _cullBuffers = xgMakeUnique<rg::CullBufferStore>(*_device);
+        _resources.CullBuffers = _cullBuffers.get();
+        _resources.ListOrder = EnvironmentFlag("XG_RENDER_LIST_ORDER");
 
         _resources.Textures.resize(MaxTextures);
         _freeTextureSlots.reserve(MaxTextures);
@@ -297,6 +308,10 @@ namespace xg {
             return false;
         if (!CreateBuiltinPipelines())
             xg::Log(xg::MessageType::Warning, "%s: scene pipelines unavailable, render views disabled", _name);
+        const bool cullSwitch = EnvironmentNumber("XG_RENDER_GPU_CULLING", 1) != 0 && _resources.MaxBatch > 1;
+        const bool cullReady = caps.IndirectDraw && _resources.CullPipelines[0] && _resources.CullPipelines[1] && _resources.CullPipelines[2];
+        if (cullSwitch && cullReady)
+            _resources.CullThreshold = EnvironmentNumber("XG_RENDER_GPU_CULLING_MIN", GpuCullThreshold);
         AddForwardFeatures(_pipeline, _resources, _external);
         AddDeferredFeatures(_deferred, _resources, _external);
 
@@ -307,9 +322,9 @@ namespace xg {
             std::snprintf(recording, sizeof(recording), "on, %u workers", parallel.Jobs->WorkerCount());
         else
             std::snprintf(recording, sizeof(recording), "%s", _jobs ? "off (XG_RENDER_PARALLEL)" : "off (no workers)");
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s)", _name,
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s, GPU culling %s)", _name,
             caps.AdapterName, caps.Software ? ", software rendering" : "", rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording,
-            _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)");
+            _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)", !cullSwitch ? "off (XG_RENDER_GPU_CULLING)" : cullReady ? "on" : "off (no support)");
         return true;
     }
 
@@ -442,6 +457,22 @@ namespace xg {
             "Deferred Lighting", true));
         if (!_resources.DeferredLightingPipeline)
             xg::Log(xg::MessageType::Warning, "%s: the deferred lighting pipeline failed to create; deferred views draw forward", _name);
+        if (_device->GetCapabilities().IndirectDraw)
+        {
+            const rhi::ComputePipelineDesc steps[3] = {
+                { Bytecode(shaders::dxil::_cullTestCS, sizeof(shaders::dxil::_cullTestCS), shaders::spirv::_cullTestCS, sizeof(shaders::spirv::_cullTestCS)), "Cull Test" },
+                { Bytecode(shaders::dxil::_cullCountCS, sizeof(shaders::dxil::_cullCountCS), shaders::spirv::_cullCountCS, sizeof(shaders::spirv::_cullCountCS)), "Cull Count" },
+                { Bytecode(shaders::dxil::_cullCompactCS, sizeof(shaders::dxil::_cullCompactCS), shaders::spirv::_cullCompactCS, sizeof(shaders::spirv::_cullCompactCS)), "Cull Compact" },
+            };
+            for (int step = 0; step < 3; ++step)
+            {
+                _resources.CullPipelines[step] = _device->CreateComputePipeline(steps[step]);
+                if (_resources.CullPipelines[step])
+                    _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+                else
+                    xg::Log(xg::MessageType::Warning, "%s: a culling pipeline failed to create; draws are culled on the CPU", _name);
+            }
+        }
 
         std::vector<SceneVertex> lineVertices;
         BuildTestLines(lineVertices);
@@ -503,6 +534,7 @@ namespace xg {
         LogTransientHeaps();
         _executor->EndFrame();
         _history->EndFrame();
+        _cullBuffers->EndFrame();
         _device->EndFrame();
         _readbacks->Harvest();
         if (_inspect.Texture && _renderedFrames >= _inspect.Asked + SnapshotKeepFrames)
@@ -518,11 +550,16 @@ namespace xg {
 
     void RendererCore::UpdateInstances()
     {
+        auto update = [this](rg::GpuScene& instances, const std::vector<SceneDraw>& draws, DrawChanges& changes) {
+            instances.Update(_resources, draws, changes.All ? nullptr : &changes.Slots);
+            changes.Slots.clear();
+            changes.All = false;
+        };
         for (RenderWorld& world : _resources.Worlds)
             if (world.Alive)
-                world.Instances.Update(_resources, world.Draws);
+                update(world.Instances, world.Draws, world.Changes);
         for (RenderViewState& view : _resources.Views)
-            view.Instances.Update(_resources, view.MaterialDraws);
+            update(view.Instances, view.MaterialDraws, view.MaterialChanges);
     }
 
     void RendererCore::UpdateLastStats(double cpuMs)
@@ -549,9 +586,11 @@ namespace xg {
             stats.Culled += view.Culled;
             stats.DrawCalls += view.DrawCalls;
             stats.DrawInstances += view.DrawInstances;
+            stats.GpuCulledLists += view.GpuCulledLists;
+            stats.GpuTested += view.GpuTested;
         }
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
-        stats.Instances = _resources.MainWorld().Instances.Instances();
+        stats.Instances = _resources.MainWorld().Instances.Live();
         stats.InstanceUploads = _resources.MainWorld().Instances.LastUploads();
         stats.DebugLines = static_cast<uint32_t>(_resources.DebugLines.size());
         stats.CpuMs = static_cast<float>(cpuMs);
@@ -1053,6 +1092,7 @@ namespace xg {
         ++_statsFrames;
         _statsCpuMs += cpuMs;
         _statsWaitMs += _device->LastFrameWaitMs();
+        _statsGpuMs += _lastGpuMs;
         _statsRecordMs += _mainExecute.RecordMs;
         if (_statsFrames % 120 != 0)
             return;
@@ -1063,12 +1103,12 @@ namespace xg {
         {
             drawn += view.Drawn;
             culled += view.Culled;
-            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled, %u draw calls for %u meshes", static_cast<unsigned long long>(view.Id),
+            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled, %u draw calls for %u meshes, %u lists culled on the GPU", static_cast<unsigned long long>(view.Id),
                 view.Target ? (view.Active ? "render texture" : "render texture, skipped") : view.Active ? rg::NameOf(KindOf(view)) : "unchanged", view.Width, view.Height, view.Drawn, view.Culled,
-                view.DrawCalls, view.DrawInstances);
+                view.DrawCalls, view.DrawInstances, view.GpuCulledLists);
         }
-        xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
-            _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
+        xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, GPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
+            _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsGpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
             stats.Passes, stats.RenderPasses, stats.Barriers, _executor->PoolSize(), drawn, culled);
         constexpr double MB = 1024.0 * 1024.0;
         xg::Log(xg::MessageType::Info, "[RenderGraph] compile cache %llu hit(s), %llu miss(es), %zu cached; layouts %llu hit(s), %llu miss(es), %u cached; %u placed texture(s) in %.1f MB (%.1f MB one by one, %.1f MB placed)",
@@ -1079,6 +1119,7 @@ namespace xg {
             _mainExecute.Chunks, _mainExecute.Threads, _mainExecute.EncodedPasses, _statsRecordMs / 120.0);
         _statsCpuMs = 0.0;
         _statsWaitMs = 0.0;
+        _statsGpuMs = 0.0;
         _statsRecordMs = 0.0;
     }
 
@@ -1186,8 +1227,13 @@ namespace xg {
             if (view.World != 0 || !HasFlag(view.Flags, RenderViewFlags::HideSceneDraws))
             {
                 const bool hideHidden = HasFlag(view.Flags, RenderViewFlags::HideEditorHidden);
-                for (const SceneDraw& draw : _resources.WorldOf(view).Draws)
-                    if (draw.Material != 0 && !(hideHidden && (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0))
+                const RenderWorld& world = _resources.WorldOf(view);
+                const bool binned = world.Instances.Binned() && world.Changes.Slots.empty() && !world.Changes.All;
+                for (size_t b = 0; binned && b < world.Instances.Bins().size(); ++b)
+                    if (const rg::InstanceBin& bin = world.Instances.Bins()[b]; bin.Material != 0 && bin.Count > (hideHidden ? bin.Hidden : 0u))
+                        addReads(view, bin.Material);
+                for (size_t i = 0; !binned && i < world.Draws.size(); ++i)
+                    if (const SceneDraw& draw = world.Draws[i]; draw.Material != 0 && !(hideHidden && (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0))
                         addReads(view, draw.Material);
             }
             for (const SceneDraw& draw : view.MaterialDraws)
@@ -1247,6 +1293,8 @@ namespace xg {
         view.Culled = 0;
         view.DrawCalls = 0;
         view.DrawInstances = 0;
+        view.GpuCulledLists = 0;
+        view.GpuTested = 0;
         if (!view.Active || !ResolveViewCamera(view))
             return;
         UpdateHistory(view);
@@ -1592,6 +1640,7 @@ namespace xg {
     uint64_t RendererCore::CreateMesh(const MeshDesc* desc)
     {
         ++_resourceVersion;
+        ++_resources.MeshVersion;
         if (_failed || !desc || !desc->Vertices || !desc->Indices || desc->VertexCount <= 0 || desc->IndexCount <= 0
             || desc->Stride != static_cast<int32_t>(sizeof(SceneLitVertex)))
             return 0;
@@ -1624,6 +1673,7 @@ namespace xg {
     void RendererCore::DestroyMesh(uint64_t id)
     {
         ++_resourceVersion;
+        ++_resources.MeshVersion;
         const RenderMesh* mesh = _resources.FindMesh(id);
         if (!mesh)
             return;
@@ -2035,10 +2085,40 @@ namespace xg {
         SetRenderWorldDraws(0, draws, count);
     }
 
+    void RendererCore::UpdateSceneDraws(const uint32_t* slots, const SceneDraw* draws, uint32_t count, uint32_t total)
+    {
+        RenderWorld& world = _resources.MainWorld();
+        bool changed = world.Draws.size() != total;
+        world.Changes.All = world.Changes.All || total < world.Draws.size();
+        if (changed)
+            world.Draws.resize(total);
+        for (uint32_t i = 0; slots && draws && i < count; ++i)
+        {
+            if (slots[i] >= total || std::memcmp(&world.Draws[slots[i]], &draws[i], sizeof(SceneDraw)) == 0)
+                continue;
+            world.Draws[slots[i]] = draws[i];
+            world.Changes.Slots.push_back(slots[i]);
+            changed = true;
+        }
+        if (changed)
+            world.Changes.Version = _resources.NextDrawVersion();
+    }
+
+    void RendererCore::ReplaceDraws(std::vector<SceneDraw>& list, DrawChanges& changes, const SceneDraw* draws, uint32_t count)
+    {
+        if (!draws)
+            count = 0;
+        if (list.size() == count && (count == 0 || std::memcmp(list.data(), draws, count * sizeof(SceneDraw)) == 0))
+            return;
+        list.assign(draws, draws + count);
+        changes.Version = _resources.NextDrawVersion();
+        changes.All = true;
+    }
+
     void RendererCore::SetRenderViewMaterialDraws(uint64_t viewId, const SceneDraw* draws, uint32_t count)
     {
         if (RenderViewState* view = _resources.FindView(viewId))
-            view->MaterialDraws.assign(draws, draws ? draws + count : draws);
+            ReplaceDraws(view->MaterialDraws, view->MaterialChanges, draws, count);
     }
 
     // The flags make it a Scene, Game or preview view, which decides the size it draws at.
@@ -2091,12 +2171,7 @@ namespace xg {
     void RendererCore::SetRenderWorldDraws(uint64_t world, const SceneDraw* draws, uint32_t count)
     {
         if (RenderWorld* target = _resources.FindWorld(world))
-        {
-            if (draws && count)
-                target->Draws.assign(draws, draws + count);
-            else
-                target->Draws.clear();
-        }
+            ReplaceDraws(target->Draws, target->Changes, draws, count);
     }
 
     void RendererCore::SetRenderWorldLights(uint64_t world, const SceneLight* lights, uint32_t count)

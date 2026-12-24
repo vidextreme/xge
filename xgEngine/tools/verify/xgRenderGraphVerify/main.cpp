@@ -21,13 +21,16 @@
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
 #include "graph/TransientAliasing.h"
+#include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
+#include <random>
 #include "features/RenderResources.h"
 #include "features/SettingVolumes.h"
 #include "features/StageCut.h"
 #include "features/ViewFingerprint.h"
 #include "xgRenderPass.h"
 #include "xgHandles.h"
+#include "xgMat4x4.h"
 #include "xgPointers.h"
 #include <cmath>
 
@@ -1647,6 +1650,295 @@ namespace
         XG_CHECK(!scene.Buffer() && scene.BufferIndex() == rhi::InvalidBindless && scene.Instances() == 0);
     }
 
+    // Every instance is in its bin's slots, in list order.
+    bool BinsMatch(const InstanceBins& bins, const std::vector<GpuInstance>& instances)
+    {
+        std::vector<uint32_t> expected;
+        for (uint32_t b = 0; b < bins.Bins().size(); ++b)
+        {
+            const InstanceBin& bin = bins.Bins()[b];
+            if (bin.First != expected.size())
+                return false;
+            for (uint32_t i = 0; i < instances.size(); ++i)
+                if (instances[i].Mesh != 0 && instances[i].Bin == b)
+                {
+                    if (instances[i].Mesh != bin.Mesh || instances[i].Material != bin.Material)
+                        return false;
+                    expected.push_back(i);
+                }
+            if (bin.First + bin.Count != expected.size())
+                return false;
+        }
+        return expected == bins.Slots();
+    }
+
+    // A scene told which draws changed ends up as one that compares every draw: same instances uploaded, same bins.
+    void TestChangedInstances()
+    {
+        RecordingDevice device;
+        device.UploadsEnabled = true;
+        RenderResources resources;
+        resources.Device = &device;
+        resources.CullThreshold = 40;
+        for (uint32_t m = 0; m < 4; ++m)
+        {
+            RenderMesh mesh;
+            mesh.Vertices = { m + 1 };
+            mesh.HasBounds = true;
+            mesh.BoundsMax[0] = mesh.BoundsMax[1] = mesh.BoundsMax[2] = 1.0f;
+            resources.Meshes.push_back(mesh);
+        }
+        std::mt19937 random(11);
+        auto make = [&random](SceneDraw& draw) {
+            draw = {};
+            if (random() % 6 == 0)
+                return;
+            draw.Mesh = 1 + random() % 4;
+            draw.Material = random() % 3;
+            draw.World[0] = draw.World[5] = draw.World[10] = draw.World[15] = 1.0f;
+            draw.World[12] = static_cast<float>(random() % 100);
+            draw.Flags = random() % 4 == 0 ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+        };
+        GpuScene changed;
+        GpuScene compared;
+        std::vector<SceneDraw> draws;
+        uint32_t wrong = 0;
+        uint32_t binned = 0;
+        for (uint32_t step = 0; step < 500; ++step)
+        {
+            std::vector<uint32_t> slots;
+            if (step % 50 == 0)
+                draws.resize(step % 100 == 0 ? 60 : 30);
+            else if (step % 7 == 0)
+                draws.resize(20 + random() % 60);
+            for (uint32_t change = random() % 8; change > 0 && !draws.empty(); --change)
+            {
+                slots.push_back(random() % static_cast<uint32_t>(draws.size()));
+                make(draws[slots.back()]);
+            }
+            if (step % 90 == 0)
+            {
+                resources.Meshes[random() % 4].BoundsMax[0] += 1.0f;
+                ++resources.MeshVersion;
+            }
+            changed.Update(resources, draws, &slots);
+            compared.Update(resources, draws);
+            uint32_t live = 0;
+            for (const SceneDraw& draw : draws)
+                live += draw.Mesh != 0 ? 1u : 0u;
+            bool same = changed.Live() == live && compared.Live() == live && changed.Instances() == draws.size() && changed.Binned() == compared.Binned()
+                && changed.Binned() == (live >= 40) && changed.LastUploads() == compared.LastUploads() && changed.LastVisited() <= compared.LastVisited();
+            same = same && changed.Mirror().size() == compared.Mirror().size() && (changed.Mirror().empty()
+                || std::memcmp(changed.Mirror().data(), compared.Mirror().data(), changed.Mirror().size() * sizeof(GpuInstance)) == 0);
+            for (size_t i = 0; same && i < draws.size(); ++i)
+            {
+                GpuInstance expected;
+                GpuScene::BuildInstance(draws[i], resources.FindMesh(draws[i].Mesh), nullptr, expected);
+                same = std::memcmp(expected.World, changed.Mirror()[i].World, sizeof(expected.World)) == 0
+                    && std::memcmp(expected.BoundsMax, changed.Mirror()[i].BoundsMax, sizeof(expected.BoundsMax)) == 0;
+            }
+            if (changed.Binned())
+            {
+                ++binned;
+                same = same && BinsMatch(changed.InstanceGroups(), changed.Mirror());
+            }
+            wrong += same ? 0u : 1u;
+        }
+        XG_CHECK(wrong == 0);
+        XG_CHECK(binned > 50 && binned < 450);
+
+        draws.assign(1000, SceneDraw{});
+        for (SceneDraw& draw : draws)
+        {
+            draw.Mesh = 1;
+            draw.World[0] = draw.World[5] = draw.World[10] = draw.World[15] = 1.0f;
+        }
+        changed.Update(resources, draws);
+        const std::vector<uint32_t> none;
+        changed.Update(resources, draws, &none);
+        changed.Update(resources, draws, &none);
+        XG_CHECK(changed.LastVisited() == 0 && changed.LastUploads() == 0 && changed.Binned());
+        const std::vector<uint32_t> two = { 700, 3, 700 };
+        draws[3].World[12] = draws[700].World[12] = 9.0f;
+        changed.Update(resources, draws, &two);
+        XG_CHECK(changed.LastVisited() == 2 && changed.LastUploads() == 2);
+        changed.Update(resources, draws, &none);
+        XG_CHECK(changed.LastVisited() == 2 && changed.LastUploads() == 2);
+        changed.Update(resources, draws, &none);
+        XG_CHECK(changed.LastVisited() == 0 && changed.Binned());
+    }
+
+    void TestInstanceBins()
+    {
+        auto make = [](std::initializer_list<std::pair<uint32_t, uint32_t>> pairs) {
+            std::vector<GpuInstance> instances;
+            for (const auto& [mesh, material] : pairs)
+            {
+                GpuInstance instance = {};
+                instance.Mesh = mesh;
+                instance.Material = material;
+                instances.push_back(instance);
+            }
+            return instances;
+        };
+        InstanceBins bins;
+        auto assign = [&bins](std::vector<GpuInstance>& next, std::vector<GpuInstance> last) {
+            for (size_t i = 0; i < (std::max)(next.size(), last.size()); ++i)
+            {
+                if (i < next.size() && i < last.size() && next[i].Mesh == last[i].Mesh && next[i].Material == last[i].Material)
+                {
+                    next[i].Bin = last[i].Bin;
+                    bins.ChangeFlags(last[i].Bin, last[i].Flags, next[i].Flags);
+                    continue;
+                }
+                if (i < last.size())
+                    bins.Remove(last[i]);
+                if (i < next.size())
+                    bins.Add(next[i]);
+            }
+            return bins.Regroup(next);
+        };
+        std::vector<GpuInstance> previous;
+        std::vector<GpuInstance> first = make({ { 1, 1 }, { 2, 1 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 1, 1 } });
+        first[2].Flags = static_cast<uint32_t>(SceneDrawFlags::EditorHidden);
+        XG_CHECK(assign(first, previous));
+        XG_CHECK(bins.Bins().size() == 3 && BinsMatch(bins, first));
+        XG_CHECK(bins.Bins()[first[0].Bin].Count == 3 && bins.Bins()[first[0].Bin].Hidden == 1);
+
+        std::vector<GpuInstance> second = make({ { 1, 1 }, { 2, 1 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 1, 1 } });
+        XG_CHECK(!assign(second, first));
+        XG_CHECK(BinsMatch(bins, second) && bins.Bins()[second[0].Bin].Hidden == 0);
+
+        std::vector<GpuInstance> third = make({ { 3, 1 }, { 1, 1 }, { 2, 1 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 1, 1 } });
+        XG_CHECK(assign(third, second));
+        XG_CHECK(bins.Bins().size() == 4 && BinsMatch(bins, third));
+        XG_CHECK(third[1].Bin == second[0].Bin && third[2].Bin == second[1].Bin && third[4].Bin == second[3].Bin);
+
+        std::vector<GpuInstance> fourth = make({ { 3, 1 }, { 1, 1 }, { 1, 1 } });
+        XG_CHECK(assign(fourth, third) && BinsMatch(bins, fourth));
+        XG_CHECK(fourth[1].Bin == second[0].Bin && bins.Bins()[third[2].Bin].Count == 0);
+        std::vector<GpuInstance> fifth = make({ { 3, 1 }, { 1, 1 }, { 1, 1 }, { 7, 7 }, { 2, 1 } });
+        XG_CHECK(assign(fifth, fourth) && BinsMatch(bins, fifth));
+        XG_CHECK(bins.Bins().size() == 4);
+        std::vector<GpuInstance> none;
+        XG_CHECK(assign(none, fifth) && bins.Slots().empty());
+        XG_CHECK(assign(first, none) && BinsMatch(bins, first) && bins.Bins().size() == 4);
+
+        RecordingDevice device;
+        device.UploadsEnabled = true;
+        RenderResources resources;
+        resources.Device = &device;
+        RenderMesh mesh;
+        mesh.Vertices = { 7 };
+        mesh.IndexCount = 36;
+        resources.Meshes.assign(2, mesh);
+        std::vector<SceneDraw> draws(8);
+        for (uint32_t i = 0; i < draws.size(); ++i)
+        {
+            draws[i] = {};
+            draws[i].Mesh = 1 + i % 2;
+        }
+        GpuScene scene;
+        resources.CullThreshold = 9;
+        scene.Update(resources, draws);
+        XG_CHECK(!scene.Binned() && device.Uploads.Count("copy-buffer") == 1);
+        resources.CullThreshold = 8;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Binned() && scene.Bins().size() == 2);
+        XG_CHECK(scene.SlotBufferIndex() != rhi::InvalidBindless && scene.BinBufferIndex() != rhi::InvalidBindless);
+        const size_t copies = device.Uploads.Count("copy-buffer");
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Binned() && scene.LastUploads() == 0 && device.Uploads.Count("copy-buffer") == copies);
+        resources.Meshes[1].IndexCount = 6;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Binned() && scene.LastUploads() == 0 && device.Uploads.Count("copy-buffer") == copies + 1);
+        draws[0].Mesh = 2;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.LastUploads() == 1 && device.Uploads.Count("copy-buffer") == copies + 4);
+        device.UploadsEnabled = false;
+        draws[0].Mesh = 1;
+        scene.Update(resources, draws);
+        XG_CHECK(!scene.Binned());
+        device.UploadsEnabled = true;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Binned() && scene.LastUploads() == 8);
+        GpuInstance unbounded;
+        GpuScene::BuildInstance(draws[0], &mesh, nullptr, unbounded);
+        XG_CHECK((unbounded.Flags & InstanceNoBounds) != 0);
+        scene.Release(resources);
+        XG_CHECK(!scene.Binned() && scene.SlotBufferIndex() == rhi::InvalidBindless);
+    }
+
+    void TestCullPlanes()
+    {
+        std::mt19937 random(7);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        uint32_t culled = 0;
+        uint32_t wrong = 0;
+        for (uint32_t i = 0; i < 20000; ++i)
+        {
+            const bool perspective = (i & 1) != 0;
+            const float angle = unit(random) * 3.0f;
+            const Mat4x4 view = Mat4x4::LookAtLH(Vec3(0.0f, 2.0f, 0.0f), Vec3(std::sin(angle), 2.0f + unit(random), std::cos(angle)), Vec3(0.0f, 1.0f, 0.0f));
+            const Mat4x4 projection = perspective ? Mat4x4::PerspectiveFovLH(1.0f, 1.6f, 0.1f, 40.0f) : Mat4x4::OrthographicLH(20.0f, 12.0f, 0.0f, 40.0f);
+            const Mat4x4 matrix = view * projection;
+            float viewProjection[16];
+            std::memcpy(viewProjection, &matrix, sizeof(viewProjection));
+            float planes[6][4];
+            BuildCullPlanes(viewProjection, planes);
+            float low[3];
+            float high[3];
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const float center = unit(random) * 40.0f;
+                const float extent = std::fabs(unit(random)) * 3.0f;
+                low[axis] = center - extent;
+                high[axis] = center + extent;
+            }
+            uint32_t outside = 0x3Fu;
+            for (int corner = 0; corner < 8; ++corner)
+            {
+                const float p[3] = { corner & 1 ? high[0] : low[0], corner & 2 ? high[1] : low[1], corner & 4 ? high[2] : low[2] };
+                float clip[4];
+                for (int c = 0; c < 4; ++c)
+                    clip[c] = p[0] * viewProjection[c] + p[1] * viewProjection[4 + c] + p[2] * viewProjection[8 + c] + viewProjection[12 + c];
+                outside &= (clip[0] < -clip[3] ? 1u : 0u) | (clip[0] > clip[3] ? 2u : 0u) | (clip[1] < -clip[3] ? 4u : 0u) | (clip[1] > clip[3] ? 8u : 0u)
+                    | (clip[2] < 0.0f ? 16u : 0u) | (clip[2] > clip[3] ? 32u : 0u);
+            }
+            const bool planesSay = OutsidePlanes(planes, low, high);
+            culled += planesSay ? 1u : 0u;
+            wrong += planesSay && outside == 0 ? 1u : 0u;
+        }
+        XG_CHECK(wrong == 0);
+        XG_CHECK(culled > 5000 && culled < 19000);
+    }
+
+    void TestCullBuffers()
+    {
+        RecordingDevice device;
+        CullBufferStore store(device);
+        CullBufferStore::Buffers first;
+        XG_CHECK(store.Acquire(1, CullWorkBytes(300), 40, first) && first.Created && first.Work && first.Arguments);
+        CullBufferStore::Buffers again;
+        XG_CHECK(store.Acquire(1, CullWorkBytes(200), 20, again) && !again.Created && again.Work.Id == first.Work.Id);
+        XG_CHECK(store.Acquire(2, CullWorkBytes(300), 40, again) && again.Created && again.Work.Id != first.Work.Id);
+        XG_CHECK(store.Acquire(1, CullWorkBytes(3000), 40, again) && again.Created && again.Work.Id != first.Work.Id);
+        XG_CHECK(again.WorkBytes >= CullWorkBytes(3000) && store.Count() == 2);
+        for (uint64_t i = 0; i < CullBufferStore::KeepFrames; ++i)
+        {
+            store.Acquire(1, 64, 20, again);
+            store.EndFrame();
+        }
+        store.EndFrame();
+        XG_CHECK(store.Count() == 1);
+        XG_CHECK(CullWorkBytes(1) == 4 + 12 + 4 && CullWorkBytes(64 * 64) == 4096 * 4 + 64 * 12 + 4 && CullWorkBytes(64 * 64 + 1) == 4097 * 4 + 65 * 12 + 8);
+        shaders::CullConstants constants = {};
+        constants.SlotCount = 4097;
+        constants.BinCount = 5000;
+        const CullGroups groups = CullGroupsOf(constants);
+        XG_CHECK(groups.Test == 65 && groups.Count == 2 && groups.Compact == 79);
+    }
+
     // Render features of modules: a failed setup is rolled back with Save/Restore, and passes keep their owner module.
     void TestCheckpoint()
     {
@@ -1823,18 +2115,12 @@ namespace
         XG_CHECK(changed());
         view.Flags = RenderViewFlags::HideEditorHidden;
         XG_CHECK(changed());
-        view.MaterialDraws.push_back(SceneDraw{});
+        view.MaterialChanges.Version = resources.NextDrawVersion();
         XG_CHECK(changed());
         view.Draws.push_back(RenderViewDraw{});
         XG_CHECK(changed());
         RenderWorld& world = resources.Worlds[0];
-        world.Draws[0].World[12] += 0.001f;
-        XG_CHECK(changed());
-        world.Draws[0].Material = 7;
-        XG_CHECK(changed());
-        world.Draws[0].Flags = SceneDrawFlags::EditorSelected;
-        XG_CHECK(changed());
-        world.Draws.push_back(SceneDraw{});
+        world.Changes.Version = resources.NextDrawVersion();
         XG_CHECK(changed());
         world.Lights[0].Color[0] = 2.0f;
         XG_CHECK(changed());
@@ -1851,11 +2137,11 @@ namespace
         resources.ClearColor[2] = 0.9f;
         XG_CHECK(changed());
         XG_CHECK(changed(2));
-        resources.Worlds[1].Draws[0].Mesh = 5;
+        resources.Worlds[1].Changes.Version = resources.NextDrawVersion();
         XG_CHECK(!changed(2));
         view.World = 1;
         XG_CHECK(changed(2));
-        resources.Worlds[1].Draws[0].Mesh = 6;
+        resources.Worlds[1].Changes.Version = resources.NextDrawVersion();
         XG_CHECK(changed(2));
     }
 
@@ -2020,6 +2306,10 @@ int main()
     TestDrawSort();
     TestInstanceBatches();
     TestGpuScene();
+    TestInstanceBins();
+    TestChangedInstances();
+    TestCullPlanes();
+    TestCullBuffers();
     TestSettingVolumes();
     TestViewFingerprint();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);

@@ -1,7 +1,8 @@
 # Copyright (c) 2026 John David Uy
 # Licensed under the MIT License. See LICENSE for details.
 #
-# Compiles every xgShaders/src/<category>.<feature>.hlsl (entry points VSMain and PSMain) with DXC into
+# Compiles every xgShaders/src/<category>.<feature>.hlsl (entry points VSMain and PSMain, or CSMain for the compute
+# shaders: a file with a numthreads attribute) with DXC into
 #   compiled/dxil.<category>.<feature>.h   (xg::shaders::dxil,  uint8_t arrays, D3D12)
 #   compiled/spv.<category>.<feature>.h    (xg::shaders::spirv, uint32_t arrays, Vulkan 1.3)
 # DXC needs SPIR-V codegen: the GitHub release or the Vulkan SDK's dxc (not the Windows SDK one).
@@ -30,6 +31,9 @@ $stages = @(
     @{ Entry = "VSMain"; Profile = "vs_6_0"; Suffix = "VS" },
     @{ Entry = "PSMain"; Profile = "ps_6_0"; Suffix = "PS" }
 )
+$computeStages = @(
+    @{ Entry = "CSMain"; Profile = "cs_6_0"; Suffix = "CS" }
+)
 $targets = @(
     @{ Ext = "dxil"; Namespace = "dxil";  Args = @("-O3", "-Wno-ignored-attributes");                    Word = 1 },
     @{ Ext = "spv";  Namespace = "spirv"; Args = @("-O3", "-spirv", "-fspv-target-env=vulkan1.3");        Word = 4 }
@@ -57,9 +61,11 @@ foreach ($file in Get-ChildItem $srcDir -Filter *.hlsl) {
     $name = $file.BaseName
     $parts = $name.ToLowerInvariant().Split('.')
     $varBase = $parts[0] + (($parts | Select-Object -Skip 1 | ForEach-Object { $_.Substring(0, 1).ToUpperInvariant() + $_.Substring(1) }) -join '')
+    $compute = [IO.File]::ReadAllText($file.FullName).Contains("[numthreads(")
+    $fileStages = if ($compute) { $computeStages } else { $stages }
     foreach ($target in $targets) {
         $arrays = @()
-        foreach ($stage in $stages) {
+        foreach ($stage in $fileStages) {
             $bin = Join-Path $tmpDir "$($target.Ext).$name.$($stage.Suffix)"
             $dxcArgs = @("-nologo", "-HV", "2021", "-T", $stage.Profile, "-E", $stage.Entry) + $target.Args + @("-Fo", $bin, $file.FullName)
             & $dxcPath @dxcArgs

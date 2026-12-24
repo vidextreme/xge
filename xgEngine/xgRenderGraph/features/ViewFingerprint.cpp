@@ -70,10 +70,10 @@ namespace xg {
         hash.Value(view.StageFeature);
         hash.Value(view.StageMode);
         hash.List(view.Draws);
-        hash.List(view.MaterialDraws);
+        hash.Value(view.MaterialChanges.Version);
 
         const RenderWorld& world = resources.WorldOf(view);
-        hash.List(world.Draws);
+        hash.Value(world.Changes.Version);
         hash.List(world.Lights);
         hash.Value(world.HasEnvironment);
         if (world.HasEnvironment)

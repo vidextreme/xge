@@ -42,7 +42,9 @@ namespace xg
         _owners.push_back(actor);
         _refCounts.push_back(0);
         _versions.push_back(version);
+        _touched.push_back(0);
         _slots.emplace(actor, slot);
+        Touch(slot);
         if (created)
             *created = true;
         for (const DataPoolListener l : ListenerSnapshot())
@@ -81,10 +83,12 @@ namespace xg
             _owners[slot] = moved;
             _refCounts[slot] = _refCounts[last];
             _versions[slot] = _versions[last];
+            _touched[slot] = _touched[last];
             _slots[moved] = slot;
             _owners.pop_back();
             _refCounts.pop_back();
             _versions.pop_back();
+            _touched.pop_back();
             for (const DataPoolListener l : ListenerSnapshot())
             {
                 if (l.Moved)
@@ -95,6 +99,7 @@ namespace xg
         _owners.pop_back();
         _refCounts.pop_back();
         _versions.pop_back();
+        _touched.pop_back();
     }
 
     void ComponentPool::Clear()
@@ -115,11 +120,13 @@ namespace xg
         if (active && slot >= _activeCount)
         {
             Swap(slot, _activeCount++);
+            Touch(_activeCount - 1);
             return true;
         }
         if (!active && slot < _activeCount)
         {
             Swap(slot, --_activeCount);
+            Touch(_activeCount);
             return true;
         }
         return false;
@@ -137,6 +144,7 @@ namespace xg
         std::swap(_owners[a], _owners[b]);
         std::swap(_refCounts[a], _refCounts[b]);
         std::swap(_versions[a], _versions[b]);
+        std::swap(_touched[a], _touched[b]);
         _slots[_owners[a]] = a;
         _slots[_owners[b]] = b;
         const uint32_t scratch = Count();
@@ -158,6 +166,54 @@ namespace xg
     void ComponentPool::StampAll(uint64_t version)
     {
         std::fill(_versions.begin(), _versions.end(), version);
+        TouchAll();
+    }
+
+    void ComponentPool::Touch(uint32_t slot)
+    {
+        if (!_tracking)
+            return;
+        std::atomic_ref<uint8_t>(_touched[slot]).store(1, std::memory_order_relaxed);
+        _anyTouched.store(true, std::memory_order_release);
+    }
+
+    void ComponentPool::TouchAll()
+    {
+        if (!_tracking || _touched.empty())
+            return;
+        std::memset(_touched.data(), 1, _touched.size());
+        _anyTouched.store(true, std::memory_order_release);
+    }
+
+    uint32_t ComponentPool::TakeTouched(uint32_t* outSlots, uint32_t capacity)
+    {
+        if (!outSlots)
+            return 0;
+        if (!_tracking)
+        {
+            _tracking = true;
+            TouchAll();
+        }
+        if (!_anyTouched.exchange(false, std::memory_order_acquire))
+            return 0;
+        uint32_t taken = 0;
+        const uint8_t* begin = _touched.data();
+        const uint8_t* end = begin + _touched.size();
+        for (const uint8_t* at = begin; at < end; ++at)
+        {
+            at = static_cast<const uint8_t*>(std::memchr(at, 1, static_cast<size_t>(end - at)));
+            if (!at)
+                break;
+            if (taken == capacity)
+            {
+                _anyTouched.store(true, std::memory_order_release);
+                break;
+            }
+            const uint32_t slot = static_cast<uint32_t>(at - begin);
+            _touched[slot] = 0;
+            outSlots[taken++] = slot;
+        }
+        return taken;
     }
 
     void ComponentPool::AddListener(const DataPoolListener& listener)
@@ -204,7 +260,9 @@ namespace xg
         _owners.push_back(actor);
         _refCounts.push_back(refCount);
         _versions.push_back(version);
+        _touched.push_back(0);
         _slots.emplace(actor, slot);
+        Touch(slot);
         return slot;
     }
 }

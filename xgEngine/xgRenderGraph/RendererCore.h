@@ -63,6 +63,7 @@ namespace xg {
         bool UpdateMaterial(uint64_t id, const MaterialDesc* desc) override;
         void DestroyMaterial(uint64_t id) override;
         void SetSceneDraws(const SceneDraw* draws, uint32_t count) override;
+        void UpdateSceneDraws(const uint32_t* slots, const SceneDraw* draws, uint32_t count, uint32_t total) override;
         void SetRenderViewMaterialDraws(uint64_t viewId, const SceneDraw* draws, uint32_t count) override;
         void SetRenderViewFlags(uint64_t viewId, RenderViewFlags flags) override;
         void SetRenderViewProjection(uint64_t viewId, float orthographicSize) override;
@@ -152,6 +153,7 @@ namespace xg {
         void LogTransientHeaps();
         // Every world's and view's GpuScene, before the frame records its draws.
         void UpdateInstances();
+        void ReplaceDraws(std::vector<SceneDraw>& list, DrawChanges& changes, const SceneDraw* draws, uint32_t count);
         void UpdateLastStats(double cpuMs);
         void CaptureFrame(const rg::RenderGraph& graph);
         void ResolveTimestamps();
@@ -253,6 +255,7 @@ namespace xg {
         ExternalFeatures _external;
         xgUniquePtr<rg::GraphExecutor> _executor;
         xgUniquePtr<rg::HistoryStore> _history;
+        xgUniquePtr<rg::CullBufferStore> _cullBuffers;
         xgUniquePtr<rg::ReadbackStore> _readbacks;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;
@@ -274,6 +277,7 @@ namespace xg {
         uint64_t _statsFrames = 0;
         double _statsCpuMs = 0.0;
         double _statsWaitMs = 0.0;
+        double _statsGpuMs = 0.0;
         RenderStats _lastStats = {};
         uint64_t _renderedFrames = 0;
         uint32_t _targetsRendered = 0;
@@ -293,6 +297,8 @@ namespace xg {
         InspectState _inspect;
 
         static constexpr uint32_t DefaultPipelineBudget = 512;
+        // Shorter draw lists are culled on the CPU (XG_RENDER_GPU_CULLING_MIN).
+        static constexpr uint32_t GpuCullThreshold = 256;
         // Frames without a pipeline compile before new pipelines are written to the cache file.
         static constexpr uint32_t PipelineCacheSaveFrames = 300;
         JobSystem* _jobs = nullptr;

@@ -90,11 +90,13 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="AudioTests.cpp" />
+    <ClCompile Include="DrawTests.cpp" />
     <ClCompile Include="MathTests.cpp" />
     <ClCompile Include="PhysicsTests.cpp" />
     <ClCompile Include="SceneRig.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="NullRenderer.h" />
     <ClInclude Include="SceneRig.h" />
     <ClInclude Include="Verify.h" />
   </ItemGroup>

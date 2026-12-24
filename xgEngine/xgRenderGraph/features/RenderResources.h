@@ -15,6 +15,7 @@
 #include "graph/ReadbackStore.h"
 #include "graph/RenderGraph.h"
 #include "graph/RenderPipeline.h"
+#include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
 #include <vector>
 
@@ -64,11 +65,22 @@ namespace xg {
         rhi::PipelineHandle PassPipeline(bool hdr) const { return hdr && ForwardHdr ? ForwardHdr : Forward; }
     };
 
+    // What changed in a draw list since its GpuScene last looked: every draw (All) or some slots. Version is new with every
+    // change, also between lists (RenderResources::NextDrawVersion).
+    struct DrawChanges
+    {
+        uint64_t Version = 0;
+        std::vector<uint32_t> Slots;
+        bool All = true;
+    };
+
     // What a view draws and how it is lit: world 0 is the scene, the others belong to previews.
     struct RenderWorld
     {
         bool Alive = false;
+        // A slot can be empty (Mesh 0).
         std::vector<SceneDraw> Draws;
+        DrawChanges Changes;
         std::vector<SceneLight> Lights;
         SceneEnvironment Environment = {};
         bool HasEnvironment = false;
@@ -121,6 +133,7 @@ namespace xg {
         RenderViewTextureMode Mode = RenderViewTextureMode::Color;
         std::vector<RenderViewDraw> Draws;
         std::vector<SceneDraw> MaterialDraws;
+        DrawChanges MaterialChanges;
         // The instances of MaterialDraws.
         rg::GpuScene Instances;
         RenderViewFlags Flags = RenderViewFlags::None;
@@ -135,6 +148,10 @@ namespace xg {
         // Mesh draw calls of the last frame and the instances they drew (counted by recording passes).
         mutable uint32_t DrawCalls = 0;
         mutable uint32_t DrawInstances = 0;
+        // The draw lists culled on the GPU last frame (one per list and camera) and the instances they tested. Drawn, Culled
+        // and DrawInstances of those lists come from the newest results read back, FramesInFlight frames old.
+        uint32_t GpuCulledLists = 0;
+        uint32_t GpuTested = 0;
         // A render texture (CreateRenderTarget): renders through the scene camera of CameraActor, only in frames where
         // Active (its Update mode, or a view drawn this frame or the UI samples it).
         bool Target = false;
@@ -175,6 +192,16 @@ namespace xg {
     inline uint64_t HistogramReadbackKey(uint64_t viewId)
     {
         return 0x4869737400000000ull ^ viewId;
+    }
+
+    // The draw lists of a view that can be culled on the GPU: its scene and material draws against the camera, and the
+    // scene's against the sun shadow.
+    enum class CullListKind : uint32_t { Scene = 0, Materials, Shadow };
+
+    // The ReadbackStore key of a culled list's draw arguments, and the CullBufferStore key of its buffers.
+    inline uint64_t CullKey(uint64_t viewId, CullListKind kind)
+    {
+        return 0x43756C6C00000000ull ^ (viewId << 2 | static_cast<uint64_t>(kind));
     }
 
     struct UISurfaceState
@@ -218,8 +245,18 @@ namespace xg {
         std::vector<RenderTextureSlot> Textures;
         uint64_t WhiteTexture = 0;
         std::vector<RenderMesh> Meshes;
+        // Goes up when a mesh is created or destroyed (an id can come back with other bounds).
+        uint64_t MeshVersion = 0;
+        uint64_t DrawVersion = 0;
         // The most draws one instanced draw takes (XG_RENDER_INSTANCING=0: 1, every draw alone).
         uint32_t MaxBatch = 0xFFFFFFFFu;
+        // Draw lists with at least this many draws are culled on the GPU (~0: none, XG_RENDER_GPU_CULLING=0 or no support).
+        uint32_t CullThreshold = 0xFFFFFFFFu;
+        // Draws culled on the CPU keep their list order within a batch, as on the GPU, instead of nearest first
+        // (XG_RENDER_LIST_ORDER=1, to compare the two).
+        bool ListOrder = false;
+        // The buffers of GPU culling, owned by the renderer.
+        rg::CullBufferStore* CullBuffers = nullptr;
         std::vector<RenderShader> Shaders;
         std::vector<RenderMaterial> Materials;
         std::vector<RenderViewState> Views;
@@ -255,8 +292,12 @@ namespace xg {
         rhi::PipelineHandle OutputBlendPipeline;
         // pass.deferred.hlsl: lights the G-buffer into the HDR scene colour (View.DeferredLighting).
         rhi::PipelineHandle DeferredLightingPipeline;
+        // GPU culling: cull.test, cull.count and cull.compact.hlsl.
+        rhi::PipelineHandle CullPipelines[3];
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
+
+        uint64_t NextDrawVersion() { return ++DrawVersion; }
 
         RenderTextureSlot* FindTexture(uint64_t id)
         {
@@ -374,6 +415,23 @@ namespace xg {
         uint32_t Light = 0;
     };
 
+    // A draw list culled on the GPU (View.Cull.*): the visible instances and one DrawIndexedArguments per bin. Passes that
+    // draw it read both; empty when the list is culled on the CPU.
+    struct CulledList
+    {
+        rg::BufferRef Work;
+        rg::BufferRef Arguments;
+        uint64_t Key = 0;
+        explicit operator bool() const { return static_cast<bool>(Work); }
+    };
+
+    struct ViewCulls
+    {
+        CulledList Scene;
+        CulledList Materials;
+        CulledList Shadow;
+    };
+
     class ExternalFeatures;
 
     // XG_RenderSetupApi::DrawObjects on a pass the setup added: reads the view's shadow map and the render textures its
@@ -382,12 +440,12 @@ namespace xg {
     void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,
         uint32_t tags, uint64_t material, uint32_t flags = 0);
 
-    // The built-in pipeline: view-scoped View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
+    // The built-in pipeline: view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
     // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay and the frame-scoped UI.
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
-    // The deferred pipeline (xg.Deferred): View.Shadow, View.Clear, View.Lit, View.GBuffer (surface
+    // The deferred pipeline (xg.Deferred): View.Cull, View.Shadow, View.Clear, View.Lit, View.GBuffer (surface
     // shaders with a G-buffer stage), View.DeferredLighting, then View.Materials and View.Scene for the draws the
     // G-buffer can't take, and the same gaps, output transform, overlays and UI as the forward pipeline.
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);

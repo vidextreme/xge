@@ -159,6 +159,7 @@ namespace xg
         entry.Owner = moduleId;
         entry.Active = true;
         _types.push_back(std::move(entry));
+        ++_changeVersion;
         return static_cast<ResourceTypeID>(_types.size());
     }
 
@@ -185,6 +186,7 @@ namespace xg
         }
         WaitForJobs(type);
         _types[type - 1].Active = false;
+        ++_changeVersion;
         for (uint32_t index = 0; index < static_cast<uint32_t>(_slots.size()); ++index)
         {
             if (_slots[index].Used && _slots[index].Type == type)
@@ -326,6 +328,7 @@ namespace xg
         slot->Job = 0;
         slot->State = loaded ? ResourceState::Ready : ResourceState::Failed;
         slot->Data = loaded ? data : nullptr;
+        ++_changeVersion;
         if (!loaded)
             xg::Log(xg::MessageType::Warning, "[Resources] failed to load %s", IDText(task.Id).Text);
         if (slot->TotalReferences == 0)
@@ -537,6 +540,7 @@ namespace xg
             if (it->first.Id.File.Hi == file->Hi && it->first.Id.File.Lo == file->Lo)
             {
                 _slots[it->second].Stale = true;
+                ++_changeVersion;
                 it = _lookup.erase(it);
                 ++count;
             }

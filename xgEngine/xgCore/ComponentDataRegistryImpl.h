@@ -51,6 +51,8 @@ namespace xg
         bool IsActorActive(ActorID actor) const override;
         uint32_t GetActiveCount(DataTypeID type) const override;
         void* GetDenseActive(DataTypeID type, const ActorID** owners, uint32_t* count) override;
+        uint32_t TakeTouched(DataTypeID type, uint32_t* outSlots, uint32_t capacity) override;
+        const void* PeekDense(DataTypeID type, const ActorID** owners, uint32_t* count, uint32_t* activeCount) const override;
 
     private:
         struct TypeEntry

@@ -807,6 +807,12 @@ namespace xg {
         // 0 leaves it to the renderer: half without a GPU, full with one. GetRenderScale is what it comes to.
         virtual void SetRenderScale(float scale) = 0;
         virtual float GetRenderScale() const = 0;
+
+        // Changes some of the scene's draws and keeps the others (SetSceneDraws replaces them all). total is how many slots the
+        // list has now; slots[i] < total gets draws[i], and a slot listed twice keeps the last. New slots are empty until
+        // set. An empty slot is a zeroed SceneDraw (Mesh 0) and draws nothing. Keep a draw in its slot while it exists: what
+        // the renderer remembers from frame to frame goes with the slot.
+        virtual void UpdateSceneDraws(const uint32_t* slots, const SceneDraw* draws, uint32_t count, uint32_t total) = 0;
     };
 
     // The label when there is no renderer.

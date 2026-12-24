@@ -95,8 +95,7 @@ namespace xg
         self->Local(slot) = IdentityTransformData();
         self->_world.resize(static_cast<size_t>(slot) + 1, Mat4x4::Identity());
         self->_dirty.resize(static_cast<size_t>(slot) + 1, 1);
-        self->_dirty[slot] = 1;
-        self->_anyDirty = true;
+        self->MarkDirty(actor, slot);
         if (HierarchyNode* node = self->NodeOf(actor))
         {
             node->TransformIndex = slot;
@@ -112,6 +111,7 @@ namespace xg
             node->TransformIndex = NoTransformIndex;
             self->MarkDescendantsDirty(HierarchyOf(node));
         }
+        self->WorldChanged(actor);
         if (static_cast<size_t>(slot) + 1 == self->_world.size())
         {
             self->_world.pop_back();
@@ -147,8 +147,7 @@ namespace xg
             {
                 if (_dirty[slot])
                     continue;
-                _dirty[slot] = 1;
-                _anyDirty = true;
+                MarkDirty(actor->Id, slot);
             }
             for (SceneNodeHierarchy* child = h->FirstChild; child; child = child->NextSibling)
                 stack.push_back(child);
@@ -177,6 +176,7 @@ namespace xg
             _world[slot] = ToMatrix(Local(slot)) * parent;
             _dirty[slot] = 0;
             _registry->MarkChanged(_type, slot);
+            WorldChanged(owners[slot]);
         }
         return _world[slot];
     }
@@ -191,6 +191,7 @@ namespace xg
         _world[slot] = ToMatrix(value) * ParentWorldOf(node);
         _dirty[slot] = 0;
         _registry->MarkChanged(_type, slot);
+        WorldChanged(owners[slot]);
         MarkDescendantsDirty(node);
     }
 
@@ -205,6 +206,7 @@ namespace xg
         _world[slot] = ToMatrix(Local(slot)) * parent;
         _dirty[slot] = 0;
         _registry->MarkChanged(_type, slot);
+        WorldChanged(owners[slot]);
         MarkDescendantsDirty(node);
     }
 
@@ -304,8 +306,7 @@ namespace xg
         }
         if (slot >= 0)
         {
-            _dirty[static_cast<uint32_t>(slot)] = 1;
-            _anyDirty = true;
+            MarkDirty(child, static_cast<uint32_t>(slot));
         }
         MarkDescendantsDirty(childH);
         return true;
@@ -313,59 +314,52 @@ namespace xg
 
     void TransformSystemImpl::Update()
     {
-        if (!_anyDirty || !_registry)
+        if (_dirtyActors.empty() || !_registry)
             return;
-        _anyDirty = false;
-        SceneGraph* graph = Graph();
-        if (!graph)
+        _updating.clear();
+        _updating.swap(_dirtyActors);
+        for (ActorID actor : _updating)
         {
-            for (uint32_t slot = 0; slot < _dirty.size(); ++slot)
-                WorldAt(slot);
-            return;
-        }
-        const int32_t rootCount = graph->CopyRootIds(nullptr, 0);
-        _roots.resize(static_cast<size_t>(rootCount));
-        graph->CopyRootIds(_roots.data(), rootCount);
-
-        struct Entry
-        {
-            SceneNodeHierarchy* Node;
-            const Mat4x4* ParentWorld;
-        };
-        static const Mat4x4 identity = Mat4x4::Identity();
-        std::vector<Entry> stack;
-        for (ActorID root : _roots)
-        {
-            SceneNode* rootNode = graph->GetNode(root);
-            SceneNodeHierarchy* h = rootNode ? rootNode->Get<SceneNodeHierarchy>() : nullptr;
-            if (h)
-                stack.push_back({ h, &identity });
-            while (!stack.empty())
+            const int32_t slot = SlotOf(actor);
+            if (slot < 0 || !_dirty[static_cast<size_t>(slot)])
+                continue;
+            _chain.clear();
+            for (SceneNodeHierarchy* h = HierarchyOf(NodeOf(actor)); h; h = h->Parent)
             {
-                const Entry entry = stack.back();
-                stack.pop_back();
-                const Mat4x4* world = entry.ParentWorld;
-                HierarchyNode* actor = ActorNodeOf(entry.Node);
-                const uint32_t slot = actor ? actor->TransformIndex : NoTransformIndex;
-                if (slot != NoTransformIndex && slot < _world.size())
-                {
-                    if (_dirty[slot])
-                    {
-                        _world[slot] = ToMatrix(Local(slot)) * *entry.ParentWorld;
-                        _dirty[slot] = 0;
-                        _registry->MarkChanged(_type, slot);
-                    }
-                    world = &_world[slot];
-                }
-                for (SceneNodeHierarchy* child = entry.Node->FirstChild; child; child = child->NextSibling)
-                    stack.push_back({ child, world });
+                HierarchyNode* node = ActorNodeOf(h);
+                const uint32_t index = node ? node->TransformIndex : NoTransformIndex;
+                if (index == NoTransformIndex || index >= _dirty.size())
+                    continue;
+                if (!_dirty[index])
+                    break;
+                _chain.push_back(index);
             }
+            for (size_t i = _chain.size(); i-- > 0;)
+                WorldAt(_chain[i]);
+            WorldAt(static_cast<uint32_t>(slot));
         }
-        for (uint32_t slot = 0; slot < _dirty.size(); ++slot)
-        {
-            if (_dirty[slot])
-                WorldAt(slot);
-        }
+    }
+
+    void TransformSystemImpl::MarkDirty(ActorID actor, uint32_t slot)
+    {
+        _dirty[slot] = 1;
+        _dirtyActors.push_back(actor);
+    }
+
+    void TransformSystemImpl::WorldChanged(ActorID actor)
+    {
+        for (std::vector<ActorID>* queue : _worldQueues)
+            queue->push_back(actor);
+    }
+
+    void TransformSystemImpl::AddWorldQueue(std::vector<ActorID>* queue)
+    {
+        _worldQueues.push_back(queue);
+    }
+
+    void TransformSystemImpl::RemoveWorldQueue(std::vector<ActorID>* queue)
+    {
+        std::erase(_worldQueues, queue);
     }
 
     int32_t TransformSystemImpl::GetLocals(const ActorID* actors, int32_t count, TransformData* out) const

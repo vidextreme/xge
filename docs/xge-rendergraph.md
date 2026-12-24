@@ -17,6 +17,7 @@ Every frame xge draws goes through one render graph. Renderer features declare p
 | Render textures (`.xrt`), drawn only when read | Working, 2D RGBA8 sRGB |
 | Frame panel (passes, GPU timings, resources, frame graph), view debug modes | Working |
 | Instancing (draws sharing pipeline, material and mesh become one draw over the GPU scene) | Working |
+| GPU frustum culling with indirect draws (long draw lists) | Working |
 | Async compute, GPU-driven geometry, ray tracing | Planned |
 
 ---
@@ -41,7 +42,7 @@ xgCore (engine)                                   renderer DLL (xgRendererDX12 /
   ArchetypeDriveSystem, LightSystem,              │ RendererCore   implements xg::Renderer               │
   RenderSceneSystem (cameras, environment,        │ features/      base passes, external (module) gaps   │
   volumes, pipelines)                             │ graph/         RenderGraph → compile → GraphExecutor │
-        │  draws, lights, cameras, views          │ scene/         GpuScene (instance buffer)            │
+        │  draws, lights, cameras, views          │ scene/         GpuScene (instances), GPU culling     │
         └────────────── xg::Renderer ───────────> │ rhi/           Device, CommandList, handles          │
                          (C types only)           └───────────────────────┬──────────────────────────────┘
   xgScriptNative  XG_Render* exports                          DX12Device  │  VulkanDevice
@@ -77,6 +78,7 @@ A base pipeline is the fixed topology written in code. The current bases are `xg
 
 ```
 xg.Forward                                xg.Deferred
+  View.Cull         GPU culling (compute)   View.Cull
   View.Shadow       sun shadow map          View.Shadow
   View.Clear                                View.Clear
   View.Lit                                  View.Lit
@@ -343,7 +345,7 @@ While the game plays, that's 1,000 meshes in one draw call per view, plus one in
 
 ### What happens in a frame
 
-1. **The GPU scene.** Before anything records, the renderer turns each render world's draw list (and each view's material draws) into one 144-byte instance per draw: the world matrix, last frame's matrix, the world-space bounds, mesh, material and flags (`scene/GpuScene.*`). It compares them with last frame's copy and uploads only what changed, so a static scene uploads nothing. The buffer lives on the GPU and stays readable by shaders.
+1. **The GPU scene.** Before anything records, the renderer turns each render world's draw list (and each view's material draws) into one 144-byte instance per draw: the world matrix, last frame's matrix, the world-space bounds, mesh, material and flags (`scene/GpuScene.*`). It looks only at the draws the engine reports as changed and uploads those that really differ, so a static scene costs nothing, whatever its size. The buffer lives on the GPU and stays readable by shaders.
 2. **Collect and sort.** Each pass culls its draws against the view and sorts them by a 64-bit key: layer, pipeline, material, mesh, then depth (`graph/DrawSource.*`). Draws that can share a draw call end up next to each other, front to back inside the run.
 3. **Batch.** `BuildBatches` cuts the sorted list into runs that really share the mesh and material. It compares the draws themselves, because two different materials can share a key.
 4. **Record.** For each batch the pass binds the pipeline and material once, writes the batch's draw indices (one `uint` each) into the frame's upload memory, and records one `DrawIndexed(indexCount, ..., instanceCount)`. The 128 bytes of push constants (`DrawConstants`, `xgShaders/xgShaderTypes.h`) carry the view-projection and where to find things: the GPU scene buffer, and the index list's buffer and offset.
@@ -356,6 +358,17 @@ DrawConstants ──▶ ListBuffer @ ListOffset:  [ 7, 12, 13, 40, ... ]   one u
 ```
 
 Per-view draws set with `SetRenderViewDraws` (`View.Lit`) aren't in any GPU scene. They are drawn one at a time with the world matrix in the push constants ("direct" draws). The same shaders handle both: `InstanceBuffer = 0xFFFFFFFF` means direct.
+
+### GPU culling
+
+Lists with at least 256 draws are culled on the GPU instead of in steps 2 to 4. The renderer keeps their instances grouped into **bins**, one per mesh and material, and the CPU only goes through the bins:
+
+1. **Cull.** Three compute passes per view (`View.Cull.Test`, `.Count`, `.Compact`) test every instance's world bounds against the camera, and against the sun shadow's box. They write the visible instances of each bin next to each other and one set of draw arguments per bin.
+2. **Draw.** Every pass that draws the list (scene, material, G-buffer, shadow, overdraw, `xg.DrawObjects`) binds each bin's pipeline and material and records one `DrawIndexedIndirect`. The vertex shader is the same: its index list now comes from the GPU.
+
+Instances keep their list order inside a bin, so a still camera gives a still picture. The test may keep an object just outside the view that the CPU would skip, but never the other way round. Short lists (previews, thumbnails), the selection outline and devices without indirect draws use the CPU path.
+
+A bin holds one material, so shadow passes, which used to merge materials, take more draw calls than on the CPU path.
 
 ### Shaders
 
@@ -384,15 +397,20 @@ PSInput VSMain(VSInput input)
 ### Checking it
 
 - **Frame panel:** the **Draw calls** tile shows the draw calls of every view against the meshes they drew. Instancing works when the second number is much larger than the first.
-- **`XG_RENDER_STATS=1`:** every 120 frames each view logs `N draws, M culled, C draw calls for I meshes`.
+- **Frame panel:** the **Culled** tile shows how many meshes were off screen, and whether the GPU or the CPU culled them. Counts from the GPU arrive a few frames late.
+- **`XG_RENDER_STATS=1`:** every 120 frames each view logs `N draws, M culled, C draw calls for I meshes, L lists culled on the GPU`.
 - **`XG_RENDER_INSTANCE_TEST=<n>[,move]`:** the editor draws n cubes in three materials and logs the counts and frame times at frames 180 and 240. `move` bobs them so every instance uploads every frame.
-- **`XG_RENDER_INSTANCING=0`:** one draw call per mesh, for comparing. Captures with and without it are pixel-identical.
+- **`XG_RENDER_INSTANCING=0`:** one draw call per mesh, for comparing. Captures with and without it are pixel-identical. It also turns GPU culling off.
+- **`XG_RENDER_GPU_CULLING=0`:** culls every list on the CPU. Add `XG_RENDER_LIST_ORDER=1` to compare pictures: the CPU then keeps the list order too, so surfaces at the same depth resolve the same way. **`XG_RENDER_GPU_CULLING_MIN=<n>`** changes the 256.
 
-With SampleGame and 2,000 extra cubes, 11,298 meshes across the Scene, Game and mirror views take 71 draw calls instead of 11,298, and the CPU frame of a Debug build drops from 30 ms to 6.6 ms on DX12.
+With SampleGame and 2,000 extra cubes, 11,298 meshes across the Scene, Game and mirror views take 71 draw calls instead of 11,298, and the CPU frame of a Debug build drops from 30 ms to 6.6 ms on DX12. With 20,000 cubes, GPU culling takes the CPU frame of a Debug build from 34 ms to 11.5 ms, at the same GPU cost.
+
+With actors instead of test cubes, the player's CPU frame (Release, DX12) is 0.5 ms for 2,000 and for 20,000 still actors, and about 1 ms for both when 500 of them move.
 
 ### Limits
 
-- Culling is still per draw on the CPU, and the draw lists are still rebuilt every frame. GPU culling and indirect draws from the GPU scene are planned (see [Future design](#future-design)).
+- `Graphics.DrawMesh` draws are submitted again every frame, so their CPU cost still grows with their number. Actors with a Mesh Renderer or Archetype Driver only cost CPU time when they change.
+- Objects hidden behind others are still drawn. Occlusion culling is planned (see [Future design](#future-design)).
 - Per-instance data is the transform only. A per-instance colour or parameter needs its own material for now.
 
 ---
@@ -403,7 +421,7 @@ With SampleGame and 2,000 extra cubes, 11,298 meshes across the Scene, Game and 
 
 View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens a read-only view of the last compiled frame:
 
-- **Tiles**: frame rate, GPU and CPU frame time, passes (culled, recording chunks), draw calls against the meshes they drew, pipeline variants against the budget, transient VRAM (aliased against unaliased), graph cache hits and render textures.
+- **Tiles**: frame rate, GPU and CPU frame time, passes (culled, recording chunks), draw calls against the meshes they drew, culled meshes, pipeline variants against the budget, transient VRAM (aliased against unaliased), graph cache hits and render textures.
 - **List**: every pass grouped by view, with its owning feature and its GPU time. Select a pass for its accesses and barriers.
 - **Graph**: the same frame as a graph of passes or of features, with chains laid out in rows and merges drawn as dashed edges. Selecting a node lights its upstream path; hovering an edge names both ends and the resources between them. **Export** writes a Graphviz `.dot` file to `Library/Debug/`.
 - **Resources**: transient textures with their size and lifetime bars, and a viewer for any resource (channels, auto range).
@@ -423,10 +441,11 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_NO_ALIAS=1` | Turns transient aliasing off |
 | `XG_RENDER_NO_GPU=1` | Ignores graphics cards, to see what a computer without one does |
 | `XG_RENDER_PARALLEL=0`, `XG_RENDER_PARALLEL_CHUNKS=<n>` | Single-threaded recording, or a fixed chunk count |
+| `XG_RENDER_GPU_CULLING=0`, `XG_RENDER_GPU_CULLING_MIN=<n>`, `XG_RENDER_LIST_ORDER=1` | Culls on the CPU, changes how long a list must be for the GPU, or keeps the CPU path in list order |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 
-GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers and indirect draws on the DX12 and Vulkan devices. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
+GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
 
 ---
 
@@ -436,6 +455,7 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 |---|---|
 | RHI and backends | `xgRenderGraph/rhi/`, `xgRendererDX12/DX12Device.*`, `xgRendererVulkan/VulkanDevice.*` |
 | Graph, executor, aliasing, cache, history, readback | `xgRenderGraph/graph/` |
+| GPU scene and culling | `xgRenderGraph/scene/`, `xgShaders/src/cull.*.hlsl` |
 | Base features and gaps | `xgRenderGraph/features/ForwardFeatures.cpp`, `ExternalFeatures.*`, `SettingVolumes.*` |
 | Renderer ABI | `xgCore/public/xgRenderer.h`, `xgBase/public/xgRenderPass.h`, `xgRenderPass.hpp` |
 | Engine side (pipelines, no-code features, volumes, cameras) | `xgCore/RenderSceneSystemImpl.*`, `RenderPipelines.*`, `NoCodeFeatures.*` |
@@ -451,7 +471,7 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 Not implemented yet:
 
 - **Async compute and finer synchronisation:** a compute queue with overlap, DX12 Enhanced Barriers.
-- **GPU-driven geometry:** GPU culling and indirect draws from the GPU scene (the instance buffer already exists), meshlets (built at import already), optional mesh shaders, a visibility buffer and picking from ids.
+- **GPU-driven geometry:** occlusion culling, meshlets (built at import already), optional mesh shaders, a visibility buffer and picking from ids.
 - **Ray tracing:** acceleration structures, ray-query shadows, AO and reflections with denoisers, a temporal upscaler, and later a reference path tracer as a base pipeline.
 - **Render textures:** 3D textures (a grading LUT), formats other than RGBA8 sRGB.
 - **Editable graphs:** editing pipelines as node graphs, only if projects need more than gaps and slots.

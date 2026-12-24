@@ -3,7 +3,8 @@
 //
 // Runs the DX12 and Vulkan devices without the engine: compute shaders write a list and draw arguments, an indirect draw
 // uses both, and the picture, the arguments and the list are read back. The same work is recorded into one command list,
-// into one list per step submitted together, and through the render graph. Needs a GPU (or WARP for DX12).
+// into one list per step submitted together, and through the render graph. GPU culling runs over random scenes and its
+// lists and draw arguments are compared with the same work done on the CPU. Needs a GPU (or WARP for DX12).
 //
 //   xgRenderDeviceVerify.exe [dx12|vulkan] [software]
 #define WIN32_LEAN_AND_MEAN
@@ -17,10 +18,16 @@
 #include "graph/GraphExecutor.h"
 #include "graph/ReadbackStore.h"
 #include "graph/RenderGraph.h"
+#include "features/RenderResources.h"
+#include "scene/GpuCulling.h"
+#include "scene/GpuScene.h"
 #include "xgLog.h"
+#include "xgMat4x4.h"
 #include "xgWindow.h"
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
+#include <random>
 #include <vector>
 
 #include "dxil.CSFill.h"
@@ -31,6 +38,12 @@
 #include "spv.CSStep.h"
 #include "spv.VSMain.h"
 #include "spv.PSMain.h"
+#include "dxil.cull.test.h"
+#include "dxil.cull.count.h"
+#include "dxil.cull.compact.h"
+#include "spv.cull.test.h"
+#include "spv.cull.count.h"
+#include "spv.cull.compact.h"
 
 using namespace xg;
 
@@ -314,6 +327,154 @@ namespace {
         }
     }
 
+    // Culls count random draws of meshes x materials through the graph, twice with the same buffers, and compares the lists
+    // and arguments with the CPU's.
+    void TestCulling(rhi::Device& device, const rhi::PipelineHandle pipelines[3], uint32_t count, uint32_t meshes, uint32_t materials)
+    {
+        std::mt19937 random(count * 31 + meshes);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        RenderResources resources;
+        resources.Device = &device;
+        resources.CullThreshold = 1;
+        for (uint32_t m = 0; m < meshes; ++m)
+        {
+            RenderMesh mesh;
+            mesh.Vertices = { 1 };
+            mesh.IndexCount = 3 * (m + 1);
+            mesh.HasBounds = m % 7 != 3;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                mesh.BoundsMin[axis] = -1.0f;
+                mesh.BoundsMax[axis] = 1.5f;
+            }
+            resources.Meshes.push_back(mesh);
+        }
+        std::vector<SceneDraw> draws(count);
+        for (SceneDraw& draw : draws)
+        {
+            draw = {};
+            draw.Mesh = 1 + random() % meshes;
+            draw.Material = random() % materials;
+            const float angle = unit(random) * 3.0f;
+            const float scale = 0.2f + std::fabs(unit(random));
+            draw.World[0] = draw.World[10] = std::cos(angle) * scale;
+            draw.World[2] = -(draw.World[8] = std::sin(angle) * scale);
+            draw.World[5] = scale;
+            for (int axis = 0; axis < 3; ++axis)
+                draw.World[12 + axis] = unit(random) * 40.0f;
+            draw.World[15] = 1.0f;
+            draw.Flags = random() % 10 == 0 ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+        }
+        rg::GpuScene scene;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.Binned());
+        const std::vector<rg::InstanceBin>& bins = scene.Bins();
+        const Mat4x4 matrix = Mat4x4::LookAtLH(Vec3(3.0f, 4.0f, -10.0f), Vec3(0.0f, 0.0f, 5.0f), Vec3(0.0f, 1.0f, 0.0f))
+            * Mat4x4::PerspectiveFovLH(1.0f, 1.6f, 0.1f, 40.0f);
+        float viewProjection[16];
+        std::memcpy(viewProjection, &matrix, sizeof(viewProjection));
+
+        rg::CullBufferStore buffers(device);
+        rg::GraphExecutor executor(device);
+        rg::ReadbackStore store(device);
+        uint32_t wrongArguments = 0;
+        uint32_t wrongInstances = 0;
+        uint32_t missing = 0;
+        uint32_t visible = 0;
+        for (uint32_t round = 0; round < 2; ++round)
+        {
+            shaders::CullConstants constants = {};
+            rg::BuildCullPlanes(viewProjection, constants.Planes);
+            constants.SlotCount = count;
+            constants.BinCount = static_cast<uint32_t>(bins.size());
+            constants.SkipFlags = round == 0 ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u;
+            const uint32_t argumentBytes = constants.BinCount * ArgumentBytes;
+            rg::CullBufferStore::Buffers target;
+            XG_CHECK(buffers.Acquire(1, rg::CullWorkBytes(count), argumentBytes, target) && target.Created == (round == 0));
+            constants.Instances = scene.BufferIndex();
+            constants.Slots = scene.SlotBufferIndex();
+            constants.Bins = scene.BinBufferIndex();
+            constants.Work = device.BufferIndex(target.Work);
+            constants.Arguments = device.BufferIndex(target.Arguments);
+            const rg::CullGroups groups = rg::CullGroupsOf(constants);
+
+            rg::RenderGraph graph;
+            graph.Reset(Width, Height);
+            rg::BufferRef work = graph.ImportBuffer("Work", target.Work, target.WorkBytes, round == 0 ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead,
+                rhi::BufferState::ShaderRead);
+            rg::BufferRef arguments = graph.ImportBuffer("Arguments", target.Arguments, target.ArgumentBytes,
+                round == 0 ? rhi::BufferState::Undefined : rhi::BufferState::Indirect, rhi::BufferState::Indirect);
+            for (uint32_t step = 0; step < 3; ++step)
+            {
+                rg::PassBuilder pass = graph.AddPass("Cull", rg::PassType::Compute);
+                work = pass.Write(work, rg::BufferAccess::StorageWrite);
+                if (step == 2)
+                    arguments = pass.Write(arguments, rg::BufferAccess::StorageWrite);
+                const rhi::PipelineHandle pipeline = pipelines[step];
+                const uint32_t size = step == 0 ? groups.Test : step == 1 ? groups.Count : groups.Compact;
+                pass.SetExecute([pipeline, constants, size](rg::PassContext& context) {
+                    context.Commands().BindPipeline(pipeline);
+                    context.Commands().PushConstants(&constants, sizeof(constants));
+                    context.Commands().Dispatch(size, 1, 1);
+                });
+            }
+            XG_CHECK(store.RequestBuffer(graph, 1, arguments, 0, argumentBytes, "Arguments Readback"));
+            XG_CHECK(store.RequestBuffer(graph, 2, work, 0, count * 4, "List Readback"));
+            XG_CHECK(graph.Compile());
+            rhi::CommandList* commands = device.BeginCommands();
+            XG_CHECK(commands && executor.Execute(graph, *commands) && device.Submit(commands));
+            for (uint32_t i = 0; i < rhi::FramesInFlight; ++i)
+            {
+                device.EndFrame();
+                executor.EndFrame();
+                store.Harvest();
+            }
+            const rg::ReadbackStore::Result* drawn = store.Latest(1);
+            const rg::ReadbackStore::Result* list = store.Latest(2);
+            XG_CHECK(drawn && list && drawn->Data.size() == argumentBytes && list->Data.size() == static_cast<size_t>(count) * 4);
+            if (!drawn || !list)
+                return;
+            const uint32_t* listed = reinterpret_cast<const uint32_t*>(list->Data.data());
+            std::vector<std::vector<uint32_t>> expected(bins.size());
+            std::vector<rg::GpuInstance> instances(count);
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                const RenderMesh* mesh = resources.FindMesh(draws[i].Mesh);
+                rg::GpuScene::BuildInstance(draws[i], mesh, nullptr, instances[i]);
+                if ((instances[i].Flags & constants.SkipFlags) == 0
+                    && (!mesh->HasBounds || !rg::OutsidePlanes(constants.Planes, instances[i].BoundsMin, instances[i].BoundsMax)))
+                    for (size_t b = 0; b < bins.size(); ++b)
+                        if (bins[b].Count != 0 && bins[b].Mesh == draws[i].Mesh && bins[b].Material == draws[i].Material)
+                        {
+                            expected[b].push_back(i);
+                            break;
+                        }
+            }
+            for (size_t b = 0; b < bins.size(); ++b)
+            {
+                rhi::DrawIndexedArguments result;
+                std::memcpy(&result, drawn->Data.data() + b * sizeof(result), sizeof(result));
+                const uint32_t indexCount = resources.FindMesh(bins[b].Mesh)->IndexCount;
+                wrongArguments += result.IndexCount == indexCount && result.InstanceCount == expected[b].size() && result.FirstIndex == 0
+                    && result.VertexOffset == 0 && result.FirstInstance == 0 ? 0 : 1;
+                const uint32_t kept = (std::min)(result.InstanceCount, bins[b].Count);
+                const std::vector<uint32_t> found(listed + bins[b].First, listed + bins[b].First + kept);
+                if (found != expected[b])
+                {
+                    ++wrongInstances;
+                    for (uint32_t instance : expected[b])
+                        missing += std::find(found.begin(), found.end(), instance) == found.end() ? 1 : 0;
+                }
+                visible += kept;
+            }
+        }
+        std::printf("  culled %u draws in %zu bins: %u visible in two rounds\n", count, bins.size(), visible);
+        XG_CHECK(wrongArguments == 0);
+        XG_CHECK(wrongInstances == 0);
+        XG_CHECK(missing == 0);
+        scene.Release(resources);
+    }
+
     void TestDevice(rhi::Device& device, const char* name, bool software)
     {
         std::printf("%s\n", name);
@@ -359,6 +520,26 @@ namespace {
         TestLists(device, scene, false);
         TestLists(device, scene, true);
         TestGraph(device, scene);
+
+        const rhi::PipelineHandle culls[3] = {
+            device.CreateComputePipeline({ dxil ? rhi::ShaderBytecode{ shaders::dxil::_cullTestCS, sizeof(shaders::dxil::_cullTestCS) }
+                                                : rhi::ShaderBytecode{ shaders::spirv::_cullTestCS, sizeof(shaders::spirv::_cullTestCS) }, "Cull Test" }),
+            device.CreateComputePipeline({ dxil ? rhi::ShaderBytecode{ shaders::dxil::_cullCountCS, sizeof(shaders::dxil::_cullCountCS) }
+                                                : rhi::ShaderBytecode{ shaders::spirv::_cullCountCS, sizeof(shaders::spirv::_cullCountCS) }, "Cull Count" }),
+            device.CreateComputePipeline({ dxil ? rhi::ShaderBytecode{ shaders::dxil::_cullCompactCS, sizeof(shaders::dxil::_cullCompactCS) }
+                                                : rhi::ShaderBytecode{ shaders::spirv::_cullCompactCS, sizeof(shaders::spirv::_cullCompactCS) }, "Cull Compact" }),
+        };
+        XG_CHECK(culls[0] && culls[1] && culls[2]);
+        if (culls[0] && culls[1] && culls[2])
+        {
+            TestCulling(device, culls, 1, 1, 1);
+            TestCulling(device, culls, 64, 3, 2);
+            TestCulling(device, culls, 4096, 1, 1);
+            TestCulling(device, culls, 4097, 30, 9);
+            TestCulling(device, culls, 100000, 12, 5);
+        }
+        for (const rhi::PipelineHandle pipeline : culls)
+            device.DestroyPipeline(pipeline);
         XG_CHECK(_problems == problems);
 
         XG_CHECK(!device.CreateBuffer({ 64, rhi::BufferUsage::StorageWrite, rhi::MemoryKind::Upload, "Refused" }));

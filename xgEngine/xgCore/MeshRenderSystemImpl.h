@@ -4,12 +4,14 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "SceneDrawList.h"
 #include "xgMeshRenderer.h"
 #include "xgRenderer.h"
 
 namespace xg
 {
     class TransformSystem;
+    class TransformSystemImpl;
 
     class MeshRenderSystemImpl : public MeshRenderSystem
     {
@@ -41,12 +43,14 @@ namespace xg
         bool IsEditorSelected(ActorID actor) const override { return !_editorSelected.empty() && _editorSelected.count(actor) != 0; }
         // The editor flags of an actor's scene draws.
         SceneDrawFlags EditorFlagsOf(ActorID actor) const;
+        // The actors whose editor flags changed since the last Update.
+        const std::vector<ActorID>& EditorFlagChanges() const { return _flagChanges; }
 
         // The renderer runtime objects are made with; a change destroys them in the old one first (it must still be alive).
         void SetRenderer(Renderer* renderer);
 
-        // Builds and submits the frame's scene draws, after the given ones (object drivers), once the transforms update.
-        void Update(Renderer* renderer, const std::vector<SceneDraw>& before);
+        // Updates the draws of the mesh renderers that changed, and the frame's runtime draws, once the transforms update.
+        void Update(Renderer* renderer, SceneDrawList& list);
 
     private:
         // Index 0 is the renderer's Material, 1.. its submesh entries.
@@ -58,6 +62,10 @@ namespace xg
             ResourceHandle Model = 0;
             ResourceGUID MaterialGuids[MaterialCount] = {};
             ResourceHandle Materials[MaterialCount] = {};
+            // Its slots in the scene's draw list, and how many of them have a material.
+            std::vector<uint32_t> Draws;
+            int32_t MaterialDraws = 0;
+            uint64_t Pass = 0;
         };
 
         struct RuntimeObject
@@ -78,6 +86,8 @@ namespace xg
         static void OnSwapped(void* user, uint32_t a, uint32_t b);
 
         void ReleaseState(SlotState& state);
+        void FreeDraws(SlotState& state);
+        void UpdateElement(SceneDrawList& list, uint32_t slot, const MeshRendererData& data, ActorID owner, bool active);
         void Track(SlotState& state, const MeshRendererData& data);
         void TrackMaterial(SlotState& state, uint32_t index, const ResourceGUID& guid);
         uint64_t DrawMaterial(const SlotState& state, uint32_t index, const ResourceGUID& guid, ActorID owner);
@@ -96,7 +106,19 @@ namespace xg
         ResourceTypeID _modelType = 0;
         ResourceTypeID _materialType = 0;
         std::vector<SlotState> _slots;
+        // One element's draws while it updates.
         std::vector<SceneDraw> _draws;
+        // Slots of removed elements, freed by the next Update.
+        std::vector<uint32_t> _freed;
+        std::vector<uint32_t> _runtimeSlots;
+        std::vector<uint32_t> _touched;
+        TransformSystemImpl* _worlds = nullptr;
+        std::vector<ActorID> _worldChanges;
+        std::vector<ActorID> _flagChanges;
+        std::vector<ActorID> _changedActors;
+        uint64_t _resourceVersion = 0;
+        uint64_t _pass = 0;
+        bool _updateAll = true;
         Renderer* _runtimeRenderer = nullptr;
         std::vector<RuntimeObject> _runtime;
         std::vector<SceneDraw> _runtimeDraws;

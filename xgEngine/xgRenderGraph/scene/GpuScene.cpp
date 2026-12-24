@@ -4,6 +4,7 @@
 #include "features/RenderResources.h"
 #include <algorithm>
 #include <cstring>
+#include <numeric>
 
 namespace xg::rg {
 
@@ -36,7 +37,141 @@ namespace xg::rg {
         }
         instance.Mesh = static_cast<uint32_t>(draw.Mesh);
         instance.Material = static_cast<uint32_t>(draw.Material);
-        instance.Flags = static_cast<uint32_t>(draw.Flags);
+        instance.Flags = (static_cast<uint32_t>(draw.Flags) & ~InstanceNoBounds) | (mesh && mesh->HasBounds ? 0u : InstanceNoBounds);
+    }
+
+    namespace
+    {
+        uint32_t HiddenCount(uint32_t flags)
+        {
+            return flags & static_cast<uint32_t>(SceneDrawFlags::EditorHidden) ? 1u : 0u;
+        }
+    }
+
+    void InstanceBins::Add(GpuInstance& instance)
+    {
+        const auto [entry, added] = _ids.try_emplace(static_cast<uint64_t>(instance.Mesh) << 32 | instance.Material, 0u);
+        if (added)
+        {
+            if (_free.empty())
+            {
+                _free.push_back(static_cast<uint32_t>(_bins.size()));
+                _bins.emplace_back();
+            }
+            entry->second = _free.back();
+            _free.pop_back();
+            _bins[entry->second] = { instance.Mesh, instance.Material };
+        }
+        instance.Bin = entry->second;
+        InstanceBin& bin = _bins[instance.Bin];
+        ++bin.Count;
+        bin.Hidden += HiddenCount(instance.Flags);
+        _changed = true;
+    }
+
+    void InstanceBins::Remove(const GpuInstance& instance)
+    {
+        InstanceBin& bin = _bins[instance.Bin];
+        --bin.Count;
+        bin.Hidden -= HiddenCount(instance.Flags);
+        _changed = true;
+    }
+
+    void InstanceBins::ChangeFlags(uint32_t bin, uint32_t before, uint32_t after)
+    {
+        _bins[bin].Hidden += HiddenCount(after) - HiddenCount(before);
+    }
+
+    bool InstanceBins::Regroup(const std::vector<GpuInstance>& instances)
+    {
+        if (!_changed)
+            return false;
+        _changed = false;
+        std::erase_if(_ids, [this](const auto& entry) {
+            if (_bins[entry.second].Count != 0)
+                return false;
+            _bins[entry.second] = {};
+            _free.push_back(entry.second);
+            return true;
+        });
+        _next.resize(_bins.size());
+        uint32_t first = 0;
+        for (size_t b = 0; b < _bins.size(); ++b)
+        {
+            _bins[b].First = first;
+            _next[b] = first;
+            first += _bins[b].Count;
+        }
+        _slots.resize(first);
+        for (uint32_t i = 0; i < instances.size(); ++i)
+            if (instances[i].Mesh != 0)
+                _slots[_next[instances[i].Bin]++] = i;
+        return true;
+    }
+
+    void InstanceBins::Clear()
+    {
+        _bins.clear();
+        _free.clear();
+        _slots.clear();
+        _ids.clear();
+        _changed = true;
+    }
+
+    bool GpuScene::UploadTable(RenderResources& resources, Table& table, const void* data, uint64_t size, const char* name)
+    {
+        rhi::BufferState state = rhi::BufferState::ShaderRead;
+        if (size > table.Capacity)
+        {
+            const uint64_t capacity = (std::max)((std::max)(size, table.Capacity * 2), static_cast<uint64_t>(1024));
+            const rhi::BufferHandle buffer = resources.Device->CreateBuffer({ capacity, rhi::BufferUsage::Storage | rhi::BufferUsage::CopyDst,
+                rhi::MemoryKind::Device, name });
+            if (!buffer)
+                return false;
+            if (table.Buffer)
+                resources.Device->DestroyBuffer(table.Buffer);
+            table = { buffer, resources.Device->BufferIndex(buffer), capacity };
+            state = rhi::BufferState::Undefined;
+        }
+        rhi::TransientSlice staging;
+        rhi::CommandList* commands = resources.Device->UploadCommands();
+        if (!commands)
+            return false;
+        commands->BufferBarrier(table.Buffer, state, rhi::BufferState::CopyDst);
+        const bool copied = resources.Device->AllocateTransient(size, 16, staging);
+        if (copied)
+        {
+            std::memcpy(staging.Cpu, data, static_cast<size_t>(size));
+            commands->CopyBuffer(staging.Buffer, staging.Offset, table.Buffer, 0, size);
+        }
+        commands->BufferBarrier(table.Buffer, rhi::BufferState::CopyDst, rhi::BufferState::ShaderRead);
+        return copied;
+    }
+
+    bool GpuScene::UploadBins(RenderResources& resources)
+    {
+        if (_slotsChanged)
+        {
+            const std::vector<uint32_t>& slots = _bins.Slots();
+            if (!UploadTable(resources, _slotTable, slots.data(), slots.size() * sizeof(uint32_t), "GPU Scene Slots"))
+                return false;
+            _slotsChanged = false;
+        }
+        const std::vector<InstanceBin>& bins = _bins.Bins();
+        _binNext.resize(bins.size());
+        for (size_t b = 0; b < bins.size(); ++b)
+        {
+            const RenderMesh* mesh = resources.FindMesh(bins[b].Mesh);
+            _binNext[b] = { bins[b].First, bins[b].Count, mesh ? mesh->IndexCount : 0u, 0u };
+        }
+        if (_binNext.size() != _binMirror.size() || std::memcmp(_binNext.data(), _binMirror.data(), _binNext.size() * sizeof(GpuBin)) != 0)
+        {
+            _binMirror.clear();
+            if (!UploadTable(resources, _binTable, _binNext.data(), _binNext.size() * sizeof(GpuBin), "GPU Scene Bins"))
+                return false;
+            _binMirror = _binNext;
+        }
+        return _slotTable.Index != rhi::InvalidBindless && _binTable.Index != rhi::InvalidBindless;
     }
 
     bool GpuScene::Upload(RenderResources& resources, rhi::CommandList& commands, uint32_t first, uint32_t count)
@@ -45,84 +180,194 @@ namespace xg::rg {
         rhi::TransientSlice staging;
         if (!resources.Device->AllocateTransient(size, 16, staging))
             return false;
-        std::memcpy(staging.Cpu, &_next[first], static_cast<size_t>(size));
+        std::memcpy(staging.Cpu, &_mirror[first], static_cast<size_t>(size));
         commands.CopyBuffer(staging.Buffer, staging.Offset, _buffer, static_cast<uint64_t>(first) * sizeof(GpuInstance), size);
         return true;
     }
 
     void GpuScene::Release(RenderResources& resources)
     {
-        if (_buffer && resources.Device)
-            resources.Device->DestroyBuffer(_buffer);
+        if (resources.Device)
+            for (const rhi::BufferHandle buffer : { _buffer, _slotTable.Buffer, _binTable.Buffer })
+                if (buffer)
+                    resources.Device->DestroyBuffer(buffer);
         _buffer = {};
+        _slotTable = {};
+        _binTable = {};
+        _binMirror.clear();
+        _slotsChanged = false;
+        _binned = false;
         _bufferIndex = rhi::InvalidBindless;
         _capacity = 0;
-        _mirror.clear();
-        _next.clear();
+        Forget();
         _lastUploads = 0;
     }
 
-    void GpuScene::Update(RenderResources& resources, const std::vector<SceneDraw>& draws)
+    void GpuScene::Forget()
     {
-        _lastUploads = 0;
-        const uint32_t count = static_cast<uint32_t>(draws.size());
-        _next.resize(count);
-        for (uint32_t i = 0; i < count; ++i)
-            BuildInstance(draws[i], resources.FindMesh(draws[i].Mesh), i < _mirror.size() ? &_mirror[i] : nullptr, _next[i]);
+        _mirror.clear();
+        _moved.clear();
+        _uploads.clear();
+        _bins.Clear();
+        _hasBins = false;
+        _live = 0;
+    }
 
-        bool full = false;
-        if (count > _capacity)
+    void GpuScene::SetBinning(bool on)
+    {
+        if (on == _hasBins)
+            return;
+        _hasBins = on;
+        _bins.Clear();
+        if (!on)
+            return;
+        for (uint32_t i = 0; i < _mirror.size(); ++i)
         {
-            uint32_t capacity = (std::max)(_capacity * 2, 256u);
-            while (capacity < count)
-                capacity *= 2;
-            const rhi::BufferHandle buffer = resources.Device->CreateBuffer({ static_cast<uint64_t>(capacity) * sizeof(GpuInstance),
-                rhi::BufferUsage::Storage | rhi::BufferUsage::CopyDst, rhi::MemoryKind::Device, "GPU Scene Instances" });
-            if (!buffer)
-                return;
-            if (_buffer)
-                resources.Device->DestroyBuffer(_buffer);
-            _buffer = buffer;
-            _bufferIndex = resources.Device->BufferIndex(buffer);
-            _capacity = capacity;
-            full = true;
-        }
-
-        rhi::CommandList* commands = nullptr;
-        uint32_t i = 0;
-        while (i < count)
-        {
-            const bool changed = full || i >= _mirror.size() || std::memcmp(&_next[i], &_mirror[i], sizeof(GpuInstance)) != 0;
-            if (!changed)
-            {
-                ++i;
+            if (_mirror[i].Mesh == 0)
                 continue;
+            const uint32_t before = _mirror[i].Bin;
+            _bins.Add(_mirror[i]);
+            if (_mirror[i].Bin != before)
+                _uploads.push_back(i);
+        }
+    }
+
+    void GpuScene::Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added)
+    {
+        const SceneDraw& draw = draws[slot];
+        GpuInstance& instance = _mirror[slot];
+        const GpuInstance before = instance;
+        GpuInstance next;
+        BuildInstance(draw, resources.FindMesh(draw.Mesh), before.Mesh != 0 ? &before : nullptr, next);
+        next.Bin = before.Bin;
+        if (std::memcmp(next.PrevWorld, next.World, sizeof(next.World)) != 0)
+            _nextMoved.push_back(slot);
+        if (!added && std::memcmp(&next, &before, sizeof(next)) == 0)
+            return;
+        _live += (next.Mesh != 0 ? 1u : 0u) - (before.Mesh != 0 ? 1u : 0u);
+        if (_hasBins)
+        {
+            if (before.Mesh != 0 && before.Mesh == next.Mesh && before.Material == next.Material)
+                _bins.ChangeFlags(before.Bin, before.Flags, next.Flags);
+            else
+            {
+                if (before.Mesh != 0)
+                    _bins.Remove(before);
+                if (next.Mesh != 0)
+                    _bins.Add(next);
             }
-            uint32_t end = i + 1;
-            while (end < count && (full || end >= _mirror.size() || std::memcmp(&_next[end], &_mirror[end], sizeof(GpuInstance)) != 0))
+        }
+        instance = next;
+        _uploads.push_back(slot);
+    }
+
+    bool GpuScene::Reserve(RenderResources& resources, uint32_t count, bool& created)
+    {
+        created = false;
+        if (count <= _capacity)
+            return true;
+        uint32_t capacity = (std::max)(_capacity * 2, 256u);
+        while (capacity < count)
+            capacity *= 2;
+        const rhi::BufferHandle buffer = resources.Device->CreateBuffer({ static_cast<uint64_t>(capacity) * sizeof(GpuInstance),
+            rhi::BufferUsage::Storage | rhi::BufferUsage::CopyDst, rhi::MemoryKind::Device, "GPU Scene Instances" });
+        if (!buffer)
+            return false;
+        if (_buffer)
+            resources.Device->DestroyBuffer(_buffer);
+        _buffer = buffer;
+        _bufferIndex = resources.Device->BufferIndex(buffer);
+        _capacity = capacity;
+        created = true;
+        return true;
+    }
+
+    bool GpuScene::UploadInstances(RenderResources& resources)
+    {
+        const uint32_t count = static_cast<uint32_t>(_mirror.size());
+        bool created = false;
+        if (!Reserve(resources, count, created))
+            return false;
+        if (created)
+        {
+            _uploads.resize(count);
+            std::iota(_uploads.begin(), _uploads.end(), 0u);
+        }
+        if (_uploads.empty())
+            return true;
+        rhi::CommandList* commands = resources.Device->UploadCommands();
+        if (!commands)
+            return false;
+        commands->BufferBarrier(_buffer, created ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::CopyDst);
+        bool copied = true;
+        for (size_t i = 0; copied && i < _uploads.size();)
+        {
+            size_t end = i + 1;
+            while (end < _uploads.size() && _uploads[end] == _uploads[end - 1] + 1)
                 ++end;
-            if (!commands)
-            {
-                commands = resources.Device->UploadCommands();
-                if (!commands)
-                {
-                    _mirror.clear();
-                    return;
-                }
-                commands->BufferBarrier(_buffer, full ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::CopyDst);
-            }
-            if (!Upload(resources, *commands, i, end - i))
-            {
-                commands->BufferBarrier(_buffer, rhi::BufferState::CopyDst, rhi::BufferState::ShaderRead);
-                _mirror.clear();
-                return;
-            }
-            _lastUploads += end - i;
+            copied = Upload(resources, *commands, _uploads[i], static_cast<uint32_t>(end - i));
             i = end;
         }
-        if (commands)
-            commands->BufferBarrier(_buffer, rhi::BufferState::CopyDst, rhi::BufferState::ShaderRead);
-        _mirror.swap(_next);
+        commands->BufferBarrier(_buffer, rhi::BufferState::CopyDst, rhi::BufferState::ShaderRead);
+        if (copied)
+            _lastUploads = static_cast<uint32_t>(_uploads.size());
+        return copied;
+    }
+
+    void GpuScene::Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed)
+    {
+        _lastUploads = 0;
+        _lastVisited = 0;
+        _binned = false;
+        _uploads.clear();
+        _nextMoved.clear();
+        const uint32_t count = static_cast<uint32_t>(draws.size());
+        const uint32_t kept = (std::min)(count, static_cast<uint32_t>(_mirror.size()));
+        for (size_t i = kept; i < _mirror.size(); ++i)
+        {
+            if (_mirror[i].Mesh == 0)
+                continue;
+            --_live;
+            if (_hasBins)
+                _bins.Remove(_mirror[i]);
+        }
+        _mirror.resize(kept);
+        _mirror.resize(count, GpuInstance{});
+
+        const bool all = !changed || _meshVersion != resources.MeshVersion || changed->size() >= kept;
+        _meshVersion = resources.MeshVersion;
+        _visits.clear();
+        if (!all)
+        {
+            _visits.insert(_visits.end(), changed->begin(), changed->end());
+            _visits.insert(_visits.end(), _moved.begin(), _moved.end());
+            std::sort(_visits.begin(), _visits.end());
+            _visits.erase(std::unique(_visits.begin(), _visits.end()), _visits.end());
+            _visits.erase(std::lower_bound(_visits.begin(), _visits.end(), kept), _visits.end());
+            for (uint32_t slot : _visits)
+                Visit(resources, draws, slot, false);
+        }
+        for (uint32_t slot = all ? 0 : kept; slot < count; ++slot)
+            Visit(resources, draws, slot, slot >= kept);
+        _lastVisited = all ? count : static_cast<uint32_t>(_visits.size()) + count - kept;
+        _moved.swap(_nextMoved);
+
+        const bool bins = _live > 0 && _live >= resources.CullThreshold;
+        if (bins != _hasBins)
+        {
+            SetBinning(bins);
+            std::sort(_uploads.begin(), _uploads.end());
+            _uploads.erase(std::unique(_uploads.begin(), _uploads.end()), _uploads.end());
+        }
+        if (!UploadInstances(resources))
+        {
+            Forget();
+            return;
+        }
+        if (!bins)
+            return;
+        _slotsChanged = _bins.Regroup(_mirror) || _slotsChanged;
+        _binned = UploadBins(resources);
     }
 
 }

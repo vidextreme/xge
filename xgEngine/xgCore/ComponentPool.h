@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
+#include <atomic>
 #include "xgComponentData.h"
 
 namespace xg
@@ -40,6 +41,12 @@ namespace xg
         inline uint64_t Version(uint32_t slot) const { return _versions[slot]; }
         inline void Stamp(uint32_t slot, uint64_t version) { _versions[slot] = version; }
         void StampAll(uint64_t version);
+
+        // Touched elements (ComponentDataRegistry::TakeTouched), tracked from the first TakeTouched on, which returns every
+        // slot. Touching is safe from any thread that may read the pool.
+        void Touch(uint32_t slot);
+        void TouchAll();
+        uint32_t TakeTouched(uint32_t* outSlots, uint32_t capacity);
 
         void AddListener(const DataPoolListener& listener);
         void RemoveListener(const DataPoolListener& listener);
@@ -82,6 +89,9 @@ namespace xg
         std::vector<ActorID> _owners;
         std::vector<uint32_t> _refCounts;
         std::vector<uint64_t> _versions;
+        std::vector<uint8_t> _touched;
+        std::atomic<bool> _anyTouched = false;
+        bool _tracking = false;
         std::unordered_map<ActorID, uint32_t> _slots;
         std::vector<DataPoolListener> _listeners;
     };

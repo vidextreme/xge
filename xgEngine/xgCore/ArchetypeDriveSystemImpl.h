@@ -7,11 +7,13 @@
 #include <vector>
 #include "xgMeshRenderer.h"
 #include "xgArchetypeDriver.h"
-#include "xgRenderer.h"
+#include "SceneDrawList.h"
 
 namespace xg
 {
     class TransformSystem;
+    class TransformSystemImpl;
+    class MeshRenderSystemImpl;
     class ScriptEngine;
     class SceneGraph;
     struct ArchetypeResourceData;
@@ -36,8 +38,9 @@ namespace xg
         ActorID GetCompositionOwner(ActorID actor) const override;
         int32_t TakeSpawned(ActorID* outActor, char* json, int32_t capacity) override;
 
-        // Appends the frame's object draws (the engine calls it after the transform update, before the mesh renderers).
-        void Update(Renderer* renderer, std::vector<SceneDraw>& draws, const MeshRenderSystem* hidden);
+        // Updates the draws of the drivers that changed (the engine calls it after the transform update, before the mesh
+        // renderers, whose editor flags the draws share).
+        void Update(Renderer* renderer, SceneDrawList& list, const MeshRenderSystemImpl* meshes);
 
     private:
         struct PartState
@@ -61,6 +64,10 @@ namespace xg
             ActorID Owner = 0;
             std::vector<SpawnedActor> Actors;
             bool ActorsSpawned = false;
+            // Its slots in the scene's draw list.
+            std::vector<uint32_t> Draws;
+            bool Ready = false;
+            uint64_t Pass = 0;
         };
 
         struct PendingComponents
@@ -79,6 +86,8 @@ namespace xg
         void HoldActors(SlotState& state, const ArchetypeResourceData& object);
         SceneGraph* Graph() const;
         void ReleaseState(SlotState& state);
+        void UpdateDriver(SceneDrawList& list, ActorID actor, const MeshRenderSystemImpl* meshes);
+        void CollectDraws(const SlotState& state, const ArchetypeResourceData& object, ActorID owner, SceneDrawFlags flags);
         void Track(SlotState& state, const ArchetypeDriverData& data);
         void RefreshPart(PartState& part, const ResourceGUID& model, const ResourceGUID& material);
         void ResetAll();
@@ -99,6 +108,17 @@ namespace xg
         std::vector<SlotState> _slots;
         std::unordered_map<ActorID, ActorID> _owners;
         std::deque<PendingComponents> _pending;
+        // One driver's draws while it updates.
+        std::vector<SceneDraw> _draws;
+        // Slots of removed drivers, freed by the next Update.
+        std::vector<uint32_t> _freed;
+        std::vector<uint32_t> _touched;
+        TransformSystemImpl* _worlds = nullptr;
+        std::vector<ActorID> _worldChanges;
+        std::vector<ActorID> _changedActors;
+        uint64_t _resourceVersion = 0;
+        uint64_t _pass = 0;
+        bool _updateAll = true;
         int32_t _drawCount = 0;
         int32_t _readyCount = 0;
     };

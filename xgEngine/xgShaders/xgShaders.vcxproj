@@ -44,6 +44,10 @@
     <None Include="src\pass.downsample.hlsl" />
     <None Include="src\pass.upsample.hlsl" />
     <None Include="src\pass.deferred.hlsl" />
+    <None Include="src\cull.test.hlsl" />
+    <None Include="src\cull.count.hlsl" />
+    <None Include="src\cull.compact.hlsl" />
+    <None Include="include\cull.common.hlsli" />
     <None Include="include\surface.common.hlsli" />
     <None Include="include\buffer.common.hlsli" />
     <None Include="include\draw.common.hlsli" />

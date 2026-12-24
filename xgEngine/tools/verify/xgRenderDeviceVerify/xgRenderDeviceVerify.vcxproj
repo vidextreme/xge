@@ -55,7 +55,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;VK_NO_PROTOTYPES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>..\..\..\xgRenderGraph;..\..\..\xgBase\public;..\..\..\xgBase\math;..\..\..\xgCore\public;..\..\..\xgShaders;..\..\..\3rdparty\D3D12MemoryAllocator\include;..\..\..\3rdparty\vulkan\include;..\..\..\3rdparty\volk;..\..\..\3rdparty\VulkanMemoryAllocator\include;$(IntDir)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\xgRenderGraph;..\..\..\xgBase\public;..\..\..\xgBase\math;..\..\..\xgCore\public;..\..\..\xgShaders;..\..\..\xgShaders\compiled;..\..\..\3rdparty\D3D12MemoryAllocator\include;..\..\..\3rdparty\vulkan\include;..\..\..\3rdparty\volk;..\..\..\3rdparty\VulkanMemoryAllocator\include;$(IntDir)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4201;4324</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -75,7 +75,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;VK_NO_PROTOTYPES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>..\..\..\xgRenderGraph;..\..\..\xgBase\public;..\..\..\xgBase\math;..\..\..\xgCore\public;..\..\..\xgShaders;..\..\..\3rdparty\D3D12MemoryAllocator\include;..\..\..\3rdparty\vulkan\include;..\..\..\3rdparty\volk;..\..\..\3rdparty\VulkanMemoryAllocator\include;$(IntDir)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\xgRenderGraph;..\..\..\xgBase\public;..\..\..\xgBase\math;..\..\..\xgCore\public;..\..\..\xgShaders;..\..\..\xgShaders\compiled;..\..\..\3rdparty\D3D12MemoryAllocator\include;..\..\..\3rdparty\vulkan\include;..\..\..\3rdparty\volk;..\..\..\3rdparty\VulkanMemoryAllocator\include;$(IntDir)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4201;4324</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -92,6 +92,9 @@
     <ClCompile Include="..\..\..\xgRenderGraph\graph\CommandStream.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\TransientAliasing.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderGraph.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\HistoryStore.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\scene\GpuScene.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\scene\GpuCulling.cpp" />
     <ClCompile Include="..\..\..\xgRendererDX12\DX12Device.cpp" />
     <ClCompile Include="..\..\..\xgRendererVulkan\VulkanDevice.cpp" />
     <ClCompile Include="..\..\..\xgRendererVulkan\VulkanMemory.cpp" />

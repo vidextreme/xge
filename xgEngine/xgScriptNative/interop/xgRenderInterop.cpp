@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 18;
+    constexpr int32_t RenderApiVersion = 19;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine, uint32_t moduleId)
     {

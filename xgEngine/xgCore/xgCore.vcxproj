@@ -123,6 +123,7 @@
     <ClInclude Include="EngineAssets.h" />
     <ClInclude Include="MaterialResources.h" />
     <ClInclude Include="MeshRenderSystemImpl.h" />
+    <ClInclude Include="SceneDrawList.h" />
     <ClInclude Include="LightSystemImpl.h" />
     <ClInclude Include="PhysicsSystemImpl.h" />
     <ClInclude Include="AcousticSolver.h" />

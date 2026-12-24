@@ -66,6 +66,22 @@ namespace xg::shaders {
     };
     static_assert(sizeof(DrawConstants) == 128, "DrawConstants must match draw.common.hlsli");
 
+    // include/cull.common.hlsli XGCullConstants: the view's clip planes, the bindless indices of the GPU scene's buffers
+    // and of the two buffers written, and the instance flags the view skips.
+    struct CullConstants
+    {
+        float Planes[6][4];
+        uint32_t Instances;
+        uint32_t Slots;
+        uint32_t Bins;
+        uint32_t Work;
+        uint32_t Arguments;
+        uint32_t SlotCount;
+        uint32_t BinCount;
+        uint32_t SkipFlags;
+    };
+    static_assert(sizeof(CullConstants) == 128, "CullConstants must match cull.common.hlsli");
+
     // include/surface.common.hlsli XGPass (b2, set 1 binding 1): the lights and camera of the view being drawn. Ambient.w
     // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when
     // surfaces use the fixed editor light.

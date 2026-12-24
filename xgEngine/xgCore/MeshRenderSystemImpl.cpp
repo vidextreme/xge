@@ -4,7 +4,7 @@
 #include "MeshRenderSystemImpl.h"
 #include "MaterialResources.h"
 #include "ModelResources.h"
-#include "xgTransforms.h"
+#include "TransformSystemImpl.h"
 
 namespace xg
 {
@@ -15,6 +15,17 @@ namespace xg
         bool SameGuid(const ResourceGUID& a, const ResourceGUID& b)
         {
             return a.Hi == b.Hi && a.Lo == b.Lo;
+        }
+
+        // Makes set hold exactly these actors and appends the ones that joined or left it to changes.
+        void ReplaceActors(std::unordered_set<ActorID>& set, const ActorID* actors, uint32_t count, std::vector<ActorID>& changes)
+        {
+            std::unordered_set<ActorID> next;
+            for (uint32_t i = 0; actors && i < count; ++i)
+                if (next.insert(actors[i]).second && set.erase(actors[i]) == 0)
+                    changes.push_back(actors[i]);
+            changes.insert(changes.end(), set.begin(), set.end());
+            set = std::move(next);
         }
 
         void Multiply(const float* a, const float* b, float* out)
@@ -40,6 +51,9 @@ namespace xg
         _type = _registry->RegisterType(ownerModuleId, &desc);
         _listener = { nullptr, &MeshRenderSystemImpl::OnRemoved, &MeshRenderSystemImpl::OnMoved, this, &MeshRenderSystemImpl::OnSwapped };
         _registry->AddListener(_type, &_listener);
+        _worlds = static_cast<TransformSystemImpl*>(transforms);
+        if (_worlds)
+            _worlds->AddWorldQueue(&_worldChanges);
     }
 
     MeshRenderSystemImpl::~MeshRenderSystemImpl() = default;
@@ -55,6 +69,9 @@ namespace xg
         _runtimeRenderer = nullptr;
         if (_registry)
             _registry->RemoveListener(_type, &_listener);
+        if (_worlds)
+            _worlds->RemoveWorldQueue(&_worldChanges);
+        _worlds = nullptr;
         ResetAll();
         _registry = nullptr;
         _resources = nullptr;
@@ -63,6 +80,7 @@ namespace xg
 
     void MeshRenderSystemImpl::ReleaseState(SlotState& state)
     {
+        FreeDraws(state);
         if (_resources)
         {
             if (state.Model != 0)
@@ -104,7 +122,7 @@ namespace xg
             return;
         if (to >= self->_slots.size())
             self->_slots.resize(static_cast<size_t>(to) + 1);
-        self->_slots[to] = self->_slots[from];
+        self->_slots[to] = std::move(self->_slots[from]);
         self->_slots[from] = SlotState();
     }
 
@@ -159,6 +177,7 @@ namespace xg
 
     void MeshRenderSystemImpl::SetEditorMaterialOverride(ActorID actor, const ResourceGUID* material, uint64_t rendererMaterial)
     {
+        _flagChanges.push_back(actor);
         if (!material || IsZero(*material) || rendererMaterial == 0)
             _overrides.erase(actor);
         else
@@ -175,16 +194,12 @@ namespace xg
 
     void MeshRenderSystemImpl::SetEditorHidden(const ActorID* actors, uint32_t count)
     {
-        _editorHidden.clear();
-        for (uint32_t i = 0; actors && i < count; ++i)
-            _editorHidden.insert(actors[i]);
+        ReplaceActors(_editorHidden, actors, count, _flagChanges);
     }
 
     void MeshRenderSystemImpl::SetEditorSelected(const ActorID* actors, uint32_t count)
     {
-        _editorSelected.clear();
-        for (uint32_t i = 0; actors && i < count; ++i)
-            _editorSelected.insert(actors[i]);
+        ReplaceActors(_editorSelected, actors, count, _flagChanges);
     }
 
     SceneDrawFlags MeshRenderSystemImpl::EditorFlagsOf(ActorID actor) const
@@ -197,52 +212,37 @@ namespace xg
         return static_cast<SceneDrawFlags>(flags);
     }
 
-    void MeshRenderSystemImpl::Update(Renderer* renderer, const std::vector<SceneDraw>& before)
+    void MeshRenderSystemImpl::FreeDraws(SlotState& state)
     {
-        if (!_registry || !_resources)
-            return;
-        if (renderer != _renderer)
-        {
-            for (SlotState& state : _slots)
-                state = SlotState();
-            _slots.clear();
-            _renderer = renderer;
-            _modelType = 0;
-            _materialType = 0;
-        }
-        _draws.assign(before.begin(), before.end());
-        _drawCount = 0;
-        _materialDrawCount = 0;
-        if (!renderer)
-            return;
-        if (_modelType == 0)
-            _modelType = _resources->FindType(ModelResourceType);
-        if (_materialType == 0)
-            _materialType = _resources->FindType(MaterialResourceType);
+        _freed.insert(_freed.end(), state.Draws.begin(), state.Draws.end());
+        _drawCount -= static_cast<int32_t>(state.Draws.size());
+        _materialDrawCount -= state.MaterialDraws;
+        state.Draws.clear();
+        state.MaterialDraws = 0;
+    }
 
-        const ActorID* owners = nullptr;
-        uint32_t count = 0;
-        auto* elements = static_cast<const MeshRendererData*>(_registry->GetDenseActive(_type, &owners, &count));
-        if (_slots.size() < count)
-            _slots.resize(count);
-        for (uint32_t i = 0; i < count && elements; ++i)
-        {
-            const MeshRendererData& data = elements[i];
-            SlotState& state = _slots[i];
+    void MeshRenderSystemImpl::UpdateElement(SceneDrawList& list, uint32_t slot, const MeshRendererData& data, ActorID owner, bool active)
+    {
+        SlotState& state = _slots[slot];
+        if (state.Pass == _pass)
+            return;
+        state.Pass = _pass;
+        _draws.clear();
+        int32_t materialDraws = 0;
+        if (active)
             Track(state, data);
-            if ((static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(MeshRendererFlags::Hidden)) != 0 || state.Model == 0
-                || _resources->GetState(state.Model) != ResourceState::Ready)
-                continue;
-            const auto* model = static_cast<const ModelResourceInfo*>(_resources->GetData(state.Model));
-            if (!model || !model->Parts)
-                continue;
+        const bool drawn = active && (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(MeshRendererFlags::Hidden)) == 0 && state.Model != 0
+            && _resources->GetState(state.Model) == ResourceState::Ready;
+        const auto* model = drawn ? static_cast<const ModelResourceInfo*>(_resources->GetData(state.Model)) : nullptr;
+        if (model && model->Parts)
+        {
             float actorWorld[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-            if (_transforms && _transforms->Has(owners[i]))
-                _transforms->GetWorldMatrix(owners[i], actorWorld);
+            if (_transforms && _transforms->Has(owner))
+                _transforms->GetWorldMatrix(owner, actorWorld);
             const uint32_t submeshes = (std::min)(data.SubmeshCount, MeshRendererMaxSubmeshes);
             const ResourceGUID* items = submeshes != 0 ? GetModelPartItems(model) : nullptr;
-            const uint64_t fallback = DrawMaterial(state, 0, data.Material, owners[i]);
-            const SceneDrawFlags flags = EditorFlagsOf(owners[i]);
+            const uint64_t fallback = DrawMaterial(state, 0, data.Material, owner);
+            const SceneDrawFlags flags = EditorFlagsOf(owner);
             for (int32_t part = 0; part < model->PartCount; ++part)
             {
                 uint64_t material = fallback;
@@ -254,7 +254,7 @@ namespace xg
                     if ((static_cast<uint32_t>(entry.Flags) & static_cast<uint32_t>(MeshRendererSubmeshFlags::Hidden)) != 0)
                         material = UINT64_MAX;
                     else
-                        material = DrawMaterial(state, s + 1, entry.Material, owners[i]);
+                        material = DrawMaterial(state, s + 1, entry.Material, owner);
                     break;
                 }
                 if (material == UINT64_MAX)
@@ -266,14 +266,80 @@ namespace xg
                 Multiply(model->Parts[part].World, actorWorld, draw.World);
                 _draws.push_back(draw);
                 if (material != 0)
-                    ++_materialDrawCount;
+                    ++materialDraws;
             }
         }
-        if (renderer == _runtimeRenderer)
-            _draws.insert(_draws.end(), _runtimeDraws.begin(), _runtimeDraws.end());
+        _drawCount += static_cast<int32_t>(_draws.size()) - static_cast<int32_t>(state.Draws.size());
+        _materialDrawCount += materialDraws - state.MaterialDraws;
+        state.MaterialDraws = materialDraws;
+        list.Assign(state.Draws, _draws.data(), _draws.size());
+    }
+
+    void MeshRenderSystemImpl::Update(Renderer* renderer, SceneDrawList& list)
+    {
+        if (!_registry || !_resources)
+            return;
+        if (renderer != _renderer)
+        {
+            for (SlotState& state : _slots)
+                state = SlotState();
+            _slots.clear();
+            _freed.clear();
+            _runtimeSlots.clear();
+            _renderer = renderer;
+            _modelType = 0;
+            _materialType = 0;
+            _drawCount = 0;
+            _materialDrawCount = 0;
+            _updateAll = true;
+        }
+        _changedActors.clear();
+        _changedActors.swap(_worldChanges);
+        _changedActors.insert(_changedActors.end(), _flagChanges.begin(), _flagChanges.end());
+        _flagChanges.clear();
+        if (!renderer)
+            return;
+        if (_modelType == 0)
+            _modelType = _resources->FindType(ModelResourceType);
+        if (_materialType == 0)
+            _materialType = _resources->FindType(MaterialResourceType);
+
+        const uint64_t resourceVersion = _resources->GetChangeVersion();
+        const bool all = _updateAll || resourceVersion != _resourceVersion;
+        _resourceVersion = resourceVersion;
+        _updateAll = false;
+        ++_pass;
+
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        uint32_t activeCount = 0;
+        const auto* elements = static_cast<const MeshRendererData*>(_registry->PeekDense(_type, &owners, &count, &activeCount));
+        if (_slots.size() < count)
+            _slots.resize(count);
+        list.Assign(_freed, nullptr, 0);
+        _touched.resize(count);
+        const uint32_t touched = _registry->TakeTouched(_type, _touched.data(), count);
+        if (all)
+        {
+            for (uint32_t i = 0; i < count; ++i)
+                UpdateElement(list, i, elements[i], owners[i], i < activeCount);
+        }
+        else
+        {
+            for (uint32_t i = 0; i < touched; ++i)
+                UpdateElement(list, _touched[i], elements[_touched[i]], owners[_touched[i]], _touched[i] < activeCount);
+            for (ActorID actor : _changedActors)
+            {
+                const int32_t slot = _registry->GetSlot(_type, actor);
+                if (slot >= 0)
+                    UpdateElement(list, static_cast<uint32_t>(slot), elements[slot], actor, static_cast<uint32_t>(slot) < activeCount);
+            }
+        }
+
+        const size_t runtimeDraws = renderer == _runtimeRenderer ? _runtimeDraws.size() : 0;
+        _drawCount += static_cast<int32_t>(runtimeDraws) - static_cast<int32_t>(_runtimeSlots.size());
+        list.Assign(_runtimeSlots, _runtimeDraws.data(), runtimeDraws);
         _runtimeDraws.clear();
-        _drawCount = static_cast<int32_t>(_draws.size() - before.size());
-        renderer->SetSceneDraws(_draws.data(), static_cast<uint32_t>(_draws.size()));
     }
 
     void MeshRenderSystemImpl::SetRenderer(Renderer* renderer)

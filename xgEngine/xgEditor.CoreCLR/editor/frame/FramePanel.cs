@@ -376,6 +376,9 @@ namespace xgEditor.CoreCLR
                 ("Draw calls", stats.Size == 0 ? "-" : stats.DrawCalls.ToString(CultureInfo.InvariantCulture), $"{stats.DrawInstances} meshes",
                     "Mesh draw calls of every view (scene, shadow, material and object draws) and the meshes they drew: draws that share "
                     + "pipeline, material and mesh become one instanced draw", false),
+                ("Culled", stats.Size == 0 ? "-" : stats.Culled.ToString("N0", CultureInfo.InvariantCulture), stats.GpuCulledLists > 0 ? "GPU" : "CPU",
+                    "Meshes the scene and material draws of every view skipped because they are off screen. Long draw lists are culled on the GPU "
+                    + $"({stats.GpuCulledLists} this frame, {stats.GpuTested:N0} meshes tested) and their counts arrive a few frames late; short ones on the CPU", false),
                 ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",
                     $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one", false),

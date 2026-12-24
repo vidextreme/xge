@@ -25,7 +25,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 | Graph | `graph/RenderGraph.*`, `graph/GraphExecutor.*`, `graph/TransientAliasing.*`, `graph/CommandStream.*` |
 | Pipeline model | `graph/RenderPipeline.*`, `graph/Blackboard.h` |
 | Stores | `graph/HistoryStore.*`, `graph/ReadbackStore.*`, `graph/PipelineVariants.h` |
-| Scene data | `graph/DrawSource.*`, `scene/GpuScene.*` |
+| Scene data | `graph/DrawSource.*`, `scene/GpuScene.*`, `scene/GpuCulling.*` |
 | Renderer | `RendererCore.*`, `features/RenderResources.h` |
 | Built-in features | `features/ForwardFeatures.cpp` |
 | Module features | `features/ExternalFeatures.*`, `features/SettingVolumes.*`, `features/StageCut.h`, `xgBase/public/xgRenderPass.h` (+ `.hpp`) |
@@ -41,7 +41,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 `Engine::Run` (`xgCore/xgEngine.cpp`), after the modules and actors update:
 
 1. `TransformSystem::Update`.
-2. The archetype drive system and the mesh render system fill the engine's scene draw list and hand it to the renderer (`SetSceneDraws` and friends).
+2. The archetype drive system and the mesh render system update the draws of the elements that changed in the engine's `SceneDrawList`, which sends the renderer only those (`UpdateSceneDraws`, section 15).
 3. `LightSystemImpl::Update` (`SetSceneLights`).
 4. `RenderSceneSystemImpl::Submit`:
    - `NoCodeFeatures::Collect` releases shader/material resources nobody asked for lately.
@@ -374,6 +374,7 @@ The convention that makes features composable: **`ViewResources::Color`/`Depth` 
 ```
 xg.Forward                         xg.Deferred
 -----------                        -----------
+View.Cull                          View.Cull
 View.Shadow                        View.Shadow
 View.Clear                         View.Clear
 View.Lit                           View.Lit
@@ -400,7 +401,7 @@ UI                                 (AfterViews: the surface)
 
 ### 9.1 Initialize
 
-Reads `XG_RENDER_STATS`, `XG_RENDER_GRAPH_DUMP`; initializes the device (requires bindless); takes the job system when it has workers; `_syncPipelines` when there are none or `XG_RENDER_SYNC_PIPELINES`; sets the pipeline budget (`XG_RENDER_PIPELINE_BUDGET` or 512); loads the pipeline cache; creates the executor (aliasing, parallel settings), the history and readback stores; reserves 512 texture slots; creates the main surface, the built-in pipelines and both base pipelines; logs one line with the adapter, frames in flight, aliasing and recording mode.
+Reads `XG_RENDER_STATS`, `XG_RENDER_GRAPH_DUMP`; initializes the device (requires bindless); takes the job system when it has workers; `_syncPipelines` when there are none or `XG_RENDER_SYNC_PIPELINES`; sets the pipeline budget (`XG_RENDER_PIPELINE_BUDGET` or 512); loads the pipeline cache; creates the executor (aliasing, parallel settings), the history, readback and cull buffer stores; reserves 512 texture slots; creates the main surface, the built-in pipelines and both base pipelines; sets the GPU culling threshold (`RenderResources::CullThreshold`, off without `IndirectDraw` or the compute pipelines); logs one line with the adapter, frames in flight, aliasing and recording mode.
 
 ### 9.2 Render()
 
@@ -414,6 +415,7 @@ Render()
   LogTransientHeaps()
   _executor->EndFrame()         pool / placed / layout aging, heap shrink
   _history->EndFrame()          swap history pairs
+  _cullBuffers->EndFrame()      free cull buffers unused for 240 frames
   _device->EndFrame()           signal, advance, wait for the reused context
   _readbacks->Harvest()         unpack copies the GPU finished
   release the resource viewer after 120 unasked frames
@@ -475,6 +477,14 @@ Targets are set up first. When a reader's surface pass is added (`AddViewPass` w
 
 All in `features/ForwardFeatures.cpp`.
 
+**View.Cull.** GPU culling (`CullFeature`, `scene/GpuCulling.*`) of the view's lists whose `GpuScene` is binned (section 14): its scene draws and material draws against the camera, and the scene draws against the shadow matrix (`PlanShadow`, shared with `View.Shadow`). Each list and camera has a work buffer and an arguments buffer from `CullBufferStore` (key `CullKey(view, kind)`, grown as needed, imported as `ShaderRead`/`Indirect`). Three compute passes each do all of the view's lists:
+
+1. `View.Cull.Test` (`cull.test.hlsl`): per slot, the six clip planes against the instance's world bounds with a small rounding allowance, and the skipped flags (`EditorHidden`); one visible bit per slot, a 64-bit mask per block of 64.
+2. `View.Cull.Count` (`cull.count.hlsl`): per page of 64 blocks, the visible slots before each block, and the page's total.
+3. `View.Cull.Compact` (`cull.compact.hlsl`): the visible slots before a slot (pages, block, mask bits) give its place, so each bin's visible instances end up next to each other **in list order**, whatever order the threads run in. Also writes `DrawIndexedArguments` per bin.
+
+It publishes `ViewCulls` (`Scene`, `Materials`, `Shadow`); passes that draw a list declare `ReadCulled` and bind it with `BindCulled`. The arguments are read back (`View.Cull.Counts`) for the statistics, which keeps these passes alive even when nothing draws the list.
+
 **View.Shadow.** Only for views lit by their world (`ViewLit`), whose world has an environment and draws, and whose `ShadowLight` is a directional light. Size = `ShadowResolution` clamped to 256..4096 (or the default). The matrix is an orthographic box around a sphere holding the view frustum up to `min(camera far, ShadowDistance)`, its centre snapped to whole shadow texels so the map doesn't shimmer. Adds a transient D32 "Sun Shadow", writes it with clear, records the casters (frustum culled against the shadow matrix, `ShadowCaster` tag, the shader's own shadow pipeline or the built-in one). Publishes `ViewShadow`. If nothing reads the map, cull removes the pass.
 
 **View.Clear.** Imports the view's persistent colour texture as `Output` (`ShaderRead → ShaderRead`), creates the transient `View HDR Color` (RGBA16F) and `View Depth` (D32), and clears both (colour with the camera's clear colour converted to linear; transparent for views that keep their contents; black for debug modes that skip features). Publishes `ViewResources`.
@@ -485,9 +495,10 @@ All in `features/ForwardFeatures.cpp`.
 
 1. `CollectDraws`: skip editor-hidden draws when asked and draws the pass's classifier refuses (outside its `DrawMode`, shaders not tagged `Forward`); frustum-cull by mesh bounds against the view-projection (`OutsideView`, one plane test per corner set); build a `DrawItem` key `MakeDrawKey(0, shader, material, mesh, depth)`; radix sort. Scratch is `thread_local`, since passes record on several threads, and the drawn/culled counters are added with `atomic_ref`.
 2. `RecordBatches`: `BuildBatches` splits the sorted items into runs with the same mesh and material (keys may collide, so the draws themselves are compared). Each batch binds its pipeline and constants once (`BeginMaterial`: pass constants once per pass, the shader's forward or G-buffer pipeline, `MaterialConstants` with 16 params + 4 bindless indices through `SetConstants`; draws without a shader use the lit fallback pipeline with their first texture) and is one instanced draw (`RecordBatch`): the draw indices go into the frame's upload memory, and `DrawConstants` (128 bytes of push constants: view-projection, then `InstanceBuffer` = the list's GPU scene, `ListBuffer`/`ListOffset` = the index list) let the vertex shader find each instance's world rows (`XGLoadTransform(SV_InstanceID)`, `draw.common.hlsli`). When the GPU scene doesn't hold the list it falls back to one direct draw per item (`InstanceBuffer = DirectDraw`, world rows in the constants), which `View.Lit` always uses.
-3. The overdraw debug mode binds `OverdrawPipeline` and batches by mesh alone.
+3. A list the GPU culled skips both: `RecordBins` classifies and sorts the bins with the same classifier and key (depth 0), binds each like a batch and records one `DrawIndexedIndirect`, `ListBuffer` being the work buffer and `ListOffset` the bin's first slot. Drawn and culled counts come from the newest arguments read back.
+4. The overdraw debug mode binds `OverdrawPipeline` and batches by mesh alone (bins stay per material).
 
-Shadow casters and `DrawObjects` use the same collect and batch path (shadow batches share the shadow pipeline and mesh; with an override material every draw of a mesh is one batch). `XG_RENDER_INSTANCING=0` makes every batch one draw (`RenderResources::MaxBatch`). Each view counts its mesh draw calls and the meshes they drew (`RenderStats::DrawCalls`/`DrawInstances`, the Frame panel's Draw calls tile).
+Shadow casters and `DrawObjects` use the same path through `RecordList` (selected-only object draws always on the CPU; shadow batches share the shadow pipeline and mesh; with an override material every draw of a mesh is one batch). `XG_RENDER_INSTANCING=0` makes every batch one draw (`RenderResources::MaxBatch`). Each view counts its mesh draw calls and the meshes they drew (`RenderStats::DrawCalls`/`DrawInstances`, the Frame panel's Draw calls tile).
 
 `DrawMode`: `Forward` (all), `ForwardOnly` (in deferred views: draws without a shader or without a G-buffer stage), `GBuffer`. `AnyInMode` skips adding a pass that would draw nothing.
 
@@ -620,11 +631,27 @@ GPU → CPU copies that never wait.
 
 **DrawSource** (`graph/DrawSource.*`). `MakeDrawKey(layer, pipeline, material, mesh, depth)` packs layer (4 bits) | pipeline slot (16) | material slot (16) | mesh slot (16) | depth (12, clamped 0..1) from the most significant bit down. `BuildBatches(items, maxCount, same, batches)` splits sorted items into runs for which `same(first, item)` holds. `SortDrawItems` is a stable LSD radix sort, 8 bits per pass, **skipping byte positions that are equal in every key** (computed as `AND` vs `OR` of all keys), which usually leaves 3–5 passes.
 
-**GpuScene** (`scene/GpuScene.*`). Every render world (`RenderWorld::Instances`) and every view's material draws (`RenderViewState::Instances`) own one, updated by `RendererCore::UpdateInstances` before the frame records anything. Each frame the draws are turned into 144-byte `GpuInstance`s (world rows with translation in `.w`, previous world rows taken from the same slot last frame, world-space AABB from the mesh bounds, mesh, material, flags) and compared with a CPU mirror. Only changed contiguous runs are copied (through transient upload memory into a device buffer that doubles from 256 instances); growth re-uploads everything. A static frame uploads nothing. The copies are fenced by `ShaderRead -> CopyDst -> ShaderRead` barriers in the upload list; between frames the buffer stays `ShaderRead`. Instanced draws read it through its raw buffer index (`BufferIndex()`); it's also the input for later GPU culling and indirect draws. `RenderStats::Instances`/`InstanceUploads` (the scene's world).
+**GpuScene** (`scene/GpuScene.*`). Every render world (`RenderWorld::Instances`) and every view's material draws (`RenderViewState::Instances`) own one, updated by `RendererCore::UpdateInstances` before the frame records anything. `Update(resources, draws, changed)` turns the draws in the `changed` slots, and those that moved last frame, into 144-byte `GpuInstance`s (world rows with translation in `.w`, previous world rows taken from the same slot last frame, world-space AABB from the mesh bounds, mesh, material, flags) and compares them with a CPU mirror. Every draw is visited instead when the whole list was replaced (`DrawChanges::All`), a mesh was created or destroyed (`RenderResources::MeshVersion`, since bounds come from the mesh) or the last upload failed. An empty draw (mesh 0) keeps its place; `Instances()` counts all slots, `Live()` those that hold a draw. Only changed contiguous runs are copied (through transient upload memory into a device buffer that doubles from 256 instances); growth re-uploads everything. A static frame uploads nothing. The copies are fenced by `ShaderRead -> CopyDst -> ShaderRead` barriers in the upload list; between frames the buffer stays `ShaderRead`. Instanced draws read it through its raw buffer index (`BufferIndex()`); it's also the input of GPU culling. `RenderStats::Instances`/`InstanceUploads` (the scene's world).
+
+**Bins.** Lists of at least `CullThreshold` draws also get bins (`InstanceBins`), one per mesh and material. `GpuInstance::Bin` holds the id, which stays the same while the bin has instances, so a new mesh doesn't change the other instances. Bins are updated per changed instance (`Add`, `Remove`, `ChangeFlags`); `Regroup` lists the slots again only when one joined or left a bin. Empty draws are in no bin. Two small buffers go up when they change: the slots (instance indices grouped by bin, in list order) and the bins (`GpuBin`: first slot, count, index count). `Binned()` is false when the list is short or an upload failed, and the CPU path takes over. `InstanceNoBounds` in the flags marks meshes without bounds, which are never culled.
 
 ---
 
 ## 15. Engine side
+
+**SceneDrawList** (`xgCore/SceneDrawList.h`, owned by `SceneDriverImpl`). Every draw of the scene owns a slot for as long as it exists: the archetype drive system and the mesh render system keep the slots of each element in its `SlotState`, and the n-th `Graphics.DrawMesh` of a frame uses the n-th of its own slots. A freed slot gets an empty `SceneDraw` until it's reused. `Submit` sends the changed slots with `Renderer::UpdateSceneDraws(slots, draws, count, total)`; `RendererCore` ignores those that are equal to what it has, and gives the list a new `DrawChanges::Version` otherwise (`ViewFingerprint` hashes that instead of the draws). `SetSceneDraws` still replaces the whole list.
+
+An element is looked at again when something it depends on may have changed:
+
+| Change | Reported by |
+|---|---|
+| Its data, or it was added or turned on or off | `ComponentDataRegistry::TakeTouched`: the pool flags every element handed out for writing (`Get`, `GetDense`, `GetDenseActive`, a script's `ref DataN`), because writes through a pointer can't be seen. Systems that only read use `PeekDense` |
+| Its world matrix | `TransformSystemImpl::AddWorldQueue`: actors are queued wherever a world matrix is written. A driver's exposed actors lead back to the driver |
+| Hidden or selected in the editor, material override | `MeshRenderSystemImpl::EditorFlagChanges` |
+| Any resource loaded, failed, went stale, or a type (un)registered | `ResourceSystem::GetChangeVersion`: every element is looked at once |
+| Another renderer | Every element, into an empty list |
+
+A new input to these draws needs a signal here, or the change shows up only when something else touches the element. `TransformSystemImpl::Update` works from a list of dirty actors as well, so a still scene doesn't walk the hierarchy.
 
 **RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the environment and volumes, and hands them over each frame (section 2).
 
@@ -658,7 +685,7 @@ The viewer is released 120 frames after the last ask.
 
 ### 16.3 Stats and logs
 
-`UpdateLastStats` fills `RenderStats` (184 bytes): views, render targets rendered/skipped and their bytes, passes, render passes, barriers, pooled textures, draws, culled, lights, instances, uploads, debug lines, CPU/wait/GPU ms, culled passes, transient textures and bytes, placed and heap bytes, compile cache counters, pipeline counts by source and budget, compiling jobs, pipeline cache hits/misses, compile ms, recording chunks/threads/encoded passes/record ms.
+`UpdateLastStats` fills `RenderStats` (200 bytes): views, render targets rendered/skipped and their bytes, passes, render passes, barriers, pooled textures, draws, culled, lights, instances, uploads, debug lines, CPU/wait/GPU ms, culled passes, transient textures and bytes, placed and heap bytes, compile cache counters, pipeline counts by source and budget, compiling jobs, pipeline cache hits/misses, compile ms, recording chunks/threads/encoded passes/record ms, mesh draw calls and the meshes they drew, draw lists culled on the GPU and the instances they tested.
 
 Logs: the init line; `[RenderGraph] transient heaps ...` when heap bytes change; with `XG_RENDER_STATS=1`, `[Render] <name> frame N: ...` every 120 frames and the compile cache line; with `XG_RENDER_GRAPH_DUMP=1`, every recompile with its reason and dump, cache reuses, and view history resets.
 
@@ -695,7 +722,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 - **Placed texture state is tracked per placement**, so the first use in a frame aliases from whatever the memory held last.
 - **Module executes are main-thread.** Their commands are encoded, so an arena failure inside `SetConstants` isn't seen at replay.
 - **The graph accepts colour slots up to 7, the executor binds up to `MaxColorTargets` (4).**
-- **Readback results lag by `FramesInFlight` frames.**
+- **Readback results lag by `FramesInFlight` frames.** So do the drawn and culled counts of lists the GPU culled.
 - **Secondary surfaces render inside `SubmitUISurface`**, before the main window's `Render()`, sharing the frame context.
 
 ---
@@ -710,6 +737,9 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | `XG_RENDER_NO_GPU=1` | software adapters only (`rhi::AdapterChoice`) |
 | `XG_RENDER_PARALLEL=0` | single-list recording |
 | `XG_RENDER_INSTANCING=0` | one draw per mesh (no batches) |
+| `XG_RENDER_GPU_CULLING=0` | cull every list on the CPU |
+| `XG_RENDER_GPU_CULLING_MIN=<n>` | the draws a list needs to be culled on the GPU (256) |
+| `XG_RENDER_LIST_ORDER=1` | CPU-culled draws keep their list order, to compare with the GPU |
 | `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |
 | `XG_RENDER_PIPELINE_CACHE=0` | don't load or save the `.xpc` file |
 | `XG_RENDER_SYNC_PIPELINES=1` | compile material pipelines on the render thread |
@@ -728,9 +758,9 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
 | Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
 | Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
-| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestSettingVolumes` |
+| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestCullBuffers`, `TestSettingVolumes` |
 | Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
 
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.
 
-`tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.
+`tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. `TestCulling` runs the culling shaders over random scenes of 1 to 100,000 draws and compares every list and argument with the CPU's. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.

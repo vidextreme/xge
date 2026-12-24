@@ -292,11 +292,20 @@ namespace xg {
             std::atomic_ref<uint32_t>(view.DrawInstances).fetch_add(instances, std::memory_order_relaxed);
         }
 
-        // A list of scene draws and the GPU scene holding one instance per draw (same order).
+        // A list the GPU culled, inside a pass's execute (no buffers: cull on the CPU).
+        struct CulledDraws
+        {
+            rhi::BufferHandle Work;
+            rhi::BufferHandle Arguments;
+            uint64_t Key = 0;
+        };
+
+        // A list of scene draws, the GPU scene holding one instance per draw (same order) and its GPU culling results.
         struct DrawList
         {
             const std::vector<SceneDraw>& Draws;
             const rg::GpuScene& Instances;
+            CulledDraws Culled;
         };
 
         // How a pass sorts a draw: not at all (Take false), else by pipeline and material slot.
@@ -334,7 +343,7 @@ namespace xg {
                 }
                 ++drawn;
                 items.push_back({ rg::MakeDrawKey(0, static_cast<uint32_t>(sort.Pipeline), static_cast<uint32_t>(sort.Material), static_cast<uint32_t>(draw.Mesh),
-                    ViewDepth(draw.World, viewProjection)), i });
+                    resources.ListOrder ? 0.0f : ViewDepth(draw.World, viewProjection)), i });
             }
             rg::SortDrawItems(items, scratch.Sort);
             return items;
@@ -404,9 +413,82 @@ namespace xg {
             CountCalls(counts, calls, instances);
         }
 
-        bool SameMaterial(const SceneDraw& a, const SceneDraw& b)
+        // Records the bins of a list the GPU culled, one indirect draw each, in the order the CPU path batches them. drawn
+        // and culled come from the newest results read back (every instance counts as drawn until then).
+        template <typename Classify, typename Begin>
+        void RecordBins(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
+            const RenderViewState& counts, const char* event, Classify&& classify, Begin&& begin, uint32_t& drawn, uint32_t& culled)
         {
-            return a.Material == b.Material;
+            DrawScratch& scratch = ThreadDrawScratch();
+            std::vector<rg::DrawItem>& items = scratch.Items;
+            items.clear();
+            const std::vector<rg::InstanceBin>& bins = list.Instances.Bins();
+            const rg::ReadbackStore::Result* results = resources.Readbacks ? resources.Readbacks->Latest(list.Culled.Key) : nullptr;
+            const size_t known = results ? results->Data.size() / sizeof(rhi::DrawIndexedArguments) : 0;
+            auto drawOf = [](const rg::InstanceBin& bin) {
+                SceneDraw draw = {};
+                draw.Mesh = bin.Mesh;
+                draw.Material = bin.Material;
+                return draw;
+            };
+            for (uint32_t b = 0; b < bins.size(); ++b)
+            {
+                const rg::InstanceBin& bin = bins[b];
+                const uint32_t tested = bin.Count - (skipEditorHidden ? bin.Hidden : 0u);
+                if (tested == 0 || !resources.FindMesh(bin.Mesh))
+                    continue;
+                const DrawClass sort = classify(drawOf(bin));
+                if (!sort.Take)
+                    continue;
+                uint32_t visible = tested;
+                if (b < known)
+                {
+                    rhi::DrawIndexedArguments arguments;
+                    std::memcpy(&arguments, results->Data.data() + b * sizeof(arguments), sizeof(arguments));
+                    visible = (std::min)(tested, arguments.InstanceCount);
+                }
+                drawn += visible;
+                culled += tested - visible;
+                items.push_back({ rg::MakeDrawKey(0, static_cast<uint32_t>(sort.Pipeline), static_cast<uint32_t>(sort.Material), bin.Mesh, 0.0f), b });
+            }
+            rg::SortDrawItems(items, scratch.Sort);
+            Event drawsEvent(commands, "%s (%u)", event, drawn);
+            DrawConstants constants = {};
+            std::memcpy(constants.ViewProjection, viewProjection, sizeof(constants.ViewProjection));
+            constants.InstanceBuffer = list.Instances.BufferIndex();
+            constants.ListBuffer = resources.Device->BufferIndex(list.Culled.Work);
+            uint32_t calls = 0;
+            for (const rg::DrawItem& item : items)
+            {
+                const rg::InstanceBin& bin = bins[item.Index];
+                constants.Texture = 0;
+                if (!begin(drawOf(bin), constants.Texture))
+                    continue;
+                const RenderMesh& mesh = *resources.FindMesh(bin.Mesh);
+                constants.ListOffset = bin.First * static_cast<uint32_t>(sizeof(uint32_t));
+                commands.BindVertexBuffer(mesh.Vertices, 0);
+                commands.BindIndexBuffer(mesh.Indices, 0, mesh.Format);
+                commands.PushConstants(&constants, sizeof(constants));
+                commands.DrawIndexedIndirect(list.Culled.Arguments, item.Index * sizeof(rhi::DrawIndexedArguments));
+                ++calls;
+            }
+            CountCalls(counts, calls, drawn);
+        }
+
+        // Records what classify takes of a list: its bins when the GPU culled it, else the draws culled here and batched by
+        // same(a, b). begin as in RecordBatches; event names the GPU event around the draws.
+        template <typename Classify, typename Same, typename Begin>
+        void RecordList(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
+            const RenderViewState& counts, const char* event, Classify&& classify, Same&& same, Begin&& begin, uint32_t& drawn, uint32_t& culled)
+        {
+            if (list.Culled.Work)
+            {
+                RecordBins(resources, commands, list, viewProjection, skipEditorHidden, counts, event, classify, begin, drawn, culled);
+                return;
+            }
+            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, viewProjection, skipEditorHidden, classify, drawn, culled);
+            Event drawsEvent(commands, "%s (%u)", event, static_cast<uint32_t>(items.size()));
+            RecordBatches(resources, commands, list, items, viewProjection, counts, same, begin);
         }
 
         // Binds a draw's material for a forward or G-buffer pass: its surface shader with the material constants, or
@@ -452,7 +534,10 @@ namespace xg {
             const bool overdraw = counts.DebugMode == RenderViewDebugMode::Overdraw && mode != DrawMode::GBuffer && resources.OverdrawPipeline;
             uint32_t drawn = 0;
             uint32_t culled = 0;
-            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, viewProjection, skipEditorHidden, [&](const SceneDraw& draw) {
+            rhi::PipelineHandle bound;
+            bool passSet = false;
+            const char* event = mode == DrawMode::GBuffer ? "G-Buffer Draws" : "Scene Draws";
+            RecordList(resources, commands, list, viewProjection, skipEditorHidden, counts, event, [&](const SceneDraw& draw) {
                 DrawClass sort;
                 if (!InMode(resources, draw, mode))
                     return sort;
@@ -465,21 +550,18 @@ namespace xg {
                     sort.Material = draw.Material;
                 }
                 return sort;
+            }, [&](const SceneDraw& a, const SceneDraw& b) { return overdraw || a.Material == b.Material; }, [&](const SceneDraw& draw, uint32_t& texture) {
+                if (!overdraw)
+                    return BeginMaterial(resources, commands, resources.FindMaterial(draw.Material), counts, shadow, mode == DrawMode::GBuffer, passSet, bound,
+                        texture);
+                if (bound != resources.OverdrawPipeline)
+                {
+                    commands.BindPipeline(resources.OverdrawPipeline);
+                    bound = resources.OverdrawPipeline;
+                }
+                return true;
             }, drawn, culled);
             CountDraws(counts, drawn, culled);
-            Event event(commands, mode == DrawMode::GBuffer ? "G-Buffer Draws (%u)" : "Scene Draws (%u)", static_cast<uint32_t>(items.size()));
-            if (overdraw)
-            {
-                commands.BindPipeline(resources.OverdrawPipeline);
-                RecordBatches(resources, commands, list, items, viewProjection, counts, [](const SceneDraw&, const SceneDraw&) { return true; },
-                    [](const SceneDraw&, uint32_t&) { return true; });
-                return;
-            }
-            rhi::PipelineHandle bound;
-            bool passSet = false;
-            RecordBatches(resources, commands, list, items, viewProjection, counts, SameMaterial, [&](const SceneDraw& draw, uint32_t& texture) {
-                return BeginMaterial(resources, commands, resources.FindMaterial(draw.Material), counts, shadow, mode == DrawMode::GBuffer, passSet, bound, texture);
-            });
         }
 
         float ToLinear(float c)
@@ -487,16 +569,38 @@ namespace xg {
             return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
         }
 
+        // The view's lists culled on the GPU this frame (empty ones without View.Cull).
+        ViewCulls CullsOf(rg::ViewSetup& setup)
+        {
+            const ViewCulls* culls = setup.View.Find<ViewCulls>();
+            return culls ? *culls : ViewCulls{};
+        }
+
+        // Declares what drawing a culled list reads.
+        void ReadCulled(rg::PassBuilder& pass, const CulledList& list)
+        {
+            if (!list)
+                return;
+            pass.Read(list.Work, rg::BufferAccess::ShaderRead);
+            pass.Read(list.Arguments, rg::BufferAccess::Indirect);
+        }
+
+        CulledDraws BindCulled(rg::PassContext& context, const CulledList& list)
+        {
+            return list ? CulledDraws{ context.Buffer(list.Work), context.Buffer(list.Arguments), list.Key } : CulledDraws{};
+        }
+
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
         // also read the view's shadow map and the render textures its materials sample that were rendered earlier in
         // this graph.
         template <typename Record>
-        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false)
+        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false, const CulledList& culled = {})
         {
             ViewData& view = *setup.View.Find<ViewData>();
             ViewResources& targets = *setup.View.Find<ViewResources>();
             rg::PassBuilder pass = setup.Graph.AddPass(name);
             pass.SetGroup(view.Group);
+            ReadCulled(pass, culled);
             if (const ViewShadow* shadow = readsShadow ? setup.View.Find<ViewShadow>() : nullptr)
                 pass.Read(shadow->Map);
             if (const FrameData* frame = readsShadow ? setup.Frame.Find<FrameData>() : nullptr)
@@ -618,6 +722,136 @@ namespace xg {
             return true;
         }
 
+        // The view's sun shadow (all but its map): false when its world has none.
+        bool PlanShadow(RenderResources& resources, const RenderViewState& state, ViewShadow& shadow)
+        {
+            if (!resources.ShadowPipeline || !ViewLit(resources, state))
+                return false;
+            const RenderWorld& world = resources.WorldOf(state);
+            if (!world.HasEnvironment || world.Draws.empty())
+                return false;
+            const SceneEnvironment& environment = world.Environment;
+            shadow.Light = PassLightIndex(world, environment.ShadowLight);
+            if (shadow.Light == NoShadowLight || world.Lights[static_cast<size_t>(environment.ShadowLight)].Type != LightType::Directional)
+                return false;
+            shadow.Size = environment.ShadowResolution
+                ? (std::max)(256u, (std::min)(environment.ShadowResolution, 4096u)) : DefaultShadowResolution;
+            return BuildShadowMatrix(state, world.Lights[static_cast<size_t>(environment.ShadowLight)], environment, shadow.Size, shadow.Matrix);
+        }
+
+        bool ShowsSceneDraws(RenderResources& resources, const RenderViewState& state)
+        {
+            if (state.World == 0 && HasFlag(state.Flags, RenderViewFlags::HideSceneDraws))
+                return false;
+            return !resources.WorldOf(state).Draws.empty();
+        }
+
+        // View.Cull: culls the view's long draw lists on the GPU (scene/GpuCulling.h) in three compute passes, each doing
+        // all of the view's lists, and asks for the resulting counts. Passes that draw those lists find them in ViewCulls.
+        class CullFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit CullFeature(RenderResources& resources) : RenderFeature("View.Cull", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                if (_resources.CullThreshold == UINT32_MAX || !_resources.CullBuffers)
+                    return;
+                const ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState& state = *view.View;
+                const RenderWorld& world = _resources.WorldOf(state);
+                const uint32_t skip = HasFlag(state.Flags, RenderViewFlags::HideEditorHidden) ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u;
+                ViewCulls culls;
+                std::vector<Job> jobs;
+                if (ShowsSceneDraws(_resources, state))
+                    Add(setup, state, CullListKind::Scene, "Cull Scene", world.Draws, world.Instances, view.ViewProjection, skip, culls.Scene, jobs);
+                Add(setup, state, CullListKind::Materials, "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, 0, culls.Materials, jobs);
+                ViewShadow shadow;
+                if (PlanShadow(_resources, state, shadow))
+                    Add(setup, state, CullListKind::Shadow, "Cull Shadow", world.Draws, world.Instances, shadow.Matrix, skip, culls.Shadow, jobs);
+                if (jobs.empty())
+                    return;
+
+                constexpr const char* Names[3] = { "View.Cull.Test", "View.Cull.Count", "View.Cull.Compact" };
+                for (uint32_t step = 0; step < 3; ++step)
+                {
+                    rg::PassBuilder pass = setup.Graph.AddPass(Names[step], rg::PassType::Compute);
+                    pass.SetGroup(view.Group);
+                    for (const Job& job : jobs)
+                    {
+                        job.List->Work = pass.Write(job.List->Work, rg::BufferAccess::StorageWrite);
+                        if (step == 2)
+                            job.List->Arguments = pass.Write(job.List->Arguments, rg::BufferAccess::StorageWrite);
+                    }
+                    std::vector<shaders::CullConstants> dispatches;
+                    for (const Job& job : jobs)
+                        dispatches.push_back(job.Constants);
+                    pass.SetExecute([pipeline = _resources.CullPipelines[step], step, dispatches = std::move(dispatches)](rg::PassContext& context) {
+                        rhi::CommandList& commands = context.Commands();
+                        commands.BindPipeline(pipeline);
+                        for (const shaders::CullConstants& constants : dispatches)
+                        {
+                            const rg::CullGroups groups = rg::CullGroupsOf(constants);
+                            commands.PushConstants(&constants, sizeof(constants));
+                            commands.Dispatch(step == 0 ? groups.Test : step == 1 ? groups.Count : groups.Compact, 1, 1);
+                        }
+                    });
+                }
+                for (const Job& job : jobs)
+                    if (_resources.Readbacks)
+                        _resources.Readbacks->RequestBuffer(setup.Graph, job.List->Key, job.List->Arguments, 0,
+                            job.Constants.BinCount * static_cast<uint32_t>(sizeof(rhi::DrawIndexedArguments)), "View.Cull.Counts");
+                setup.View.Add<ViewCulls>() = culls;
+            }
+
+        private:
+            struct Job
+            {
+                CulledList* List = nullptr;
+                shaders::CullConstants Constants = {};
+            };
+
+            void Add(rg::ViewSetup& setup, RenderViewState& state, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
+                const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, std::vector<Job>& jobs)
+            {
+                if (!instances.Binned() || instances.Instances() != draws.size())
+                    return;
+                Job job;
+                job.List = &list;
+                shaders::CullConstants& constants = job.Constants;
+                constants.SlotCount = instances.Live();
+                constants.BinCount = static_cast<uint32_t>(instances.Bins().size());
+                if (rg::CullGroupsOf(constants).Compact > rg::MaxDispatchGroups)
+                    return;
+                list.Key = CullKey(state.Id, kind);
+                rg::CullBufferStore::Buffers buffers;
+                if (!_resources.CullBuffers->Acquire(list.Key, rg::CullWorkBytes(constants.SlotCount),
+                        static_cast<uint64_t>(constants.BinCount) * sizeof(rhi::DrawIndexedArguments), buffers))
+                    return;
+                rg::BuildCullPlanes(viewProjection, constants.Planes);
+                constants.Instances = instances.BufferIndex();
+                constants.Slots = instances.SlotBufferIndex();
+                constants.Bins = instances.BinBufferIndex();
+                constants.Work = _resources.Device->BufferIndex(buffers.Work);
+                constants.Arguments = _resources.Device->BufferIndex(buffers.Arguments);
+                constants.SkipFlags = skipFlags;
+                if (constants.Work == rhi::InvalidBindless || constants.Arguments == rhi::InvalidBindless)
+                    return;
+                char label[48];
+                std::snprintf(label, sizeof(label), "%s Instances", name);
+                list.Work = setup.Graph.ImportBuffer(label, buffers.Work, buffers.WorkBytes,
+                    buffers.Created ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
+                std::snprintf(label, sizeof(label), "%s Arguments", name);
+                list.Arguments = setup.Graph.ImportBuffer(label, buffers.Arguments, buffers.ArgumentBytes,
+                    buffers.Created ? rhi::BufferState::Undefined : rhi::BufferState::Indirect, rhi::BufferState::Indirect);
+                ++state.GpuCulledLists;
+                state.GpuTested += constants.SlotCount;
+                jobs.push_back(job);
+            }
+
+            RenderResources& _resources;
+        };
+
         // View.Shadow: the sun's shadow map for the view (a transient depth texture), drawn from the shadow casters of the
         // view's world. Only views lit by a world whose environment names a directional shadow light get one; the map is
         // culled with the passes that would read it.
@@ -630,50 +864,40 @@ namespace xg {
             {
                 ViewData& view = *setup.View.Find<ViewData>();
                 RenderViewState& state = *view.View;
-                if (!_resources.ShadowPipeline || !ViewLit(_resources, state))
-                    return;
-                const RenderWorld& world = _resources.WorldOf(state);
-                if (!world.HasEnvironment || world.Draws.empty())
-                    return;
-                const SceneEnvironment& environment = world.Environment;
-                const uint32_t light = PassLightIndex(world, environment.ShadowLight);
-                if (light == NoShadowLight || world.Lights[static_cast<size_t>(environment.ShadowLight)].Type != LightType::Directional)
-                    return;
-                const uint32_t size = environment.ShadowResolution
-                    ? (std::max)(256u, (std::min)(environment.ShadowResolution, 4096u)) : DefaultShadowResolution;
-                float matrix[16];
-                if (!BuildShadowMatrix(state, world.Lights[static_cast<size_t>(environment.ShadowLight)], environment, size, matrix))
+                ViewShadow planned;
+                if (!PlanShadow(_resources, state, planned))
                     return;
                 ViewShadow& shadow = setup.View.Add<ViewShadow>();
-                std::memcpy(shadow.Matrix, matrix, sizeof(matrix));
-                shadow.Size = size;
-                shadow.Light = light;
+                shadow = planned;
+                const CulledList culled = CullsOf(setup).Shadow;
                 rg::PassBuilder pass = setup.Graph.AddPass("View.Shadow");
                 pass.SetGroup(view.Group);
+                ReadCulled(pass, culled);
                 rg::TextureInfo map;
                 map.Name = "Sun Shadow";
                 map.Size = rg::SizeMode::Absolute;
-                map.Width = size;
-                map.Height = size;
+                map.Width = shadow.Size;
+                map.Height = shadow.Size;
                 map.Format = RenderResources::DepthFormat;
                 shadow.Map = pass.WriteDepth(pass.CreateTexture(map), rhi::LoadOp::Clear, 1.0f);
                 RenderResources* resources = &_resources;
                 const RenderViewState* target = &state;
                 const xgSharedPtr<ViewShadow> data = xgMakeShared<ViewShadow>(shadow);
-                pass.SetExecute([resources, target, data](rg::PassContext& context) {
-                    RecordShadowCasters(*resources, context.Commands(), *target, data->Matrix);
+                pass.SetExecute([resources, target, data, culled](rg::PassContext& context) {
+                    RecordShadowCasters(*resources, context.Commands(), *target, data->Matrix, BindCulled(context, culled));
                 });
             }
 
         private:
-            static void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderViewState& view, const float* viewProjection)
+            static void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderViewState& view, const float* viewProjection,
+                const CulledDraws& culls)
             {
                 const RenderWorld& world = resources.WorldOf(view);
                 const bool skipEditorHidden = HasFlag(view.Flags, RenderViewFlags::HideEditorHidden);
-                Event event(commands, "Shadow Casters");
                 uint32_t drawn = 0;
                 uint32_t culled = 0;
-                const std::vector<rg::DrawItem>& items = CollectDraws(resources, world.Draws, viewProjection, skipEditorHidden, [&](const SceneDraw& draw) {
+                rhi::PipelineHandle bound;
+                RecordList(resources, commands, DrawList{ world.Draws, world.Instances, culls }, viewProjection, skipEditorHidden, view, "Shadow Casters", [&](const SceneDraw& draw) {
                     DrawClass sort;
                     const RenderShader* shader = ShaderOf(resources, draw);
                     if (shader && !HasFlag(shader->Tags, ShaderPassTags::ShadowCaster))
@@ -681,9 +905,7 @@ namespace xg {
                     sort.Take = true;
                     sort.Pipeline = shader && shader->Shadow ? resources.FindMaterial(draw.Material)->Shader : 0;
                     return sort;
-                }, drawn, culled);
-                rhi::PipelineHandle bound;
-                RecordBatches(resources, commands, DrawList{ world.Draws, world.Instances }, items, viewProjection, view,
+                },
                     [&](const SceneDraw& a, const SceneDraw& b) { return ShadowPipeline(resources, a) == ShadowPipeline(resources, b); },
                     [&](const SceneDraw& draw, uint32_t&) {
                         const rhi::PipelineHandle pipeline = ShadowPipeline(resources, draw);
@@ -693,7 +915,7 @@ namespace xg {
                             bound = pipeline;
                         }
                         return true;
-                    });
+                    }, drawn, culled);
             }
 
             static rhi::PipelineHandle ShadowPipeline(RenderResources& resources, const SceneDraw& draw)
@@ -912,19 +1134,23 @@ namespace xg {
             RenderResources& _resources;
         };
 
-        bool ShowsSceneDraws(RenderResources& resources, const RenderViewState& state)
-        {
-            if (state.World == 0 && HasFlag(state.Flags, RenderViewFlags::HideSceneDraws))
-                return false;
-            return !resources.WorldOf(state).Draws.empty();
-        }
-
         // True when any of draws would be recorded in mode (a deferred view's forward passes are skipped when the
         // G-buffer took everything).
-        bool AnyInMode(RenderResources& resources, const std::vector<SceneDraw>& draws, DrawMode mode)
+        bool AnyInMode(RenderResources& resources, const std::vector<SceneDraw>& draws, const rg::GpuScene& instances, DrawMode mode)
         {
             if (mode == DrawMode::Forward)
                 return !draws.empty();
+            if (instances.Binned())
+            {
+                for (const rg::InstanceBin& bin : instances.Bins())
+                {
+                    SceneDraw draw = {};
+                    draw.Material = bin.Material;
+                    if (bin.Count != 0 && resources.FindMesh(bin.Mesh) && InMode(resources, draw, mode))
+                        return true;
+                }
+                return false;
+            }
             for (const SceneDraw& draw : draws)
                 if (resources.FindMesh(draw.Mesh) && InMode(resources, draw, mode))
                     return true;
@@ -947,16 +1173,17 @@ namespace xg {
             {
                 ViewData& view = *setup.View.Find<ViewData>();
                 const DrawMode mode = ModeFor(*view.View, _mode);
-                if (!AnyInMode(_resources, view.View->MaterialDraws, mode))
+                if (!AnyInMode(_resources, view.View->MaterialDraws, view.View->Instances, mode))
                     return;
                 RenderResources* resources = &_resources;
                 RenderViewState* state = view.View;
                 const ViewData* data = &view;
                 const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
-                AddViewPass(setup, "View.Materials", [resources, state, data, shadow, mode](rg::PassContext& context) {
-                    RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances }, data->ViewProjection, false, *state,
-                        BindShadow(context, shadow), mode);
-                }, true);
+                const CulledList culled = CullsOf(setup).Materials;
+                AddViewPass(setup, "View.Materials", [resources, state, data, shadow, culled, mode](rg::PassContext& context) {
+                    RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culled) },
+                        data->ViewProjection, false, *state, BindShadow(context, shadow), mode);
+                }, true, culled);
             }
 
         private:
@@ -975,16 +1202,18 @@ namespace xg {
                 ViewData& view = *setup.View.Find<ViewData>();
                 RenderViewState* state = view.View;
                 const DrawMode mode = ModeFor(*state, _mode);
-                if (!ShowsSceneDraws(_resources, *state) || !AnyInMode(_resources, _resources.WorldOf(*state).Draws, mode))
+                const RenderWorld& shown = _resources.WorldOf(*state);
+                if (!ShowsSceneDraws(_resources, *state) || !AnyInMode(_resources, shown.Draws, shown.Instances, mode))
                     return;
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
                 const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
-                AddViewPass(setup, "View.Scene", [resources, state, data, shadow, mode](rg::PassContext& context) {
+                const CulledList culled = CullsOf(setup).Scene;
+                AddViewPass(setup, "View.Scene", [resources, state, data, shadow, culled, mode](rg::PassContext& context) {
                     const RenderWorld& world = resources->WorldOf(*state);
-                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances }, data->ViewProjection,
+                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
                         HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, BindShadow(context, shadow), mode);
-                }, true);
+                }, true, culled);
             }
 
         private:
@@ -1052,12 +1281,18 @@ namespace xg {
                 ViewData& view = *setup.View.Find<ViewData>();
                 RenderViewState* state = view.View;
                 ViewResources* targets = setup.View.Find<ViewResources>();
-                const bool scene = ShowsSceneDraws(_resources, *state) && AnyInMode(_resources, _resources.WorldOf(*state).Draws, DrawMode::GBuffer);
-                const bool materials = AnyInMode(_resources, state->MaterialDraws, DrawMode::GBuffer);
+                const RenderWorld& shown = _resources.WorldOf(*state);
+                const bool scene = ShowsSceneDraws(_resources, *state) && AnyInMode(_resources, shown.Draws, shown.Instances, DrawMode::GBuffer);
+                const bool materials = AnyInMode(_resources, state->MaterialDraws, state->Instances, DrawMode::GBuffer);
                 if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials) || state->DebugMode == RenderViewDebugMode::Overdraw)
                     return;
                 rg::PassBuilder pass = setup.Graph.AddPass("View.GBuffer");
                 pass.SetGroup(view.Group);
+                ViewCulls culls = CullsOf(setup);
+                if (scene)
+                    ReadCulled(pass, culls.Scene);
+                if (materials)
+                    ReadCulled(pass, culls.Materials);
                 if (const FrameData* frame = setup.Frame.Find<FrameData>())
                     for (uint64_t target : state->ReadTargets)
                         for (const auto& entry : frame->ViewColors)
@@ -1073,15 +1308,15 @@ namespace xg {
                 targets->Depth = pass.WriteDepth(targets->Depth, rhi::LoadOp::Load);
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
-                pass.SetExecute([resources, state, data, scene, materials](rg::PassContext& context) {
+                pass.SetExecute([resources, state, data, scene, materials, culls](rg::PassContext& context) {
                     const ShadowBinding none;
                     if (materials)
-                        RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances }, data->ViewProjection, false,
-                            *state, none, DrawMode::GBuffer);
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culls.Materials) },
+                            data->ViewProjection, false, *state, none, DrawMode::GBuffer);
                     if (scene)
                     {
                         const RenderWorld& world = resources->WorldOf(*state);
-                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances }, data->ViewProjection,
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, data->ViewProjection,
                             HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, none, DrawMode::GBuffer);
                     }
                 });
@@ -1418,7 +1653,7 @@ namespace xg {
             uint32_t drawn = 0;
             uint32_t culled = 0;
             const RenderMaterial* replacement = material != 0 ? resources.FindMaterial(material) : nullptr;
-            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, viewProjection, skipEditorHidden, [&](const SceneDraw& draw) {
+            RecordList(resources, commands, list, viewProjection, skipEditorHidden, view, "Object Draws", [&](const SceneDraw& draw) {
                 DrawClass sort;
                 if ((static_cast<uint32_t>(TagsOf(resources, draw)) & static_cast<uint32_t>(tags)) == 0)
                     return sort;
@@ -1432,13 +1667,12 @@ namespace xg {
                     sort.Material = draw.Material;
                 }
                 return sort;
-            }, drawn, culled);
-            RecordBatches(resources, commands, list, items, viewProjection, view,
+            },
                 [&](const SceneDraw& a, const SceneDraw& b) { return replacement || a.Material == b.Material; },
                 [&](const SceneDraw& draw, uint32_t& texture) {
                     return BeginMaterial(resources, commands, replacement ? replacement : resources.FindMaterial(draw.Material), view, shadow, false, passSet,
                         bound, texture);
-                });
+                }, drawn, culled);
         }
     }
 
@@ -1455,6 +1689,9 @@ namespace xg {
                         pass.Read(entry.second);
         const bool clear = (flags & XG_RenderDrawObjectsClear) != 0;
         const bool selectedOnly = (flags & XG_RenderDrawObjectsSelected) != 0;
+        const ViewCulls culls = selectedOnly ? ViewCulls{} : CullsOf(setup);
+        ReadCulled(pass, culls.Scene);
+        ReadCulled(pass, culls.Materials);
         constexpr float transparent[4] = {};
         color = pass.WriteColor(color, clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load, transparent);
         depth = pass.WriteDepth(depth, clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load);
@@ -1463,18 +1700,18 @@ namespace xg {
         const ViewData* data = &view;
         const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
         const ShaderPassTags filter = tags != 0 ? static_cast<ShaderPassTags>(tags) : ShaderPassTags::Forward;
-        pass.SetExecute([shared, state, data, shadow, filter, material, selectedOnly](rg::PassContext& context) {
+        pass.SetExecute([shared, state, data, shadow, culls, filter, material, selectedOnly](rg::PassContext& context) {
             const ShadowBinding binding = BindShadow(context, shadow);
             Event event(context.Commands(), "Draw Objects");
             bool passSet = false;
             rhi::PipelineHandle bound;
             if (!selectedOnly)
-                RecordObjectDraws(*shared, context.Commands(), DrawList{ state->MaterialDraws, state->Instances }, data->ViewProjection, false, *state,
-                    binding, filter, material, passSet, bound);
+                RecordObjectDraws(*shared, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culls.Materials) },
+                    data->ViewProjection, false, *state, binding, filter, material, passSet, bound);
             if (ShowsSceneDraws(*shared, *state))
             {
                 const RenderWorld& world = shared->WorldOf(*state);
-                RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances }, data->ViewProjection,
+                RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, data->ViewProjection,
                     HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound, selectedOnly);
             }
         });
@@ -1482,6 +1719,7 @@ namespace xg {
 
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
+        pipeline.Add(xgMakeUnique<CullFeature>(resources));
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
@@ -1492,6 +1730,7 @@ namespace xg {
 
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
+        pipeline.Add(xgMakeUnique<CullFeature>(resources));
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));

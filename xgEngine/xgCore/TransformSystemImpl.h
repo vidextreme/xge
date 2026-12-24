@@ -45,6 +45,11 @@ namespace xg
         int32_t CollectChanged(uint64_t since, ActorID* out, int32_t capacity) const override;
         int32_t CopyActors(ActorID* out, int32_t capacity) const override;
 
+        // Every actor whose world matrix changes, or that loses its transform, is appended to each queue (possibly more than
+        // once) until its owner empties it. The queue must outlive its registration.
+        void AddWorldQueue(std::vector<ActorID>* queue);
+        void RemoveWorldQueue(std::vector<ActorID>* queue);
+
     private:
         static void OnAdded(void* user, ActorID actor, uint32_t slot);
         static void OnRemoved(void* user, ActorID actor, uint32_t slot);
@@ -59,6 +64,8 @@ namespace xg
         void SetLocalAt(uint32_t slot, const TransformData& value);
         void SetWorldAt(uint32_t slot, const Mat4x4& world);
         void MarkDescendantsDirty(SceneNodeHierarchy* node);
+        void MarkDirty(ActorID actor, uint32_t slot);
+        void WorldChanged(ActorID actor);
 
         ScriptEngine* _engine = nullptr;
         ComponentDataRegistry* _registry = nullptr;
@@ -67,7 +74,10 @@ namespace xg
         DataPoolListener _listener = {};
         std::vector<Mat4x4> _world;
         std::vector<uint8_t> _dirty;
-        bool _anyDirty = false;
-        std::vector<ActorID> _roots;
+        // The actors of the dirty slots, since the last Update (some may be clean again by then).
+        std::vector<ActorID> _dirtyActors;
+        std::vector<ActorID> _updating;
+        std::vector<uint32_t> _chain;
+        std::vector<std::vector<ActorID>*> _worldQueues;
     };
 }

@@ -118,11 +118,15 @@ namespace xg
         case FramePhase::PreRender:
             if (_transforms)
                 _transforms->Update();
-            _sceneDraws.clear();
+            if (renderer != _drawnBy)
+                _sceneDraws.Reset();
+            _drawnBy = renderer;
             if (_archetypes)
                 _archetypes->Update(renderer, _sceneDraws, _meshes);
             if (_meshes)
                 _meshes->Update(renderer, _sceneDraws);
+            if (renderer)
+                _sceneDraws.Submit(*renderer);
             if (_lights)
                 _lights->Update(renderer);
             if (_renderScene)
@@ -174,6 +178,7 @@ namespace xg
         _archetypes = nullptr;
         _physics = nullptr;
         _audio = nullptr;
-        _sceneDraws.clear();
+        _sceneDraws.Reset();
+        _drawnBy = nullptr;
     }
 }

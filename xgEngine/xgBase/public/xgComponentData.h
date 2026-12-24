@@ -119,6 +119,13 @@ namespace xg
         virtual bool IsActorActive(ActorID actor) const = 0;
         virtual uint32_t GetActiveCount(DataTypeID type) const = 0;
         virtual void* GetDenseActive(DataTypeID type, const ActorID** owners, uint32_t* count) = 0;
+
+        // For the one system that draws or simulates a type: which elements may have changed. An element is touched when it's
+        // added, turned on or off, marked changed, or handed out for writing (Get, GetDense, GetDenseActive), even if it is
+        // only read then. TakeTouched writes up to capacity touched slots in order, clears them and returns how many it wrote.
+        virtual uint32_t TakeTouched(DataTypeID type, uint32_t* outSlots, uint32_t capacity) = 0;
+        // GetDense for reading, which touches nothing. activeCount as GetActiveCount.
+        virtual const void* PeekDense(DataTypeID type, const ActorID** owners, uint32_t* count, uint32_t* activeCount) const = 0;
     };
 
     inline uint32_t DataStride(uint32_t size, uint32_t align)

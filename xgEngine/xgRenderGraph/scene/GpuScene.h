@@ -1,14 +1,16 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// A draw list's instances in one GPU buffer (GpuInstance per draw, in draw order). Each frame the draws are compared
-// with a CPU mirror of the buffer and only the instances that changed are copied up (contiguous runs share one copy),
-// so a static frame uploads nothing. Every render world and every view's material draws own one; instanced scene draws
-// read World through the buffer's bindless index (XGBuffers[], surface.common.hlsli), and it is the input of later GPU
-// culling and indirect draws. Between frames the buffer stays in BufferState::ShaderRead.
+// A draw list's instances in one GPU buffer (GpuInstance per draw, in draw order; an empty draw keeps its place). Each
+// frame the draws that may have changed are compared with a CPU mirror of the buffer and only the instances that did are
+// copied up (contiguous runs share one copy), so a static frame uploads nothing. Every render world and every view's material draws own one; instanced scene draws
+// read World through the buffer's bindless index (XGBuffers[], draw.common.hlsli). Lists long enough for GPU culling
+// (RenderResources::CullThreshold) also get bins, one per mesh and material, which become one indirect draw each
+// (scene/GpuCulling.h). Between frames the buffers stay in BufferState::ShaderRead.
 #pragma once
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
@@ -20,7 +22,11 @@ namespace xg {
 
 namespace xg::rg {
 
-    // One instance: world rows as in DrawConstants.WorldRows (translation in .w), last frame's world rows, world-space bounds, mesh, material.
+    // GpuInstance::Flags holds the draw's SceneDrawFlags, and this bit when its mesh has no bounds (never culled).
+    inline constexpr uint32_t InstanceNoBounds = 1u << 31;
+
+    // One instance: world rows as in DrawConstants.WorldRows (translation in .w), last frame's world rows, world-space bounds, mesh, material,
+    // flags and its bin (meaningless for an empty draw, or without bins).
     struct GpuInstance
     {
         float World[12];
@@ -30,36 +36,132 @@ namespace xg::rg {
         uint32_t Mesh;
         uint32_t Material;
         uint32_t Flags;
-        uint32_t Reserved;
+        uint32_t Bin;
     };
     static_assert(sizeof(GpuInstance) == 144, "GpuInstance is read by shaders");
+
+    // The instances of one mesh and material: the slots [First, First + Count), Hidden of them editor-hidden. Free when
+    // Count is 0.
+    struct InstanceBin
+    {
+        uint32_t Mesh = 0;
+        uint32_t Material = 0;
+        uint32_t First = 0;
+        uint32_t Count = 0;
+        uint32_t Hidden = 0;
+    };
+
+    // A bin as cull.compact reads it.
+    struct GpuBin
+    {
+        uint32_t First;
+        uint32_t Count;
+        uint32_t IndexCount;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(GpuBin) == 16, "GpuBin is read by shaders");
+
+    // Groups instances into bins. A bin keeps its id while it has instances, so a new mesh doesn't change the others.
+    class InstanceBins
+    {
+    public:
+        // Add sets the instance's Bin; Remove takes one out as it was added. Instances with Mesh 0 don't belong in bins.
+        void Add(GpuInstance& instance);
+        void Remove(const GpuInstance& instance);
+        // An instance that stays in its bin changed flags.
+        void ChangeFlags(uint32_t bin, uint32_t before, uint32_t after);
+        // Frees the empty bins and lists the slots again when instances joined or left a bin since the last call. Returns
+        // whether it did.
+        bool Regroup(const std::vector<GpuInstance>& instances);
+        void Clear();
+
+        // By id, free ones included.
+        const std::vector<InstanceBin>& Bins() const { return _bins; }
+        // Instance indices grouped by bin, in list order inside a bin.
+        const std::vector<uint32_t>& Slots() const { return _slots; }
+
+    private:
+        std::vector<InstanceBin> _bins;
+        std::vector<uint32_t> _free;
+        std::vector<uint32_t> _slots;
+        std::vector<uint32_t> _next;
+        std::unordered_map<uint64_t, uint32_t> _ids;
+        bool _changed = false;
+    };
 
     class GpuScene
     {
     public:
-        // Builds the instances of draws, uploads the changed ones and grows the buffer when needed.
-        void Update(RenderResources& resources, const std::vector<SceneDraw>& draws);
+        // Brings the instances up to date with draws, uploads the changed ones and grows the buffer when needed. changed:
+        // the slots that may differ from the last call (any order, duplicates allowed), besides added or dropped ones at the
+        // end; null compares every draw.
+        void Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed = nullptr);
         // Destroys the buffer (deferred) and forgets the instances.
         void Release(RenderResources& resources);
 
+        // One per draw, empty ones included, and those that aren't empty.
         uint32_t Instances() const { return static_cast<uint32_t>(_mirror.size()); }
+        uint32_t Live() const { return _live; }
+        const std::vector<GpuInstance>& Mirror() const { return _mirror; }
+        const InstanceBins& InstanceGroups() const { return _bins; }
+        // How many draws the last Update looked at.
+        uint32_t LastVisited() const { return _lastVisited; }
         uint32_t LastUploads() const { return _lastUploads; }
         rhi::BufferHandle Buffer() const { return _buffer; }
         // The buffer's bindless index, InvalidBindless until the first Update with draws.
         uint32_t BufferIndex() const { return _bufferIndex; }
 
-        // Fills instance from draw (pure; the previous world comes from previous when it is the same slot).
+        // The bins of this frame's instances, on the GPU too: Binned is false for lists under the threshold, without GPU
+        // culling, or when an upload failed.
+        bool Binned() const { return _binned; }
+        const std::vector<InstanceBin>& Bins() const { return _bins.Bins(); }
+        uint32_t SlotBufferIndex() const { return _slotTable.Index; }
+        uint32_t BinBufferIndex() const { return _binTable.Index; }
+
+        // Fills instance from draw (pure; the previous world comes from previous, the slot's instance last frame).
         static void BuildInstance(const SceneDraw& draw, const RenderMesh* mesh, const GpuInstance* previous, GpuInstance& instance);
 
     private:
+        // A small table uploaded whole when it changes.
+        struct Table
+        {
+            rhi::BufferHandle Buffer;
+            uint32_t Index = rhi::InvalidBindless;
+            uint64_t Capacity = 0;
+        };
+
+        // Compares one slot with its draw and remembers it when it needs an upload.
+        void Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added);
+        void SetBinning(bool on);
+        // Forgets the instances, so that the next Update uploads them all.
+        void Forget();
+        bool Reserve(RenderResources& resources, uint32_t count, bool& created);
+        bool UploadInstances(RenderResources& resources);
         bool Upload(RenderResources& resources, rhi::CommandList& commands, uint32_t first, uint32_t count);
+        static bool UploadTable(RenderResources& resources, Table& table, const void* data, uint64_t size, const char* name);
+        bool UploadBins(RenderResources& resources);
 
         std::vector<GpuInstance> _mirror;
-        std::vector<GpuInstance> _next;
+        std::vector<uint32_t> _visits;
+        // Slots to upload, ascending, and those whose previous world still has to catch up with their world.
+        std::vector<uint32_t> _uploads;
+        std::vector<uint32_t> _moved;
+        std::vector<uint32_t> _nextMoved;
+        uint64_t _meshVersion = 0;
+        uint32_t _live = 0;
+        uint32_t _lastVisited = 0;
         rhi::BufferHandle _buffer;
         uint32_t _bufferIndex = rhi::InvalidBindless;
         uint32_t _capacity = 0;
         uint32_t _lastUploads = 0;
+        InstanceBins _bins;
+        std::vector<GpuBin> _binMirror;
+        std::vector<GpuBin> _binNext;
+        Table _slotTable;
+        Table _binTable;
+        bool _slotsChanged = false;
+        bool _hasBins = false;
+        bool _binned = false;
     };
 
 }

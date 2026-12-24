@@ -141,6 +141,9 @@
     <ClInclude Include="MaterialResources.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="SceneDrawList.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
     <ClInclude Include="MeshRenderSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>

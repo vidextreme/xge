@@ -1749,7 +1749,7 @@ namespace xgEditor.CoreCLR
             }
             if ((frame == 180 || frame == 240) && RenderStats.TryGet(out RenderStats stats))
                 Debug.Log($"[Instancing] frame {stats.Frame}: {stats.Draws} drawn, {stats.Culled} culled, {stats.DrawCalls} draw call(s) for {stats.DrawInstances} mesh(es), "
-                    + $"{stats.Instances} instances, {stats.InstanceUploads} uploaded, CPU {stats.CpuMs:F2} ms, GPU {stats.GpuMs:F2} ms, record {stats.RecordMs:F2} ms");
+                    + $"{stats.Instances} instances, {stats.InstanceUploads} uploaded, {stats.GpuCulledLists} list(s) culled on the GPU, CPU {stats.CpuMs:F2} ms, GPU {stats.GpuMs:F2} ms, record {stats.RecordMs:F2} ms");
         }
 
         private static void EngineAssetsTest(int frame)

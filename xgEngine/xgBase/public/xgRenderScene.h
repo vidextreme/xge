@@ -273,8 +273,12 @@ namespace xg
         // drew: instancing merges draws that share pipeline, material and mesh, so DrawCalls <= DrawInstances.
         uint32_t DrawCalls;
         uint32_t DrawInstances;
+        // Draw lists culled on the GPU (one per list and camera; the others are culled on the CPU) and the instances they
+        // tested. Their part of Draws, Culled and DrawInstances is a few frames late.
+        uint32_t GpuCulledLists;
+        uint32_t GpuTested;
     };
-    static_assert(sizeof(RenderStats) == 192, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 200, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

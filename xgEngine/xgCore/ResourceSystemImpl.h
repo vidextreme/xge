@@ -42,6 +42,7 @@ namespace xg
         bool ReadFileRange(const ResourceGUID* file, const char* extension, uint64_t offset, uint64_t size, ResourceBlob* out, uint64_t* fileSize) override;
         uint32_t Invalidate(const ResourceGUID* file) override;
         bool IsStale(ResourceHandle handle) const override;
+        uint64_t GetChangeVersion() const override { return _changeVersion; }
 
     private:
         bool FindFile(const ResourceGUID& file, const char* extension, std::filesystem::path& out);
@@ -127,5 +128,6 @@ namespace xg
         mutable std::mutex _sourceMutex;
         std::vector<Source> _sources;
         uint32_t _nextSource = 1;
+        uint64_t _changeVersion = 1;
     };
 }

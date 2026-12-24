@@ -2,8 +2,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "xgSceneDriver.h"
-#include "xgRenderer.h"
-#include <vector>
+#include "SceneDrawList.h"
 
 namespace xg
 {
@@ -48,6 +47,7 @@ namespace xg
         PhysicsSystemImpl* _physics = nullptr;
         AudioSystemImpl* _audio = nullptr;
 
-        std::vector<SceneDraw> _sceneDraws;
+        SceneDrawList _sceneDraws;
+        Renderer* _drawnBy = nullptr;
     };
 }

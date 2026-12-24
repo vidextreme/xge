@@ -4,12 +4,13 @@
 #include "ArchetypeDriveSystemImpl.h"
 #include <cstring>
 #include "MaterialResources.h"
+#include "MeshRenderSystemImpl.h"
 #include "ModelResources.h"
 #include "ArchetypeResources.h"
 #include "xgHierarchyNode.h"
 #include "xgSceneGraph.h"
 #include "xgScriptEngine.h"
-#include "xgTransforms.h"
+#include "TransformSystemImpl.h"
 
 namespace xg
 {
@@ -46,6 +47,9 @@ namespace xg
         _type = _registry->RegisterType(ownerModuleId, &desc);
         _listener = { nullptr, &ArchetypeDriveSystemImpl::OnRemoved, &ArchetypeDriveSystemImpl::OnMoved, this, &ArchetypeDriveSystemImpl::OnSwapped };
         _registry->AddListener(_type, &_listener);
+        _worlds = static_cast<TransformSystemImpl*>(transforms);
+        if (_worlds)
+            _worlds->AddWorldQueue(&_worldChanges);
     }
 
     ArchetypeDriveSystemImpl::~ArchetypeDriveSystemImpl() = default;
@@ -59,6 +63,9 @@ namespace xg
     {
         if (_registry)
             _registry->RemoveListener(_type, &_listener);
+        if (_worlds)
+            _worlds->RemoveWorldQueue(&_worldChanges);
+        _worlds = nullptr;
         ResetAll();
         _registry = nullptr;
         _resources = nullptr;
@@ -87,7 +94,10 @@ namespace xg
     void ArchetypeDriveSystemImpl::DespawnActors(SlotState& state)
     {
         SceneGraph* graph = Graph();
-        for (auto it = state.Actors.rbegin(); it != state.Actors.rend(); ++it)
+        const std::vector<SpawnedActor> actors = std::move(state.Actors);
+        state.Actors.clear();
+        state.ActorsSpawned = false;
+        for (auto it = actors.rbegin(); it != actors.rend(); ++it)
         {
             _owners.erase(it->Id);
             if (SceneNode* node = graph ? graph->GetNode(it->Id) : nullptr)
@@ -96,12 +106,10 @@ namespace xg
         for (auto it = _pending.begin(); it != _pending.end();)
         {
             bool mine = false;
-            for (const SpawnedActor& actor : state.Actors)
+            for (const SpawnedActor& actor : actors)
                 mine = mine || actor.Id == it->Actor;
             it = mine ? _pending.erase(it) : it + 1;
         }
-        state.Actors.clear();
-        state.ActorsSpawned = false;
     }
 
     void ArchetypeDriveSystemImpl::SpawnActors(SlotState& state, ActorID owner, const ArchetypeResourceData& object)
@@ -191,6 +199,9 @@ namespace xg
 
     void ArchetypeDriveSystemImpl::ReleaseState(SlotState& state)
     {
+        _freed.insert(_freed.end(), state.Draws.begin(), state.Draws.end());
+        _drawCount -= static_cast<int32_t>(state.Draws.size());
+        _readyCount -= static_cast<int32_t>(state.Ready);
         DespawnActors(state);
         ReleaseParts(state);
         if (_resources && state.Archetype != 0)
@@ -334,20 +345,100 @@ namespace xg
         return true;
     }
 
-    void ArchetypeDriveSystemImpl::Update(Renderer* renderer, std::vector<SceneDraw>& draws, const MeshRenderSystem* hidden)
+    void ArchetypeDriveSystemImpl::CollectDraws(const SlotState& state, const ArchetypeResourceData& object, ActorID owner, SceneDrawFlags flags)
     {
-        _drawCount = 0;
-        _readyCount = 0;
+        float actorWorld[16];
+        ActorWorld(owner, actorWorld);
+        for (size_t p = 0; p < object.Parts.size() && p < state.Parts.size(); ++p)
+        {
+            const ArchetypePart& part = object.Parts[p];
+            const PartState& handles = state.Parts[p];
+            if (handles.Model == 0 || _resources->GetState(handles.Model) != ResourceState::Ready)
+                continue;
+            const auto* model = static_cast<const ModelResourceInfo*>(_resources->GetData(handles.Model));
+            if (!model || !model->Parts)
+                continue;
+            const ResourceGUID* items = GetModelPartItems(model);
+            uint64_t material = 0;
+            if (handles.Material != 0 && _resources->GetState(handles.Material) == ResourceState::Ready)
+                material = ResolveMaterial(handles.Material);
+            if (material == 0 && xg::IsMaterialBroken(handles.Material))
+                material = xg::ResolveErrorMaterial();
+            else if (handles.Material == 0 && IsZero(part.Material))
+                material = xg::ResolveDefaultMaterial();
+            float nodeWorld[16];
+            Multiply(object.Nodes[static_cast<size_t>(part.Node)].Baked, actorWorld, nodeWorld);
+            for (int32_t m = 0; m < model->PartCount; ++m)
+            {
+                if (!IsZero(part.Submesh) && (!items || !SameGuid(items[m], part.Submesh)))
+                    continue;
+                SceneDraw draw = {};
+                draw.Mesh = model->Parts[m].Mesh;
+                draw.Material = material;
+                draw.Flags = flags;
+                Multiply(model->Parts[m].World, nodeWorld, draw.World);
+                _draws.push_back(draw);
+            }
+        }
+    }
+
+    void ArchetypeDriveSystemImpl::UpdateDriver(SceneDrawList& list, ActorID actor, const MeshRenderSystemImpl* meshes)
+    {
+        int32_t slot = _registry->GetSlot(_type, actor);
+        if (slot < 0 || _slots[static_cast<size_t>(slot)].Pass == _pass)
+            return;
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        uint32_t activeCount = 0;
+        const ArchetypeDriverData data = static_cast<const ArchetypeDriverData*>(_registry->PeekDense(_type, &owners, &count, &activeCount))[slot];
+        const bool active = static_cast<uint32_t>(slot) < activeCount;
+        SlotState& before = _slots[static_cast<size_t>(slot)];
+        if (active && before.ActorsSpawned && (before.Owner != actor || !SameGuid(before.ArchetypeGuid, data.Archetype) || _resources->IsStale(before.Archetype)))
+        {
+            DespawnActors(before);
+            slot = _registry->GetSlot(_type, actor);
+            if (slot < 0)
+                return;
+        }
+        SlotState& state = _slots[static_cast<size_t>(slot)];
+        state.Pass = _pass;
+        _draws.clear();
+        if (active)
+            Track(state, data);
+        const ArchetypeResourceData* object = active ? ReadyObject(state) : nullptr;
+        _readyCount += static_cast<int32_t>(object != nullptr) - static_cast<int32_t>(state.Ready);
+        state.Ready = object != nullptr;
+        if (object)
+        {
+            if (!state.ActorsSpawned)
+                SpawnActors(state, actor, *object);
+            else if (_transforms)
+                HoldActors(state, *object);
+            if ((static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(ArchetypeDriverFlags::Hidden)) == 0)
+                CollectDraws(state, *object, actor, meshes ? meshes->EditorFlagsOf(actor) : SceneDrawFlags::None);
+        }
+        _drawCount += static_cast<int32_t>(_draws.size()) - static_cast<int32_t>(state.Draws.size());
+        list.Assign(state.Draws, _draws.data(), _draws.size());
+    }
+
+    void ArchetypeDriveSystemImpl::Update(Renderer* renderer, SceneDrawList& list, const MeshRenderSystemImpl* meshes)
+    {
         if (!_registry || !_resources)
             return;
         if (renderer != _renderer)
         {
             ResetAll();
+            _freed.clear();
             _renderer = renderer;
             _archetypeType = 0;
             _modelType = 0;
             _materialType = 0;
+            _drawCount = 0;
+            _readyCount = 0;
+            _updateAll = true;
         }
+        _changedActors.clear();
+        _changedActors.swap(_worldChanges);
         if (!renderer)
             return;
         if (_archetypeType == 0)
@@ -357,66 +448,35 @@ namespace xg
         if (_materialType == 0)
             _materialType = _resources->FindType(MaterialResourceType);
 
-        const size_t first = draws.size();
+        const uint64_t resourceVersion = _resources->GetChangeVersion();
+        const bool all = _updateAll || resourceVersion != _resourceVersion;
+        _resourceVersion = resourceVersion;
+        _updateAll = false;
+        ++_pass;
+
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        auto* elements = static_cast<const ArchetypeDriverData*>(_registry->GetDenseActive(_type, &owners, &count));
+        _registry->PeekDense(_type, &owners, &count, nullptr);
         if (_slots.size() < count)
             _slots.resize(count);
-        for (uint32_t i = 0; i < count && elements; ++i)
+        list.Assign(_freed, nullptr, 0);
+        _touched.resize(count);
+        const uint32_t touched = _registry->TakeTouched(_type, _touched.data(), count);
+        if (count == 0)
+            return;
+        if (all)
+            _changedActors.assign(owners, owners + count);
+        else
         {
-            const ArchetypeDriverData& data = elements[i];
-            SlotState& state = _slots[i];
-            Track(state, data);
-            const ArchetypeResourceData* object = ReadyObject(state);
-            if (!object)
-                continue;
-            ++_readyCount;
-            if (state.ActorsSpawned && state.Owner != owners[i])
-                DespawnActors(state);
-            if (!state.ActorsSpawned)
-                SpawnActors(state, owners[i], *object);
-            else if (_transforms)
-                HoldActors(state, *object);
-            if ((static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(ArchetypeDriverFlags::Hidden)) != 0)
-                continue;
-            float actorWorld[16];
-            ActorWorld(owners[i], actorWorld);
-            const SceneDrawFlags flags = static_cast<SceneDrawFlags>(
-                (hidden && hidden->IsEditorHidden(owners[i]) ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u)
-                | (hidden && hidden->IsEditorSelected(owners[i]) ? static_cast<uint32_t>(SceneDrawFlags::EditorSelected) : 0u));
-            for (size_t p = 0; p < object->Parts.size() && p < state.Parts.size(); ++p)
-            {
-                const ArchetypePart& part = object->Parts[p];
-                const PartState& handles = state.Parts[p];
-                if (handles.Model == 0 || _resources->GetState(handles.Model) != ResourceState::Ready)
-                    continue;
-                const auto* model = static_cast<const ModelResourceInfo*>(_resources->GetData(handles.Model));
-                if (!model || !model->Parts)
-                    continue;
-                const ResourceGUID* items = GetModelPartItems(model);
-                uint64_t material = 0;
-                if (handles.Material != 0 && _resources->GetState(handles.Material) == ResourceState::Ready)
-                    material = ResolveMaterial(handles.Material);
-                if (material == 0 && xg::IsMaterialBroken(handles.Material))
-                    material = xg::ResolveErrorMaterial();
-                else if (handles.Material == 0 && IsZero(part.Material))
-                    material = xg::ResolveDefaultMaterial();
-                float nodeWorld[16];
-                Multiply(object->Nodes[static_cast<size_t>(part.Node)].Baked, actorWorld, nodeWorld);
-                for (int32_t m = 0; m < model->PartCount; ++m)
-                {
-                    if (!IsZero(part.Submesh) && (!items || !SameGuid(items[m], part.Submesh)))
-                        continue;
-                    SceneDraw draw = {};
-                    draw.Mesh = model->Parts[m].Mesh;
-                    draw.Material = material;
-                    draw.Flags = flags;
-                    Multiply(model->Parts[m].World, nodeWorld, draw.World);
-                    draws.push_back(draw);
-                }
-            }
+            for (ActorID& actor : _changedActors)
+                if (const ActorID owner = GetCompositionOwner(actor))
+                    actor = owner;
+            for (uint32_t i = 0; i < touched; ++i)
+                _changedActors.push_back(owners[_touched[i]]);
+            if (meshes)
+                _changedActors.insert(_changedActors.end(), meshes->EditorFlagChanges().begin(), meshes->EditorFlagChanges().end());
         }
-        _drawCount = static_cast<int32_t>(draws.size() - first);
+        for (ActorID actor : _changedActors)
+            UpdateDriver(list, actor, meshes);
     }
 }

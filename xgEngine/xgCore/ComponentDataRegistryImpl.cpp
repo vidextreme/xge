@@ -101,6 +101,7 @@ namespace xg
             return nullptr;
         const uint32_t slot = entry->Pool->Add(actor, NextVersion(), nullptr, _inactive.empty() || !_inactive.contains(actor));
         ++entry->Pool->RefCount(slot);
+        entry->Pool->Touch(slot);
         return entry->Pool->Data(slot);
     }
 
@@ -147,7 +148,10 @@ namespace xg
     {
         TypeEntry* entry = Find(type);
         const int32_t slot = entry ? entry->Pool->Find(actor) : -1;
-        return slot >= 0 ? entry->Pool->Data(static_cast<uint32_t>(slot)) : nullptr;
+        if (slot < 0)
+            return nullptr;
+        entry->Pool->Touch(static_cast<uint32_t>(slot));
+        return entry->Pool->Data(static_cast<uint32_t>(slot));
     }
 
     int32_t ComponentDataRegistryImpl::GetSlot(DataTypeID type, ActorID actor) const
@@ -169,7 +173,10 @@ namespace xg
             *owners = entry ? entry->Pool->Owners() : nullptr;
         if (count)
             *count = entry ? entry->Pool->Count() : 0;
-        return entry ? entry->Pool->Dense() : nullptr;
+        if (!entry)
+            return nullptr;
+        entry->Pool->TouchAll();
+        return entry->Pool->Dense();
     }
 
     uint64_t ComponentDataRegistryImpl::GetCurrentVersion() const
@@ -187,7 +194,10 @@ namespace xg
     {
         TypeEntry* entry = Find(type);
         if (entry && slot < entry->Pool->Count())
+        {
             entry->Pool->Stamp(slot, NextVersion());
+            entry->Pool->Touch(slot);
+        }
     }
 
     void ComponentDataRegistryImpl::MarkAllChanged(DataTypeID type)
@@ -449,6 +459,27 @@ namespace xg
             *owners = entry ? entry->Pool->Owners() : nullptr;
         if (count)
             *count = entry ? entry->Pool->ActiveCount() : 0;
+        if (!entry)
+            return nullptr;
+        entry->Pool->TouchAll();
+        return entry->Pool->Dense();
+    }
+
+    uint32_t ComponentDataRegistryImpl::TakeTouched(DataTypeID type, uint32_t* outSlots, uint32_t capacity)
+    {
+        TypeEntry* entry = Find(type);
+        return entry ? entry->Pool->TakeTouched(outSlots, capacity) : 0;
+    }
+
+    const void* ComponentDataRegistryImpl::PeekDense(DataTypeID type, const ActorID** owners, uint32_t* count, uint32_t* activeCount) const
+    {
+        const TypeEntry* entry = Find(type);
+        if (owners)
+            *owners = entry ? entry->Pool->Owners() : nullptr;
+        if (count)
+            *count = entry ? entry->Pool->Count() : 0;
+        if (activeCount)
+            *activeCount = entry ? entry->Pool->ActiveCount() : 0;
         return entry ? entry->Pool->Dense() : nullptr;
     }
 }

@@ -195,5 +195,9 @@ namespace xg
         // Reads up to size bytes from offset of the file ReadFile would read (fewer at its end; size 0 reads nothing) and
         // reports the file's size. Any thread. Free the bytes with FreeBlob.
         virtual bool ReadFileRange(const ResourceGUID* file, const char* extension, uint64_t offset, uint64_t size, ResourceBlob* out, uint64_t* fileSize) = 0;
+
+        // Goes up whenever a held resource may answer differently: one finished loading or failed, went stale, or a type was
+        // registered or unregistered. While it stays the same, so do GetState, GetData and IsStale of the handles you hold.
+        virtual uint64_t GetChangeVersion() const = 0;
     };
 }
