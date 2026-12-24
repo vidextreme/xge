@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "c2f52807db2659b7a2cbee721a56c658",
+    "tags": [
+      "katamari",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "prefab",
+        "path": "",
+        "guid": "ce59ad5168965487bd0cde669c79e9ef"
+      }
+    ]
+  },
+  "base": null,
+  "root": "83a46512c5575539bb81d89e012fdf47",
+  "actors": [
+    {
+      "id": "83a46512c5575539bb81d89e012fdf47",
+      "name": "Lamp Post",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "6ccc494134f05304b16f6df007064713",
+      "name": "Post",
+      "parent": "83a46512c5575539bb81d89e012fdf47",
+      "transform": {
+        "position": [
+          0,
+          1.1,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.16,
+          2.2,
+          0.16
+        ]
+      },
+      "components": [
+        {
+          "id": "ae4cc524f8e55cee",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "7b98508b22b25ddf",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5e18c9b6ae5f56c19c0f070f28ecd74c",
+      "name": "Lamp",
+      "parent": "83a46512c5575539bb81d89e012fdf47",
+      "transform": {
+        "position": [
+          0,
+          2.4,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "2d8e103feb9c5c3f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5865292021492045014,
+                    "Lo": 12078497660134636800
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "7edf583559035a78",
+          "type": "xg.Light, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Type": {
+                "type": "xg.LightType",
+                "value": "Point"
+              },
+              "Flags": {
+                "type": "xg.LightFlags",
+                "value": "None"
+              },
+              "Intensity": {
+                "type": "System.Single",
+                "value": 8
+              },
+              "Range": {
+                "type": "System.Single",
+                "value": 11
+              },
+              "Color": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 1,
+                  "g": 0.82,
+                  "b": 0.55,
+                  "a": 1
+                }
+              },
+              "SpotAngle": {
+                "type": "System.Single",
+                "value": 45
+              },
+              "InnerSpotAngle": {
+                "type": "System.Single",
+                "value": 30
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

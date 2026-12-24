@@ -1,0 +1,427 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "7dbf61d532bd5c64a1745b91b3ce5d0d",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "prefab",
+        "path": "",
+        "guid": "295530e7a52e5088ad49eb43eafd515d"
+      }
+    ]
+  },
+  "base": null,
+  "root": "2a36da5f1a7858f09bbf7742502e4de4",
+  "actors": [
+    {
+      "id": "2a36da5f1a7858f09bbf7742502e4de4",
+      "name": "Coral Block",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "53b9c20786a95c4f",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 2
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        },
+        {
+          "id": "a8e9d82f062b549d",
+          "type": "SampleGame.Sticky, SampleGame.CoreCLR",
+          "fields": {
+            "Size": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "Sound": {
+              "type": "xg.AudioEvent",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "3b62e383718c5451b1de7095273f81e1",
+      "name": "Part 1",
+      "parent": "2a36da5f1a7858f09bbf7742502e4de4",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "ba6d844ddfcf5e5b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6e09e8204c3958e383d9ce210fd267df",
+      "name": "Part 2",
+      "parent": "2a36da5f1a7858f09bbf7742502e4de4",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.7,
+          0.7,
+          1.02
+        ]
+      },
+      "components": [
+        {
+          "id": "c1e817f184f75e39",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "484c2f1274fc5dba9b3e3fdf9a428ba5",
+      "name": "Part 3",
+      "parent": "2a36da5f1a7858f09bbf7742502e4de4",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1.02,
+          0.7,
+          0.7
+        ]
+      },
+      "components": [
+        {
+          "id": "b76f41fcff845708",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "32743ed8b061523597547e4e4cd0c9d0",
+      "name": "Part 4",
+      "parent": "2a36da5f1a7858f09bbf7742502e4de4",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.3,
+          0.5,
+          1.05
+        ]
+      },
+      "components": [
+        {
+          "id": "67725f7a637853ad",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a0d92b2652e551aeb6c883bc6530fbd3",
+      "name": "Part 5",
+      "parent": "2a36da5f1a7858f09bbf7742502e4de4",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1.05,
+          0.5,
+          0.3
+        ]
+      },
+      "components": [
+        {
+          "id": "aa7b5d3c7ea65d90",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

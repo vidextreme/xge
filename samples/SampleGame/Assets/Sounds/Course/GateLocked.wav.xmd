@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "5b76317bdd685b91ba4e1485d925214c",
+  "tags": [
+    "audio",
+    "katamari"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "GateLocked",
+        "useAs": "event",
+        "volume": 0.6,
+        "pitch": 1,
+        "loop": false,
+        "spatial": true,
+        "minDistance": 8,
+        "maxDistance": 60,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "0eb3245c5b395cec80a57c10870b64e0"
+    }
+  ]
+}

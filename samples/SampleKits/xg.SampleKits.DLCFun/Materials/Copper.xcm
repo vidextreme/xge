@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "10dfeebb07e3598a89a520d1b1ddf9c7",
+    "tags": [
+      "level2",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "e28c44b66a4159f3b59446ca1382249f"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      0.72,
+      0.33,
+      0.14,
+      1
+    ],
+    "Smoothness": [
+      0.65,
+      0,
+      0,
+      0
+    ]
+  },
+  "textures": {}
+}

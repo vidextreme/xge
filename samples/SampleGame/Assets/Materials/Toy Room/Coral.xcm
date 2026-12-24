@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "93402cdf4dbc5838b22bb94675a0b0c4",
+    "tags": [
+      "katamari",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "3dc6826a66375a9391ed76949db0979f"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      0.88,
+      0.26,
+      0.2,
+      1
+    ],
+    "Smoothness": [
+      0.4,
+      0,
+      0,
+      0
+    ]
+  },
+  "textures": {}
+}

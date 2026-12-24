@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "5985c8bf708b4f2fa3b4b0dd04de3868",
+  "tags": [
+    "audio",
+    "level2"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "streamed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "MusicSkyFactory",
+        "useAs": "event",
+        "volume": 0.5,
+        "pitch": 1,
+        "loop": true,
+        "spatial": false,
+        "minDistance": 1,
+        "maxDistance": 50,
+        "maxPlaying": 1,
+        "bus": "Music"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "5bb5ed7e778442c4b4cd07f55f1c9b71"
+    }
+  ]
+}

@@ -202,17 +202,14 @@ namespace xgEditor.CoreCLR
             if (editorContext is not null)
                 ScriptModuleLoader.WaitForUnload(editorContext, $"{project.Name} editor scripts");
 
-            _scripts = ScriptModuleLoader.Load(ProjectModuleId, project.ScriptAssemblyPath, state);
+            _scripts = ScriptModuleLoader.Load(ProjectModuleId, project.ScriptAssemblyPath, state, beforeRestore: KitService.LoadRuntime);
             if (_scripts is null && previousImage is not null)
             {
                 Debug.LogError($"[Scripts] {project.Name}: the new build failed to load; running the previous build again.");
-                _scripts = ScriptModuleLoader.Load(ProjectModuleId, Path.GetDirectoryName(project.ScriptAssemblyPath)!, previousImage, previousSymbols, state);
+                _scripts = ScriptModuleLoader.Load(ProjectModuleId, Path.GetDirectoryName(project.ScriptAssemblyPath)!, previousImage, previousSymbols, state, beforeRestore: KitService.LoadRuntime);
             }
             if (_scripts is not null)
-            {
-                KitService.LoadRuntime(_scripts.Context);
                 PlayMode.ApplyToScripts();
-            }
             HostScriptTypes();
             LoadEditorAssembly(project);
             Selection.Refresh();

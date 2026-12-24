@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "c7c7e2b5db0f517c9352cdd96fa44022",
+    "tags": [
+      "level2",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "a4cc17dcfe9756f5b60e89e50ba1d277"
+      }
+    ],
+    "names": {
+      "389b08c5dee04ca29a50b11832169547": "engine/shaders/surface.unlit.hlsl"
+    }
+  },
+  "shader": "389b08c5dee04ca29a50b11832169547",
+  "params": {
+    "Color": [
+      0.1,
+      0.6,
+      1,
+      1
+    ]
+  },
+  "textures": {}
+}

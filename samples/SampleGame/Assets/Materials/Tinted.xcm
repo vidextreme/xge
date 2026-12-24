@@ -2,7 +2,10 @@
   "version": 2,
   "meta": {
     "guid": "1ea527cd0f6d4f499d0a5fd9770df001",
-    "tags": [],
+    "tags": [
+      "look",
+      "shared"
+    ],
     "items": [
       {
         "kind": "material",

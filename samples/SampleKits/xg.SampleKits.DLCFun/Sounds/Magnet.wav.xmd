@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "2bf6805756455a649c3136d7aa68259d",
+  "tags": [
+    "audio",
+    "level2"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "Magnet",
+        "useAs": "event",
+        "volume": 0.45,
+        "pitch": 1,
+        "loop": true,
+        "spatial": true,
+        "minDistance": 2,
+        "maxDistance": 14,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "7e36ddd38d215f36b1316a53257fdf5a"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "guid": "e242458b05f75b9680db3e1995022218",
+  "id": "BallPickup",
+  "tags": [],
+  "volume": [
+    0.6,
+    0.75
+  ],
+  "pitch": [
+    0.92,
+    1.1
+  ],
+  "loop": false,
+  "spatial": true,
+  "minDistance": 4,
+  "maxDistance": 40,
+  "maxPlaying": 6,
+  "bus": "Effects",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "00111cc8865c5563856a1a3da3074308",
+      "name": "Pickup1",
+      "weight": 1
+    },
+    {
+      "clip": "86aa121c68d459ad8d9e1062d3dde1b2",
+      "name": "Pickup2",
+      "weight": 1
+    },
+    {
+      "clip": "09f57b6fa86755fe9832a3050833adc7",
+      "name": "Pickup3",
+      "weight": 1
+    }
+  ]
+}

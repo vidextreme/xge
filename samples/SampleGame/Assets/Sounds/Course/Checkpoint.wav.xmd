@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "e563742d77ae5acf83995eaf9d17a1b2",
+  "tags": [
+    "audio",
+    "katamari"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "Checkpoint",
+        "useAs": "event",
+        "volume": 0.7,
+        "pitch": 1,
+        "loop": false,
+        "spatial": true,
+        "minDistance": 6,
+        "maxDistance": 60,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "7c2965dc5c5f559982a52dd53cf70fd7"
+    }
+  ]
+}

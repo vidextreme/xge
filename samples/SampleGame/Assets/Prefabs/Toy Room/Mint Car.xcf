@@ -1,0 +1,667 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "b41e4c8ded2c5a318dbbb09c90ef74fc",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "prefab",
+        "path": "",
+        "guid": "085f517dcee35213b44fce31bca9c73e"
+      }
+    ]
+  },
+  "base": null,
+  "root": "5d9c5cce591450679af7656e08364e56",
+  "actors": [
+    {
+      "id": "5d9c5cce591450679af7656e08364e56",
+      "name": "Mint Car",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "937eeafc3bb65a0c",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0.56,
+                  "y": 0.5,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 2
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        },
+        {
+          "id": "368876d174605872",
+          "type": "SampleGame.Sticky, SampleGame.CoreCLR",
+          "fields": {
+            "Size": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "Sound": {
+              "type": "xg.AudioEvent",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "81ccd8ee9ccc5c8099e321cf888e48c7",
+      "name": "Part 1",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          0,
+          -0.06,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.5,
+          0.22,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "37b2626c40f45d35",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110dd92652dc5ac88bd6a16937b7df8c",
+      "name": "Part 2",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          0,
+          0.12,
+          -0.04
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.44,
+          0.2,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "a861d358791f57d1",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 4290531349630506292,
+                    "Lo": 9845759948894465723
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "52dfbc21ee135b39ad977a41e6511306",
+      "name": "Part 3",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          0,
+          0.235,
+          -0.04
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.46,
+          0.03,
+          0.52
+        ]
+      },
+      "components": [
+        {
+          "id": "217b8ff118bf5847",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0e8a78fd66e35099ac7dc878c5153adf",
+      "name": "Part 4",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          -0.24,
+          -0.14,
+          -0.3
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.12,
+          0.22,
+          0.22
+        ]
+      },
+      "components": [
+        {
+          "id": "35b403358ffe5e32",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ad1dc0f387b551c580f4e23fec8b8991",
+      "name": "Part 5",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          -0.24,
+          -0.14,
+          0.3
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.12,
+          0.22,
+          0.22
+        ]
+      },
+      "components": [
+        {
+          "id": "33c66b42146c5735",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9cb2558489845dc89fe7daab20cdbaef",
+      "name": "Part 6",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          0.24,
+          -0.14,
+          -0.3
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.12,
+          0.22,
+          0.22
+        ]
+      },
+      "components": [
+        {
+          "id": "e64b84b38e5b56ce",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7b0b02fa526a5e14a9de6a659c56ef93",
+      "name": "Part 7",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          0.24,
+          -0.14,
+          0.3
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.12,
+          0.22,
+          0.22
+        ]
+      },
+      "components": [
+        {
+          "id": "ab9bc84deb4c593e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "26e9715682415b508800042e7755aef9",
+      "name": "Part 8",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          -0.16,
+          -0.05,
+          0.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.1,
+          0.1,
+          0.05
+        ]
+      },
+      "components": [
+        {
+          "id": "1ef3a272ca0b5ec0",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5865292021492045014,
+                    "Lo": 12078497660134636800
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "78ff1366619b5c11afa7126d2af5c2a4",
+      "name": "Part 9",
+      "parent": "5d9c5cce591450679af7656e08364e56",
+      "transform": {
+        "position": [
+          0.16,
+          -0.05,
+          0.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          0.1,
+          0.1,
+          0.05
+        ]
+      },
+      "components": [
+        {
+          "id": "1ee9ee49c2115790",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5865292021492045014,
+                    "Lo": 12078497660134636800
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

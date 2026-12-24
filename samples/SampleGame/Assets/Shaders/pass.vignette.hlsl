@@ -1,4 +1,4 @@
-// The pass of the Vignette render feature (Scripts/Vignette.cs): input 0 darkened towards XGParams[1].rgb away from the
+// The pass of the Vignette render feature (Scripts/Rendering/Vignette.cs): input 0 darkened towards XGParams[1].rgb away from the
 // centre (XGParams[0].zw, in uv), by intensity (XGParams[0].x, 0..1) with a falloff exponent from smoothness (.y).
 
 //@pass fullscreen

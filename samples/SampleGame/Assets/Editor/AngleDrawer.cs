@@ -6,7 +6,7 @@ using xg.math;
 namespace SampleGame.Editor
 {
     // Attribute drawer example. [CustomPropertyDrawer(typeof(AngleAttribute))] draws every field marked [Angle]
-    // (see Scripts/AngleAttribute.cs and Orbiter.Phase). OnGUI gets a SerializedProperty: read and write the value
+    // (see Scripts/Common/AngleAttribute.cs and Orbiter.Phase). OnGUI gets a SerializedProperty: read and write the value
     // through it (FloatValue here), which writes straight into the live component. NumberFieldDrawing.Draw draws the
     // standard number row; below it a dial shows the angle and can be dragged.
     [CustomPropertyDrawer(typeof(AngleAttribute))]

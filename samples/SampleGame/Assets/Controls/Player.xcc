@@ -2,7 +2,10 @@
   "version": 1,
   "meta": {
     "guid": "7c6e57ba650b4537a125597d030aac01",
-    "tags": [],
+    "tags": [
+      "circus",
+      "gameplay"
+    ],
     "items": [
       {
         "kind": "controls",

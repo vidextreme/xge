@@ -5,7 +5,7 @@ using xg;
 
 namespace xgEditor.CoreCLR
 {
-    // XG_SCRIPT_TEST_RELOAD hook: before each reload, sets Orbiter.Speed on "Planet" (SampleGame's Showcase scene) to a
+    // XG_SCRIPT_TEST_RELOAD hook: before each reload, sets Orbiter.Speed on "Planet" (SampleGame's Circus scene) to a
     // new value and remembers it; after the reload, logs whether the actor id and the value came through.
     internal static class ScriptReloadTest
     {

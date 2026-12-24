@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "9ce2d0aed43958c2a5148ecdf413a01f",
+  "tags": [
+    "audio",
+    "level2"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "BoostPad",
+        "useAs": "event",
+        "volume": 0.8,
+        "pitch": 1,
+        "loop": false,
+        "spatial": true,
+        "minDistance": 5,
+        "maxDistance": 60,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "8c83a9f98e085107b22145067519bc31"
+    }
+  ]
+}

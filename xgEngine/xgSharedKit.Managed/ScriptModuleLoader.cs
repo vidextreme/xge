@@ -45,15 +45,17 @@ namespace xg
         }
 
         // Loads the assembly at path (its folder supplies its dependencies) as module id. state: a ReloadState capture
-        // to restore (a reload), or null for a first load. Returns null when loading or the module's Init fails.
-        public static LoadedScriptModule? Load(string id, string path, string? state = null, string? parentId = null, string? group = null)
+        // to restore (a reload), or null for a first load. beforeRestore can load more assemblies into the context, whose
+        // components the capture may hold (kits). Returns null when loading or the module's Init fails.
+        public static LoadedScriptModule? Load(string id, string path, string? state = null, string? parentId = null, string? group = null,
+            Action<ScriptLoadContext>? beforeRestore = null)
         {
             string pdb = Path.ChangeExtension(path, ".pdb");
-            return Load(id, Path.GetDirectoryName(path)!, File.ReadAllBytes(path), File.Exists(pdb) ? File.ReadAllBytes(pdb) : null, state, parentId, group);
+            return Load(id, Path.GetDirectoryName(path)!, File.ReadAllBytes(path), File.Exists(pdb) ? File.ReadAllBytes(pdb) : null, state, parentId, group, beforeRestore);
         }
 
         public static LoadedScriptModule? Load(string id, string folder, byte[] image, byte[]? symbols, string? state = null,
-            string? parentId = null, string? group = null)
+            string? parentId = null, string? group = null, Action<ScriptLoadContext>? beforeRestore = null)
         {
             ScriptLoadContext context = new(id, folder);
             try
@@ -77,7 +79,10 @@ namespace xg
                 }
                 LoadedScriptModule module = new(id, context, assembly, image, symbols);
                 if (state is not null)
+                {
+                    beforeRestore?.Invoke(context);
                     CallState(module, "Restore", state);
+                }
                 return module;
             }
             catch (Exception e)

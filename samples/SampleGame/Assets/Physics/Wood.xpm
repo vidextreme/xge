@@ -2,7 +2,10 @@
   "version": 1,
   "meta": {
     "guid": "615846a7f7bc4cb4b6db82b5927f0039",
-    "tags": [],
+    "tags": [
+      "audio_rooms",
+      "physics"
+    ],
     "items": [
       {
         "kind": "physicsmaterial",

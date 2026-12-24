@@ -1,7 +1,10 @@
 {
   "version": 2,
   "guid": "056df583df524198810ff5e1522e81ee",
-  "tags": [],
+  "tags": [
+    "rendering",
+    "shared"
+  ],
   "importer": {
     "import": {},
     "process": {}

@@ -175,7 +175,7 @@ namespace xgEditor.CoreCLR
             }
         }
     }
-    // XG_PREFAB_RUNTIME_TEST=<Assets/...xcf>[,<Assets/...xcs>]: checks the runtime actor API on SampleGame's Showcase scene
+    // XG_PREFAB_RUNTIME_TEST=<Assets/...xcf>[,<Assets/...xcs>]: checks the runtime actor API on SampleGame's Circus scene
     // (Sun > Planet > Moon) 240 frames in, and again 60 frames later; run it in play mode (XG_UI_TEST_PLAY=play) so
     // deferred destroys count down. Capture and Spawn with internal and external references, Clone, ToJSON/FromJSON,
     // Copy/Move/GetOrAdd components (own and game types), Find/Root/Children, Destroy(seconds), DestroyChildren,

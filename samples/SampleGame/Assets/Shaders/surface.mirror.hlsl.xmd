@@ -1,7 +1,10 @@
 {
   "version": 2,
   "guid": "058c3cc2619d48909c86479536986653",
-  "tags": [],
+  "tags": [
+    "circus",
+    "rendering"
+  ],
   "importer": {
     "import": {},
     "process": {}

@@ -6,7 +6,7 @@ using xg.math;
 namespace SampleGame.Editor
 {
     // Type drawer example. [CustomPropertyDrawer(typeof(Wave))] draws every Wave field, with no attribute needed
-    // (see Scripts/Wave.cs and BobData). A struct property has Children: drawing them with EditorGUI.PropertyField
+    // (see Scripts/Motion/Wave.cs and BobData). A struct property has Children: drawing them with EditorGUI.PropertyField
     // keeps their own drawers and tooltips and writes changes back up the path into the live component. The values are
     // read through the children too, because the live Wave comes from the game's load context, not this one.
     [CustomPropertyDrawer(typeof(Wave))]

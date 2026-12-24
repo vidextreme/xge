@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "3f0404cf18235303ac851769c70b7a00",
+  "tags": [
+    "audio",
+    "level2"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "CrumblingTile",
+        "useAs": "event",
+        "volume": 0.8,
+        "pitch": 1,
+        "loop": false,
+        "spatial": true,
+        "minDistance": 5,
+        "maxDistance": 60,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "5a5c7b70337a5fe592bccbe1c3393dcd"
+    }
+  ]
+}

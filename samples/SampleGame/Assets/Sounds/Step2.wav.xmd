@@ -1,7 +1,10 @@
 {
   "version": 2,
   "guid": "888337e54e814d329ba08277505c5572",
-  "tags": [],
+  "tags": [
+    "audio",
+    "audio_rooms"
+  ],
   "importer": {
     "import": {
       "loadType": "decompressed",

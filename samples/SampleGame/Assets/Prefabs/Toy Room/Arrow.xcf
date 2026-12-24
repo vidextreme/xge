@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "9c9e9a650bcf5260ad7bc55cc9785bab",
+    "tags": [
+      "katamari",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "prefab",
+        "path": "",
+        "guid": "541d79710f785cc3a518d11cf9ea745f"
+      }
+    ]
+  },
+  "base": null,
+  "root": "c5838df0b65e52f9aa098a505719416b",
+  "actors": [
+    {
+      "id": "c5838df0b65e52f9aa098a505719416b",
+      "name": "Arrow",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "e6574b1f6f9c528a9c759bcd771f1aed",
+      "name": "Bar",
+      "parent": "c5838df0b65e52f9aa098a505719416b",
+      "transform": {
+        "position": [
+          -0.32,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.382683,
+          -0.0,
+          0.92388
+        ],
+        "scale": [
+          0.18,
+          0.02,
+          1.0
+        ]
+      },
+      "components": [
+        {
+          "id": "27942f59c34151b6",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5865292021492045014,
+                    "Lo": 12078497660134636800
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2142600fb9e3596abb4938d60c1b3fe9",
+      "name": "Bar",
+      "parent": "c5838df0b65e52f9aa098a505719416b",
+      "transform": {
+        "position": [
+          0.32,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          -0.382683,
+          0.0,
+          0.92388
+        ],
+        "scale": [
+          0.18,
+          0.02,
+          1.0
+        ]
+      },
+      "components": [
+        {
+          "id": "1dec95209b56596e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5865292021492045014,
+                    "Lo": 12078497660134636800
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

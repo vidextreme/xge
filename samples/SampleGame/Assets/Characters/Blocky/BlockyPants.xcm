@@ -2,7 +2,10 @@
   "version": 2,
   "meta": {
     "guid": "90afd376cb4c466fb0abb8b8f8abd475",
-    "tags": [],
+    "tags": [
+      "circus",
+      "look"
+    ],
     "items": [
       {
         "kind": "material",

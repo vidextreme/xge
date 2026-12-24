@@ -1,13 +1,14 @@
 {
   "name": "xg.SampleKits.EditorTools",
-  "version": "0.1.0",
-  "description": "Sample editor kit: a ribbon button",
+  "version": "0.2.0",
+  "description": "Sample editor kit: Track Builder and other tools for building levels",
   "platform": "editor",
   "autoReferenced": false,
   "allowUnsafe": false,
   "embedAssets": false,
   "references": [
-    "xgEditorKit.Managed"
+    "xgEditorKit.Managed",
+    "xgImUIKit.Managed"
   ],
   "defines": [
     "XG_EDITOR"

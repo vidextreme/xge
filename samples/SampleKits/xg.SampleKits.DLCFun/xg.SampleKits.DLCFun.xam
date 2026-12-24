@@ -1,0 +1,13 @@
+{
+  "name": "xg.SampleKits.DLCFun",
+  "version": "0.2.0",
+  "description": "Sample DLC kit: extras for the rolling ball game",
+  "platform": "runtime",
+  "autoReferenced": true,
+  "allowUnsafe": false,
+  "embedAssets": false,
+  "references": [
+    "xgSharedKit.Managed"
+  ],
+  "defines": []
+}

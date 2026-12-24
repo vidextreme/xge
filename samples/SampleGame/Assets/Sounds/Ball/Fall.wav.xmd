@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "9f17106f433157b391f5d7a4fb60808a",
+  "tags": [
+    "audio",
+    "katamari"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "BallFall",
+        "useAs": "event",
+        "volume": 0.6,
+        "pitch": 1,
+        "loop": false,
+        "spatial": false,
+        "minDistance": 3,
+        "maxDistance": 60,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "fe78bdf2b78354a883558cc6de1d138f"
+    }
+  ]
+}

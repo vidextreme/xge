@@ -1,7 +1,10 @@
 {
   "version": 2,
   "guid": "b511f740cc404300bce0a06975760bf1",
-  "tags": [],
+  "tags": [
+    "choreo_graph",
+    "motion"
+  ],
   "importer": {
     "import": {},
     "process": {}

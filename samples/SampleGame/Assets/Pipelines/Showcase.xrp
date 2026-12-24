@@ -1,7 +1,10 @@
 {
   "meta": {
     "guid": "787212615d8c4e49bbf0bf9ec8b3125e",
-    "tags": [],
+    "tags": [
+      "rendering",
+      "shared"
+    ],
     "items": [
       {
         "kind": "pipeline",

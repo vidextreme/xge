@@ -140,7 +140,7 @@ Each slot has an access (`Read`, `Write`, `ReadWrite`), a format class (`Any`, `
 
 ### A feature in C#
 
-From SampleGame (`Assets/Scripts/ColorAdjust.cs`). The public fields of the settings struct are the feature's settings; `[Setting]` gives a range and a display name, and the struct's constructor gives the defaults:
+From SampleGame (`Assets/Scripts/Rendering/ColorAdjust.cs`). The public fields of the settings struct are the feature's settings; `[Setting]` gives a range and a display name, and the struct's constructor gives the defaults:
 
 ```csharp
 public struct ColorAdjustSettings
@@ -178,7 +178,7 @@ public sealed class ColorAdjust : RenderFeature<ColorAdjustSettings>
 }
 ```
 
-The pass itself (`Assets/Scripts/FullscreenPass.cs`) reads the source, draws into a new transient and copies the result back:
+The pass itself (`Assets/Scripts/Rendering/FullscreenPass.cs`) reads the source, draws into a new transient and copies the result back:
 
 ```csharp
 public static RenderTexture Add(RenderFeatureBuilder builder, RenderTexture source, string name, ulong shader, Vector4 params0, Vector4 params1)

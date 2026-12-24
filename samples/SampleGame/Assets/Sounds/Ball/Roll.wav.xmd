@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "fbefc4742c32506babbeeec36537dc26",
+  "tags": [
+    "audio",
+    "katamari"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "BallRoll",
+        "useAs": "event",
+        "volume": 0.7,
+        "pitch": 1,
+        "loop": true,
+        "spatial": true,
+        "minDistance": 4,
+        "maxDistance": 40,
+        "maxPlaying": 0,
+        "bus": "Effects"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "61a8db08fa185918934c5f2910d2486d"
+    }
+  ]
+}

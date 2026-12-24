@@ -1,5 +1,26 @@
 {
   "closeOnSelection": true,
-  "searches": [],
+  "searches": [
+    {
+      "mode": "tags",
+      "query": "katamari gameplay"
+    },
+    {
+      "mode": "tags",
+      "query": "katamari audio"
+    },
+    {
+      "mode": "tags",
+      "query": "+katamari +level2"
+    },
+    {
+      "mode": "tags",
+      "query": "+circus +shared"
+    },
+    {
+      "mode": "tags",
+      "query": "rendering @type:shader"
+    }
+  ],
   "items": []
 }

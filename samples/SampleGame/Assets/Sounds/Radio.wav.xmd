@@ -1,7 +1,10 @@
 {
   "version": 2,
   "guid": "8932d4d84c4c481abd161cc6c51f19f8",
-  "tags": [],
+  "tags": [
+    "audio",
+    "audio_rooms"
+  ],
   "importer": {
     "import": {
       "loadType": "streamed",

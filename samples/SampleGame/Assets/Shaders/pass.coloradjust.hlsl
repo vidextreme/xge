@@ -1,4 +1,4 @@
-// The pass of the ColorAdjust render feature (Scripts/ColorAdjust.cs): input 0 with exposure (XGParams[0].x, in EV),
+// The pass of the ColorAdjust render feature (Scripts/Rendering/ColorAdjust.cs): input 0 with exposure (XGParams[0].x, in EV),
 // contrast around mid grey in sRGB space (.y, -1..1), saturation (.z, -1..1) and a linear colour filter (XGParams[1].rgb).
 
 //@pass fullscreen

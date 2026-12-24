@@ -1,12 +1,12 @@
 # SampleGame
 
-A tour of the engine's features. Open [Scenes/Showcase](Scenes/Showcase.xcs), press **Play**, and select the actors named below. Links in this document select the asset they name.
+A tour of the engine's features. Open [Scenes/Circus](Scenes/Circus.xcs), press **Play**, and select the actors named below. Links in this document select the asset they name.
 
 ## Scene groups (Hierarchy)
 
 - **Parenting**: Sun > Planet > Moon. Child actors move with their parent. Props is a group nested in a group.
 - **Archetypes**: Tower Ring is five actors driven by [Archetypes/Tower](Archetypes/Tower.xco), spun by their parent (`RingSpinner`). Blocky is a character archetype ([Characters/Blocky](Characters/Blocky/Blocky.xco)) that also has a `Bobber`.
-- **Mesh Renderers**: built-in meshes with the default material, [Red](Materials/Red.xcm), [Blue](Materials/Blue.xcm) and [Tinted](Materials/Tinted.xcm). Tinted uses the project's own shader, [surface.tinted.hlsl](Shaders/surface.tinted.hlsl).
+- **Mesh Renderers**: built-in meshes with the default material, Red (from the DLCFun kit), [Blue](Materials/Blue.xcm) and [Tinted](Materials/Tinted.xcm). Tinted uses the project's own shader, [surface.tinted.hlsl](Shaders/surface.tinted.hlsl).
 - **Scripts**: Spinning Cube (`OnUpdate`) and Bobbers (`OnDataUpdate`).
 - **Render Textures**: Mirror Camera draws into [Mirror.xrt](RenderTextures/Mirror.xrt) (its Target is Render texture), and Mirror shows it through [Mirror.xcm](Materials/Mirror.xcm), whose shader ([surface.mirror.hlsl](Shaders/surface.mirror.hlsl)) flips it like a mirror.
   - The camera renders only while something reads the texture: clear the Mirror's Model and nothing does, so the camera is skipped.
@@ -14,7 +14,22 @@ A tour of the engine's features. Open [Scenes/Showcase](Scenes/Showcase.xcs), pr
 - **Volumes**: Global Look applies [Warm.xpp](Profiles/Warm.xpp) everywhere; Noir Zone is a box around the Mirror Camera with [Noir.xpp](Profiles/Noir.xpp) at a higher priority, so the mirror shows the room in black and white with a stronger, softer bloom.
   - A profile overrides render feature settings by name; select one to edit it.
   - Volumes blend per camera.
+- **Lights**: one of each type. Sunlight is Directional and Warm Light is a Point light, both with shadows; Cool Light is a Point light without. Tent Spot is a Spot light with shadows on Blocky, and Fill is Ambient. Environment sets the sky, the ambient light and the fog.
 - **Main Camera**: the Game panel and Standalone play render through it.
+
+## KatamariDemosy
+
+Open [Scenes/KatamariDemosy](Scenes/KatamariDemosy.xcs) (the project's Start Scene) and press **Play**: roll the ball over things smaller than it. They stick, the ball grows, and the gates open for a bigger ball.
+
+- **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls, the mouse or the right stick looks around, R or North goes back to the last checkpoint.
+- **Course**: Play Mat, Climb, Gate A (1.6 m), Bumper Yard, Dark Hall, Gate B (2.4 m), Goal. The lamps on a gate turn green when the ball is large enough.
+- Hitting a wall hard knocks the last things off the ball. Falling puts it back at the checkpoint.
+- **Level 2**, Sky Factory, comes from the DLCFun kit and starts after the goal. Without the kit the game ends after level 1.
+- **Music**: each level has a Music actor (group Player), an Audio Source that plays a looping, streamed 2D event on the Music bus. Turn it down in the Audio Mixer.
+
+## Physics
+
+Open [Scenes/Physics](Scenes/Physics.xcs) and press **Play**: Ball rolls into a pyramid of crates and logs what it hits. Stop puts everything back. It needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config, which is the default.
 
 ## Audio
 
@@ -43,7 +58,7 @@ These show in the Scene and Game panels; there is no actor to select.
 2. A light colour adjustment.
 3. A soft vignette.
 
-All three are added by [PostEffects.cs](Scripts/PostEffects.cs) when the scripts load.
+All three are added by [PostEffects.cs](Scripts/Rendering/PostEffects.cs) when the scripts load.
 
 [Pipelines/Showcase](Pipelines/Showcase.xrp) is the project's pipeline (**Project Settings > Rendering**): double-click it for the Pipeline Editor.
 - The three effects from PostEffects.cs show there as "Added by Code". Select one to change its settings, which the pipeline stores and applies each time the scripts add the instance (right-click a setting to go back to the code's value).
@@ -52,29 +67,35 @@ All three are added by [PostEffects.cs](Scripts/PostEffects.cs) when the scripts
 
 ## Scripts
 
-Runtime scripts are everything under Assets except Editor folders.
+Runtime scripts are everything under Assets except Editor folders. Gameplay scripts are in `Scripts`, the others in a folder for what they are about: Audio, Common, Motion, Physics and Rendering. The folders are only for order: every script keeps the namespace `SampleGame`.
 
-- [Hello.cs](Scripts/Hello.cs): `[GameInit]`, `[GameUpdate]` and `[GameShutdown]` static hooks.
-- [Spinner.cs](Scripts/Spinner.cs): `IComponentUpdate<T>`, a per-object `OnUpdate`, and a `FloatCurve` field (curve editor in the Inspector). See Spinning Cube and Sun.
-- [RingSpinner.cs](Scripts/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
-- [Orbiter.cs](Scripts/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
-- [Bobber.cs](Scripts/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.
+- [GameRunner.cs](Scripts/GameRunner.cs): `[GameInit]`, `[GameUpdate]` and `[GameShutdown]` static hooks. Times the ball game and loads the next level.
+- [Spinner.cs](Scripts/Motion/Spinner.cs): `IComponentUpdate<T>`, a per-object `OnUpdate`, and a `FloatCurve` field (curve editor in the Inspector). See Spinning Cube and Sun.
+- [RingSpinner.cs](Scripts/Motion/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
+- [Orbiter.cs](Scripts/Motion/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
+- [Bobber.cs](Scripts/Motion/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.
+- The ball game (see KatamariDemosy):
+  - [RollingBall.cs](Scripts/RollingBall.cs): reads [Controls/Ball](Controls/Ball.xcc) and pushes the ball in `OnFixedUpdate`.
+  - [StickyBall.cs](Scripts/StickyBall.cs) and [Sticky.cs](Scripts/Sticky.cs): picking things up, growing, and losing things in a crash.
+  - [BallCamera.cs](Scripts/BallCamera.cs): the 3rd person camera. It reads the look input every frame and follows in `OnFixedUpdate`, at the rate the ball moves.
+  - [Checkpoint.cs](Scripts/Checkpoint.cs), [FallZone.cs](Scripts/FallZone.cs), [SizeGate.cs](Scripts/SizeGate.cs) and [Goal.cs](Scripts/Goal.cs): triggers.
+  - [MovingObstacle.cs](Scripts/MovingObstacle.cs): kinematic walls and bars.
+  - [NearestLights.cs](Scripts/Rendering/NearestLights.cs): keeps only the lights near the ball on, because a view uses at most 8 lights besides ambient ones.
 - [PlayerMover.cs](Scripts/PlayerMover.cs): game input. A `[Controls]` enum with `[Bind]` defaults and a component that reads [Controls/Player](Controls/Player.xcc) through `ControlProfile<T>` (polling plus a Jump callback). In play, WASD, the left stick or the D-pad move Player, Space or South jumps, Shift or Right Trigger sprints. Double-click the profile to open the Control Profile Editor. For local multiplayer, load the profile once per player and set `Gamepad` (0-3) on each, with `UseKeyboardMouse = false` for players without the keyboard; `Input.JoinPressed()` finds the pad that pressed a button.
-- [AngleAttribute.cs](Scripts/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
-- [Wave.cs](Scripts/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
-- [SceneLighting.cs](Scripts/SceneLighting.cs): creates the sun, two point lights and the environment at runtime.
-- [PhysicsPlayground.cs](Scripts/PhysicsPlayground.cs): physics from code: a pyramid of crates and a Ball whose `Launcher` pushes it in `OnFixedUpdate` and logs its contacts (press Play; needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config).
-- [SoundWalk.cs](Scripts/SoundWalk.cs): plays an audio event from code at every step. See Walker in AudioRooms.
-- [SoundDoor.cs](Scripts/SoundDoor.cs): a door that opens for a visitor. It knows nothing about sound. See Door in AudioRooms.
+- [AngleAttribute.cs](Scripts/Common/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
+- [Wave.cs](Scripts/Motion/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
+- [Launcher.cs](Scripts/Physics/Launcher.cs): physics from code: pushes its body in `OnFixedUpdate` and logs its contacts. See Ball in Physics.
+- [SoundWalk.cs](Scripts/Audio/SoundWalk.cs): plays an audio event from code at every step. See Walker in AudioRooms.
+- [SoundDoor.cs](Scripts/Audio/SoundDoor.cs): a door that opens for a visitor. It knows nothing about sound. See Door in AudioRooms.
 - [MoveBy.cs](Scripts/MoveBy.cs): a Step of a Choreo Graph as a class, with a live value and a signal. See GateShow.
 - [Gate.cs](Scripts/Gate.cs): a function used as a Step, and a condition for a Pick. See Gate in ChoreoGraph.
 - Render features:
-  - [ColorAdjust.cs](Scripts/ColorAdjust.cs): a render feature with settings (`RenderFeature<TSettings>`, `[Setting]` ranges, defaults from the struct's constructor). Its pass shader is [pass.coloradjust.hlsl](Shaders/pass.coloradjust.hlsl).
-  - [Vignette.cs](Scripts/Vignette.cs): another one, with `Vector2` and `Color` settings.
-  - [FullscreenPass.cs](Scripts/FullscreenPass.cs): the fullscreen pass both use: read the view colour, draw into a new texture, copy it back.
-  - [PassShader.cs](Scripts/PassShader.cs): loads a pass shader asset by its GUID for a feature.
-  - [Bloom.cs](Scripts/Bloom.cs): a glow on the HDR colour: its own threshold pass ([pass.bloom.hlsl](Shaders/pass.bloom.hlsl)), then `builder.Downsample`, `Blur` and `Upsample` over a mip chain.
-  - [PostEffects.cs](Scripts/PostEffects.cs): adds an instance of each with settings at `[GameInit]`, and again at `[GameReload]`.
+  - [ColorAdjust.cs](Scripts/Rendering/ColorAdjust.cs): a render feature with settings (`RenderFeature<TSettings>`, `[Setting]` ranges, defaults from the struct's constructor). Its pass shader is [pass.coloradjust.hlsl](Shaders/pass.coloradjust.hlsl).
+  - [Vignette.cs](Scripts/Rendering/Vignette.cs): another one, with `Vector2` and `Color` settings.
+  - [FullscreenPass.cs](Scripts/Rendering/FullscreenPass.cs): the fullscreen pass both use: read the view colour, draw into a new texture, copy it back.
+  - [PassShader.cs](Scripts/Rendering/PassShader.cs): loads a pass shader asset by its GUID for a feature.
+  - [Bloom.cs](Scripts/Rendering/Bloom.cs): a glow on the HDR colour: its own threshold pass ([pass.bloom.hlsl](Shaders/pass.bloom.hlsl)), then `builder.Downsample`, `Blur` and `Upsample` over a mip chain.
+  - [PostEffects.cs](Scripts/Rendering/PostEffects.cs): adds an instance of each with settings at `[GameInit]`, and again at `[GameReload]`.
 
 A component that updates every frame is a class with a static `OnUpdate`:
 
@@ -94,11 +115,33 @@ public sealed class Spinner : Component, IComponentUpdate<Spinner>
 
 ## Editor scripts
 
-Editor folders hold editor-only code that never ships in a game build: see [Editor/README.txt](Editor/README.txt).
+Editor folders hold editor-only code that never ships in a game build: see [Editor/README.md](Editor/README.md).
+
+## Tags
+
+The assets here and in the DLCFun kit carry tags from two groups. Edit an asset's tags from the Navigator's right-click menu; descriptions and colours are in **Project Settings > Tags**.
+
+- **Where it's used** (blue): `circus`, `katamari`, `level2`, `physics_lab`, `audio_rooms`, `choreo_graph`, and `shared` for more than one sample.
+- **What it's for** (orange): `gameplay`, `rendering`, `audio`, `physics`, `motion`, `look`.
+
+The star in the Navigator's toolbar has a few saved searches:
+
+- `katamari gameplay`: assets with both tags.
+- `katamari audio`: the sounds of the ball game.
+- `+katamari +level2`: assets with either tag, so everything made for the ball game.
+- `+circus +shared`: everything Circus uses.
+- `rendering @type:shader`: `@type:` needs no tagging, the Navigator works it out.
 
 ## Kits
 
 The project links two folder kits from `samples/SampleKits` (the Kits panel, Tools > View > Tool Windows > Kits, lists them; `ProjectSettings/Kits.json` records them). Each kit folder holds one `.xam`, which builds that folder into a DLL named after it.
 
-- `xg.SampleKits.EditorTools` (Editor): adds Tools > Sample Kits > Editor Kit > Count Selected, which logs how many items are selected.
-- `xg.SampleKits.Motion` (Runtime): the `Pulse` component. Add Component > Pulse on any actor, then press Play to see it grow and shrink.
+- `xg.SampleKits.EditorTools` (Editor): adds the Track Builder (builds a course piece by piece), Drop to Ground, Randomize and Count Selected to Tools > Sample Kits > Editor Kit.
+- `xg.SampleKits.DLCFun` (Runtime): extras for the game, as a DLC would add them. Level 2 of KatamariDemosy (`Scenes/Level2` in the kit), its components (`BoostPad`, `Magnet`, `CrumblingTile`, `Shuttle`, `Pulse`) with their sounds, and the Red material, which Circus and Physics use. To build the game without it, turn the kit off in the build profile: the game then ends after level 1.
+
+## Credits
+
+Both tracks are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), so credit is optional.
+
+- Level 1: *Children's March Theme* by Cleyton Kauffman, from [OpenGameArt](https://opengameart.org/content/childrens-march-theme).
+- Level 2: *Up in the Sky* by Memoraphile @ You're Perfect Studio, from [OpenGameArt](https://opengameart.org/content/up-in-the-sky).

@@ -2,7 +2,10 @@
   "version": 1,
   "meta": {
     "guid": "32ffbca5df2b480594cf4342df6a02e6",
-    "tags": [],
+    "tags": [
+      "circus",
+      "look"
+    ],
     "items": [
       {
         "kind": "profile",

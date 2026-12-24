@@ -2,7 +2,10 @@
   "version": 1,
   "meta": {
     "guid": "6b1f0c7d52a84e0f9c3a7710d2e4b8a5",
-    "tags": [],
+    "tags": [
+      "choreo_graph",
+      "motion"
+    ],
     "items": [
       {
         "kind": "choreograph",

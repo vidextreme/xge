@@ -339,7 +339,7 @@ A `FloatCurve` field (`xg.FloatCurve`, an `ISerializedValue` holding `CurveKey`s
 A drawer is a `PropertyDrawer` with `[CustomPropertyDrawer(typeof(...))]`, given either an attribute (every field marked with it) or a type (every field of that type). It reads and writes the value through a `SerializedProperty`, which writes straight into the live component. `NumberFieldDrawing.Draw` draws the standard number row, notch tags and range included, so a drawer can add to the default look instead of replacing it:
 
 ```csharp
-// Scripts/AngleAttribute.cs (runtime)
+// Scripts/Common/AngleAttribute.cs (runtime)
 public sealed class AngleAttribute : PropertyAttribute { }
 
 // Editor/AngleDrawer.cs (editor only)

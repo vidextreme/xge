@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "639c22a7b69b47f9877370027fa658ab",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "controls",
+        "path": "",
+        "guid": "33ba7445081d408a883bb7a8e55d6195"
+      }
+    ]
+  },
+  "enum": "SampleGame.BallControlID",
+  "controls": {
+    "Move": {
+      "bindings": [
+        {
+          "type": "Composite2D",
+          "parts": {
+            "up": "Keyboard/W",
+            "down": "Keyboard/S",
+            "left": "Keyboard/A",
+            "right": "Keyboard/D"
+          },
+          "name": "WASD",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Axis2D",
+          "path": "Gamepad/LeftStick",
+          "scheme": "Gamepad"
+        }
+      ]
+    },
+    "Look": {
+      "bindings": [
+        {
+          "type": "Axis2D",
+          "path": "Mouse/Delta",
+          "scheme": "KeyboardMouse"
+        }
+      ]
+    },
+    "Drag": {
+      "bindings": [
+        {
+          "type": "Button",
+          "path": "Mouse/Right",
+          "scheme": "KeyboardMouse"
+        }
+      ]
+    },
+    "Turn": {
+      "bindings": [
+        {
+          "type": "Composite2D",
+          "parts": {
+            "up": "Keyboard/Up",
+            "down": "Keyboard/Down",
+            "left": "Keyboard/Left",
+            "right": "Keyboard/Right"
+          },
+          "name": "Arrows",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Axis2D",
+          "path": "Gamepad/RightStick",
+          "scheme": "Gamepad"
+        }
+      ]
+    },
+    "Respawn": {
+      "bindings": [
+        {
+          "type": "Button",
+          "path": "Keyboard/R",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Button",
+          "path": "Gamepad/North",
+          "scheme": "Gamepad"
+        }
+      ]
+    }
+  }
+}

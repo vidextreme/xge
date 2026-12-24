@@ -1,0 +1,56 @@
+{
+  "tags": {
+    "circus": {
+      "description": "Used by the Circus scene",
+      "color": "#5a8fd8"
+    },
+    "katamari": {
+      "description": "Used by the ball game KatamariDemosy, also when level 2 uses it too",
+      "color": "#4f7fd0"
+    },
+    "level2": {
+      "description": "Only in Sky Factory, the ball game's level 2 from the DLCFun kit",
+      "color": "#6aa0e0"
+    },
+    "physics_lab": {
+      "description": "Used by the Physics scene",
+      "color": "#7c9be0"
+    },
+    "audio_rooms": {
+      "description": "Used by the AudioRooms scene",
+      "color": "#5fa8d8"
+    },
+    "choreo_graph": {
+      "description": "Used by the ChoreoGraph scene",
+      "color": "#4a90b8"
+    },
+    "shared": {
+      "description": "Used by several samples or the whole project",
+      "color": "#8fb4e8"
+    },
+    "gameplay": {
+      "description": "What the player does or meets: scripts, controls, toys",
+      "color": "#e0a040"
+    },
+    "rendering": {
+      "description": "Render features, shaders and pipelines",
+      "color": "#d88a4a"
+    },
+    "audio": {
+      "description": "Sounds and the scripts that play them",
+      "color": "#e0b860"
+    },
+    "physics": {
+      "description": "Physics materials and scripts",
+      "color": "#c89040"
+    },
+    "motion": {
+      "description": "Things that move by script",
+      "color": "#e09a70"
+    },
+    "look": {
+      "description": "Materials, profiles and models",
+      "color": "#d8a888"
+    }
+  }
+}

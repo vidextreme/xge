@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "guid": "edd394f2a1f047ea99f03286030f9b91",
+  "tags": [
+    "audio",
+    "katamari"
+  ],
+  "importer": {
+    "import": {
+      "loadType": "streamed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "MusicToyRoom",
+        "useAs": "event",
+        "volume": 0.5,
+        "pitch": 1,
+        "loop": true,
+        "spatial": false,
+        "minDistance": 1,
+        "maxDistance": 50,
+        "maxPlaying": 1,
+        "bus": "Music"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "fac2d5143c4c484db821e0c37244acf5"
+    }
+  ]
+}

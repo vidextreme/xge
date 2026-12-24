@@ -2,7 +2,10 @@
   "version": 1,
   "meta": {
     "guid": "917e7a2859a5475c8fc2560563c61e90",
-    "tags": [],
+    "tags": [
+      "katamari",
+      "physics"
+    ],
     "items": [
       {
         "kind": "physicsmaterial",

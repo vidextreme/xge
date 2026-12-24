@@ -19,7 +19,7 @@ namespace SampleGame.Editor
     // and Group (declared above with [assembly: ToolCategory/ToolGroup]); OnSelectItems says when it's usable. While it
     // is the active tool, IEditorGUIDraw.OnGUI draws its options in the ribbon ([ToolGUI] picks the group).
     // It arranges the children of the selected actor, or the selected actors when several are selected. Edits to
-    // transforms mark the scene dirty like any other edit. Try it on "Bobbers" in Scenes/Showcase.
+    // transforms mark the scene dirty like any other edit. Try it on "Bobbers" in Scenes/Circus.
     [EditorTool("Arrange", Category = "Sample", Group = "Layout", Icon = "SceneGrid", Style = ToolItemStyle.Icon,
         Tooltip = "Lay out the selected actors, or the children of the selected actor, in a row, ring or grid")]
     [ToolGUI(Group = "Layout")]

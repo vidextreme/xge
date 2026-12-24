@@ -1,4 +1,4 @@
-// The prefilter of the Bloom render feature (Scripts/Bloom.cs): input 0 (the HDR view colour) at half size, keeping
+// The prefilter of the Bloom render feature (Scripts/Rendering/Bloom.cs): input 0 (the HDR view colour) at half size, keeping
 // what is brighter than the threshold (XGParams[0].x) with a soft knee (.y, 0..1 of the threshold), each texel's
 // brightness limited to .z so single bright pixels don't sparkle, tinted by XGParams[1].rgb.
 
