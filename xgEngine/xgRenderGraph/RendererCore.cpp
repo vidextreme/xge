@@ -10,6 +10,16 @@
 #include "dxil.cull.compact.h"
 #include "dxil.cull.count.h"
 #include "dxil.cull.occlusion.h"
+#include "dxil.meshlet.test.h"
+#include "spv.meshlet.test.h"
+#include "dxil.meshlet.count.h"
+#include "spv.meshlet.count.h"
+#include "dxil.meshlet.plan.h"
+#include "spv.meshlet.plan.h"
+#include "dxil.meshlet.emit.h"
+#include "spv.meshlet.emit.h"
+#include "dxil.surface.meshlet.h"
+#include "spv.surface.meshlet.h"
 #include "dxil.cull.pyramid.h"
 #include "dxil.cull.test.h"
 #include "dxil.pass.blur.h"
@@ -314,7 +324,9 @@ namespace xg {
             xg::Log(xg::MessageType::Warning, "%s: scene pipelines unavailable, render views disabled", _name);
         const bool cullSwitch = EnvironmentNumber("XG_RENDER_GPU_CULLING", 1) != 0 && _resources.MaxBatch > 1;
         const bool cullReady = caps.IndirectDraw && _resources.CullPipelines[0] && _resources.CullPipelines[1] && _resources.CullPipelines[2];
-        if (cullSwitch && cullReady)
+        if (!cullSwitch || !cullReady)
+            _resources.MeshletMinTriangles = UINT64_MAX;
+        else
             _resources.CullThreshold = EnvironmentNumber("XG_RENDER_GPU_CULLING_MIN", GpuCullThreshold);
         AddForwardFeatures(_pipeline, _resources, _external);
         AddDeferredFeatures(_deferred, _resources, _external);
@@ -326,10 +338,11 @@ namespace xg {
             std::snprintf(recording, sizeof(recording), "on, %u workers", parallel.Jobs->WorkerCount());
         else
             std::snprintf(recording, sizeof(recording), "%s", _jobs ? "off (XG_RENDER_PARALLEL)" : "off (no workers)");
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s, GPU culling %s, occlusion culling %s)", _name,
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s, GPU culling %s, occlusion culling %s, meshlets %s)", _name,
             caps.AdapterName, caps.Software ? ", software rendering" : "", rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording,
             _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)", !cullSwitch ? "off (XG_RENDER_GPU_CULLING)" : cullReady ? "on" : "off (no support)",
-            !cullSwitch || !cullReady ? "off" : _resources.OcclusionPipeline && _resources.PyramidPipeline ? "on" : "off (XG_RENDER_OCCLUSION)");
+            !cullSwitch || !cullReady ? "off" : _resources.OcclusionPipeline && _resources.PyramidPipeline ? "on" : "off (XG_RENDER_OCCLUSION)",
+            _resources.MeshletMinTriangles != UINT64_MAX ? "on" : "off");
         return true;
     }
 
@@ -486,6 +499,8 @@ namespace xg {
                 for (const rhi::PipelineHandle pipeline : { _resources.OcclusionPipeline, _resources.PyramidPipeline })
                     if (pipeline)
                         _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+                if (_resources.OcclusionPipeline && _resources.PyramidPipeline && EnvironmentNumber("XG_RENDER_MESHLETS", 1) != 0)
+                    CreateMeshletPipelines(lit);
                 if (!_resources.OcclusionPipeline || !_resources.PyramidPipeline)
                     xg::Log(xg::MessageType::Warning, "%s: an occlusion culling pipeline failed to create; hidden draws aren't culled", _name);
             }
@@ -503,6 +518,43 @@ namespace xg {
         const TextureDesc desc{ 1, 1, 1, TextureFormat::RGBA8, TextureFlags::None };
         _resources.WhiteTexture = CreateTexture(&desc, &mip);
         return _resources.WhiteTexture != 0;
+    }
+
+    void RendererCore::CreateMeshletPipelines(const rhi::GraphicsPipelineDesc& lit)
+    {
+        const rhi::ComputePipelineDesc steps[4] = {
+            { Bytecode(shaders::dxil::_meshletTestCS, sizeof(shaders::dxil::_meshletTestCS), shaders::spirv::_meshletTestCS, sizeof(shaders::spirv::_meshletTestCS)), "Meshlet Test" },
+            { Bytecode(shaders::dxil::_meshletCountCS, sizeof(shaders::dxil::_meshletCountCS), shaders::spirv::_meshletCountCS, sizeof(shaders::spirv::_meshletCountCS)), "Meshlet Count" },
+            { Bytecode(shaders::dxil::_meshletPlanCS, sizeof(shaders::dxil::_meshletPlanCS), shaders::spirv::_meshletPlanCS, sizeof(shaders::spirv::_meshletPlanCS)), "Meshlet Plan" },
+            { Bytecode(shaders::dxil::_meshletEmitCS, sizeof(shaders::dxil::_meshletEmitCS), shaders::spirv::_meshletEmitCS, sizeof(shaders::spirv::_meshletEmitCS)), "Meshlet Indices" },
+        };
+        bool ready = true;
+        for (int step = 0; step < 4; ++step)
+        {
+            _resources.MeshletPipelines[step] = _device->CreateComputePipeline(steps[step]);
+            if (_resources.MeshletPipelines[step])
+                _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+            else
+                ready = false;
+        }
+        rhi::GraphicsPipelineDesc draw = lit;
+        draw.VS = Bytecode(shaders::dxil::_surfaceMeshletVS, sizeof(shaders::dxil::_surfaceMeshletVS), shaders::spirv::_surfaceMeshletVS, sizeof(shaders::spirv::_surfaceMeshletVS));
+        draw.VertexStride = 0;
+        draw.Attributes = nullptr;
+        draw.AttributeCount = 0;
+        draw.DebugName = "Scene Lit (Meshlets)";
+        _resources.LitMeshletPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, draw);
+        draw.PS = Bytecode(shaders::dxil::_surfaceMeshletPS, sizeof(shaders::dxil::_surfaceMeshletPS), shaders::spirv::_surfaceMeshletPS, sizeof(shaders::spirv::_surfaceMeshletPS));
+        draw.DebugName = "Meshlet View";
+        _resources.MeshletViewPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, draw);
+        if (!ready || !_resources.LitMeshletPipeline || !_resources.MeshletViewPipeline)
+        {
+            xg::Log(xg::MessageType::Warning, "%s: a meshlet pipeline failed to create; detailed meshes are drawn whole", _name);
+            return;
+        }
+        _resources.MeshletMinCount = (std::max)(EnvironmentNumber("XG_RENDER_MESHLETS_MIN", MeshletMinCount), 1u);
+        _resources.MeshletMinTriangles = EnvironmentNumber("XG_RENDER_MESHLET_TRIANGLES", MeshletMinTriangles);
+        _resources.MeshletMaxIndexBytes = static_cast<uint64_t>((std::max)(EnvironmentNumber("XG_RENDER_MESHLET_MB", MeshletMaxIndexMB), 1u)) << 20;
     }
 
     rhi::PipelineHandle RendererCore::CreateShadowPipeline(rhi::ShaderBytecode vs, const char* name)
@@ -542,6 +594,7 @@ namespace xg {
         const auto start = std::chrono::steady_clock::now();
         _external.BeginFrame(_renderedFrames + 1);
         UpdateInstances();
+        RequestMeshletPipelines();
         if (!DrawSurface(_main, true))
         {
             _failed = true;
@@ -567,16 +620,16 @@ namespace xg {
 
     void RendererCore::UpdateInstances()
     {
-        auto update = [this](rg::GpuScene& instances, const std::vector<SceneDraw>& draws, DrawChanges& changes) {
-            instances.Update(_resources, draws, changes.All ? nullptr : &changes.Slots);
+        auto update = [this](rg::GpuScene& instances, const std::vector<SceneDraw>& draws, DrawChanges& changes, bool meshlets) {
+            instances.Update(_resources, draws, changes.All ? nullptr : &changes.Slots, meshlets);
             changes.Slots.clear();
             changes.All = false;
         };
         for (RenderWorld& world : _resources.Worlds)
             if (world.Alive)
-                update(world.Instances, world.Draws, world.Changes);
+                update(world.Instances, world.Draws, world.Changes, true);
         for (RenderViewState& view : _resources.Views)
-            update(view.Instances, view.MaterialDraws, view.MaterialChanges);
+            update(view.Instances, view.MaterialDraws, view.MaterialChanges, false);
     }
 
     void RendererCore::UpdateLastStats(double cpuMs)
@@ -606,6 +659,8 @@ namespace xg {
             stats.GpuCulledLists += view.GpuCulledLists;
             stats.GpuTested += view.GpuTested;
             stats.Occluded += view.Occluded;
+            stats.MeshletTriangles += view.MeshletTriangles;
+            stats.MeshletTrianglesDrawn += view.MeshletTrianglesDrawn;
         }
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
         stats.Instances = _resources.MainWorld().Instances.Live();
@@ -1121,9 +1176,9 @@ namespace xg {
         {
             drawn += view.Drawn;
             culled += view.Culled;
-            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled (%u hidden behind others), %u draw calls for %u meshes, %u lists culled on the GPU", static_cast<unsigned long long>(view.Id),
+            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled (%u hidden behind others), %u draw calls for %u meshes, %u lists culled on the GPU, by meshlet %u of %u triangles", static_cast<unsigned long long>(view.Id),
                 view.Target ? (view.Active ? "render texture" : "render texture, skipped") : view.Active ? rg::NameOf(KindOf(view)) : "unchanged", view.Width, view.Height, view.Drawn, view.Culled, view.Occluded,
-                view.DrawCalls, view.DrawInstances, view.GpuCulledLists);
+                view.DrawCalls, view.DrawInstances, view.GpuCulledLists, view.MeshletTrianglesDrawn, view.MeshletTriangles);
         }
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, GPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
             _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsGpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
@@ -1314,6 +1369,8 @@ namespace xg {
         view.GpuCulledLists = 0;
         view.GpuTested = 0;
         view.Occluded = 0;
+        view.MeshletTriangles = 0;
+        view.MeshletTrianglesDrawn = 0;
         if (!view.Active || !ResolveViewCamera(view))
             return;
         UpdateHistory(view);
@@ -1658,6 +1715,38 @@ namespace xg {
 
     uint64_t RendererCore::CreateMesh(const MeshDesc* desc)
     {
+        return CreateMeshWithMeshlets(desc, nullptr);
+    }
+
+    bool RendererCore::CreateMeshlets(const MeshDesc& desc, const MeshletsDesc& meshlets, RenderMesh& mesh)
+    {
+        std::vector<uint8_t> data;
+        uint32_t vertexOffset = 0;
+        uint32_t triangleOffset = 0;
+        if (!rg::PackMeshlets(desc, meshlets, data, vertexOffset, triangleOffset))
+            return false;
+        const uint64_t bytes = data.size();
+        if (!CreateStaticBuffer(data.data(), bytes, rhi::BufferUsage::Storage, rhi::BufferState::ShaderRead, "Mesh Meshlets", mesh.Meshlets))
+            return false;
+        mesh.MeshletIndex = _device->BufferIndex(mesh.Meshlets);
+        mesh.VertexIndex = _device->BufferIndex(mesh.Vertices);
+        if (mesh.MeshletIndex == rhi::InvalidBindless || mesh.VertexIndex == rhi::InvalidBindless)
+        {
+            _device->DestroyBuffer(mesh.Meshlets);
+            mesh.Meshlets = {};
+            return false;
+        }
+        mesh.MeshletCount = meshlets.MeshletCount;
+        mesh.MeshletVertexOffset = vertexOffset;
+        mesh.MeshletTriangleOffset = triangleOffset;
+        if (_statsEnabled)
+            xg::Log(xg::MessageType::Info, "[Render] %s: a mesh of %d triangles has %u meshlets, %.1f KB on the GPU", _name, desc.IndexCount / 3,
+                mesh.MeshletCount, static_cast<double>(bytes) / 1024.0);
+        return true;
+    }
+
+    uint64_t RendererCore::CreateMeshWithMeshlets(const MeshDesc* desc, const MeshletsDesc* meshlets)
+    {
         ++_resourceVersion;
         ++_resources.MeshVersion;
         if (_failed || !desc || !desc->Vertices || !desc->Indices || desc->VertexCount <= 0 || desc->IndexCount <= 0
@@ -1665,8 +1754,10 @@ namespace xg {
             return 0;
         const uint64_t vertexBytes = static_cast<uint64_t>(desc->VertexCount) * static_cast<uint64_t>(desc->Stride);
         const uint64_t indexBytes = static_cast<uint64_t>(desc->IndexCount) * (desc->Format == IndexFormat::UInt32 ? 4u : 2u);
+        const bool split = meshlets && _resources.MeshletMinTriangles != UINT64_MAX && meshlets->MeshletCount >= _resources.MeshletMinCount;
         RenderMesh mesh;
-        if (!CreateStaticBuffer(desc->Vertices, vertexBytes, rhi::BufferUsage::Vertex, rhi::BufferState::Vertex, "Mesh Vertices", mesh.Vertices)
+        if (!CreateStaticBuffer(desc->Vertices, vertexBytes, split ? rhi::BufferUsage::Vertex | rhi::BufferUsage::Storage : rhi::BufferUsage::Vertex,
+                split ? rhi::BufferState::VertexShaderRead : rhi::BufferState::Vertex, "Mesh Vertices", mesh.Vertices)
             || !CreateStaticBuffer(desc->Indices, indexBytes, rhi::BufferUsage::Index, rhi::BufferState::Index, "Mesh Indices", mesh.Indices))
         {
             _device->DestroyBuffer(mesh.Vertices);
@@ -1686,6 +1777,8 @@ namespace xg {
             }
         }
         mesh.HasBounds = true;
+        if (split && !CreateMeshlets(*desc, *meshlets, mesh))
+            xg::Log(xg::MessageType::Warning, "%s: a mesh's meshlets don't fit it or found no room; it is drawn whole", _name);
         return static_cast<uint64_t>(Store(_resources.Meshes, _freeMeshes, mesh)) + 1;
     }
 
@@ -1698,6 +1791,8 @@ namespace xg {
             return;
         _device->DestroyBuffer(mesh->Vertices);
         _device->DestroyBuffer(mesh->Indices);
+        if (mesh->Meshlets)
+            _device->DestroyBuffer(mesh->Meshlets);
         _resources.Meshes[static_cast<size_t>(id - 1)] = RenderMesh();
         _freeMeshes.push_back(static_cast<uint32_t>(id - 1));
     }
@@ -1787,19 +1882,14 @@ namespace xg {
             job->ShadowVS = copy(desc->ShadowVS, desc->ShadowVSSize);
         if (hasGBufferStage)
             job->GBufferPS = copy(desc->GBufferPS, desc->GBufferPSSize);
-        if (!_syncPipelines)
+        if (hasGBufferStage && _resources.MeshletMinTriangles != UINT64_MAX && HasFlag(shader.Tags, ShaderPassTags::Forward))
         {
-            const JobDesc jobDesc = { &RendererCore::RunPipelineJob, job.get(), nullptr, 0, JobQueue::Worker, 0 };
-            job->Handle = _jobs->Schedule(&jobDesc);
-            if (job->Handle != 0)
-            {
-                _pipelineJobs.push_back(std::move(job));
-                return id;
-            }
+            _resources.Shaders[slot].Code = xgMakeShared<SurfaceCode>();
+            _resources.Shaders[slot].Code->PS = job->PS;
+            _resources.Shaders[slot].Code->GBufferPS = job->GBufferPS;
         }
-        CompileSurface(*job);
-        InstallPipelines(*job);
-        if (!_resources.Shaders[slot].Forward)
+        StartPipelineJob(std::move(job));
+        if (!_resources.Shaders[slot].Pending && !_resources.Shaders[slot].Forward)
         {
             DestroyShader(id);
             return 0;
@@ -1842,6 +1932,60 @@ namespace xg {
         release(shader.Compute, rg::PipelineSource::Compute);
         release(shader.Shadow, rg::PipelineSource::SurfaceShadow);
         release(shader.GBuffer, rg::PipelineSource::SurfaceGBuffer);
+        release(shader.MeshletForward, rg::PipelineSource::Surface);
+        release(shader.MeshletGBuffer, rg::PipelineSource::SurfaceGBuffer);
+    }
+
+    void RendererCore::StartPipelineJob(xgUniquePtr<PipelineJob> job)
+    {
+        if (!_syncPipelines)
+        {
+            const JobDesc jobDesc = { &RendererCore::RunPipelineJob, job.get(), nullptr, 0, JobQueue::Worker, 0 };
+            job->Handle = _jobs->Schedule(&jobDesc);
+            if (job->Handle != 0)
+            {
+                _pipelineJobs.push_back(std::move(job));
+                return;
+            }
+        }
+        CompileSurface(*job);
+        InstallPipelines(*job);
+    }
+
+    void RendererCore::RequestMeshletPipelines()
+    {
+        for (uint32_t slot = 0; slot < _resources.Shaders.size(); ++slot)
+        {
+            RenderShader& shader = _resources.Shaders[slot];
+            if (!shader.MeshletWanted || shader.MeshletAsked || shader.Pending || !shader.Alive)
+                continue;
+            shader.MeshletAsked = true;
+            const rhi::ShaderBytecode vertex = Bytecode(shaders::dxil::_surfaceMeshletVS, sizeof(shaders::dxil::_surfaceMeshletVS),
+                shaders::spirv::_surfaceMeshletVS, sizeof(shaders::spirv::_surfaceMeshletVS));
+            const uint8_t* code = static_cast<const uint8_t*>(vertex.Code);
+            xgUniquePtr<PipelineJob> job = xgMakeUnique<PipelineJob>();
+            job->Core = this;
+            job->Slot = slot;
+            job->Ticket = shader.Ticket;
+            job->Tags = shader.Tags;
+            job->VS.assign(code, code + vertex.Size);
+            job->PS = shader.Code->PS;
+            job->GBufferPS = shader.Code->GBufferPS;
+            job->Meshlet = true;
+            StartPipelineJob(std::move(job));
+        }
+    }
+
+    void RendererCore::InstallMeshletPipelines(PipelineJob& job, RenderShader& shader)
+    {
+        shader.MeshletForward = job.Forward;
+        shader.MeshletGBuffer = job.GBuffer;
+        if (job.Forward)
+            _resources.Variants.Add(rg::PipelineSource::Surface);
+        if (job.GBuffer)
+            _resources.Variants.Add(rg::PipelineSource::SurfaceGBuffer);
+        if (!job.Forward || !job.GBuffer)
+            xg::Log(xg::MessageType::Warning, "%s: a surface shader's meshlet pipelines failed to create; its detailed meshes are drawn whole", _name);
     }
 
     void RendererCore::RunPipelineJob(void* user)
@@ -1857,14 +2001,17 @@ namespace xg {
         rhi::GraphicsPipelineDesc pipeline;
         pipeline.VS = { job.VS.data(), job.VS.size() };
         pipeline.PS = { job.PS.data(), job.PS.size() };
-        pipeline.VertexStride = sizeof(SceneLitVertex);
-        pipeline.Attributes = LitAttributes;
-        pipeline.AttributeCount = 5;
+        if (!job.Meshlet)
+        {
+            pipeline.VertexStride = sizeof(SceneLitVertex);
+            pipeline.Attributes = LitAttributes;
+            pipeline.AttributeCount = 5;
+        }
         pipeline.ColorFormat = RenderResources::SceneColorFormat;
         pipeline.DepthFormat = RenderResources::DepthFormat;
         pipeline.DepthTest = true;
         pipeline.DepthWrite = true;
-        pipeline.DebugName = "Surface Shader";
+        pipeline.DebugName = job.Meshlet ? "Surface Shader (Meshlets)" : "Surface Shader";
         job.Forward = _device->CreateGraphicsPipeline(pipeline);
         if (job.Forward && !job.ShadowVS.empty())
             job.Shadow = CreateShadowPipeline({ job.ShadowVS.data(), job.ShadowVS.size() }, "Surface Shadow Caster");
@@ -1875,7 +2022,7 @@ namespace xg {
             gbuffer.ExtraColorFormats[0] = RenderResources::GBufferAlbedoTarget;
             gbuffer.ExtraColorFormats[1] = RenderResources::GBufferNormalFormat;
             gbuffer.ExtraColorFormats[2] = RenderResources::GBufferMaterialFormat;
-            gbuffer.DebugName = "Surface G-Buffer";
+            gbuffer.DebugName = job.Meshlet ? "Surface G-Buffer (Meshlets)" : "Surface G-Buffer";
             job.GBuffer = _device->CreateGraphicsPipeline(gbuffer);
         }
         job.Ms = MillisecondsSince(start);
@@ -1887,7 +2034,7 @@ namespace xg {
         ++_compiledPipelines;
         _quietFrames = 0;
         RenderShader* shader = job.Slot < _resources.Shaders.size() ? &_resources.Shaders[job.Slot] : nullptr;
-        if (!shader || !shader->Alive || !shader->Pending || shader->Ticket != job.Ticket)
+        if (!shader || !shader->Alive || shader->Pending == job.Meshlet || shader->Ticket != job.Ticket)
         {
             for (rhi::PipelineHandle pipeline : { job.Forward, job.Shadow, job.GBuffer })
                 if (pipeline)
@@ -1895,6 +2042,11 @@ namespace xg {
             return;
         }
         ++_resourceVersion;
+        if (job.Meshlet)
+        {
+            InstallMeshletPipelines(job, *shader);
+            return;
+        }
         shader->Pending = false;
         shader->Forward = job.Forward;
         shader->Shadow = job.Shadow;
@@ -2249,7 +2401,7 @@ namespace xg {
         RenderViewState* view = _resources.FindView(viewId);
         if (!view || !debug || debug->Size < sizeof(RenderViewDebug))
             return;
-        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::FalseColor) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
+        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::Meshlets) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
         view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags & static_cast<uint32_t>(RenderViewDebugFlags::Histogram));
     }
 

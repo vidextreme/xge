@@ -18,6 +18,7 @@ namespace xgEditor.CoreCLR
         Roughness = 4,
         Overdraw = 5,
         FalseColor = 6,
+        Meshlets = 7,
     }
 
     // Which render features a view runs (SceneViews.Stage*): all, or relative to one feature instance.
@@ -68,7 +69,7 @@ namespace xgEditor.CoreCLR
 
     internal static class ViewDebug
     {
-        public static readonly string[] ModeNames = { "Lit", "Lighting Only", "Albedo", "Normals", "Roughness", "Overdraw", "False Colour" };
+        public static readonly string[] ModeNames = { "Lit", "Lighting Only", "Albedo", "Normals", "Roughness", "Overdraw", "False Colour", "Meshlets" };
         public static readonly string[] FilterNames = { "All", "Before", "After", "Solo", "Without" };
         private static readonly ViewFeatureFilter[] FilterOrder = { ViewFeatureFilter.All, ViewFeatureFilter.Solo, ViewFeatureFilter.Without, ViewFeatureFilter.Before, ViewFeatureFilter.After };
         private static readonly string[] FilterTips =
@@ -88,6 +89,7 @@ namespace xgEditor.CoreCLR
             "The surface roughness",
             "How many times each pixel is drawn",
             "Exposure in stops around middle grey",
+            "The clusters of triangles that detailed meshes are drawn by, each in its own colour; other meshes show their lighting",
         };
 
         public const float PopupWidth = 236.0f;

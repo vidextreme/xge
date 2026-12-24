@@ -19,7 +19,8 @@ Every frame xge draws goes through one render graph. Renderer features declare p
 | Instancing (draws sharing pipeline, material and mesh become one draw over the GPU scene) | Working |
 | GPU frustum culling with indirect draws (long draw lists) | Working |
 | GPU occlusion culling (objects hidden behind others) | Working |
-| Async compute, GPU-driven geometry, ray tracing | Planned |
+| Meshlet culling (parts of detailed meshes that are out of view or hidden) | Working |
+| Async compute, mesh shaders, ray tracing | Planned |
 
 ---
 
@@ -386,6 +387,21 @@ What is remembered only decides which step draws an object, so the picture is th
 
 Boxes that touch the camera's near plane and meshes without bounds are never hidden. Shadows, material previews and the Overdraw view don't use occlusion culling. A Draw Objects feature that clears the depth or brings its own is culled on the CPU instead, since objects hidden in the view may show there.
 
+### Meshlets
+
+Import splits every model into meshlets: clusters of at most 64 vertices and 124 triangles. Where many triangles of detailed meshes are in view, the GPU culls those clusters one by one instead of whole meshes, so a large mesh only costs the parts that may show. It works in the same two steps as occlusion culling, for each cluster:
+
+1. **Test.** For every instance, the clusters in view that were visible last frame (`View.Meshlets.Test`), then after the pyramid those that came into sight (`View.Meshlets.Late.Test`).
+2. **List.** Write the triangles of those clusters into one index list per view (`View.Meshlets.Indices`), each mesh and material together and always in the same order.
+3. **Draw.** One indirect draw per mesh and material, as before, with that list as its index buffer. The vertex shader reads the vertices from the mesh's buffer.
+
+You don't have to turn it on. It is used when it is faster:
+
+- the mesh has at least 96 meshlets (roughly 10,000 triangles), and
+- at least 3 million triangles of such meshes are in view.
+
+Below that, and for shaders that write their own `VSMain`, meshes are drawn whole. So are meshes made at run time, shadows and material previews. If the index list has no room for a mesh, that mesh is drawn whole too: nothing goes missing.
+
 ### Shaders
 
 Surface shaders that write `EvaluateSurface` need nothing: the engine's generated entry points already load the instance transform. Older shaders that write `VSMain` themselves keep working as long as they go through `XGSurfaceVS(input)`, since `VSInput` carries `SV_InstanceID`.
@@ -418,7 +434,10 @@ PSInput VSMain(VSInput input)
 - **`XG_RENDER_INSTANCE_TEST=<n>[,move]`:** the editor draws n cubes in three materials and logs the counts and frame times at frames 180 and 240. `move` bobs them so every instance uploads every frame.
 - **`XG_RENDER_INSTANCING=0`:** one draw call per mesh, for comparing. Captures with and without it are pixel-identical. It also turns GPU culling off.
 - **`XG_RENDER_GPU_CULLING=0`:** culls every list on the CPU. Add `XG_RENDER_LIST_ORDER=1` to compare pictures: the CPU then keeps the list order too, so surfaces at the same depth resolve the same way. **`XG_RENDER_GPU_CULLING_MIN=<n>`** changes the 256.
-- **`XG_RENDER_OCCLUSION=0`:** turns occlusion culling off. Pictures with and without it are identical.
+- **`XG_RENDER_OCCLUSION=0`:** turns occlusion culling off, and meshlets with it. Pictures with and without it are identical.
+- **Frame panel:** the **Triangles** tile shows how many triangles of the meshes drawn by meshlet were drawn, of those in view.
+- **View debug:** the **Meshlets** mode gives each meshlet its own colour. Meshes drawn whole show their lighting instead.
+- **`XG_RENDER_MESHLETS=0`:** draws every mesh whole. Pictures with and without it are identical. **`XG_RENDER_MESHLETS_MIN=<n>`** and **`XG_RENDER_MESHLET_TRIANGLES=<n>`** change the 96 and the 3 million; set both to 1 to see meshlets on small models.
 
 With SampleGame and 2,000 extra cubes, 11,298 meshes across the Scene, Game and mirror views take 71 draw calls instead of 11,298, and the CPU frame of a Debug build drops from 30 ms to 6.6 ms on DX12. With 20,000 cubes, GPU culling takes the CPU frame of a Debug build from 34 ms to 11.5 ms, at the same GPU cost.
 
@@ -431,10 +450,19 @@ Occlusion culling, with 20,000 boxes of 1,728 triangles at 1920x1080 (Debug buil
 | Behind a wall | 4.39 ms | 0.14 ms | 4.81 ms | 0.15 ms |
 | From above, nothing hidden | 5.69 ms | 5.75 ms | 6.10 ms | 6.15 ms |
 
+Meshlets, against drawing whole meshes with occlusion culling on (same resolution, build and card, swaying camera):
+
+| Scene | Triangles drawn | DX12, whole | DX12, meshlets | Vulkan, whole | Vulkan, meshlets |
+|---|---|---|---|---|---|
+| 12 meshes of 1 M triangles | 17% | 2.59 ms | 0.81 ms | 2.34 ms | 0.72 ms |
+| 625 meshes of 19,600 triangles, from inside | 2% | 2.14 ms | 0.54 ms | 1.61 ms | 0.31 ms |
+| The same, from above, nearly nothing hidden | 92% | 2.34 ms | 2.53 ms | 2.03 ms | 2.21 ms |
+
 ### Limits
 
 - `Graphics.DrawMesh` draws are submitted again every frame, so their CPU cost still grows with their number. Actors with a Mesh Renderer or Archetype Driver only cost CPU time when they change.
-- Occlusion culling only applies to lists the GPU culls (at least 256 draws). It works on whole meshes, so one large mesh is drawn completely as soon as any part of its box may show.
+- Occlusion culling only applies to lists the GPU culls (at least 256 draws, or enough triangles for meshlets). Meshes that aren't drawn by meshlet are drawn completely as soon as any part of their box may show.
+- Meshlets cost about a tenth more GPU time where nearly nothing is hidden. Their index list takes 12 bytes per triangle in view, at most 256 MB per view, and every mesh that has them keeps about 7 bytes more per triangle.
 - Per-instance data is the transform only. A per-instance colour or parameter needs its own material for now.
 
 ---
@@ -445,14 +473,14 @@ Occlusion culling, with 20,000 boxes of 1,728 triangles at 1920x1080 (Debug buil
 
 View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens a read-only view of the last compiled frame:
 
-- **Tiles**: frame rate, GPU and CPU frame time, passes (culled, recording chunks), draw calls against the meshes they drew, culled meshes, pipeline variants against the budget, transient VRAM (aliased against unaliased), graph cache hits and render textures.
+- **Tiles**: frame rate, GPU and CPU frame time, passes (culled, recording chunks), draw calls against the meshes they drew, culled meshes, triangles drawn by meshlet, pipeline variants against the budget, transient VRAM (aliased against unaliased), graph cache hits and render textures.
 - **List**: every pass grouped by view, with its owning feature and its GPU time. Select a pass for its accesses and barriers.
 - **Graph**: the same frame as a graph of passes or of features, with chains laid out in rows and merges drawn as dashed edges. Selecting a node lights its upstream path; hovering an edge names both ends and the resources between them. **Export** writes a Graphviz `.dot` file to `Library/Debug/`.
 - **Resources**: transient textures with their size and lifetime bars, and a viewer for any resource (channels, auto range).
 
 ![Frame panel, list view](images/frame-panel-list.png)
 
-The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw and False Color modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side.
+The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color and Meshlets modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side.
 
 ---
 
@@ -467,10 +495,11 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_PARALLEL=0`, `XG_RENDER_PARALLEL_CHUNKS=<n>` | Single-threaded recording, or a fixed chunk count |
 | `XG_RENDER_GPU_CULLING=0`, `XG_RENDER_GPU_CULLING_MIN=<n>`, `XG_RENDER_LIST_ORDER=1` | Culls on the CPU, changes how long a list must be for the GPU, or keeps the CPU path in list order |
 | `XG_RENDER_OCCLUSION=0` | Turns occlusion culling off |
+| `XG_RENDER_MESHLETS=0`, `XG_RENDER_MESHLETS_MIN=<n>`, `XG_RENDER_MESHLET_TRIANGLES=<n>` | Draws every mesh whole, or changes how detailed meshes and views must be to draw by meshlet |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 
-GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
+GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
 
 ---
 
@@ -496,7 +525,7 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 Not implemented yet:
 
 - **Async compute and finer synchronisation:** a compute queue with overlap, DX12 Enhanced Barriers.
-- **GPU-driven geometry:** meshlets (built at import already), optional mesh shaders, a visibility buffer and picking from ids.
+- **GPU-driven geometry:** optional mesh shaders, a visibility buffer and picking from ids.
 - **Ray tracing:** acceleration structures, ray-query shadows, AO and reflections with denoisers, a temporal upscaler, and later a reference path tracer as a base pipeline.
 - **Render textures:** 3D textures (a grading LUT), formats other than RGBA8 sRGB.
 - **Editable graphs:** editing pipelines as node graphs, only if projects need more than gaps and slots.

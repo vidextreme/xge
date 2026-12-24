@@ -280,8 +280,11 @@ namespace xg
         // Those of Culled that were in view but hidden behind other meshes (occlusion culling, GPU lists only).
         uint32_t Occluded;
         uint32_t Reserved;
+        // Detailed meshes drawn by meshlet: their triangles in view, and those drawn, a few frames late.
+        uint64_t MeshletTriangles;
+        uint64_t MeshletTrianglesDrawn;
     };
-    static_assert(sizeof(RenderStats) == 208, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 224, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

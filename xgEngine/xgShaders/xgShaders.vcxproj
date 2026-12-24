@@ -49,7 +49,14 @@
     <None Include="src\cull.pyramid.hlsl" />
     <None Include="src\cull.count.hlsl" />
     <None Include="src\cull.compact.hlsl" />
+    <None Include="src\meshlet.test.hlsl" />
+    <None Include="src\meshlet.count.hlsl" />
+    <None Include="src\meshlet.plan.hlsl" />
+    <None Include="src\meshlet.emit.hlsl" />
+    <None Include="src\surface.meshlet.hlsl" />
     <None Include="include\cull.common.hlsli" />
+    <None Include="include\occlusion.common.hlsli" />
+    <None Include="include\meshlet.common.hlsli" />
     <None Include="include\surface.common.hlsli" />
     <None Include="include\buffer.common.hlsli" />
     <None Include="include\draw.common.hlsli" />

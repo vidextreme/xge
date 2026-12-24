@@ -14,6 +14,9 @@ namespace xg
         constexpr uint32_t TagVertices = MakeChunkTag('V', 'T', 'X', 'S');
         constexpr uint32_t TagIndices16 = MakeChunkTag('I', 'X', '1', '6');
         constexpr uint32_t TagIndices32 = MakeChunkTag('I', 'X', '3', '2');
+        constexpr uint32_t TagMeshlets = MakeChunkTag('M', 'L', 'E', 'T');
+        constexpr uint32_t TagMeshletVertices = MakeChunkTag('M', 'L', 'V', 'X');
+        constexpr uint32_t TagMeshletTriangles = MakeChunkTag('M', 'L', 'T', 'R');
         constexpr uint32_t TagNodes = MakeChunkTag('N', 'O', 'D', 'E');
         constexpr int32_t VertexStride = 52;
         constexpr int32_t VertexLayoutVersion = 1;
@@ -32,6 +35,13 @@ namespace xg
             const uint8_t* Indices = nullptr;
             int32_t IndexCount = 0;
             IndexFormat Format = IndexFormat::UInt16;
+            // Null without meshlets in the file.
+            const uint8_t* Meshlets = nullptr;
+            const uint8_t* MeshletVertices = nullptr;
+            const uint8_t* MeshletTriangles = nullptr;
+            uint64_t MeshletBytes = 0;
+            uint64_t MeshletVertexBytes = 0;
+            uint64_t MeshletTriangleBytes = 0;
             ResourceGUID Item = {};
             int32_t MeshIndex = -1;
             int32_t MaterialIndex = 0;
@@ -162,6 +172,21 @@ namespace xg
                         indexBytes = child.Size;
                         indices = true;
                     }
+                    else if (child.Type == TagMeshlets)
+                    {
+                        part.Meshlets = data + child.Offset;
+                        part.MeshletBytes = child.Size;
+                    }
+                    else if (child.Type == TagMeshletVertices)
+                    {
+                        part.MeshletVertices = data + child.Offset;
+                        part.MeshletVertexBytes = child.Size;
+                    }
+                    else if (child.Type == TagMeshletTriangles)
+                    {
+                        part.MeshletTriangles = data + child.Offset;
+                        part.MeshletTriangleBytes = child.Size;
+                    }
                 });
                 const uint64_t indexSize = part.Format == IndexFormat::UInt32 ? 4 : 2;
                 if (!header || !vertices || !indices || part.VertexCount <= 0 || part.IndexCount <= 0
@@ -279,7 +304,16 @@ namespace xg
             for (const LoadedPart& part : model->Parts)
             {
                 const MeshDesc desc{ part.VertexCount, VertexStride, part.Vertices, part.IndexCount, part.Format, part.Indices };
-                const uint64_t mesh = context->Target->CreateMesh(&desc);
+                MeshletsDesc meshlets = {};
+                meshlets.Size = sizeof(MeshletsDesc);
+                meshlets.MeshletCount = static_cast<uint32_t>(part.MeshletBytes / sizeof(MeshletDesc));
+                meshlets.Meshlets = reinterpret_cast<const MeshletDesc*>(part.Meshlets);
+                meshlets.Vertices = reinterpret_cast<const uint32_t*>(part.MeshletVertices);
+                meshlets.Triangles = part.MeshletTriangles;
+                meshlets.VertexCount = static_cast<uint32_t>(part.MeshletVertexBytes / sizeof(uint32_t));
+                meshlets.TriangleBytes = static_cast<uint32_t>(part.MeshletTriangleBytes);
+                const bool hasMeshlets = part.Meshlets && part.MeshletVertices && part.MeshletTriangles;
+                const uint64_t mesh = context->Target->CreateMeshWithMeshlets(&desc, hasMeshlets ? &meshlets : nullptr);
                 if (mesh == 0)
                 {
                     ok = false;

@@ -299,6 +299,9 @@ namespace xg {
             rhi::BufferHandle Arguments;
             uint64_t Key = 0;
             bool Late = false;
+            // Set when some of its bins are drawn by meshlet.
+            rhi::BufferHandle MeshletIndices;
+            rhi::BufferHandle MeshletArguments;
         };
 
         // A list of scene draws, the GPU scene holding one instance per draw (same order) and its GPU culling results.
@@ -406,7 +409,7 @@ namespace xg {
             for (const rg::DrawBatch& batch : batches)
             {
                 uint32_t texture = 0;
-                if (!begin(list.Draws[items[batch.First].Index], texture))
+                if (!begin(list.Draws[items[batch.First].Index], texture, false))
                     continue;
                 calls += RecordBatch(resources, commands, list, &items[batch.First], batch.Count, viewProjection, texture);
                 instances += batch.Count;
@@ -416,7 +419,8 @@ namespace xg {
 
         // Records the bins of a list the GPU culled, one indirect draw each, in the order the CPU path batches them. drawn
         // and culled come from the newest results read back (every instance counts as drawn until then). A late list moves
-        // its instances from culled, where the early one counted them, to drawn.
+        // its instances from culled, where the early one counted them, to drawn. A bin that can be drawn by meshlet gets both of
+        // its draws (begin's last argument: by meshlet); the arguments leave one of them empty.
         template <typename Classify, typename Begin>
         void RecordBins(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
             const RenderViewState& counts, const char* event, Classify&& classify, Begin&& begin, uint32_t& drawn, uint32_t& culled)
@@ -464,14 +468,31 @@ namespace xg {
             {
                 const rg::InstanceBin& bin = bins[item.Index];
                 constants.Texture = 0;
-                if (!begin(drawOf(bin), constants.Texture))
+                if (!begin(drawOf(bin), constants.Texture, false))
                     continue;
+                const uint32_t meshlets = list.Culled.MeshletIndices ? list.Instances.MeshletBinOf(item.Index) : rg::GpuScene::NoMeshlets;
                 const RenderMesh& mesh = *resources.FindMesh(bin.Mesh);
                 constants.ListOffset = bin.First * static_cast<uint32_t>(sizeof(uint32_t));
                 commands.BindVertexBuffer(mesh.Vertices, 0);
                 commands.BindIndexBuffer(mesh.Indices, 0, mesh.Format);
                 commands.PushConstants(&constants, sizeof(constants));
-                commands.DrawIndexedIndirect(list.Culled.Arguments, item.Index * sizeof(rhi::DrawIndexedArguments));
+                ++calls;
+                if (meshlets == rg::GpuScene::NoMeshlets)
+                {
+                    commands.DrawIndexedIndirect(list.Culled.Arguments, item.Index * sizeof(rhi::DrawIndexedArguments));
+                    continue;
+                }
+                const uint64_t arguments = static_cast<uint64_t>(meshlets) * 2 * sizeof(rhi::DrawIndexedArguments);
+                commands.DrawIndexedIndirect(list.Culled.MeshletArguments, arguments + sizeof(rhi::DrawIndexedArguments));
+                if (!begin(drawOf(bin), constants.Texture, true))
+                    continue;
+                DrawConstants clusters = constants;
+                clusters.ListBuffer = list.Instances.SlotBufferIndex();
+                const shaders::MeshletDrawConstants draw = { mesh.MeshletIndex, mesh.MeshletVertexOffset, mesh.VertexIndex, mesh.MeshletCount };
+                std::memcpy(clusters.WorldRows, &draw, sizeof(draw));
+                commands.BindIndexBuffer(list.Culled.MeshletIndices, 0, IndexFormat::UInt32);
+                commands.PushConstants(&clusters, sizeof(clusters));
+                commands.DrawIndexedIndirect(list.Culled.MeshletArguments, arguments);
                 ++calls;
             }
             CountCalls(counts, calls, drawn);
@@ -495,9 +516,19 @@ namespace xg {
 
         // Binds a draw's material for a forward or G-buffer pass: its surface shader with the material constants, or
         // the built-in lit pipeline with the material's first texture.
+        // meshlet: with the pipelines that draw by meshlet.
         bool BeginMaterial(RenderResources& resources, rhi::CommandList& commands, const RenderMaterial* material, const RenderViewState& view,
-            const ShadowBinding& shadow, bool gbuffer, bool& passSet, rhi::PipelineHandle& bound, uint32_t& texture)
+            const ShadowBinding& shadow, bool gbuffer, bool meshlet, bool& passSet, rhi::PipelineHandle& bound, uint32_t& texture)
         {
+            if (meshlet && view.DebugMode == RenderViewDebugMode::Meshlets)
+            {
+                if (bound != resources.MeshletViewPipeline)
+                {
+                    commands.BindPipeline(resources.MeshletViewPipeline);
+                    bound = resources.MeshletViewPipeline;
+                }
+                return true;
+            }
             const RenderShader* shader = material ? resources.FindShader(material->Shader) : nullptr;
             if (shader)
             {
@@ -507,7 +538,7 @@ namespace xg {
                     BuildPassConstants(resources, view, shadow, pass);
                     passSet = commands.SetPassConstants(&pass, sizeof(pass));
                 }
-                const rhi::PipelineHandle pipeline = gbuffer ? shader->GBuffer : shader->Forward;
+                const rhi::PipelineHandle pipeline = meshlet ? (gbuffer ? shader->MeshletGBuffer : shader->MeshletForward) : gbuffer ? shader->GBuffer : shader->Forward;
                 if (bound != pipeline)
                 {
                     commands.BindPipeline(pipeline);
@@ -519,10 +550,11 @@ namespace xg {
                     constants.Textures[i] = resources.TextureIndex(SampledTexture(material->Textures[i], view));
                 return commands.SetConstants(&constants, sizeof(constants));
             }
-            if (bound != resources.LitPipeline)
+            const rhi::PipelineHandle lit = meshlet ? resources.LitMeshletPipeline : resources.LitPipeline;
+            if (bound != lit)
             {
-                commands.BindPipeline(resources.LitPipeline);
-                bound = resources.LitPipeline;
+                commands.BindPipeline(lit);
+                bound = lit;
             }
             texture = resources.TextureIndex(material ? SampledTexture(material->Textures[0], view) : 0);
             return true;
@@ -552,10 +584,10 @@ namespace xg {
                     sort.Material = draw.Material;
                 }
                 return sort;
-            }, [&](const SceneDraw& a, const SceneDraw& b) { return overdraw || a.Material == b.Material; }, [&](const SceneDraw& draw, uint32_t& texture) {
+            }, [&](const SceneDraw& a, const SceneDraw& b) { return overdraw || a.Material == b.Material; }, [&](const SceneDraw& draw, uint32_t& texture, bool meshlet) {
                 if (!overdraw)
-                    return BeginMaterial(resources, commands, resources.FindMaterial(draw.Material), counts, shadow, mode == DrawMode::GBuffer, passSet, bound,
-                        texture);
+                    return BeginMaterial(resources, commands, resources.FindMaterial(draw.Material), counts, shadow, mode == DrawMode::GBuffer, meshlet, passSet,
+                        bound, texture);
                 if (bound != resources.OverdrawPipeline)
                 {
                     commands.BindPipeline(resources.OverdrawPipeline);
@@ -585,11 +617,23 @@ namespace xg {
                 return;
             pass.Read(list.Work, rg::BufferAccess::ShaderRead);
             pass.Read(list.Arguments, rg::BufferAccess::Indirect);
+            if (!list.MeshletIndices)
+                return;
+            pass.Read(list.MeshletIndices, rg::BufferAccess::Index);
+            pass.Read(list.MeshletArguments, rg::BufferAccess::Indirect);
         }
 
         CulledDraws BindCulled(rg::PassContext& context, const CulledList& list)
         {
-            return list ? CulledDraws{ context.Buffer(list.Work), context.Buffer(list.Arguments), list.Key, list.Late } : CulledDraws{};
+            if (!list)
+                return {};
+            CulledDraws draws{ context.Buffer(list.Work), context.Buffer(list.Arguments), list.Key, list.Late };
+            if (list.MeshletIndices)
+            {
+                draws.MeshletIndices = context.Buffer(list.MeshletIndices);
+                draws.MeshletArguments = context.Buffer(list.MeshletArguments);
+            }
+            return draws;
         }
 
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
@@ -847,6 +891,110 @@ namespace xg {
                     static_cast<uint32_t>(rg::CullArgumentBytes(job.Constants.BinCount)), names[3]);
         }
 
+        // The buffers and constants of drawing the view's scene by meshlet: false when none of it is. Bins get meshlets only
+        // where occlusion culling runs, since that is what makes them worth it.
+        bool PlanMeshlets(RenderResources& resources, rg::RenderGraph& graph, const RenderViewState& state, const rg::GpuScene& instances,
+            const ViewOcclusion& occlusion, const shaders::CullConstants& early, ViewMeshlets& meshlets, rg::BufferRef& arguments)
+        {
+            const uint32_t bins = static_cast<uint32_t>(instances.MeshletBins().size());
+            if (bins == 0)
+                return false;
+            constexpr uint64_t TriangleBytes = 3 * sizeof(uint32_t);
+            constexpr uint64_t FirstBytes = 32ull << 20;
+            const uint64_t all = (std::min)(instances.MeshletTriangles() * TriangleBytes, resources.MeshletMaxIndexBytes);
+            uint64_t indexBytes = (std::min)(all, FirstBytes);
+            const rg::ReadbackStore::Result* results = resources.Readbacks ? resources.Readbacks->Latest(MeshletKey(state.Id, false)) : nullptr;
+            if (results && results->Data.size() >= sizeof(rg::MeshletCounts))
+            {
+                rg::MeshletCounts counts;
+                std::memcpy(&counts, results->Data.data(), sizeof(counts));
+                indexBytes = (std::min)(all, (std::max)(indexBytes, static_cast<uint64_t>(counts.InView) * TriangleBytes * 5 / 4));
+            }
+            rg::CullBufferStore::MeshletBuffers buffers;
+            if (!resources.CullBuffers->AcquireMeshlets(MeshletKey(state.Id, false), instances.MeshletBlocks(), bins, indexBytes, buffers))
+                return false;
+            rhi::Device& device = *resources.Device;
+            meshlets.Cull = early;
+            meshlets.Cull.Bins = instances.MeshletBufferIndex();
+            meshlets.Cull.Work = device.BufferIndex(buffers.Work.Buffer);
+            meshlets.Cull.Arguments = device.BufferIndex(buffers.Arguments[0].Buffer);
+            meshlets.Cull.SlotCount = instances.MeshletBlocks();
+            meshlets.Cull.BinCount = bins;
+            meshlets.LateArgumentsIndex = device.BufferIndex(buffers.Arguments[1].Buffer);
+            meshlets.Test = occlusion.Test;
+            meshlets.Test.History = device.BufferIndex(buffers.History.Buffer);
+            meshlets.Test.TakeAll = buffers.History.Created ? 1u : 0u;
+            meshlets.Test.MeshletIndices = device.BufferIndex(buffers.Indices.Buffer);
+            meshlets.Test.InstanceArguments = early.Arguments;
+            meshlets.Test.MeshletCapacity = static_cast<uint32_t>((std::min)(buffers.Indices.Bytes / TriangleBytes, static_cast<uint64_t>(UINT32_MAX / 3)));
+            meshlets.Test.MeshletMinTriangles = static_cast<uint32_t>((std::min)(resources.MeshletMinTriangles, static_cast<uint64_t>(UINT32_MAX)));
+            for (const uint32_t index : { meshlets.Cull.Work, meshlets.Cull.Arguments, meshlets.LateArgumentsIndex, meshlets.Test.History, meshlets.Test.MeshletIndices })
+                if (index == rhi::InvalidBindless)
+                    return false;
+            auto import = [&graph](const char* name, const rg::CullBufferStore::MeshletBuffer& buffer, rhi::BufferState state) {
+                return graph.ImportBuffer(name, buffer.Buffer, buffer.Bytes, buffer.Created ? rhi::BufferState::Undefined : state, state);
+            };
+            meshlets.Work = import("Meshlet Work", buffers.Work, rhi::BufferState::ShaderRead);
+            meshlets.History = import("Meshlets Visible Last Frame", buffers.History, rhi::BufferState::ShaderRead);
+            meshlets.Indices = import("Meshlet Indices", buffers.Indices, rhi::BufferState::Index);
+            meshlets.LateArguments = import("Meshlet Late Arguments", buffers.Arguments[1], rhi::BufferState::Indirect);
+            arguments = import("Meshlet Arguments", buffers.Arguments[0], rhi::BufferState::Indirect);
+            return true;
+        }
+
+        // The four compute passes of the early or (with the depth pyramid) late meshlet steps, and the readback of their counts.
+        void AddMeshletPasses(rg::ViewSetup& setup, RenderResources& resources, const ViewData& view, ViewMeshlets& meshlets, rg::BufferRef& arguments,
+            rg::BufferRef instanceArguments, rg::BufferRef pyramid)
+        {
+            const bool late = meshlets.Test.Late != 0;
+            constexpr const char* Names[2][5] = {
+                { "View.Meshlets.Test", "View.Meshlets.Count", "View.Meshlets.Plan", "View.Meshlets.Indices", "View.Meshlets.Counts" },
+                { "View.Meshlets.Late.Test", "View.Meshlets.Late.Count", "View.Meshlets.Late.Plan", "View.Meshlets.Late.Indices", "View.Meshlets.Late.Counts" },
+            };
+            const uint32_t blocks = meshlets.Cull.SlotCount;
+            const uint32_t groups[4] = { blocks, (blocks + 63) / 64, 1, blocks };
+            for (uint32_t step = 0; step < 4; ++step)
+            {
+                rg::PassBuilder pass = setup.Graph.AddPass(Names[late ? 1 : 0][step], rg::PassType::Compute);
+                pass.SetGroup(view.Group);
+                meshlets.Work = pass.Write(meshlets.Work, rg::BufferAccess::StorageWrite);
+                if (step == 0 && late)
+                {
+                    pass.Read(pyramid, rg::BufferAccess::ShaderRead);
+                    meshlets.History = pass.Write(meshlets.History, rg::BufferAccess::StorageWrite);
+                }
+                else if (step == 0)
+                    pass.Read(meshlets.History, rg::BufferAccess::ShaderRead);
+                else if (step == 2)
+                {
+                    pass.Read(instanceArguments, rg::BufferAccess::ShaderRead);
+                    arguments = pass.Write(arguments, rg::BufferAccess::StorageWrite);
+                }
+                else if (step == 3)
+                    meshlets.Indices = pass.Write(meshlets.Indices, rg::BufferAccess::StorageWrite);
+                pass.SetExecute([pipeline = resources.MeshletPipelines[step], cull = meshlets.Cull, test = meshlets.Test, count = groups[step]](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    commands.BindPipeline(pipeline);
+                    commands.SetConstants(&test, sizeof(test));
+                    commands.PushConstants(&cull, sizeof(cull));
+                    commands.Dispatch(count, 1, 1);
+                });
+            }
+            if (!resources.Readbacks)
+                return;
+            const uint64_t key = MeshletKey(view.View->Id, late);
+            resources.Readbacks->RequestBuffer(setup.Graph, key, arguments, rg::MeshletCountsOffset(meshlets.Cull.BinCount),
+                static_cast<uint32_t>(sizeof(rg::MeshletCounts)), Names[late ? 1 : 0][4]);
+            const rg::ReadbackStore::Result* results = resources.Readbacks->Latest(key);
+            if (!results || results->Data.size() < sizeof(rg::MeshletCounts))
+                return;
+            rg::MeshletCounts counts;
+            std::memcpy(&counts, results->Data.data(), sizeof(counts));
+            view.View->MeshletTrianglesDrawn += counts.Drawn;
+            if (!late)
+                view.View->MeshletTriangles = counts.Taken;
+        }
+
         // View.Cull: culls the view's long draw lists on the GPU (scene/GpuCulling.h) in three compute passes, each doing
         // all of the view's lists, and asks for the resulting counts. Passes that draw those lists find them in ViewCulls. With
         // occlusion culling (ViewOcclusion) the scene list only gets what was visible last frame; AddOcclusion does the rest.
@@ -885,6 +1033,15 @@ namespace xg {
                     return;
                 constexpr const char* Names[4] = { "View.Cull.Test", "View.Cull.Count", "View.Cull.Compact", "View.Cull.Counts" };
                 AddCullPasses(setup, _resources, view.Group, Names, jobs, occludes ? &occlusion : nullptr);
+                rg::BufferRef arguments;
+                if (occludes && PlanMeshlets(_resources, setup.Graph, state, world.Instances, occlusion, jobs.front().Constants, occlusion.Meshlets, arguments))
+                {
+                    AddMeshletPasses(setup, _resources, view, occlusion.Meshlets, arguments, culls.Scene.Arguments, {});
+                    culls.Scene.MeshletIndices = occlusion.Meshlets.Indices;
+                    culls.Scene.MeshletArguments = arguments;
+                }
+                else
+                    occlusion.Meshlets = {};
                 setup.View.Add<ViewCulls>() = culls;
                 if (occludes)
                     setup.View.Add<ViewOcclusion>() = occlusion;
@@ -986,7 +1143,17 @@ namespace xg {
             job.Test.Late = 1;
             constexpr const char* Names[4] = { "View.Occlusion.Test", "View.Occlusion.Count", "View.Occlusion.Compact", "View.Occlusion.Counts" };
             AddCullPasses(setup, resources, view.Group, Names, { job }, occlusion);
-            setup.View.Find<ViewCulls>()->SceneLate = occlusion->Late;
+            ViewCulls& culls = *setup.View.Find<ViewCulls>();
+            if (ViewMeshlets& meshlets = occlusion->Meshlets; meshlets)
+            {
+                meshlets.Cull.Arguments = meshlets.LateArgumentsIndex;
+                meshlets.Test.InstanceArguments = occlusion->Cull.Arguments;
+                meshlets.Test.Late = 1;
+                AddMeshletPasses(setup, resources, view, meshlets, meshlets.LateArguments, occlusion->Late.Arguments, occlusion->Pyramid);
+                occlusion->Late.MeshletIndices = culls.Scene.MeshletIndices = meshlets.Indices;
+                occlusion->Late.MeshletArguments = meshlets.LateArguments;
+            }
+            culls.SceneLate = occlusion->Late;
             const rg::ReadbackStore::Result* results = resources.Readbacks ? resources.Readbacks->Latest(occlusion->Late.Key) : nullptr;
             if (results && results->Data.size() >= sizeof(uint32_t))
                 std::memcpy(&view.View->Occluded, results->Data.data() + results->Data.size() - sizeof(uint32_t), sizeof(uint32_t));
@@ -1048,7 +1215,7 @@ namespace xg {
                     return sort;
                 },
                     [&](const SceneDraw& a, const SceneDraw& b) { return ShadowPipeline(resources, a) == ShadowPipeline(resources, b); },
-                    [&](const SceneDraw& draw, uint32_t&) {
+                    [&](const SceneDraw& draw, uint32_t&, bool) {
                         const rhi::PipelineHandle pipeline = ShadowPipeline(resources, draw);
                         if (bound != pipeline)
                         {
@@ -1140,6 +1307,7 @@ namespace xg {
         {
             switch (mode)
             {
+            case RenderViewDebugMode::Meshlets:
             case RenderViewDebugMode::Albedo: return 1.0f;
             case RenderViewDebugMode::Normals:
             case RenderViewDebugMode::Roughness: return 2.0f;
@@ -1298,10 +1466,10 @@ namespace xg {
             return false;
         }
 
-        // The overdraw debug view draws everything forward, so a deferred view's forward passes take the G-buffer draws.
+        // The overdraw and meshlet debug views draw everything forward, so a deferred view's forward passes take the G-buffer draws.
         DrawMode ModeFor(const RenderViewState& state, DrawMode mode)
         {
-            return mode == DrawMode::ForwardOnly && state.DebugMode == RenderViewDebugMode::Overdraw ? DrawMode::Forward : mode;
+            return mode == DrawMode::ForwardOnly && DebugDrawsForward(state.DebugMode) ? DrawMode::Forward : mode;
         }
 
         class MaterialDrawsFeature final : public rg::RenderFeature
@@ -1434,7 +1602,7 @@ namespace xg {
                 const RenderWorld& shown = _resources.WorldOf(*state);
                 const bool scene = ShowsSceneDraws(_resources, *state) && AnyInMode(_resources, shown.Draws, shown.Instances, DrawMode::GBuffer);
                 const bool materials = AnyInMode(_resources, state->MaterialDraws, state->Instances, DrawMode::GBuffer);
-                if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials) || state->DebugMode == RenderViewDebugMode::Overdraw)
+                if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials) || DebugDrawsForward(state->DebugMode))
                     return;
                 ViewGBuffer& gbuffer = setup.View.Add<ViewGBuffer>();
                 const ViewCulls culls = CullsOf(setup);
@@ -1838,8 +2006,8 @@ namespace xg {
                 return sort;
             },
                 [&](const SceneDraw& a, const SceneDraw& b) { return replacement || a.Material == b.Material; },
-                [&](const SceneDraw& draw, uint32_t& texture) {
-                    return BeginMaterial(resources, commands, replacement ? replacement : resources.FindMaterial(draw.Material), view, shadow, false, passSet,
+                [&](const SceneDraw& draw, uint32_t& texture, bool) {
+                    return BeginMaterial(resources, commands, replacement ? replacement : resources.FindMaterial(draw.Material), view, shadow, false, false, passSet,
                         bound, texture);
                 }, drawn, culled);
         }
@@ -1863,6 +2031,8 @@ namespace xg {
         const ViewResources* targets = setup.View.Find<ViewResources>();
         if (occlusion && (!occlusion->Done || clear || !targets || depth != targets->Depth))
             culls.Scene = culls.SceneLate = {};
+        for (CulledList* list : { &culls.Scene, &culls.SceneLate })
+            list->MeshletIndices = list->MeshletArguments = {};
         ReadCulled(pass, culls.Scene);
         ReadCulled(pass, culls.SceneLate);
         ReadCulled(pass, culls.Materials);

@@ -174,6 +174,52 @@ namespace xg::rg {
         return _slotTable.Index != rhi::InvalidBindless && _binTable.Index != rhi::InvalidBindless;
     }
 
+    uint64_t GpuScene::CountMeshletTriangles(const RenderResources& resources) const
+    {
+        uint64_t triangles = 0;
+        for (const GpuInstance& instance : _mirror)
+        {
+            const RenderMesh* mesh = instance.Mesh != 0 ? resources.FindMesh(instance.Mesh) : nullptr;
+            if (mesh && mesh->MeshletCount != 0)
+                triangles += mesh->IndexCount / 3;
+        }
+        return triangles;
+    }
+
+    void GpuScene::PlanMeshlets(RenderResources& resources)
+    {
+        const std::vector<InstanceBin>& bins = _bins.Bins();
+        const uint32_t clusterLimit = resources.Device->GetCapabilities().FullIndexRange ? UINT32_MAX / MeshletBlock : (1u << 24) / MeshletBlock;
+        _meshletPlaces.assign(bins.size(), NoMeshlets);
+        for (uint32_t b = 0; b < bins.size(); ++b)
+        {
+            const InstanceBin& bin = bins[b];
+            const RenderMesh* mesh = bin.Count != 0 ? resources.FindMesh(bin.Mesh) : nullptr;
+            if (!mesh || mesh->MeshletCount == 0)
+                continue;
+            const uint64_t clusters = static_cast<uint64_t>(bin.Count) * mesh->MeshletCount;
+            const uint64_t blocks = (clusters + MeshletBlock - 1) / MeshletBlock;
+            if (clusters > clusterLimit || _meshletBlocks + blocks > MaxDispatchGroups || !resources.MeshletMaterial(bin.Material))
+                continue;
+            _meshletPlaces[b] = static_cast<uint32_t>(_meshletBins.size());
+            _meshletBins.push_back({ _meshletBlocks, bin.First, bin.Count, mesh->MeshletCount, b, mesh->MeshletIndex, mesh->MeshletVertexOffset,
+                mesh->MeshletTriangleOffset });
+            _meshletBlocks += static_cast<uint32_t>(blocks);
+            _meshletTriangles += static_cast<uint64_t>(bin.Count) * (mesh->IndexCount / 3);
+        }
+        bool ready = !_meshletBins.empty() && _meshletTriangles >= resources.MeshletMinTriangles;
+        const uint64_t bytes = _meshletBins.size() * sizeof(GpuMeshletBin);
+        if (ready && (_meshletBins.size() != _meshletMirror.size() || std::memcmp(_meshletBins.data(), _meshletMirror.data(), bytes) != 0))
+        {
+            _meshletMirror.clear();
+            ready = UploadTable(resources, _meshletTable, _meshletBins.data(), bytes, "GPU Scene Meshlet Bins");
+            if (ready)
+                _meshletMirror = _meshletBins;
+        }
+        if (!ready || _meshletTable.Index == rhi::InvalidBindless)
+            _meshletBins.clear();
+    }
+
     bool GpuScene::Upload(RenderResources& resources, rhi::CommandList& commands, uint32_t first, uint32_t count)
     {
         const uint64_t size = static_cast<uint64_t>(count) * sizeof(GpuInstance);
@@ -188,13 +234,16 @@ namespace xg::rg {
     void GpuScene::Release(RenderResources& resources)
     {
         if (resources.Device)
-            for (const rhi::BufferHandle buffer : { _buffer, _slotTable.Buffer, _binTable.Buffer })
+            for (const rhi::BufferHandle buffer : { _buffer, _slotTable.Buffer, _binTable.Buffer, _meshletTable.Buffer })
                 if (buffer)
                     resources.Device->DestroyBuffer(buffer);
         _buffer = {};
         _slotTable = {};
         _binTable = {};
+        _meshletTable = {};
         _binMirror.clear();
+        _meshletMirror.clear();
+        _meshletBins.clear();
         _slotsChanged = false;
         _binned = false;
         _bufferIndex = rhi::InvalidBindless;
@@ -314,15 +363,20 @@ namespace xg::rg {
         return copied;
     }
 
-    void GpuScene::Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed)
+    void GpuScene::Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed,
+        bool meshlets)
     {
         _lastUploads = 0;
         _lastVisited = 0;
         _binned = false;
         _uploads.clear();
         _nextMoved.clear();
+        _meshletBins.clear();
+        _meshletBlocks = 0;
+        _meshletTriangles = 0;
         const uint32_t count = static_cast<uint32_t>(draws.size());
         const uint32_t kept = (std::min)(count, static_cast<uint32_t>(_mirror.size()));
+        const bool shorter = _mirror.size() > kept;
         for (size_t i = kept; i < _mirror.size(); ++i)
         {
             if (_mirror[i].Mesh == 0)
@@ -352,7 +406,10 @@ namespace xg::rg {
         _lastVisited = all ? count : static_cast<uint32_t>(_visits.size()) + count - kept;
         _moved.swap(_nextMoved);
 
-        const bool bins = _live > 0 && _live >= resources.CullThreshold;
+        meshlets = meshlets && resources.MeshletMinTriangles != UINT64_MAX;
+        if (meshlets && _live < resources.CullThreshold && (_lastVisited != 0 || shorter))
+            _heavyTriangles = CountMeshletTriangles(resources);
+        const bool bins = _live > 0 && (_live >= resources.CullThreshold || (meshlets && _heavyTriangles >= resources.MeshletMinTriangles));
         if (bins != _hasBins)
         {
             SetBinning(bins);
@@ -368,6 +425,8 @@ namespace xg::rg {
             return;
         _slotsChanged = _bins.Regroup(_mirror) || _slotsChanged;
         _binned = UploadBins(resources);
+        if (_binned && meshlets)
+            PlanMeshlets(resources);
     }
 
 }

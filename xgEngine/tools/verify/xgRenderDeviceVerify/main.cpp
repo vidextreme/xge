@@ -7,7 +7,7 @@
 // lists and draw arguments are compared with the same work done on the CPU. The whole renderer then draws a scene with
 // occlusion culling on and off, and every frame has to look the same. Needs a GPU (or WARP for DX12).
 //
-//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench]
+//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets]
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -58,6 +58,9 @@
 #include "spv.cull.compact.h"
 
 using namespace xg;
+
+// MeshletBench.cpp: the GPU time of drawing meshes by their visible meshlets. False when a picture differs.
+bool RunMeshletBench(rhi::Device& device, const char* name);
 
 namespace {
 
@@ -711,20 +714,123 @@ namespace {
     {
         std::vector<uint64_t> Hashes;
         std::vector<uint8_t> Last;
+        // Every frame's pixels, one after the other (PictureOptions::Keep).
+        std::vector<uint8_t> All;
         uint64_t Occluded = 0;
         uint64_t Drawn = 0;
         uint32_t Lists = 0;
+        // By meshlet: the triangles in view, those drawn, and the frames that drew any.
+        uint64_t MeshletTriangles = 0;
+        uint64_t MeshletTrianglesDrawn = 0;
+        uint32_t MeshletFrames = 0;
     };
+
+    // Which pictures DrawPictures makes. Balls: detailed meshes with meshlets among the boxes; Boxes: the town itself.
+    struct PictureOptions
+    {
+        const char* Base = "xg.Forward";
+        bool Orthographic = false;
+        bool Occlusion = true;
+        bool Boxes = true;
+        bool Balls = false;
+        bool Meshlets = false;
+        // XG_RENDER_MESHLET_MB.
+        const char* IndexMB = "128";
+        bool Keep = false;
+        RenderViewDebugMode Debug = RenderViewDebugMode::None;
+    };
+
+    // A bumpy closed ball of around x down patches, each a meshlet of 7 x 7 quads.
+    struct Ball
+    {
+        std::vector<shaders::SceneLitVertex> Vertices;
+        std::vector<uint32_t> Indices;
+        std::vector<MeshletDesc> Meshlets;
+        std::vector<uint32_t> MeshletVertices;
+        std::vector<uint8_t> MeshletTriangles;
+    };
+
+    Ball MakeBall(uint32_t around, uint32_t down)
+    {
+        Ball ball;
+        const uint32_t columns = around * 7;
+        const uint32_t rows = down * 7;
+        for (uint32_t row = 0; row <= rows; ++row)
+            for (uint32_t column = 0; column <= columns; ++column)
+            {
+                const float a = 6.2831853f * static_cast<float>(column % columns) / static_cast<float>(columns);
+                const float b = 3.1415927f * static_cast<float>(row) / static_cast<float>(rows);
+                const float n[3] = { std::sin(b) * std::cos(a), std::cos(b), std::sin(b) * std::sin(a) };
+                const float size = 0.5f + 0.03f * std::sin(a * 6.0f) * std::sin(b * 9.0f);
+                ball.Vertices.push_back({ n[0] * size, n[1] * size, n[2] * size, n[0], n[1], n[2], 1.0f, 0.0f, 0.0f, 1.0f, a, b,
+                    Color32(static_cast<uint8_t>(100 + column * 37 % 150), static_cast<uint8_t>(100 + row * 53 % 150), 200, 255) });
+            }
+        for (uint32_t patch = 0; patch < around * down; ++patch)
+        {
+            const uint32_t left = patch % around * 7;
+            const uint32_t top = patch / around * 7;
+            MeshletDesc meshlet = {};
+            meshlet.VertexOffset = static_cast<uint32_t>(ball.MeshletVertices.size());
+            meshlet.VertexCount = 64;
+            meshlet.TriangleOffset = static_cast<uint32_t>(ball.MeshletTriangles.size() / 3);
+            meshlet.TriangleCount = 98;
+            float low[3] = { 1e9f, 1e9f, 1e9f };
+            float high[3] = { -1e9f, -1e9f, -1e9f };
+            for (uint32_t v = 0; v < 64; ++v)
+            {
+                ball.MeshletVertices.push_back((top + v / 8) * (columns + 1) + left + v % 8);
+                const shaders::SceneLitVertex& vertex = ball.Vertices[ball.MeshletVertices.back()];
+                const float position[3] = { vertex.X, vertex.Y, vertex.Z };
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    low[axis] = (std::min)(low[axis], position[axis]);
+                    high[axis] = (std::max)(high[axis], position[axis]);
+                }
+            }
+            for (int axis = 0; axis < 3; ++axis)
+                meshlet.Center[axis] = (low[axis] + high[axis]) * 0.5f;
+            for (uint32_t v = 0; v < 64; ++v)
+            {
+                const shaders::SceneLitVertex& vertex = ball.Vertices[ball.MeshletVertices[meshlet.VertexOffset + v]];
+                const float x = vertex.X - meshlet.Center[0], y = vertex.Y - meshlet.Center[1], z = vertex.Z - meshlet.Center[2];
+                meshlet.Radius = (std::max)(meshlet.Radius, std::sqrt(x * x + y * y + z * z));
+            }
+            for (uint32_t quad = 0; quad < 49; ++quad)
+            {
+                const uint8_t corner = static_cast<uint8_t>(quad / 7 * 8 + quad % 7);
+                for (const int step : { 0, 1, 9, 0, 9, 8 })
+                {
+                    ball.MeshletTriangles.push_back(static_cast<uint8_t>(corner + step));
+                    ball.Indices.push_back(ball.MeshletVertices[meshlet.VertexOffset + corner + step]);
+                }
+            }
+            ball.Meshlets.push_back(meshlet);
+        }
+        return ball;
+    }
+
+    uint64_t CreateBall(RendererCore& renderer, const Ball& ball)
+    {
+        const MeshDesc mesh = { static_cast<int32_t>(ball.Vertices.size()), static_cast<int32_t>(sizeof(shaders::SceneLitVertex)), ball.Vertices.data(),
+            static_cast<int32_t>(ball.Indices.size()), IndexFormat::UInt32, ball.Indices.data() };
+        const MeshletsDesc meshlets = { sizeof(MeshletsDesc), static_cast<uint32_t>(ball.Meshlets.size()), ball.Meshlets.data(), ball.MeshletVertices.data(),
+            ball.MeshletTriangles.data(), static_cast<uint32_t>(ball.MeshletVertices.size()), static_cast<uint32_t>(ball.MeshletTriangles.size()) };
+        return renderer.CreateMeshWithMeshlets(&mesh, &meshlets);
+    }
 
     constexpr uint32_t PictureFrames = 72;
 
     // Draws a town of 6,000 boxes (tall ones hiding most others, a few hundred moving) while the camera turns 11 degrees a
     // frame, jumps to another street twice and stands still at the end.
     template <typename DeviceType, typename... Arguments>
-    Pictures DrawPictures(const char* name, bool occlusion, const char* base, bool orthographic, Arguments&&... arguments)
+    Pictures DrawPictures(const char* name, const PictureOptions& options, Arguments&&... arguments)
     {
         Pictures pictures;
-        _putenv_s("XG_RENDER_OCCLUSION", occlusion ? "1" : "0");
+        _putenv_s("XG_RENDER_OCCLUSION", options.Occlusion ? "1" : "0");
+        _putenv_s("XG_RENDER_MESHLETS", options.Meshlets ? "1" : "0");
+        _putenv_s("XG_RENDER_MESHLETS_MIN", "2");
+        _putenv_s("XG_RENDER_MESHLET_TRIANGLES", "1");
+        _putenv_s("XG_RENDER_MESHLET_MB", options.IndexMB);
         HiddenWindow window;
         RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
         const bool ready = renderer.Initialize(window);
@@ -781,14 +887,21 @@ namespace {
         const uint64_t box = renderer.CreateMesh(&mesh);
         const uint64_t view = renderer.CreateRenderView(480, 270);
         XG_CHECK(shader && materials[1] && materials[2] && materials[3] && box && view);
-        XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, base));
+        XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, options.Base));
         renderer.SetRenderViewFlags(view, static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::PlayerView) | static_cast<uint32_t>(RenderViewFlags::HideEditorHidden)));
-        if (orthographic)
+        if (options.Debug != RenderViewDebugMode::None)
+        {
+            RenderViewDebug debug = {};
+            debug.Size = sizeof(debug);
+            debug.Mode = static_cast<uint32_t>(options.Debug);
+            renderer.SetRenderViewDebug(view, &debug);
+        }
+        if (options.Orthographic)
             renderer.SetRenderViewProjection(view, 9.0f);
 
         std::mt19937 random(5);
         std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
-        std::vector<SceneDraw> draws(6000);
+        std::vector<SceneDraw> draws(options.Boxes ? 6000 : 0);
         for (uint32_t i = 0; i < draws.size(); ++i)
         {
             SceneDraw& draw = draws[i];
@@ -804,6 +917,23 @@ namespace {
             draw.World[14] = unit(random) * 60.0f;
             draw.World[15] = 1.0f;
             draw.Flags = i % 40 == 7 ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+        }
+        const uint64_t balls[2] = { options.Balls ? CreateBall(renderer, MakeBall(12, 6)) : 0, options.Balls ? CreateBall(renderer, MakeBall(5, 3)) : 0 };
+        XG_CHECK(!options.Balls || (balls[0] && balls[1]));
+        for (uint32_t i = 0; options.Balls && i < 220; ++i)
+        {
+            SceneDraw draw = {};
+            draw.Mesh = balls[i % 3 == 0 ? 1 : 0];
+            draw.Material = materials[random() % 4];
+            const float size = 1.0f + 2.0f * std::fabs(unit(random));
+            for (int k = 0; k < 11; ++k)
+                draw.World[k] = k % 5 == 0 ? size * (0.6f + 0.5f * std::fabs(unit(random))) : k % 4 == 3 ? 0.0f : 0.4f * size * unit(random);
+            draw.World[12] = unit(random) * 40.0f;
+            draw.World[13] = 1.0f + unit(random);
+            draw.World[14] = unit(random) * 40.0f;
+            draw.World[15] = 1.0f;
+            draw.Flags = i % 20 == 7 ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+            draws.push_back(draw);
         }
         std::vector<uint32_t> slots(draws.size());
         for (uint32_t i = 0; i < slots.size(); ++i)
@@ -840,6 +970,8 @@ namespace {
             for (uint8_t value : pictures.Last)
                 hash = (hash ^ value) * 1099511628211ull;
             pictures.Hashes.push_back(hash);
+            if (options.Keep)
+                pictures.All.insert(pictures.All.end(), pictures.Last.begin(), pictures.Last.end());
             RenderStats stats = {};
             stats.Size = sizeof(stats);
             if (renderer.GetRenderStats(&stats))
@@ -847,6 +979,9 @@ namespace {
                 pictures.Occluded += stats.Occluded;
                 pictures.Drawn += stats.Draws;
                 pictures.Lists = stats.GpuCulledLists;
+                pictures.MeshletTriangles += stats.MeshletTriangles;
+                pictures.MeshletTrianglesDrawn += stats.MeshletTrianglesDrawn;
+                pictures.MeshletFrames += stats.MeshletTrianglesDrawn != 0 ? 1 : 0;
             }
         }
         return pictures;
@@ -858,16 +993,20 @@ namespace {
         const int problems = _problems;
         for (int variant = 0; variant < 3; ++variant)
         {
-            const char* base = variant == 1 ? "xg.Deferred" : "xg.Forward";
-            const Pictures off = DrawPictures<DeviceType>(name, false, base, variant == 2, arguments...);
-            const Pictures on = DrawPictures<DeviceType>(name, true, base, variant == 2, arguments...);
+            PictureOptions options;
+            options.Base = variant == 1 ? "xg.Deferred" : "xg.Forward";
+            options.Orthographic = variant == 2;
+            options.Occlusion = false;
+            const Pictures off = DrawPictures<DeviceType>(name, options, arguments...);
+            options.Occlusion = true;
+            const Pictures on = DrawPictures<DeviceType>(name, options, arguments...);
             uint32_t different = 0;
             for (size_t i = 0; i < (std::min)(off.Hashes.size(), on.Hashes.size()); ++i)
                 different += off.Hashes[i] == on.Hashes[i] ? 0 : 1;
             std::vector<uint64_t> unique = off.Hashes;
             std::sort(unique.begin(), unique.end());
             unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
-            std::printf("  %s%s: %u of %zu frames differ with occlusion culling; meshes drawn per frame %llu, without %llu\n", base,
+            std::printf("  %s%s: %u of %zu frames differ with occlusion culling; meshes drawn per frame %llu, without %llu\n", options.Base,
                 variant == 2 ? " orthographic" : "", different, on.Hashes.size(), static_cast<unsigned long long>(on.Drawn / PictureFrames),
                 static_cast<unsigned long long>(off.Drawn / PictureFrames));
             XG_CHECK(on.Hashes.size() == PictureFrames && off.Hashes.size() == PictureFrames);
@@ -875,6 +1014,81 @@ namespace {
             XG_CHECK(unique.size() > 50 && unique.size() <= 61);
             XG_CHECK(on.Lists == 1 && off.Lists == 1);
             XG_CHECK(off.Occluded == 0 && on.Occluded > 0 && on.Drawn < off.Drawn);
+        }
+        XG_CHECK(_problems == problems);
+    }
+
+    // The pixels that differ between two runs, and the most any channel does.
+    struct Difference
+    {
+        uint32_t Pixels = 0;
+        int Most = 0;
+    };
+
+    Difference Compare(const Pictures& a, const Pictures& b)
+    {
+        Difference difference;
+        for (size_t i = 0; i + 3 < (std::min)(a.All.size(), b.All.size()); i += 4)
+        {
+            int most = 0;
+            for (size_t c = 0; c < 4; ++c)
+                most = (std::max)(most, std::abs(static_cast<int>(a.All[i + c]) - static_cast<int>(b.All[i + c])));
+            difference.Pixels += most != 0 ? 1 : 0;
+            difference.Most = (std::max)(difference.Most, most);
+        }
+        return difference;
+    }
+
+    // Every frame of the town with detailed meshes, drawn by meshlet, has to be the picture of drawing them whole.
+    template <typename DeviceType, typename... Arguments>
+    void TestMeshletPictures(const char* name, int only, Arguments&&... arguments)
+    {
+        struct Variant
+        {
+            const char* Label;
+            PictureOptions Options;
+        };
+        std::vector<Variant> variants(6);
+        variants[0].Label = "forward";
+        variants[1].Label = "deferred";
+        variants[1].Options.Base = "xg.Deferred";
+        variants[2].Label = "orthographic";
+        variants[2].Options.Orthographic = true;
+        variants[3].Label = "index list too small";
+        variants[3].Options.IndexMB = "1";
+        variants[4].Label = "few meshes";
+        variants[4].Options.Boxes = false;
+        variants[5].Label = "overdraw view";
+        variants[5].Options.Debug = RenderViewDebugMode::Overdraw;
+        const int problems = _problems;
+        for (Variant& variant : variants)
+        {
+            if (only >= 0 && &variant != &variants[static_cast<size_t>(only) % variants.size()])
+                continue;
+            PictureOptions& options = variant.Options;
+            options.Balls = true;
+            options.Keep = true;
+            const Pictures off = DrawPictures<DeviceType>(name, options, arguments...);
+            options.Meshlets = true;
+            const Pictures on = DrawPictures<DeviceType>(name, options, arguments...);
+            options.Meshlets = false;
+            options.Occlusion = false;
+            const Pictures order = DrawPictures<DeviceType>(name, options, arguments...);
+            const Difference byOrder = Compare(off, order);
+            const Difference byMeshlet = Compare(off, on);
+            std::printf("  %s: whole in another order %u pixels (most %d), by meshlet %u (most %d)\n", variant.Label, byOrder.Pixels, byOrder.Most, byMeshlet.Pixels, byMeshlet.Most);
+            uint32_t different = 0;
+            for (size_t i = 0; i < (std::min)(off.Hashes.size(), on.Hashes.size()); ++i)
+                different += off.Hashes[i] == on.Hashes[i] ? 0 : 1;
+            std::printf("  %s: %u of %zu frames differ by meshlet; %llu of %llu triangles in view drawn per frame\n", variant.Label, different, on.Hashes.size(),
+                static_cast<unsigned long long>(on.MeshletTrianglesDrawn / PictureFrames), static_cast<unsigned long long>(on.MeshletTriangles / PictureFrames));
+            XG_CHECK(on.Hashes.size() == PictureFrames && off.Hashes.size() == PictureFrames);
+            XG_CHECK(different == 0);
+            XG_CHECK(off.MeshletTriangles == 0);
+            if (options.Debug == RenderViewDebugMode::Overdraw)
+                XG_CHECK(on.MeshletTriangles == 0);
+            else
+                XG_CHECK(on.MeshletFrames > 60 && on.MeshletTrianglesDrawn < on.MeshletTriangles);
         }
         XG_CHECK(_problems == problems);
     }
@@ -968,6 +1182,93 @@ namespace {
                 std::sort(values.begin(), values.end());
             std::printf("  %s %s: GPU %.3f ms without occlusion culling (%u drawn), %.3f ms with (%u drawn, %u hidden)\n", name,
                 wall ? "behind a wall" : "from above", times[0][times[0].size() / 2], stats[0].Draws, times[1][times[1].size() / 2], stats[1].Draws, stats[1].Occluded);
+        }
+    }
+
+    // GPU times of the renderer with and without drawing by meshlet (both with occlusion culling), the camera swaying.
+    template <typename DeviceType, typename... Arguments>
+    void BenchmarkMeshlets(const char* name, Arguments&&... arguments)
+    {
+        struct Setup
+        {
+            const char* Label;
+            uint32_t Around, Down;
+            int Across, Deep;
+            bool Above;
+        };
+        const Setup setups[] = {
+            { "One large mesh", 144, 72, 1, 1, false },
+            { "Two large meshes, one behind the other", 144, 72, 1, 2, false },
+            { "Four large meshes", 144, 72, 2, 2, false },
+            { "Twelve large meshes", 144, 72, 3, 4, false },
+            { "Field, inside, 200 meshlets", 20, 10, 25, 25, false },
+            { "Field, inside, 98 meshlets", 14, 7, 35, 35, false },
+            { "Field, inside, 72 meshlets", 12, 6, 41, 41, false },
+            { "Field, inside, 32 meshlets", 8, 4, 62, 62, false },
+            { "Field, from above, 200 meshlets", 20, 10, 25, 25, true },
+        };
+        Ball ball;
+        uint32_t around = 0;
+        for (const Setup& setup : setups)
+        {
+            if (around != setup.Around)
+                ball = MakeBall(setup.Around, setup.Down);
+            around = setup.Around;
+            HiddenWindow windows[2];
+            xgUniquePtr<RendererCore> renderers[2];
+            uint64_t views[2] = {};
+            for (int on = 0; on < 2; ++on)
+            {
+                _putenv_s("XG_RENDER_OCCLUSION", "1");
+                _putenv_s("XG_RENDER_MESHLETS", on ? "1" : "0");
+                _putenv_s("XG_RENDER_MESHLETS_MIN", "2");
+                _putenv_s("XG_RENDER_MESHLET_TRIANGLES", "1");
+                renderers[on] = xgMakeUnique<RendererCore>(xgMakeUnique<DeviceType>(arguments...), name);
+                if (!renderers[on]->Initialize(windows[on]))
+                    return;
+                const uint64_t mesh = CreateBall(*renderers[on], ball);
+                views[on] = renderers[on]->CreateRenderView(1920, 1080);
+                renderers[on]->SetRenderViewFlags(views[on], RenderViewFlags::PlayerView);
+                std::vector<SceneDraw> draws;
+                for (int z = 0; z < setup.Deep; ++z)
+                    for (int x = 0; x < setup.Across; ++x)
+                    {
+                        SceneDraw draw = {};
+                        draw.Mesh = mesh;
+                        draw.World[0] = draw.World[5] = draw.World[10] = 2.0f;
+                        draw.World[12] = (static_cast<float>(x) - static_cast<float>(setup.Across - 1) * 0.5f) * 2.2f + static_cast<float>(z % 2) * 0.4f;
+                        draw.World[14] = 3.0f + static_cast<float>(z) * 2.2f;
+                        draw.World[15] = 1.0f;
+                        draws.push_back(draw);
+                    }
+                renderers[on]->SetSceneDraws(draws.data(), static_cast<uint32_t>(draws.size()));
+            }
+            std::vector<float> times[2];
+            RenderStats stats[2] = {};
+            for (int round = 0; round < 5; ++round)
+                for (int on = 0; on < 2; ++on)
+                    for (int frame = 0; frame < 90; ++frame)
+                    {
+                        const float sway = 0.4f * std::sin(static_cast<float>(frame) * 0.07f);
+                        RenderViewCamera camera = {};
+                        camera.Eye = setup.Above ? Vec3(sway, 40.0f, 0.0f) : Vec3(sway, 0.6f, 0.0f);
+                        camera.Target = setup.Above ? Vec3(0.0f, 0.0f, 30.0f) : Vec3(sway * 3.0f, 0.4f, 10.0f);
+                        camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+                        camera.FovY = 1.0f;
+                        camera.NearZ = 0.1f;
+                        camera.FarZ = 300.0f;
+                        renderers[on]->SetRenderViewCamera(views[on], &camera);
+                        renderers[on]->Render();
+                        stats[on].Size = sizeof(RenderStats);
+                        if (renderers[on]->GetRenderStats(&stats[on]) && round > 0 && frame > 20)
+                            times[on].push_back(stats[on].GpuMs);
+                    }
+            for (std::vector<float>& values : times)
+                std::sort(values.begin(), values.end());
+            std::printf("  %s %s: whole %.3f ms, by meshlet %.3f ms; %.2f M triangles in view, %.0f%% drawn; %u meshes drawn, %u hidden\n", name, setup.Label,
+                times[0][times[0].size() / 2], times[1][times[1].size() / 2], static_cast<double>(stats[1].MeshletTriangles) / 1e6,
+                100.0 * static_cast<double>(stats[1].MeshletTrianglesDrawn) / static_cast<double>((std::max)(stats[1].MeshletTriangles, uint64_t{ 1 })),
+                stats[1].Draws, stats[1].Occluded);
         }
     }
 
@@ -1066,6 +1367,8 @@ int main(int argc, char** argv)
     bool vulkan = true;
     bool software = false;
     bool bench = false;
+    bool meshlets = false;
+    std::string only;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "dx12") == 0)
@@ -1076,17 +1379,45 @@ int main(int argc, char** argv)
             software = true;
         else if (std::strcmp(argv[i], "bench") == 0)
             bench = true;
+        else if (std::strcmp(argv[i], "meshlets") == 0)
+            meshlets = true;
+        else if (std::strncmp(argv[i], "only=", 5) == 0)
+            only = argv[i] + 5;
     }
+    auto runs = [&only](const char* part) { return only.empty() || only == part; };
     CountingLogger logger;
     SetLogger(&logger);
-    if (bench)
+    if (meshlets)
     {
+        bool same = true;
         if (dx12)
-            Benchmark<rhi::DX12Device>("RendererDX12");
+        {
+            rhi::DX12Device device;
+            same = device.Initialize({}) && RunMeshletBench(device, "DX12");
+        }
         if (vulkan)
         {
             const HiddenWindow window;
-            Benchmark<rhi::VulkanDevice>("RendererVulkan", window);
+            rhi::VulkanDevice device(window);
+            same = device.Initialize({}) && RunMeshletBench(device, "Vulkan") && same;
+        }
+        SetLogger(nullptr);
+        return same && _problems == 0 ? 0 : 1;
+    }
+    if (bench)
+    {
+        if (dx12)
+        {
+            if (only.empty())
+                Benchmark<rhi::DX12Device>("RendererDX12");
+            BenchmarkMeshlets<rhi::DX12Device>("RendererDX12");
+        }
+        if (vulkan)
+        {
+            const HiddenWindow window;
+            if (only.empty())
+                Benchmark<rhi::VulkanDevice>("RendererVulkan", window);
+            BenchmarkMeshlets<rhi::VulkanDevice>("RendererVulkan", window);
         }
         SetLogger(nullptr);
         return 0;
@@ -1101,17 +1432,23 @@ int main(int argc, char** argv)
             std::printf("The D3D12 debug layer isn't installed: its checks are skipped\n");
 #endif
         rhi::DX12Device device;
-        TestDevice(device, "DX12", software);
-        if (!software)
+        if (runs("device"))
+            TestDevice(device, "DX12", software);
+        if (!software && runs("pictures"))
             TestPictures<rhi::DX12Device>("RendererDX12");
+        if (!software && (only.empty() || only.rfind("meshlets", 0) == 0))
+            TestMeshletPictures<rhi::DX12Device>("RendererDX12", only.size() > 8 ? only[8] - '0' : -1);
     }
     if (vulkan)
     {
         const HiddenWindow window;
         rhi::VulkanDevice device(window);
-        TestDevice(device, "Vulkan", software);
-        if (!software)
+        if (runs("device"))
+            TestDevice(device, "Vulkan", software);
+        if (!software && runs("pictures"))
             TestPictures<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && (only.empty() || only.rfind("meshlets", 0) == 0))
+            TestMeshletPictures<rhi::VulkanDevice>("RendererVulkan", only.size() > 8 ? only[8] - '0' : -1, window);
     }
     SetLogger(nullptr);
     std::printf("xgRenderDeviceVerify: %d checks, %d failures\n", _checks, _failures);

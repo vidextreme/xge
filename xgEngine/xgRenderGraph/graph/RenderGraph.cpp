@@ -189,6 +189,7 @@ namespace xg::rg {
         case rhi::BufferState::CopyDst: return "CopyDst";
         case rhi::BufferState::HostRead: return "HostRead";
         case rhi::BufferState::Indirect: return "Indirect";
+        case rhi::BufferState::VertexShaderRead: return "VertexShaderRead";
         case rhi::BufferState::ShaderRead: return "ShaderRead";
         case rhi::BufferState::Storage: return "Storage";
         }

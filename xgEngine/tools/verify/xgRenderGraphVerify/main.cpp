@@ -1913,6 +1913,69 @@ namespace
         XG_CHECK(culled > 5000 && culled < 19000);
     }
 
+    void TestPackMeshlets()
+    {
+        const uint32_t indices[] = { 0, 1, 2, 2, 1, 3, 4, 3, 2 };
+        MeshDesc mesh = {};
+        mesh.VertexCount = 5;
+        mesh.IndexCount = 9;
+        mesh.Indices = indices;
+        MeshletDesc records[2] = {};
+        records[0].VertexCount = 4;
+        records[0].TriangleCount = 2;
+        records[0].Radius = 2.5f;
+        records[1].VertexOffset = 4;
+        records[1].VertexCount = 3;
+        records[1].TriangleOffset = 2;
+        records[1].TriangleCount = 1;
+        uint32_t vertices[] = { 0, 1, 2, 3, 4, 3, 2 };
+        uint8_t triangles[] = { 0, 1, 2, 2, 1, 3, 0, 1, 2 };
+        const MeshletsDesc meshlets = { sizeof(MeshletsDesc), 2, records, vertices, triangles, 7, 9 };
+        std::vector<uint8_t> data;
+        uint32_t vertexOffset = 0;
+        uint32_t triangleOffset = 0;
+        auto pack = [&] { return PackMeshlets(mesh, meshlets, data, vertexOffset, triangleOffset); };
+        XG_CHECK(pack() && vertexOffset == 96 && triangleOffset == 124 && data.size() == 136);
+        XG_CHECK(std::memcmp(data.data(), records, 96) == 0 && std::memcmp(data.data() + 96, vertices, 28) == 0);
+        std::vector<uint32_t> unpacked;
+        for (const MeshletDesc& record : records)
+            for (uint32_t t = 0; t < record.TriangleCount; ++t)
+            {
+                uint32_t packed = 0;
+                std::memcpy(&packed, data.data() + triangleOffset + (record.TriangleOffset + t) * 4, 4);
+                for (uint32_t corner = 0; corner < 3; ++corner)
+                    unpacked.push_back(vertices[record.VertexOffset + (packed >> corner * 8 & 0xFF)]);
+            }
+        XG_CHECK(std::equal(unpacked.begin(), unpacked.end(), std::begin(indices), std::end(indices)));
+        vertices[4] = 5;
+        XG_CHECK(!pack());
+        vertices[4] = 4;
+        triangles[8] = 3;
+        XG_CHECK(!pack());
+        triangles[8] = 2;
+        records[1].TriangleOffset = 3;
+        XG_CHECK(!pack());
+        records[1].TriangleOffset = 2;
+        records[1].VertexCount = 65;
+        XG_CHECK(!pack());
+        records[1].VertexCount = 3;
+        mesh.IndexCount = 6;
+        XG_CHECK(!pack());
+        mesh.IndexCount = 9;
+        XG_CHECK(pack());
+        XG_CHECK(MeshletWorkBytes(65, 3) == 65 * 264 + 2 * 8 + 3 * 32 && MeshletCountsOffset(3) == 120 && MeshletArgumentBytes(3) == 132);
+        RecordingDevice device;
+        CullBufferStore store(device);
+        CullBufferStore::MeshletBuffers first;
+        XG_CHECK(store.AcquireMeshlets(1, 10, 2, 1000, first) && first.History.Created && first.Indices.Created && first.Arguments[1].Created);
+        CullBufferStore::MeshletBuffers again;
+        XG_CHECK(store.AcquireMeshlets(1, 8, 2, 500, again) && !again.History.Created && again.Indices.Buffer.Id == first.Indices.Buffer.Id);
+        XG_CHECK(store.AcquireMeshlets(1, 8, 2, 5000, again) && !again.History.Created && again.Indices.Created && again.Indices.Bytes >= 5000);
+        for (uint64_t i = 0; i <= CullBufferStore::KeepFrames; ++i)
+            store.EndFrame();
+        XG_CHECK(store.Count() == 0);
+    }
+
     void TestCullBuffers()
     {
         RecordingDevice device;
@@ -2422,6 +2485,7 @@ int main()
     TestChangedInstances();
     TestCullPlanes();
     TestCullBuffers();
+    TestPackMeshlets();
     TestDepthPyramid();
     TestSettingVolumes();
     TestViewFingerprint();

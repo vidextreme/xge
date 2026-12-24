@@ -495,6 +495,17 @@ It publishes `ViewCulls` (`Scene`, `Materials`, `Shadow`); passes that draw a li
 
 `View.Scene.Late` or `View.GBuffer.Late` then draws the late list. The memory needs no reset on camera cuts or resizes: whatever the early list missed is found by the late test in the same frame. `DrawObjects` passes draw both lists, or cull on the CPU when they clear the depth or bring their own.
 
+**View.Meshlets.** Drawing the scene list by meshlet, planned with occlusion culling (`CullFeature::PlanMeshlets`) for the bins in `GpuScene::MeshletBins()`: their mesh kept its meshlets (`RenderMesh::MeshletCount`, at least `RendererCore::MeshletMinCount`), their material has the meshlet pipelines, and together they have at least `MeshletMinTriangles`. A *cluster* is one meshlet of one instance; every bin has its clusters in blocks of 64. Shared code is in `meshlet.common.hlsli`. Four compute passes, early (after `View.Cull`) and late (after `View.Occlusion`):
+
+1. `.Test` (`meshlet.test.hlsl`): per cluster, its instance's skipped flags, its sphere against the clip planes and, late, its box against the pyramid. Writes the visible triangles per cluster, the block's total, and late what is visible for the next frame.
+2. `.Count` (`meshlet.count.hlsl`): per page of 64 blocks, the triangles before each block.
+3. `.Plan` (`meshlet.plan.hlsl`, one thread group): decides per bin whether it is drawn by meshlet, and gives it its place in the index list. A bin gets room for all its triangles **in view**, so its late triangles always fit; a bin without room is drawn whole. Writes two `DrawIndexedArguments` per bin, by meshlet and whole, one of them empty, then `MeshletCounts`.
+4. `.Indices` (`meshlet.emit.hlsl`): writes `cluster in bin * 64 + local vertex` for each corner, in cluster order. Threads write next to each other; scattered writes were 8 times slower.
+
+`RecordBins` records both draws of such a bin. The one by meshlet uses the shader's meshlet pipelines (`RenderShader::MeshletForward/GBuffer`, or `LitMeshletPipeline`): the engine's vertex stage `surface.meshlet.hlsl` without vertex input, and the shader's own pixel stage. `MeshletDrawConstants` replaces the transform in the draw constants. Those pipelines are made on workers when a mesh with meshlets first uses the shader (`RequestMeshletPipelines`); until then it is drawn whole. `CullBufferStore::AcquireMeshlets` keeps the buffers per view; the index list grows from the triangles in view read back (`View.Meshlets.Counts`), from 32 MB up to `MeshletMaxIndexMB`. The Meshlets debug view draws forward with `MeshletViewPipeline`; Overdraw, `DrawObjects`, shadows and material lists draw whole meshes.
+
+The model loader hands meshlets to `Renderer::CreateMeshWithMeshlets`. `PackMeshlets` checks them against the mesh and packs them into one buffer; meshlets that don't fit the mesh are dropped with a warning and the mesh is drawn whole.
+
 **View.Shadow.** Only for views lit by their world (`ViewLit`), whose world has an environment and draws, and whose `ShadowLight` is a directional light. Size = `ShadowResolution` clamped to 256..4096 (or the default). The matrix is an orthographic box around a sphere holding the view frustum up to `min(camera far, ShadowDistance)`, its centre snapped to whole shadow texels so the map doesn't shimmer. Adds a transient D32 "Sun Shadow", writes it with clear, records the casters (frustum culled against the shadow matrix, `ShadowCaster` tag, the shader's own shadow pipeline or the built-in one). Publishes `ViewShadow`. If nothing reads the map, cull removes the pass.
 
 **View.Clear.** Imports the view's persistent colour texture as `Output` (`ShaderRead → ShaderRead`), creates the transient `View HDR Color` (RGBA16F) and `View Depth` (D32), and clears both (colour with the camera's clear colour converted to linear; transparent for views that keep their contents; black for debug modes that skip features). Publishes `ViewResources`.
@@ -695,7 +706,7 @@ The viewer is released 120 frames after the last ask.
 
 ### 16.3 Stats and logs
 
-`UpdateLastStats` fills `RenderStats` (208 bytes): views, render targets rendered/skipped and their bytes, passes, render passes, barriers, pooled textures, draws, culled, lights, instances, uploads, debug lines, CPU/wait/GPU ms, culled passes, transient textures and bytes, placed and heap bytes, compile cache counters, pipeline counts by source and budget, compiling jobs, pipeline cache hits/misses, compile ms, recording chunks/threads/encoded passes/record ms, mesh draw calls and the meshes they drew, draw lists culled on the GPU and the instances they tested, draws hidden behind others.
+`UpdateLastStats` fills `RenderStats` (224 bytes): views, render targets rendered/skipped and their bytes, passes, render passes, barriers, pooled textures, draws, culled, lights, instances, uploads, debug lines, CPU/wait/GPU ms, culled passes, transient textures and bytes, placed and heap bytes, compile cache counters, pipeline counts by source and budget, compiling jobs, pipeline cache hits/misses, compile ms, recording chunks/threads/encoded passes/record ms, mesh draw calls and the meshes they drew, draw lists culled on the GPU and the instances they tested, draws hidden behind others.
 
 Logs: the init line; `[RenderGraph] transient heaps ...` when heap bytes change; with `XG_RENDER_STATS=1`, `[Render] <name> frame N: ...` every 120 frames and the compile cache line; with `XG_RENDER_GRAPH_DUMP=1`, every recompile with its reason and dump, cache reuses, and view history resets.
 
@@ -749,7 +760,11 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | `XG_RENDER_INSTANCING=0` | one draw per mesh (no batches) |
 | `XG_RENDER_GPU_CULLING=0` | cull every list on the CPU |
 | `XG_RENDER_GPU_CULLING_MIN=<n>` | the draws a list needs to be culled on the GPU (256) |
-| `XG_RENDER_OCCLUSION=0` | no occlusion culling |
+| `XG_RENDER_OCCLUSION=0` | no occlusion culling, and no meshlets |
+| `XG_RENDER_MESHLETS=0` | every mesh drawn whole |
+| `XG_RENDER_MESHLETS_MIN=<n>` | the meshlets a mesh needs to keep them (96) |
+| `XG_RENDER_MESHLET_TRIANGLES=<n>` | the triangles of such meshes a view needs to draw by meshlet (3,000,000) |
+| `XG_RENDER_MESHLET_MB=<n>` | the most memory of a view's index list (256) |
 | `XG_RENDER_LIST_ORDER=1` | CPU-culled draws keep their list order, to compare with the GPU |
 | `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |
 | `XG_RENDER_PIPELINE_CACHE=0` | don't load or save the `.xpc` file |
@@ -769,9 +784,9 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
 | Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
 | Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
-| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestDepthPyramid`, `TestCullBuffers`, `TestSettingVolumes` |
+| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestDepthPyramid`, `TestCullBuffers`, `TestPackMeshlets`, `TestSettingVolumes` |
 | Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
 
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.
 
-`tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. `TestCulling` runs the culling shaders over random scenes of 1 to 100,000 draws and compares every list and argument with the CPU's; `TestOcclusion` does the same for the pyramid, the remembered visibility and the late lists. `TestPictures` (graphics cards only) runs the whole `RendererCore` over a town of 6,000 boxes with a turning and jumping camera, forward, deferred and orthographic, and compares every frame with and without occlusion culling. `bench` measures the GPU time with and without it. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.
+`tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. `TestCulling` runs the culling shaders over random scenes of 1 to 100,000 draws and compares every list and argument with the CPU's; `TestOcclusion` does the same for the pyramid, the remembered visibility and the late lists. `TestPictures` (graphics cards only) runs the whole `RendererCore` over a town of 6,000 boxes with a turning and jumping camera, forward, deferred and orthographic, and compares every frame with and without occlusion culling. `TestMeshletPictures` adds 220 detailed meshes and compares drawing them by meshlet and whole, also with an index list that is too small. `only=device|pictures|meshlets[0-5]` runs a part. `bench` measures the GPU time with and without occlusion culling and meshlets, `meshlets` that of the prototype that compared ways to cull them. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.

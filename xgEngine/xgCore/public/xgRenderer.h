@@ -146,6 +146,36 @@ namespace xg {
         const void* Indices;
     };
 
+    // A mesh's triangles split into small groups (meshlets) that the renderer can cull one by one. Vertices are indices into
+    // the mesh's vertices; Triangles has three bytes per triangle, each a place in its meshlet's part of Vertices. Together the
+    // meshlets hold the mesh's triangles, each once.
+    struct MeshletDesc
+    {
+        // In Vertices, at most 64 each.
+        uint32_t VertexOffset;
+        uint32_t VertexCount;
+        // In triangles.
+        uint32_t TriangleOffset;
+        uint32_t TriangleCount;
+        float Center[3];
+        float Radius;
+        float ConeAxis[3];
+        float ConeCutoff;
+    };
+    static_assert(sizeof(MeshletDesc) == 48, "MeshletDesc is the .xdv MLET record");
+
+    // Size is sizeof(MeshletsDesc); fields are only appended.
+    struct MeshletsDesc
+    {
+        uint32_t Size;
+        uint32_t MeshletCount;
+        const MeshletDesc* Meshlets;
+        const uint32_t* Vertices;
+        const uint8_t* Triangles;
+        uint32_t VertexCount;
+        uint32_t TriangleBytes;
+    };
+
     // One mesh drawn in a render view: world is row-major for row vectors (v * M); texture 0 = white.
     struct RenderViewDraw
     {
@@ -596,6 +626,8 @@ namespace xg {
         Overdraw = 5,
         // The exposed luminance in stops around middle grey (0.18) as colour bands, in place of the tonemap.
         FalseColor = 6,
+        // Every meshlet in a colour of its own; what is drawn as a whole mesh shows its lighting. Render features don't run.
+        Meshlets = 7,
     };
 
     enum class RenderViewDebugFlags : uint32_t
@@ -813,6 +845,10 @@ namespace xg {
         // set. An empty slot is a zeroed SceneDraw (Mesh 0) and draws nothing. Keep a draw in its slot while it exists: what
         // the renderer remembers from frame to frame goes with the slot.
         virtual void UpdateSceneDraws(const uint32_t* slots, const SceneDraw* draws, uint32_t count, uint32_t total) = 0;
+
+        // CreateMesh with the mesh's meshlets (null, or data that doesn't fit the mesh: as CreateMesh). The renderer decides
+        // where it uses them; the picture is the same either way.
+        virtual uint64_t CreateMeshWithMeshlets(const MeshDesc* desc, const MeshletsDesc* meshlets) = 0;
     };
 
     // The label when there is no renderer.

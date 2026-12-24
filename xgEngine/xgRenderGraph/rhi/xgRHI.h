@@ -169,6 +169,8 @@ namespace xg::rhi {
         ShaderRead,
         // Compute shader reads and writes through XGRWBuffers.
         Storage,
+        // Vertex and ShaderRead at once: a vertex buffer that shaders also read through XGBuffers.
+        VertexShaderRead,
     };
 
     enum class LoadOp : uint32_t { Load = 0, Clear, DontCare };
@@ -317,6 +319,8 @@ namespace xg::rhi {
         // CommandList::DrawIndexedIndirect works.
         bool IndirectDraw = false;
         bool IndirectCount = false;
+        // 32-bit indices may have any value (else they stay under 2^24).
+        bool FullIndexRange = false;
         bool RayQuery = false;
         bool AccelerationStructures = false;
         bool MeshShaders = false;

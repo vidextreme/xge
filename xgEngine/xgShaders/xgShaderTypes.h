@@ -82,7 +82,7 @@ namespace xg::shaders {
     };
     static_assert(sizeof(CullConstants) == 128, "CullConstants must match cull.common.hlsli");
 
-    // src/cull.occlusion.hlsl XGOcclusionConstants (SetConstants): the view-projection's rows, the bindless indices of the
+    // include/occlusion.common.hlsli XGOcclusionConstants (SetConstants): the view-projection's rows, the bindless indices of the
     // visibility history (one uint per instance) and the depth pyramid, the step (Late: after the pyramid; TakeAll: no
     // history yet, so everything in view is drawn early), the view's size and the pyramid levels' byte offsets.
     inline constexpr uint32_t MaxPyramidLevels = 16;
@@ -98,8 +98,25 @@ namespace xg::shaders {
         uint32_t LevelCount;
         uint32_t Reserved;
         uint32_t Levels[MaxPyramidLevels];
+        // Only for the meshlet steps: the index list written, the arguments of the list's instances, the triangles that fit in
+        // the index list, and the fewest in view for which meshes are drawn by meshlet.
+        uint32_t MeshletIndices;
+        uint32_t InstanceArguments;
+        uint32_t MeshletCapacity;
+        uint32_t MeshletMinTriangles;
     };
-    static_assert(sizeof(OcclusionConstants) == 160, "OcclusionConstants must match cull.occlusion.hlsl");
+    static_assert(sizeof(OcclusionConstants) == 176, "OcclusionConstants must match occlusion.common.hlsli");
+
+    // src/surface.meshlet.hlsl MeshletDraw, in place of the first WorldRows of an instanced draw's DrawConstants: the bindless
+    // indices of the mesh's meshlet and vertex buffers, where the meshlets' vertices start (bytes) and the mesh's meshlets.
+    struct MeshletDrawConstants
+    {
+        uint32_t Meshlets;
+        uint32_t VertexOffset;
+        uint32_t Vertices;
+        uint32_t MeshletCount;
+    };
+    static_assert(sizeof(MeshletDrawConstants) == 16, "MeshletDrawConstants must match surface.meshlet.hlsl");
 
     // src/cull.pyramid.hlsl XGPyramidConstants: one level, from the depth texture (bindless index Depth) or the level at
     // SourceOffset bytes of the pyramid buffer.

@@ -18,6 +18,7 @@
 #include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
 #include <vector>
+#include "xgPointers.h"
 
 namespace xg {
 
@@ -40,6 +41,21 @@ namespace xg {
         float BoundsMin[3] = {};
         float BoundsMax[3] = {};
         bool HasBounds = false;
+        // With meshlets (MeshletCount 0: none): MeshletDesc records, then their vertices (uints) and triangles (three bytes in a
+        // uint) at these byte offsets. The bindless indices of that buffer and of Vertices.
+        rhi::BufferHandle Meshlets;
+        uint32_t MeshletCount = 0;
+        uint32_t MeshletVertexOffset = 0;
+        uint32_t MeshletTriangleOffset = 0;
+        uint32_t MeshletIndex = rhi::InvalidBindless;
+        uint32_t VertexIndex = rhi::InvalidBindless;
+    };
+
+    // A surface shader's pixel stages, kept for the pipelines that draw by meshlet.
+    struct SurfaceCode
+    {
+        std::vector<uint8_t> PS;
+        std::vector<uint8_t> GBufferPS;
     };
 
     // A surface shader's pipelines: the forward pass (into the HDR scene colour), the shadow caster (depth only;
@@ -61,6 +77,13 @@ namespace xg {
         bool Alive = false;
         bool Pending = false;
         uint32_t Ticket = 0;
+        // Forward and GBuffer for meshes drawn by meshlet, made when a mesh with meshlets first uses the shader. Code is set for
+        // the shaders that can have them: those that write EvaluateSurface.
+        rhi::PipelineHandle MeshletForward;
+        rhi::PipelineHandle MeshletGBuffer;
+        xgSharedPtr<SurfaceCode> Code;
+        bool MeshletWanted = false;
+        bool MeshletAsked = false;
 
         rhi::PipelineHandle PassPipeline(bool hdr) const { return hdr && ForwardHdr ? ForwardHdr : Forward; }
     };
@@ -154,6 +177,9 @@ namespace xg {
         uint32_t GpuTested = 0;
         // Those of Culled that were in view but behind others (occlusion culling), from the same results.
         uint32_t Occluded = 0;
+        // Of the meshes drawn by meshlet: their triangles in view, and those drawn, from the same results.
+        uint32_t MeshletTriangles = 0;
+        uint32_t MeshletTrianglesDrawn = 0;
         // A render texture (CreateRenderTarget): renders through the scene camera of CameraActor, only in frames where
         // Active (its Update mode, or a view drawn this frame or the UI samples it).
         bool Target = false;
@@ -181,12 +207,20 @@ namespace xg {
     inline bool DebugSkipsFeatures(RenderViewDebugMode mode)
     {
         return mode == RenderViewDebugMode::Albedo || mode == RenderViewDebugMode::Normals || mode == RenderViewDebugMode::Roughness
-            || mode == RenderViewDebugMode::Overdraw;
+            || mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets;
+    }
+
+    // Debug view modes that draw every surface forward, also in the deferred pipeline.
+    inline bool DebugDrawsForward(RenderViewDebugMode mode)
+    {
+        return mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets;
     }
 
     // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness.
     inline uint32_t SurfaceDebugMode(RenderViewDebugMode mode)
     {
+        if (mode == RenderViewDebugMode::Meshlets)
+            return static_cast<uint32_t>(RenderViewDebugMode::Lighting);
         return mode >= RenderViewDebugMode::Lighting && mode <= RenderViewDebugMode::Roughness ? static_cast<uint32_t>(mode) : 0u;
     }
 
@@ -205,6 +239,12 @@ namespace xg {
     inline uint64_t CullKey(uint64_t viewId, CullListKind kind)
     {
         return 0x43756C6C00000000ull ^ (viewId << 2 | static_cast<uint64_t>(kind));
+    }
+
+    // The CullBufferStore key of drawing a view by meshlet, and the ReadbackStore keys of its early and late counts.
+    inline uint64_t MeshletKey(uint64_t viewId, bool late)
+    {
+        return 0x4D73686C00000000ull ^ (viewId << 1 | (late ? 1u : 0u));
     }
 
     struct UISurfaceState
@@ -255,6 +295,12 @@ namespace xg {
         uint32_t MaxBatch = 0xFFFFFFFFu;
         // Draw lists with at least this many draws are culled on the GPU (~0: none, XG_RENDER_GPU_CULLING=0 or no support).
         uint32_t CullThreshold = 0xFFFFFFFFu;
+        // Meshes with at least this many meshlets keep them, and a view draws them by meshlet when that many triangles of
+        // such meshes are in view (UINT64_MAX: never, XG_RENDER_MESHLETS=0 or without occlusion culling).
+        uint32_t MeshletMinCount = 0;
+        uint64_t MeshletMinTriangles = UINT64_MAX;
+        // The most bytes a view's meshlet index list grows to; what doesn't fit is drawn as whole meshes.
+        uint64_t MeshletMaxIndexBytes = 0;
         // Draws culled on the CPU keep their list order within a batch, as on the GPU, instead of nearest first
         // (XG_RENDER_LIST_ORDER=1, to compare the two).
         bool ListOrder = false;
@@ -301,6 +347,11 @@ namespace xg {
         // (XG_RENDER_OCCLUSION=0).
         rhi::PipelineHandle OcclusionPipeline;
         rhi::PipelineHandle PyramidPipeline;
+        // Culling meshlets: meshlet.test, .count, .plan and .emit.hlsl.
+        rhi::PipelineHandle MeshletPipelines[4];
+        // surface.meshlet.hlsl with scene.lit's pixel stage, and with its own (the Meshlets debug view).
+        rhi::PipelineHandle LitMeshletPipeline;
+        rhi::PipelineHandle MeshletViewPipeline;
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
 
@@ -377,6 +428,20 @@ namespace xg {
             return material.Alive ? &material : nullptr;
         }
 
+        // Whether draws with this material can be drawn by meshlet now. Asks for the pipelines of its shader when only they are
+        // missing.
+        bool MeshletMaterial(uint64_t id)
+        {
+            const RenderMaterial* material = FindMaterial(id);
+            if (!material || !FindShader(material->Shader))
+                return static_cast<bool>(LitMeshletPipeline);
+            RenderShader& shader = Shaders[static_cast<size_t>(material->Shader - 1)];
+            if (shader.MeshletForward && shader.MeshletGBuffer)
+                return true;
+            shader.MeshletWanted = shader.Code != nullptr;
+            return false;
+        }
+
         RenderViewState* FindView(uint64_t id)
         {
             for (RenderViewState& view : Views)
@@ -431,6 +496,9 @@ namespace xg {
         uint64_t Key = 0;
         // The draws the occlusion test added to an early list of the same draws.
         bool Late = false;
+        // The bins drawn by meshlet: their index list and arguments (empty: none are).
+        rg::BufferRef MeshletIndices;
+        rg::BufferRef MeshletArguments;
         explicit operator bool() const { return static_cast<bool>(Work); }
     };
 
@@ -444,6 +512,19 @@ namespace xg {
         CulledList SceneLate;
     };
 
+    // Drawing the view's scene by meshlet, planned with its occlusion culling: what the late steps still need.
+    struct ViewMeshlets
+    {
+        rg::BufferRef Work;
+        rg::BufferRef History;
+        rg::BufferRef Indices;
+        rg::BufferRef LateArguments;
+        uint32_t LateArgumentsIndex = 0;
+        shaders::CullConstants Cull = {};
+        shaders::OcclusionConstants Test = {};
+        explicit operator bool() const { return static_cast<bool>(Work); }
+    };
+
     // Occlusion culling of the view's scene draws, planned by View.Cull: what the passes between the early and the late
     // scene draws need.
     struct ViewOcclusion
@@ -454,6 +535,7 @@ namespace xg {
         rg::BufferRef History;
         shaders::CullConstants Cull = {};
         shaders::OcclusionConstants Test = {};
+        ViewMeshlets Meshlets;
     };
 
     class ExternalFeatures;

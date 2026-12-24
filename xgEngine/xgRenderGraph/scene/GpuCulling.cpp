@@ -3,6 +3,7 @@
 #include "scene/GpuCulling.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace xg::rg {
 
@@ -57,6 +58,52 @@ namespace xg::rg {
         const uint64_t blocks = GroupsFor(slots);
         const uint64_t pages = GroupsFor(static_cast<uint32_t>(blocks));
         return static_cast<uint64_t>(slots) * 4 + blocks * 12 + pages * 4;
+    }
+
+    bool PackMeshlets(const MeshDesc& mesh, const MeshletsDesc& meshlets, std::vector<uint8_t>& data, uint32_t& vertexOffset, uint32_t& triangleOffset)
+    {
+        if (meshlets.Size < sizeof(MeshletsDesc) || !meshlets.Meshlets || !meshlets.Vertices || !meshlets.Triangles)
+            return false;
+        const uint64_t recordBytes = static_cast<uint64_t>(meshlets.MeshletCount) * sizeof(MeshletDesc);
+        const uint64_t vertexBytes = static_cast<uint64_t>(meshlets.VertexCount) * sizeof(uint32_t);
+        const uint32_t triangles = meshlets.TriangleBytes / 3;
+        const uint64_t bytes = recordBytes + vertexBytes + static_cast<uint64_t>(triangles) * sizeof(uint32_t);
+        if (bytes > UINT32_MAX)
+            return false;
+        data.assign(static_cast<size_t>(bytes), 0);
+        std::memcpy(data.data(), meshlets.Meshlets, static_cast<size_t>(recordBytes));
+        std::memcpy(data.data() + recordBytes, meshlets.Vertices, static_cast<size_t>(vertexBytes));
+        const uint32_t* vertices = reinterpret_cast<const uint32_t*>(data.data() + recordBytes);
+        uint32_t* packed = reinterpret_cast<uint32_t*>(data.data() + recordBytes + vertexBytes);
+        uint64_t total = 0;
+        for (uint32_t m = 0; m < meshlets.MeshletCount; ++m)
+        {
+            MeshletDesc record;
+            std::memcpy(&record, data.data() + static_cast<size_t>(m) * sizeof(record), sizeof(record));
+            if (record.VertexCount > MeshletBlock || static_cast<uint64_t>(record.VertexOffset) + record.VertexCount > meshlets.VertexCount
+                || static_cast<uint64_t>(record.TriangleOffset) + record.TriangleCount > triangles)
+                return false;
+            total += record.TriangleCount;
+            for (uint32_t t = record.TriangleOffset; t < record.TriangleOffset + record.TriangleCount; ++t)
+            {
+                const uint8_t* corners = meshlets.Triangles + static_cast<size_t>(t) * 3;
+                if ((std::max)({ corners[0], corners[1], corners[2] }) >= record.VertexCount)
+                    return false;
+                packed[t] = corners[0] | static_cast<uint32_t>(corners[1]) << 8 | static_cast<uint32_t>(corners[2]) << 16;
+            }
+        }
+        if (total * 3 != static_cast<uint64_t>(mesh.IndexCount)
+            || std::any_of(vertices, vertices + meshlets.VertexCount, [&mesh](uint32_t v) { return v >= static_cast<uint32_t>(mesh.VertexCount); }))
+            return false;
+        vertexOffset = static_cast<uint32_t>(recordBytes);
+        triangleOffset = static_cast<uint32_t>(recordBytes + vertexBytes);
+        return true;
+    }
+
+    uint64_t MeshletWorkBytes(uint32_t blocks, uint32_t bins)
+    {
+        constexpr uint64_t PlanStride = 32;
+        return static_cast<uint64_t>(blocks) * (MeshletBlock * 4 + 8) + static_cast<uint64_t>(GroupsFor(blocks)) * 8 + bins * PlanStride;
     }
 
     std::vector<PyramidLevel> PyramidLevels(uint32_t width, uint32_t height)
@@ -152,6 +199,17 @@ namespace xg::rg {
             Destroy(entry);
         for (OcclusionEntry& entry : _occlusion)
             Destroy(entry);
+        for (MeshletEntry& entry : _meshlets)
+            Destroy(entry);
+    }
+
+    void CullBufferStore::Destroy(MeshletEntry& entry)
+    {
+        MeshletBuffers& value = entry.Value;
+        for (const MeshletBuffer* buffer : { &value.Work, &value.History, &value.Arguments[0], &value.Arguments[1], &value.Indices })
+            if (buffer->Buffer)
+                _device.DestroyBuffer(buffer->Buffer);
+        value = {};
     }
 
     void CullBufferStore::Destroy(OcclusionEntry& entry)
@@ -232,6 +290,39 @@ namespace xg::rg {
         return true;
     }
 
+    bool CullBufferStore::AcquireMeshlets(uint64_t key, uint32_t blocks, uint32_t bins, uint64_t indexBytes, MeshletBuffers& buffers)
+    {
+        auto entry = std::find_if(_meshlets.begin(), _meshlets.end(), [key](const MeshletEntry& item) { return item.Key == key; });
+        if (entry == _meshlets.end())
+            entry = _meshlets.insert(_meshlets.end(), MeshletEntry{ key });
+        entry->LastUsed = _frame;
+        MeshletBuffers& value = entry->Value;
+        auto grow = [this](MeshletBuffer& buffer, uint64_t needed, rhi::BufferUsage usage, const char* name) {
+            buffer.Created = false;
+            if (buffer.Buffer && buffer.Bytes >= needed)
+                return true;
+            if (buffer.Buffer)
+                _device.DestroyBuffer(buffer.Buffer);
+            const uint64_t bytes = ((std::max)(needed, buffer.Bytes * 5 / 4) + 15) & ~15ull;
+            buffer.Buffer = _device.CreateBuffer({ bytes, rhi::BufferUsage::StorageWrite | usage, rhi::MemoryKind::Device, name });
+            buffer.Bytes = buffer.Buffer ? bytes : 0;
+            buffer.Created = static_cast<bool>(buffer.Buffer);
+            return buffer.Created;
+        };
+        const bool ready = grow(value.Work, MeshletWorkBytes(blocks, bins), rhi::BufferUsage::CopySrc, "Meshlet Cull Work")
+            && grow(value.History, static_cast<uint64_t>(blocks) * MeshletBlock * sizeof(uint32_t), rhi::BufferUsage::CopySrc, "Meshlets Visible Last Frame")
+            && grow(value.Arguments[0], MeshletArgumentBytes(bins), rhi::BufferUsage::Indirect | rhi::BufferUsage::CopySrc, "Meshlet Arguments")
+            && grow(value.Arguments[1], MeshletArgumentBytes(bins), rhi::BufferUsage::Indirect | rhi::BufferUsage::CopySrc, "Meshlet Late Arguments")
+            && grow(value.Indices, indexBytes, rhi::BufferUsage::Index | rhi::BufferUsage::CopySrc, "Meshlet Indices");
+        if (!ready)
+        {
+            Destroy(*entry);
+            return false;
+        }
+        buffers = value;
+        return true;
+    }
+
     template <typename T>
     void CullBufferStore::Expire(std::vector<T>& entries)
     {
@@ -249,6 +340,7 @@ namespace xg::rg {
     {
         Expire(_entries);
         Expire(_occlusion);
+        Expire(_meshlets);
         ++_frame;
     }
 

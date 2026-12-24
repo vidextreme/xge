@@ -382,6 +382,11 @@ namespace xgEditor.CoreCLR
                     + (stats.GpuCulledLists == 0 ? ". " : $" ({stats.Culled - (long)stats.Occluded:N0} off screen, {stats.Occluded:N0} hidden). ")
                     + "Long draw lists are culled on the GPU "
                     + $"({stats.GpuCulledLists} this frame, {stats.GpuTested:N0} meshes tested) and their counts arrive a few frames late; short ones on the CPU", false),
+                ("Triangles", stats.MeshletTriangles == 0 ? "-" : Count(stats.MeshletTrianglesDrawn), stats.MeshletTriangles == 0 ? "no meshlets"
+                    : $"of {Count(stats.MeshletTriangles)} in view",
+                    "Triangles drawn of the detailed meshes that are drawn by meshlet, in clusters that are culled one by one"
+                    + (stats.MeshletTriangles == 0 ? ". None are now: a view needs millions of triangles of such meshes in sight for it to be faster"
+                        : string.Create(CultureInfo.InvariantCulture, $". The meshes in view have {stats.MeshletTriangles:N0} triangles, {stats.MeshletTrianglesDrawn:N0} were drawn; the counts arrive a few frames late")), false),
                 ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",
                     $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one", false),
@@ -407,6 +412,9 @@ namespace xgEditor.CoreCLR
                     Fit(tiles[i].Detail, rect.Width - valueWidth - 22.0f));
             }
         }
+
+        private static string Count(ulong value) => value < 10_000 ? value.ToString("N0", CultureInfo.InvariantCulture)
+            : value < 1_000_000 ? string.Create(CultureInfo.InvariantCulture, $"{value / 1e3:F0} K") : string.Create(CultureInfo.InvariantCulture, $"{value / 1e6:F2} M");
 
         private void UpdateFrameRate(ulong frame)
         {

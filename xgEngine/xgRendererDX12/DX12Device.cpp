@@ -154,6 +154,7 @@ namespace xg::rhi {
             case BufferState::CopyDst: return D3D12_RESOURCE_STATE_COPY_DEST;
             case BufferState::Indirect: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
             case BufferState::Storage: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            case BufferState::VertexShaderRead: return D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
             case BufferState::ShaderRead: return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             default: return D3D12_RESOURCE_STATE_COMMON;
             }
@@ -1001,6 +1002,7 @@ namespace xg::rhi {
         signature.ByteStride = sizeof(DrawIndexedArguments);
         signature.NumArgumentDescs = 1;
         signature.pArgumentDescs = &argument;
+        _caps.FullIndexRange = true;
         _caps.IndirectDraw = Check(_device->CreateCommandSignature(&signature, nullptr, IID_PPV_ARGS(&_drawIndexedSignature)), "CreateCommandSignature (indexed draw)");
 
         D3D12_DESCRIPTOR_HEAP_DESC srvDesc = {};

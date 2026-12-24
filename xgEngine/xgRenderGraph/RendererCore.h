@@ -54,6 +54,7 @@ namespace xg {
         void DestroyTexture(uint64_t id) override;
         void SetRenderViewTexture(uint64_t viewId, uint64_t textureId, RenderViewTextureMode mode) override;
         uint64_t CreateMesh(const MeshDesc* desc) override;
+        uint64_t CreateMeshWithMeshlets(const MeshDesc* desc, const MeshletsDesc* meshlets) override;
         void DestroyMesh(uint64_t id) override;
         void SetRenderViewDraws(uint64_t viewId, const RenderViewDraw* draws, uint32_t count) override;
         ShaderFormat GetShaderFormat() const override;
@@ -129,6 +130,9 @@ namespace xg {
     private:
         bool CreateBuiltinPipelines();
         rhi::PipelineHandle CreateShadowPipeline(rhi::ShaderBytecode vs, const char* name);
+        void CreateMeshletPipelines(const rhi::GraphicsPipelineDesc& lit);
+        // Checks a mesh's meshlets and puts them in a GPU buffer: false when they don't fit the mesh.
+        bool CreateMeshlets(const MeshDesc& desc, const MeshletsDesc& meshlets, RenderMesh& mesh);
         rhi::ShaderBytecode Bytecode(const void* dxil, uint64_t dxilSize, const uint32_t* spirv, uint64_t spirvSize) const;
         bool CreateStaticBuffer(const void* data, uint64_t size, rhi::BufferUsage usage, rhi::BufferState state, const char* name, rhi::BufferHandle& buffer);
         bool UploadTexture(rhi::TextureHandle texture, const TextureMip* mips, uint32_t mipCount, uint32_t width, uint32_t height, bool firstUpload);
@@ -173,6 +177,8 @@ namespace xg {
             std::vector<uint8_t> PS;
             std::vector<uint8_t> ShadowVS;
             std::vector<uint8_t> GBufferPS;
+            // The shader's pipelines for meshes drawn by meshlet (VS: the engine's, without vertex input).
+            bool Meshlet = false;
             rhi::PipelineHandle Forward;
             rhi::PipelineHandle Shadow;
             rhi::PipelineHandle GBuffer;
@@ -184,6 +190,11 @@ namespace xg {
         rhi::PipelineHandle CreatePipeline(rg::PipelineSource source, const rhi::GraphicsPipelineDesc& desc);
         static void RunPipelineJob(void* user);
         void CompileSurface(PipelineJob& job);
+        // Starts the meshlet pipelines of the shaders that need them.
+        void RequestMeshletPipelines();
+        void InstallMeshletPipelines(PipelineJob& job, RenderShader& shader);
+        // Runs job on a worker, or here without one.
+        void StartPipelineJob(xgUniquePtr<PipelineJob> job);
         void InstallPipelines(PipelineJob& job);
         void CollectPipelines();
         void WaitPipelines();
@@ -299,6 +310,10 @@ namespace xg {
         static constexpr uint32_t DefaultPipelineBudget = 512;
         // Shorter draw lists are culled on the CPU (XG_RENDER_GPU_CULLING_MIN).
         static constexpr uint32_t GpuCullThreshold = 256;
+        // Meshes under this many meshlets, and views with fewer triangles of larger ones, are faster drawn whole.
+        static constexpr uint32_t MeshletMinCount = 96;
+        static constexpr uint32_t MeshletMinTriangles = 3000000;
+        static constexpr uint32_t MeshletMaxIndexMB = 256;
         // Frames without a pipeline compile before new pipelines are written to the cache file.
         static constexpr uint32_t PipelineCacheSaveFrames = 300;
         JobSystem* _jobs = nullptr;

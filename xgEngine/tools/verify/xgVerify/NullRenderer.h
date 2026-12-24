@@ -31,6 +31,7 @@ namespace verify
         void DestroyTexture(uint64_t) override {}
         void SetRenderViewTexture(uint64_t, uint64_t, xg::RenderViewTextureMode) override {}
         uint64_t CreateMesh(const xg::MeshDesc*) override { return {}; }
+        uint64_t CreateMeshWithMeshlets(const xg::MeshDesc*, const xg::MeshletsDesc*) override { return {}; }
         void DestroyMesh(uint64_t) override {}
         void SetRenderViewDraws(uint64_t, const xg::RenderViewDraw*, uint32_t) override {}
         xg::ShaderFormat GetShaderFormat() const override { return {}; }

@@ -5,7 +5,7 @@
 // frame the draws that may have changed are compared with a CPU mirror of the buffer and only the instances that did are
 // copied up (contiguous runs share one copy), so a static frame uploads nothing. Every render world and every view's material draws own one; instanced scene draws
 // read World through the buffer's bindless index (XGBuffers[], draw.common.hlsli). Lists long enough for GPU culling
-// (RenderResources::CullThreshold) also get bins, one per mesh and material, which become one indirect draw each
+// (RenderResources::CullThreshold), or with enough triangles to draw by meshlet, also get bins, one per mesh and material, which become one indirect draw each
 // (scene/GpuCulling.h). Between frames the buffers stay in BufferState::ShaderRead.
 #pragma once
 #include <map>
@@ -14,6 +14,7 @@
 #include <vector>
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
+#include "scene/GpuCulling.h"
 
 namespace xg {
     struct RenderMesh;
@@ -94,8 +95,9 @@ namespace xg::rg {
     public:
         // Brings the instances up to date with draws, uploads the changed ones and grows the buffer when needed. changed:
         // the slots that may differ from the last call (any order, duplicates allowed), besides added or dropped ones at the
-        // end; null compares every draw.
-        void Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed = nullptr);
+        // end; null compares every draw. meshlets: bins whose mesh has meshlets may be drawn by meshlet (MeshletBins).
+        void Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed = nullptr,
+            bool meshlets = false);
         // Destroys the buffer (deferred) and forgets the instances.
         void Release(RenderResources& resources);
 
@@ -117,6 +119,15 @@ namespace xg::rg {
         const std::vector<InstanceBin>& Bins() const { return _bins.Bins(); }
         uint32_t SlotBufferIndex() const { return _slotTable.Index; }
         uint32_t BinBufferIndex() const { return _binTable.Index; }
+
+        // The bins that can be drawn by meshlet this frame (empty: none, or too few triangles for it), the place of a bin among
+        // them (NoMeshlets: not one), their blocks of clusters and the triangles of all their instances.
+        static constexpr uint32_t NoMeshlets = 0xFFFFFFFFu;
+        const std::vector<GpuMeshletBin>& MeshletBins() const { return _meshletBins; }
+        uint32_t MeshletBinOf(uint32_t bin) const { return bin < _meshletPlaces.size() ? _meshletPlaces[bin] : NoMeshlets; }
+        uint32_t MeshletBlocks() const { return _meshletBlocks; }
+        uint64_t MeshletTriangles() const { return _meshletTriangles; }
+        uint32_t MeshletBufferIndex() const { return _meshletTable.Index; }
 
         // Fills instance from draw (pure; the previous world comes from previous, the slot's instance last frame).
         static void BuildInstance(const SceneDraw& draw, const RenderMesh* mesh, const GpuInstance* previous, GpuInstance& instance);
@@ -140,6 +151,9 @@ namespace xg::rg {
         bool Upload(RenderResources& resources, rhi::CommandList& commands, uint32_t first, uint32_t count);
         static bool UploadTable(RenderResources& resources, Table& table, const void* data, uint64_t size, const char* name);
         bool UploadBins(RenderResources& resources);
+        // The triangles of the instances whose mesh has meshlets.
+        uint64_t CountMeshletTriangles(const RenderResources& resources) const;
+        void PlanMeshlets(RenderResources& resources);
 
         std::vector<GpuInstance> _mirror;
         std::vector<uint32_t> _visits;
@@ -159,6 +173,13 @@ namespace xg::rg {
         std::vector<GpuBin> _binNext;
         Table _slotTable;
         Table _binTable;
+        Table _meshletTable;
+        std::vector<GpuMeshletBin> _meshletBins;
+        std::vector<GpuMeshletBin> _meshletMirror;
+        std::vector<uint32_t> _meshletPlaces;
+        uint32_t _meshletBlocks = 0;
+        uint64_t _meshletTriangles = 0;
+        uint64_t _heavyTriangles = 0;
         bool _slotsChanged = false;
         bool _hasBins = false;
         bool _binned = false;

@@ -7,15 +7,46 @@
 //
 // With occlusion culling a list is culled twice a frame: what was visible last frame is drawn first, its depth is reduced
 // to a pyramid of farthest depths (cull.pyramid), and the instances in view that aren't behind that are drawn after it.
+//
+// The bins of a scene list whose meshes have meshlets can also be drawn by meshlet (meshlet.common.hlsli): the same two steps,
+// cluster by cluster, and one indirect draw per bin from an index list that holds the triangles of its visible meshlets.
 #pragma once
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
+#include "xgRenderer.h"
 #include "rhi/xgRHI.h"
 #include "xgShaderTypes.h"
 
 namespace xg::rg {
 
     class GpuScene;
+
+    // A bin drawn by meshlet, as the meshlet steps read it. Its clusters (Count * MeshletCount, one per meshlet of every slot)
+    // start at block FirstBlock; Bin is its place among the list's bins. Meshlets is the bindless index of RenderMesh::Meshlets.
+    struct GpuMeshletBin
+    {
+        uint32_t FirstBlock;
+        uint32_t FirstSlot;
+        uint32_t SlotCount;
+        uint32_t MeshletCount;
+        uint32_t Bin;
+        uint32_t Meshlets;
+        uint32_t VertexOffset;
+        uint32_t TriangleOffset;
+    };
+    static_assert(sizeof(GpuMeshletBin) == 32, "GpuMeshletBin is read by shaders");
+
+    inline constexpr uint32_t MeshletBlock = 64;
+    // What the steps count, in triangles, at the end of the meshlet arguments.
+    struct MeshletCounts
+    {
+        uint32_t InView;
+        // In the bins drawn by meshlet: those in view, and those drawn in this step.
+        uint32_t Taken;
+        uint32_t Drawn;
+    };
 
     // The six clip planes of viewProjection (row vectors, depth 0..1): a point is inside when dot(plane, point) >= 0.
     void BuildCullPlanes(const float* viewProjection, float planes[6][4]);
@@ -46,6 +77,16 @@ namespace xg::rg {
         const std::vector<PyramidLevel>& levels);
     // What cull.occlusion decides for world bounds against a pyramid: true when nothing in them can pass the depth test.
     bool BehindPyramid(const shaders::OcclusionConstants& constants, const float* pyramid, const float* boundsMin, const float* boundsMax);
+
+    // A mesh's meshlets as the shaders read them: the MeshletDesc records, then their vertices (uints), then their triangles
+    // (three bytes in a uint), at the byte offsets given. False when they don't describe exactly the triangles of the mesh.
+    bool PackMeshlets(const MeshDesc& mesh, const MeshletsDesc& meshlets, std::vector<uint8_t>& data, uint32_t& vertexOffset, uint32_t& triangleOffset);
+
+    // The bytes of the meshlet work buffer for blocks of clusters and bins, and of the arguments: two DrawIndexedArguments per
+    // bin (by meshlet, then as whole meshes), then the MeshletCounts.
+    uint64_t MeshletWorkBytes(uint32_t blocks, uint32_t bins);
+    inline uint64_t MeshletCountsOffset(uint32_t bins) { return static_cast<uint64_t>(bins) * 2 * sizeof(rhi::DrawIndexedArguments); }
+    inline uint64_t MeshletArgumentBytes(uint32_t bins) { return MeshletCountsOffset(bins) + sizeof(MeshletCounts); }
 
     // The compute groups of the three steps for constants (all have 64 threads).
     struct CullGroups
@@ -84,6 +125,22 @@ namespace xg::rg {
             bool HistoryCreated = false;
         };
 
+        // Drawing one view's scene by meshlet. Arguments ([1] of the late step) stay in Indirect between frames, Indices in Index,
+        // the others in ShaderRead. History has one uint per cluster. Created: in no state yet.
+        struct MeshletBuffer
+        {
+            rhi::BufferHandle Buffer;
+            uint64_t Bytes = 0;
+            bool Created = false;
+        };
+        struct MeshletBuffers
+        {
+            MeshletBuffer Work;
+            MeshletBuffer History;
+            MeshletBuffer Arguments[2];
+            MeshletBuffer Indices;
+        };
+
         explicit CullBufferStore(rhi::Device& device) : _device(device) {}
         ~CullBufferStore();
         CullBufferStore(const CullBufferStore&) = delete;
@@ -93,9 +150,10 @@ namespace xg::rg {
         // they can't be created.
         bool Acquire(uint64_t key, uint64_t workBytes, uint64_t argumentBytes, Buffers& buffers);
         bool AcquireOcclusion(uint64_t key, uint64_t pyramidBytes, uint64_t historyBytes, OcclusionBuffers& buffers);
+        bool AcquireMeshlets(uint64_t key, uint32_t blocks, uint32_t bins, uint64_t indexBytes, MeshletBuffers& buffers);
         // Frees the buffers unused for KeepFrames frames.
         void EndFrame();
-        uint32_t Count() const { return static_cast<uint32_t>(_entries.size() + _occlusion.size()); }
+        uint32_t Count() const { return static_cast<uint32_t>(_entries.size() + _occlusion.size() + _meshlets.size()); }
 
         static constexpr uint64_t KeepFrames = 240;
 
@@ -114,7 +172,15 @@ namespace xg::rg {
             OcclusionBuffers Value;
         };
 
+        struct MeshletEntry
+        {
+            uint64_t Key = 0;
+            uint64_t LastUsed = 0;
+            MeshletBuffers Value;
+        };
+
         void Destroy(Entry& entry);
+        void Destroy(MeshletEntry& entry);
         void Destroy(OcclusionEntry& entry);
         template <typename T>
         void Expire(std::vector<T>& entries);
@@ -122,6 +188,7 @@ namespace xg::rg {
         rhi::Device& _device;
         std::vector<Entry> _entries;
         std::vector<OcclusionEntry> _occlusion;
+        std::vector<MeshletEntry> _meshlets;
         uint64_t _frame = 1;
     };
 
