@@ -267,6 +267,7 @@ namespace xg {
         xgUniquePtr<rg::GraphExecutor> _executor;
         xgUniquePtr<rg::HistoryStore> _history;
         xgUniquePtr<rg::CullBufferStore> _cullBuffers;
+        xgUniquePtr<rg::ShadowAtlas> _lightShadows;
         xgUniquePtr<rg::ReadbackStore> _readbacks;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;
@@ -310,6 +311,8 @@ namespace xg {
         static constexpr uint32_t DefaultPipelineBudget = 512;
         // Shorter draw lists are culled on the CPU (XG_RENDER_GPU_CULLING_MIN).
         static constexpr uint32_t GpuCullThreshold = 256;
+        // The edge of the light shadow atlas in texels (64 MB; XG_RENDER_LIGHT_SHADOWS=<edge>, 0: none).
+        static constexpr uint32_t LightShadowSize = 4096;
         // Meshes under this many meshlets, and views with fewer triangles of larger ones, are faster drawn whole.
         static constexpr uint32_t MeshletMinCount = 96;
         static constexpr uint32_t MeshletMinTriangles = 3000000;

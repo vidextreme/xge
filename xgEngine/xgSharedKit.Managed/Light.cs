@@ -38,7 +38,7 @@ namespace xg
             set => Data1.Type = value;
         }
 
-        // Directional lights only: casts the sun shadow (see SceneEnvironment).
+        // Directional lights cast the sun shadow (see SceneEnvironment), point and spot lights their own.
         public bool CastShadows
         {
             get => (Data1.Flags & LightFlags.CastShadows) != 0;

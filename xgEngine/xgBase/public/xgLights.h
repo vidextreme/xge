@@ -26,7 +26,8 @@ namespace xg
         None = 0,
         // The light is ignored.
         Disabled = 1u << 0,
-        // A directional light that casts the sun shadow (the environment's Sun first, else the first one with the flag).
+        // Casts shadows: a directional light the sun shadow (the environment's Sun first, else the first one with the flag),
+        // a point or spot light its own.
         CastShadows = 1u << 1,
     };
 

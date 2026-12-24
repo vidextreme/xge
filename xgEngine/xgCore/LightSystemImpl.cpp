@@ -77,10 +77,11 @@ namespace xg
                 const float inner = std::fmin(std::fmax(data.InnerSpotAngle, 0.0f), outer);
                 light.SpotCosOuter = std::cos(outer * 0.5f * DegreesToRadians);
                 light.SpotCosInner = std::cos(inner * 0.5f * DegreesToRadians);
+                const bool casts = (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(LightFlags::CastShadows)) != 0;
+                light.Direction[3] = casts && (data.Type == LightType::Point || data.Type == LightType::Spot) ? 1.0f : 0.0f;
                 _lights.push_back(light);
                 _owners.push_back(owners[i]);
-                _castsShadows.push_back(data.Type == LightType::Directional
-                    && (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(LightFlags::CastShadows)) != 0);
+                _castsShadows.push_back(casts && data.Type == LightType::Directional);
             }
         }
         if (!renderer || (_lights.empty() && !_submitted))

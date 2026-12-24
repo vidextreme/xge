@@ -3,6 +3,7 @@
 #include "features/RenderResources.h"
 #include "features/ExternalFeatures.h"
 #include "graph/DrawSource.h"
+#include "xgLog.h"
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
 #include "dxil.ui.textured.h"
@@ -10,9 +11,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <bit>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 #include "xgPointers.h"
 
 namespace xg {
@@ -23,6 +26,9 @@ namespace xg {
         constexpr float DefaultAmbient = 0.1f;
         constexpr uint32_t DefaultShadowResolution = 2048;
         constexpr float DefaultShadowDistance = 50.0f;
+        // The shadow bias of light shadows in a world without an environment.
+        constexpr float DefaultShadowBias = 0.0005f;
+        constexpr float DefaultShadowNormalBias = 0.02f;
         constexpr uint32_t NoShadowLight = 0xFFFFFFFFu;
 
         using shaders::DrawConstants;
@@ -129,11 +135,22 @@ namespace xg {
             return outside != 0;
         }
 
-        // A view's sun shadow as the surface pass binds it.
+        // The shadows a view's lit passes read: its sun shadow and the tiles of its world's point and spot lights.
+        struct ViewShadows
+        {
+            ViewShadow Sun;
+            rg::TextureRef Atlas;
+            uint32_t TileBuffer = 0;
+            uint32_t TileOffset = 0;
+            int32_t Tiles[shaders::MaxPassLights] = {};
+        };
+
+        // The same inside a pass (null: none), with the bindless indices of the two maps.
         struct ShadowBinding
         {
-            const ViewShadow* Shadow = nullptr;
-            uint32_t Bindless = 0;
+            const ViewShadows* Shadows = nullptr;
+            uint32_t Sun = 0;
+            uint32_t Atlas = 0;
         };
 
         // True when surfaces in the view are lit by its world: the scene's world lights every view that shows the scene
@@ -192,11 +209,15 @@ namespace xg {
                     pass.LightDirection[count][c] = light.Direction[c];
                 }
                 pass.LightPosition[count][3] = light.Range;
+                pass.LightDirection[count][3] = shadow.Shadows ? static_cast<float>(shadow.Shadows->Tiles[count]) : 0.0f;
                 pass.LightColor[count][3] = static_cast<float>(static_cast<uint32_t>(light.Type));
                 pass.LightSpot[count][0] = light.SpotCosOuter;
                 pass.LightSpot[count][1] = 1.0f / (std::max)(light.SpotCosInner - light.SpotCosOuter, 1e-4f);
                 ++count;
             }
+            pass.ShadowParams[0] = DefaultShadowBias;
+            pass.ShadowParams[1] = DefaultShadowNormalBias;
+            pass.ShadowParams[3] = 1.0f;
             if (world.HasEnvironment)
             {
                 const SceneEnvironment& environment = world.Environment;
@@ -216,13 +237,18 @@ namespace xg {
             for (int c = 0; c < 3; ++c)
                 pass.Ambient[c] = hasAmbient ? ambient[c] : DefaultAmbient;
             pass.Ambient[3] = static_cast<float>(count);
-            if (shadow.Shadow)
+            if (!shadow.Shadows)
+                return;
+            if (const ViewShadow& sun = shadow.Shadows->Sun; sun.Map)
             {
-                std::memcpy(pass.ShadowMatrix, shadow.Shadow->Matrix, sizeof(pass.ShadowMatrix));
-                pass.ShadowInfo[0] = shadow.Bindless;
-                pass.ShadowInfo[1] = shadow.Shadow->Light;
-                pass.ShadowInfo[2] = shadow.Shadow->Size;
+                std::memcpy(pass.ShadowMatrix, sun.Matrix, sizeof(pass.ShadowMatrix));
+                pass.ShadowInfo[0] = shadow.Sun;
+                pass.ShadowInfo[1] = sun.Light;
+                pass.ShadowInfo[2] = sun.Size;
             }
+            pass.Debug[1] = shadow.Atlas;
+            pass.Debug[2] = shadow.Shadows->TileBuffer;
+            pass.Debug[3] = shadow.Shadows->TileOffset;
         }
 
         // Depth (0..1) of the draw's origin in the view, for the sort key.
@@ -286,7 +312,7 @@ namespace xg {
         }
 
         // Mesh draw calls and the instances they drew.
-        void CountCalls(const RenderViewState& view, uint32_t calls, uint32_t instances)
+        void CountCalls(const DrawCounts& view, uint32_t calls, uint32_t instances)
         {
             std::atomic_ref<uint32_t>(view.DrawCalls).fetch_add(calls, std::memory_order_relaxed);
             std::atomic_ref<uint32_t>(view.DrawInstances).fetch_add(instances, std::memory_order_relaxed);
@@ -396,7 +422,7 @@ namespace xg {
         // binds what the batch's first draw needs (false skips the batch) and may set scene.lit's texture.
         template <typename Same, typename Begin>
         void RecordBatches(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const std::vector<rg::DrawItem>& items,
-            const float* viewProjection, const RenderViewState& counts, Same&& same, Begin&& begin)
+            const float* viewProjection, const DrawCounts& counts, Same&& same, Begin&& begin)
         {
             std::vector<rg::DrawBatch>& batches = ThreadDrawScratch().Batches;
             rg::BuildBatches(items, resources.MaxBatch, [&](const rg::DrawItem& a, const rg::DrawItem& b) {
@@ -423,7 +449,7 @@ namespace xg {
         // its draws (begin's last argument: by meshlet); the arguments leave one of them empty.
         template <typename Classify, typename Begin>
         void RecordBins(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
-            const RenderViewState& counts, const char* event, Classify&& classify, Begin&& begin, uint32_t& drawn, uint32_t& culled)
+            const DrawCounts& counts, const char* event, Classify&& classify, Begin&& begin, uint32_t& drawn, uint32_t& culled)
         {
             DrawScratch& scratch = ThreadDrawScratch();
             std::vector<rg::DrawItem>& items = scratch.Items;
@@ -502,7 +528,7 @@ namespace xg {
         // same(a, b). begin as in RecordBatches; event names the GPU event around the draws.
         template <typename Classify, typename Same, typename Begin>
         void RecordList(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
-            const RenderViewState& counts, const char* event, Classify&& classify, Same&& same, Begin&& begin, uint32_t& drawn, uint32_t& culled)
+            const DrawCounts& counts, const char* event, Classify&& classify, Same&& same, Begin&& begin, uint32_t& drawn, uint32_t& culled)
         {
             if (list.Culled.Work)
             {
@@ -636,11 +662,47 @@ namespace xg {
             return draws;
         }
 
+        // Declares the shadow maps the view's lit passes read, and returns what their execute binds (null: none).
+        xgSharedPtr<ViewShadows> ReadShadows(rg::ViewSetup& setup, rg::PassBuilder& pass)
+        {
+            const RenderViewState& state = *setup.View.Find<ViewData>()->View;
+            ViewShadows shadows;
+            if (const ViewShadow* sun = setup.View.Find<ViewShadow>())
+            {
+                shadows.Sun = *sun;
+                pass.Read(sun->Map);
+            }
+            if (const FrameLightShadows* lights = setup.Frame.Find<FrameLightShadows>())
+                for (const LightShadowSet& set : lights->Sets)
+                {
+                    if (set.World != state.World || (!set.EveryView && set.SkipHidden != HasFlag(state.Flags, RenderViewFlags::HideEditorHidden)))
+                        continue;
+                    shadows.Atlas = lights->Atlas;
+                    shadows.TileBuffer = lights->Buffer;
+                    shadows.TileOffset = lights->Offset;
+                    std::memcpy(shadows.Tiles, set.Tiles, sizeof(shadows.Tiles));
+                    pass.Read(shadows.Atlas);
+                    break;
+                }
+            return shadows.Sun.Map || shadows.Atlas ? xgMakeShared<ViewShadows>(shadows) : nullptr;
+        }
+
+        ShadowBinding BindShadows(rg::PassContext& context, const xgSharedPtr<ViewShadows>& shadows)
+        {
+            ShadowBinding binding;
+            if (!shadows)
+                return binding;
+            binding.Shadows = shadows.get();
+            binding.Sun = shadows->Sun.Map ? context.BindlessIndex(shadows->Sun.Map) : 0;
+            binding.Atlas = shadows->Atlas ? context.BindlessIndex(shadows->Atlas) : 0;
+            return binding;
+        }
+
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
-        // also read the view's shadow map and the render textures its materials sample that were rendered earlier in
-        // this graph.
+        // (lit) also read the view's shadow maps and the render textures its materials sample that were rendered earlier in
+        // this graph; record gets the shadows to bind.
         template <typename Record>
-        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false, const CulledList& culled = {},
+        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool lit = false, const CulledList& culled = {},
             const CulledList& late = {})
         {
             ViewData& view = *setup.View.Find<ViewData>();
@@ -649,34 +711,18 @@ namespace xg {
             pass.SetGroup(view.Group);
             ReadCulled(pass, culled);
             ReadCulled(pass, late);
-            if (const ViewShadow* shadow = readsShadow ? setup.View.Find<ViewShadow>() : nullptr)
-                pass.Read(shadow->Map);
-            if (const FrameData* frame = readsShadow ? setup.Frame.Find<FrameData>() : nullptr)
+            const xgSharedPtr<ViewShadows> shadows = lit ? ReadShadows(setup, pass) : nullptr;
+            if (const FrameData* frame = lit ? setup.Frame.Find<FrameData>() : nullptr)
                 for (uint64_t target : view.View->ReadTargets)
                     for (const auto& entry : frame->ViewColors)
                         if (entry.first == target)
                             pass.Read(entry.second);
             targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
             targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
-            pass.SetExecute(std::forward<Record>(record));
-        }
-
-        // The view's shadow binding inside a pass's execute (null shadow when the view has none).
-        ShadowBinding BindShadow(rg::PassContext& context, const xgSharedPtr<ViewShadow>& shadow)
-        {
-            ShadowBinding binding;
-            if (shadow)
-            {
-                binding.Shadow = shadow.get();
-                binding.Bindless = context.BindlessIndex(shadow->Map);
-            }
-            return binding;
-        }
-
-        xgSharedPtr<ViewShadow> ShadowOf(rg::ViewSetup& setup)
-        {
-            const ViewShadow* shadow = setup.View.Find<ViewShadow>();
-            return shadow ? xgMakeShared<ViewShadow>(*shadow) : nullptr;
+            if constexpr (std::is_invocable_v<Record, rg::PassContext&, const ShadowBinding&>)
+                pass.SetExecute([record = std::forward<Record>(record), shadows](rg::PassContext& context) mutable { record(context, BindShadows(context, shadows)); });
+            else
+                pass.SetExecute(std::forward<Record>(record));
         }
 
         float Dot3(const float* a, const float* b)
@@ -804,7 +850,7 @@ namespace xg {
         };
 
         // The constants and buffers of a list's culling: false when the CPU has to cull it.
-        bool PlanCull(RenderResources& resources, rg::RenderGraph& graph, uint64_t viewId, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
+        bool PlanCull(RenderResources& resources, rg::RenderGraph& graph, uint64_t key, const char* name, const std::vector<SceneDraw>& draws,
             const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, shaders::CullConstants& constants)
         {
             if (!instances.Binned() || instances.Instances() != draws.size())
@@ -815,7 +861,6 @@ namespace xg {
             if (rg::CullGroupsOf(constants).Compact > rg::MaxDispatchGroups)
                 return false;
             rg::CullBufferStore::Buffers buffers;
-            const uint64_t key = CullKey(viewId, kind);
             if (!resources.CullBuffers->Acquire(key, rg::CullWorkBytes(constants.SlotCount), rg::CullArgumentBytes(constants.BinCount), buffers))
                 return false;
             rg::BuildCullPlanes(viewProjection, constants.Planes);
@@ -841,12 +886,12 @@ namespace xg {
 
         // The three compute passes that cull jobs, and the readback of their counts. occlusion is the plan their occlusion
         // tests use (null without any): the early ones read its history, the late one reads its pyramid and writes the history.
-        void AddCullPasses(rg::ViewSetup& setup, RenderResources& resources, const char* group, const char* const names[4], const std::vector<CullJob>& jobs,
+        void AddCullPasses(rg::RenderGraph& graph, RenderResources& resources, const char* group, const char* const names[4], const std::vector<CullJob>& jobs,
             ViewOcclusion* occlusion)
         {
             for (uint32_t step = 0; step < 3; ++step)
             {
-                rg::PassBuilder pass = setup.Graph.AddPass(names[step], rg::PassType::Compute);
+                rg::PassBuilder pass = graph.AddPass(names[step], rg::PassType::Compute);
                 pass.SetGroup(group);
                 for (const CullJob& job : jobs)
                 {
@@ -887,7 +932,7 @@ namespace xg {
             if (!resources.Readbacks)
                 return;
             for (const CullJob& job : jobs)
-                resources.Readbacks->RequestBuffer(setup.Graph, job.List->Key, job.List->Arguments, 0,
+                resources.Readbacks->RequestBuffer(graph, job.List->Key, job.List->Arguments, 0,
                     static_cast<uint32_t>(rg::CullArgumentBytes(job.Constants.BinCount)), names[3]);
         }
 
@@ -1032,7 +1077,7 @@ namespace xg {
                 if (jobs.empty())
                     return;
                 constexpr const char* Names[4] = { "View.Cull.Test", "View.Cull.Count", "View.Cull.Compact", "View.Cull.Counts" };
-                AddCullPasses(setup, _resources, view.Group, Names, jobs, occludes ? &occlusion : nullptr);
+                AddCullPasses(setup.Graph, _resources, view.Group, Names, jobs, occludes ? &occlusion : nullptr);
                 rg::BufferRef arguments;
                 if (occludes && PlanMeshlets(_resources, setup.Graph, state, world.Instances, occlusion, jobs.front().Constants, occlusion.Meshlets, arguments))
                 {
@@ -1051,7 +1096,7 @@ namespace xg {
             bool Plan(rg::ViewSetup& setup, RenderViewState& state, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
                 const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, CullJob& job)
             {
-                if (!PlanCull(_resources, setup.Graph, state.Id, kind, name, draws, instances, viewProjection, skipFlags, list, job.Constants))
+                if (!PlanCull(_resources, setup.Graph, CullKey(state.Id, kind), name, draws, instances, viewProjection, skipFlags, list, job.Constants))
                     return false;
                 job.List = &list;
                 ++state.GpuCulledLists;
@@ -1081,7 +1126,7 @@ namespace xg {
                 occlusion.History = setup.Graph.ImportBuffer("Visible Last Frame", buffers.History, buffers.HistoryBytes,
                     buffers.HistoryCreated ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
                 if (test.History == rhi::InvalidBindless || test.Pyramid == rhi::InvalidBindless
-                    || !PlanCull(_resources, setup.Graph, state.Id, CullListKind::SceneLate, "Cull Scene Late", world.Draws, world.Instances, view.ViewProjection,
+                    || !PlanCull(_resources, setup.Graph, CullKey(state.Id, CullListKind::SceneLate), "Cull Scene Late", world.Draws, world.Instances, view.ViewProjection,
                         job.Constants.SkipFlags, occlusion.Late, occlusion.Cull))
                     return false;
                 occlusion.Late.Late = true;
@@ -1142,7 +1187,7 @@ namespace xg {
             job.Test = occlusion->Test;
             job.Test.Late = 1;
             constexpr const char* Names[4] = { "View.Occlusion.Test", "View.Occlusion.Count", "View.Occlusion.Compact", "View.Occlusion.Counts" };
-            AddCullPasses(setup, resources, view.Group, Names, { job }, occlusion);
+            AddCullPasses(setup.Graph, resources, view.Group, Names, { job }, occlusion);
             ViewCulls& culls = *setup.View.Find<ViewCulls>();
             if (ViewMeshlets& meshlets = occlusion->Meshlets; meshlets)
             {
@@ -1159,6 +1204,253 @@ namespace xg {
                 std::memcpy(&view.View->Occluded, results->Data.data() + results->Data.size() - sizeof(uint32_t), sizeof(uint32_t));
             return true;
         }
+
+        rhi::PipelineHandle ShadowPipeline(RenderResources& resources, const SceneDraw& draw)
+        {
+            const RenderShader* shader = ShaderOf(resources, draw);
+            return shader && shader->Shadow ? shader->Shadow : resources.ShadowPipeline;
+        }
+
+        // Records the shadow casters of a world: every draw but those whose shader leaves out that pass.
+        void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderWorld& world, bool skipEditorHidden, const DrawCounts& counts,
+            const float* viewProjection, const CulledDraws& culls)
+        {
+            uint32_t drawn = 0;
+            uint32_t culled = 0;
+            rhi::PipelineHandle bound;
+            RecordList(resources, commands, DrawList{ world.Draws, world.Instances, culls }, viewProjection, skipEditorHidden, counts, "Shadow Casters", [&](const SceneDraw& draw) {
+                DrawClass sort;
+                const RenderShader* shader = ShaderOf(resources, draw);
+                if (shader && !HasFlag(shader->Tags, ShaderPassTags::ShadowCaster))
+                    return sort;
+                sort.Take = true;
+                sort.Pipeline = shader && shader->Shadow ? resources.FindMaterial(draw.Material)->Shader : 0;
+                return sort;
+            },
+                [&](const SceneDraw& a, const SceneDraw& b) { return ShadowPipeline(resources, a) == ShadowPipeline(resources, b); },
+                [&](const SceneDraw& draw, uint32_t&, bool) {
+                    const rhi::PipelineHandle pipeline = ShadowPipeline(resources, draw);
+                    if (bound != pipeline)
+                    {
+                        commands.BindPipeline(pipeline);
+                        bound = pipeline;
+                    }
+                    return true;
+                }, drawn, culled);
+        }
+
+        // LightShadows, before all views: the shadow maps of the point and spot lights that cast, all in one atlas, one set of tiles for the
+        // views that show a world. A light's tile is as large as the light is in the view that shows it largest; lights no view
+        // can see get none. Every tile is drawn again each frame.
+        class LightShadowFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit LightShadowFeature(RenderResources& resources) : RenderFeature("LightShadows", rg::FeatureScope::BeforeViews), _resources(resources) {}
+
+            void SetupFrame(rg::FrameSetup& setup) override
+            {
+                const FrameData* frame = setup.Frame.Find<FrameData>();
+                if (!frame || !frame->DrawsViews)
+                    return;
+                _resources.LightShadowDraws = {};
+                _resources.LightShadowGpuLists = 0;
+                rg::ShadowAtlas* atlas = _resources.LightShadowAtlas;
+                if (!atlas || !_resources.ShadowPipeline)
+                    return;
+                FrameLightShadows shadows;
+                std::vector<Caster> casters;
+                for (const RenderViewState& view : _resources.Views)
+                    if (view.Active && ViewLit(_resources, view))
+                        AddCasters(view, shadows.Sets, casters);
+                std::vector<rg::ShadowTile> places;
+                std::map<uint64_t, uint32_t> sizes;
+                for (size_t i = 0; i < casters.size(); ++i)
+                {
+                    const auto last = atlas->LastSizes.find(casters[i].Key);
+                    rg::ShadowTile place;
+                    place.Size = rg::ShadowTileSize(casters[i].Pixels, last != atlas->LastSizes.end() ? last->second : 0u);
+                    place.Group = static_cast<uint32_t>(i) + 1;
+                    sizes[casters[i].Key] = place.Size;
+                    casters[i].Place = places.size();
+                    places.insert(places.end(), casters[i].Faces == 0 ? 1 : static_cast<size_t>(std::popcount(casters[i].Faces)), place);
+                }
+                atlas->LastSizes = std::move(sizes);
+                rg::PlaceShadowTiles(atlas->Size(), places);
+
+                std::vector<Tile> tiles;
+                std::vector<shaders::LightShadowTile> records;
+                for (const Caster& caster : casters)
+                {
+                    LightShadowSet& set = shadows.Sets[caster.Set];
+                    const SceneLight& light = _resources.Worlds[static_cast<size_t>(set.World)].Lights[caster.Light];
+                    const size_t first = records.size();
+                    const uint32_t views = caster.Faces == 0 ? 1 : rg::ShadowCubeFaces;
+                    size_t place = caster.Place;
+                    bool built = true;
+                    for (uint32_t face = 0; face < views; ++face)
+                    {
+                        const bool drawn = caster.Faces == 0 || (caster.Faces >> face & 1u) != 0;
+                        Tile tile;
+                        tile.World = set.World;
+                        tile.SkipHidden = set.SkipHidden;
+                        tile.Place = places[drawn ? place++ : caster.Place];
+                        tile.Key = caster.Key | static_cast<uint64_t>(face) << 3;
+                        shaders::LightShadowTile& record = records.emplace_back();
+                        built = built && (caster.Faces == 0 ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3])
+                            : rg::BuildCubeShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3]));
+                        if (!built || !drawn)
+                            continue;
+                        std::memcpy(record.Matrix, tile.Matrix, sizeof(record.Matrix));
+                        record.Place[0] = static_cast<float>(tile.Place.X);
+                        record.Place[1] = static_cast<float>(tile.Place.Y);
+                        record.Place[2] = static_cast<float>(tile.Place.Size);
+                        tiles.push_back(tile);
+                    }
+                    if (!built)
+                    {
+                        records.resize(first);
+                        continue;
+                    }
+                    const int32_t number = static_cast<int32_t>(first) + 1;
+                    set.Tiles[caster.PassLight] = caster.Faces == 0 ? number : -number;
+                }
+                bool created = false;
+                rhi::TransientSlice slice;
+                if (tiles.empty() || !_resources.Device->AllocateTransient(records.size() * sizeof(shaders::LightShadowTile), 16, slice))
+                    return;
+                const rhi::TextureHandle texture = atlas->Acquire(created);
+                shadows.Buffer = _resources.Device->BufferIndex(slice.Buffer);
+                shadows.Offset = static_cast<uint32_t>(slice.Offset);
+                if (!texture && created)
+                    xg::Log(xg::MessageType::Warning, "[Render] point and spot lights cast no shadows: their %u x %u shadow map can't be created", atlas->Size(), atlas->Size());
+                if (!texture || shadows.Buffer == rhi::InvalidBindless)
+                    return;
+                std::memcpy(slice.Cpu, records.data(), records.size() * sizeof(shaders::LightShadowTile));
+
+                PlanCulling(setup.Graph, tiles);
+                rg::PassBuilder pass = setup.Graph.AddPass("LightShadows.Atlas");
+                pass.SetGroup(Group);
+                for (const Tile& tile : tiles)
+                    ReadCulled(pass, tile.Culled);
+                shadows.Atlas = setup.Graph.ImportTexture("Light Shadows", texture, atlas->Size(), atlas->Size(), RenderResources::DepthFormat,
+                    created ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+                shadows.Atlas = pass.WriteDepth(shadows.Atlas, rhi::LoadOp::Clear, 1.0f);
+                pass.SetExecute([resources = &_resources, tiles](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    for (const Tile& tile : tiles)
+                    {
+                        const RenderWorld* world = resources->FindWorld(tile.World);
+                        if (!world)
+                            continue;
+                        commands.SetViewport(static_cast<float>(tile.Place.X), static_cast<float>(tile.Place.Y), static_cast<float>(tile.Place.Size),
+                            static_cast<float>(tile.Place.Size));
+                        commands.SetScissor(static_cast<int32_t>(tile.Place.X), static_cast<int32_t>(tile.Place.Y), tile.Place.Size, tile.Place.Size);
+                        RecordShadowCasters(*resources, commands, *world, tile.SkipHidden, resources->LightShadowDraws, tile.Matrix, BindCulled(context, tile.Culled));
+                    }
+                });
+                setup.Frame.Add<FrameLightShadows>() = std::move(shadows);
+            }
+
+        private:
+            static constexpr const char* Group = "Light Shadows";
+
+            // A light that casts in one of the frame's sets, and how large the views show it.
+            struct Caster
+            {
+                size_t Set = 0;
+                uint32_t Light = 0;
+                uint32_t PassLight = 0;
+                uint64_t Key = 0;
+                float Pixels = 0.0f;
+                // Its cube tiles (ShadowFacesOf; 0: one flat view) and its first place in the list of tiles.
+                uint32_t Faces = 0;
+                size_t Place = 0;
+            };
+
+            struct Tile
+            {
+                uint64_t World = 0;
+                bool SkipHidden = false;
+                rg::ShadowTile Place;
+                uint64_t Key = 0;
+                float Matrix[16] = {};
+                CulledList Culled;
+            };
+
+            static bool AnyHidden(const RenderWorld& world)
+            {
+                if (world.Instances.Binned())
+                    return std::any_of(world.Instances.Bins().begin(), world.Instances.Bins().end(), [](const rg::InstanceBin& bin) { return bin.Hidden != 0; });
+                return std::any_of(world.Draws.begin(), world.Draws.end(), EditorHidden);
+            }
+
+            // Adds the casting lights the view can see to its set, or their size in this view to what other views found.
+            void AddCasters(const RenderViewState& view, std::vector<LightShadowSet>& sets, std::vector<Caster>& casters)
+            {
+                const RenderWorld& world = _resources.WorldOf(view);
+                if (world.Draws.empty() || std::none_of(world.Lights.begin(), world.Lights.end(), rg::CastsLightShadow))
+                    return;
+                float viewProjection[16];
+                ViewProjectionLH(view.Camera, static_cast<float>(view.Width) / static_cast<float>(view.Height), view.OrthographicSize, viewProjection);
+                const bool skip = HasFlag(view.Flags, RenderViewFlags::HideEditorHidden);
+                size_t set = 0;
+                while (set < sets.size() && (sets[set].World != view.World || (!sets[set].EveryView && sets[set].SkipHidden != skip)))
+                    ++set;
+                if (set == sets.size())
+                {
+                    LightShadowSet& added = sets.emplace_back();
+                    added.World = view.World;
+                    added.EveryView = !AnyHidden(world);
+                    added.SkipHidden = skip && !added.EveryView;
+                }
+                uint32_t passLight = 0;
+                for (uint32_t i = 0; i < world.Lights.size() && passLight < shaders::MaxPassLights; ++i)
+                {
+                    const SceneLight& light = world.Lights[i];
+                    if (light.Type == LightType::Ambient)
+                        continue;
+                    const uint32_t index = passLight++;
+                    if (!rg::CastsLightShadow(light))
+                        continue;
+                    float center[3];
+                    float radius;
+                    rg::LightBounds(light, center, radius);
+                    const float pixels = rg::PixelsOnScreen(view.Camera, view.OrthographicSize, viewProjection, view.Height, center, radius);
+                    if (pixels <= 0.0f)
+                        continue;
+                    const auto same = std::find_if(casters.begin(), casters.end(), [&](const Caster& caster) { return caster.Set == set && caster.Light == i; });
+                    if (same != casters.end())
+                        same->Pixels = (std::max)(same->Pixels, pixels);
+                    else
+                        casters.push_back({ set, i, index, LightShadowKey(view.World, sets[set].SkipHidden, index), pixels, rg::ShadowFacesOf(light) });
+                }
+            }
+
+            // Culls the tiles' casters on the GPU where their world's draw list is long enough.
+            void PlanCulling(rg::RenderGraph& graph, std::vector<Tile>& tiles)
+            {
+                if (_resources.CullThreshold == UINT32_MAX || !_resources.CullBuffers)
+                    return;
+                std::vector<CullJob> jobs;
+                for (Tile& tile : tiles)
+                {
+                    const RenderWorld& world = _resources.Worlds[static_cast<size_t>(tile.World)];
+                    CullJob job;
+                    if (!PlanCull(_resources, graph, tile.Key, "Cull Light Shadow", world.Draws, world.Instances, tile.Matrix,
+                            tile.SkipHidden ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u, tile.Culled, job.Constants))
+                        continue;
+                    job.List = &tile.Culled;
+                    jobs.push_back(job);
+                }
+                if (jobs.empty())
+                    return;
+                constexpr const char* Names[4] = { "LightShadows.Cull.Test", "LightShadows.Cull.Count", "LightShadows.Cull.Compact", "LightShadows.Cull.Counts" };
+                AddCullPasses(graph, _resources, Group, Names, jobs, nullptr);
+                _resources.LightShadowGpuLists = static_cast<uint32_t>(jobs.size());
+            }
+
+            RenderResources& _resources;
+        };
 
         // View.Shadow: the sun's shadow map for the view (a transient depth texture), drawn from the shadow casters of the
         // view's world. Only views lit by a world whose environment names a directional shadow light get one; the map is
@@ -1192,46 +1484,12 @@ namespace xg {
                 const RenderViewState* target = &state;
                 const xgSharedPtr<ViewShadow> data = xgMakeShared<ViewShadow>(shadow);
                 pass.SetExecute([resources, target, data, culled](rg::PassContext& context) {
-                    RecordShadowCasters(*resources, context.Commands(), *target, data->Matrix, BindCulled(context, culled));
+                    RecordShadowCasters(*resources, context.Commands(), resources->WorldOf(*target), HasFlag(target->Flags, RenderViewFlags::HideEditorHidden), *target,
+                        data->Matrix, BindCulled(context, culled));
                 });
             }
 
         private:
-            static void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderViewState& view, const float* viewProjection,
-                const CulledDraws& culls)
-            {
-                const RenderWorld& world = resources.WorldOf(view);
-                const bool skipEditorHidden = HasFlag(view.Flags, RenderViewFlags::HideEditorHidden);
-                uint32_t drawn = 0;
-                uint32_t culled = 0;
-                rhi::PipelineHandle bound;
-                RecordList(resources, commands, DrawList{ world.Draws, world.Instances, culls }, viewProjection, skipEditorHidden, view, "Shadow Casters", [&](const SceneDraw& draw) {
-                    DrawClass sort;
-                    const RenderShader* shader = ShaderOf(resources, draw);
-                    if (shader && !HasFlag(shader->Tags, ShaderPassTags::ShadowCaster))
-                        return sort;
-                    sort.Take = true;
-                    sort.Pipeline = shader && shader->Shadow ? resources.FindMaterial(draw.Material)->Shader : 0;
-                    return sort;
-                },
-                    [&](const SceneDraw& a, const SceneDraw& b) { return ShadowPipeline(resources, a) == ShadowPipeline(resources, b); },
-                    [&](const SceneDraw& draw, uint32_t&, bool) {
-                        const rhi::PipelineHandle pipeline = ShadowPipeline(resources, draw);
-                        if (bound != pipeline)
-                        {
-                            commands.BindPipeline(pipeline);
-                            bound = pipeline;
-                        }
-                        return true;
-                    }, drawn, culled);
-            }
-
-            static rhi::PipelineHandle ShadowPipeline(RenderResources& resources, const SceneDraw& draw)
-            {
-                const RenderShader* shader = ShaderOf(resources, draw);
-                return shader && shader->Shadow ? shader->Shadow : resources.ShadowPipeline;
-            }
-
             RenderResources& _resources;
         };
 
@@ -1487,11 +1745,10 @@ namespace xg {
                 RenderResources* resources = &_resources;
                 RenderViewState* state = view.View;
                 const ViewData* data = &view;
-                const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 const CulledList culled = CullsOf(setup).Materials;
-                AddViewPass(setup, "View.Materials", [resources, state, data, shadow, culled, mode](rg::PassContext& context) {
+                AddViewPass(setup, "View.Materials", [resources, state, data, culled, mode](rg::PassContext& context, const ShadowBinding& shadow) {
                     RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culled) },
-                        data->ViewProjection, false, *state, BindShadow(context, shadow), mode);
+                        data->ViewProjection, false, *state, shadow, mode);
                 }, true, culled);
             }
 
@@ -1516,16 +1773,15 @@ namespace xg {
                     return;
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
-                const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
                 auto draw = [&](const char* name, const CulledList& culled, const CulledList& late) {
-                    AddViewPass(setup, name, [resources, state, data, shadow, culled, late, mode](rg::PassContext& context) {
+                    AddViewPass(setup, name, [resources, state, data, culled, late, mode](rg::PassContext& context, const ShadowBinding& shadow) {
                         const RenderWorld& world = resources->WorldOf(*state);
                         const bool skipEditorHidden = HasFlag(state->Flags, RenderViewFlags::HideEditorHidden);
                         RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
-                            skipEditorHidden, *state, BindShadow(context, shadow), mode);
+                            skipEditorHidden, *state, shadow, mode);
                         if (late)
                             RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, late) },
-                                data->ViewProjection, skipEditorHidden, *state, BindShadow(context, shadow), mode);
+                                data->ViewProjection, skipEditorHidden, *state, shadow, mode);
                     }, true, culled, late);
                 };
                 const ViewCulls culls = CullsOf(setup);
@@ -1694,9 +1950,7 @@ namespace xg {
                 const rg::TextureRef inputs[4] = { roughness ? gbuffer->Material : targets->Color, gbuffer->Albedo, gbuffer->Normal, targets->Depth };
                 for (const rg::TextureRef& input : inputs)
                     pass.Read(input);
-                const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
-                if (shadow)
-                    pass.Read(shadow->Map);
+                const xgSharedPtr<ViewShadows> shadow = ReadShadows(setup, pass);
                 targets->Color = pass.WriteColor(CreateViewTexture(pass, *state, "View Lit Color", RenderResources::SceneColorFormat), rhi::LoadOp::DontCare);
                 RenderResources* resources = &_resources;
                 const rg::TextureRef color = inputs[0], albedo = inputs[1], normal = inputs[2], depth = inputs[3];
@@ -1708,7 +1962,7 @@ namespace xg {
                     values.Inputs[3] = context.BindlessIndex(depth) | RenderResources::LinearInputBit;
                     rhi::CommandList& commands = context.Commands();
                     shaders::PassConstants passConstants;
-                    BuildPassConstants(*resources, *state, BindShadow(context, shadow), passConstants);
+                    BuildPassConstants(*resources, *state, BindShadows(context, shadow), passConstants);
                     commands.BindPipeline(resources->DeferredLightingPipeline);
                     commands.SetPassConstants(&passConstants, sizeof(passConstants));
                     commands.PushConstants(&values, sizeof(values));
@@ -2017,8 +2271,7 @@ namespace xg {
         uint32_t tags, uint64_t material, uint32_t flags)
     {
         ViewData& view = *setup.View.Find<ViewData>();
-        if (const ViewShadow* shadow = setup.View.Find<ViewShadow>())
-            pass.Read(shadow->Map);
+        const xgSharedPtr<ViewShadows> shadow = ReadShadows(setup, pass);
         if (const FrameData* frame = setup.Frame.Find<FrameData>())
             for (uint64_t target : view.View->ReadTargets)
                 for (const auto& entry : frame->ViewColors)
@@ -2042,10 +2295,9 @@ namespace xg {
         RenderResources* shared = &resources;
         const RenderViewState* state = view.View;
         const ViewData* data = &view;
-        const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
         const ShaderPassTags filter = tags != 0 ? static_cast<ShaderPassTags>(tags) : ShaderPassTags::Forward;
         pass.SetExecute([shared, state, data, shadow, culls, filter, material, selectedOnly](rg::PassContext& context) {
-            const ShadowBinding binding = BindShadow(context, shadow);
+            const ShadowBinding binding = BindShadows(context, shadow);
             Event event(context.Commands(), "Draw Objects");
             bool passSet = false;
             rhi::PipelineHandle bound;
@@ -2066,6 +2318,7 @@ namespace xg {
 
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
+        pipeline.Add(xgMakeUnique<LightShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<CullFeature>(resources));
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
@@ -2077,6 +2330,7 @@ namespace xg {
 
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
     {
+        pipeline.Add(xgMakeUnique<LightShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<CullFeature>(resources));
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));

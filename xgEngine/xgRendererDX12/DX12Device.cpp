@@ -348,6 +348,7 @@ namespace xg::rhi {
     {
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = {};
         bool hasColor = false;
+        _compute = false;
         _surface = desc.Color.Surface;
         if (DX12Device::Surface* surface = _surface ? _device._surfaces.Get(_surface.Id) : nullptr)
         {

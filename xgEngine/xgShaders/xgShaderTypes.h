@@ -145,7 +145,8 @@ namespace xg::shaders {
         float LightPosition[MaxPassLights][4];
         // rgb linear colour times intensity, w the type (0 directional, 1 point, 2 spot).
         float LightColor[MaxPassLights][4];
-        // xyz the direction the light shines in (unit), w unused.
+        // xyz the direction the light shines in (unit), w its shadow tile + 1 (0: it casts none), negative for the
+        // first of six tiles along the world axes (+X, -X, +Y, -Y, +Z, -Z).
         float LightDirection[MaxPassLights][4];
         // x cosine of the outer cone half-angle, y 1 / (cos inner - cos outer) (spot).
         float LightSpot[MaxPassLights][4];
@@ -159,9 +160,21 @@ namespace xg::shaders {
         float Fog[4];
         // x fog start distance, y exposure (0: none), z 1 when fog is on.
         float FogParams[4];
-        // x the debug view mode surfaces show (RenderViewDebugMode 1..4, 0 none).
+        // x the debug view mode surfaces show (RenderViewDebugMode 1..4, 0 none). The light shadows: y the atlas' bindless
+        // index, z the buffer index and w the byte offset of the frame's LightShadowTile records.
         uint32_t Debug[4];
     };
     static_assert(sizeof(PassConstants) == 688, "PassConstants must match lighting.common.hlsli");
+
+    // One tile of the light shadow atlas, as lighting.common.hlsli reads it.
+    struct LightShadowTile
+    {
+        // World to the tile's clip space (row vectors).
+        float Matrix[16];
+        // x, y its corner and z its edge in the atlas, in texels (0: not drawn, everything is lit); w the offset along the normal per metre from the light.
+        float Place[4];
+        float Reserved[4];
+    };
+    static_assert(sizeof(LightShadowTile) == 96, "LightShadowTile must match lighting.common.hlsli");
 
 }

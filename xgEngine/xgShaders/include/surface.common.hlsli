@@ -31,7 +31,7 @@
 // Shaders use the names Texture0..3 and Sampler0 only, so one source compiles for DXIL and SPIR-V.
 //
 // Lighting: XGLightingAt(normal, worldPosition) is the diffuse light of the scene's lights (directional, point, spot,
-// ambient, with the sun's shadow) as a linear colour; XGLighting(normal) is its brightness from the ambient and
+// ambient, with the shadows of those that cast) as a linear colour; XGLighting(normal) is its brightness from the ambient and
 // directional lights only. A view without scene lights or an environment (material previews) uses the fixed editor
 // light in both.
 //

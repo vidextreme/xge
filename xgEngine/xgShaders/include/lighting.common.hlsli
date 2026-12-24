@@ -2,11 +2,13 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The scene lighting shared by surface shaders (surface.common.hlsli) and the deferred lighting pass: the XGPass
-// constants (the view's lights, camera, sun shadow, fog), XGLightingAt, XGLighting and XGApplyEnvironment. Include it
-// after XGTextures is declared.
+// constants (the view's lights, camera, sun shadow, light shadows, fog), XGLightingAt, XGLighting and XGApplyEnvironment.
+// Include it after XGTextures is declared.
 
 #ifndef XGE_LIGHTING_COMMON_HLSLI
 #define XGE_LIGHTING_COMMON_HLSLI
+
+#include "buffer.common.hlsli"
 
 #define XG_MAX_LIGHTS 8
 
@@ -24,6 +26,7 @@
     float4 XGFog;
     float4 XGFogParams;
     // x the debug view mode surfaces show (RenderViewDebugMode 1 lighting, 2 albedo, 3 normals, 4 roughness; 0 none).
+    // y the light shadow atlas, z the buffer and w the byte offset of its tiles.
     uint4 XGDebug;
 };
 
@@ -103,6 +106,43 @@ float XGShadow(float3 worldPosition, float3 n)
     return lerp(1.0f, lit / 9.0f, XGShadowParams.w);
 }
 
+static const uint XGShadowTileStride = 96;
+
+// How much of light i reaches worldPosition (1 = lit): 3x3 comparisons in its tile of the light shadow atlas. tiles is the
+// light's tile + 1, negative for the first of six along the world axes.
+float XGLightShadow(uint i, int tiles, float3 worldPosition, float3 n)
+{
+    ByteAddressBuffer records = XGBuffers[XGDebug.z];
+    uint base = XGDebug.w + (uint)(abs(tiles) - 1) * XGShadowTileStride;
+    float4 place = asfloat(records.Load4(base + 64));
+    float3 away = worldPosition - XGLightPosition[i].xyz;
+    float3 lengths = abs(away);
+    float reach = tiles < 0 ? max(lengths.x, max(lengths.y, lengths.z)) : dot(away, XGLightDirection[i].xyz);
+    float3 offset = worldPosition + n * (XGShadowParams.y + reach * place.w) - normalize(away) * (XGShadowParams.x * XGLightPosition[i].w);
+    if (tiles < 0)
+    {
+        float3 from = offset - XGLightPosition[i].xyz;
+        float3 size = abs(from);
+        uint axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+        base += (axis * 2 + (from[axis] < 0.0f ? 1 : 0)) * XGShadowTileStride;
+        place = asfloat(records.Load4(base + 64));
+        if (place.z == 0.0f)
+            return 1.0f;
+    }
+    float4 rows[4] = { asfloat(records.Load4(base)), asfloat(records.Load4(base + 16)), asfloat(records.Load4(base + 32)), asfloat(records.Load4(base + 48)) };
+    float4 clip = offset.x * rows[0] + offset.y * rows[1] + offset.z * rows[2] + rows[3];
+    if (clip.w <= 0.0f || clip.z <= 0.0f)
+        return 1.0f;
+    float3 ndc = clip.xyz / clip.w;
+    int2 corner = int2(place.xy);
+    int2 center = corner + clamp(int2(float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f) * place.z), 1, (int)place.z - 2);
+    float lit = 0.0f;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            lit += ndc.z <= XGTextures[XGDebug.y].Load(int3(center + int2(x, y), 0)).r ? 1.0f : 0.0f;
+    return lerp(1.0f, lit / 9.0f, XGShadowParams.w);
+}
+
 float3 XGLightingAt(float3 normal, float3 worldPosition)
 {
     if (!XGSceneLit())
@@ -115,6 +155,9 @@ float3 XGLightingAt(float3 normal, float3 worldPosition)
         float3 light = XGLightColor[i].rgb * XGLightFactor(i, n, worldPosition, false);
         if (i == XGShadowInfo.y)
             light *= XGShadow(worldPosition, n);
+        int tiles = (int)XGLightDirection[i].w;
+        if (tiles != 0 && any(light != 0.0f))
+            light *= XGLightShadow(i, tiles, worldPosition, n);
         result += light;
     }
     return result;

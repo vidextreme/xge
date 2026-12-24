@@ -5,9 +5,10 @@
 // uses both, and the picture, the arguments and the list are read back. The same work is recorded into one command list,
 // into one list per step submitted together, and through the render graph. GPU culling runs over random scenes and its
 // lists and draw arguments are compared with the same work done on the CPU. The whole renderer then draws a scene with
-// occlusion culling on and off, and every frame has to look the same. Needs a GPU (or WARP for DX12).
+// occlusion culling on and off, and every frame has to look the same. Shadows of spot lights are compared with rays cast on
+// the CPU. Needs a GPU (or WARP for DX12).
 //
-//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets]
+//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows]
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -23,13 +24,16 @@
 #include "RendererCore.h"
 #include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
+#include "xgEnv.h"
 #include "xgLog.h"
 #include "xgMat4x4.h"
 #include "xgWindow.h"
 #include <cstdio>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <random>
+#include <thread>
 #include <vector>
 
 #include "dxil.CSFill.h"
@@ -61,6 +65,7 @@ using namespace xg;
 
 // MeshletBench.cpp: the GPU time of drawing meshes by their visible meshlets. False when a picture differs.
 bool RunMeshletBench(rhi::Device& device, const char* name);
+bool RunShadowBench(rhi::Device& device, const char* name);
 
 namespace {
 
@@ -818,25 +823,9 @@ namespace {
         return renderer.CreateMeshWithMeshlets(&mesh, &meshlets);
     }
 
-    constexpr uint32_t PictureFrames = 72;
-
-    // Draws a town of 6,000 boxes (tall ones hiding most others, a few hundred moving) while the camera turns 11 degrees a
-    // frame, jumps to another street twice and stands still at the end.
-    template <typename DeviceType, typename... Arguments>
-    Pictures DrawPictures(const char* name, const PictureOptions& options, Arguments&&... arguments)
+    // device.surface.hlsl: the first parameters times the vertex colour.
+    uint64_t CreateSurface(RendererCore& renderer)
     {
-        Pictures pictures;
-        _putenv_s("XG_RENDER_OCCLUSION", options.Occlusion ? "1" : "0");
-        _putenv_s("XG_RENDER_MESHLETS", options.Meshlets ? "1" : "0");
-        _putenv_s("XG_RENDER_MESHLETS_MIN", "2");
-        _putenv_s("XG_RENDER_MESHLET_TRIANGLES", "1");
-        _putenv_s("XG_RENDER_MESHLET_MB", options.IndexMB);
-        HiddenWindow window;
-        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
-        const bool ready = renderer.Initialize(window);
-        XG_CHECK(ready);
-        if (!ready)
-            return pictures;
         const bool dxil = renderer.GetShaderFormat() == ShaderFormat::DXIL;
         const Shader vertex = dxil ? Shader(_dxilXGForwardVS) : Shader(_spvXGForwardVS);
         const Shader pixel = dxil ? Shader(_dxilXGForwardPS) : Shader(_spvXGForwardPS);
@@ -850,17 +839,12 @@ namespace {
         surface.PSSize = pixel.Code().Size;
         surface.GBufferPS = gbuffer.Code().Code;
         surface.GBufferPSSize = gbuffer.Code().Size;
-        const uint64_t shader = renderer.CreateSurfaceShader(&surface);
-        uint64_t materials[4] = {};
-        for (uint32_t i = 1; i < 4; ++i)
-        {
-            MaterialDesc desc = {};
-            desc.Shader = shader;
-            desc.Params[0] = i == 1 ? 1.0f : 0.2f;
-            desc.Params[1] = i == 2 ? 1.0f : 0.3f;
-            desc.Params[2] = i == 3 ? 1.0f : 0.4f;
-            materials[i] = renderer.CreateMaterial(&desc);
-        }
+        return renderer.CreateSurfaceShader(&surface);
+    }
+
+    // A cube of edge 1 around the origin.
+    uint64_t CreateBox(RendererCore& renderer)
+    {
         std::vector<shaders::SceneLitVertex> vertices;
         std::vector<uint16_t> indices;
         for (int face = 0; face < 6; ++face)
@@ -884,7 +868,40 @@ namespace {
         }
         const MeshDesc mesh = { static_cast<int32_t>(vertices.size()), static_cast<int32_t>(sizeof(shaders::SceneLitVertex)), vertices.data(),
             static_cast<int32_t>(indices.size()), IndexFormat::UInt16, indices.data() };
-        const uint64_t box = renderer.CreateMesh(&mesh);
+        return renderer.CreateMesh(&mesh);
+    }
+
+    constexpr uint32_t PictureFrames = 72;
+
+    // Draws a town of 6,000 boxes (tall ones hiding most others, a few hundred moving) while the camera turns 11 degrees a
+    // frame, jumps to another street twice and stands still at the end.
+    template <typename DeviceType, typename... Arguments>
+    Pictures DrawPictures(const char* name, const PictureOptions& options, Arguments&&... arguments)
+    {
+        Pictures pictures;
+        _putenv_s("XG_RENDER_OCCLUSION", options.Occlusion ? "1" : "0");
+        _putenv_s("XG_RENDER_MESHLETS", options.Meshlets ? "1" : "0");
+        _putenv_s("XG_RENDER_MESHLETS_MIN", "2");
+        _putenv_s("XG_RENDER_MESHLET_TRIANGLES", "1");
+        _putenv_s("XG_RENDER_MESHLET_MB", options.IndexMB);
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        XG_CHECK(ready);
+        if (!ready)
+            return pictures;
+        const uint64_t shader = CreateSurface(renderer);
+        uint64_t materials[4] = {};
+        for (uint32_t i = 1; i < 4; ++i)
+        {
+            MaterialDesc desc = {};
+            desc.Shader = shader;
+            desc.Params[0] = i == 1 ? 1.0f : 0.2f;
+            desc.Params[1] = i == 2 ? 1.0f : 0.3f;
+            desc.Params[2] = i == 3 ? 1.0f : 0.4f;
+            materials[i] = renderer.CreateMaterial(&desc);
+        }
+        const uint64_t box = CreateBox(renderer);
         const uint64_t view = renderer.CreateRenderView(480, 270);
         XG_CHECK(shader && materials[1] && materials[2] && materials[3] && box && view);
         XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, options.Base));
@@ -1089,6 +1106,494 @@ namespace {
                 XG_CHECK(on.MeshletTriangles == 0);
             else
                 XG_CHECK(on.MeshletFrames > 60 && on.MeshletTrianglesDrawn < on.MeshletTriangles);
+        }
+        XG_CHECK(_problems == problems);
+    }
+
+    // A box of the shadow scene: a unit cube turned and stretched by World, and the way back for rays.
+    struct SolidBox
+    {
+        float World[16] = {};
+        float Inverse[16] = {};
+        float Radius = 0.0f;
+        bool Hidden = false;
+    };
+
+    SolidBox MakeBox(const Vec3& center, const Vec3& size, const Vec3& turn)
+    {
+        SolidBox box;
+        const float cx = std::cos(turn.x), sx = std::sin(turn.x), cy = std::cos(turn.y), sy = std::sin(turn.y);
+        const float axes[3][3] = { { cy, 0.0f, -sy }, { sx * sy, cx, sx * cy }, { cx * sy, -sx, cx * cy } };
+        const float edges[3] = { size.x, size.y, size.z };
+        const float place[3] = { center.x, center.y, center.z };
+        box.World[15] = box.Inverse[15] = 1.0f;
+        box.Radius = 0.5001f * std::sqrt(size.x * size.x + size.y * size.y + size.z * size.z);
+        for (int row = 0; row < 3; ++row)
+            for (int k = 0; k < 3; ++k)
+            {
+                box.World[row * 4 + k] = axes[row][k] * edges[row];
+                box.Inverse[k * 4 + row] = axes[row][k] / edges[row];
+                box.World[12 + k] = place[k];
+                box.Inverse[12 + row] -= place[k] * axes[row][k] / edges[row];
+            }
+        return box;
+    }
+
+    // Where a ray meets the boxes first: the distance along direction (not normalized), 1e30 without a hit.
+    float CastRay(const std::vector<SolidBox>& boxes, bool skipHidden, const Vec3& from, const Vec3& direction, Vec3* normal = nullptr)
+    {
+        float nearest = 1e30f;
+        const float squared = Dot(direction, direction);
+        for (const SolidBox& box : boxes)
+        {
+            if (skipHidden && box.Hidden)
+                continue;
+            const Vec3 to(box.World[12] - from.x, box.World[13] - from.y, box.World[14] - from.z);
+            const float along = Dot(to, direction);
+            if (Dot(to, to) - along * along / squared > box.Radius * box.Radius)
+                continue;
+            float enter = -1e30f;
+            float leave = 1e30f;
+            int face = 0;
+            for (int k = 0; k < 3; ++k)
+            {
+                const float start = from.x * box.Inverse[k] + from.y * box.Inverse[4 + k] + from.z * box.Inverse[8 + k] + box.Inverse[12 + k];
+                const float step = direction.x * box.Inverse[k] + direction.y * box.Inverse[4 + k] + direction.z * box.Inverse[8 + k];
+                const float inverse = 1.0f / (std::fabs(step) > 1e-12f ? step : 1e-12f);
+                const float a = (-0.5f - start) * inverse;
+                const float b = (0.5f - start) * inverse;
+                if ((std::min)(a, b) > enter)
+                {
+                    enter = (std::min)(a, b);
+                    face = step > 0.0f ? k * 2 : k * 2 + 1;
+                }
+                leave = (std::min)(leave, (std::max)(a, b));
+            }
+            const float hit = enter > 1e-5f ? enter : leave;
+            if (enter > leave || hit <= 1e-5f || hit >= nearest)
+                continue;
+            nearest = hit;
+            if (normal)
+            {
+                const float sign = face % 2 == 0 ? -1.0f : 1.0f;
+                const float* axis = box.World + face / 2 * 4;
+                const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+                *normal = Vec3(sign * axis[0] / length, sign * axis[1] / length, sign * axis[2] / length);
+            }
+        }
+        return nearest;
+    }
+
+    SceneLight MakeSpot(const Vec3& place, const Vec3& direction, float degrees, float range, float strength, bool casts)
+    {
+        SceneLight light = {};
+        light.Type = LightType::Spot;
+        light.Range = range;
+        light.SpotCosOuter = std::cos(degrees * 0.5f * 0.0174532925f);
+        light.SpotCosInner = std::cos(degrees * 0.4f * 0.0174532925f);
+        light.Color[0] = light.Color[1] = light.Color[2] = strength;
+        light.Color[3] = light.Position[3] = 1.0f;
+        light.Position[0] = place.x;
+        light.Position[1] = place.y;
+        light.Position[2] = place.z;
+        const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
+        light.Direction[0] = direction.x / length;
+        light.Direction[1] = direction.y / length;
+        light.Direction[2] = direction.z / length;
+        light.Direction[3] = casts ? 1.0f : 0.0f;
+        return light;
+    }
+
+    SceneLight MakePoint(const Vec3& place, float range, float strength)
+    {
+        SceneLight light = MakeSpot(place, Vec3(0.0f, 0.0f, 1.0f), 90.0f, range, strength, true);
+        light.Type = LightType::Point;
+        return light;
+    }
+
+    constexpr uint32_t ShadowWidth = 640;
+    constexpr uint32_t ShadowHeight = 360;
+
+    // The axis a direction mostly goes along: +X, -X, +Y, -Y, +Z, -Z, and how close it is to the next one (1: on the seam).
+    uint32_t CubeFace(const Vec3& direction, float* seam = nullptr)
+    {
+        const float d[3] = { direction.x, direction.y, direction.z };
+        const float lengths[3] = { std::fabs(d[0]), std::fabs(d[1]), std::fabs(d[2]) };
+        const uint32_t axis = lengths[0] >= lengths[1] && lengths[0] >= lengths[2] ? 0 : lengths[1] >= lengths[2] ? 1 : 2;
+        if (seam)
+            *seam = (std::max)(lengths[(axis + 1) % 3], lengths[(axis + 2) % 3]) / lengths[axis];
+        return axis * 2 + (d[axis] < 0.0f ? 1 : 0);
+    }
+
+    // How a point is lit by one casting light whose tile has texels a side, by rays from the light over what its shadow filter
+    // reads and the bias moves: Mixed next
+    // to a shadow edge, or where something is so close that the bias decides.
+    enum class Reached : uint8_t { Lit = 0, Dark, Mixed };
+
+    Reached CastToLight(const std::vector<SolidBox>& boxes, bool skipHidden, const SceneLight& light, const Vec3& point, const Vec3& normal, float texels, int rays = 5)
+    {
+        const Vec3 from(light.Position[0], light.Position[1], light.Position[2]);
+        const Vec3 away(point.x - from.x, point.y - from.y, point.z - from.z);
+        const float distance = std::sqrt(away.x * away.x + away.y * away.y + away.z * away.z);
+        const bool cube = rg::ShadowFacesOf(light) != 0;
+        const uint32_t face = CubeFace(away);
+        const float sign = face % 2 == 0 ? 1.0f : -1.0f;
+        const Vec3 axis = cube ? Vec3(face / 2 == 0 ? sign : 0.0f, face / 2 == 1 ? sign : 0.0f, face / 2 == 2 ? sign : 0.0f)
+            : Vec3(light.Direction[0], light.Direction[1], light.Direction[2]);
+        const Vec3 helper = std::fabs(axis.y) > 0.9f ? Vec3(1.0f, 0.0f, 0.0f) : Vec3(0.0f, 1.0f, 0.0f);
+        Vec3 right = Cross(helper, axis);
+        const float length = std::sqrt(Dot(right, right));
+        right = right * (1.0f / length);
+        const Vec3 up = Cross(axis, right);
+        const float tangent = cube ? 1.0f : std::sqrt(1.0f - light.SpotCosOuter * light.SpotCosOuter) / light.SpotCosOuter;
+        const float depth = Dot(away, axis);
+        const float texel = 2.0f * tangent * depth / texels;
+        const float bias = 0.03f + 2.0f * texel + 0.001f * light.Range;
+        const float extent = 0.02f + 5.0f * texel;
+        const float step = extent * 2.0f / static_cast<float>(rays - 1);
+        thread_local std::vector<SolidBox> close;
+        close.clear();
+        for (const SolidBox& box : boxes)
+        {
+            const Vec3 to(box.World[12] - from.x, box.World[13] - from.y, box.World[14] - from.z);
+            const float along = Dot(to, away) / distance;
+            const float room = box.Radius + 2.0f * extent;
+            if (Dot(to, to) - along * along <= room * room * 1.01f)
+                close.push_back(box);
+        }
+        int dark = 0;
+        for (int i = 0; i < rays * rays; ++i)
+        {
+            const Vec3 ray = away + right * (static_cast<float>(i % rays - rays / 2) * step) + up * (static_cast<float>(i / rays - rays / 2) * step);
+            const float facing = Dot(ray, normal);
+            if (facing > -1e-4f * distance)
+                return Reached::Mixed;
+            const float surface = Dot(away, normal) / facing;
+            const float hit = CastRay(close, skipHidden, from, ray);
+            const float gap = (surface - hit) * distance;
+            const float slack = 3.0f * bias * distance / -facing;
+            if (gap > 0.002f + 1e-4f * distance && gap < slack)
+                return Reached::Mixed;
+            dark += gap >= slack ? 1 : 0;
+        }
+        return dark == 0 ? Reached::Lit : dark == rays * rays ? Reached::Dark : Reached::Mixed;
+    }
+
+    struct ShadowRun
+    {
+        const char* Label;
+        const char* Base = "xg.Forward";
+        bool GpuCulling = true;
+        bool Environment = false;
+        float Strength = 1.0f;
+        std::vector<SceneLight> Lights;
+        // In a closed room, seen from below, instead of the open scene from above.
+        bool Room = false;
+        // The edge of the lights' tiles, and the cube tiles (one bit each) that must have pixels to compare.
+        float Texels = static_cast<float>(rg::MaxShadowTile);
+        uint32_t Faces = 0;
+    };
+
+    // Two views of the shadow scene, one without the hidden boxes: lit without shadows, with them and by nothing but ambient.
+    template <typename DeviceType, typename... Arguments>
+    std::vector<uint8_t> DrawShadows(const char* name, const ShadowRun& run, const std::vector<SolidBox>& boxes, const RenderViewCamera& camera, bool casts, bool lit,
+        RenderStats& stats, Arguments&&... arguments)
+    {
+        _putenv_s("XG_RENDER_OCCLUSION", "1");
+        _putenv_s("XG_RENDER_MESHLETS", "0");
+        _putenv_s("XG_RENDER_GPU_CULLING", run.GpuCulling ? "1" : "0");
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        _putenv_s("XG_RENDER_GPU_CULLING", "1");
+        XG_CHECK(ready);
+        std::vector<uint8_t> pixels(static_cast<size_t>(ShadowWidth) * ShadowHeight * 4 * 2);
+        if (!ready)
+            return pixels;
+        MaterialDesc desc = {};
+        desc.Shader = CreateSurface(renderer);
+        desc.Params[0] = desc.Params[1] = desc.Params[2] = 0.8f;
+        const uint64_t material = renderer.CreateMaterial(&desc);
+        const uint64_t box = CreateBox(renderer);
+        XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, run.Base));
+        uint64_t views[2] = {};
+        for (int v = 0; v < 2; ++v)
+        {
+            views[v] = renderer.CreateRenderView(ShadowWidth, ShadowHeight);
+            const uint32_t hide = v == 0 ? static_cast<uint32_t>(RenderViewFlags::HideEditorHidden) : 0u;
+            renderer.SetRenderViewFlags(views[v], static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::PlayerView) | hide));
+            renderer.SetRenderViewCamera(views[v], &camera);
+        }
+        std::vector<SceneDraw> draws(boxes.size());
+        for (size_t i = 0; i < boxes.size(); ++i)
+        {
+            draws[i] = {};
+            draws[i].Mesh = box;
+            draws[i].Material = material;
+            std::memcpy(draws[i].World, boxes[i].World, sizeof(draws[i].World));
+            draws[i].Flags = boxes[i].Hidden ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+        }
+        renderer.SetSceneDraws(draws.data(), static_cast<uint32_t>(draws.size()));
+        std::vector<SceneLight> lights = run.Lights;
+        for (SceneLight& light : lights)
+        {
+            light.Direction[3] = casts ? 1.0f : 0.0f;
+            for (int c = 0; c < 3 && !lit; ++c)
+                light.Color[c] = 0.0f;
+        }
+        renderer.SetSceneLights(lights.data(), static_cast<uint32_t>(lights.size()));
+        if (run.Environment)
+        {
+            SceneEnvironment environment = {};
+            environment.Size = sizeof(environment);
+            environment.ShadowLight = -1;
+            for (float& value : environment.Ambient)
+                value = 0.1f;
+            environment.Exposure = 1.0f;
+            environment.ShadowBias = 0.0005f;
+            environment.ShadowNormalBias = 0.02f;
+            environment.ShadowStrength = run.Strength;
+            environment.Tonemap = TonemapCurve::None;
+            renderer.SetSceneEnvironment(&environment);
+        }
+        for (int frame = 0; frame < 4; ++frame)
+        {
+            renderer.SubmitUI(nullptr);
+            renderer.Render();
+        }
+        const size_t half = pixels.size() / 2;
+        XG_CHECK(renderer.ReadRenderView(views[0], pixels.data(), half));
+        XG_CHECK(renderer.ReadRenderView(views[1], pixels.data() + half, half));
+        stats = {};
+        stats.Size = sizeof(stats);
+        renderer.GetRenderStats(&stats);
+        return pixels;
+    }
+
+    // XG_SHADOW_PICTURES: a folder for the pictures of every run, as .ppm.
+    void SavePicture(const char* name, const char* label, const char* kind, const uint8_t* pixels)
+    {
+        char folder[260];
+        if (!xg::GetEnv("XG_SHADOW_PICTURES", folder, sizeof(folder)) || !folder[0])
+            return;
+        const std::string path = std::string(folder) + "/" + name + " " + label + " " + kind + ".ppm";
+        FILE* file = nullptr;
+        if (fopen_s(&file, path.c_str(), "wb") != 0 || !file)
+            return;
+        std::fprintf(file, "P6\n%u %u\n255\n", ShadowWidth, ShadowHeight);
+        for (uint32_t i = 0; i < ShadowWidth * ShadowHeight; ++i)
+            std::fwrite(pixels + i * 4, 1, 3, file);
+        std::fclose(file);
+    }
+
+    // Point and spot light shadows against rays: every second pixel the light reaches has to be lit as without shadows where nothing is between
+    // it and the light, and as without the light where something is. Pixels next to a shadow edge or on an object's outline
+    // don't count. Where the picture disagrees, 41 x 41 rays instead of 5 x 5 decide whether an edge was missed.
+    template <typename DeviceType, typename... Arguments>
+    void TestLightShadows(const char* name, int only, Arguments&&... arguments)
+    {
+        const int problems = _problems;
+        std::mt19937 random(11);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        std::vector<SolidBox> open;
+        open.push_back(MakeBox(Vec3(0.0f, -0.5f, 0.0f), Vec3(40.0f, 1.0f, 40.0f), Vec3(0.0f, 0.0f, 0.0f)));
+        open.push_back(MakeBox(Vec3(0.0f, 2.0f, 9.0f), Vec3(20.0f, 6.0f, 0.5f), Vec3(0.0f, 0.1f, 0.0f)));
+        for (int i = 0; i < 400; ++i)
+        {
+            open.push_back(MakeBox(Vec3(unit(random) * 9.0f, 0.3f + 1.2f * std::fabs(unit(random)), unit(random) * 7.5f),
+                Vec3(0.25f + 0.2f * unit(random), 0.4f + 0.3f * unit(random), 0.25f + 0.2f * unit(random)), Vec3(unit(random), unit(random) * 3.0f, 0.0f)));
+            open.back().Hidden = i % 5 == 0;
+        }
+        for (int i = 0; i < 12; ++i)
+        {
+            open.push_back(MakeBox(Vec3(unit(random) * 7.0f, 2.6f + 0.6f * unit(random), unit(random) * 5.0f), Vec3(1.6f, 0.15f, 1.1f),
+                Vec3(0.3f * unit(random), unit(random) * 3.0f, 0.0f)));
+            open.back().Hidden = i % 4 == 0;
+        }
+        RenderViewCamera above = {};
+        above.Eye = Vec3(-3.0f, 7.0f, -11.0f);
+        above.Target = Vec3(0.0f, 0.5f, 1.0f);
+        above.Up = Vec3(0.0f, 1.0f, 0.0f);
+        above.FovY = 1.0f;
+        above.NearZ = 0.1f;
+        above.FarZ = 100.0f;
+        above.ClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
+
+        const SceneLight down = MakeSpot(Vec3(1.0f, 7.0f, 0.0f), Vec3(-0.1f, -1.0f, 0.2f), 60.0f, 14.0f, 30.0f, true);
+        const SceneLight wide = MakeSpot(Vec3(-2.0f, 5.0f, -3.0f), Vec3(0.3f, -1.0f, 0.4f), 118.0f, 16.0f, 25.0f, true);
+        const SceneLight narrow = MakeSpot(Vec3(-14.0f, 9.0f, -12.0f), Vec3(1.0f, -0.55f, 0.9f), 25.0f, 60.0f, 300.0f, true);
+        std::vector<ShadowRun> runs(14);
+        runs[0] = { "60 degrees" };
+        runs[0].Lights = { down };
+        runs[1] = { "118 degrees", "xg.Deferred" };
+        runs[1].Lights = { wide };
+        runs[2] = { "25 degrees, far" };
+        runs[2].Lights = { narrow };
+        runs[3] = { "culled on the CPU", "xg.Forward", false };
+        runs[3].Lights = { down };
+        runs[4] = { "half strength", "xg.Deferred", true, true, 0.5f };
+        runs[4].Lights = { down };
+        runs[5] = { "three lights", "xg.Deferred", true, true };
+        runs[5].Lights = { down, wide, narrow };
+        runs[6] = { "eight lights", "xg.Forward", true, true };
+        for (int i = 0; i < 8; ++i)
+            runs[6].Lights.push_back(MakeSpot(Vec3(-7.0f + 2.0f * static_cast<float>(i), 6.0f, i % 2 ? 4.0f : -4.0f), Vec3(0.0f, -1.0f, i % 2 ? -0.4f : 0.4f), 70.0f, 12.0f, 4.0f, true));
+
+        const SceneLight middle = MakePoint(Vec3(0.5f, 2.2f, -0.5f), 16.0f, 12.0f);
+        runs[7] = { "point" };
+        runs[7].Lights = { middle };
+        runs[7].Faces = 0x1B;
+        runs[8] = { "point in a room", "xg.Deferred" };
+        runs[8].Lights = { middle };
+        runs[8].Room = true;
+        runs[8].Faces = 0x26;
+        runs[9] = { "point, culled on the CPU", "xg.Forward", false };
+        runs[9].Lights = { middle };
+        runs[9].Faces = 0x1B;
+        runs[10] = { "eight points", "xg.Deferred", true, true };
+        runs[10].Texels = 256.0f;
+        for (int i = 0; i < 8; ++i)
+            runs[10].Lights.push_back(MakePoint(Vec3(-7.0f + 2.0f * static_cast<float>(i), 3.8f, i % 2 ? 3.0f : -3.0f), 7.0f, 4.0f));
+        runs[11] = { "150 degrees" };
+        runs[11].Lights = { MakeSpot(Vec3(-1.0f, 4.5f, -2.0f), Vec3(0.4f, -1.0f, 0.5f), 150.0f, 16.0f, 25.0f, true) };
+        runs[11].Faces = 0x19;
+        runs[12] = { "179 degrees", "xg.Deferred" };
+        runs[12].Lights = { MakeSpot(Vec3(0.5f, 2.2f, -3.0f), Vec3(0.2f, -0.3f, 1.0f), 179.0f, 16.0f, 12.0f, true) };
+        runs[12].Faces = 0x1B;
+        runs[13] = { "point and spots, half strength", "xg.Forward", true, true, 0.5f };
+        runs[13].Lights = { down, middle, narrow };
+        for (SceneLight& light : runs[13].Lights)
+            for (int c = 0; c < 3; ++c)
+                light.Color[c] *= 0.3f;
+
+        for (const ShadowRun& run : runs)
+        {
+            if (only >= 0 && &run != &runs[static_cast<size_t>(only) % runs.size()])
+                continue;
+            std::vector<SolidBox> boxes = open;
+            RenderViewCamera camera = above;
+            if (run.Room)
+            {
+                boxes.push_back(MakeBox(Vec3(0.0f, 5.5f, 0.0f), Vec3(22.0f, 0.5f, 22.0f), Vec3(0.0f, 0.0f, 0.0f)));
+                boxes.push_back(MakeBox(Vec3(0.0f, 2.0f, -9.0f), Vec3(22.0f, 8.0f, 0.5f), Vec3(0.0f, 0.0f, 0.0f)));
+                boxes.push_back(MakeBox(Vec3(-10.0f, 2.0f, 0.0f), Vec3(0.5f, 8.0f, 20.0f), Vec3(0.0f, 0.0f, 0.0f)));
+                camera.Eye = Vec3(6.5f, 1.9f, 8.0f);
+                camera.Target = Vec3(-2.0f, 3.4f, -3.0f);
+                camera.FovY = 1.3f;
+            }
+            const Vec3 look(camera.Target.x - camera.Eye.x, camera.Target.y - camera.Eye.y, camera.Target.z - camera.Eye.z);
+            const Vec3 forward = look * (1.0f / std::sqrt(Dot(look, look)));
+            Vec3 right = Cross(camera.Up, forward);
+            right = right * (1.0f / std::sqrt(Dot(right, right)));
+            const Vec3 up = Cross(forward, right);
+            const float tangent = std::tan(camera.FovY * 0.5f);
+            RenderStats stats[3] = {};
+            const std::vector<uint8_t> plain = DrawShadows<DeviceType>(name, run, boxes, camera, false, true, stats[0], arguments...);
+            const std::vector<uint8_t> shadowed = DrawShadows<DeviceType>(name, run, boxes, camera, true, true, stats[1], arguments...);
+            const std::vector<uint8_t> unlit = DrawShadows<DeviceType>(name, run, boxes, camera, false, false, stats[2], arguments...);
+            uint64_t hash = 14695981039346656037ull;
+            for (uint8_t value : plain)
+                hash = (hash ^ value) * 1099511628211ull;
+            std::atomic<uint32_t> counts[3] = {};
+            std::atomic<uint32_t> wrong[2] = {};
+            std::atomic<uint32_t> faces[6] = {};
+            std::atomic<uint32_t> seams = 0;
+            for (uint32_t v = 0; v < 2; ++v)
+            {
+                const size_t first = v * plain.size() / 2;
+                SavePicture(name, run.Label, v == 0 ? "a" : "b", shadowed.data() + first);
+                std::vector<uint8_t> marked(plain.size() / 2, 40);
+                std::vector<std::thread> threads;
+                for (uint32_t t = 0; t < 6; ++t)
+                    threads.emplace_back([&, t] {
+                        for (uint32_t row = t; row < ShadowHeight / 2; row += 6)
+                            for (uint32_t i = row * 2 * ShadowWidth + (row & 1); i < (row * 2 + 1) * ShadowWidth; i += 2)
+                            {
+                            const size_t at = first + i * 4;
+                            if (plain[at] < unlit[at] + 8)
+                                continue;
+                            const float x = ((static_cast<float>(i % ShadowWidth) + 0.5f) / ShadowWidth * 2.0f - 1.0f) * tangent * ShadowWidth / ShadowHeight;
+                            const float y = (1.0f - (static_cast<float>(i / ShadowWidth) + 0.5f) / ShadowHeight * 2.0f) * tangent;
+                            const Vec3 ray = forward + right * x + up * y;
+                            Vec3 normal;
+                            const float hit = CastRay(boxes, v == 0, camera.Eye, ray, &normal);
+                            if (hit > 1e29f)
+                                continue;
+                            const Vec3 point = camera.Eye + ray * hit;
+                            bool outline = false;
+                            for (int side = 0; side < 4 && !outline; ++side)
+                            {
+                                const float shift = (side % 2 == 0 ? 0.1f : -0.1f) * tangent / ShadowHeight;
+                                const Vec3 beside = ray + (side < 2 ? right : up) * shift;
+                                Vec3 other;
+                                const float reach = CastRay(boxes, v == 0, camera.Eye, beside, &other);
+                                const Vec3 from = camera.Eye + beside * reach - point;
+                                outline = reach > 1e29f || Dot(other, normal) < 0.999f || std::fabs(Dot(from, normal)) > 1e-3f;
+                            }
+                            if (outline)
+                            {
+                                ++counts[2];
+                                continue;
+                            }
+                            int lit = 0;
+                            int dark = 0;
+                            int mixed = 0;
+                            const int value = shadowed[at];
+                            bool same = false;
+                            for (const int rays : { 5, 41 })
+                            {
+                            lit = dark = mixed = 0;
+                            for (const SceneLight& light : run.Lights)
+                            {
+                                const Vec3 away(point.x - light.Position[0], point.y - light.Position[1], point.z - light.Position[2]);
+                                const float distance = std::sqrt(Dot(away, away));
+                                const float cosine = (away.x * light.Direction[0] + away.y * light.Direction[1] + away.z * light.Direction[2]) / distance;
+                                if (Dot(away, normal) >= 0.0f || (light.Type == LightType::Spot && cosine <= light.SpotCosOuter) || distance >= light.Range)
+                                    continue;
+                                const Reached reached = CastToLight(boxes, v == 0, light, point, normal, run.Texels, rays);
+                                lit += reached == Reached::Lit ? 1 : 0;
+                                dark += reached == Reached::Dark ? 1 : 0;
+                                mixed += reached == Reached::Mixed ? 1 : 0;
+                            }
+                            same = lit != 0 ? std::abs(value - plain[at]) <= 1 : run.Strength < 1.0f ? value < plain[at] && value > unlit[at]
+                                : std::abs(value - unlit[at]) <= 1;
+                            if (same || mixed != 0 || (lit != 0) == (dark != 0))
+                                break;
+                            }
+                            if (mixed != 0 || (lit != 0) == (dark != 0))
+                            {
+                                ++counts[2];
+                                continue;
+                            }
+                            ++counts[lit != 0 ? 0 : 1];
+                            if (rg::ShadowFacesOf(run.Lights[0]) != 0)
+                            {
+                                float seam = 0.0f;
+                                ++faces[CubeFace(Vec3(point.x - run.Lights[0].Position[0], point.y - run.Lights[0].Position[1], point.z - run.Lights[0].Position[2]), &seam)];
+                                seams += seam > 0.98f ? 1 : 0;
+                            }
+                            wrong[lit != 0 ? 0 : 1] += same ? 0 : 1;
+                            marked[i * 4] = same ? static_cast<uint8_t>(value) : 255;
+                            marked[i * 4 + 1] = same ? static_cast<uint8_t>(value) : 0;
+                            marked[i * 4 + 2] = same ? static_cast<uint8_t>(value) : 0;
+                            }
+                    });
+                for (std::thread& thread : threads)
+                    thread.join();
+                SavePicture(name, run.Label, v == 0 ? "a checked" : "b checked", marked.data());
+            }
+            std::printf("  shadows, %s: %u lit pixels (%u wrong), %u dark (%u wrong), %u next to edges; without shadows 0x%016llx\n", run.Label, counts[0].load(), wrong[0].load(),
+                counts[1].load(), wrong[1].load(), counts[2].load(), static_cast<unsigned long long>(hash));
+            if (run.Faces != 0)
+                std::printf("    compared per cube tile: %u %u %u %u %u %u, next to a seam: %u\n", faces[0].load(), faces[1].load(), faces[2].load(), faces[3].load(), faces[4].load(),
+                    faces[5].load(), seams.load());
+            for (uint32_t face = 0; face < 6; ++face)
+                XG_CHECK((run.Faces >> face & 1u) == 0 || faces[face] > 30);
+            XG_CHECK(run.Faces == 0 || seams > 100);
+            XG_CHECK(counts[0] > 1000 && counts[1] > 500);
+            XG_CHECK(wrong[0] == 0);
+            XG_CHECK(wrong[1] == 0);
+            XG_CHECK(stats[1].DrawCalls > stats[0].DrawCalls);
         }
         XG_CHECK(_problems == problems);
     }
@@ -1368,6 +1873,7 @@ int main(int argc, char** argv)
     bool software = false;
     bool bench = false;
     bool meshlets = false;
+    bool shadows = false;
     std::string only;
     for (int i = 1; i < argc; ++i)
     {
@@ -1381,25 +1887,28 @@ int main(int argc, char** argv)
             bench = true;
         else if (std::strcmp(argv[i], "meshlets") == 0)
             meshlets = true;
+        else if (std::strcmp(argv[i], "shadows") == 0)
+            shadows = true;
         else if (std::strncmp(argv[i], "only=", 5) == 0)
             only = argv[i] + 5;
     }
     auto runs = [&only](const char* part) { return only.empty() || only == part; };
     CountingLogger logger;
     SetLogger(&logger);
-    if (meshlets)
+    if (meshlets || shadows)
     {
+        const auto run = shadows ? RunShadowBench : RunMeshletBench;
         bool same = true;
         if (dx12)
         {
             rhi::DX12Device device;
-            same = device.Initialize({}) && RunMeshletBench(device, "DX12");
+            same = device.Initialize({}) && run(device, "DX12");
         }
         if (vulkan)
         {
             const HiddenWindow window;
             rhi::VulkanDevice device(window);
-            same = device.Initialize({}) && RunMeshletBench(device, "Vulkan") && same;
+            same = device.Initialize({}) && run(device, "Vulkan") && same;
         }
         SetLogger(nullptr);
         return same && _problems == 0 ? 0 : 1;
@@ -1438,6 +1947,8 @@ int main(int argc, char** argv)
             TestPictures<rhi::DX12Device>("RendererDX12");
         if (!software && (only.empty() || only.rfind("meshlets", 0) == 0))
             TestMeshletPictures<rhi::DX12Device>("RendererDX12", only.size() > 8 ? only[8] - '0' : -1);
+        if (!software && (only.empty() || only.rfind("lights", 0) == 0))
+            TestLightShadows<rhi::DX12Device>("RendererDX12", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1);
     }
     if (vulkan)
     {
@@ -1449,6 +1960,8 @@ int main(int argc, char** argv)
             TestPictures<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && (only.empty() || only.rfind("meshlets", 0) == 0))
             TestMeshletPictures<rhi::VulkanDevice>("RendererVulkan", only.size() > 8 ? only[8] - '0' : -1, window);
+        if (!software && (only.empty() || only.rfind("lights", 0) == 0))
+            TestLightShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1, window);
     }
     SetLogger(nullptr);
     std::printf("xgRenderDeviceVerify: %d checks, %d failures\n", _checks, _failures);

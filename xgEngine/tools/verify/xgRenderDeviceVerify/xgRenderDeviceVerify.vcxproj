@@ -88,6 +88,7 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MeshletBench.cpp" />
+    <ClCompile Include="ShadowBench.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\RendererCore.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ForwardFeatures.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ExternalFeatures.cpp" />
@@ -103,6 +104,7 @@
     <ClCompile Include="..\..\..\xgRenderGraph\graph\HistoryStore.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\scene\GpuScene.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\scene\GpuCulling.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\scene\ShadowAtlas.cpp" />
     <ClCompile Include="..\..\..\xgRendererDX12\DX12Device.cpp" />
     <ClCompile Include="..\..\..\xgRendererVulkan\VulkanDevice.cpp" />
     <ClCompile Include="..\..\..\xgRendererVulkan\VulkanMemory.cpp" />
@@ -133,7 +135,22 @@
     <VerifyShader Include="VSMeshlet" Profile="vs_6_0" Entry="VSMain" Source="device.meshlet.hlsl" />
     <VerifyShader Include="PSMeshlet" Profile="ps_6_0" Entry="PSMain" Source="device.meshlet.hlsl" />
     <None Include="device.surface.hlsl" />
+    <VerifyShader Include="VSCaster" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="VSScene" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="VSScreen" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSLitLoad" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSLitGather" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="VSCurved" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSLitCurved" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSDeferredCurved" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSNormal" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSDeferredLoad" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="PSDeferredGather" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="CSReset" Profile="cs_6_0" Entry="CSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="CSCullTile" Profile="cs_6_0" Entry="CSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="CSCullAll" Profile="cs_6_0" Entry="CSMain" Source="device.shadow.hlsl" />
     <None Include="device.meshlet.hlsl" />
+    <None Include="device.shadow.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <VerifyInclude Include="..\..\..\xgShaders\include\*.hlsli" />

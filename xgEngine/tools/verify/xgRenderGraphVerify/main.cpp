@@ -6,6 +6,7 @@
 // pool, draw sort keys and GPU scene uploads. The executor runs against a recording device.
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -22,6 +23,7 @@
 #include "graph/RenderPipeline.h"
 #include "graph/TransientAliasing.h"
 #include "scene/GpuCulling.h"
+#include "scene/ShadowAtlas.h"
 #include "scene/GpuScene.h"
 #include <random>
 #include "features/RenderResources.h"
@@ -2012,6 +2014,199 @@ namespace
         XG_CHECK(store.Count() == 0);
     }
 
+    // Tiles of light shadows: sizes that don't flicker, places that never overlap, and views that hold the light's whole cone
+    // with room for filtering around it.
+    void TestShadowTiles()
+    {
+        XG_CHECK(ShadowTileSize(1.0f, 0) == 128 && ShadowTileSize(128.0f, 0) == 128 && ShadowTileSize(129.0f, 0) == 256 && ShadowTileSize(1e6f, 0) == 1024);
+        XG_CHECK(ShadowTileSize(560.0f, 512) == 512 && ShadowTileSize(600.0f, 512) == 1024 && ShadowTileSize(230.0f, 512) == 512 && ShadowTileSize(210.0f, 512) == 256);
+        uint32_t changes = 0;
+        for (uint32_t i = 0, size = 512; i < 100; ++i)
+        {
+            const uint32_t next = ShadowTileSize(i % 2 ? 500.0f : 530.0f, size);
+            changes += next != size ? 1 : 0;
+            size = next;
+        }
+        XG_CHECK(changes == 0);
+
+        std::mt19937 random(3);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        uint32_t wrong = 0;
+        for (uint32_t scene = 0; scene < 400; ++scene)
+        {
+            const uint32_t atlas = scene % 2 ? 4096 : 1024;
+            std::vector<ShadowTile> tiles(random() % 80);
+            uint64_t asked = 0;
+            for (ShadowTile& tile : tiles)
+            {
+                tile.Size = 128u << (random() % 4);
+                asked += static_cast<uint64_t>(tile.Size) * tile.Size;
+            }
+            const std::vector<ShadowTile> before = tiles;
+            PlaceShadowTiles(atlas, tiles);
+            std::vector<uint8_t> taken(static_cast<size_t>(atlas / 128) * (atlas / 128));
+            for (size_t i = 0; i < tiles.size(); ++i)
+            {
+                const ShadowTile& tile = tiles[i];
+                wrong += tile.Size > before[i].Size || (asked <= static_cast<uint64_t>(atlas) * atlas && tile.Size != before[i].Size) ? 1 : 0;
+                wrong += tile.X % (std::max)(tile.Size, 1u) != 0 || tile.X + tile.Size > atlas || tile.Y + tile.Size > atlas ? 1 : 0;
+                for (uint32_t cell = 0; cell < tile.Size / 128 * (tile.Size / 128); ++cell)
+                    wrong += taken[(tile.Y / 128 + cell / (tile.Size / 128)) * (atlas / 128) + tile.X / 128 + cell % (tile.Size / 128)]++ != 0 ? 1 : 0;
+            }
+            wrong += atlas == 4096 && std::any_of(tiles.begin(), tiles.end(), [](const ShadowTile& tile) { return tile.Size == 0; }) ? 1 : 0;
+        }
+        XG_CHECK(wrong == 0);
+        std::vector<ShadowTile> many(48, ShadowTile{ 512 });
+        PlaceShadowTiles(4096, many);
+        XG_CHECK(std::all_of(many.begin(), many.end(), [](const ShadowTile& tile) { return tile.Size == 512; }));
+        many.assign(65, ShadowTile{ 128 });
+        PlaceShadowTiles(1024, many);
+        XG_CHECK(many[63].Size == 128 && many[64].Size == 0);
+
+        uint32_t outside = 0;
+        uint32_t unbounded = 0;
+        uint32_t hidden = 0;
+        for (uint32_t i = 0; i < 3000; ++i)
+        {
+            SceneLight light = {};
+            light.Type = LightType::Spot;
+            light.Range = 0.5f + 40.0f * std::fabs(unit(random));
+            const float half = 0.01f + 1.036f * std::fabs(unit(random));
+            light.SpotCosOuter = std::cos(half);
+            Vec3 direction(unit(random), i % 50 == 0 ? 1000.0f : unit(random), unit(random));
+            direction = direction * (1.0f / std::sqrt(Dot(direction, direction)));
+            light.Position[0] = unit(random) * 100.0f;
+            light.Position[1] = unit(random) * 10.0f;
+            light.Position[2] = unit(random) * 100.0f;
+            light.Direction[0] = direction.x;
+            light.Direction[1] = direction.y;
+            light.Direction[2] = direction.z;
+            wrong += CastsLightShadow(light) ? 1 : 0;
+            light.Direction[3] = 1.0f;
+            wrong += CastsLightShadow(light) && ShadowFacesOf(light) == 0 ? 0 : 1;
+            const uint32_t size = 128u << (i % 4);
+            float matrix[16];
+            float offset = 0.0f;
+            wrong += BuildSpotShadow(light, size, matrix, offset) && offset > 0.0f ? 0 : 1;
+            float center[3];
+            float radius = 0.0f;
+            LightBounds(light, center, radius);
+            const Vec3 side = Normalize(Cross(std::fabs(direction.y) > 0.9f ? Vec3(1.0f, 0.0f, 0.0f) : Vec3(0.0f, 1.0f, 0.0f), direction));
+            const Vec3 up = Cross(direction, side);
+            RenderViewCamera camera = {};
+            camera.Eye = Vec3(0.0f, 2.0f, 0.0f);
+            camera.Target = Vec3(0.0f, 2.0f, 1.0f);
+            camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+            camera.FovY = 1.0f;
+            const Mat4x4 seen = Mat4x4::LookAtLH(camera.Eye, camera.Target, camera.Up) * Mat4x4::PerspectiveFovLH(1.0f, 1.0f, 0.1f, 100.0f);
+            float view[16];
+            std::memcpy(view, &seen, sizeof(view));
+            const float pixels = PixelsOnScreen(camera, 0.0f, view, 1000, center, radius);
+            hidden += pixels == 0.0f ? 1 : 0;
+            for (uint32_t k = 0; k < 16; ++k)
+            {
+                const float around = 0.3926991f * static_cast<float>(k);
+                const Vec3 ray = direction * std::cos(half) + (side * std::cos(around) + up * std::sin(around)) * std::sin(half);
+                const Vec3 point = Vec3(light.Position[0], light.Position[1], light.Position[2]) + ray * (light.Range * (k % 2 ? 0.98f : 0.5f));
+                const Vec3 from(point.x - center[0], point.y - center[1], point.z - center[2]);
+                unbounded += Dot(from, from) > radius * radius * 1.001f ? 1 : 0;
+                float clip[4];
+                float onScreen[4];
+                for (int c = 0; c < 4; ++c)
+                {
+                    clip[c] = point.x * matrix[c] + point.y * matrix[4 + c] + point.z * matrix[8 + c] + matrix[12 + c];
+                    onScreen[c] = point.x * view[c] + point.y * view[4 + c] + point.z * view[8 + c] + view[12 + c];
+                }
+                const float edge = 1.0f - 2.0f * (ShadowTileBorder - 0.5f) / static_cast<float>(size);
+                outside += std::fabs(clip[0]) > clip[3] * edge || std::fabs(clip[1]) > clip[3] * edge || clip[2] < 0.0f || clip[2] > clip[3] ? 1 : 0;
+                wrong += pixels == 0.0f && std::fabs(onScreen[0]) < onScreen[3] && std::fabs(onScreen[1]) < onScreen[3] && onScreen[2] > 0.0f && onScreen[2] < onScreen[3] ? 1 : 0;
+            }
+        }
+        XG_CHECK(wrong == 0 && outside == 0 && unbounded == 0);
+        XG_CHECK(hidden > 300 && hidden < 2900);
+        SceneLight wide = {};
+        wide.Type = LightType::Spot;
+        wide.Range = 5.0f;
+        wide.Direction[3] = 1.0f;
+        wide.SpotCosOuter = 0.45f;
+        XG_CHECK(CastsLightShadow(wide) && ShadowFacesOf(wide) != 0);
+
+        for (uint32_t scene = 0; scene < 200; ++scene)
+        {
+            std::vector<ShadowTile> groups;
+            const uint32_t lights = 1 + random() % 8;
+            for (uint32_t i = 0; i < lights; ++i)
+                groups.insert(groups.end(), 1 + random() % 6, ShadowTile{ 128u << (random() % 4), 0, 0, i + 1 });
+            PlaceShadowTiles(scene % 2 ? 4096 : 1024, groups);
+            uint64_t area = 0;
+            for (size_t i = 0; i < groups.size(); ++i)
+            {
+                wrong += i > 0 && groups[i].Group == groups[i - 1].Group && groups[i].Size != groups[i - 1].Size ? 1 : 0;
+                area += static_cast<uint64_t>(groups[i].Size) * groups[i].Size;
+            }
+            wrong += area > (scene % 2 ? 4096ull * 4096ull : 1024ull * 1024ull) ? 1 : 0;
+        }
+        std::vector<ShadowTile> points;
+        for (uint32_t i = 0; i < 8; ++i)
+            points.insert(points.end(), 6, ShadowTile{ 1024, 0, 0, i + 1 });
+        PlaceShadowTiles(4096, points);
+        XG_CHECK(wrong == 0 && std::all_of(points.begin(), points.end(), [](const ShadowTile& tile) { return tile.Size == 512; }));
+
+        uint32_t skipped = 0;
+        for (uint32_t i = 0; i < 600; ++i)
+        {
+            SceneLight light = {};
+            light.Type = i % 3 == 0 ? LightType::Point : LightType::Spot;
+            light.Range = 10.0f;
+            light.Direction[3] = 1.0f;
+            const float half = 1.0473f + 0.51f * std::fabs(unit(random));
+            light.SpotCosOuter = std::cos(half);
+            const Vec3 direction = Normalize(Vec3(unit(random), unit(random), unit(random)));
+            light.Direction[0] = direction.x;
+            light.Direction[1] = direction.y;
+            light.Direction[2] = direction.z;
+            light.Position[0] = unit(random) * 50.0f;
+            const uint32_t faces = ShadowFacesOf(light);
+            skipped += 6 - static_cast<uint32_t>(std::popcount(faces));
+            wrong += light.Type == LightType::Point && faces != 63 ? 1 : 0;
+            float matrices[6][16];
+            float offset = 0.0f;
+            for (uint32_t face = 0; face < ShadowCubeFaces; ++face)
+                wrong += BuildCubeShadow(light, face, 256, matrices[face], offset) && offset > 0.0f ? 0 : 1;
+            for (uint32_t k = 0; k < 200; ++k)
+            {
+                const Vec3 ray = Normalize(Vec3(unit(random), unit(random), unit(random)));
+                if (light.Type == LightType::Spot && Dot(ray, direction) < light.SpotCosOuter)
+                    continue;
+                const float d[3] = { ray.x, ray.y, ray.z };
+                const uint32_t axis = std::fabs(d[0]) >= std::fabs(d[1]) && std::fabs(d[0]) >= std::fabs(d[2]) ? 0 : std::fabs(d[1]) >= std::fabs(d[2]) ? 1 : 2;
+                const uint32_t face = axis * 2 + (d[axis] < 0.0f ? 1 : 0);
+                wrong += (faces >> face & 1u) == 0 ? 1 : 0;
+                const float* m = matrices[face];
+                float clip[4];
+                for (int c = 0; c < 4; ++c)
+                    clip[c] = (light.Position[0] + ray.x * 5.0f) * m[c] + ray.y * 5.0f * m[4 + c] + ray.z * 5.0f * m[8 + c] + m[12 + c];
+                const float edge = clip[3] * (1.0f - 2.0f * (ShadowTileBorder - 0.5f) / 256.0f);
+                wrong += clip[3] <= 0.0f || std::fabs(clip[0]) > edge || std::fabs(clip[1]) > edge || clip[2] < 0.0f || clip[2] > clip[3] ? 1 : 0;
+            }
+        }
+        XG_CHECK(wrong == 0);
+        XG_CHECK(skipped > 100);
+
+        RecordingDevice device;
+        ShadowAtlas atlas(device, 2048);
+        bool created = false;
+        const rhi::TextureHandle first = atlas.Acquire(created);
+        XG_CHECK(first && created);
+        XG_CHECK(atlas.Acquire(created).Id == first.Id && !created);
+        for (uint64_t i = 0; i < ShadowAtlas::KeepFrames; ++i)
+            atlas.EndFrame();
+        XG_CHECK(atlas.Acquire(created).Id == first.Id && !created);
+        for (uint64_t i = 0; i <= ShadowAtlas::KeepFrames; ++i)
+            atlas.EndFrame();
+        XG_CHECK(atlas.Acquire(created).Id != first.Id && created);
+    }
+
     // A box called hidden must have every pixel it can touch covered by something nearer, at view sizes that don't halve
     // evenly; boxes in front, or reaching the near plane, are never hidden.
     void TestDepthPyramid()
@@ -2485,6 +2680,7 @@ int main()
     TestChangedInstances();
     TestCullPlanes();
     TestCullBuffers();
+    TestShadowTiles();
     TestPackMeshlets();
     TestDepthPyramid();
     TestSettingVolumes();

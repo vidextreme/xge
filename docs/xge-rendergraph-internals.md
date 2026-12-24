@@ -359,6 +359,7 @@ Entries in use:
 | Type | Board | Content |
 |---|---|---|
 | `FrameData` | frame | surface, surface format, backbuffer ref, `ViewColors` (view id → colour ref drawn or imported in this graph) |
+| `FrameLightShadows` | frame | light shadow atlas ref, the buffer of its tiles, and per world (and hidden-actor setting, when it matters) the tile of each light |
 | `ViewData` | view | `RenderViewState*`, kind, view-projection, GPU event group name |
 | `ViewResources` | view | `Color` (latest colour version), `Depth`, `Output` (the view's persistent sRGB texture) |
 | `ViewShadow` | view | shadow map ref, world-to-shadow matrix, size, light index |
@@ -433,9 +434,9 @@ A failed main surface draw sets `_failed`, after which the renderer does nothing
 ```
 graph.Reset(width, height)
 frame board: FrameData { surface, format, Backbuffer = ImportSurface(...) }
-_pipeline.SetupFrame(BeforeViews)
+if render views: PlanRenderTargets(), ResolveViewCamera(every active view)
+_pipeline.SetupFrame(BeforeViews)                   LightShadows
 if render views:
-    PlanRenderTargets()
     SetupView(i) for every render texture view      (first, so readers find their colour)
     SetupView(i) for every other view
 _pipeline.SetupFrame(AfterViews)                    UI pass
@@ -471,13 +472,22 @@ Render textures are internal render views with `Target` set (max 32). Before any
 3. A target with a bound camera is `Active` when the UI of any surface shows it, its update mode is `EveryFrame`, or it's `Once` and never rendered.
 4. Fixed point: any target read by an active view becomes active (with its camera), repeated until nothing changes.
 
-Targets are set up first. When a reader's surface pass is added (`AddViewPass` with `readsShadow`), it declares a `Read` of each target colour found in `ViewColors`, so the graph orders and culls them correctly. A view that samples itself gets the white texture (`SampledTexture`). `RenderStats::RenderTargets`/`RenderTargetsSkipped` count both outcomes.
+Targets are set up first. When a reader's surface pass is added (`AddViewPass` with `lit`), it declares a `Read` of each target colour found in `ViewColors`, so the graph orders and culls them correctly. A view that samples itself gets the white texture (`SampledTexture`). `RenderStats::RenderTargets`/`RenderTargetsSkipped` count both outcomes.
 
 ---
 
 ## 10. The built-in features
 
 All in `features/ForwardFeatures.cpp`.
+
+**LightShadows.** Before all views (`LightShadowFeature`, `scene/ShadowAtlas.*`): the shadow maps of casting point and spot lights (`SceneLight::Direction[3]` set by `LightSystemImpl`). Render targets are planned and view cameras resolved before it, since it goes through every active lit view.
+
+1. Lights the view can see are collected per world. Views that hide editor-hidden actors get tiles of their own only when something is hidden (`LightShadowSet::EveryView`). `PixelsOnScreen` of the light's bounding sphere, the largest of all views, gives the size (`ShadowTileSize`, with slack against `ShadowAtlas::LastSizes`).
+2. `PlaceShadowTiles` places the tiles, power-of-two sizes from large to small in Morton order, so they never overlap; when they don't fit, sizes shrink.
+3. A spot up to 120 degrees wide has one view along its cone (`BuildSpotShadow`). Point lights and wider spots have six views of 90 degrees along the world axes (`BuildCubeShadow`); `ShadowFacesOf` says which are drawn. Their tiles share a `ShadowTile::Group`, so they always have the same size. Each view is a bit wider than what it covers: `ShadowTileBorder` texels all around keep the 3x3 filter inside the tile. `shaders::LightShadowTile` (matrix, place, normal offset per metre) goes into the frame's upload memory.
+4. `LightShadows.Cull.*` culls the casters per tile for binned lists, with the shaders of `View.Cull`. `LightShadows.Atlas` clears the whole atlas and draws every tile with its viewport and scissor (`RecordShadowCasters`, shared with `View.Shadow`).
+
+Lit passes find their set in `ReadShadows` and declare the atlas read. `LightDirection.w` of the pass constants is the light's tile + 1 (0: none), negative for the first of six, `Debug.yzw` the atlas, the tile buffer and its offset; `XGLightShadow` in `lighting.common.hlsli` does the lookup. It picks one of the six by the biased position, not the surface's own, so the filter stays inside that tile at the seams.
 
 **View.Cull.** GPU culling (`CullFeature`, `scene/GpuCulling.*`) of the view's lists whose `GpuScene` is binned (section 14): its scene draws and material draws against the camera, and the scene draws against the shadow matrix (`PlanShadow`, shared with `View.Shadow`). Each list and camera has a work buffer and an arguments buffer from `CullBufferStore` (key `CullKey(view, kind)`, grown as needed, imported as `ShaderRead`/`Indirect`). Three compute passes each do all of the view's lists:
 
@@ -512,7 +522,7 @@ The model loader hands meshlets to `Renderer::CreateMeshWithMeshlets`. `PackMesh
 
 **View.Lit.** Per-view draws (`SetRenderViewDraws`) through `AddViewPass`.
 
-**View.Materials, View.Scene.** Material draws (previews) and the world's scene draws through `AddViewPass(..., readsShadow = true)`: read the shadow map and sampled render textures, write colour and depth with `Load`. At record time `RecordSceneDraws`:
+**View.Materials, View.Scene.** Material draws (previews) and the world's scene draws through `AddViewPass(..., lit = true)`: read the shadow maps and sampled render textures, write colour and depth with `Load`. At record time `RecordSceneDraws`:
 
 1. `CollectDraws`: skip editor-hidden draws when asked and draws the pass's classifier refuses (outside its `DrawMode`, shaders not tagged `Forward`); frustum-cull by mesh bounds against the view-projection (`OutsideView`, one plane test per corner set); build a `DrawItem` key `MakeDrawKey(0, shader, material, mesh, depth)`; radix sort. Scratch is `thread_local`, since passes record on several threads, and the drawn/culled counters are added with `atomic_ref`.
 2. `RecordBatches`: `BuildBatches` splits the sorted items into runs with the same mesh and material (keys may collide, so the draws themselves are compared). Each batch binds its pipeline and constants once (`BeginMaterial`: pass constants once per pass, the shader's forward or G-buffer pipeline, `MaterialConstants` with 16 params + 4 bindless indices through `SetConstants`; draws without a shader use the lit fallback pipeline with their first texture) and is one instanced draw (`RecordBatch`): the draw indices go into the frame's upload memory, and `DrawConstants` (128 bytes of push constants: view-projection, then `InstanceBuffer` = the list's GPU scene, `ListBuffer`/`ListOffset` = the index list) let the vertex shader find each instance's world rows (`XGLoadTransform(SV_InstanceID)`, `draw.common.hlsli`). When the GPU scene doesn't hold the list it falls back to one direct draw per item (`InstanceBuffer = DirectDraw`, world rows in the constants), which `View.Lit` always uses.
@@ -765,6 +775,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | `XG_RENDER_MESHLETS_MIN=<n>` | the meshlets a mesh needs to keep them (96) |
 | `XG_RENDER_MESHLET_TRIANGLES=<n>` | the triangles of such meshes a view needs to draw by meshlet (3,000,000) |
 | `XG_RENDER_MESHLET_MB=<n>` | the most memory of a view's index list (256) |
+| `XG_RENDER_LIGHT_SHADOWS=<size>` | size of the light shadow atlas, 1024 to 8192, rounded down to a power of two (4096); 0 for none |
 | `XG_RENDER_LIST_ORDER=1` | CPU-culled draws keep their list order, to compare with the GPU |
 | `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |
 | `XG_RENDER_PIPELINE_CACHE=0` | don't load or save the `.xpc` file |
@@ -784,9 +795,11 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
 | Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
 | Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
-| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestDepthPyramid`, `TestCullBuffers`, `TestPackMeshlets`, `TestSettingVolumes` |
+| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestDepthPyramid`, `TestCullBuffers`, `TestPackMeshlets`, `TestShadowTiles`, `TestSettingVolumes` |
 | Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
 
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.
+
+`TestLightShadows` in `tools/verify/xgRenderDeviceVerify` (`only=lights0` to `lights13`) compares point and spot light shadows with rays traced on the CPU, for every second pixel that isn't next to a shadow edge or on an object's outline, and counts how many of them lie in each cube tile and next to a seam. It prints a hash of each picture without shadows, to compare with other builds.
 
 `tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. `TestCulling` runs the culling shaders over random scenes of 1 to 100,000 draws and compares every list and argument with the CPU's; `TestOcclusion` does the same for the pyramid, the remembered visibility and the late lists. `TestPictures` (graphics cards only) runs the whole `RendererCore` over a town of 6,000 boxes with a turning and jumping camera, forward, deferred and orthographic, and compares every frame with and without occlusion culling. `TestMeshletPictures` adds 220 detailed meshes and compares drawing them by meshlet and whole, also with an index list that is too small. `only=device|pictures|meshlets[0-5]` runs a part. `bench` measures the GPU time with and without occlusion culling and meshlets, `meshlets` that of the prototype that compared ways to cull them. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.

@@ -400,7 +400,8 @@ namespace xg {
 
     // One light of the scene in world space (SetSceneLights). Type is a LightType; Color is linear and already includes
     // the intensity. Direction is the unit vector the light shines along (directional, spot). Range is where point and spot
-    // lights fade out; the cosines are of the spot cone's outer and inner half-angles.
+    // lights fade out; the cosines are of the spot cone's outer and inner half-angles. Direction[3] is 1 for a point or spot
+    // light that casts shadows, else 0 (the sun's shadow is SceneEnvironment::ShadowLight).
     struct SceneLight
     {
         LightType Type;

@@ -100,10 +100,24 @@ xg.Forward                                xg.Deferred
   UI                after all views, per window surface
 ```
 
+- Before the views, `LightShadows.Atlas` draws the shadow maps of point and spot lights (see [Light shadows](#light-shadows)).
 - The view colour is a transient `RGBA16F` (HDR) until `View.OutputTransform`, which applies exposure and the tonemap curve from the scene's `SceneEnvironment` (Neutral, ACES, Reinhard or None) and encodes into the view's persistent sRGB output.
 - A **gap** is a named place where module features run. Each gap has a format class: `AfterOpaque` and `BeforePost` see the HDR colour, `AfterPost` and `Overlay` see the sRGB colour.
 - Base features are locked: a pipeline asset can't move, remove or turn them off, because later passes read what they write.
 - The engine puts no look effects in a base. Bloom, colour grading and vignettes are user content (SampleGame has its own), added in gaps.
+
+### Light shadows
+
+A point or spot light with **Cast Shadows** in its Flags throws shadows, in forward and deferred views. Surfaces need nothing for it: every shader that uses `XGLighting` or `XGLightingAt` gets them.
+
+- All shadow maps are tiles of one 4096 x 4096 texture (64 MB). It is made when the first light casts and freed when none has for a while. The Scene, Game and mirror views share the tiles.
+- A light's tile has 1024, 512, 256 or 128 pixels a side, by how large the light's range is on screen in the view that shows it largest. A light whose range no view can see gets none.
+- A spot light takes one tile. A point light takes six, one per direction, and so does a spot wider than 120 degrees, minus the ones its cone doesn't touch. That makes a point light the most expensive one: use a spot where it does the job.
+- When the tiles don't fit, the largest get smaller: eight point lights have 512 each. While something is hidden in the editor, the Scene view needs tiles of its own, so shadows can look softer there than in the game.
+- The environment's Shadow Strength and its two bias values apply to these shadows too, but a scene doesn't need an environment for them. Shadow Distance and Shadow Resolution are for the sun only.
+- Objects with a shader that has no `ShadowCaster` tag don't cast. A lamp whose light sits inside its own mesh is dark outside of it.
+- Every tile is drawn again each frame, so a casting light also costs GPU time in a still scene. The Frame panel shows it under Light Shadows.
+- Only the first 8 lights of a scene light it, so at most 8 cast.
 
 ---
 
@@ -496,10 +510,11 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_GPU_CULLING=0`, `XG_RENDER_GPU_CULLING_MIN=<n>`, `XG_RENDER_LIST_ORDER=1` | Culls on the CPU, changes how long a list must be for the GPU, or keeps the CPU path in list order |
 | `XG_RENDER_OCCLUSION=0` | Turns occlusion culling off |
 | `XG_RENDER_MESHLETS=0`, `XG_RENDER_MESHLETS_MIN=<n>`, `XG_RENDER_MESHLET_TRIANGLES=<n>` | Draws every mesh whole, or changes how detailed meshes and views must be to draw by meshlet |
+| `XG_RENDER_LIGHT_SHADOWS=<size>` | Size of the light shadow texture, 1024 to 8192 (4096); 0 turns light shadows off |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 
-GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
+GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, shadow tiles, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. It also compares light shadows with rays traced on the CPU. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
 
 ---
 
@@ -509,7 +524,7 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 |---|---|
 | RHI and backends | `xgRenderGraph/rhi/`, `xgRendererDX12/DX12Device.*`, `xgRendererVulkan/VulkanDevice.*` |
 | Graph, executor, aliasing, cache, history, readback | `xgRenderGraph/graph/` |
-| GPU scene and culling | `xgRenderGraph/scene/`, `xgShaders/src/cull.*.hlsl` |
+| GPU scene, culling, light shadow tiles | `xgRenderGraph/scene/`, `xgShaders/src/cull.*.hlsl` |
 | Base features and gaps | `xgRenderGraph/features/ForwardFeatures.cpp`, `ExternalFeatures.*`, `SettingVolumes.*` |
 | Renderer ABI | `xgCore/public/xgRenderer.h`, `xgBase/public/xgRenderPass.h`, `xgRenderPass.hpp` |
 | Engine side (pipelines, no-code features, volumes, cameras) | `xgCore/RenderSceneSystemImpl.*`, `RenderPipelines.*`, `NoCodeFeatures.*` |

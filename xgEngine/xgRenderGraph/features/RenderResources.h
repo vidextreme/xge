@@ -17,6 +17,7 @@
 #include "graph/RenderPipeline.h"
 #include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
+#include "scene/ShadowAtlas.h"
 #include <vector>
 #include "xgPointers.h"
 
@@ -139,7 +140,14 @@ namespace xg {
         }
     };
 
-    struct RenderViewState
+    // Mesh draw calls of the last frame and the instances they drew (counted by recording passes).
+    struct DrawCounts
+    {
+        mutable uint32_t DrawCalls = 0;
+        mutable uint32_t DrawInstances = 0;
+    };
+
+    struct RenderViewState : DrawCounts
     {
         uint64_t Id = 0;
         // The size it draws at, and the size it was asked for (larger with a render scale below 1).
@@ -168,9 +176,6 @@ namespace xg {
         // Scene and material draws of the last frame, after culling against the view.
         uint32_t Drawn = 0;
         uint32_t Culled = 0;
-        // Mesh draw calls of the last frame and the instances they drew (counted by recording passes).
-        mutable uint32_t DrawCalls = 0;
-        mutable uint32_t DrawInstances = 0;
         // The draw lists culled on the GPU last frame (one per list and camera) and the instances they tested. Drawn, Culled
         // and DrawInstances of those lists come from the newest results read back, FramesInFlight frames old.
         uint32_t GpuCulledLists = 0;
@@ -247,6 +252,12 @@ namespace xg {
         return 0x4D73686C00000000ull ^ (viewId << 1 | (late ? 1u : 0u));
     }
 
+    // The same keys for the casters of a pass light of a world (its cube face goes above the light, from bit 3), without the draws hidden in the editor or with them.
+    inline uint64_t LightShadowKey(uint64_t world, bool skipHidden, uint32_t light)
+    {
+        return 0x4C53686400000000ull ^ (world << 9 | (skipHidden ? 0x100u : 0u) | light);
+    }
+
     struct UISurfaceState
     {
         uint64_t Id = 0;
@@ -306,6 +317,11 @@ namespace xg {
         bool ListOrder = false;
         // The buffers of GPU culling, owned by the renderer.
         rg::CullBufferStore* CullBuffers = nullptr;
+        // The shadow maps of point and spot lights, owned by the renderer (null: they cast none, XG_RENDER_LIGHT_SHADOWS=0),
+        // and what drawing them took last frame.
+        rg::ShadowAtlas* LightShadowAtlas = nullptr;
+        DrawCounts LightShadowDraws;
+        uint32_t LightShadowGpuLists = 0;
         std::vector<RenderShader> Shaders;
         std::vector<RenderMaterial> Materials;
         std::vector<RenderViewState> Views;
@@ -458,6 +474,28 @@ namespace xg {
         rhi::Format SurfaceFormat = rhi::Format::Unknown;
         rg::TextureRef Backbuffer;
         std::vector<std::pair<uint64_t, rg::TextureRef>> ViewColors;
+        // Render views are drawn in this graph (only in the main window's).
+        bool DrawsViews = false;
+    };
+
+    // The lights of a world whose shadows some views share: Tiles has each pass light's first tile + 1 (0: none), negative
+    // when it is the first of six cube tiles. Views that
+    // leave out what is hidden in the editor and those that don't share them only while nothing is hidden (EveryView).
+    struct LightShadowSet
+    {
+        uint64_t World = 0;
+        bool SkipHidden = false;
+        bool EveryView = false;
+        int32_t Tiles[shaders::MaxPassLights] = {};
+    };
+
+    // Frame blackboard, with light shadows only (LightShadows): the atlas and where the tiles' LightShadowTile records are.
+    struct FrameLightShadows
+    {
+        rg::TextureRef Atlas;
+        uint32_t Buffer = 0;
+        uint32_t Offset = 0;
+        std::vector<LightShadowSet> Sets;
     };
 
     // View blackboard: the view being drawn, its camera matrices and its targets (latest versions).
@@ -538,6 +576,9 @@ namespace xg {
         ViewMeshlets Meshlets;
     };
 
+    // The view-projection of a camera (row vectors, depth 0..1); orthographicSize is half the height it sees, 0 for a perspective one.
+    void ViewProjectionLH(const RenderViewCamera& camera, float aspect, float orthographicSize, float out[16]);
+
     class ExternalFeatures;
 
     // XG_RenderSetupApi::DrawObjects on a pass the setup added: reads the view's shadow map and the render textures its
@@ -546,12 +587,12 @@ namespace xg {
     void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,
         uint32_t tags, uint64_t material, uint32_t flags = 0);
 
-    // The built-in pipeline: view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
+    // The built-in pipeline: frame-scoped LightShadows (the shadow atlas of point and spot lights, before all views), view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
     // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay and the frame-scoped UI.
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
-    // The deferred pipeline (xg.Deferred): View.Cull, View.Shadow, View.Clear, View.Lit, View.GBuffer (surface
+    // The deferred pipeline (xg.Deferred): LightShadows, View.Cull, View.Shadow, View.Clear, View.Lit, View.GBuffer (surface
     // shaders with a G-buffer stage), View.DeferredLighting, then View.Materials and View.Scene for the draws the
     // G-buffer can't take, and the same gaps, output transform, overlays and UI as the forward pipeline.
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);

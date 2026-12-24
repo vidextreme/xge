@@ -52,6 +52,7 @@
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -113,19 +114,6 @@ namespace xg {
         {
             return access == rg::TextureAccess::ColorWrite || access == rg::TextureAccess::DepthWrite || access == rg::TextureAccess::CopyDst
                 || access == rg::TextureAccess::StorageWrite;
-        }
-
-        void ViewProjectionLH(const RenderViewCamera& camera, float aspect, float orthographicSize, float out[16])
-        {
-            const float nearZ = camera.NearZ > 0.0f ? camera.NearZ : 0.1f;
-            const float farZ = camera.FarZ > nearZ ? camera.FarZ : 100.0f;
-            const float fovY = camera.FovY > 0.0f ? camera.FovY : 1.0471976f;
-            const float ratio = aspect > 0.0f ? aspect : 1.0f;
-            const Mat4x4 projection = orthographicSize > 0.0f
-                ? Mat4x4::OrthographicLH(orthographicSize * 2.0f * ratio, orthographicSize * 2.0f, nearZ, farZ)
-                : Mat4x4::PerspectiveFovLH(fovY, ratio, nearZ, farZ);
-            const Mat4x4 viewProjection = Mat4x4::LookAtLH(camera.Eye, camera.Target, camera.Up) * projection;
-            std::memcpy(out, &viewProjection, sizeof(float) * 16);
         }
 
         // One line per cell, not one across the grid: a long line that passes the camera is clipped to screen
@@ -261,6 +249,8 @@ namespace xg {
         _history.reset();
         _resources.CullBuffers = nullptr;
         _cullBuffers.reset();
+        _resources.LightShadowAtlas = nullptr;
+        _lightShadows.reset();
         _resources.Readbacks = nullptr;
         _readbacks.reset();
         _executor.reset();
@@ -310,6 +300,11 @@ namespace xg {
         _resources.Readbacks = _readbacks.get();
         _cullBuffers = xgMakeUnique<rg::CullBufferStore>(*_device);
         _resources.CullBuffers = _cullBuffers.get();
+        if (const uint32_t size = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", LightShadowSize); size >= 1024 && size <= 8192)
+        {
+            _lightShadows = xgMakeUnique<rg::ShadowAtlas>(*_device, std::bit_floor(size));
+            _resources.LightShadowAtlas = _lightShadows.get();
+        }
         _resources.ListOrder = EnvironmentFlag("XG_RENDER_LIST_ORDER");
 
         _resources.Textures.resize(MaxTextures);
@@ -605,6 +600,8 @@ namespace xg {
         _executor->EndFrame();
         _history->EndFrame();
         _cullBuffers->EndFrame();
+        if (_lightShadows)
+            _lightShadows->EndFrame();
         _device->EndFrame();
         _readbacks->Harvest();
         if (_inspect.Texture && _renderedFrames >= _inspect.Asked + SnapshotKeepFrames)
@@ -662,6 +659,9 @@ namespace xg {
             stats.MeshletTriangles += view.MeshletTriangles;
             stats.MeshletTrianglesDrawn += view.MeshletTrianglesDrawn;
         }
+        stats.DrawCalls += _resources.LightShadowDraws.DrawCalls;
+        stats.DrawInstances += _resources.LightShadowDraws.DrawInstances;
+        stats.GpuCulledLists += _resources.LightShadowGpuLists;
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
         stats.Instances = _resources.MainWorld().Instances.Live();
         stats.InstanceUploads = _resources.MainWorld().Instances.LastUploads();
@@ -1209,6 +1209,19 @@ namespace xg {
             (stats.TransientBytes > stats.PlacedBytes ? stats.TransientBytes - stats.PlacedBytes : 0) / MB);
     }
 
+    void ViewProjectionLH(const RenderViewCamera& camera, float aspect, float orthographicSize, float out[16])
+    {
+        const float nearZ = camera.NearZ > 0.0f ? camera.NearZ : 0.1f;
+        const float farZ = camera.FarZ > nearZ ? camera.FarZ : 100.0f;
+        const float fovY = camera.FovY > 0.0f ? camera.FovY : 1.0471976f;
+        const float ratio = aspect > 0.0f ? aspect : 1.0f;
+        const Mat4x4 projection = orthographicSize > 0.0f
+            ? Mat4x4::OrthographicLH(orthographicSize * 2.0f * ratio, orthographicSize * 2.0f, nearZ, farZ)
+            : Mat4x4::PerspectiveFovLH(fovY, ratio, nearZ, farZ);
+        const Mat4x4 viewProjection = Mat4x4::LookAtLH(camera.Eye, camera.Target, camera.Up) * projection;
+        std::memcpy(out, &viewProjection, sizeof(float) * 16);
+    }
+
     bool RendererCore::ResolveViewCamera(RenderViewState& view) const
     {
         view.Camera = view.OwnCamera;
@@ -1426,13 +1439,21 @@ namespace xg {
         frame.SurfaceFormat = format;
         frame.Backbuffer = graph.ImportSurface(surface.Id == 0 ? "Main Window" : "Viewport Window", surface.Surface, width, height, format);
 
+        frame.DrawsViews = withRenderViews && _resources.TexturedPipeline;
+        if (frame.DrawsViews)
+        {
+            PlanRenderTargets();
+            for (RenderViewState& view : _resources.Views)
+                if (view.Active)
+                    ResolveViewCamera(view);
+        }
+
         rg::FrameSetup frameSetup{ graph, _frameBoard };
         _pipeline.SetupFrame(frameSetup, rg::FeatureScope::BeforeViews);
-        if (withRenderViews && _resources.TexturedPipeline)
+        if (frame.DrawsViews)
         {
             if (_viewBoards.size() < _resources.Views.size())
                 _viewBoards.resize(_resources.Views.size());
-            PlanRenderTargets();
             for (size_t i = 0; i < _resources.Views.size(); ++i)
                 if (_resources.Views[i].Target)
                     SetupView(i, graph, frame);
