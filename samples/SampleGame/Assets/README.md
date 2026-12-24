@@ -26,6 +26,15 @@ Open [Scenes/AudioRooms](Scenes/AudioRooms.xcs) and press **Play** with the soun
 - **Audio events**: SampleRadio and SampleGenerator are clips. SampleSteps picks one of three clips with a random pitch (Tools > Audio > Audio Events).
 - **Mixer**: Radio plays on Music, the rest on Effects. Watch them in the Audio panel, or the total in the status bar.
 
+## Choreo Graph
+
+Open [Scenes/ChoreoGraph](Scenes/ChoreoGraph.xcs), double-click [GateShow](Choreo/GateShow.xcg) and press **Play**: two lanterns rise, the gate opens and Performer walks through while a lantern sinks again.
+
+- **Performer** has the Choreo Driver: it fills the graph's slots with actors, and sets Gate Time to 1.5 instead of the graph's 1.
+- **Finale** is a subpage: double-click it. Its Pick asks whether the gate is open.
+- **Walk Through** shows its Halfway signal, which starts Lower the Lantern.
+- Press **Preview** in the panel to try it without Play. Move By really runs there, Open Gate is acted out.
+
 ## Render features
 
 These show in the Scene and Game panels; there is no actor to select.
@@ -57,6 +66,8 @@ Runtime scripts are everything under Assets except Editor folders.
 - [PhysicsPlayground.cs](Scripts/PhysicsPlayground.cs): physics from code: a pyramid of crates and a Ball whose `Launcher` pushes it in `OnFixedUpdate` and logs its contacts (press Play; needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config).
 - [SoundWalk.cs](Scripts/SoundWalk.cs): plays an audio event from code at every step. See Walker in AudioRooms.
 - [SoundDoor.cs](Scripts/SoundDoor.cs): a door that opens for a visitor. It knows nothing about sound. See Door in AudioRooms.
+- [MoveBy.cs](Scripts/MoveBy.cs): a Step of a Choreo Graph as a class, with a live value and a signal. See GateShow.
+- [Gate.cs](Scripts/Gate.cs): a function used as a Step, and a condition for a Pick. See Gate in ChoreoGraph.
 - Render features:
   - [ColorAdjust.cs](Scripts/ColorAdjust.cs): a render feature with settings (`RenderFeature<TSettings>`, `[Setting]` ranges, defaults from the struct's constructor). Its pass shader is [pass.coloradjust.hlsl](Shaders/pass.coloradjust.hlsl).
   - [Vignette.cs](Scripts/Vignette.cs): another one, with `Vector2` and `Color` settings.

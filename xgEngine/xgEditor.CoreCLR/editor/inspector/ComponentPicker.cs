@@ -16,6 +16,8 @@ namespace xgEditor.CoreCLR
     {
         public const string PopupId = "inspector_add";
         public const float Width = 420.0f;
+        // The key of the fixed first row, for places that also take any actor.
+        public const string AnyActor = "$actor";
         private static readonly string? _hook = Environment.GetEnvironmentVariable("XG_UI_TEST_COMPONENT_PICKER");
 
         private readonly ItemPicker _picker = new("##components");
@@ -23,8 +25,9 @@ namespace xgEditor.CoreCLR
 
         public bool IsOpen => _picker.IsOpen;
 
-        public void Open()
+        public void Open(bool anyActor = false)
         {
+            _source.AnyActor = anyActor;
             ComponentCatalog.Invalidate();
             _source.Invalidate();
             _picker.Open(PopupId, false);
@@ -44,6 +47,13 @@ namespace xgEditor.CoreCLR
             return key is { Length: > 0 } ? ComponentCatalog.Types.FirstOrDefault(t => t.Key == key) : null;
         }
 
+        // Draws the popup when open; returns the picked type's key (AnyActor for the fixed first row).
+        public string? DrawKey(Vector2 position, string current)
+        {
+            _source.Update(Array.Empty<object>());
+            return _picker.DrawPopup(PopupId, position, _source, current) is { Length: > 0 } key ? key : null;
+        }
+
         private sealed class ComponentPickerSource : IPickerSource, ITagSource
         {
             private static readonly IReadOnlyList<PickerTab> _tabs = new[] { PickerTab.Recent, PickerTab.Favorites, PickerTab.Directory, PickerTab.Namespace };
@@ -55,6 +65,15 @@ namespace xgEditor.CoreCLR
             private int _indexVersion = -1;
             private int _kitVersion = -1;
             private bool _hideTransform;
+
+            public bool AnyActor { get; set; }
+
+            public void PinnedRows(List<PinnedRow> rows, string current)
+            {
+                if (AnyActor)
+                    rows.Add(new PinnedRow(new DrillRow(DrillRowKind.Choice, "Actor", Icon.Actor, Style.Color(StyleColor.IconObject), null, "Any actor",
+                        Current: current.Length == 0), ComponentPicker.AnyActor));
+            }
 
             public string HistoryKey => "component";
             public IReadOnlyList<PickerItem> Items => _items;

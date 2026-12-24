@@ -4195,6 +4195,42 @@ namespace xg
         --ctx->CanvasDepth;
     }
 
+    XG_MODULE_EXPORT void XG_ImUICanvasInput(imui::Context* ctx, imui::CanvasInputState* state)
+    {
+        if (!ctx || !state || state->Size < sizeof(imui::CanvasInputState) || ctx->CanvasDepth <= 0)
+            return;
+        using Flags = imui::CanvasInputFlags;
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        const bool active = ImGui::IsItemActive();
+        if (hovered)
+        {
+            ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
+            ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelX);
+        }
+        constexpr Flags down[] = { Flags::LeftDown, Flags::RightDown, Flags::MiddleDown };
+        constexpr Flags pressed[] = { Flags::LeftPressed, Flags::RightPressed, Flags::MiddlePressed };
+        constexpr Flags released[] = { Flags::LeftReleased, Flags::RightReleased, Flags::MiddleReleased };
+        Flags flags = hovered ? Flags::Hovered : Flags::None;
+        for (int button = 0; button < 3; ++button)
+        {
+            if (active && ImGui::IsMouseDown(button))
+                flags = flags | down[button];
+            if (hovered && ImGui::IsMouseClicked(button))
+                flags = flags | pressed[button];
+            if (ImGui::IsMouseReleased(button))
+                flags = flags | released[button];
+        }
+        if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            flags = flags | Flags::LeftDoubleClicked;
+        const ImVec2 origin = ctx->Origin();
+        state->Flags = flags;
+        state->MousePosition = Vec2(io.MousePos.x - origin.x, io.MousePos.y - origin.y);
+        state->MouseDelta = Vec2(io.MouseDelta.x, io.MouseDelta.y);
+        state->Wheel = hovered ? io.MouseWheel : 0.0f;
+        state->WheelX = hovered ? io.MouseWheelH : 0.0f;
+    }
+
     XG_MODULE_EXPORT void XG_ImUISetDrawLayer(imui::Context* ctx, imui::DrawLayer layer)
     {
         if (ctx)

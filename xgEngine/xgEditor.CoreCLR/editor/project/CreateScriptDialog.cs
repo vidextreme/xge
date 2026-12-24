@@ -37,6 +37,7 @@ namespace xgEditor.CoreCLR
         private static bool _noNamespace;
         private static bool _namespaceEdited;
         private static bool _useDescription;
+        private static string? _stepSlot;
         private static bool _useRequires = true;
         private static int _delay = -1;
         private static BackgroundTask? _preparing;
@@ -62,6 +63,13 @@ namespace xgEditor.CoreCLR
                 return;
             _folder = AssetIndex.Normalize(folder.Length > 0 ? folder : AssetIndex.RootFolder);
             _delay = Math.Max(delayFrames, 0);
+        }
+
+        // Opens it for a Step that gets the slot's component (a type key, empty for any actor).
+        public static void OpenStep(string folder, string slotType)
+        {
+            Open(folder);
+            _stepSlot = slotType;
         }
 
         public static void HookLog() =>
@@ -209,6 +217,13 @@ namespace xgEditor.CoreCLR
             _spec.Partial = false;
             _checked.Clear();
             _checked.Add("xg.IComponentUpdate`1");
+            _spec.StepSlot = _stepSlot ?? string.Empty;
+            if (_stepSlot is not null)
+            {
+                _spec.Base = ScriptBases.Find("xg.Step") ?? _spec.Base;
+                _name.Text = FreeName("NewStep");
+                _stepSlot = null;
+            }
             _namespaces = namespaces;
             _focusName = true;
             _open = true;
@@ -459,7 +474,7 @@ namespace xgEditor.CoreCLR
                 _spec.Requires.Clear();
         }
 
-        private static bool ClassLike(ScriptShape shape) => shape is ScriptShape.Component or ScriptShape.DataSet or ScriptShape.Class or ScriptShape.Interface;
+        private static bool ClassLike(ScriptShape shape) => shape is ScriptShape.Component or ScriptShape.DataSet or ScriptShape.Class or ScriptShape.Interface or ScriptShape.Step;
 
         private static bool Usable(ScriptBaseEntry entry, ScriptShape shape) =>
             !entry.Planned && ClassLike(shape) && entry.WorksWith(_spec.Base) && !(entry.Type.IsGenericTypeDefinition && entry.Project);
@@ -498,6 +513,8 @@ namespace xgEditor.CoreCLR
                             _spec.Base = entry;
                         if (on && ScriptTemplate.ShapeOf(entry) == ScriptShape.DataSet)
                             DrawSlots(width);
+                        if (on && _spec.StepSlot.Length > 0 && ScriptTemplate.ShapeOf(entry) is ScriptShape.Step or ScriptShape.StepFunction)
+                            Gui.PropertyLabel("    Gets the Slot as", ScriptTemplate.StepSlotName(_spec));
                     }
                 }
             }

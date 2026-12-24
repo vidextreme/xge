@@ -110,8 +110,10 @@ namespace xg.editor
             Toggle
         }
 
-        // A row of a List. Text is cut to fit; Tooltip shows the rest (default: the text, when it was cut).
-        public sealed record ListItem(string Text, Icon Icon, Action Clicked, bool Enabled = true, string? Tooltip = null, Color32? IconColor = null);
+        // A row of a List. Text is cut to fit; Tooltip shows the rest (default: the text, when it was cut). Hint is dim text
+        // after it, Dim greys a row that still works, and Keywords are extra words the search finds.
+        public sealed record ListItem(string Text, Icon Icon, Action Clicked, bool Enabled = true, string? Tooltip = null, Color32? IconColor = null,
+            string? Hint = null, bool Dim = false, string? Keywords = null);
 
         internal sealed class Entry
         {
@@ -181,7 +183,8 @@ namespace xg.editor
 
         // A row the keyboard and the search can pick: an item, a toggle or a row of a List (List = its header).
         internal readonly record struct Row(string Label, string? List, Icon Icon, Color32? IconColor, Action? Clicked, bool Enabled, string? Tooltip,
-            bool? On, string? Shortcut, string? Keywords, NameHint? Hint = null);
+            bool? On, string? Shortcut, string? Keywords, NameHint? Hint = null,
+            string? Note = null, bool Dim = false);
 
         internal List<Row> Rows()
         {
@@ -190,7 +193,8 @@ namespace xg.editor
             {
                 if (entry.EntryType == EntryType.List)
                     foreach (ListItem item in entry.Items)
-                        rows.Add(new Row(item.Text, entry.Label, item.Icon, item.IconColor, item.Clicked, item.Enabled && entry.Enabled, item.Tooltip, null, null, null));
+                        rows.Add(new Row(item.Text, entry.Label, item.Icon, item.IconColor, item.Clicked, item.Enabled && entry.Enabled, item.Tooltip, null, null, item.Keywords,
+                            null, item.Hint, item.Dim));
                 else if (entry.IsRow)
                     rows.Add(new Row(entry.Label!, null, entry.Icon, null, entry.Clicked, entry.Enabled, entry.Tooltip,
                         entry.EntryType == EntryType.Toggle ? entry.On : null, entry.Shortcut, entry.Keywords, entry.Hint));
@@ -602,6 +606,8 @@ namespace xg.editor
                 color.a = (byte)(row.Enabled ? dim.a : 120);
                 draw.Text(new Vector2(from, textY), color, row.Hint.Fit(right - from, s => Gui.MeasureText(s).x));
             }
+            else if (row.Note is { Length: > 0 } note && shown == row.Label && x + Gui.MeasureText(shown).x + 8.0f + Gui.MeasureText(note).x <= right)
+                draw.Text(new Vector2(x + Gui.MeasureText(shown).x + 8.0f, textY), dim, note);
             (int start, int length) = MenuSearch.Highlight(shown, words);
             if (length > 0)
             {
@@ -660,7 +666,9 @@ namespace xg.editor
                 Result hit;
                 using (Gui.Id(i))
                     hit = Hit("##list_row", rect, first + i, item.Enabled);
-                string shown = Fit(item.Label, inner - ContextMenu.Padding - 32.0f);
+                float room = inner - ContextMenu.Padding - 32.0f;
+                float noteWidth = string.IsNullOrEmpty(item.Note) ? 0.0f : Gui.MeasureText(item.Note).x + 10.0f;
+                string shown = Fit(item.Label, room - MathF.Min(noteWidth, room * 0.5f));
                 if ((item.Tooltip ?? (shown != item.Label ? item.Label : null)) is string tooltip)
                     Gui.Tooltip(tooltip);
                 bool on = item.Enabled && first + i == _selected;
@@ -668,10 +676,16 @@ namespace xg.editor
                     draw.RectFilled(rect, Style.Color(StyleColor.Accent));
                 else if (i % 2 == 1)
                     draw.RectFilled(rect, new Color32(255, 255, 255, 14));
-                Color32 text = Style.Color(on ? StyleColor.TextOnAccent : item.Enabled ? StyleColor.Text : StyleColor.TextDim);
+                Color32 text = Style.Color(on ? StyleColor.TextOnAccent : item.Enabled && !item.Dim ? StyleColor.Text : StyleColor.TextDim);
                 float cy = rect.Center.y;
                 draw.Icon(item.Icon, new Vector2(ContextMenu.Padding + 12.0f, cy), 12.0f, item.Enabled ? item.IconColor ?? text : text);
                 draw.Text(new Vector2(ContextMenu.Padding + 24.0f, MathF.Round(cy - Gui.MeasureText(shown).y * 0.5f)), text, shown);
+                if (noteWidth > 0.0f)
+                {
+                    string note = Fit(item.Note!, room * 0.5f);
+                    draw.Text(new Vector2(inner - 8.0f - Gui.MeasureText(note).x, MathF.Round(cy - Gui.MeasureText(note).y * 0.5f)),
+                        on ? text : Style.Color(StyleColor.TextDim), note);
+                }
                 if (item.Enabled && hit.Clicked())
                     clicked = item.Clicked;
             }

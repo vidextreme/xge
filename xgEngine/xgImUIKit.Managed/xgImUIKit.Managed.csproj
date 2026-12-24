@@ -35,6 +35,8 @@
     <Compile Include="NameHint.cs" />
     <Compile Include="ToggleButton.cs" />
     <Compile Include="Ribbon.cs" />
+    <Compile Include="NodeGraphModel.cs" />
+    <Compile Include="NodeGraph.cs" />
   </ItemGroup>
 
   <ItemGroup>

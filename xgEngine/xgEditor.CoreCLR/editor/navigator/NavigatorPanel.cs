@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Profile, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.ChoreoGraph, AssetKind.Step, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -768,6 +768,8 @@ namespace xgEditor.CoreCLR
                 case "profile": case "profiles": case "xpp": kind = AssetKind.Profile; return true;
                 case "physics": case "physicsmaterials": case "xpm": kind = AssetKind.PhysicsMaterial; return true;
                 case "controls": case "controlprofile": case "controlprofiles": case "xcc": kind = AssetKind.ControlProfile; return true;
+                case "choreo": case "choreographs": case "graph": case "graphs": case "xcg": kind = AssetKind.ChoreoGraph; return true;
+                case "steps": case "xct": kind = AssetKind.Step; return true;
                 case "shaders": case "hlsl": kind = AssetKind.Shader; return true;
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
                 case "scenes": kind = AssetKind.Scene; return true;
@@ -1878,6 +1880,8 @@ namespace xgEditor.CoreCLR
                     PipelineEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ControlProfileAsset.IsControlProfile(entry.RelPath))
                     ControlProfileEditorPanel.Open(entry.RelPath);
+                else if (xg.editor.ChoreoGraphAsset.IsChoreoGraph(entry.RelPath))
+                    ChoreoGraphEditorPanel.Open(entry.RelPath);
                 else if (ModelEditorPanel.IsModel(entry.RelPath))
                     ModelEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.SceneAsset.IsScene(entry.RelPath))

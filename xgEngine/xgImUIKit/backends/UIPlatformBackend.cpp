@@ -7,9 +7,12 @@
 #include "xgPlatformServices.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cfloat>
 #include <cstdlib>
+#include <string>
 #include "xgEnv.h"
+#include "xgLog.h"
 
 namespace xg::imui::detail::platform
 {
@@ -442,6 +445,103 @@ namespace xg::imui::detail::platform
         IM_DELETE(bd);
     }
 
+    namespace
+    {
+        // Hook: XG_UI_TEST_MOUSE="<step> ..." plays a mouse script in place of the real mouse, one step every 3 frames:
+        // @<n> (wait n frames), m<x>,<y> (move there in 4 parts), d/u (left down/up), D/U (right), w<ticks> (wheel),
+        // k[ctrl+|shift+|alt+]<key> (press a key: a letter, a digit, or an ImGui key name such as Delete or F9). Logs [Mouse].
+        struct MouseScript
+        {
+            std::string Text;
+            size_t At = 0;
+            int Wait = 0;
+            int Part = 0;
+            ImVec2 From = ImVec2(0.0f, 0.0f);
+            ImVec2 Pos = ImVec2(0.0f, 0.0f);
+        };
+
+        MouseScript* GetMouseScript()
+        {
+            static MouseScript* _script = []() -> MouseScript*
+            {
+                static char _text[2048] = {};
+                return GetEnv("XG_UI_TEST_MOUSE", _text, sizeof(_text)) ? new MouseScript{ _text } : nullptr;
+            }();
+            return _script;
+        }
+
+        void PressKeys(ImGuiIO& io, std::string keys)
+        {
+            const ImGuiKey mods[] = { ImGuiMod_Ctrl, ImGuiMod_Shift, ImGuiMod_Alt };
+            const char* const names[] = { "ctrl+", "shift+", "alt+" };
+            bool held[3] = {};
+            for (int i = 0; i < 3; ++i)
+            {
+                const std::string name = names[i];
+                held[i] = keys.compare(0, name.size(), name) == 0;
+                if (!held[i])
+                    continue;
+                keys.erase(0, name.size());
+                io.AddKeyEvent(mods[i], true);
+            }
+            if (keys.size() == 1)
+                keys[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(keys[0])));
+            for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; ++key)
+            {
+                if (keys != ImGui::GetKeyName(static_cast<ImGuiKey>(key)))
+                    continue;
+                io.AddKeyEvent(static_cast<ImGuiKey>(key), true);
+                io.AddKeyEvent(static_cast<ImGuiKey>(key), false);
+                break;
+            }
+            for (int i = 0; i < 3; ++i)
+                if (held[i])
+                    io.AddKeyEvent(mods[i], false);
+        }
+
+        void PlayMouse(MouseScript& script, ImGuiIO& io)
+        {
+            const ImVec2 origin = ImGui::GetMainViewport()->Pos;
+            io.AddMousePosEvent(origin.x + script.Pos.x, origin.y + script.Pos.y);
+            if (script.Wait > 0)
+            {
+                --script.Wait;
+                return;
+            }
+            const size_t start = script.Text.find_first_not_of(' ', script.At);
+            if (start == std::string::npos)
+                return;
+            const size_t end = (std::min)(script.Text.find(' ', start), script.Text.size());
+            const std::string step = script.Text.substr(start, end - start);
+            script.Wait = 2;
+            const size_t comma = step.find(',');
+            if (step[0] == 'm' && comma != std::string::npos)
+            {
+                const float x = std::strtof(step.c_str() + 1, nullptr);
+                const float y = std::strtof(step.c_str() + comma + 1, nullptr);
+                if (script.Part == 0)
+                    script.From = script.Pos;
+                const float t = static_cast<float>(++script.Part) / 4.0f;
+                script.Pos = ImVec2(script.From.x + (x - script.From.x) * t, script.From.y + (y - script.From.y) * t);
+                if (script.Part < 4)
+                    return;
+                script.Part = 0;
+            }
+            else if (step[0] == '@')
+                script.Wait = std::atoi(step.c_str() + 1);
+            else if (step[0] == 'k')
+                PressKeys(io, step.substr(1));
+            else if (step[0] == 'w')
+                io.AddMouseWheelEvent(0.0f, static_cast<float>(std::atof(step.c_str() + 1)));
+            else if (step[0] == 'd' || step[0] == 'u')
+                io.AddMouseButtonEvent(0, step[0] == 'd');
+            else if (step[0] == 'D' || step[0] == 'U')
+                io.AddMouseButtonEvent(1, step[0] == 'D');
+            script.At = end;
+            xg::Log(xg::MessageType::Info, "[Mouse] %s", step.c_str());
+        }
+    }
+
     void NewFrame(float deltaTime)
     {
         BackendData* bd = GetData();
@@ -454,7 +554,13 @@ namespace xg::imui::detail::platform
         io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
         io.DeltaTime = deltaTime > 0.0f ? deltaTime : 1.0f / 60.0f;
 
-        if (bd->Services)
+        if (MouseScript* script = GetMouseScript())
+        {
+            if (bd->Services)
+                UpdateMonitors(bd);
+            PlayMouse(*script, io);
+        }
+        else if (bd->Services)
         {
             UpdateMonitors(bd);
             float mx = 0.0f, my = 0.0f;
@@ -508,6 +614,8 @@ namespace xg::imui::detail::platform
         if (!bd)
             return;
         ImGuiIO& io = ImGui::GetIO();
+        if (GetMouseScript() && (e.Type == xgEventType::MouseMove || e.Type == xgEventType::MouseButtonDown || e.Type == xgEventType::MouseButtonUp))
+            return;
 
         switch (e.Type)
         {

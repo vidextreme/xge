@@ -127,6 +127,10 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.PhysicsMaterial, "Create Physics Material", folder, "New Physics Material", xg.editor.PhysicsMaterialAsset.Extension,
                 AssetTemplates.CreatePhysicsMaterial, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
 
+        public static void ChoreoGraph(string folder) =>
+            Prompt(AssetKind.ChoreoGraph, "Create Choreo Graph", folder, "New Choreo Graph", xg.editor.ChoreoGraphAsset.Extension,
+                AssetTemplates.CreateChoreoGraph, path => ChoreoGraphEditorPanel.Open(path));
+
         // Asks for the name and the [Controls] enum (preset = an enum full name to pick first), then opens the profile.
         public static void ControlProfile(string folder, string? preset = null)
         {
@@ -170,7 +174,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|physicsmaterial|controls[=<enum>]|scene|folder|model=<path>|group:<name>
+        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|profile|physicsmaterial|controls[=<enum>]|choreograph|scene|folder|model=<path>|group:<name>
         // |script[=<option>+<option>...][:<name>[:ok|:cancel]]): opens the prompt at frame 60, types the name at 90, logs at 120 and answers at 150
         // (no answer = stays open). Script options are [ScriptBase] labels or type names ("Component+IDrawGizmos+OnAttached").
         public static void Hook(string spec, int frame)
@@ -189,6 +193,7 @@ namespace xgEditor.CoreCLR
                     case "profile": Profile(folder); break;
                     case "physicsmaterial": PhysicsMaterial(folder); break;
                     case "scene": Scene(folder); break;
+                    case "choreograph": ChoreoGraph(folder); break;
                     case "folder": Folder(folder); break;
                     case var controls when controls == "controls" || controls.StartsWith("controls=", StringComparison.Ordinal):
                         ControlProfile(folder, controls.Length > "controls=".Length ? controls["controls=".Length..] : null);

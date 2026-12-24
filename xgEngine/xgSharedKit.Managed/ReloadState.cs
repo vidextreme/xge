@@ -310,7 +310,7 @@ namespace xg
             }
         }
 
-        private static object? ReadValue(JsonNode? node, Type type, object? current, int depth)
+        internal static object? ReadValue(JsonNode? node, Type type, object? current, int depth)
         {
             if (node is null)
                 return current;
@@ -333,7 +333,7 @@ namespace xg
                 return SerializedValues.Read(type, node);
             if (type.IsValueType && node is JsonObject saved && depth < 8)
             {
-                object boxed = current ?? Activator.CreateInstance(type)!;
+                object boxed = current is null ? Activator.CreateInstance(type)! : RuntimeHelpers.GetObjectValue(current)!;
                 foreach (FieldInfo field in AllFields(type))
                     if (saved.TryGetPropertyValue(field.Name, out JsonNode? inner))
                         field.SetValue(boxed, ReadValue(inner, field.FieldType, field.GetValue(boxed), depth + 1));

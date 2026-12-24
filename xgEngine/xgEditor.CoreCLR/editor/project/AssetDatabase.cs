@@ -205,6 +205,7 @@ namespace xgEditor.CoreCLR
             PhysicsMaterialAssets.Register(Pipeline);
             AudioClipAssets.Register(Pipeline, DecodeAudio);
             ControlProfileAssets.Register(Pipeline);
+            ChoreoAssets.Register(Pipeline);
             SceneDataAssets.Register(Pipeline);
             PrefabDataAssets.Register(Pipeline);
             PipelineAssets.Register(Pipeline);
@@ -1040,6 +1041,8 @@ namespace xgEditor.CoreCLR
                     AssetKind.Profile => Icon.Lighting,
                     AssetKind.PhysicsMaterial => Icon.Physics,
                     AssetKind.ControlProfile => Icon.Game,
+                    AssetKind.ChoreoGraph => Icon.Graph,
+                    AssetKind.Step => Icon.StepAsset,
                     _ => Icon.File,
                 };
                 _buildTasks[path] = BackgroundTasks.Add("Import " + AssetNames.DisplayName(path), icon, () => CancelBuild(path));

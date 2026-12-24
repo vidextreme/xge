@@ -1104,6 +1104,66 @@ namespace xg::imui::detail
                 p.Fill(x - 0.8f, -2.6f, x + 0.8f, -0.8f);
             p.Fill(-4, 1.2f, 4, 2.6f);
             break;
+        case Icon::Graph:
+            p.Box(-7.4f, -2.4f, -2.6f, 2.4f, 1.6f);
+            p.Box(2.6f, -7, 7.4f, -2.2f, 1.6f);
+            p.Box(2.6f, 2.2f, 7.4f, 7, 1.6f);
+            p.Path({ p.At(-2.6f, 0), p.At(0, 0), p.At(0, -4.6f), p.At(2.6f, -4.6f) });
+            p.Path({ p.At(0, 0), p.At(0, 4.6f), p.At(2.6f, 4.6f) });
+            break;
+        case Icon::StepAsset:
+            p.Box(-7.2f, -4.6f, 7.2f, 4.6f, 2.4f);
+            p.Shape({ p.At(-2.0f, -2.6f), p.At(2.8f, 0), p.At(-2.0f, 2.6f) });
+            break;
+        case Icon::Bookmark:
+            p.Shape({ p.At(-4.8f, -7), p.At(4.8f, -7), p.At(4.8f, 3.0f), p.At(-4.8f, 3.0f) });
+            p.Shape({ p.At(-4.8f, 2.6f), p.At(0, 2.6f), p.At(-4.8f, 7) });
+            p.Shape({ p.At(0, 2.6f), p.At(4.8f, 2.6f), p.At(4.8f, 7) });
+            break;
+        case Icon::Sequence:
+            for (float y : { -5.0f, 0.0f, 5.0f })
+            {
+                p.Dot(-5.4f, y, 1.5f);
+                p.Path({ p.On(-1.8f, y), p.On(6.8f, y) });
+            }
+            break;
+        case Icon::Selector:
+            p.Path({ p.At(-6.8f, 0), p.At(-1.6f, 0), p.At(2.0f, -4.8f), p.At(6.8f, -4.8f) });
+            p.Path({ p.At(1.6f, 4.8f), p.At(6.8f, 4.8f) }, false, 1.0f);
+            p.Dot(-6.0f, 0, 1.8f);
+            p.Shape({ p.At(4.4f, -7.4f), p.At(7.6f, -4.8f), p.At(4.4f, -2.2f) });
+            break;
+        case Icon::Pick:
+            p.Box(-6.6f, -6.6f, 6.6f, 6.6f, 2.0f);
+            p.Dot(-3, -3, 1.5f);
+            p.Dot(0, 0, 1.5f);
+            p.Dot(3, 3, 1.5f);
+            break;
+        case Icon::Parallel:
+            for (float y : { -4.8f, 0.0f, 4.8f })
+            {
+                p.Path({ p.On(-6.8f, y), p.On(4.4f, y) });
+                p.Shape({ p.At(3.8f, y - 2.0f), p.At(7.4f, y), p.At(3.8f, y + 2.0f) });
+            }
+            break;
+        case Icon::Repeat:
+            p.Arc(0, 0, 5.8f, -0.15f, 1.35f);
+            p.Shape({ p.At(1.8f, -8.0f), p.At(6.0f, -4.6f), p.At(1.2f, -2.4f) });
+            break;
+        case Icon::Join:
+            p.Path({ p.At(-7, -5), p.At(-1.4f, -5), p.At(-1.4f, 5), p.At(-7, 5) });
+            p.Path({ p.At(-1.4f, 0), p.At(4.4f, 0) });
+            p.Shape({ p.At(3.8f, -2.4f), p.At(7.6f, 0), p.At(3.8f, 2.4f) });
+            break;
+        case Icon::Subpage:
+            p.Path({ p.On(4.6f, -6.6f), p.On(-6.6f, -6.6f), p.On(-6.6f, 4.6f) });
+            p.Box(-3.6f, -3.6f, 7, 7, 1.0f);
+            p.Shape({ p.At(0.2f, -0.6f), p.At(4.2f, 1.7f), p.At(0.2f, 4.0f) });
+            break;
+        case Icon::Signal:
+            p.Shape({ p.At(1.8f, -7.4f), p.At(-5.0f, 1.2f), p.At(-0.2f, 1.2f) });
+            p.Shape({ p.At(-1.8f, 7.4f), p.At(5.0f, -1.2f), p.At(0.2f, -1.2f) });
+            break;
         case Icon::Submesh:
             p.Path({ p.At(0, -6.6f), p.At(7.2f, 5.8f), p.At(-7.2f, 5.8f) }, true);
             p.Shape({ p.At(-3.6f, -0.4f), p.At(3.6f, -0.4f), p.At(0, 5.8f) });

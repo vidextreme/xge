@@ -164,6 +164,8 @@ namespace xg::imui::detail
         Wave, Note,
         // ApiVersion 57.
         Copy, Paste, Duplicate, Keyboard, Submesh,
+        // ApiVersion 59.
+        Graph, StepAsset, Bookmark, Sequence, Selector, Pick, Parallel, Repeat, Join, Subpage, Signal,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

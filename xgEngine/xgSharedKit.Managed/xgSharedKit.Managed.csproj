@@ -52,6 +52,16 @@
     <Compile Include="ActorRef.cs" />
     <Compile Include="SerializedValue.cs" />
     <Compile Include="xfg\Core.EventX.cs" />
+    <Compile Include="choreo\ChoreoBridge.cs" />
+    <Compile Include="choreo\ChoreoGraph.cs" />
+    <Compile Include="choreo\ChoreoGraphData.cs" />
+    <Compile Include="choreo\ChoreoPlay.cs" />
+    <Compile Include="choreo\ChoreoDriver.cs" />
+    <Compile Include="choreo\ChoreoSteps.cs" />
+    <Compile Include="choreo\ChoreoSystem.cs" />
+    <Compile Include="choreo\ChoreoValues.cs" />
+    <Compile Include="choreo\Step.cs" />
+    <Compile Include="choreo\StepCatalog.cs" />
     <Compile Include="input\Input.cs" />
     <Compile Include="input\ControlPath.cs" />
     <Compile Include="input\ControlAttributes.cs" />

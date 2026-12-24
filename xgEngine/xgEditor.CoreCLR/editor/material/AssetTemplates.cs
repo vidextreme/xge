@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using xg;
 using xg.editor;
 
 namespace xgEditor.CoreCLR
@@ -122,6 +123,24 @@ namespace xgEditor.CoreCLR
             profile.Data.EnumName = controls.FullName;
             ControlProfileAsset.Sync(profile.Data, controls.Members);
             return assets.CreateAsset(folder, name, profile.ToJSON());
+        }
+
+        // A Choreo Graph with one page and Start. Returns its path.
+        public static string? CreateChoreoGraph(string folder, string name = "New Choreo Graph.xcg")
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            ChoreoGraphAsset graph = new() { Meta = NewMeta(), Data = ChoreoGraphData.Create() };
+            return assets.CreateAsset(folder, name, graph.ToJSON());
+        }
+
+        // A Step asset with these values. Returns its path.
+        public static string? CreateStep(string folder, string name, ChoreoStepData step)
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            ChoreoStepAsset asset = new() { Meta = NewMeta(), Data = ChoreoStepData.FromJSON(step.ToJSON()) };
+            return assets.CreateAsset(folder, name, asset.ToJSON());
         }
 
         private static System.Text.Json.Nodes.JsonObject NewMeta() =>

@@ -21,6 +21,7 @@ namespace xgEditor.CoreCLR
             undo.Busy = () => TransformTool.IsDragging || SceneManager.HoldDirtyCheck;
             undo.AddSource(new SceneUndoSource(resolver));
             undo.AddSource(new MaterialUndoSource());
+            undo.AddSource(new ChoreoUndoSource());
             if (Subsystem.Get<Tools>() is { } tools)
             {
                 tools.Undo = undo;
@@ -31,6 +32,7 @@ namespace xgEditor.CoreCLR
         public static void Update()
         {
             System?.Tick();
+            ChoreoUndoSource.Update();
             UndoTest.Update();
         }
 
@@ -61,7 +63,7 @@ namespace xgEditor.CoreCLR
             _resolver.Remember();
         }
 
-        public bool IsBusy(UndoScope scope) => PlayMode.IsActive || Find(scope) is not { } scene || SceneManager.IsSettling(scene);
+        public bool IsBusy(UndoScope scope) => PlayMode.IsActive || ChoreoPlays.IsPreviewing || Find(scope) is not { } scene || SceneManager.IsSettling(scene);
 
         public void Restore(UndoScope scope, string state)
         {

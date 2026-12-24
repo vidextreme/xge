@@ -27,6 +27,8 @@ namespace xgEditor.CoreCLR
         public List<Type> Requires { get; } = new();
         public bool Sealed { get; set; } = true;
         public bool Partial { get; set; }
+        // The component a Step gets with its slot: a type key ("Full.Name, Assembly"), empty for any actor.
+        public string StepSlot { get; set; } = string.Empty;
     }
 
     public enum ScriptShape
@@ -38,6 +40,8 @@ namespace xgEditor.CoreCLR
         Static,
         Class,
         Interface,
+        Step,
+        StepFunction,
     }
 
     // Builds the C# text of a new script from a ScriptSpec, in the SampleGame style: usings, a block namespace, CRLF.
@@ -65,6 +69,8 @@ namespace xgEditor.CoreCLR
             "xg.IComponentData" => ScriptShape.Struct,
             "xg.ISerializedValue" => ScriptShape.Value,
             "xg.GameInitAttribute" => ScriptShape.Static,
+            "xg.Step" => ScriptShape.Step,
+            "xg.StepAttribute" => ScriptShape.StepFunction,
             _ when entry.DerivesFrom(typeof(Component)) => ScriptShape.Component,
             _ when entry.Type.IsInterface => ScriptShape.Interface,
             _ => ScriptShape.Class,
@@ -152,6 +158,23 @@ namespace xgEditor.CoreCLR
                     });
                     lines.Add($"{pad}}}");
                     break;
+                case ScriptShape.StepFunction:
+                    lines.Add($"{pad}public static {modifiers}class {spec.Name}Steps");
+                    lines.Add($"{pad}{{");
+                    namespaces.Add("System.Threading.Tasks");
+                    AddMembers(lines, pad, new List<List<string>>
+                    {
+                        new()
+                        {
+                            $"[Step(Category = \"{Escape(StepCategory(spec))}\")]",
+                            $"public static async Task {spec.Name}({SlotType(spec, namespaces)} slot, StepContext context, float seconds = 1.0f)",
+                            "{",
+                            Indent + "await context.Wait(seconds);",
+                            "}",
+                        },
+                    });
+                    lines.Add($"{pad}}}");
+                    break;
                 default:
                     AddClass(spec, shape, component, namespaces, lines, pad);
                     break;
@@ -168,6 +191,21 @@ namespace xgEditor.CoreCLR
             if (spec.Namespace is not null)
                 text.Append("}\r\n");
             return text.ToString();
+        }
+
+        private static string StepCategory(ScriptSpec spec) => spec.StepSlot.Length > 0 ? StepSlotName(spec) : "General";
+
+        public static string StepSlotName(ScriptSpec spec) => spec.StepSlot.Split(',')[0].Split('.', '+')[^1];
+
+        // SlotRef<Door>, or SlotRef for any actor.
+        private static string SlotType(ScriptSpec spec, HashSet<string> namespaces)
+        {
+            if (spec.StepSlot.Length == 0)
+                return "SlotRef";
+            string full = spec.StepSlot.Split(',')[0];
+            if (full.LastIndexOf('.') is > 0 and int dot)
+                namespaces.Add(full[..dot]);
+            return $"SlotRef<{StepSlotName(spec)}>";
         }
 
         private static void AddClass(ScriptSpec spec, ScriptShape shape, bool component, HashSet<string> namespaces, List<string> lines, string pad)
@@ -202,6 +240,14 @@ namespace xgEditor.CoreCLR
                     members.Add(new() { "public JsonNode WriteJSON()", "{", Indent + "return new JsonObject();", "}" });
                     members.Add(new() { "public void ReadJSON(JsonNode node)", "{", "}" });
                     break;
+                case ScriptShape.Step:
+                    lines.Add($"{pad}[Step(Category = \"{Escape(StepCategory(spec))}\")]");
+                    string slot = SlotType(spec, namespaces);
+                    inherits.Add(spec.StepSlot.Length > 0 ? $"Step<{StepSlotName(spec)}>" : "Step");
+                    members.Add(new() { "public float Duration = 1.0f;" });
+                    members.Add(new() { $"protected override void OnStart({slot} slot)", "{", "}" });
+                    members.Add(new() { "protected override void OnUpdate(float deltaTime)", "{", Indent + "if (ElapsedTime >= Duration)", Indent + Indent + "End();", "}" });
+                    break;
                 case ScriptShape.Interface:
                     Use(namespaces, baseEntry.Type);
                     inherits.Add(CSharpNames.Of(baseEntry.Type));
@@ -215,7 +261,7 @@ namespace xgEditor.CoreCLR
             }
 
             foreach (ScriptBaseEntry lifecycle in spec.Lifecycle)
-                if (lifecycle.Method is MethodInfo method && !method.IsAbstract)
+                if (lifecycle.Method is MethodInfo method && !method.IsAbstract && !(shape == ScriptShape.Step && method.Name is "OnStart" or "OnUpdate"))
                     members.Add(Override(method, namespaces));
 
             foreach (ScriptBaseEntry contract in spec.Interfaces)

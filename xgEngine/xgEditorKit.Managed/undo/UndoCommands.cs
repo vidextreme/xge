@@ -12,19 +12,24 @@ namespace xg.editor
     {
         private const float ReadoutHeight = 56.0f;
 
+        // A panel with an undo of its own (the Choreo Graph Editor in play mode) returns it while it has the focus.
+        public static Func<UndoSystem?>? Override { get; set; }
+
+        private static UndoSystem? Current => Override?.Invoke() ?? Subsystem.Get<UndoSystem>();
+
         [ToolButton("Undo", Shortcut = "Ctrl+Z", Category = "Scene", Group = "History", Priority = 10, AllowLocked = true, Icon = "Undo",
             Validate = nameof(CanUndo), Tooltip = "Reverse the last action")]
-        public static void Undo() => Subsystem.Get<UndoSystem>()?.Undo();
+        public static void Undo() => Current?.Undo();
 
         [ToolButton("Redo", Shortcut = "Ctrl+Shift+Z", Category = "Scene", Group = "History", Priority = 20, AllowLocked = true, Icon = "Redo",
             Validate = nameof(CanRedo), Tooltip = "Repeat the last undone action")]
-        public static void Redo() => Subsystem.Get<UndoSystem>()?.Redo();
+        public static void Redo() => Current?.Redo();
 
         [ToolValidator]
-        public static ToolUsability CanUndo() => Subsystem.Get<UndoSystem>() is { CanUndo: true } ? ToolUsability.Usable : ToolUsability.Unusable;
+        public static ToolUsability CanUndo() => Current is { CanUndo: true } ? ToolUsability.Usable : ToolUsability.Unusable;
 
         [ToolValidator]
-        public static ToolUsability CanRedo() => Subsystem.Get<UndoSystem>() is { CanRedo: true } ? ToolUsability.Usable : ToolUsability.Unusable;
+        public static ToolUsability CanRedo() => Current is { CanRedo: true } ? ToolUsability.Usable : ToolUsability.Unusable;
 
         // The action Undo would reverse and its scope, under the buttons.
         [ToolGUI(Label = "Last Action", Category = "Scene", Group = "History", Priority = 30, Icon = "Clock")]

@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 58;
+    inline constexpr uint32_t ApiVersion = 59;
 
     struct Context;
     struct PanelEntry;
@@ -143,6 +143,8 @@ namespace xg::imui
         Wave, Note,
         // ApiVersion 57: Submesh is one part of a mesh.
         Copy, Paste, Duplicate, Keyboard, Submesh,
+        // ApiVersion 59: a Choreo Graph, a Step, a bookmark, its compositions, a subpage and a signal.
+        Graph, StepAsset, Bookmark, Sequence, Selector, Pick, Parallel, Repeat, Join, Subpage, Signal,
         Count
     };
 
@@ -321,6 +323,36 @@ namespace xg::imui
         bool Active() const noexcept { return HasFlag(Flags, SceneViewFlags::Active); }
         int PixelWidth() const noexcept { return static_cast<int>(PixelSize.x); }
         int PixelHeight() const noexcept { return static_cast<int>(PixelSize.y); }
+    };
+
+    // XG_ImUICanvasInput (ApiVersion 59). Per mouse button: Pressed and DoubleClicked over the canvas, Released anywhere,
+    // Down while the press began on the canvas.
+    enum class CanvasInputFlags : uint32_t
+    {
+        None                = 0,
+        Hovered             = 1 << 0,
+        LeftDown            = 1 << 1,
+        RightDown           = 1 << 2,
+        MiddleDown          = 1 << 3,
+        LeftPressed         = 1 << 4,
+        RightPressed        = 1 << 5,
+        MiddlePressed       = 1 << 6,
+        LeftReleased        = 1 << 7,
+        RightReleased       = 1 << 8,
+        MiddleReleased      = 1 << 9,
+        LeftDoubleClicked   = 1 << 10,
+    };
+    XG_ENABLE_FLAGS(CanvasInputFlags)
+
+    struct CanvasInputState
+    {
+        uint32_t Size = sizeof(CanvasInputState);
+        CanvasInputFlags Flags = CanvasInputFlags::None;
+        // Canvas space.
+        Vec2 MousePosition;
+        Vec2 MouseDelta;
+        float Wheel = 0.0f;
+        float WheelX = 0.0f;
     };
 
     // XG_ImUIFieldNumbers (ApiVersion 21).
@@ -727,6 +759,9 @@ namespace xg
     // Immediate drawing
     XG_MODULE_EXPORT imui::Result XG_ImUIBeginCanvas(imui::Context* ctx, const char* id, const Vec2* size, Rect* outRect);
     XG_MODULE_EXPORT void XG_ImUIEndCanvas(imui::Context* ctx);
+    // The mouse over the canvas just begun, and its wheel, which then scrolls nothing else (ApiVersion 59). Call right
+    // after XG_ImUIBeginCanvas, before anything else in it.
+    XG_MODULE_EXPORT void XG_ImUICanvasInput(imui::Context* ctx, imui::CanvasInputState* state);
     XG_MODULE_EXPORT void XG_ImUISetDrawLayer(imui::Context* ctx, imui::DrawLayer layer);
     XG_MODULE_EXPORT void XG_ImUIPushClipRect(imui::Context* ctx, const Rect* rect, bool intersectWithCurrent);
     XG_MODULE_EXPORT void XG_ImUIPopClipRect(imui::Context* ctx);

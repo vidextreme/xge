@@ -107,6 +107,8 @@ namespace xg.imui
         Wave, Note,
         // ApiVersion 57: Submesh is one part of a mesh.
         Copy, Paste, Duplicate, Keyboard, Submesh,
+        // ApiVersion 59: a Choreo Graph, a Step, a bookmark, its compositions, a subpage and a signal.
+        Graph, StepAsset, Bookmark, Sequence, Selector, Pick, Parallel, Repeat, Join, Subpage, Signal,
     }
 
     // Mirrors xg::imui::TextFieldFlags.
@@ -239,6 +241,40 @@ namespace xg.imui
         public PanelCorner Corner;
         public nint Target;
         public Vector2 Offset;
+    }
+
+    // Mirrors xg::imui::CanvasInputFlags. Per mouse button: Pressed and DoubleClicked over the canvas, Released anywhere,
+    // Down while the press began on the canvas.
+    [Flags]
+    public enum CanvasInputFlags : uint
+    {
+        None = 0,
+        Hovered = 1 << 0,
+        LeftDown = 1 << 1,
+        RightDown = 1 << 2,
+        MiddleDown = 1 << 3,
+        LeftPressed = 1 << 4,
+        RightPressed = 1 << 5,
+        MiddlePressed = 1 << 6,
+        LeftReleased = 1 << 7,
+        RightReleased = 1 << 8,
+        MiddleReleased = 1 << 9,
+        LeftDoubleClicked = 1 << 10,
+    }
+
+    // Mirrors xg::imui::CanvasInputState: the mouse over a canvas, in canvas space.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CanvasInput
+    {
+        internal uint Size;
+        public CanvasInputFlags Flags;
+        public Vector2 MousePosition;
+        public Vector2 MouseDelta;
+        public float Wheel;
+        public float WheelX;
+
+        public readonly bool Has(CanvasInputFlags flag) => (Flags & flag) != 0;
+        public readonly bool Hovered => Has(CanvasInputFlags.Hovered);
     }
 
     // Mirrors xg::imui::SceneViewFlags.

@@ -90,6 +90,7 @@ namespace xgEditor.CoreCLR
             {
                 if (State != PlayState.Edit)
                     return;
+                ChoreoPlays.EndNow();
                 _editorSnapshot = ReloadState.Capture();
                 _transforms = Transform.Snapshot.Capture();
                 _data = ComponentData.Snapshot.Capture();
@@ -115,6 +116,7 @@ namespace xgEditor.CoreCLR
                 return;
             SetRunning(true);
             SetState(PlayState.Playing);
+            ChoreoPlays.OnResume();
         }
 
         // One game frame while paused.
@@ -149,6 +151,7 @@ namespace xgEditor.CoreCLR
                 _editorSnapshot = null;
                 _transforms = null;
                 SetState(PlayState.Edit);
+                ChoreoScripts.StopAll();
                 if (editorSnapshot is not null)
                 {
                     int destroyed = ReloadState.DestroyActorsExcept(editorSnapshot);

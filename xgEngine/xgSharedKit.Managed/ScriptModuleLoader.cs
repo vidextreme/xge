@@ -105,6 +105,9 @@ namespace xg
         // The module's actors and component values (a ReloadState capture), without unloading it.
         public static string? Capture(LoadedScriptModule module) => CallState(module, "Capture", null) as string;
 
+        // Puts the module's live actors back to a capture taken in the same load (ReloadState.Apply).
+        public static string? Apply(LoadedScriptModule module, string state) => CallState(module, "Apply", state) as string;
+
         // Destroys the module's own actors that state (a capture) doesn't list. Returns how many.
         public static int DestroyActorsExcept(LoadedScriptModule module, string state) =>
             CallState(module, "DestroyActorsExcept", state) is int count ? count : 0;

@@ -1096,6 +1096,14 @@ namespace xg.imui
         public Result Interaction { get; }
         public Painter Draw => new(_ctx);
 
+        // The mouse over this canvas and its wheel, which then scrolls nothing else. Read it first in the canvas.
+        public unsafe CanvasInput ReadInput()
+        {
+            CanvasInput input = new() { Size = (uint)sizeof(CanvasInput) };
+            Native.CanvasInput(_ctx, &input);
+            return input;
+        }
+
         public void Dispose()
         {
             if (_ctx != 0)

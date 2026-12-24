@@ -81,7 +81,9 @@ namespace xg
             }
             for (int i = 0; i < _groups.Count; i++)
                 _groups[i].FlushRemovals();
+            ChoreoSystem.Update(deltaTime);
             DataUpdateGroup.UpdateAll(deltaTime);
+            ChoreoSystem.LateUpdate(deltaTime);
             DestroyPending(deltaTime);
             FrameCount++;
         }
@@ -283,9 +285,39 @@ namespace xg
                 _watchingAssemblies = true;
             }
             Type? type = FindOwnTypeUncached(key, ownAssemblyOnly);
+            if (type is not null && !ownAssemblyOnly && ScriptsHostTypes && IsScriptHosted(type))
+                type = null;
             _ownTypes[(key, ownAssemblyOnly)] = type;
             return type;
         }
+
+        // Set by the editor while a project's scripts are loaded: [ScriptHosted] components then belong to the scripts'
+        // module, so this one doesn't create them.
+        public static bool ScriptsHostTypes
+        {
+            get => _scriptsHostTypes;
+            set
+            {
+                if (_scriptsHostTypes == value)
+                    return;
+                _scriptsHostTypes = value;
+                _ownTypes.Clear();
+            }
+        }
+        private static bool _scriptsHostTypes;
+
+        // Takes the [ScriptHosted] components off this module's actors, for the editor to add them again in the scripts' module.
+        public static List<(ActorID Actor, object Component)> TakeScriptHosted()
+        {
+            List<(ActorID, object)> taken = new();
+            foreach (Actor actor in _actors.Values.ToArray())
+                foreach (object component in actor.Components.ToArray())
+                    if (IsScriptHosted(component.GetType()) && actor.RemoveComponent(component))
+                        taken.Add((actor.ID, component));
+            return taken;
+        }
+
+        internal static bool IsScriptHosted(Type type) => type.IsDefined(typeof(ScriptHostedAttribute), false);
 
         private static Type? FindOwnTypeUncached(string key, bool ownAssemblyOnly)
         {
@@ -296,7 +328,7 @@ namespace xg
             string assemblyName = key[(comma + 1)..].Trim();
             Assembly shared = typeof(ActorRegistry).Assembly;
             if (ownAssemblyOnly && assemblyName == shared.GetName().Name)
-                return null;
+                return GameScriptHost.ScriptAssembly is not null && shared.GetType(fullName, false) is { } hosted && IsScriptHosted(hosted) ? hosted : null;
             AssemblyLoadContext context = AssemblyLoadContext.GetLoadContext(shared) ?? AssemblyLoadContext.Default;
             foreach (Assembly assembly in context.Assemblies)
                 if (assembly.GetName().Name == assemblyName)
@@ -335,6 +367,7 @@ namespace xg
                 XG_ActorUnregisterActiveListener(enginePtr, _moduleId, &NativeActorActive, 0);
                 _attached = false;
             }
+            ChoreoSystem.Clear();
             FreeComponentHandles();
             if (_watchingAssemblies)
             {

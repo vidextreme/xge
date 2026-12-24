@@ -573,4 +573,19 @@ namespace xg.editor
                 property.Value = PrefabRef.FromText(guid);
         }
     }
+
+    // The project's Choreo Graphs.
+    [CustomPropertyDrawer(typeof(ChoreoGraphRef))]
+    public sealed class ChoreoGraphRefDrawer : PropertyDrawer
+    {
+        private readonly AssetPicker _picker = new();
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            ChoreoGraphRef value = property.Value is ChoreoGraphRef reference ? reference : default;
+            string guid = value.ToString();
+            if (_picker.Field(property.Name, label, "choreograph", ref guid))
+                property.Value = ChoreoGraphRef.FromText(guid);
+        }
+    }
 }

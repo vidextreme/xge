@@ -2159,6 +2159,7 @@ namespace xgEditor.CoreCLR
             EditorLog.Attach();
             Subsystem.Register<xg.editor.Tools>();
             SceneUndo.Initialize();
+            xg.editor.DrawerRegistry.Register(typeof(ScriptEntry).Assembly);
             xg.editor.ComponentEditors.Register(new CameraDataEditor());
             xg.editor.ComponentEditors.Register(new CameraPreview());
             xg.editor.ComponentEditors.Register(new AudioSourcePreview());
@@ -2761,6 +2762,7 @@ namespace xgEditor.CoreCLR
             PhysicsRuntime.Update();
             AudioMixerDriver.Shared.Update();
             AudioMixerPanel.UpdateHook();
+            ChoreoGraphEditorPanel.UpdateHook();
             AssetThumbnails.NewFrame();
             xg.editor.DragPayload.Tick();
             AssetDropTest.Update();
@@ -2777,6 +2779,7 @@ namespace xgEditor.CoreCLR
             CompositionThumbnails.Update();
             CompositionComponents.Update();
             SceneManager.Update();
+            ChoreoPlays.Update(dt);
             SceneUndo.Update();
             PrefabInstances.Update();
             PrefabSmoke.Update();

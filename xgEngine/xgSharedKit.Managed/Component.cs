@@ -73,8 +73,9 @@ namespace xg
 
     // Earlier names, so data saved before a rename still loads: a component type's earlier full names
     // ("xg.ObjectDriverComponent"; ComponentTypeKeys.Current maps old type keys), a field's earlier name ("Object") or an
-    // enum or struct's earlier full name (ReloadState.ApplyFields accepts values saved under them).
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Field, AllowMultiple = true, Inherited = false)]
+    // enum or struct's earlier full name (ReloadState.ApplyFields accepts values saved under them), a [Step] or [Condition]
+    // method's earlier name or full key, or a parameter's earlier name.
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Field | AttributeTargets.Method | AttributeTargets.Parameter, AllowMultiple = true, Inherited = false)]
     public sealed class FormerlyNamedAttribute : Attribute
     {
         public string FullName { get; }

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
 #include <cstdint>
+#include <type_traits>
 
 namespace xg
 {
@@ -106,13 +107,13 @@ namespace xg
 
 #define XG_ENABLE_FLAGS(E) \
 inline E operator|(E a, E b) { \
-    return static_cast<E>(static_cast<uint8_t>(a) | static_cast<uint8_t>(b)); \
+    return static_cast<E>(static_cast<std::underlying_type_t<E>>(a) | static_cast<std::underlying_type_t<E>>(b)); \
 } \
 inline E operator&(E a, E b) { \
-    return static_cast<E>(static_cast<uint8_t>(a) & static_cast<uint8_t>(b)); \
+    return static_cast<E>(static_cast<std::underlying_type_t<E>>(a) & static_cast<std::underlying_type_t<E>>(b)); \
 } \
 inline bool HasFlag(E value, E flag) { \
-    return (static_cast<uint8_t>(value) & static_cast<uint8_t>(flag)) == static_cast<uint8_t>(flag); \
+    return (static_cast<std::underlying_type_t<E>>(value) & static_cast<std::underlying_type_t<E>>(flag)) == static_cast<std::underlying_type_t<E>>(flag); \
 }
 
 // Reflection marks read by xgReflectGen (they expand to nothing). XG_SERIALIZABLE() above a struct makes a native type

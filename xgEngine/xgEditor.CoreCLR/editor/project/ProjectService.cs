@@ -50,6 +50,8 @@ namespace xgEditor.CoreCLR
         public static bool IsBuilding => Volatile.Read(ref _building) != 0;
         // Whether game.project is loaded.
         public static bool HasScripts => _scripts is not null;
+        // The load context of the project's scripts; never keep it past a reload.
+        internal static System.Runtime.Loader.AssemblyLoadContext? ScriptContext => _scripts?.Context;
 
         public static void Open()
         {
@@ -149,6 +151,15 @@ namespace xgEditor.CoreCLR
         // The actors and component values of game.project (a ReloadState capture), or null without scripts.
         internal static string? CaptureScripts() => _scripts is null ? null : ScriptModuleLoader.Capture(_scripts);
 
+        // Puts the scripts' actors back to a capture without loading the scripts again (the end of a Choreo Graph preview).
+        internal static void ApplyToScripts(string state)
+        {
+            if (_scripts is null)
+                return;
+            ScriptModuleLoader.DestroyActorsExcept(_scripts, state);
+            ScriptModuleLoader.Apply(_scripts, state);
+        }
+
         // Between frames, when play stops: destroys the actors spawned during play, reloads the scripts (the latest
         // build) and restores snapshot, the capture taken when play started.
         internal static void RestoreAfterPlay(string? snapshot)
@@ -163,6 +174,7 @@ namespace xgEditor.CoreCLR
         // is replaced by the previous one again.
         private static void Reload(ProjectInfo project, string? restore)
         {
+            ChoreoPlays.EndNow();
             if (!File.Exists(project.ScriptAssemblyPath))
                 return;
             Stopwatch clock = Stopwatch.StartNew();
@@ -176,6 +188,7 @@ namespace xgEditor.CoreCLR
             ControlEnums.Invalidate();
             InspectorButtons.Clear();
             DataSetAccess.Clear();
+            ChoreoScripts.Drop();
             WeakReference? editorContext = UnloadEditorAssembly();
             Selection.Refresh();
             if (restore is not null && _scripts is not null)
@@ -200,11 +213,39 @@ namespace xgEditor.CoreCLR
                 KitService.LoadRuntime(_scripts.Context);
                 PlayMode.ApplyToScripts();
             }
+            HostScriptTypes();
             LoadEditorAssembly(project);
             Selection.Refresh();
             ScriptReloadTest.AfterReload();
             if (_scripts is not null)
                 Debug.LogSuccess($"[Scripts] Reloaded {project.Name} scripts in {clock.Elapsed.TotalMilliseconds:F0} ms");
+        }
+
+        // Components that run the project's own code (Choreo Drivers) live in the scripts' module while there is one. Those
+        // this module made before the first scripts loaded move there.
+        private static void HostScriptTypes()
+        {
+            ChoreoScripts.Drop();
+            bool hosted = _scripts is not null;
+            if (ActorRegistry.ScriptsHostTypes == hosted)
+                return;
+            List<(ActorID Actor, string Key, System.Text.Json.Nodes.JsonObject Fields)> moved = new();
+            if (hosted)
+                foreach ((ActorID actor, object component) in ActorRegistry.TakeScriptHosted())
+                    moved.Add((actor, TypeBridge.KeyOf(component.GetType()), ReloadState.CaptureFields(component)));
+            ActorRegistry.ScriptsHostTypes = hosted;
+            foreach ((ActorID actor, string key, System.Text.Json.Nodes.JsonObject fields) in moved)
+            {
+                if (!ActorTree.AddComponent(actor, key))
+                {
+                    Debug.LogWarning($"[Scripts] {key} could not move to the project's scripts");
+                    continue;
+                }
+                List<object> components = new();
+                ActorTree.GetComponents(actor, components);
+                if (components.LastOrDefault(c => TypeBridge.KeyOf(c.GetType()) == key) is { } component)
+                    ReloadState.ApplyFields(component, fields);
+            }
         }
 
         // The engine's resource system reads generated data (Library/Data/<Type>/<guid>.<ext>) by GUID from here.
@@ -298,6 +339,7 @@ namespace xgEditor.CoreCLR
 
             _scripts = ScriptModuleLoader.Load(ProjectModuleId, project.ScriptAssemblyPath);
             ControlEnums.Invalidate();
+            HostScriptTypes();
             if (_scripts is not null)
             {
                 KitService.LoadRuntime(_scripts.Context);

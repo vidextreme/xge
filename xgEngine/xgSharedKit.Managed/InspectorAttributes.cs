@@ -5,7 +5,7 @@ namespace xg
 {
     // Base for field attributes that an editor PropertyDrawer can target with [CustomPropertyDrawer(typeof(...))].
     // Attributes are runtime metadata only; drawers live in editor assemblies (Assets/**/Editor/).
-    [AttributeUsage(AttributeTargets.Field, Inherited = true, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Parameter, Inherited = true, AllowMultiple = false)]
     public abstract class PropertyAttribute : Attribute
     {
         public int Order { get; set; }
@@ -66,7 +66,7 @@ namespace xg
         public string ModeField { get; set; } = "Mode";
     }
 
-    [AttributeUsage(AttributeTargets.Field, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Parameter, AllowMultiple = false)]
     public sealed class TooltipAttribute : Attribute
     {
         public TooltipAttribute(string tooltip) => Tooltip = tooltip;
@@ -95,7 +95,7 @@ namespace xg
 
     // The kind of asset an AssetReference field accepts in the Inspector's picker: "mesh", "material", "image",
     // "shader" (the Navigator's asset kinds, lower case).
-    [AttributeUsage(AttributeTargets.Field)]
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Parameter)]
     public sealed class AssetTypeAttribute : Attribute
     {
         public AssetTypeAttribute(string kind) => Kind = kind;

@@ -1,0 +1,344 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "6b1f0c7d52a84e0f9c3a7710d2e4b8a5",
+    "tags": [],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "b59eeb38382846b48fd7b3feeae522f5"
+      }
+    ]
+  },
+  "signals": "SampleGame.ShowSignal, SampleGame.CoreCLR",
+  "pages": [
+    {
+      "id": "show",
+      "name": "Show"
+    },
+    {
+      "id": "finalep",
+      "name": "Finale",
+      "parent": "show"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "description": "Walks through the gate",
+      "type": "xg.Transform, xgSharedKit.Managed"
+    },
+    {
+      "id": "gate",
+      "name": "Gate",
+      "kind": "actor",
+      "type": "SampleGame.Gate, SampleGame.CoreCLR",
+      "description": "The gate that opens"
+    },
+    {
+      "id": "left",
+      "name": "Left Lantern",
+      "kind": "actor",
+      "type": "xg.Transform, xgSharedKit.Managed"
+    },
+    {
+      "id": "right",
+      "name": "Right Lantern",
+      "kind": "actor",
+      "type": "xg.Transform, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [
+    {
+      "id": "gatetime",
+      "name": "Gate Time",
+      "type": "Number",
+      "value": 1.0,
+      "tooltip": "Seconds the gate takes to open"
+    },
+    {
+      "id": "shows",
+      "name": "Shows",
+      "type": "Whole Number",
+      "value": 0
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "page": "show",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "wait",
+      "page": "show",
+      "kind": "Step",
+      "x": 0,
+      "y": 90,
+      "step": "xg.WaitStep, xgSharedKit.Managed",
+      "values": {
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.5
+        }
+      }
+    },
+    {
+      "id": "lights",
+      "page": "show",
+      "kind": "Parallel",
+      "x": 0,
+      "y": 190,
+      "title": "Raise the Lanterns",
+      "branches": [
+        {},
+        {}
+      ]
+    },
+    {
+      "id": "left",
+      "page": "show",
+      "kind": "Step",
+      "x": 320,
+      "y": 190,
+      "step": "SampleGame.MoveBy, SampleGame.CoreCLR",
+      "slot": "left",
+      "values": {
+        "Offset": {
+          "type": "xg.math.Vector3",
+          "value": {
+            "x": 0,
+            "y": 1.5,
+            "z": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "right",
+      "page": "show",
+      "kind": "Step",
+      "x": 320,
+      "y": 290,
+      "step": "SampleGame.MoveBy, SampleGame.CoreCLR",
+      "slot": "right",
+      "values": {
+        "Offset": {
+          "type": "xg.math.Vector3",
+          "value": {
+            "x": 0,
+            "y": 1.5,
+            "z": 0
+          }
+        },
+        "Duration": {
+          "type": "System.Single",
+          "value": 1.5
+        }
+      }
+    },
+    {
+      "id": "open",
+      "page": "show",
+      "kind": "Step",
+      "x": 0,
+      "y": 360,
+      "step": "SampleGame.Gate.Open, SampleGame.CoreCLR",
+      "slot": "gate",
+      "links": {
+        "seconds": "gatetime"
+      },
+      "bookmark": true
+    },
+    {
+      "id": "finale",
+      "page": "show",
+      "kind": "Terminus",
+      "x": 0,
+      "y": 470,
+      "subpage": "finalep"
+    },
+    {
+      "id": "shown",
+      "page": "show",
+      "kind": "SetValue",
+      "x": 0,
+      "y": 570,
+      "entry": "shows",
+      "value": 1,
+      "note": "Other graphs or code can read it"
+    },
+    {
+      "id": "entry",
+      "page": "finalep",
+      "kind": "Entry",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "ask",
+      "page": "finalep",
+      "kind": "Pick",
+      "x": 0,
+      "y": 90,
+      "chooseBy": "Condition",
+      "branches": [
+        {
+          "condition": {
+            "key": "SampleGame.Gate.IsOpen, SampleGame.CoreCLR",
+            "slot": "gate"
+          }
+        },
+        {}
+      ]
+    },
+    {
+      "id": "walk",
+      "page": "finalep",
+      "kind": "Step",
+      "x": 320,
+      "y": 90,
+      "step": "SampleGame.MoveBy, SampleGame.CoreCLR",
+      "title": "Walk Through",
+      "values": {
+        "Offset": {
+          "type": "xg.math.Vector3",
+          "value": {
+            "x": 0,
+            "y": 0,
+            "z": 6
+          }
+        },
+        "Duration": {
+          "type": "System.Single",
+          "value": 2.0
+        }
+      },
+      "signals": [
+        {
+          "name": "Halfway"
+        }
+      ]
+    },
+    {
+      "id": "bow",
+      "page": "finalep",
+      "kind": "Step",
+      "x": 640,
+      "y": 150,
+      "step": "SampleGame.MoveBy, SampleGame.CoreCLR",
+      "title": "Lower the Lantern",
+      "slot": "left",
+      "values": {
+        "Offset": {
+          "type": "xg.math.Vector3",
+          "value": {
+            "x": 0,
+            "y": -1.5,
+            "z": 0
+          }
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "stay",
+      "page": "finalep",
+      "kind": "Step",
+      "x": 320,
+      "y": 240,
+      "step": "xg.WaitStep, xgSharedKit.Managed",
+      "values": {
+        "Seconds": {
+          "type": "System.Single",
+          "value": 1.0
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": "start",
+      "pin": "next",
+      "to": "wait"
+    },
+    {
+      "id": "w2",
+      "from": "wait",
+      "pin": "next",
+      "to": "lights"
+    },
+    {
+      "id": "w3",
+      "from": "lights",
+      "pin": "next",
+      "to": "open"
+    },
+    {
+      "id": "w4",
+      "from": "open",
+      "pin": "next",
+      "to": "finale"
+    },
+    {
+      "id": "w5",
+      "from": "finale",
+      "pin": "next",
+      "to": "shown"
+    },
+    {
+      "id": "w6",
+      "from": "entry",
+      "pin": "next",
+      "to": "ask"
+    },
+    {
+      "id": "w7",
+      "from": "lights",
+      "pin": "branch:0",
+      "to": "left"
+    },
+    {
+      "id": "w8",
+      "from": "lights",
+      "pin": "branch:1",
+      "to": "right"
+    },
+    {
+      "id": "w9",
+      "from": "ask",
+      "pin": "branch:0",
+      "to": "walk"
+    },
+    {
+      "id": "w10",
+      "from": "ask",
+      "pin": "branch:1",
+      "to": "stay"
+    },
+    {
+      "id": "w11",
+      "from": "walk",
+      "pin": "signal:Halfway",
+      "to": "bow"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c1",
+      "page": "show",
+      "text": "Both at once",
+      "x": 290,
+      "y": 155,
+      "width": 280,
+      "height": 220,
+      "color": "Teal"
+    }
+  ]
+}

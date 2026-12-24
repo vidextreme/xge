@@ -3,7 +3,7 @@
 
 namespace xg
 {
-    public partial class Actor
+    public partial class Actor : IContextObject
     {
         public ActorID ID;
 
@@ -221,6 +221,38 @@ namespace xg
                 remove.Invoke(null, [other]);
         }
 
+        internal bool Holds(object? component) => component is not null && _components.Contains(component);
+
+        // The first component of type, also one that only another module holds: a component of the shared kit then moves to
+        // this module (TakeOver). An actor type gives the actor itself.
+        internal object? ComponentAnywhere(Type type)
+        {
+            if (!IsValid)
+                return null;
+            if (type == typeof(Actor))
+                return this;
+            if (type == typeof(Transform))
+                return Transform;
+            foreach (object component in _components)
+                if (type.IsInstanceOfType(component))
+                    return component;
+            if (type.Assembly != typeof(Actor).Assembly || type.IsAbstract || OtherModuleComponent(type) is not { } other)
+                return null;
+            object own = AddComponent(type);
+            TakeOver(other, own);
+            return own;
+        }
+
+        // The actor by id, as this module's proxy when another module made it; null when it doesn't exist.
+        internal static Actor? Known(ActorID id)
+        {
+            if (id.Value == 0)
+                return null;
+            if (ActorRegistry.TryGet(id, out Actor? actor))
+                return actor;
+            return ScriptRuntime._enginePtr != 0 && ActorTree.GetName(id).Length > 0 ? Adopt(id) : null;
+        }
+
         public bool HasComponent(Type type)
         {
             foreach (object component in _components)
@@ -367,6 +399,8 @@ namespace xg
 
             internal static string GetActorName(ActorID id)
             {
+                if (ScriptRuntime._enginePtr == 0)
+                    return string.Empty;
                 nint ptr = XG_GetActorName(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID);
                 return Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
             }

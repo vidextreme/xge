@@ -79,6 +79,11 @@
     <Compile Include="assets\AudioClipAssets.cs" />
     <Compile Include="assets\AudioEventFiles.cs" />
     <Compile Include="assets\ControlProfileAssets.cs" />
+    <Compile Include="assets\ChoreoAssets.cs" />
+    <Compile Include="choreo\ChoreoCatalog.cs" />
+    <Compile Include="choreo\ChoreoIssues.cs" />
+    <Compile Include="choreo\ChoreoEdit.cs" />
+    <Compile Include="choreo\ChoreoArrange.cs" />
     <Compile Include="tools\ToolUsability.cs" />
     <Compile Include="tools\ITool.cs" />
     <Compile Include="tools\ContextMenus.cs" />
@@ -109,6 +114,7 @@
     <Compile Include="TypeBridge.cs" />
     <Compile Include="ComponentIcons.cs" />
     <Compile Include="ComponentCatalog.cs" />
+    <Compile Include="ValueProperty.cs" />
     <Compile Include="ComponentOrderModel.cs" />
     <Compile Include="picker\PickerModel.cs" />
     <Compile Include="picker\PickerHistory.cs" />

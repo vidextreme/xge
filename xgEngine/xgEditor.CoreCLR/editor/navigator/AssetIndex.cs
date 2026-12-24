@@ -21,6 +21,8 @@ namespace xgEditor.CoreCLR
         Profile,
         PhysicsMaterial,
         ControlProfile,
+        ChoreoGraph,
+        Step,
         Audio,
         Scene,
         Text,
@@ -101,6 +103,9 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 AudioColor = new(118, 196, 126, 255);
         // The icon colour of control profiles (.xcc), also used by the Control Profile Editor.
         public static readonly Color32 ControlProfileColor = new(214, 150, 226, 255);
+        // The icon colour of Choreo Graphs (.xcg), also used by the Choreo Driver component, and of Step assets (.xct).
+        public static readonly Color32 ChoreoGraphColor = new(122, 184, 232, 255);
+        public static readonly Color32 StepColor = new(150, 205, 170, 255);
         // The tag colour of shader files (.hlsl).
         public static readonly Color32 ShaderColor = new(224, 123, 90, 255);
         // The tag colour of Markdown documents (.md).
@@ -121,6 +126,7 @@ namespace xgEditor.CoreCLR
             ["xpp"] = AssetKind.Profile,
             ["xpm"] = AssetKind.PhysicsMaterial,
             ["xcc"] = AssetKind.ControlProfile,
+            ["xcg"] = AssetKind.ChoreoGraph, ["xct"] = AssetKind.Step,
             ["fbx"] = AssetKind.Mesh, ["xcp"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
@@ -228,6 +234,8 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => Icon.Lighting,
             AssetKind.PhysicsMaterial => Icon.Physics,
             AssetKind.ControlProfile => Icon.Game,
+            AssetKind.ChoreoGraph => Icon.Graph,
+            AssetKind.Step => Icon.StepAsset,
             AssetKind.Audio => Icon.Wave,
             AssetKind.Scene => Icon.Scene,
             AssetKind.Document => Icon.MarkdownFile,
@@ -250,6 +258,8 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => ProfileColor,
             AssetKind.PhysicsMaterial => PhysicsMaterialColor,
             AssetKind.ControlProfile => ControlProfileColor,
+            AssetKind.ChoreoGraph => ChoreoGraphColor,
+            AssetKind.Step => StepColor,
             AssetKind.Audio => AudioColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
             AssetKind.Document => DocumentColor,
@@ -273,6 +283,8 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => "Profile",
             AssetKind.PhysicsMaterial => "Physics Material",
             AssetKind.ControlProfile => "Control Profile",
+            AssetKind.ChoreoGraph => "Choreo Graph",
+            AssetKind.Step => "Step",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scene",
             AssetKind.Text => "Text",
@@ -296,6 +308,8 @@ namespace xgEditor.CoreCLR
             AssetKind.Profile => "Profiles",
             AssetKind.PhysicsMaterial => "Physics Materials",
             AssetKind.ControlProfile => "Control Profiles",
+            AssetKind.ChoreoGraph => "Choreo Graphs",
+            AssetKind.Step => "Steps",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scenes",
             AssetKind.Text => "Text",
