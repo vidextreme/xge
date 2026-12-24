@@ -376,8 +376,11 @@ namespace xgEditor.CoreCLR
                 ("Draw calls", stats.Size == 0 ? "-" : stats.DrawCalls.ToString(CultureInfo.InvariantCulture), $"{stats.DrawInstances} meshes",
                     "Mesh draw calls of every view (scene, shadow, material and object draws) and the meshes they drew: draws that share "
                     + "pipeline, material and mesh become one instanced draw", false),
-                ("Culled", stats.Size == 0 ? "-" : stats.Culled.ToString("N0", CultureInfo.InvariantCulture), stats.GpuCulledLists > 0 ? "GPU" : "CPU",
-                    "Meshes the scene and material draws of every view skipped because they are off screen. Long draw lists are culled on the GPU "
+                ("Culled", stats.Size == 0 ? "-" : stats.Culled.ToString("N0", CultureInfo.InvariantCulture), stats.GpuCulledLists == 0 ? "CPU"
+                    : string.Create(CultureInfo.InvariantCulture, $"GPU, {stats.Occluded:N0} hidden"),
+                    "Meshes the scene and material draws of every view skipped because they are off screen or hidden behind others"
+                    + (stats.GpuCulledLists == 0 ? ". " : $" ({stats.Culled - (long)stats.Occluded:N0} off screen, {stats.Occluded:N0} hidden). ")
+                    + "Long draw lists are culled on the GPU "
                     + $"({stats.GpuCulledLists} this frame, {stats.GpuTested:N0} meshes tested) and their counts arrive a few frames late; short ones on the CPU", false),
                 ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",

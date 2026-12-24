@@ -277,8 +277,11 @@ namespace xg
         // tested. Their part of Draws, Culled and DrawInstances is a few frames late.
         uint32_t GpuCulledLists;
         uint32_t GpuTested;
+        // Those of Culled that were in view but hidden behind other meshes (occlusion culling, GPU lists only).
+        uint32_t Occluded;
+        uint32_t Reserved;
     };
-    static_assert(sizeof(RenderStats) == 200, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 208, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

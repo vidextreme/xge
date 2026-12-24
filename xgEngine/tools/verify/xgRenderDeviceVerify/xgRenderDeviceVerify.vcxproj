@@ -87,6 +87,13 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\RendererCore.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\ForwardFeatures.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\ExternalFeatures.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\SettingVolumes.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderPipeline.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\graph\DrawSource.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\GraphExecutor.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\ReadbackStore.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\CommandStream.cpp" />
@@ -110,15 +117,22 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <VerifyShader Include="CSFill" Profile="cs_6_0" Entry="CSMain" />
-    <VerifyShader Include="CSStep" Profile="cs_6_0" Entry="CSMain" />
-    <VerifyShader Include="VSMain" Profile="vs_6_0" Entry="VSMain" />
-    <VerifyShader Include="PSMain" Profile="ps_6_0" Entry="PSMain" />
+    <VerifyShader Include="CSFill" Profile="cs_6_0" Entry="CSMain" Source="device.indirect.hlsl" />
+    <VerifyShader Include="CSStep" Profile="cs_6_0" Entry="CSMain" Source="device.indirect.hlsl" />
+    <VerifyShader Include="VSMain" Profile="vs_6_0" Entry="VSMain" Source="device.indirect.hlsl" />
+    <VerifyShader Include="PSMain" Profile="ps_6_0" Entry="PSMain" Source="device.indirect.hlsl" />
+    <VerifyShader Include="XGForwardVS" Profile="vs_6_0" Entry="VSMain" Source="device.surface.hlsl" />
+    <VerifyShader Include="XGForwardPS" Profile="ps_6_0" Entry="PSMain" Source="device.surface.hlsl" />
+    <VerifyShader Include="XGGBufferPS" Profile="ps_6_0" Entry="PSMain" Source="device.surface.hlsl" />
     <None Include="device.indirect.hlsl" />
+    <None Include="device.surface.hlsl" />
   </ItemGroup>
-  <Target Name="CompileVerifyShaders" BeforeTargets="ClCompile" Inputs="$(MSBuildProjectFile);device.indirect.hlsl;..\..\..\xgShaders\include\buffer.common.hlsli" Outputs="$(IntDir)dxil.%(VerifyShader.Identity).h;$(IntDir)spv.%(VerifyShader.Identity).h">
+  <ItemGroup>
+    <VerifyInclude Include="..\..\..\xgShaders\include\*.hlsli" />
+  </ItemGroup>
+  <Target Name="CompileVerifyShaders" BeforeTargets="ClCompile" Inputs="$(MSBuildProjectFile);%(VerifyShader.Source);@(VerifyInclude)" Outputs="$(IntDir)dxil.%(VerifyShader.Identity).h;$(IntDir)spv.%(VerifyShader.Identity).h">
     <PropertyGroup>
-      <VerifyDxc>"..\..\..\3rdparty\dxc\bin\x64\dxc.exe" -nologo -HV 2021 -O3 -I "..\..\..\xgShaders\include" -E %(VerifyShader.Identity) -T %(VerifyShader.Profile) device.indirect.hlsl</VerifyDxc>
+      <VerifyDxc>"..\..\..\3rdparty\dxc\bin\x64\dxc.exe" -nologo -HV 2021 -O3 -I "..\..\..\xgShaders\include" -E %(VerifyShader.Identity) -T %(VerifyShader.Profile) %(VerifyShader.Source)</VerifyDxc>
     </PropertyGroup>
     <MakeDir Directories="$(IntDir)" />
     <Exec Command="$(VerifyDxc) -Wno-ignored-attributes -Vn _dxil%(VerifyShader.Identity) -Fh &quot;$(IntDir)dxil.%(VerifyShader.Identity).h&quot;" WorkingDirectory="$(ProjectDir)" />

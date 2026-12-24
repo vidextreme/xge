@@ -59,6 +59,84 @@ namespace xg::rg {
         return static_cast<uint64_t>(slots) * 4 + blocks * 12 + pages * 4;
     }
 
+    std::vector<PyramidLevel> PyramidLevels(uint32_t width, uint32_t height)
+    {
+        std::vector<PyramidLevel> levels;
+        uint32_t offset = 0;
+        while (width != 0 && height != 0 && levels.size() < shaders::MaxPyramidLevels)
+        {
+            const bool last = width <= 2 && height <= 2;
+            width = (width + 1) / 2;
+            height = (height + 1) / 2;
+            levels.push_back({ width, height, offset });
+            offset += width * height * static_cast<uint32_t>(sizeof(float));
+            if (last)
+                break;
+        }
+        return levels;
+    }
+
+    uint64_t PyramidBytes(const std::vector<PyramidLevel>& levels)
+    {
+        return levels.empty() ? 0 : levels.back().Offset + static_cast<uint64_t>(levels.back().Width) * levels.back().Height * sizeof(float);
+    }
+
+    void SetPyramid(shaders::OcclusionConstants& constants, const float* viewProjection, uint32_t width, uint32_t height,
+        const std::vector<PyramidLevel>& levels)
+    {
+        std::copy(viewProjection, viewProjection + 16, constants.ViewProjection);
+        constants.Width = width;
+        constants.Height = height;
+        constants.LevelCount = static_cast<uint32_t>(levels.size());
+        for (size_t i = 0; i < levels.size(); ++i)
+            constants.Levels[i] = levels[i].Offset;
+    }
+
+    bool BehindPyramid(const shaders::OcclusionConstants& constants, const float* pyramid, const float* boundsMin, const float* boundsMax)
+    {
+        const float* m = constants.ViewProjection;
+        float from[2] = { 1e30f, 1e30f };
+        float to[2] = { -1e30f, -1e30f };
+        float nearest = 1e30f;
+        for (int corner = 0; corner < 8; ++corner)
+        {
+            const float p[3] = { corner & 1 ? boundsMax[0] : boundsMin[0], corner & 2 ? boundsMax[1] : boundsMin[1], corner & 4 ? boundsMax[2] : boundsMin[2] };
+            float clip[4];
+            for (int c = 0; c < 4; ++c)
+                clip[c] = p[0] * m[c] + p[1] * m[4 + c] + p[2] * m[8 + c] + m[12 + c];
+            if (clip[3] <= 0.0f || clip[2] <= 0.0f)
+                return false;
+            const float size = std::fabs(p[0] * m[2]) + std::fabs(p[1] * m[6]) + std::fabs(p[2] * m[10]) + std::fabs(m[14]);
+            const float place[2] = { clip[0] / clip[3], -clip[1] / clip[3] };
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                from[axis] = (std::min)(from[axis], place[axis]);
+                to[axis] = (std::max)(to[axis], place[axis]);
+            }
+            nearest = (std::min)(nearest, (clip[2] - size * 1e-6f) / clip[3]);
+        }
+        const uint32_t view[2] = { constants.Width, constants.Height };
+        uint32_t first[2];
+        uint32_t last[2];
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            const float size = static_cast<float>(view[axis]);
+            first[axis] = static_cast<uint32_t>((std::min)((std::max)(std::floor((from[axis] * 0.5f + 0.5f) * size) - 1.0f, 0.0f), size - 1.0f));
+            last[axis] = static_cast<uint32_t>((std::min)((std::max)(std::floor((to[axis] * 0.5f + 0.5f) * size) + 1.0f, 0.0f), size - 1.0f));
+        }
+        const uint32_t span = (std::max)(last[0] - first[0], last[1] - first[1]);
+        uint32_t shift = 1;
+        while (shift < constants.LevelCount && (span - 1) >> (shift + 1) != 0 && span > 4)
+            ++shift;
+        const float* level = pyramid + constants.Levels[shift - 1] / sizeof(float);
+        const uint32_t rowTexels = (constants.Width + (1u << shift) - 1) >> shift;
+        float farthest = 0.0f;
+        for (uint32_t y = first[1] >> shift; y <= last[1] >> shift; ++y)
+            for (uint32_t x = first[0] >> shift; x <= last[0] >> shift; ++x)
+                farthest = (std::max)(farthest, level[y * rowTexels + x]);
+        return nearest > farthest;
+    }
+
     CullGroups CullGroupsOf(const shaders::CullConstants& constants)
     {
         CullGroups groups;
@@ -72,6 +150,17 @@ namespace xg::rg {
     {
         for (Entry& entry : _entries)
             Destroy(entry);
+        for (OcclusionEntry& entry : _occlusion)
+            Destroy(entry);
+    }
+
+    void CullBufferStore::Destroy(OcclusionEntry& entry)
+    {
+        if (entry.Value.Pyramid)
+            _device.DestroyBuffer(entry.Value.Pyramid);
+        if (entry.Value.History)
+            _device.DestroyBuffer(entry.Value.History);
+        entry.Value = {};
     }
 
     void CullBufferStore::Destroy(Entry& entry)
@@ -113,16 +202,53 @@ namespace xg::rg {
         return true;
     }
 
-    void CullBufferStore::EndFrame()
+    bool CullBufferStore::AcquireOcclusion(uint64_t key, uint64_t pyramidBytes, uint64_t historyBytes, OcclusionBuffers& buffers)
     {
-        for (size_t i = _entries.size(); i > 0; --i)
+        auto entry = std::find_if(_occlusion.begin(), _occlusion.end(), [key](const OcclusionEntry& item) { return item.Key == key; });
+        if (entry == _occlusion.end())
+            entry = _occlusion.insert(_occlusion.end(), OcclusionEntry{ key });
+        entry->LastUsed = _frame;
+        OcclusionBuffers& value = entry->Value;
+        auto grow = [this](rhi::BufferHandle& buffer, uint64_t& size, uint64_t needed, bool& created, const char* name) {
+            created = false;
+            if (size >= needed && buffer)
+                return true;
+            const uint64_t bytes = ((std::max)(needed, size * 3 / 2) + 15) & ~15ull;
+            if (buffer)
+                _device.DestroyBuffer(buffer);
+            buffer = _device.CreateBuffer({ bytes, rhi::BufferUsage::StorageWrite | rhi::BufferUsage::CopySrc, rhi::MemoryKind::Device, name });
+            size = buffer ? bytes : 0;
+            created = static_cast<bool>(buffer);
+            return created;
+        };
+        const bool pyramid = grow(value.Pyramid, value.PyramidBytes, pyramidBytes, value.PyramidCreated, "GPU Cull Depth Pyramid");
+        const bool history = grow(value.History, value.HistoryBytes, historyBytes, value.HistoryCreated, "GPU Cull Visible Last Frame");
+        if (!pyramid || !history)
         {
-            Entry& entry = _entries[i - 1];
+            Destroy(*entry);
+            return false;
+        }
+        buffers = value;
+        return true;
+    }
+
+    template <typename T>
+    void CullBufferStore::Expire(std::vector<T>& entries)
+    {
+        for (size_t i = entries.size(); i > 0; --i)
+        {
+            T& entry = entries[i - 1];
             if (_frame - entry.LastUsed < KeepFrames)
                 continue;
             Destroy(entry);
-            _entries.erase(_entries.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(i - 1));
         }
+    }
+
+    void CullBufferStore::EndFrame()
+    {
+        Expire(_entries);
+        Expire(_occlusion);
         ++_frame;
     }
 

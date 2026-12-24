@@ -152,6 +152,8 @@ namespace xg {
         // and DrawInstances of those lists come from the newest results read back, FramesInFlight frames old.
         uint32_t GpuCulledLists = 0;
         uint32_t GpuTested = 0;
+        // Those of Culled that were in view but behind others (occlusion culling), from the same results.
+        uint32_t Occluded = 0;
         // A render texture (CreateRenderTarget): renders through the scene camera of CameraActor, only in frames where
         // Active (its Update mode, or a view drawn this frame or the UI samples it).
         bool Target = false;
@@ -196,7 +198,8 @@ namespace xg {
 
     // The draw lists of a view that can be culled on the GPU: its scene and material draws against the camera, and the
     // scene's against the sun shadow.
-    enum class CullListKind : uint32_t { Scene = 0, Materials, Shadow };
+    // SceneLate: the scene draws the occlusion test adds after the depth of Scene's.
+    enum class CullListKind : uint32_t { Scene = 0, Materials, Shadow, SceneLate };
 
     // The ReadbackStore key of a culled list's draw arguments, and the CullBufferStore key of its buffers.
     inline uint64_t CullKey(uint64_t viewId, CullListKind kind)
@@ -294,6 +297,10 @@ namespace xg {
         rhi::PipelineHandle DeferredLightingPipeline;
         // GPU culling: cull.test, cull.count and cull.compact.hlsl.
         rhi::PipelineHandle CullPipelines[3];
+        // Occlusion culling: cull.occlusion.hlsl (in place of cull.test) and cull.pyramid.hlsl; both or neither
+        // (XG_RENDER_OCCLUSION=0).
+        rhi::PipelineHandle OcclusionPipeline;
+        rhi::PipelineHandle PyramidPipeline;
         rhi::BufferHandle LineVertices;
         uint32_t LineVertexCount = 0;
 
@@ -422,6 +429,8 @@ namespace xg {
         rg::BufferRef Work;
         rg::BufferRef Arguments;
         uint64_t Key = 0;
+        // The draws the occlusion test added to an early list of the same draws.
+        bool Late = false;
         explicit operator bool() const { return static_cast<bool>(Work); }
     };
 
@@ -430,6 +439,21 @@ namespace xg {
         CulledList Scene;
         CulledList Materials;
         CulledList Shadow;
+        // With occlusion culling Scene holds only what was visible last frame, and passes that draw the scene draw this
+        // one too. Empty until the first of them added the occlusion passes (ViewOcclusion::Done).
+        CulledList SceneLate;
+    };
+
+    // Occlusion culling of the view's scene draws, planned by View.Cull: what the passes between the early and the late
+    // scene draws need.
+    struct ViewOcclusion
+    {
+        bool Done = false;
+        CulledList Late;
+        rg::BufferRef Pyramid;
+        rg::BufferRef History;
+        shaders::CullConstants Cull = {};
+        shaders::OcclusionConstants Test = {};
     };
 
     class ExternalFeatures;

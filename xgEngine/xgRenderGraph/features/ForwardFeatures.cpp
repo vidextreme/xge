@@ -298,6 +298,7 @@ namespace xg {
             rhi::BufferHandle Work;
             rhi::BufferHandle Arguments;
             uint64_t Key = 0;
+            bool Late = false;
         };
 
         // A list of scene draws, the GPU scene holding one instance per draw (same order) and its GPU culling results.
@@ -414,7 +415,8 @@ namespace xg {
         }
 
         // Records the bins of a list the GPU culled, one indirect draw each, in the order the CPU path batches them. drawn
-        // and culled come from the newest results read back (every instance counts as drawn until then).
+        // and culled come from the newest results read back (every instance counts as drawn until then). A late list moves
+        // its instances from culled, where the early one counted them, to drawn.
         template <typename Classify, typename Begin>
         void RecordBins(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
             const RenderViewState& counts, const char* event, Classify&& classify, Begin&& begin, uint32_t& drawn, uint32_t& culled)
@@ -440,7 +442,7 @@ namespace xg {
                 const DrawClass sort = classify(drawOf(bin));
                 if (!sort.Take)
                     continue;
-                uint32_t visible = tested;
+                uint32_t visible = list.Culled.Late ? 0 : tested;
                 if (b < known)
                 {
                     rhi::DrawIndexedArguments arguments;
@@ -448,7 +450,7 @@ namespace xg {
                     visible = (std::min)(tested, arguments.InstanceCount);
                 }
                 drawn += visible;
-                culled += tested - visible;
+                culled += list.Culled.Late ? 0u - visible : tested - visible;
                 items.push_back({ rg::MakeDrawKey(0, static_cast<uint32_t>(sort.Pipeline), static_cast<uint32_t>(sort.Material), bin.Mesh, 0.0f), b });
             }
             rg::SortDrawItems(items, scratch.Sort);
@@ -587,20 +589,22 @@ namespace xg {
 
         CulledDraws BindCulled(rg::PassContext& context, const CulledList& list)
         {
-            return list ? CulledDraws{ context.Buffer(list.Work), context.Buffer(list.Arguments), list.Key } : CulledDraws{};
+            return list ? CulledDraws{ context.Buffer(list.Work), context.Buffer(list.Arguments), list.Key, list.Late } : CulledDraws{};
         }
 
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
         // also read the view's shadow map and the render textures its materials sample that were rendered earlier in
         // this graph.
         template <typename Record>
-        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false, const CulledList& culled = {})
+        void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool readsShadow = false, const CulledList& culled = {},
+            const CulledList& late = {})
         {
             ViewData& view = *setup.View.Find<ViewData>();
             ViewResources& targets = *setup.View.Find<ViewResources>();
             rg::PassBuilder pass = setup.Graph.AddPass(name);
             pass.SetGroup(view.Group);
             ReadCulled(pass, culled);
+            ReadCulled(pass, late);
             if (const ViewShadow* shadow = readsShadow ? setup.View.Find<ViewShadow>() : nullptr)
                 pass.Read(shadow->Map);
             if (const FrameData* frame = readsShadow ? setup.Frame.Find<FrameData>() : nullptr)
@@ -746,8 +750,106 @@ namespace xg {
             return !resources.WorldOf(state).Draws.empty();
         }
 
+        // One list to cull on the GPU: Occlusion replaces the plain frustum test.
+        struct CullJob
+        {
+            CulledList* List = nullptr;
+            shaders::CullConstants Constants = {};
+            bool Occlusion = false;
+            shaders::OcclusionConstants Test = {};
+        };
+
+        // The constants and buffers of a list's culling: false when the CPU has to cull it.
+        bool PlanCull(RenderResources& resources, rg::RenderGraph& graph, uint64_t viewId, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
+            const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, shaders::CullConstants& constants)
+        {
+            if (!instances.Binned() || instances.Instances() != draws.size())
+                return false;
+            constants = {};
+            constants.SlotCount = instances.Live();
+            constants.BinCount = static_cast<uint32_t>(instances.Bins().size());
+            if (rg::CullGroupsOf(constants).Compact > rg::MaxDispatchGroups)
+                return false;
+            rg::CullBufferStore::Buffers buffers;
+            const uint64_t key = CullKey(viewId, kind);
+            if (!resources.CullBuffers->Acquire(key, rg::CullWorkBytes(constants.SlotCount), rg::CullArgumentBytes(constants.BinCount), buffers))
+                return false;
+            rg::BuildCullPlanes(viewProjection, constants.Planes);
+            constants.Instances = instances.BufferIndex();
+            constants.Slots = instances.SlotBufferIndex();
+            constants.Bins = instances.BinBufferIndex();
+            constants.Work = resources.Device->BufferIndex(buffers.Work);
+            constants.Arguments = resources.Device->BufferIndex(buffers.Arguments);
+            constants.SkipFlags = skipFlags;
+            char label[48];
+            std::snprintf(label, sizeof(label), "%s Instances", name);
+            list.Work = graph.ImportBuffer(label, buffers.Work, buffers.WorkBytes,
+                buffers.Created ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
+            std::snprintf(label, sizeof(label), "%s Arguments", name);
+            list.Arguments = graph.ImportBuffer(label, buffers.Arguments, buffers.ArgumentBytes,
+                buffers.Created ? rhi::BufferState::Undefined : rhi::BufferState::Indirect, rhi::BufferState::Indirect);
+            list.Key = key;
+            if (constants.Work != rhi::InvalidBindless && constants.Arguments != rhi::InvalidBindless)
+                return true;
+            list = {};
+            return false;
+        }
+
+        // The three compute passes that cull jobs, and the readback of their counts. occlusion is the plan their occlusion
+        // tests use (null without any): the early ones read its history, the late one reads its pyramid and writes the history.
+        void AddCullPasses(rg::ViewSetup& setup, RenderResources& resources, const char* group, const char* const names[4], const std::vector<CullJob>& jobs,
+            ViewOcclusion* occlusion)
+        {
+            for (uint32_t step = 0; step < 3; ++step)
+            {
+                rg::PassBuilder pass = setup.Graph.AddPass(names[step], rg::PassType::Compute);
+                pass.SetGroup(group);
+                for (const CullJob& job : jobs)
+                {
+                    job.List->Work = pass.Write(job.List->Work, rg::BufferAccess::StorageWrite);
+                    if (step == 2)
+                        job.List->Arguments = pass.Write(job.List->Arguments, rg::BufferAccess::StorageWrite);
+                    if (step != 0 || !job.Occlusion || !occlusion)
+                        continue;
+                    if (job.Test.Late == 0)
+                    {
+                        pass.Read(occlusion->History, rg::BufferAccess::ShaderRead);
+                        continue;
+                    }
+                    pass.Read(occlusion->Pyramid, rg::BufferAccess::ShaderRead);
+                    occlusion->History = pass.Write(occlusion->History, rg::BufferAccess::StorageWrite);
+                }
+                const rhi::PipelineHandle occlusionPipeline = resources.OcclusionPipeline;
+                pass.SetExecute([pipeline = resources.CullPipelines[step], occlusionPipeline, step, jobs](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    rhi::PipelineHandle bound;
+                    for (const CullJob& job : jobs)
+                    {
+                        const bool occludes = step == 0 && job.Occlusion;
+                        const rhi::PipelineHandle needed = occludes ? occlusionPipeline : pipeline;
+                        if (bound != needed)
+                        {
+                            commands.BindPipeline(needed);
+                            bound = needed;
+                        }
+                        if (occludes)
+                            commands.SetConstants(&job.Test, sizeof(job.Test));
+                        const rg::CullGroups groups = rg::CullGroupsOf(job.Constants);
+                        commands.PushConstants(&job.Constants, sizeof(job.Constants));
+                        commands.Dispatch(step == 0 ? groups.Test : step == 1 ? groups.Count : groups.Compact, 1, 1);
+                    }
+                });
+            }
+            if (!resources.Readbacks)
+                return;
+            for (const CullJob& job : jobs)
+                resources.Readbacks->RequestBuffer(setup.Graph, job.List->Key, job.List->Arguments, 0,
+                    static_cast<uint32_t>(rg::CullArgumentBytes(job.Constants.BinCount)), names[3]);
+        }
+
         // View.Cull: culls the view's long draw lists on the GPU (scene/GpuCulling.h) in three compute passes, each doing
-        // all of the view's lists, and asks for the resulting counts. Passes that draw those lists find them in ViewCulls.
+        // all of the view's lists, and asks for the resulting counts. Passes that draw those lists find them in ViewCulls. With
+        // occlusion culling (ViewOcclusion) the scene list only gets what was visible last frame; AddOcclusion does the rest.
         class CullFeature final : public rg::RenderFeature
         {
         public:
@@ -762,95 +864,134 @@ namespace xg {
                 const RenderWorld& world = _resources.WorldOf(state);
                 const uint32_t skip = HasFlag(state.Flags, RenderViewFlags::HideEditorHidden) ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u;
                 ViewCulls culls;
-                std::vector<Job> jobs;
-                if (ShowsSceneDraws(_resources, state))
-                    Add(setup, state, CullListKind::Scene, "Cull Scene", world.Draws, world.Instances, view.ViewProjection, skip, culls.Scene, jobs);
-                Add(setup, state, CullListKind::Materials, "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, 0, culls.Materials, jobs);
+                ViewOcclusion occlusion;
+                std::vector<CullJob> jobs;
+                bool occludes = false;
+                CullJob job;
+                if (ShowsSceneDraws(_resources, state)
+                    && Plan(setup, state, CullListKind::Scene, "Cull Scene", world.Draws, world.Instances, view.ViewProjection, skip, culls.Scene, job))
+                {
+                    occludes = PlanOcclusion(setup, view, world, job, occlusion);
+                    jobs.push_back(job);
+                }
+                job = {};
+                if (Plan(setup, state, CullListKind::Materials, "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, 0, culls.Materials, job))
+                    jobs.push_back(job);
                 ViewShadow shadow;
-                if (PlanShadow(_resources, state, shadow))
-                    Add(setup, state, CullListKind::Shadow, "Cull Shadow", world.Draws, world.Instances, shadow.Matrix, skip, culls.Shadow, jobs);
+                if (PlanShadow(_resources, state, shadow)
+                    && Plan(setup, state, CullListKind::Shadow, "Cull Shadow", world.Draws, world.Instances, shadow.Matrix, skip, culls.Shadow, job))
+                    jobs.push_back(job);
                 if (jobs.empty())
                     return;
-
-                constexpr const char* Names[3] = { "View.Cull.Test", "View.Cull.Count", "View.Cull.Compact" };
-                for (uint32_t step = 0; step < 3; ++step)
-                {
-                    rg::PassBuilder pass = setup.Graph.AddPass(Names[step], rg::PassType::Compute);
-                    pass.SetGroup(view.Group);
-                    for (const Job& job : jobs)
-                    {
-                        job.List->Work = pass.Write(job.List->Work, rg::BufferAccess::StorageWrite);
-                        if (step == 2)
-                            job.List->Arguments = pass.Write(job.List->Arguments, rg::BufferAccess::StorageWrite);
-                    }
-                    std::vector<shaders::CullConstants> dispatches;
-                    for (const Job& job : jobs)
-                        dispatches.push_back(job.Constants);
-                    pass.SetExecute([pipeline = _resources.CullPipelines[step], step, dispatches = std::move(dispatches)](rg::PassContext& context) {
-                        rhi::CommandList& commands = context.Commands();
-                        commands.BindPipeline(pipeline);
-                        for (const shaders::CullConstants& constants : dispatches)
-                        {
-                            const rg::CullGroups groups = rg::CullGroupsOf(constants);
-                            commands.PushConstants(&constants, sizeof(constants));
-                            commands.Dispatch(step == 0 ? groups.Test : step == 1 ? groups.Count : groups.Compact, 1, 1);
-                        }
-                    });
-                }
-                for (const Job& job : jobs)
-                    if (_resources.Readbacks)
-                        _resources.Readbacks->RequestBuffer(setup.Graph, job.List->Key, job.List->Arguments, 0,
-                            job.Constants.BinCount * static_cast<uint32_t>(sizeof(rhi::DrawIndexedArguments)), "View.Cull.Counts");
+                constexpr const char* Names[4] = { "View.Cull.Test", "View.Cull.Count", "View.Cull.Compact", "View.Cull.Counts" };
+                AddCullPasses(setup, _resources, view.Group, Names, jobs, occludes ? &occlusion : nullptr);
                 setup.View.Add<ViewCulls>() = culls;
+                if (occludes)
+                    setup.View.Add<ViewOcclusion>() = occlusion;
             }
 
         private:
-            struct Job
+            bool Plan(rg::ViewSetup& setup, RenderViewState& state, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
+                const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, CullJob& job)
             {
-                CulledList* List = nullptr;
-                shaders::CullConstants Constants = {};
-            };
-
-            void Add(rg::ViewSetup& setup, RenderViewState& state, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
-                const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, std::vector<Job>& jobs)
-            {
-                if (!instances.Binned() || instances.Instances() != draws.size())
-                    return;
-                Job job;
+                if (!PlanCull(_resources, setup.Graph, state.Id, kind, name, draws, instances, viewProjection, skipFlags, list, job.Constants))
+                    return false;
                 job.List = &list;
-                shaders::CullConstants& constants = job.Constants;
-                constants.SlotCount = instances.Live();
-                constants.BinCount = static_cast<uint32_t>(instances.Bins().size());
-                if (rg::CullGroupsOf(constants).Compact > rg::MaxDispatchGroups)
-                    return;
-                list.Key = CullKey(state.Id, kind);
-                rg::CullBufferStore::Buffers buffers;
-                if (!_resources.CullBuffers->Acquire(list.Key, rg::CullWorkBytes(constants.SlotCount),
-                        static_cast<uint64_t>(constants.BinCount) * sizeof(rhi::DrawIndexedArguments), buffers))
-                    return;
-                rg::BuildCullPlanes(viewProjection, constants.Planes);
-                constants.Instances = instances.BufferIndex();
-                constants.Slots = instances.SlotBufferIndex();
-                constants.Bins = instances.BinBufferIndex();
-                constants.Work = _resources.Device->BufferIndex(buffers.Work);
-                constants.Arguments = _resources.Device->BufferIndex(buffers.Arguments);
-                constants.SkipFlags = skipFlags;
-                if (constants.Work == rhi::InvalidBindless || constants.Arguments == rhi::InvalidBindless)
-                    return;
-                char label[48];
-                std::snprintf(label, sizeof(label), "%s Instances", name);
-                list.Work = setup.Graph.ImportBuffer(label, buffers.Work, buffers.WorkBytes,
-                    buffers.Created ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
-                std::snprintf(label, sizeof(label), "%s Arguments", name);
-                list.Arguments = setup.Graph.ImportBuffer(label, buffers.Arguments, buffers.ArgumentBytes,
-                    buffers.Created ? rhi::BufferState::Undefined : rhi::BufferState::Indirect, rhi::BufferState::Indirect);
                 ++state.GpuCulledLists;
-                state.GpuTested += constants.SlotCount;
-                jobs.push_back(job);
+                state.GpuTested += job.Constants.SlotCount;
+                return true;
+            }
+
+            // Makes the scene's job the early half of occlusion culling: false when the view does without it. The overdraw
+            // view shows everything that would be drawn, and writes no depth to test against.
+            bool PlanOcclusion(rg::ViewSetup& setup, const ViewData& view, const RenderWorld& world, CullJob& job, ViewOcclusion& occlusion)
+            {
+                const RenderViewState& state = *view.View;
+                if (!_resources.OcclusionPipeline || !_resources.PyramidPipeline || !_resources.LitPipeline || state.DebugMode == RenderViewDebugMode::Overdraw)
+                    return false;
+                const std::vector<rg::PyramidLevel> levels = rg::PyramidLevels(state.Width, state.Height);
+                rg::CullBufferStore::OcclusionBuffers buffers;
+                if (levels.empty() || !_resources.CullBuffers->AcquireOcclusion(CullKey(state.Id, CullListKind::Scene), rg::PyramidBytes(levels),
+                        static_cast<uint64_t>(world.Instances.Instances()) * sizeof(uint32_t), buffers))
+                    return false;
+                shaders::OcclusionConstants& test = occlusion.Test;
+                rg::SetPyramid(test, view.ViewProjection, state.Width, state.Height, levels);
+                test.History = _resources.Device->BufferIndex(buffers.History);
+                test.Pyramid = _resources.Device->BufferIndex(buffers.Pyramid);
+                test.TakeAll = buffers.HistoryCreated ? 1u : 0u;
+                occlusion.Pyramid = setup.Graph.ImportBuffer("Depth Pyramid", buffers.Pyramid, buffers.PyramidBytes,
+                    buffers.PyramidCreated ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
+                occlusion.History = setup.Graph.ImportBuffer("Visible Last Frame", buffers.History, buffers.HistoryBytes,
+                    buffers.HistoryCreated ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
+                if (test.History == rhi::InvalidBindless || test.Pyramid == rhi::InvalidBindless
+                    || !PlanCull(_resources, setup.Graph, state.Id, CullListKind::SceneLate, "Cull Scene Late", world.Draws, world.Instances, view.ViewProjection,
+                        job.Constants.SkipFlags, occlusion.Late, occlusion.Cull))
+                    return false;
+                occlusion.Late.Late = true;
+                job.Occlusion = true;
+                job.Test = test;
+                return true;
             }
 
             RenderResources& _resources;
         };
+
+        // Occlusion culling, after the first pass that drew the view's early scene list: reduces the view's depth to the
+        // pyramid, tests the scene again and publishes the late list (ViewCulls::SceneLate). True when that pass has to draw
+        // the late list now; false when the view has no occlusion culling or an earlier pass did this.
+        bool AddOcclusion(rg::ViewSetup& setup, RenderResources& resources)
+        {
+            ViewOcclusion* occlusion = setup.View.Find<ViewOcclusion>();
+            if (!occlusion || occlusion->Done)
+                return false;
+            occlusion->Done = true;
+            const ViewData& view = *setup.View.Find<ViewData>();
+            const RenderViewState& state = *view.View;
+            const rg::TextureRef depth = setup.View.Find<ViewResources>()->Depth;
+            {
+                rg::PassBuilder pass = setup.Graph.AddPass("View.Occlusion.Depth", rg::PassType::Compute);
+                pass.SetGroup(view.Group);
+                pass.Read(depth);
+                occlusion->Pyramid = pass.Write(occlusion->Pyramid, rg::BufferAccess::StorageWrite);
+                const rg::BufferRef pyramid = occlusion->Pyramid;
+                const uint32_t index = occlusion->Test.Pyramid;
+                pass.SetExecute([pipeline = resources.PyramidPipeline, depth, pyramid, index, width = state.Width, height = state.Height](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    commands.BindPipeline(pipeline);
+                    shaders::PyramidConstants constants = {};
+                    constants.Pyramid = index;
+                    constants.Depth = context.BindlessIndex(depth);
+                    constants.FromDepth = 1;
+                    constants.SourceWidth = width;
+                    constants.SourceHeight = height;
+                    for (const rg::PyramidLevel& level : rg::PyramidLevels(width, height))
+                    {
+                        if (constants.FromDepth == 0)
+                            commands.BufferBarrier(context.Buffer(pyramid), rhi::BufferState::Storage, rhi::BufferState::Storage);
+                        constants.TargetOffset = level.Offset;
+                        commands.PushConstants(&constants, sizeof(constants));
+                        commands.Dispatch((level.Width + 7) / 8, (level.Height + 7) / 8, 1);
+                        constants.FromDepth = 0;
+                        constants.SourceOffset = level.Offset;
+                        constants.SourceWidth = level.Width;
+                        constants.SourceHeight = level.Height;
+                    }
+                });
+            }
+            CullJob job;
+            job.List = &occlusion->Late;
+            job.Constants = occlusion->Cull;
+            job.Occlusion = true;
+            job.Test = occlusion->Test;
+            job.Test.Late = 1;
+            constexpr const char* Names[4] = { "View.Occlusion.Test", "View.Occlusion.Count", "View.Occlusion.Compact", "View.Occlusion.Counts" };
+            AddCullPasses(setup, resources, view.Group, Names, { job }, occlusion);
+            setup.View.Find<ViewCulls>()->SceneLate = occlusion->Late;
+            const rg::ReadbackStore::Result* results = resources.Readbacks ? resources.Readbacks->Latest(occlusion->Late.Key) : nullptr;
+            if (results && results->Data.size() >= sizeof(uint32_t))
+                std::memcpy(&view.View->Occluded, results->Data.data() + results->Data.size() - sizeof(uint32_t), sizeof(uint32_t));
+            return true;
+        }
 
         // View.Shadow: the sun's shadow map for the view (a transient depth texture), drawn from the shadow casters of the
         // view's world. Only views lit by a world whose environment names a directional shadow light get one; the map is
@@ -1208,12 +1349,21 @@ namespace xg {
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
                 const xgSharedPtr<ViewShadow> shadow = ShadowOf(setup);
-                const CulledList culled = CullsOf(setup).Scene;
-                AddViewPass(setup, "View.Scene", [resources, state, data, shadow, culled, mode](rg::PassContext& context) {
-                    const RenderWorld& world = resources->WorldOf(*state);
-                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
-                        HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, BindShadow(context, shadow), mode);
-                }, true, culled);
+                auto draw = [&](const char* name, const CulledList& culled, const CulledList& late) {
+                    AddViewPass(setup, name, [resources, state, data, shadow, culled, late, mode](rg::PassContext& context) {
+                        const RenderWorld& world = resources->WorldOf(*state);
+                        const bool skipEditorHidden = HasFlag(state->Flags, RenderViewFlags::HideEditorHidden);
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
+                            skipEditorHidden, *state, BindShadow(context, shadow), mode);
+                        if (late)
+                            RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, late) },
+                                data->ViewProjection, skipEditorHidden, *state, BindShadow(context, shadow), mode);
+                    }, true, culled, late);
+                };
+                const ViewCulls culls = CullsOf(setup);
+                draw("View.Scene", culls.Scene, culls.SceneLate);
+                if (AddOcclusion(setup, _resources))
+                    draw("View.Scene.Late", CullsOf(setup).SceneLate, {});
             }
 
         private:
@@ -1286,43 +1436,62 @@ namespace xg {
                 const bool materials = AnyInMode(_resources, state->MaterialDraws, state->Instances, DrawMode::GBuffer);
                 if (!targets || !_resources.DeferredLightingPipeline || (!scene && !materials) || state->DebugMode == RenderViewDebugMode::Overdraw)
                     return;
-                rg::PassBuilder pass = setup.Graph.AddPass("View.GBuffer");
+                ViewGBuffer& gbuffer = setup.View.Add<ViewGBuffer>();
+                const ViewCulls culls = CullsOf(setup);
+                AddPass(setup, view, *targets, gbuffer, "View.GBuffer", true, scene, materials ? &culls.Materials : nullptr, culls.Scene);
+                if (scene && AddOcclusion(setup, _resources))
+                    AddPass(setup, view, *targets, gbuffer, "View.GBuffer.Late", false, true, nullptr, CullsOf(setup).SceneLate);
+            }
+
+        private:
+            // Draws into the view's G-buffer, which the first pass creates: the material draws unless materials is null (their
+            // culled list), and the scene draws.
+            void AddPass(rg::ViewSetup& setup, const ViewData& view, ViewResources& targets, ViewGBuffer& gbuffer, const char* name, bool first, bool scene,
+                const CulledList* materials, const CulledList& sceneList)
+            {
+                RenderViewState* state = view.View;
+                rg::PassBuilder pass = setup.Graph.AddPass(name);
                 pass.SetGroup(view.Group);
-                ViewCulls culls = CullsOf(setup);
                 if (scene)
-                    ReadCulled(pass, culls.Scene);
+                    ReadCulled(pass, sceneList);
                 if (materials)
-                    ReadCulled(pass, culls.Materials);
+                    ReadCulled(pass, *materials);
                 if (const FrameData* frame = setup.Frame.Find<FrameData>())
                     for (uint64_t target : state->ReadTargets)
                         for (const auto& entry : frame->ViewColors)
                             if (entry.first == target)
                                 pass.Read(entry.second);
-                ViewGBuffer& gbuffer = setup.View.Add<ViewGBuffer>();
+                if (first)
+                {
+                    gbuffer.Albedo = CreateViewTexture(pass, *state, "G-Buffer Albedo", RenderResources::GBufferAlbedoFormat, RenderResources::GBufferAlbedoTarget);
+                    gbuffer.Normal = CreateViewTexture(pass, *state, "G-Buffer Normal", RenderResources::GBufferNormalFormat);
+                    gbuffer.Material = CreateViewTexture(pass, *state, "G-Buffer Material", RenderResources::GBufferMaterialFormat);
+                }
                 const float zero[4] = {};
-                targets->Color = pass.WriteColor(targets->Color, rhi::LoadOp::Load);
-                gbuffer.Albedo = pass.WriteColor(CreateViewTexture(pass, *state, "G-Buffer Albedo", RenderResources::GBufferAlbedoFormat,
-                    RenderResources::GBufferAlbedoTarget), rhi::LoadOp::Clear, zero);
-                gbuffer.Normal = pass.WriteColor(CreateViewTexture(pass, *state, "G-Buffer Normal", RenderResources::GBufferNormalFormat), rhi::LoadOp::Clear, zero);
-                gbuffer.Material = pass.WriteColor(CreateViewTexture(pass, *state, "G-Buffer Material", RenderResources::GBufferMaterialFormat), rhi::LoadOp::Clear, zero);
-                targets->Depth = pass.WriteDepth(targets->Depth, rhi::LoadOp::Load);
+                const rhi::LoadOp load = first ? rhi::LoadOp::Clear : rhi::LoadOp::Load;
+                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
+                gbuffer.Albedo = pass.WriteColor(gbuffer.Albedo, load, zero);
+                gbuffer.Normal = pass.WriteColor(gbuffer.Normal, load, zero);
+                gbuffer.Material = pass.WriteColor(gbuffer.Material, load, zero);
+                targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
-                pass.SetExecute([resources, state, data, scene, materials, culls](rg::PassContext& context) {
+                const bool drawsMaterials = materials != nullptr;
+                const CulledList materialList = materials ? *materials : CulledList{};
+                pass.SetExecute([resources, state, data, scene, drawsMaterials, materialList, sceneList](rg::PassContext& context) {
                     const ShadowBinding none;
-                    if (materials)
-                        RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culls.Materials) },
+                    if (drawsMaterials)
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, materialList) },
                             data->ViewProjection, false, *state, none, DrawMode::GBuffer);
                     if (scene)
                     {
                         const RenderWorld& world = resources->WorldOf(*state);
-                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, data->ViewProjection,
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, sceneList) }, data->ViewProjection,
                             HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, none, DrawMode::GBuffer);
                     }
                 });
             }
 
-        private:
             RenderResources& _resources;
         };
 
@@ -1689,8 +1858,13 @@ namespace xg {
                         pass.Read(entry.second);
         const bool clear = (flags & XG_RenderDrawObjectsClear) != 0;
         const bool selectedOnly = (flags & XG_RenderDrawObjectsSelected) != 0;
-        const ViewCulls culls = selectedOnly ? ViewCulls{} : CullsOf(setup);
+        ViewCulls culls = selectedOnly ? ViewCulls{} : CullsOf(setup);
+        const ViewOcclusion* occlusion = setup.View.Find<ViewOcclusion>();
+        const ViewResources* targets = setup.View.Find<ViewResources>();
+        if (occlusion && (!occlusion->Done || clear || !targets || depth != targets->Depth))
+            culls.Scene = culls.SceneLate = {};
         ReadCulled(pass, culls.Scene);
+        ReadCulled(pass, culls.SceneLate);
         ReadCulled(pass, culls.Materials);
         constexpr float transparent[4] = {};
         color = pass.WriteColor(color, clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load, transparent);
@@ -1713,6 +1887,9 @@ namespace xg {
                 const RenderWorld& world = shared->WorldOf(*state);
                 RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, data->ViewProjection,
                     HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound, selectedOnly);
+                if (culls.SceneLate)
+                    RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.SceneLate) },
+                        data->ViewProjection, HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound);
             }
         });
     }

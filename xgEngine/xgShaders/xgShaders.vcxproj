@@ -45,6 +45,8 @@
     <None Include="src\pass.upsample.hlsl" />
     <None Include="src\pass.deferred.hlsl" />
     <None Include="src\cull.test.hlsl" />
+    <None Include="src\cull.occlusion.hlsl" />
+    <None Include="src\cull.pyramid.hlsl" />
     <None Include="src\cull.count.hlsl" />
     <None Include="src\cull.compact.hlsl" />
     <None Include="include\cull.common.hlsli" />

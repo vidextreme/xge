@@ -82,6 +82,40 @@ namespace xg::shaders {
     };
     static_assert(sizeof(CullConstants) == 128, "CullConstants must match cull.common.hlsli");
 
+    // src/cull.occlusion.hlsl XGOcclusionConstants (SetConstants): the view-projection's rows, the bindless indices of the
+    // visibility history (one uint per instance) and the depth pyramid, the step (Late: after the pyramid; TakeAll: no
+    // history yet, so everything in view is drawn early), the view's size and the pyramid levels' byte offsets.
+    inline constexpr uint32_t MaxPyramidLevels = 16;
+    struct OcclusionConstants
+    {
+        float ViewProjection[16];
+        uint32_t History;
+        uint32_t Pyramid;
+        uint32_t Late;
+        uint32_t TakeAll;
+        uint32_t Width;
+        uint32_t Height;
+        uint32_t LevelCount;
+        uint32_t Reserved;
+        uint32_t Levels[MaxPyramidLevels];
+    };
+    static_assert(sizeof(OcclusionConstants) == 160, "OcclusionConstants must match cull.occlusion.hlsl");
+
+    // src/cull.pyramid.hlsl XGPyramidConstants: one level, from the depth texture (bindless index Depth) or the level at
+    // SourceOffset bytes of the pyramid buffer.
+    struct PyramidConstants
+    {
+        uint32_t Pyramid;
+        uint32_t Depth;
+        uint32_t FromDepth;
+        uint32_t SourceOffset;
+        uint32_t TargetOffset;
+        uint32_t SourceWidth;
+        uint32_t SourceHeight;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(PyramidConstants) == 32, "PyramidConstants must match cull.pyramid.hlsl");
+
     // include/surface.common.hlsli XGPass (b2, set 1 binding 1): the lights and camera of the view being drawn. Ambient.w
     // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when
     // surfaces use the fixed editor light.

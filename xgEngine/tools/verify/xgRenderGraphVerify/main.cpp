@@ -1937,6 +1937,118 @@ namespace
         constants.BinCount = 5000;
         const CullGroups groups = CullGroupsOf(constants);
         XG_CHECK(groups.Test == 65 && groups.Count == 2 && groups.Compact == 79);
+        XG_CHECK(CullArgumentBytes(3) == 64);
+
+        CullBufferStore::OcclusionBuffers memory;
+        XG_CHECK(store.AcquireOcclusion(1, 1000, 400, memory) && memory.PyramidCreated && memory.HistoryCreated);
+        const rhi::BufferHandle history = memory.History;
+        XG_CHECK(store.AcquireOcclusion(1, 5000, 400, memory) && memory.PyramidCreated && !memory.HistoryCreated && memory.History.Id == history.Id);
+        XG_CHECK(store.AcquireOcclusion(1, 800, 4000, memory) && !memory.PyramidCreated && memory.HistoryCreated && memory.HistoryBytes >= 4000);
+        for (uint64_t i = 0; i <= CullBufferStore::KeepFrames; ++i)
+            store.EndFrame();
+        XG_CHECK(store.Count() == 0);
+    }
+
+    // A box called hidden must have every pixel it can touch covered by something nearer, at view sizes that don't halve
+    // evenly; boxes in front, or reaching the near plane, are never hidden.
+    void TestDepthPyramid()
+    {
+        const std::vector<PyramidLevel> sizes = PyramidLevels(333, 187);
+        XG_CHECK(sizes.size() == 9 && sizes[0].Width == 167 && sizes[0].Height == 94 && sizes[1].Offset == 167 * 94 * 4 && sizes.back().Width == 1 && sizes.back().Height == 1);
+        XG_CHECK(PyramidLevels(1, 1).size() == 1 && PyramidLevels(2, 2).size() == 1 && PyramidLevels(3, 1).size() == 2 && PyramidLevels(0, 5).empty());
+        XG_CHECK(PyramidBytes(PyramidLevels(4, 4)) == (4 + 1) * 4);
+
+        std::mt19937 random(11);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        uint32_t hidden = 0;
+        uint32_t wrong = 0;
+        uint32_t missed = 0;
+        for (uint32_t scene = 0; scene < 60; ++scene)
+        {
+            const uint32_t width = 40 + random() % 300;
+            const uint32_t height = 40 + random() % 200;
+            const bool perspective = scene % 3 != 0;
+            const Mat4x4 view = Mat4x4::LookAtLH(Vec3(unit(random) * 5.0f, 2.0f, -10.0f), Vec3(0.0f, 0.0f, 10.0f), Vec3(0.0f, 1.0f, 0.0f));
+            const Mat4x4 projection = perspective ? Mat4x4::PerspectiveFovLH(1.0f, static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f)
+                : Mat4x4::OrthographicLH(30.0f, 20.0f, 0.1f, 100.0f);
+            const Mat4x4 matrix = view * projection;
+            float m[16];
+            std::memcpy(m, &matrix, sizeof(m));
+            auto depthAt = [perspective](float distance) { return perspective ? 100.0f / 99.9f * (1.0f - 0.1f / distance) : (distance - 0.1f) / 99.9f; };
+            std::vector<float> depth(static_cast<size_t>(width) * height, 1.0f);
+            for (uint32_t wall = 0; wall < 6; ++wall)
+            {
+                const uint32_t x0 = random() % width, y0 = random() % height;
+                const uint32_t x1 = (std::min)(width, x0 + width / 2), y1 = (std::min)(height, y0 + height / 2);
+                const float value = depthAt(8.0f + 6.0f * (unit(random) + 1.0f));
+                for (uint32_t y = y0; y < y1; ++y)
+                    for (uint32_t x = x0; x < x1; ++x)
+                        depth[y * width + x] = (std::min)(depth[y * width + x], value);
+            }
+            const std::vector<PyramidLevel> levels = PyramidLevels(width, height);
+            std::vector<float> pyramid(static_cast<size_t>(PyramidBytes(levels) / sizeof(float)), 0.0f);
+            for (size_t l = 0; l < levels.size(); ++l)
+                for (uint32_t y = 0; y < height; ++y)
+                    for (uint32_t x = 0; x < width; ++x)
+                    {
+                        float& texel = pyramid[levels[l].Offset / sizeof(float) + (y >> (l + 1)) * levels[l].Width + (x >> (l + 1))];
+                        texel = (std::max)(texel, depth[y * width + x]);
+                    }
+            shaders::OcclusionConstants constants = {};
+            SetPyramid(constants, m, width, height, levels);
+            for (uint32_t i = 0; i < 1000; ++i)
+            {
+                float low[3];
+                float high[3];
+                const float spread[3] = { 12.0f, 8.0f, 20.0f };
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    const float center = unit(random) * spread[axis] + (axis == 2 ? 10.0f : 0.0f);
+                    const float extent = std::fabs(unit(random)) * 1.5f;
+                    low[axis] = center - extent;
+                    high[axis] = center + extent;
+                }
+                float from[2] = { 1e9f, 1e9f };
+                float to[2] = { -1e9f, -1e9f };
+                float nearest = 1e9f;
+                bool reachesCamera = false;
+                for (int corner = 0; corner < 8; ++corner)
+                {
+                    const float p[3] = { corner & 1 ? high[0] : low[0], corner & 2 ? high[1] : low[1], corner & 4 ? high[2] : low[2] };
+                    double clip[4];
+                    for (int c = 0; c < 4; ++c)
+                        clip[c] = static_cast<double>(p[0]) * m[c] + static_cast<double>(p[1]) * m[4 + c] + static_cast<double>(p[2]) * m[8 + c] + m[12 + c];
+                    reachesCamera |= clip[3] <= 0.0 || clip[2] <= 0.0;
+                    const float x = static_cast<float>((clip[0] / clip[3] * 0.5 + 0.5) * width);
+                    const float y = static_cast<float>((0.5 - clip[1] / clip[3] * 0.5) * height);
+                    from[0] = (std::min)(from[0], x);
+                    from[1] = (std::min)(from[1], y);
+                    to[0] = (std::max)(to[0], x);
+                    to[1] = (std::max)(to[1], y);
+                    nearest = (std::min)(nearest, static_cast<float>(clip[2] / clip[3]));
+                }
+                const bool says = BehindPyramid(constants, pyramid.data(), low, high);
+                if (reachesCamera)
+                {
+                    wrong += says ? 1 : 0;
+                    continue;
+                }
+                bool visible = false;
+                bool touches = false;
+                for (int y = (std::max)(0, static_cast<int>(std::floor(from[1]))); y <= (std::min)(static_cast<int>(height) - 1, static_cast<int>(std::floor(to[1]))); ++y)
+                    for (int x = (std::max)(0, static_cast<int>(std::floor(from[0]))); x <= (std::min)(static_cast<int>(width) - 1, static_cast<int>(std::floor(to[0]))); ++x)
+                    {
+                        touches = true;
+                        visible |= nearest <= depth[static_cast<size_t>(y) * width + x];
+                    }
+                hidden += says ? 1 : 0;
+                wrong += says && visible ? 1 : 0;
+                missed += !says && !visible && touches ? 1 : 0;
+            }
+        }
+        std::printf("depth pyramid: %u hidden, %u more could be\n", hidden, missed);
+        XG_CHECK(wrong == 0);
+        XG_CHECK(hidden > 3000 && missed < hidden);
     }
 
     // Render features of modules: a failed setup is rolled back with Save/Restore, and passes keep their owner module.
@@ -2310,6 +2422,7 @@ int main()
     TestChangedInstances();
     TestCullPlanes();
     TestCullBuffers();
+    TestDepthPyramid();
     TestSettingVolumes();
     TestViewFingerprint();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);

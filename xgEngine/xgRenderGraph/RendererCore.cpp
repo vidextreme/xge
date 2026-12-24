@@ -9,6 +9,8 @@
 #include "features/ViewFingerprint.h"
 #include "dxil.cull.compact.h"
 #include "dxil.cull.count.h"
+#include "dxil.cull.occlusion.h"
+#include "dxil.cull.pyramid.h"
 #include "dxil.cull.test.h"
 #include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
@@ -24,6 +26,8 @@
 #include "dxil.scene.unlit.h"
 #include "spv.cull.compact.h"
 #include "spv.cull.count.h"
+#include "spv.cull.occlusion.h"
+#include "spv.cull.pyramid.h"
 #include "spv.cull.test.h"
 #include "spv.pass.blur.h"
 #include "spv.pass.copy.h"
@@ -322,9 +326,10 @@ namespace xg {
             std::snprintf(recording, sizeof(recording), "on, %u workers", parallel.Jobs->WorkerCount());
         else
             std::snprintf(recording, sizeof(recording), "%s", _jobs ? "off (XG_RENDER_PARALLEL)" : "off (no workers)");
-        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s, GPU culling %s)", _name,
+        xg::Log(xg::MessageType::Success, "%s: initialized (%s%s, bindless, %u frames in flight, transient aliasing %s, parallel recording %s, instancing %s, GPU culling %s, occlusion culling %s)", _name,
             caps.AdapterName, caps.Software ? ", software rendering" : "", rhi::FramesInFlight, _executor->Aliasing() ? "on" : caps.PlacedTextures ? "off (XG_RENDER_NO_ALIAS)" : "off (no placed textures)", recording,
-            _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)", !cullSwitch ? "off (XG_RENDER_GPU_CULLING)" : cullReady ? "on" : "off (no support)");
+            _resources.MaxBatch > 1 ? "on" : "off (XG_RENDER_INSTANCING)", !cullSwitch ? "off (XG_RENDER_GPU_CULLING)" : cullReady ? "on" : "off (no support)",
+            !cullSwitch || !cullReady ? "off" : _resources.OcclusionPipeline && _resources.PyramidPipeline ? "on" : "off (XG_RENDER_OCCLUSION)");
         return true;
     }
 
@@ -472,6 +477,18 @@ namespace xg {
                 else
                     xg::Log(xg::MessageType::Warning, "%s: a culling pipeline failed to create; draws are culled on the CPU", _name);
             }
+            if (EnvironmentNumber("XG_RENDER_OCCLUSION", 1) != 0)
+            {
+                _resources.OcclusionPipeline = _device->CreateComputePipeline({ Bytecode(shaders::dxil::_cullOcclusionCS, sizeof(shaders::dxil::_cullOcclusionCS),
+                    shaders::spirv::_cullOcclusionCS, sizeof(shaders::spirv::_cullOcclusionCS)), "Cull Occlusion" });
+                _resources.PyramidPipeline = _device->CreateComputePipeline({ Bytecode(shaders::dxil::_cullPyramidCS, sizeof(shaders::dxil::_cullPyramidCS),
+                    shaders::spirv::_cullPyramidCS, sizeof(shaders::spirv::_cullPyramidCS)), "Cull Depth Pyramid" });
+                for (const rhi::PipelineHandle pipeline : { _resources.OcclusionPipeline, _resources.PyramidPipeline })
+                    if (pipeline)
+                        _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+                if (!_resources.OcclusionPipeline || !_resources.PyramidPipeline)
+                    xg::Log(xg::MessageType::Warning, "%s: an occlusion culling pipeline failed to create; hidden draws aren't culled", _name);
+            }
         }
 
         std::vector<SceneVertex> lineVertices;
@@ -588,6 +605,7 @@ namespace xg {
             stats.DrawInstances += view.DrawInstances;
             stats.GpuCulledLists += view.GpuCulledLists;
             stats.GpuTested += view.GpuTested;
+            stats.Occluded += view.Occluded;
         }
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
         stats.Instances = _resources.MainWorld().Instances.Live();
@@ -1103,8 +1121,8 @@ namespace xg {
         {
             drawn += view.Drawn;
             culled += view.Culled;
-            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled, %u draw calls for %u meshes, %u lists culled on the GPU", static_cast<unsigned long long>(view.Id),
-                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : view.Active ? rg::NameOf(KindOf(view)) : "unchanged", view.Width, view.Height, view.Drawn, view.Culled,
+            xg::Log(xg::MessageType::Info, "[Render] view %llu (%s, %ux%u): %u draws, %u culled (%u hidden behind others), %u draw calls for %u meshes, %u lists culled on the GPU", static_cast<unsigned long long>(view.Id),
+                view.Target ? (view.Active ? "render texture" : "render texture, skipped") : view.Active ? rg::NameOf(KindOf(view)) : "unchanged", view.Width, view.Height, view.Drawn, view.Culled, view.Occluded,
                 view.DrawCalls, view.DrawInstances, view.GpuCulledLists);
         }
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, GPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
@@ -1295,6 +1313,7 @@ namespace xg {
         view.DrawInstances = 0;
         view.GpuCulledLists = 0;
         view.GpuTested = 0;
+        view.Occluded = 0;
         if (!view.Active || !ResolveViewCamera(view))
             return;
         UpdateHistory(view);

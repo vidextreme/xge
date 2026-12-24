@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // GPU culling, step 3: writes the visible instances of every bin next to each other, in list order, and each bin's draw
-// arguments (rhi::DrawIndexedArguments). One thread per slot or bin, whichever are more.
+// arguments (rhi::DrawIndexedArguments), then the list's hidden slots. One thread per slot or bin, whichever are more.
 #include "../include/cull.common.hlsli"
 
 uint2 MaskOf(uint slot)
@@ -17,11 +17,11 @@ uint VisibleBefore(uint slot)
     uint page = block / 64;
     uint count = 0;
     for (uint i = 0; i < page; ++i)
-        count += XGRWBuffers[XGCull.Work].Load(XGCullPageOffset(i));
+        count += XGRWBuffers[XGCull.Work].Load(XGCullPageOffset(i)) & 0xFFFF;
     if (block >= XGCullBlocks())
     {
         if (block % 64 != 0)
-            count += XGRWBuffers[XGCull.Work].Load(XGCullPageOffset(page));
+            count += XGRWBuffers[XGCull.Work].Load(XGCullPageOffset(page)) & 0xFFFF;
         return count;
     }
     count += XGRWBuffers[XGCull.Work].Load(XGCullBlockOffset(block));
@@ -55,5 +55,12 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         uint visible = VisibleBefore(bin.x + bin.y) - VisibleBefore(bin.x);
         XGRWBuffers[XGCull.Arguments].Store4(id.x * XGCullArgumentStride, uint4(bin.z, visible, 0, 0));
         XGRWBuffers[XGCull.Arguments].Store(id.x * XGCullArgumentStride + 16, 0);
+    }
+    if (id.x == 0)
+    {
+        uint hidden = 0;
+        for (uint page = 0; page < (XGCullBlocks() + 63) / 64; ++page)
+            hidden += XGRWBuffers[XGCull.Work].Load(XGCullPageOffset(page)) >> 16;
+        XGRWBuffers[XGCull.Arguments].Store(XGCull.BinCount * XGCullArgumentStride, hidden);
     }
 }

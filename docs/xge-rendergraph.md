@@ -18,6 +18,7 @@ Every frame xge draws goes through one render graph. Renderer features declare p
 | Frame panel (passes, GPU timings, resources, frame graph), view debug modes | Working |
 | Instancing (draws sharing pipeline, material and mesh become one draw over the GPU scene) | Working |
 | GPU frustum culling with indirect draws (long draw lists) | Working |
+| GPU occlusion culling (objects hidden behind others) | Working |
 | Async compute, GPU-driven geometry, ray tracing | Planned |
 
 ---
@@ -83,7 +84,9 @@ xg.Forward                                xg.Deferred
   View.Clear                                View.Clear
   View.Lit                                  View.Lit
   View.Materials                            View.GBuffer          up to 4 targets
-  View.Scene        lit surface draws       View.DeferredLighting
+  View.Scene        lit surface draws       View.Occlusion        what the first draws hide
+  View.Occlusion    what those draws hide   View.GBuffer.Late     what came into sight
+  View.Scene.Late   what came into sight    View.DeferredLighting
                                             View.Materials        forward-only shaders
                                             View.Scene            forward-only shaders
   ── gap AfterOpaque ──                     (same gaps and tail)
@@ -370,6 +373,19 @@ Instances keep their list order inside a bin, so a still camera gives a still pi
 
 A bin holds one material, so shadow passes, which used to merge materials, take more draw calls than on the CPU path.
 
+### Occlusion culling
+
+Scene draws that the GPU culls are also tested against what stands in front of them. A view draws them in two steps:
+
+1. **Early.** Draw the instances that are in view and were visible last frame.
+2. **Pyramid.** Reduce the depth buffer to a pyramid (`View.Occlusion.Depth`). Each texel holds the farthest depth of the pixels it covers, and each level is half the size of the one before.
+3. **Test.** Compare the box of every instance in view with the pyramid (`View.Occlusion.Test`). It is hidden when its nearest point is behind the farthest depth stored where it would appear. The result is remembered for the next frame.
+4. **Late.** Draw the visible instances that step 1 left out (`View.Scene.Late`, or `View.GBuffer.Late` in deferred views). With a still camera there are none.
+
+What is remembered only decides which step draws an object, so the picture is the same after a camera cut or a fast turn. A wrong guess costs time, not pixels.
+
+Boxes that touch the camera's near plane and meshes without bounds are never hidden. Shadows, material previews and the Overdraw view don't use occlusion culling. A Draw Objects feature that clears the depth or brings its own is culled on the CPU instead, since objects hidden in the view may show there.
+
 ### Shaders
 
 Surface shaders that write `EvaluateSurface` need nothing: the engine's generated entry points already load the instance transform. Older shaders that write `VSMain` themselves keep working as long as they go through `XGSurfaceVS(input)`, since `VSInput` carries `SV_InstanceID`.
@@ -397,20 +413,28 @@ PSInput VSMain(VSInput input)
 ### Checking it
 
 - **Frame panel:** the **Draw calls** tile shows the draw calls of every view against the meshes they drew. Instancing works when the second number is much larger than the first.
-- **Frame panel:** the **Culled** tile shows how many meshes were off screen, and whether the GPU or the CPU culled them. Counts from the GPU arrive a few frames late.
-- **`XG_RENDER_STATS=1`:** every 120 frames each view logs `N draws, M culled, C draw calls for I meshes, L lists culled on the GPU`.
+- **Frame panel:** the **Culled** tile shows how many meshes weren't drawn, and whether the GPU or the CPU culled them. Its tooltip splits them into off screen and hidden behind others. Counts from the GPU arrive a few frames late.
+- **`XG_RENDER_STATS=1`:** every 120 frames each view logs `N draws, M culled (H hidden behind others), C draw calls for I meshes, L lists culled on the GPU`.
 - **`XG_RENDER_INSTANCE_TEST=<n>[,move]`:** the editor draws n cubes in three materials and logs the counts and frame times at frames 180 and 240. `move` bobs them so every instance uploads every frame.
 - **`XG_RENDER_INSTANCING=0`:** one draw call per mesh, for comparing. Captures with and without it are pixel-identical. It also turns GPU culling off.
 - **`XG_RENDER_GPU_CULLING=0`:** culls every list on the CPU. Add `XG_RENDER_LIST_ORDER=1` to compare pictures: the CPU then keeps the list order too, so surfaces at the same depth resolve the same way. **`XG_RENDER_GPU_CULLING_MIN=<n>`** changes the 256.
+- **`XG_RENDER_OCCLUSION=0`:** turns occlusion culling off. Pictures with and without it are identical.
 
 With SampleGame and 2,000 extra cubes, 11,298 meshes across the Scene, Game and mirror views take 71 draw calls instead of 11,298, and the CPU frame of a Debug build drops from 30 ms to 6.6 ms on DX12. With 20,000 cubes, GPU culling takes the CPU frame of a Debug build from 34 ms to 11.5 ms, at the same GPU cost.
 
 With actors instead of test cubes, the player's CPU frame (Release, DX12) is 0.5 ms for 2,000 and for 20,000 still actors, and about 1 ms for both when 500 of them move.
 
+Occlusion culling, with 20,000 boxes of 1,728 triangles at 1920x1080 (Debug build, RTX 3070 Ti, GPU time of the frame):
+
+| Scene | DX12, off | DX12, on | Vulkan, off | Vulkan, on |
+|---|---|---|---|---|
+| Behind a wall | 4.39 ms | 0.14 ms | 4.81 ms | 0.15 ms |
+| From above, nothing hidden | 5.69 ms | 5.75 ms | 6.10 ms | 6.15 ms |
+
 ### Limits
 
 - `Graphics.DrawMesh` draws are submitted again every frame, so their CPU cost still grows with their number. Actors with a Mesh Renderer or Archetype Driver only cost CPU time when they change.
-- Objects hidden behind others are still drawn. Occlusion culling is planned (see [Future design](#future-design)).
+- Occlusion culling only applies to lists the GPU culls (at least 256 draws). It works on whole meshes, so one large mesh is drawn completely as soon as any part of its box may show.
 - Per-instance data is the transform only. A per-instance colour or parameter needs its own material for now.
 
 ---
@@ -442,10 +466,11 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_NO_GPU=1` | Ignores graphics cards, to see what a computer without one does |
 | `XG_RENDER_PARALLEL=0`, `XG_RENDER_PARALLEL_CHUNKS=<n>` | Single-threaded recording, or a fixed chunk count |
 | `XG_RENDER_GPU_CULLING=0`, `XG_RENDER_GPU_CULLING_MIN=<n>`, `XG_RENDER_LIST_ORDER=1` | Culls on the CPU, changes how long a list must be for the GPU, or keeps the CPU path in list order |
+| `XG_RENDER_OCCLUSION=0` | Turns occlusion culling off |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 
-GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
+GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
 
 ---
 
@@ -471,7 +496,7 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 Not implemented yet:
 
 - **Async compute and finer synchronisation:** a compute queue with overlap, DX12 Enhanced Barriers.
-- **GPU-driven geometry:** occlusion culling, meshlets (built at import already), optional mesh shaders, a visibility buffer and picking from ids.
+- **GPU-driven geometry:** meshlets (built at import already), optional mesh shaders, a visibility buffer and picking from ids.
 - **Ray tracing:** acceleration structures, ray-query shadows, AO and reflections with denoisers, a temporal upscaler, and later a reference path tracer as a base pipeline.
 - **Render textures:** 3D textures (a grading LUT), formats other than RGBA8 sRGB.
 - **Editable graphs:** editing pipelines as node graphs, only if projects need more than gaps and slots.
