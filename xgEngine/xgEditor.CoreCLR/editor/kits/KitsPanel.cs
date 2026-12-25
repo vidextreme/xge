@@ -250,7 +250,7 @@ namespace xgEditor.CoreCLR
             _status = null;
         }
 
-        private void Apply()
+        internal void Apply()
         {
             foreach ((string id, Draft draft) in _drafts)
             {

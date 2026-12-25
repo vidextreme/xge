@@ -63,11 +63,35 @@ XG_MODULE_EXPORT void XG_UIHostStop(xg::ScriptEngine* engine)
     xg::_uiHostEngine = nullptr;
 }
 
-// Asks the main window to close; Engine::Run then leaves its loop and shuts down normally.
+// Closes the main window, even while close requests are held; Engine::Run then leaves its loop and shuts down normally.
 XG_MODULE_EXPORT void XG_RequestQuit(xg::ScriptEngine* engine)
 {
     if (xg::Window* window = xg::MainWindowOf(engine))
-        window->RequestClose();
+        window->Close();
+}
+
+// While held, the user's close requests wait for XG_TakeCloseRequest instead of closing the main window.
+XG_MODULE_EXPORT void XG_HoldCloseRequests(xg::ScriptEngine* engine, bool hold)
+{
+    if (xg::Window* window = xg::MainWindowOf(engine))
+        window->HoldCloseRequests(hold);
+}
+
+XG_MODULE_EXPORT bool XG_TakeCloseRequest(xg::ScriptEngine* engine)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    return window && window->TakeCloseRequest();
+}
+
+// Restores the main window when it is minimized and gives it the focus.
+XG_MODULE_EXPORT void XG_BringMainWindowToFront(xg::ScriptEngine* engine)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    if (!window)
+        return;
+    if (window->IsMinimized())
+        window->Restore();
+    window->Focus();
 }
 
 XG_MODULE_EXPORT void XG_SetMainWindowTitle(xg::ScriptEngine* engine, const char* title)

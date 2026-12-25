@@ -50,7 +50,7 @@ namespace xg {
         void Maximize() override;
         void Restore() override;
         bool IsMaximized() const noexcept override;
-        void RequestClose() override { _shouldClose = true; }
+        void RequestClose() override;
 
         void SetCustomFrame(bool enabled) override;
         bool HasCustomFrame() const noexcept override { return _customFrame; }
@@ -77,6 +77,9 @@ namespace xg {
         void GetDrawableSize(int* width, int* height) const noexcept override;
         const char* GetWindowSystem() const noexcept override;
         void* GetWindowSystemConnection() const noexcept override;
+        void HoldCloseRequests(bool hold) override;
+        bool TakeCloseRequest() override;
+        void Close() override { _shouldClose = true; }
 
         int HitTestPoint(int x, int y) const noexcept;
 
@@ -89,6 +92,8 @@ namespace xg {
 
         bool _secondary = false;
         bool _closeRequested = false;
+        bool _holdClose = false;
+        bool _closeHeld = false;
 
         bool _customFrame = false;
         WindowRect _dragRects[MaxDragRegions] = {};

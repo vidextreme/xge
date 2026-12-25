@@ -65,6 +65,23 @@ namespace xg
             return XG_SetMainWindowState(ScriptRuntime._enginePtr, &abi);
         }
 
+        // While held, the user's close requests don't close the window; poll TakeCloseRequest and call
+        // ScriptRuntime.RequestQuit to close it.
+        public static void HoldCloseRequests(bool hold)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_HoldCloseRequests(ScriptRuntime._enginePtr, hold);
+        }
+
+        // Whether the user asked to close the window since the last call.
+        public static bool TakeCloseRequest() => ScriptRuntime._enginePtr != 0 && XG_TakeCloseRequest(ScriptRuntime._enginePtr);
+
+        public static void BringToFront()
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_BringMainWindowToFront(ScriptRuntime._enginePtr);
+        }
+
         public static IReadOnlyList<Display> Displays
         {
             get
@@ -94,6 +111,16 @@ namespace xg
         [LibraryImport(NativeLib, EntryPoint = "XG_SetMainWindowState")]
         [return: MarshalAs(UnmanagedType.U1)]
         private static partial bool XG_SetMainWindowState(nint engine, StateAbi* state);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_HoldCloseRequests")]
+        private static partial void XG_HoldCloseRequests(nint engine, [MarshalAs(UnmanagedType.U1)] bool hold);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_TakeCloseRequest")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_TakeCloseRequest(nint engine);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_BringMainWindowToFront")]
+        private static partial void XG_BringMainWindowToFront(nint engine);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_GetMonitors")]
         private static partial int XG_GetMonitors(MonitorAbi* monitors, int maxCount);

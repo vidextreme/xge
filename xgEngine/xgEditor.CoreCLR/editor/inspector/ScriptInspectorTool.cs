@@ -114,13 +114,16 @@ namespace xgEditor.CoreCLR
     }
 
     // The selected script: its text (MarkdownDriver) and a draft of its user tags, written on Apply.
-    public sealed class ScriptDriver : IToolDriver
+    public sealed class ScriptDriver : IToolDriver, IUnsavedDraft
     {
         public ScriptDriver(string root, string path, string? fullPath)
         {
             File = new MarkdownDriver(root, path, fullPath);
             Tags = new TagDraft(() => File.Path);
+            UnsavedChanges.Add(this);
         }
+
+        public string Path => File.Path;
 
         public MarkdownDriver File { get; }
         public TagDraft Tags { get; }
@@ -131,9 +134,7 @@ namespace xgEditor.CoreCLR
 
         public void Revert() => Tags.Revert();
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => UnsavedChanges.Remove(this);
     }
 
     // Per-Inspector UI state of the Script tool: the code view and its selection, and the tag field.

@@ -199,7 +199,7 @@ namespace xg {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             _closeRequested = true;
             if (!_secondary)
-                _shouldClose = true;
+                RequestClose();
             break;
         }
     }
@@ -218,7 +218,7 @@ namespace xg {
                 continue;
 
             if (sdl.type == SDL_EVENT_QUIT)
-                _shouldClose = true;
+                RequestClose();
             else if (sdl.type == SDL_EVENT_GAMEPAD_ADDED)
                 SDL_OpenGamepad(sdl.gdevice.which);
             else if (sdl.type == SDL_EVENT_GAMEPAD_REMOVED)
@@ -285,6 +285,31 @@ namespace xg {
     const char* WindowSDL::GetTitle() const noexcept
     {
         return SDL_GetWindowTitle(_sdlWindow);
+    }
+
+    void WindowSDL::RequestClose()
+    {
+        if (_holdClose)
+            _closeHeld = true;
+        else
+            _shouldClose = true;
+    }
+
+    void WindowSDL::HoldCloseRequests(bool hold)
+    {
+        _holdClose = hold;
+        if (!hold && _closeHeld)
+        {
+            _closeHeld = false;
+            _shouldClose = true;
+        }
+    }
+
+    bool WindowSDL::TakeCloseRequest()
+    {
+        const bool held = _closeHeld;
+        _closeHeld = false;
+        return held;
     }
 
     void WindowSDL::Minimize()

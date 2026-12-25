@@ -2779,6 +2779,7 @@ namespace xgEditor.CoreCLR
             CompositionThumbnails.Update();
             CompositionComponents.Update();
             SceneManager.Update();
+            ExitGuard.Update();
             ChoreoPlays.Update(dt);
             SceneUndo.Update();
             PrefabInstances.Update();
@@ -2806,6 +2807,7 @@ namespace xgEditor.CoreCLR
         public static void Shutdown()
         {
             ResourceSmoke.Shutdown();
+            ExitGuard.Shutdown();
             if (!ModulesPanel.Standalone)
                 EditorLayout.Save();
             xg.imui.ImUI.ShutdownAll();

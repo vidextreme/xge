@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
     // One .xcf open in the Prefab Editor: the saved prefab, a draft and the draft resolved. Every edit is an override
     // applied with PrefabApply, so a prefab's own actors change in place, a variant records overrides and edits inside a
     // nested prefab go to that nested instance's overrides, exactly like Apply from a scene instance.
-    public sealed class PrefabEditorDriver : IToolDriver
+    public sealed class PrefabEditorDriver : IToolDriver, IUnsavedDraft
     {
         public PrefabEditorDriver(string path)
         {
@@ -31,6 +31,7 @@ namespace xgEditor.CoreCLR
             Draft = Saved.Clone();
             Tags = new TagDraft(() => Path);
             Resolve();
+            UnsavedChanges.Add(this);
         }
 
         public string Path { get; private set; }
@@ -306,8 +307,6 @@ namespace xgEditor.CoreCLR
             Resolve();
         }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => UnsavedChanges.Remove(this);
     }
 }

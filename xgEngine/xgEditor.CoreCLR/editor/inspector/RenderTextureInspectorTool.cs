@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
 {
     // The selected render texture asset (.xrt): its size and update mode as a draft (Apply writes the file and rebuilds
     // it), and its live GPU texture (the engine's "texture" resource of the asset), which a camera renders into.
-    public sealed class RenderTextureDriver : IToolDriver
+    public sealed class RenderTextureDriver : IToolDriver, IUnsavedDraft
     {
         private ResourceHandle _texture;
 
@@ -20,6 +20,7 @@ namespace xgEditor.CoreCLR
             Path = path;
             Tags = new TagDraft(() => Path);
             Load();
+            UnsavedChanges.Add(this);
         }
 
         public string Path { get; }
@@ -85,6 +86,7 @@ namespace xgEditor.CoreCLR
 
         public void Dispose()
         {
+            UnsavedChanges.Remove(this);
             if (_texture.Value != 0)
                 Resources.Release(_texture);
             _texture = default;

@@ -41,6 +41,9 @@ namespace xgEditor.CoreCLR
 
         public static bool IsOpen => _request is not null;
 
+        // The request on screen, or the one about to open.
+        public static ConfirmRequest? Current => _pending ?? _request;
+
         // Opens after delayFrames frames (a context menu closing in the same frame would close a modal opened with it).
         public static void Open(ConfirmRequest request, int delayFrames = 2)
         {

@@ -11,13 +11,14 @@ namespace xgEditor.CoreCLR
 {
     // The selected settings profile (.xpp) as a draft: Apply writes the file and rebuilds it, so every volume using it
     // picks up the new overrides.
-    public sealed class ProfileDriver : IToolDriver
+    public sealed class ProfileDriver : IToolDriver, IUnsavedDraft
     {
         public ProfileDriver(string path)
         {
             Path = path;
             Tags = new TagDraft(() => Path);
             Load();
+            UnsavedChanges.Add(this);
         }
 
         public string Path { get; }
@@ -62,9 +63,7 @@ namespace xgEditor.CoreCLR
             Draft = Saved.Clone();
         }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => UnsavedChanges.Remove(this);
 
         private void Load()
         {

@@ -123,6 +123,9 @@ namespace {
         void Restore() override {}
         bool IsMaximized() const noexcept override { return false; }
         void RequestClose() override {}
+        void HoldCloseRequests(bool) override {}
+        bool TakeCloseRequest() override { return false; }
+        void Close() override {}
         void SetCustomFrame(bool) override {}
         bool HasCustomFrame() const noexcept override { return false; }
         void SetDragRegions(const WindowRect*, int) override {}

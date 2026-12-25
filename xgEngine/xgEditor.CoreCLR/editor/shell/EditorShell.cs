@@ -92,6 +92,7 @@ namespace xgEditor.CoreCLR
             CreateDialog.OnGUI();
             CreateScriptDialog.OnGUI();
             SaveAsDialog.OnGUI();
+            ExitGuard.OnGUI();
             ConfirmDialog.OnGUI();
             AboutDialog.OnGUI();
             SceneDialogs.OnGUI();

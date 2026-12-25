@@ -112,6 +112,13 @@ namespace xg {
         // has none). For a renderer, which knows what to do with them.
         virtual const char* GetWindowSystem() const noexcept = 0;
         virtual void* GetWindowSystemConnection() const noexcept = 0;
+
+        // While held, a close request (the OS or RequestClose) doesn't close the window; it waits for TakeCloseRequest,
+        // whose caller then decides. Close always closes.
+        virtual void HoldCloseRequests(bool hold) = 0;
+        // Whether a held close request arrived since the last call.
+        virtual bool TakeCloseRequest() = 0;
+        virtual void Close() = 0;
     };
 
     // Factory implemented in xgPlatform

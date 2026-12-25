@@ -309,6 +309,8 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        public static bool HasUnsavedPages => _open && AnyDirty();
+
         private static bool AnyDirty() => _pages.Any(p => p.Dirty);
 
         private static void DrawSearch()

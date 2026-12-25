@@ -107,7 +107,7 @@ namespace xgEditor.CoreCLR
     }
 
     // One .xam being edited: the saved text, the editor holding the draft, and the kit it belongs to.
-    public sealed class XamDriver : IToolDriver
+    public sealed class XamDriver : IToolDriver, IUnsavedDraft
     {
         private string _saved = string.Empty;
 
@@ -116,7 +116,10 @@ namespace xgEditor.CoreCLR
             Path = path;
             FullPath = fullPath;
             Load();
+            UnsavedChanges.Add(this);
         }
+
+        public void Dispose() => UnsavedChanges.Remove(this);
 
         public string Path { get; }
         public string FullPath { get; }
