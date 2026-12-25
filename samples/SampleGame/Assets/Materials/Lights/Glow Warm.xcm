@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "9f39071c77884d4ea9b962efc074f8c4",
+    "tags": [
+      "lights_shadows",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "bf4e79e6f5cb46329d6a020105e7430e"
+      }
+    ],
+    "names": {
+      "7b776c64b0a3444ba753dfa14a999220": "Assets/Shaders/surface.glow.hlsl"
+    }
+  },
+  "shader": "7b776c64b0a3444ba753dfa14a999220",
+  "params": {
+    "Color": [
+      1,
+      0.8,
+      0.45,
+      1
+    ],
+    "Brightness": [
+      2
+    ]
+  },
+  "textures": {}
+}

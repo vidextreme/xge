@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "guid": "7b776c64b0a3444ba753dfa14a999220",
+  "tags": [
+    "lights_shadows",
+    "rendering"
+  ],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "surface.glow",
+      "guid": "64cfb0b62b55470abc19ad880f820fff"
+    }
+  ]
+}

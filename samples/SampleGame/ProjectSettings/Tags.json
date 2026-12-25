@@ -24,6 +24,10 @@
       "description": "Used by the ChoreoGraph scene",
       "color": "#4a90b8"
     },
+    "lights_shadows": {
+      "description": "Used by the LightsAndShadows scene",
+      "color": "#6f8fd4"
+    },
     "shared": {
       "description": "Used by several samples or the whole project",
       "color": "#8fb4e8"

@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "9e88e22804d54b858c5ffc51d8116121",
+    "tags": [
+      "lights_shadows",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "3035fff718384b34b4459f2c531ba2bb"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      0.25,
+      0.33,
+      0.17,
+      1
+    ],
+    "Smoothness": [
+      0.2,
+      0,
+      0,
+      0
+    ]
+  },
+  "textures": {}
+}

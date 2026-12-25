@@ -31,6 +31,16 @@ Open [Scenes/KatamariDemosy](Scenes/KatamariDemosy.xcs) (the project's Start Sce
 
 Open [Scenes/Physics](Scenes/Physics.xcs) and press **Play**: Ball rolls into a pyramid of crates and logs what it hits. Stop puts everything back. It needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config, which is the default.
 
+## Lights and Shadows
+
+Open [Scenes/LightsAndShadows](Scenes/LightsAndShadows.xcs) and press **Play**: the camera tours a yard at sunset and the house in it. All eight lights cast shadows.
+
+- **Outdoors**: Sunlight (Directional), Street Lamp (Spot) and Slatted Lantern (Point) stay still. Campfire (Point) flickers with [LightFlicker](Scripts/Rendering/LightFlicker.cs), and Searchlight (Spot) on the roof sweeps the yard with [Swing](Scripts/Motion/Swing.cs).
+- **Indoors**: sunlight falls through the door and the windows. Pendant (Spot) swings over the table, and Wandering Lantern (Point) circles inside a ring of columns. Gallery Spot stays still, but the statue in front of it turns.
+- **Bulbs** use [surface.glow.hlsl](Shaders/surface.glow.hlsl), which casts no shadow, so a light can shine from inside its bulb.
+- **Main Camera** has [ViewTour](Scripts/Motion/ViewTour.cs), which moves between the children of Viewpoints. Move one to change the tour, or disable the component to stay in the yard.
+- A view uses the first 8 lights that aren't Ambient. To add more, turn others off, as `NearestLights` does in KatamariDemosy.
+
 ## Audio
 
 Open [Scenes/AudioRooms](Scenes/AudioRooms.xcs) and press **Play** with the sound on. Walker walks from a concrete hall into a small closet and back, and carries the Audio Listener.
@@ -121,7 +131,7 @@ Editor folders hold editor-only code that never ships in a game build: see [Edit
 
 The assets here and in the DLCFun kit carry tags from two groups. Edit an asset's tags from the Navigator's right-click menu; descriptions and colours are in **Project Settings > Tags**.
 
-- **Where it's used** (blue): `circus`, `katamari`, `level2`, `physics_lab`, `audio_rooms`, `choreo_graph`, and `shared` for more than one sample.
+- **Where it's used** (blue): `circus`, `katamari`, `level2`, `physics_lab`, `audio_rooms`, `choreo_graph`, `lights_shadows`, and `shared` for more than one sample.
 - **What it's for** (orange): `gameplay`, `rendering`, `audio`, `physics`, `motion`, `look`.
 
 The star in the Navigator's toolbar has a few saved searches:
