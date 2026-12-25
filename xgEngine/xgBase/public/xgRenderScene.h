@@ -153,7 +153,9 @@ namespace xg
     // code that builds the scene sets it. Ambient (linear, times AmbientIntensity) adds to the ambient lights;
     // Exposure multiplies the view's HDR colour before the output transform's Tonemap curve; SkyColor clears cameras
     // whose Clear is skybox. Zero ShadowDistance, biases, ShadowStrength and ShadowResolution use the engine defaults
-    // (50 units, 0.0005, 0.02, 1, 2048). 8-byte aligned.
+    // (50 units, 0.0005, 0.02, 1, 2048). The sun's shadow has 1 to 4 ShadowCascades around the camera (0: 4), each a tile
+    // of a texture ShadowResolution wide. ShadowCascadeSplits are the ends of all but the last as shares of ShadowDistance,
+    // rising (first one 0: the balanced ones). 8-byte aligned.
     XG_SERIALIZABLE(managed, key = "xg.Environment")
     struct EnvironmentData
     {
@@ -169,21 +171,25 @@ namespace xg
         float FogStart;
         XG_FIELD(min = 0, max = 1)
         float FogDensity;
-        float ShadowDistance;
         XG_FIELD(type = Color)
         float FogColor[4];
         XG_FIELD(type = Color)
         float SkyColor[4];
+        XG_FIELD(notch = "m")
+        float ShadowDistance;
+        XG_FIELD(attr = "Segments(1024, 2048, 4096)", tooltip = "Width of the texture that the sun's cascades share.")
+        uint32_t ShadowResolution;
+        XG_FIELD(attr = ShadowCascades, tooltip = "Shadow maps of the sun around the camera. More are sharper up close.")
+        uint32_t ShadowCascades;
+        XG_FIELD(type = Vector3, attr = ShadowCascadeSplits)
+        float ShadowCascadeSplits[4];
         float ShadowBias;
         float ShadowNormalBias;
         XG_FIELD(min = 0, max = 1)
         float ShadowStrength;
-        uint32_t ShadowResolution;
         TonemapCurve Tonemap;
-        XG_FIELD(hide)
-        uint32_t Reserved;
     };
-    static_assert(sizeof(EnvironmentData) == 104, "EnvironmentData is mirrored in managed code");
+    static_assert(sizeof(EnvironmentData) == 120, "EnvironmentData is mirrored in managed code");
 
     inline constexpr const char* EnvironmentDataKey = "xg.Environment";
 
@@ -291,8 +297,13 @@ namespace xg
         uint32_t LightShadowSize;
         uint64_t LightShadowTexels;
         uint64_t LightShadowBytes;
+        // The sun's shadow in every view: its cascades, those drawn again at least in part, the texels drawn and the memory.
+        uint32_t SunShadowCascades;
+        uint32_t SunShadowCascadesDrawn;
+        uint64_t SunShadowTexelsDrawn;
+        uint64_t SunShadowBytes;
     };
-    static_assert(sizeof(RenderStats) == 256, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 280, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()

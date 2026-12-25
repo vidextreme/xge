@@ -26,7 +26,7 @@ float4 PSMain(XGFullscreenOutput input) : SV_Target
     float4x4 inverseViewProjection = float4x4(XGParams[0], XGParams[1], XGParams[2], XGParams[3]);
     float4 world = mul(float4(ndc, depth, 1.0f), inverseViewProjection);
     float3 worldPosition = world.xyz / world.w;
-    if (XGDebug.x != 0)
+    if (XGDebugReplaces())
     {
         float4 surface = XGLoadInput(1, pixel);
         float3 lighting = normal.a > 0.75f ? XGLightingAt(normal.xyz, worldPosition) * surface.a : float3(1.0f, 1.0f, 1.0f);

@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 61;
+    inline constexpr uint32_t ApiVersion = 62;
 
     struct Context;
     struct PanelEntry;
@@ -181,6 +181,8 @@ namespace xg::imui
         Arrow = 0,
         Hand = 1,
         NotAllowed = 2,
+        // ApiVersion 62.
+        ResizeHorizontal = 3,
     };
 
     // Modifier keys held down (XG_ImUIGetKeyModifiers, ApiVersion 32).
@@ -380,6 +382,8 @@ namespace xg::imui
         float Min = 0.0f;
         float Max = 0.0f;
         const char* NotchTags = nullptr;
+        // Elements that only show their value (bit i = element i), dimmed (ApiVersion 62).
+        uint32_t ReadOnlyMask = 0;
     };
 
     enum class ListFlags : uint8_t

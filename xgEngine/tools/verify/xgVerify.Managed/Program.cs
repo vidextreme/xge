@@ -166,6 +166,7 @@ internal static partial class Program
         Run(nameof(TestConvexHull3D), TestConvexHull3D);
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
         Run(nameof(TestRenderFeatureSettings), TestRenderFeatureSettings);
+        Run(nameof(TestSunCascadeSettings), TestSunCascadeSettings);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
         return _failures == 0 ? 0 : 1;
@@ -2351,6 +2352,34 @@ internal static partial class Program
     private sealed class ReservedFeature : RenderFeature
     {
         protected internal override void Setup(RenderFeatureBuilder builder) { }
+    }
+
+    private static void TestSunCascadeSettings()
+    {
+        EnvironmentData data = EnvironmentData.Default;
+        Vector3 balanced = EnvironmentData.CascadeSplits(4);
+        Check(data.ShadowCascades == 4 && data.ShadowCascadeSplits == balanced, "a new environment has four balanced cascades");
+        Check(MathF.Abs(balanced.x * 50.0f - 6.4864f) < 1e-3f && MathF.Abs(balanced.y * 50.0f - 13.6180f) < 1e-3f && MathF.Abs(balanced.z * 50.0f - 24.0369f) < 1e-3f,
+            "the balanced splits are the ones the renderer uses");
+        Check(EnvironmentData.CascadeSplits(4, EnvironmentData.EvenCascades) == new Vector3(0.25f, 0.5f, 0.75f), "even splits");
+        Check(EnvironmentData.CascadeSplits(2).y == 1.0f && EnvironmentData.CascadeSplits(1) == new Vector3(1.0f, 1.0f, 1.0f), "splits after the last cascade are 1");
+        Check(EnvironmentData.CascadeSplits(4, default(Vector3)) == balanced, "splits of 0 are the balanced ones");
+        bool rising = true;
+        float[] odd = [0.001f, 0.3f, 0.99f, 5.0f, -1.0f, float.NaN];
+        for (int count = 1; count <= EnvironmentData.MaxShadowCascades; count++)
+            foreach (float x in odd)
+                foreach (float y in odd)
+                    foreach (float z in odd)
+                    {
+                        Vector3 kept = EnvironmentData.CascadeSplits(count, new Vector3(x, y, z));
+                        float[] ends = [0.0f, kept.x, kept.y, kept.z, 1.0f];
+                        for (int i = 1; i < count; i++)
+                            rising &= ends[i] - ends[i - 1] >= EnvironmentData.MinCascadeStep - 1e-5f && 1.0f - ends[i] >= EnvironmentData.MinCascadeStep - 1e-5f;
+                    }
+        Check(rising, "used splits always rise");
+        Check(System.Runtime.CompilerServices.Unsafe.SizeOf<EnvironmentData>() == 120, "EnvironmentData has the native size");
+        System.Reflection.FieldInfo field = typeof(EnvironmentData).GetField(nameof(EnvironmentData.ShadowCascades))!;
+        Check(Attribute.IsDefined(field, typeof(ShadowCascadesAttribute)) && !Attribute.IsDefined(field, typeof(RangeAttribute)), "the Inspector draws the number of cascades as buttons");
     }
 
     private static void TestRenderFeatureSettings()

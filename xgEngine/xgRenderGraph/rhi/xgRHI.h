@@ -252,6 +252,8 @@ namespace xg::rhi {
         const char* DebugName = nullptr;
         int32_t DepthBias = 0;
         float DepthBiasSlope = 0.0f;
+        // Flattens what lies outside the depth range onto its ends instead of cutting it off (cuts where the device can't).
+        bool DepthClamp = false;
         rhi::Format ExtraColorFormats[MaxColorTargets - 1] = {};
     };
 

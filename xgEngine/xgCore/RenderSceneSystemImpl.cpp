@@ -3,6 +3,7 @@
 #include "pch.h"
 #include "RenderSceneSystemImpl.h"
 #include "ProfileResources.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -11,12 +12,13 @@ namespace xg
     namespace
     {
         constexpr uint64_t CameraLayoutHash = 0x6361'0002'0058ull;
-        constexpr uint64_t EnvironmentLayoutHash = 0x656e'0002'0068ull;
+        constexpr uint64_t EnvironmentLayoutHash = 0x656e'0004'0078ull;
         constexpr uint64_t VolumeLayoutHash = 0x766f'0002'0030ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
         constexpr float DefaultShadowNormalBias = 0.02f;
         constexpr uint32_t DefaultShadowResolution = 2048;
+        constexpr uint32_t DefaultShadowCascades = 4;
     }
 
     RenderSceneSystemImpl::RenderSceneSystemImpl(ComponentDataRegistry* registry, TransformSystem* transforms, uint32_t ownerModuleId)
@@ -519,6 +521,9 @@ namespace xg
         environment.ShadowBias = data.ShadowBias > 0.0f ? data.ShadowBias : DefaultShadowBias;
         environment.ShadowNormalBias = data.ShadowNormalBias > 0.0f ? data.ShadowNormalBias : DefaultShadowNormalBias;
         environment.ShadowStrength = data.ShadowStrength > 0.0f ? std::fmin(data.ShadowStrength, 1.0f) : 1.0f;
+        environment.ShadowCascades = data.ShadowCascades ? (std::min)(data.ShadowCascades, 4u) : DefaultShadowCascades;
+        for (int i = 0; i < 3; ++i)
+            environment.ShadowCascadeSplits[i] = data.ShadowCascades ? data.ShadowCascadeSplits[i] : 0.0f;
         environment.Tonemap = static_cast<uint32_t>(data.Tonemap) <= static_cast<uint32_t>(TonemapCurve::None) ? data.Tonemap : TonemapCurve::Neutral;
         return true;
     }

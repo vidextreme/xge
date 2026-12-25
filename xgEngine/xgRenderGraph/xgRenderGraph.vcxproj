@@ -109,6 +109,7 @@
     <ClInclude Include="scene\GpuScene.h" />
     <ClInclude Include="scene\GpuCulling.h" />
     <ClInclude Include="scene\ShadowAtlas.h" />
+    <ClInclude Include="scene\SunShadows.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="RendererCore.cpp" />
@@ -127,6 +128,7 @@
     <ClCompile Include="scene\GpuScene.cpp" />
     <ClCompile Include="scene\GpuCulling.cpp" />
     <ClCompile Include="scene\ShadowAtlas.cpp" />
+    <ClCompile Include="scene\SunShadows.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\xgBase\xgBase.vcxproj">

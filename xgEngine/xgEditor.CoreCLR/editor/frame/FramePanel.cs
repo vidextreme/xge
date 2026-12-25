@@ -388,7 +388,7 @@ namespace xgEditor.CoreCLR
                     + (stats.MeshletTriangles == 0 ? ". None are now: a view needs millions of triangles of such meshes in sight for it to be faster"
                         : string.Create(CultureInfo.InvariantCulture, $". The meshes in view have {stats.MeshletTriangles:N0} triangles, {stats.MeshletTrianglesDrawn:N0} were drawn; the counts arrive a few frames late")), false),
                 ("Light shadows", stats.LightShadowSize == 0 ? stats.Size == 0 ? "-" : "Off" : Plural(stats.LightShadowTiles, "tile"),
-                    stats.LightShadowSize == 0 ? string.Empty : $"{stats.LightShadowTilesDrawn} drawn", LightShadowTooltip(stats), false),
+                    stats.LightShadowSize == 0 ? string.Empty : $"{stats.LightShadowTilesDrawn} drawn", LightShadowTooltip(stats) + SunShadowTooltip(stats), false),
                 ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",
                     $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one", false),
@@ -416,6 +416,13 @@ namespace xgEditor.CoreCLR
         }
 
         private static string Plural(uint count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+        private static string SunShadowTooltip(in RenderStats stats)
+        {
+            if (stats.SunShadowCascades == 0)
+                return string.Empty;
+            return string.Create(CultureInfo.InvariantCulture, $"\n\nThe sun has {Plural(stats.SunShadowCascades, "cascade")} in the views drawn now, {stats.SunShadowCascadesDrawn} of them drawn this frame ({stats.SunShadowTexelsDrawn / 1000.0:N0} thousand texels), {stats.SunShadowBytes / (1024.0 * 1024.0):F0} MB");
+        }
 
         private static string LightShadowTooltip(in RenderStats stats)
         {

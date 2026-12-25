@@ -869,6 +869,8 @@ namespace xg::rhi {
         features.features.fullDrawIndexUint32 = supported.features.fullDrawIndexUint32;
         _caps.FullIndexRange = supported.features.fullDrawIndexUint32 == VK_TRUE;
         features.features.shaderClipDistance = VK_TRUE;
+        features.features.depthClamp = supported.features.depthClamp;
+        _depthClamp = supported.features.depthClamp == VK_TRUE;
         features.features.shaderStorageImageReadWithoutFormat = supported.features.shaderStorageImageReadWithoutFormat;
         features.features.shaderStorageImageWriteWithoutFormat = supported.features.shaderStorageImageWriteWithoutFormat;
 
@@ -1804,6 +1806,7 @@ namespace xg::rhi {
         raster.cullMode = VK_CULL_MODE_NONE;
         raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
         raster.lineWidth = 1.0f;
+        raster.depthClampEnable = desc.DepthClamp && _depthClamp ? VK_TRUE : VK_FALSE;
         raster.depthBiasEnable = desc.DepthBias != 0 || desc.DepthBiasSlope != 0.0f ? VK_TRUE : VK_FALSE;
         raster.depthBiasConstantFactor = static_cast<float>(desc.DepthBias);
         raster.depthBiasSlopeFactor = desc.DepthBiasSlope;

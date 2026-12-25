@@ -137,6 +137,7 @@ namespace xg::shaders {
     // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when
     // surfaces use the fixed editor light.
     inline constexpr uint32_t MaxPassLights = 8;
+    inline constexpr uint32_t MaxPassCascades = 4;
     inline constexpr int32_t CurvedShadowTiles = 65536;
     struct PassConstants
     {
@@ -152,21 +153,26 @@ namespace xg::shaders {
         float LightDirection[MaxPassLights][4];
         // x cosine of the outer cone half-angle, y 1 / (cos inner - cos outer) (spot).
         float LightSpot[MaxPassLights][4];
-        // World to the sun shadow map's clip space (row vectors).
-        float ShadowMatrix[16];
-        // x the shadow map's bindless index, y the pass light it shadows (~0: none), z its size in texels.
+        // The axes the sun's cascades lie on (xyz, unit) and the point they surround, w the number of cascades.
+        float ShadowRight[4];
+        float ShadowUp[4];
+        float ShadowForward[4];
+        float ShadowCenter[4];
+        // x the shadow texture's bindless index, y the pass light it shadows (~0: none), z the edge of a cascade's tile in texels.
         uint32_t ShadowInfo[4];
-        // x depth bias, y normal offset (world units), w strength (0..1).
+        // x depth bias (a share of the light's range or the cascade's reach), y normal offset (world units), w strength (0..1).
         float ShadowParams[4];
         // rgb linear fog colour, w density.
         float Fog[4];
         // x fog start distance, y exposure (0: none), z 1 when fog is on.
         float FogParams[4];
-        // x the debug view mode surfaces show (RenderViewDebugMode 1..4, 0 none). The light shadows: y the atlas' bindless
+        // x the debug view mode surfaces show (RenderViewDebugMode 1..4 or 8, 0 none). The light shadows: y the atlas' bindless
         // index, z the buffer index and w the byte offset of the frame's LightShadowTile records.
         uint32_t Debug[4];
+        // Per cascade: the size of a texel, how far from ShadowCenter it reaches, where its depths start and one over their range.
+        float ShadowCascades[MaxPassCascades][4];
     };
-    static_assert(sizeof(PassConstants) == 688, "PassConstants must match lighting.common.hlsli");
+    static_assert(sizeof(PassConstants) == 752, "PassConstants must match lighting.common.hlsli");
 
     // One tile of the light shadow atlas, as lighting.common.hlsli reads it.
     struct LightShadowTile

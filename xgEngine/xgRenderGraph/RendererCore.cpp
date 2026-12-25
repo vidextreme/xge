@@ -253,6 +253,8 @@ namespace xg {
         _cullBuffers.reset();
         _resources.LightShadowAtlas = nullptr;
         _lightShadows.reset();
+        _resources.SunShadows = nullptr;
+        _sunShadows.reset();
         _resources.Readbacks = nullptr;
         _readbacks.reset();
         _executor.reset();
@@ -304,6 +306,9 @@ namespace xg {
         _resources.CullBuffers = _cullBuffers.get();
         SetLightShadowAtlas(EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", LightShadowSize));
         _lightShadowsFixed = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", UINT32_MAX) != UINT32_MAX;
+        _sunShadows = xgMakeUnique<rg::SunShadows>(*_device);
+        _sunShadows->Keep = EnvironmentNumber("XG_RENDER_SUN_SHADOWS_KEEP", 1) != 0;
+        _resources.SunShadows = _sunShadows.get();
         _resources.ListOrder = EnvironmentFlag("XG_RENDER_LIST_ORDER");
 
         _resources.Textures.resize(MaxTextures);
@@ -566,6 +571,7 @@ namespace xg {
         shadow.Blend = rhi::BlendMode::Opaque;
         shadow.DepthBias = 1;
         shadow.DepthBiasSlope = 1.5f;
+        shadow.DepthClamp = true;
         shadow.DebugName = name;
         return _device->CreateGraphicsPipeline(shadow);
     }
@@ -602,6 +608,7 @@ namespace xg {
         _cullBuffers->EndFrame();
         if (_lightShadows)
             _lightShadows->EndFrame();
+        _sunShadows->EndFrame();
         _device->EndFrame();
         _readbacks->Harvest();
         if (_inspect.Texture && _renderedFrames >= _inspect.Asked + SnapshotKeepFrames)
@@ -625,7 +632,8 @@ namespace xg {
         for (RenderWorld& world : _resources.Worlds)
             if (world.Alive)
             {
-                world.Instances.TrackCasters(_lightShadows && std::any_of(world.Lights.begin(), world.Lights.end(), rg::CastsLightShadow));
+                const bool sun = world.HasEnvironment && world.Environment.ShadowLight >= 0;
+                world.Instances.TrackCasters(sun || (_lightShadows && std::any_of(world.Lights.begin(), world.Lights.end(), rg::CastsLightShadow)));
                 update(world.Instances, world.Draws, world.Changes, true);
             }
         for (RenderViewState& view : _resources.Views)
@@ -674,6 +682,10 @@ namespace xg {
             stats.LightShadowSize = _lightShadows->Size();
             stats.LightShadowBytes = _lightShadows->Bytes();
         }
+        stats.SunShadowCascades = _resources.SunShadowCascades;
+        stats.SunShadowCascadesDrawn = _resources.SunShadowCascadesDrawn;
+        stats.SunShadowTexelsDrawn = _resources.SunShadowTexelsDrawn;
+        stats.SunShadowBytes = _sunShadows ? _sunShadows->Bytes() : 0;
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
         stats.Instances = _resources.MainWorld().Instances.Live();
         stats.InstanceUploads = _resources.MainWorld().Instances.LastUploads();
@@ -1197,6 +1209,9 @@ namespace xg {
             stats.Passes, stats.RenderPasses, stats.Barriers, _executor->PoolSize(), drawn, culled);
         if (_resources.LightShadowTiles != 0)
             xg::Log(xg::MessageType::Info, "[Render] light shadows: %u tile(s), %u drawn", _resources.LightShadowTiles, _resources.LightShadowTilesDrawn);
+        if (_resources.SunShadowCascades != 0)
+            xg::Log(xg::MessageType::Info, "[Render] sun shadows: %u cascade(s), %u drawn, %llu texels", _resources.SunShadowCascades, _resources.SunShadowCascadesDrawn,
+                static_cast<unsigned long long>(_resources.SunShadowTexelsDrawn));
         constexpr double MB = 1024.0 * 1024.0;
         xg::Log(xg::MessageType::Info, "[RenderGraph] compile cache %llu hit(s), %llu miss(es), %zu cached; layouts %llu hit(s), %llu miss(es), %u cached; %u placed texture(s) in %.1f MB (%.1f MB one by one, %.1f MB placed)",
             static_cast<unsigned long long>(_main.Graph.CacheHits()), static_cast<unsigned long long>(_main.Graph.CacheMisses()), _main.Graph.CachedCount(),
@@ -2442,7 +2457,7 @@ namespace xg {
         RenderViewState* view = _resources.FindView(viewId);
         if (!view || !debug || debug->Size < sizeof(RenderViewDebug))
             return;
-        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::Meshlets) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
+        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::ShadowCascades) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
         view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags & static_cast<uint32_t>(RenderViewDebugFlags::Histogram));
     }
 

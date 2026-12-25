@@ -2415,6 +2415,8 @@ namespace xg
                     tag = nullptr;
                     tagWidth = 0.0f;
                 }
+                const bool readOnly = (style.ReadOnlyMask & (1u << i)) != 0;
+                ImGui::BeginDisabled(readOnly);
                 const ImGuiID id = window->GetID("##n");
                 const bool editing = ImGui::TempInputIsActive(id);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tagWidth + 5.0f, padding.y));
@@ -2449,6 +2451,7 @@ namespace xg
                     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
                 DrawNumberDecor(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), values[i], style, tag, tagWidth, hovered, active && !editing, editing,
                     !edited && (imui::detail::_mixedMask & (1u << i)) != 0);
+                ImGui::EndDisabled();
                 ImGui::PopID();
             }
             return changed;
@@ -3106,6 +3109,9 @@ namespace xg
             break;
         case imui::MouseCursor::NotAllowed:
             ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+            break;
+        case imui::MouseCursor::ResizeHorizontal:
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
             break;
         default:
             ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);

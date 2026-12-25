@@ -81,7 +81,7 @@ A base pipeline is the fixed topology written in code. The current bases are `xg
 ```
 xg.Forward                                xg.Deferred
   View.Cull         GPU culling (compute)   View.Cull
-  View.Shadow       sun shadow map          View.Shadow
+  View.Shadow       sun shadow cascades     View.Shadow
   View.Clear                                View.Clear
   View.Lit                                  View.Lit
   View.Materials                            View.GBuffer          up to 4 targets
@@ -120,6 +120,18 @@ A point or spot light with **Cast Shadows** in its Flags throws shadows, in forw
 - A tile is kept until something it shows changes: its light moves or changes range or angle, a mesh in its view moves, appears, disappears or gets another shader, or the light needs another size. A still scene draws no shadow maps, and an actor that moves near one light costs only the tiles it touches. The Frame panel lists `LightShadows.Atlas` in frames that draw some, and its **Light shadows** tile shows how many tiles are in use. The tooltip adds how many lights cast, how many tiles this frame drew, how full the atlas is and its memory.
 - Changing a material's colours, selecting an actor or moving something out of reach of every light redraws nothing.
 - Only the first 8 lights of a scene light it, so at most 8 cast.
+
+### Sun shadows
+
+The scene's directional light casts through up to four shadow maps around the camera, called cascades: small and sharp up close, wide and coarser far away. The environment component sets them per scene:
+
+- **Shadow Cascades**, 1 to 4 (4 is the default). One map covers everything evenly, which suits a small scene or a camera from above. More are sharper near the camera.
+- The coloured bar shows how the cascades share the Shadow Distance. Drag a white divider, or edit a **Cascade End** in the rows below it, in meters or percent. The last cascade always ends at the Shadow Distance. Each row also shows how large one shadow texel is on the ground there: a smaller number means a sharper shadow.
+- **Presets** set all ends at once: Even, Balanced (the default) or Near, which keeps the first cascades close to the camera. Changing the number of cascades goes back to Balanced. In code, set `SceneEnvironment.ShadowCascades` and then `ShadowCascadeSplits`; `EnvironmentData.CascadeSplits(count, spread)` makes the presets.
+- **Shadow Resolution** is the width of the texture they share. With 2048, one cascade has 2048 pixels a side and takes 16 MB, two have 1024 each and take 8 MB, three or four have 1024 each and take 16 MB. Every view with a sun shadow has a texture of its own.
+- To see which cascade covers what, pick **Shadow Cascades** in the Scene view's view-debug popup. The scene turns grey, tinted in the bar's colours: 1 green, 2 blue, 3 yellow, 4 red. Colours blend where the shadows do, and what lies past the Shadow Distance stays grey.
+
+The maps are kept between frames. Turning the camera or standing still draws nothing, walking draws only the strips that come into range, and a moving actor only the part it touches. A sun that turns is drawn again whole each frame, so for a time of day turn it in steps where you can. A Scene view set to orthographic uses one cascade. The Frame panel's **Light shadows** tooltip shows how many cascades there are and how many were drawn.
 
 ---
 
@@ -383,7 +395,7 @@ Per-view draws set with `SetRenderViewDraws` (`View.Lit`) aren't in any GPU scen
 
 Lists with at least 256 draws are culled on the GPU instead of in steps 2 to 4. The renderer keeps their instances grouped into **bins**, one per mesh and material, and the CPU only goes through the bins:
 
-1. **Cull.** Three compute passes per view (`View.Cull.Test`, `.Count`, `.Compact`) test every instance's world bounds against the camera, and against the sun shadow's box. They write the visible instances of each bin next to each other and one set of draw arguments per bin.
+1. **Cull.** Three compute passes per view (`View.Cull.Test`, `.Count`, `.Compact`) test every instance's world bounds against the camera, and against the parts of the sun's shadow that are drawn. They write the visible instances of each bin next to each other and one set of draw arguments per bin.
 2. **Draw.** Every pass that draws the list (scene, material, G-buffer, shadow, overdraw, `xg.DrawObjects`) binds each bin's pipeline and material and records one `DrawIndexedIndirect`. The vertex shader is the same: its index list now comes from the GPU.
 
 Instances keep their list order inside a bin, so a still camera gives a still picture. The test may keep an object just outside the view that the CPU would skip, but never the other way round. Short lists (previews, thumbnails), the selection outline and devices without indirect draws use the CPU path.
@@ -496,7 +508,7 @@ View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens 
 
 ![Frame panel, list view](images/frame-panel-list.png)
 
-The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color and Meshlets modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side.
+The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color, Meshlets and Shadow Cascades modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side.
 
 ---
 
@@ -514,10 +526,11 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_MESHLETS=0`, `XG_RENDER_MESHLETS_MIN=<n>`, `XG_RENDER_MESHLET_TRIANGLES=<n>` | Draws every mesh whole, or changes how detailed meshes and views must be to draw by meshlet |
 | `XG_RENDER_LIGHT_SHADOWS=<size>` | Size of the light shadow texture, 1024 to 8192, instead of the project's setting; 0 turns light shadows off |
 | `XG_RENDER_LIGHT_SHADOWS_KEEP=0` | Draws every light shadow again each frame instead of keeping those that didn't change |
+| `XG_RENDER_SUN_SHADOWS_KEEP=0` | Draws the sun's whole shadow again each frame |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 
-GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, shadow tiles, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. It also compares light shadows with rays traced on the CPU. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
+GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, shadow tiles, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. It also compares light and sun shadows with rays traced on the CPU. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
 
 ---
 

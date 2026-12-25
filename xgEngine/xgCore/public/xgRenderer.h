@@ -376,8 +376,10 @@ namespace xg {
     // with its intensity applied and adds to the ambient lights; Exposure multiplies the view's HDR colour in the output
     // transform, which then applies the Tonemap curve (a TonemapCurve).
     // ShadowLight indexes the world's lights (SetSceneLights) of the directional light that casts the sun shadow (-1:
-    // none); the shadow map covers ShadowDistance from each view's camera. ShadowBias is in shadow-map depth,
-    // ShadowNormalBias in world units along the normal. Size is sizeof(SceneEnvironment); fields are only appended.
+    // none); its shadow reaches ShadowDistance from each view's camera in ShadowCascades (1 to 4; 0: 4). ShadowCascadeSplits
+    // are the ends of all but the last as rising shares of that distance (first one 0: the balanced ones). ShadowBias is a
+    // share of a cascade's reach (of the range for other lights), ShadowNormalBias in world units along the normal. Size is
+    // sizeof(SceneEnvironment); fields are only appended.
     struct SceneEnvironment
     {
         uint32_t Size;
@@ -394,9 +396,11 @@ namespace xg {
         float ShadowNormalBias;
         float ShadowStrength;
         TonemapCurve Tonemap;
-        float Reserved;
+        uint32_t ShadowCascades;
+        float ShadowCascadeSplits[3];
+        uint32_t Reserved;
     };
-    static_assert(sizeof(SceneEnvironment) == 96, "SceneEnvironment is a stable renderer ABI record");
+    static_assert(sizeof(SceneEnvironment) == 112, "SceneEnvironment is a stable renderer ABI record");
 
     // One light of the scene in world space (SetSceneLights). Type is a LightType; Color is linear and already includes
     // the intensity. Direction is the unit vector the light shines along (directional, spot). Range is where point and spot
@@ -630,6 +634,8 @@ namespace xg {
         FalseColor = 6,
         // Every meshlet in a colour of its own; what is drawn as a whole mesh shows its lighting. Render features don't run.
         Meshlets = 7,
+        // The frame as rendered but in grey, tinted by the cascade of the sun's shadow each surface is in.
+        ShadowCascades = 8,
     };
 
     enum class RenderViewDebugFlags : uint32_t

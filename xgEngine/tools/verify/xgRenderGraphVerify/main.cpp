@@ -24,6 +24,7 @@
 #include "graph/TransientAliasing.h"
 #include "scene/GpuCulling.h"
 #include "scene/ShadowAtlas.h"
+#include "scene/SunShadows.h"
 #include "scene/GpuScene.h"
 #include <random>
 #include "features/RenderResources.h"
@@ -2298,6 +2299,244 @@ namespace
         XG_CHECK(atlas.Acquire(created).Id != first.Id && created);
     }
 
+    // Random walks of a cascade: every texel in range has to hold what was there when it was drawn after its last change, whatever
+    // was drawn in between. Contents are stamps, so nothing is rasterized.
+    void TestSunCascades()
+    {
+        float ends[MaxSunCascades];
+        SunCascadeEnds(4, 50.0f, nullptr, ends);
+        XG_CHECK(std::fabs(ends[0] - 6.4864f) < 1e-3f && std::fabs(ends[1] - 13.6180f) < 1e-3f && std::fabs(ends[2] - 24.0369f) < 1e-3f && ends[3] == 50.0f);
+        const float zero[MaxSunCascades - 1] = {};
+        float same[MaxSunCascades];
+        SunCascadeEnds(4, 50.0f, zero, same);
+        XG_CHECK(std::equal(ends, ends + MaxSunCascades, same));
+        const float set[MaxSunCascades - 1] = { 0.1f, 0.25f, 0.5f };
+        SunCascadeEnds(4, 50.0f, set, ends);
+        XG_CHECK(ends[0] == 5.0f && ends[1] == 12.5f && ends[2] == 25.0f && ends[3] == 50.0f);
+        SunCascadeEnds(2, 50.0f, set, ends);
+        XG_CHECK(ends[0] == 5.0f && ends[1] == 50.0f && ends[3] == 50.0f);
+        SunCascadeEnds(1, 50.0f, set, ends);
+        XG_CHECK(ends[0] == 50.0f);
+        uint32_t wrong = 0;
+        const float odd[] = { -1.0f, 0.0f, 0.001f, 0.3f, 0.99f, 1.0f, 5.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() };
+        for (uint32_t count = 1; count <= MaxSunCascades; ++count)
+            for (const float x : odd)
+                for (const float y : odd)
+                    for (const float z : odd)
+                    {
+                        const float splits[MaxSunCascades - 1] = { x, y, z };
+                        SunCascadeEnds(count, 80.0f, splits, ends);
+                        for (uint32_t i = 0; i < count; ++i)
+                            wrong += ends[i] - (i == 0 ? 0.0f : ends[i - 1]) >= 80.0f * MinSunStep - 1e-3f ? 0 : 1;
+                        wrong += ends[count - 1] == 80.0f ? 0 : 1;
+                    }
+        XG_CHECK(wrong == 0);
+
+        std::mt19937 random(3);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        SunAxes axes;
+        const float none[3] = {};
+        XG_CHECK(!BuildSunAxes(none, axes));
+        for (int i = 0; i < 200; ++i)
+        {
+            const float direction[3] = { i == 0 ? 0.0f : unit(random), i == 0 ? -1.0f : unit(random), i == 0 ? 0.0f : unit(random) };
+            XG_CHECK(BuildSunAxes(direction, axes));
+            auto dot = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+            for (const float* axis : { axes.Right, axes.Up, axes.Direction })
+                wrong += std::fabs(dot(axis, axis) - 1.0f) < 1e-4f ? 0 : 1;
+            wrong += std::fabs(dot(axes.Right, axes.Up)) + std::fabs(dot(axes.Right, axes.Direction)) + std::fabs(dot(axes.Up, axes.Direction)) < 1e-4f ? 0 : 1;
+
+            const float eye[3] = { unit(random) * 50.0f, unit(random) * 50.0f, unit(random) * 50.0f };
+            const float tangentY = 0.1f + 0.9f * std::fabs(unit(random));
+            const float tangentX = tangentY * (0.5f + 2.0f * std::fabs(unit(random)));
+            const float reach = 1.0f + 60.0f * std::fabs(unit(random));
+            float center[3];
+            float radius;
+            SunSphere(eye, axes.Direction, tangentX, tangentY, reach, true, center, radius);
+            wrong += radius <= reach * 1.0001f ? 0 : 1;
+            for (int k = 0; k < 40; ++k)
+            {
+                const float x = k < 4 ? (k & 1 ? 1.0f : -1.0f) : unit(random);
+                const float y = k < 4 ? (k & 2 ? 1.0f : -1.0f) : unit(random);
+                float ray[3];
+                for (int c = 0; c < 3; ++c)
+                    ray[c] = axes.Direction[c] + axes.Right[c] * x * tangentX + axes.Up[c] * y * tangentY;
+                const float along = reach * (k % 3 == 0 ? 1.0f : std::fabs(unit(random))) / std::sqrt(dot(ray, ray));
+                float away[3];
+                for (int c = 0; c < 3; ++c)
+                    away[c] = eye[c] + ray[c] * along - center[c];
+                wrong += std::sqrt(dot(away, away)) <= radius * 1.0001f ? 0 : 1;
+            }
+        }
+        XG_CHECK(wrong == 0);
+
+        std::vector<SunRect> rects;
+        std::vector<SunRect> added;
+        for (int i = 0; i < 400; ++i)
+        {
+            const int32_t x = static_cast<int32_t>(random() % 400);
+            const int32_t y = static_cast<int32_t>(random() % 400);
+            added.push_back({ x, y, x + 1 + static_cast<int32_t>(random() % 60), y + 1 + static_cast<int32_t>(random() % 60) });
+            AddSunRect(rects, added.back(), 5);
+            wrong += rects.size() <= 5 ? 0 : 1;
+            for (const SunRect& rect : added)
+                wrong += std::any_of(rects.begin(), rects.end(), [&](const SunRect& in) { return in.X0 <= rect.X0 && in.Y0 <= rect.Y0 && in.X1 >= rect.X1 && in.Y1 >= rect.Y1; }) ? 0 : 1;
+            if (i % 40 == 39)
+            {
+                rects.clear();
+                added.clear();
+            }
+        }
+        XG_CHECK(wrong == 0);
+
+        constexpr uint32_t Size = 64;
+        const float down[3] = { 0.4f, -0.8f, 0.3f };
+        BuildSunAxes(down, axes);
+        uint64_t drawn = 0;
+        uint64_t whole = 0;
+        for (int walk = 0; walk < 6; ++walk)
+        {
+            SunCascade cascade;
+            std::vector<std::pair<int64_t, int>> held(Size * Size, { -1, -1 });
+            std::map<std::pair<int32_t, int32_t>, int> changed;
+            float eye[3] = { unit(random) * 30.0f, 0.0f, unit(random) * 30.0f };
+            int allChanged = 0;
+            for (int step = 1; step < 400; ++step)
+            {
+                const float speed = step % 50 == 0 ? 12.0f : step % 10 < 4 ? 0.0f : 0.25f;
+                for (float& value : eye)
+                    value += unit(random) * speed;
+                if (cascade.Valid && step % 7 == 0)
+                {
+                    CasterChange change = {};
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        change.Min[c] = eye[c] + unit(random) * 6.0f;
+                        change.Max[c] = change.Min[c] + std::fabs(unit(random));
+                    }
+                    change.Unbounded = step % 91 == 0;
+                    if (!NoteSunChange(cascade, axes, Size, change))
+                    {
+                        cascade.Valid = false;
+                        allChanged = step;
+                    }
+                    for (int corner = 0; corner < 8; ++corner)
+                    {
+                        float place[2] = {};
+                        float depth = 0.0f;
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            const float value = corner >> c & 1 ? change.Max[c] : change.Min[c];
+                            place[0] += value * axes.Right[c] / cascade.Texel;
+                            place[1] -= value * axes.Up[c] / cascade.Texel;
+                            depth += value * axes.Direction[c];
+                        }
+                        if (depth < cascade.DepthStart + cascade.DepthRange)
+                            changed[{ static_cast<int32_t>(std::floor(place[0])), static_cast<int32_t>(std::floor(place[1])) }] = step;
+                    }
+                }
+                std::vector<SunRect> parts;
+                const float before = cascade.DepthStart;
+                MoveSunCascade(cascade, axes, eye, 5.0f, Size, false, parts);
+                if (cascade.DepthStart != before)
+                    allChanged = step;
+                std::vector<SunPiece> pieces;
+                for (const SunRect& part : parts)
+                    CutSunPart(cascade, Size, part, 0, 0, pieces);
+                float matrix[16];
+                SunMatrix(cascade, axes, Size, matrix);
+                for (const SunPiece& piece : pieces)
+                {
+                    drawn += static_cast<uint64_t>(piece.Part.Area());
+                    wrong += piece.X >= 0 && piece.Y >= 0 && piece.X + piece.Part.X1 - piece.Part.X0 <= static_cast<int32_t>(Size)
+                        && piece.Y + piece.Part.Y1 - piece.Part.Y0 <= static_cast<int32_t>(Size) ? 0 : 1;
+                    float cull[16];
+                    SunCullMatrix(cascade, axes, piece.Part, cull);
+                    float planes[6][4];
+                    BuildCullPlanes(cull, planes);
+                    for (int32_t y = piece.Part.Y0; y < piece.Part.Y1; ++y)
+                        for (int32_t x = piece.Part.X0; x < piece.Part.X1; ++x)
+                        {
+                            const int32_t atX = piece.X + x - piece.Part.X0;
+                            const int32_t atY = piece.Y + y - piece.Part.Y0;
+                            wrong += atX == (x & static_cast<int32_t>(Size - 1)) && atY == (y & static_cast<int32_t>(Size - 1)) ? 0 : 1;
+                            held[static_cast<size_t>(atY) * Size + atX] = { static_cast<int64_t>(x) << 32 | static_cast<uint32_t>(y), step };
+                            if ((x + y) % 7 != 0)
+                                continue;
+                            const float right = (static_cast<float>(x) + 0.5f) * cascade.Texel;
+                            const float up = -(static_cast<float>(y) + 0.5f) * cascade.Texel;
+                            const float depth = cascade.DepthStart + cascade.DepthRange * (x % 2 == 0 ? 0.9f : -40.0f);
+                            float point[3];
+                            float clip[4];
+                            for (int c = 0; c < 3; ++c)
+                                point[c] = axes.Right[c] * right + axes.Up[c] * up + axes.Direction[c] * depth;
+                            for (int c = 0; c < 4; ++c)
+                                clip[c] = point[0] * matrix[c] + point[1] * matrix[4 + c] + point[2] * matrix[8 + c] + matrix[12 + c];
+                            const float pixelX = static_cast<float>(piece.ViewportX) + (clip[0] * 0.5f + 0.5f) * Size;
+                            const float pixelY = static_cast<float>(piece.ViewportY) + (0.5f - clip[1] * 0.5f) * Size;
+                            wrong += std::fabs(pixelX - static_cast<float>(atX) - 0.5f) < 0.02f && std::fabs(pixelY - static_cast<float>(atY) - 0.5f) < 0.02f ? 0 : 1;
+                            wrong += std::fabs(clip[2] - (x % 2 == 0 ? 0.9f : -40.0f)) < 0.001f * (x % 2 == 0 ? 1.0f : 40.0f) ? 0 : 1;
+                            wrong += OutsidePlanes(planes, point, point) ? 1 : 0;
+                        }
+                }
+                whole += Size * Size;
+                const SunRect covered = cascade.Covered(Size);
+                for (int32_t y = covered.Y0; y < covered.Y1; ++y)
+                    for (int32_t x = covered.X0; x < covered.X1; ++x)
+                    {
+                        const auto& texel = held[static_cast<size_t>(y & static_cast<int32_t>(Size - 1)) * Size + static_cast<size_t>(x & static_cast<int32_t>(Size - 1))];
+                        wrong += texel.first == (static_cast<int64_t>(x) << 32 | static_cast<uint32_t>(y)) && texel.second >= allChanged ? 0 : 1;
+                        const auto change = changed.find({ x, y });
+                        wrong += change != changed.end() && change->second > texel.second ? 1 : 0;
+                    }
+            }
+        }
+        XG_CHECK(wrong == 0);
+        XG_CHECK(drawn > 0 && drawn * 4 < whole);
+
+        RecordingDevice device;
+        SunShadows shadows(device);
+        bool created = false;
+        SunView* view = shadows.Acquire(5, 2048, 1024, created);
+        XG_CHECK(view && created && shadows.Bytes() == 2048ull * 1024 * 4);
+        const rhi::TextureHandle first = view->Texture;
+        XG_CHECK(shadows.Acquire(5, 2048, 1024, created) == view && !created && view->Texture.Id == first.Id);
+        view->World = 3;
+        view->Size = 1024;
+        view->Axes = axes;
+        std::vector<SunRect> parts;
+        const float origin[3] = {};
+        MoveSunCascade(view->Cascades[0], axes, origin, 5.0f, 1024, false, parts);
+        CasterChange change = {};
+        for (int c = 0; c < 3; ++c)
+            change.Max[c] = 1.0f;
+        auto noted = [&] {
+            const bool any = !view->Cascades[0].Changes.empty();
+            view->Cascades[0].Changes.clear();
+            return any;
+        };
+        shadows.NoteChanges(2, false, { change });
+        XG_CHECK(!noted());
+        shadows.NoteChanges(3, false, { change });
+        XG_CHECK(noted());
+        change.OnlyHides = true;
+        shadows.NoteChanges(3, false, { change });
+        XG_CHECK(!noted());
+        view->SkipHidden = true;
+        shadows.NoteChanges(3, false, { change });
+        XG_CHECK(noted());
+        change.OnlyHides = false;
+        change.Hidden = true;
+        shadows.NoteChanges(3, false, { change });
+        XG_CHECK(!noted() && view->Cascades[0].Valid);
+        shadows.NoteChanges(3, true, {});
+        XG_CHECK(!view->Cascades[0].Valid);
+        XG_CHECK(shadows.Acquire(5, 2048, 2048, created) == view && created && view->Texture.Id != first.Id);
+        for (uint64_t i = 0; i <= SunShadows::KeepFrames; ++i)
+            shadows.EndFrame();
+        XG_CHECK(shadows.Bytes() == 0);
+    }
+
     // Random edits of a draw list, its meshes and materials: whatever a tile's view shows has to be what it showed before, unless a
     // noted change touches it.
     void TestCasterChanges()
@@ -2951,6 +3190,7 @@ int main()
     TestCullPlanes();
     TestCullBuffers();
     TestShadowTiles();
+    TestSunCascades();
     TestCasterChanges();
     TestPackMeshlets();
     TestDepthPyramid();

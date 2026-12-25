@@ -269,6 +269,7 @@ namespace xg {
         xgUniquePtr<rg::HistoryStore> _history;
         xgUniquePtr<rg::CullBufferStore> _cullBuffers;
         xgUniquePtr<rg::ShadowAtlas> _lightShadows;
+        xgUniquePtr<rg::SunShadows> _sunShadows;
         // XG_RENDER_LIGHT_SHADOWS is set: SetLightShadowAtlas does nothing.
         bool _lightShadowsFixed = false;
         xgUniquePtr<rg::ReadbackStore> _readbacks;

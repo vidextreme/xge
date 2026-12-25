@@ -1730,7 +1730,7 @@ namespace xg::rhi {
         pso.SampleDesc.Count = 1;
         pso.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
         pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
-        pso.RasterizerState.DepthClipEnable = TRUE;
+        pso.RasterizerState.DepthClipEnable = desc.DepthClamp ? FALSE : TRUE;
         pso.RasterizerState.DepthBias = desc.DepthBias;
         pso.RasterizerState.SlopeScaledDepthBias = desc.DepthBiasSlope;
         pso.DepthStencilState.DepthEnable = desc.DepthTest ? TRUE : FALSE;
@@ -1780,6 +1780,7 @@ namespace xg::rhi {
         key = HashValue(HashValue(HashValue(key, desc.Topology), desc.ColorFormat), desc.DepthFormat);
         key = HashValue(HashValue(HashValue(key, desc.DepthTest), desc.DepthWrite), desc.Blend);
         key = HashValue(HashValue(key, desc.DepthBias), desc.DepthBiasSlope);
+        key = HashValue(key, desc.DepthClamp);
         key = Hash(key, desc.ExtraColorFormats, sizeof(desc.ExtraColorFormats));
 
         Pipeline pipeline;

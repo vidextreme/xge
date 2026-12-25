@@ -18,6 +18,7 @@
 #include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
 #include "scene/ShadowAtlas.h"
+#include "scene/SunShadows.h"
 #include <vector>
 #include "xgPointers.h"
 
@@ -221,11 +222,13 @@ namespace xg {
         return mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets;
     }
 
-    // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness.
+    // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness, shadow cascades.
     inline uint32_t SurfaceDebugMode(RenderViewDebugMode mode)
     {
         if (mode == RenderViewDebugMode::Meshlets)
             return static_cast<uint32_t>(RenderViewDebugMode::Lighting);
+        if (mode == RenderViewDebugMode::ShadowCascades)
+            return static_cast<uint32_t>(mode);
         return mode >= RenderViewDebugMode::Lighting && mode <= RenderViewDebugMode::Roughness ? static_cast<uint32_t>(mode) : 0u;
     }
 
@@ -238,7 +241,7 @@ namespace xg {
     // The draw lists of a view that can be culled on the GPU: its scene and material draws against the camera, and the
     // scene's against the sun shadow.
     // SceneLate: the scene draws the occlusion test adds after the depth of Scene's.
-    enum class CullListKind : uint32_t { Scene = 0, Materials, Shadow, SceneLate };
+    enum class CullListKind : uint32_t { Scene = 0, Materials, SceneLate };
 
     // The ReadbackStore key of a culled list's draw arguments, and the CullBufferStore key of its buffers.
     inline uint64_t CullKey(uint64_t viewId, CullListKind kind)
@@ -256,6 +259,12 @@ namespace xg {
     inline uint64_t LightShadowKey(uint64_t world, bool skipHidden, uint32_t light)
     {
         return 0x4C53686400000000ull ^ (world << 9 | (skipHidden ? 0x100u : 0u) | light);
+    }
+
+    // The same keys for the casters of one part (up to 64) of a cascade of a view's sun shadow.
+    inline uint64_t SunShadowKey(uint64_t viewId, uint32_t cascade, uint32_t part)
+    {
+        return 0x53756E5300000000ull ^ (viewId << 8 | static_cast<uint64_t>(cascade) << 6 | part);
     }
 
     struct UISurfaceState
@@ -330,6 +339,12 @@ namespace xg {
         uint32_t LightShadowTiles = 0;
         uint32_t LightShadowTilesDrawn = 0;
         uint64_t LightShadowTexels = 0;
+        // The sun's shadow maps of every view, owned by the renderer, and what they took last frame: their cascades, those drawn at
+        // least in part, and the texels drawn.
+        rg::SunShadows* SunShadows = nullptr;
+        uint32_t SunShadowCascades = 0;
+        uint32_t SunShadowCascadesDrawn = 0;
+        uint64_t SunShadowTexelsDrawn = 0;
         std::vector<RenderShader> Shaders;
         std::vector<RenderMaterial> Materials;
         std::vector<RenderViewState> Views;
@@ -534,13 +549,17 @@ namespace xg {
         rg::TextureRef Output;
     };
 
-    // The view's sun shadow (View.Shadow): the map, the world-to-shadow-clip matrix and which light casts it.
+    // The view's sun shadow (View.Shadow): the texture with its cascades, the axes and the point they lie around, which light
+    // casts it, and per cascade what PassConstants::ShadowCascades holds.
     struct ViewShadow
     {
         rg::TextureRef Map;
-        float Matrix[16] = {};
+        rg::SunAxes Axes;
+        float Center[3] = {};
+        uint32_t Count = 0;
         uint32_t Size = 0;
         uint32_t Light = 0;
+        float Cascades[rg::MaxSunCascades][4] = {};
     };
 
     // A draw list culled on the GPU (View.Cull.*): the visible instances and one DrawIndexedArguments per bin. Passes that
@@ -558,11 +577,31 @@ namespace xg {
         explicit operator bool() const { return static_cast<bool>(Work); }
     };
 
+    // The parts of the view's sun shadow to draw this frame, planned once by the first feature that asks (Valid: it has one).
+    struct SunPart
+    {
+        uint32_t Cascade = 0;
+        rg::SunPiece Piece;
+        float CullMatrix[16] = {};
+        CulledList Culled;
+    };
+
+    struct SunPlan
+    {
+        bool Valid = false;
+        bool Created = false;
+        // Every tile is drawn whole.
+        bool All = false;
+        rg::SunView* Held = nullptr;
+        ViewShadow Shadow;
+        float Matrices[rg::MaxSunCascades][16] = {};
+        std::vector<SunPart> Parts;
+    };
+
     struct ViewCulls
     {
         CulledList Scene;
         CulledList Materials;
-        CulledList Shadow;
         // With occlusion culling Scene holds only what was visible last frame, and passes that draw the scene draw this
         // one too. Empty until the first of them added the occlusion passes (ViewOcclusion::Done).
         CulledList SceneLate;

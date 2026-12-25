@@ -5,10 +5,10 @@
 // uses both, and the picture, the arguments and the list are read back. The same work is recorded into one command list,
 // into one list per step submitted together, and through the render graph. GPU culling runs over random scenes and its
 // lists and draw arguments are compared with the same work done on the CPU. The whole renderer then draws a scene with
-// occlusion culling on and off, and every frame has to look the same. Shadows of spot lights are compared with rays cast on
-// the CPU. Needs a GPU (or WARP for DX12).
+// occlusion culling on and off, and every frame has to look the same. Shadows of lights and the sun are compared with
+// rays cast on the CPU. Needs a GPU (or WARP for DX12).
 //
-//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows]
+//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows|sun]
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -31,6 +31,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstring>
 #include <random>
 #include <thread>
@@ -68,6 +69,7 @@ using namespace xg;
 // MeshletBench.cpp: the GPU time of drawing meshes by their visible meshlets. False when a picture differs.
 bool RunMeshletBench(rhi::Device& device, const char* name);
 bool RunShadowBench(rhi::Device& device, const char* name);
+bool RunSunBench(rhi::Device& device, const char* name);
 
 namespace {
 
@@ -1918,6 +1920,513 @@ namespace {
         }
     }
 
+    struct SunRun
+    {
+        const char* Label;
+        const char* Base;
+        bool GpuCulling;
+        uint32_t Cascades;
+        float Splits[3];
+        uint32_t Resolution;
+    };
+
+    enum class SunMode { Kept, Always, Off, Dark };
+
+    constexpr uint32_t SunFrames = 150;
+    constexpr float SunReach = 40.0f;
+    // Pictures compared with rays: at the start, after walking, in the first and second frame of another sun, and orthographic.
+    constexpr uint32_t SunChecks[] = { 0, 29, 85, 86, 112 };
+
+    struct SunFrame
+    {
+        RenderViewCamera Camera = {};
+        float Orthographic = 0.0f;
+        Vec3 Sun;
+        std::vector<SolidBox> Boxes;
+        std::vector<uint8_t> Pixels;
+    };
+
+    struct SunPictures
+    {
+        // The red values of both views, per frame.
+        std::vector<std::vector<uint8_t>> Frames;
+        std::vector<RenderStats> Stats;
+        std::vector<SunFrame> Checks;
+    };
+
+    // Two views, one without the hidden boxes: standing, walking, turning, jumping, things moving and hiding, the sun turning, an
+    // orthographic camera and other settings, with still frames in between.
+    template <typename DeviceType, typename... Arguments>
+    SunPictures DrawSunShadows(const char* name, const SunRun& run, SunMode mode, std::vector<SolidBox> boxes, Arguments&&... arguments)
+    {
+        SunPictures pictures;
+        _putenv_s("XG_RENDER_OCCLUSION", "0");
+        _putenv_s("XG_RENDER_MESHLETS", "0");
+        _putenv_s("XG_RENDER_GPU_CULLING", run.GpuCulling ? "1" : "0");
+        _putenv_s("XG_RENDER_SUN_SHADOWS_KEEP", mode == SunMode::Always ? "0" : "1");
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        _putenv_s("XG_RENDER_GPU_CULLING", "1");
+        _putenv_s("XG_RENDER_SUN_SHADOWS_KEEP", "1");
+        XG_CHECK(ready);
+        if (!ready)
+            return pictures;
+        MaterialDesc desc = {};
+        desc.Shader = CreateSurface(renderer);
+        desc.Params[0] = desc.Params[1] = desc.Params[2] = 0.8f;
+        const uint64_t material = renderer.CreateMaterial(&desc);
+        const uint64_t box = CreateBox(renderer);
+        XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, run.Base));
+        uint64_t views[2] = {};
+        for (int v = 0; v < 2; ++v)
+        {
+            views[v] = renderer.CreateRenderView(ShadowWidth, ShadowHeight);
+            const uint32_t hide = v == 0 ? static_cast<uint32_t>(RenderViewFlags::HideEditorHidden) : 0u;
+            renderer.SetRenderViewFlags(views[v], static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::PlayerView) | hide));
+        }
+        std::vector<SceneDraw> draws(boxes.size());
+        auto fill = [&](size_t i) {
+            draws[i].Mesh = box;
+            draws[i].Material = material;
+            std::memcpy(draws[i].World, boxes[i].World, sizeof(draws[i].World));
+            draws[i].Flags = boxes[i].Hidden ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+        };
+        for (size_t i = 0; i < boxes.size(); ++i)
+            fill(i);
+        std::vector<uint8_t> pixels(static_cast<size_t>(ShadowWidth) * ShadowHeight * 4 * 2);
+        Vec3 eye(-3.0f, 4.0f, -13.0f);
+        float yaw = 0.2f;
+        Vec3 sun(0.45f, -0.72f, 0.53f);
+        for (uint32_t frame = 0; frame < SunFrames; ++frame)
+        {
+            std::vector<uint32_t> slots;
+            if (frame >= 10 && frame < 30)
+                eye = eye + Vec3(std::sin(yaw), 0.0f, std::cos(yaw)) * 0.3f;
+            if (frame >= 35 && frame < 45)
+                yaw += 0.15f;
+            if (frame >= 45 && frame < 52)
+                yaw -= 0.2f;
+            if (frame == 52)
+                eye = eye + Vec3(-5.0f, 2.0f, 3.0f);
+            if (frame == 54)
+                eye = eye + Vec3(5.0f, 7.0f, -9.0f);
+            for (uint32_t i = 0; frame >= 60 && frame < 70 && i < 6; ++i)
+            {
+                const uint32_t slot = 4 + i * 61;
+                boxes[slot].World[12] += 0.35f * static_cast<float>(i % 3) - 0.2f;
+                boxes[slot].World[13] += frame == 64 ? 30.0f : 0.0f;
+                slots.push_back(slot);
+            }
+            for (uint32_t slot = 7 + frame % 10; frame >= 72 && frame < 80 && slot < 400; slot += 37)
+            {
+                boxes[slot].Hidden = !boxes[slot].Hidden;
+                slots.push_back(slot);
+            }
+            if (frame == 85 || (frame >= 90 && frame < 95))
+                sun = Normalize(sun + Vec3(-0.12f, 0.0f, 0.05f));
+            if (frame == 100)
+                sun = Vec3(0.0f, -1.0f, 0.0f);
+            if (frame == 104)
+                sun = Normalize(Vec3(-0.5f, -0.7f, 0.4f));
+            for (const uint32_t slot : slots)
+            {
+                for (int k = 0; k < 3; ++k)
+                {
+                    const float* world = boxes[slot].World;
+                    boxes[slot].Inverse[12 + k] = -(world[12] * boxes[slot].Inverse[k] + world[13] * boxes[slot].Inverse[4 + k] + world[14] * boxes[slot].Inverse[8 + k]);
+                }
+                fill(slot);
+            }
+            const bool orthographic = frame >= 108 && frame < 124;
+            if (frame >= 114 && frame < 120)
+                eye = eye + Vec3(0.2f, 0.0f, 0.1f);
+            std::vector<SceneDraw> changed;
+            for (const uint32_t slot : slots)
+                changed.push_back(draws[slot]);
+            if (frame == 0)
+                renderer.SetSceneDraws(draws.data(), static_cast<uint32_t>(draws.size()));
+            else
+                renderer.UpdateSceneDraws(slots.data(), changed.data(), static_cast<uint32_t>(slots.size()), static_cast<uint32_t>(draws.size()));
+            SceneLight light = {};
+            light.Type = LightType::Directional;
+            sun = Normalize(sun);
+            light.Direction[0] = sun.x;
+            light.Direction[1] = sun.y;
+            light.Direction[2] = sun.z;
+            light.Color[0] = light.Color[1] = light.Color[2] = mode == SunMode::Dark ? 0.0f : 0.8f;
+            renderer.SetSceneLights(&light, 1);
+            SceneEnvironment environment = {};
+            environment.Size = sizeof(environment);
+            environment.ShadowLight = mode == SunMode::Off || mode == SunMode::Dark ? -1 : 0;
+            environment.ShadowResolution = frame >= 130 && frame < 135 ? 1024u : run.Resolution;
+            environment.ShadowCascades = frame >= 125 && frame < 130 ? run.Cascades % 4 + 1 : run.Cascades;
+            constexpr float Near[3] = { 0.03f, 0.1f, 0.3f };
+            std::copy_n(frame >= 136 && frame < 140 ? Near : run.Splits, 3, environment.ShadowCascadeSplits);
+            environment.ShadowDistance = SunReach;
+            for (float& value : environment.Ambient)
+                value = 0.1f;
+            environment.Exposure = 1.0f;
+            environment.ShadowBias = 0.0005f;
+            environment.ShadowNormalBias = 0.02f;
+            environment.ShadowStrength = 1.0f;
+            environment.Tonemap = TonemapCurve::None;
+            renderer.SetSceneEnvironment(&environment);
+            RenderViewCamera camera = {};
+            camera.Eye = eye;
+            camera.Target = eye + Vec3(std::sin(yaw), -0.3f, std::cos(yaw));
+            camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+            camera.FovY = 1.0f;
+            camera.NearZ = 0.1f;
+            camera.FarZ = 200.0f;
+            camera.ClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
+            for (const uint64_t view : views)
+            {
+                renderer.SetRenderViewCamera(view, &camera);
+                renderer.SetRenderViewProjection(view, orthographic ? 9.0f : 0.0f);
+            }
+            renderer.SubmitUI(nullptr);
+            renderer.Render();
+            for (int v = 0; v < 2; ++v)
+                XG_CHECK(renderer.ReadRenderView(views[v], pixels.data() + v * pixels.size() / 2, pixels.size() / 2));
+            std::vector<uint8_t>& red = pictures.Frames.emplace_back(pixels.size() / 4);
+            for (size_t i = 0; i < red.size(); ++i)
+                red[i] = pixels[i * 4];
+            RenderStats& stats = pictures.Stats.emplace_back();
+            stats.Size = sizeof(stats);
+            renderer.GetRenderStats(&stats);
+            if (std::find(std::begin(SunChecks), std::end(SunChecks), frame) != std::end(SunChecks))
+                pictures.Checks.push_back({ camera, orthographic ? 9.0f : 0.0f, sun, boxes, pixels });
+        }
+        return pictures;
+    }
+
+    // How a point is lit by the sun, by rays towards it over what the shadow filter reads and the bias moves.
+    Reached CastToSun(const std::vector<SolidBox>& boxes, bool skipHidden, const Vec3& sun, const Vec3& point, const Vec3& normal, float texel, int rays)
+    {
+        const Vec3 helper = std::fabs(sun.y) > 0.9f ? Vec3(1.0f, 0.0f, 0.0f) : Vec3(0.0f, 1.0f, 0.0f);
+        const Vec3 right = Normalize(Cross(helper, sun));
+        const Vec3 up = Cross(sun, right);
+        const float facing = -Dot(sun, normal);
+        if (facing < 0.05f)
+            return Reached::Mixed;
+        const float bias = 0.05f + 2.0f * texel;
+        const float extent = 0.03f + 4.5f * texel;
+        const float slack = 3.0f * bias / facing;
+        const float step = extent * 2.0f / static_cast<float>(rays - 1);
+        thread_local std::vector<SolidBox> close;
+        close.clear();
+        for (const SolidBox& box : boxes)
+        {
+            const Vec3 to(box.World[12] - point.x, box.World[13] - point.y, box.World[14] - point.z);
+            const float along = Dot(to, sun);
+            const float room = box.Radius + 2.0f * extent;
+            if (Dot(to, to) - along * along <= room * room * 1.01f)
+                close.push_back(box);
+        }
+        int dark = 0;
+        for (int i = 0; i < rays * rays; ++i)
+        {
+            const Vec3 across = right * (static_cast<float>(i % rays - rays / 2) * step) + up * (static_cast<float>(i / rays - rays / 2) * step);
+            const Vec3 from = point + across + sun * (Dot(across, normal) / facing);
+            const Vec3 start = from + sun * -0.002f;
+            const float hit = CastRay(close, skipHidden, start, sun * -1.0f);
+            if (hit < slack)
+                return Reached::Mixed;
+            dark += hit < 1e29f ? 1 : 0;
+        }
+        return dark == 0 ? Reached::Lit : dark == rays * rays ? Reached::Dark : Reached::Mixed;
+    }
+
+    // The sun's cascades against rays, and keeping and scrolling them against drawing them whole each frame. An edge that falls on a texel's
+    // middle can round differently after scrolling, which changes a pixel by a ninth of the light.
+    template <typename DeviceType, typename... Arguments>
+    void TestSunShadows(const char* name, int only, Arguments&&... arguments)
+    {
+        const int problems = _problems;
+        std::mt19937 random(5);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        std::vector<SolidBox> boxes;
+        boxes.push_back(MakeBox(Vec3(0.0f, -0.5f, 0.0f), Vec3(160.0f, 1.0f, 160.0f), Vec3(0.0f, 0.0f, 0.0f)));
+        boxes.push_back(MakeBox(Vec3(-22.0f, 36.0f, -24.0f), Vec3(5.0f, 1.0f, 5.0f), Vec3(0.0f, 0.4f, 0.0f)));
+        boxes.push_back(MakeBox(Vec3(-10.0f, 26.0f, -10.0f), Vec3(2.0f, 2.0f, 60.0f), Vec3(0.9f, 0.7f, 0.0f)));
+        boxes.push_back(MakeBox(Vec3(6.0f, 12.0f, 14.0f), Vec3(3.0f, 24.0f, 3.0f), Vec3(0.0f, 0.3f, 0.0f)));
+        for (int i = 0; i < 400; ++i)
+        {
+            boxes.push_back(MakeBox(Vec3(unit(random) * 16.0f, 0.3f + 1.0f * std::fabs(unit(random)), unit(random) * 16.0f),
+                Vec3(0.35f + 0.25f * unit(random), 0.9f + 0.7f * unit(random), 0.35f + 0.25f * unit(random)), Vec3(0.3f * unit(random), unit(random) * 3.0f, 0.0f)));
+            boxes.back().Hidden = i % 5 == 0;
+        }
+        const SunRun runs[] = {
+            { "4 cascades", "xg.Forward", true, 4, {}, 2048 },
+            { "3 cascades", "xg.Deferred", true, 3, { 0.1f, 0.4f }, 2048 },
+            { "2 cascades, culled on the CPU", "xg.Forward", false, 2, {}, 2048 },
+            { "1 cascade, culled on the CPU", "xg.Deferred", false, 1, {}, 2048 },
+            { "4 cascades evenly spread, 4096", "xg.Deferred", true, 4, { 0.25f, 0.5f, 0.75f }, 4096 },
+            { "default cascades, 1000 wide", "xg.Forward", true, 0, {}, 1000 },
+        };
+        for (const SunRun& run : runs)
+        {
+            if (only >= 0 && &run != &runs[static_cast<size_t>(only) % std::size(runs)])
+                continue;
+            const SunPictures kept = DrawSunShadows<DeviceType>(name, run, SunMode::Kept, boxes, arguments...);
+            const SunPictures always = DrawSunShadows<DeviceType>(name, run, SunMode::Always, boxes, arguments...);
+            const SunPictures off = DrawSunShadows<DeviceType>(name, run, SunMode::Off, boxes, arguments...);
+            const SunPictures dark = DrawSunShadows<DeviceType>(name, run, SunMode::Dark, boxes, arguments...);
+            for (const SunPictures* pictures : { &kept, &always, &off, &dark })
+                if (pictures->Frames.size() != SunFrames || pictures->Checks.size() != std::size(SunChecks))
+                {
+                    XG_CHECK(false);
+                    return;
+                }
+            uint32_t different = 0;
+            uint32_t restless = 0;
+            uint64_t texels[2] = {};
+            uint64_t walked = 0;
+            uint32_t rounded = 0;
+            const uint32_t edge = std::bit_floor(run.Resolution);
+            const uint32_t count = run.Cascades == 0 ? rg::DefaultSunCascades : run.Cascades;
+            const uint64_t tiles = count == 1 ? edge * edge : static_cast<uint64_t>(edge / 2) * (edge / 2) * count;
+            for (uint32_t frame = 0; frame < SunFrames; ++frame)
+            {
+                uint32_t pixels = 0;
+                int most = 0;
+                for (size_t i = 0; i < kept.Frames[frame].size(); ++i)
+                {
+                    const int off = std::abs(kept.Frames[frame][i] - always.Frames[frame][i]);
+                    pixels += off != 0 ? 1 : 0;
+                    most = (std::max)(most, off);
+                }
+                rounded += pixels;
+                if ((pixels > 4 || most > 40) && different++ < 6)
+                    std::printf("    frame %u: %u pixels differ, most by %d\n", frame, pixels, most);
+                const RenderStats& stats = kept.Stats[frame];
+                texels[0] += stats.SunShadowTexelsDrawn;
+                texels[1] += always.Stats[frame].SunShadowTexelsDrawn;
+                walked += frame >= 10 && frame < 30 ? stats.SunShadowTexelsDrawn : 0;
+                const bool still = (frame > 0 && frame < 10) || (frame > 30 && frame < 35) || (frame > 55 && frame < 60) || (frame > 81 && frame < 85) || (frame > 86 && frame < 90) || frame > 141;
+                restless += still && (stats.SunShadowTexelsDrawn != 0 || stats.SunShadowCascadesDrawn != 0 || stats.DrawCalls != off.Stats[frame].DrawCalls) ? 1 : 0;
+                XG_CHECK(off.Stats[frame].SunShadowCascades == 0 && off.Stats[frame].SunShadowTexelsDrawn == 0);
+            }
+            XG_CHECK(kept.Stats[0].SunShadowCascades == count * 2 && kept.Stats[0].SunShadowCascadesDrawn == count * 2 && kept.Stats[0].SunShadowTexelsDrawn == tiles * 2);
+            XG_CHECK(kept.Stats[0].SunShadowBytes == static_cast<uint64_t>(edge) * (count == 2 ? edge / 2 : edge) * 4 * 2);
+            XG_CHECK(kept.Stats[112].SunShadowCascades == 2);
+            XG_CHECK(different == 0);
+            XG_CHECK(rounded <= 20);
+            XG_CHECK(restless == 0);
+            XG_CHECK(walked > 0 && walked < tiles * 2 * 20 / 8);
+
+            std::atomic<uint32_t> counts[3] = {};
+            std::atomic<uint32_t> wrong[2] = {};
+            for (size_t c = 0; c < std::size(SunChecks); ++c)
+            {
+                const SunFrame& frame = kept.Checks[c];
+                const Vec3 look(frame.Camera.Target.x - frame.Camera.Eye.x, frame.Camera.Target.y - frame.Camera.Eye.y, frame.Camera.Target.z - frame.Camera.Eye.z);
+                const Vec3 forward = Normalize(look);
+                const Vec3 right = Normalize(Cross(frame.Camera.Up, forward));
+                const Vec3 up = Cross(forward, right);
+                const bool flat = frame.Orthographic > 0.0f;
+                const float tangent = flat ? frame.Orthographic : std::tan(frame.Camera.FovY * 0.5f);
+                const uint32_t used = flat ? 1 : count;
+                float ends[rg::MaxSunCascades];
+                rg::SunCascadeEnds(used, SunReach, run.Splits, ends);
+                if (flat)
+                    std::fill(std::begin(ends), std::end(ends), 34.0f);
+                const float half = static_cast<float>(used == 1 ? edge / 2 : edge / 4) - static_cast<float>(rg::SunBorder);
+                uint32_t mistakes = 0;
+                for (uint32_t v = 0; v < 2; ++v)
+                {
+                    const size_t first = v * frame.Pixels.size() / 2;
+                    const std::string label = std::string("sun ") + run.Label + " " + std::to_string(SunChecks[c]);
+                    SavePicture(name, label.c_str(), v == 0 ? "a" : "b", frame.Pixels.data() + first);
+                    std::atomic<uint32_t> bad = 0;
+                    std::vector<uint8_t> marked(frame.Pixels.size() / 2, 40);
+                    std::vector<std::thread> threads;
+                    for (uint32_t t = 0; t < 6; ++t)
+                        threads.emplace_back([&, t] {
+                            for (uint32_t row = t; row < ShadowHeight / 3; row += 6)
+                                for (uint32_t i = row * 3 * ShadowWidth + row % 3; i < (row * 3 + 1) * ShadowWidth; i += 3)
+                                {
+                                    const size_t at = first + i * 4;
+                                    const int lit = off.Checks[c].Pixels[at];
+                                    const int unlit = dark.Checks[c].Pixels[at];
+                                    if (lit < unlit + 8)
+                                        continue;
+                                    const float x = ((static_cast<float>(i % ShadowWidth) + 0.5f) / ShadowWidth * 2.0f - 1.0f) * tangent * ShadowWidth / ShadowHeight;
+                                    const float y = (1.0f - (static_cast<float>(i / ShadowWidth) + 0.5f) / ShadowHeight * 2.0f) * tangent;
+                                    const Vec3 from = flat ? frame.Camera.Eye + right * x + up * y : frame.Camera.Eye;
+                                    const Vec3 ray = flat ? forward : forward + right * x + up * y;
+                                    Vec3 normal;
+                                    const float hit = CastRay(frame.Boxes, v == 0, from, ray, &normal);
+                                    const Vec3 point = from + ray * hit;
+                                    const Vec3 away = point - frame.Camera.Eye;
+                                    const float distance = std::sqrt(Dot(away, away));
+                                    if (hit > 1e29f || (flat ? hit > SunReach : distance > SunReach * 0.89f))
+                                        continue;
+                                    float texel = 0.0f;
+                                    for (uint32_t k = 0; k < used; ++k)
+                                        if (k == 0 || distance > ends[k - 1] * 0.89f)
+                                            texel = ends[k] / half;
+                                    Reached reached = CastToSun(frame.Boxes, v == 0, frame.Sun, point, normal, texel, 5);
+                                    const int value = frame.Pixels[at];
+                                    auto agrees = [&] { return std::abs(value - (reached == Reached::Lit ? lit : unlit)) <= 1; };
+                                    if (reached != Reached::Mixed && !agrees())
+                                        reached = CastToSun(frame.Boxes, v == 0, frame.Sun, point, normal, texel, 41);
+                                    if (reached == Reached::Mixed)
+                                    {
+                                        ++counts[2];
+                                        continue;
+                                    }
+                                    const int kind = reached == Reached::Lit ? 0 : 1;
+                                    const bool same = agrees();
+                                    ++counts[kind];
+                                    wrong[kind] += same ? 0 : 1;
+                                    bad += same ? 0 : 1;
+                                    marked[i * 4] = same ? static_cast<uint8_t>(value) : 255;
+                                    marked[i * 4 + 1] = marked[i * 4 + 2] = same ? static_cast<uint8_t>(value) : 0;
+                                }
+                        });
+                    for (std::thread& thread : threads)
+                        thread.join();
+                    SavePicture(name, label.c_str(), v == 0 ? "a checked" : "b checked", marked.data());
+                    mistakes += bad;
+                }
+                if (mistakes != 0)
+                    std::printf("    frame %u: %u wrong\n", SunChecks[c], mistakes);
+            }
+            std::printf("  sun, %s: %u lit pixels (%u wrong), %u dark (%u wrong), %u next to edges; %u of %u frames differ from drawn whole (%u pixels rounded), %u still ones draw; %.1f%% of the texels drawn, walking %.1f%%\n",
+                run.Label, counts[0].load(), wrong[0].load(), counts[1].load(), wrong[1].load(), counts[2].load(), different, SunFrames, rounded, restless,
+                100.0 * static_cast<double>(texels[0]) / static_cast<double>(texels[1]), 100.0 * static_cast<double>(walked) / static_cast<double>(tiles * 2 * 20));
+            XG_CHECK(counts[0] > 5000 && counts[1] > 1500);
+            XG_CHECK(wrong[0] == 0);
+            XG_CHECK(wrong[1] == 0);
+        }
+        XG_CHECK(_problems == problems);
+    }
+
+    // The shadow cascades debug view mode on an open plain: every pixel is the frame's own brightness times the tint of its cascade.
+    template <typename DeviceType, typename... Arguments>
+    void TestCascadeView(const char* name, Arguments&&... arguments)
+    {
+        constexpr float Tints[5][3] = {
+            { 0.471f, 1.000f, 0.432f },
+            { 0.336f, 0.550f, 1.000f },
+            { 1.000f, 0.796f, 0.208f },
+            { 1.000f, 0.358f, 0.270f },
+            { 1.0f, 1.0f, 1.0f },
+        };
+        const auto linear = [](uint8_t value) {
+            const float c = static_cast<float>(value) / 255.0f;
+            return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        };
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        XG_CHECK(ready);
+        if (!ready)
+            return;
+        MaterialDesc desc = {};
+        desc.Shader = CreateSurface(renderer);
+        desc.Params[0] = 0.9f;
+        desc.Params[1] = 0.6f;
+        desc.Params[2] = 0.3f;
+        const SolidBox plain = MakeBox(Vec3(0.0f, -0.5f, 0.0f), Vec3(400.0f, 1.0f, 400.0f), Vec3(0.0f, 0.0f, 0.0f));
+        SceneDraw draw = {};
+        draw.Mesh = CreateBox(renderer);
+        draw.Material = renderer.CreateMaterial(&desc);
+        std::memcpy(draw.World, plain.World, sizeof(draw.World));
+        renderer.SetSceneDraws(&draw, 1);
+        SceneLight light = {};
+        light.Type = LightType::Directional;
+        light.Direction[1] = -1.0f;
+        light.Color[0] = light.Color[1] = light.Color[2] = 0.7f;
+        renderer.SetSceneLights(&light, 1);
+        const uint64_t view = renderer.CreateRenderView(ShadowWidth, ShadowHeight);
+        renderer.SetRenderViewFlags(view, RenderViewFlags::PlayerView);
+        RenderViewCamera camera = {};
+        camera.Eye = Vec3(0.0f, 3.0f, 0.0f);
+        camera.Target = Vec3(0.0f, 2.6f, 1.0f);
+        camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+        camera.FovY = 1.2f;
+        camera.NearZ = 0.1f;
+        camera.FarZ = 500.0f;
+        camera.ClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
+        renderer.SetRenderViewCamera(view, &camera);
+        const Vec3 forward = Normalize(camera.Target - camera.Eye);
+        const Vec3 right = Normalize(Cross(camera.Up, forward));
+        const Vec3 up = Cross(forward, right);
+        const float tangent = std::tan(camera.FovY * 0.5f);
+        for (const char* base : { "xg.Forward", "xg.Deferred" })
+            for (uint32_t count = 0; count <= rg::MaxSunCascades; ++count)
+            {
+                XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, base));
+                SceneEnvironment environment = {};
+                environment.Size = sizeof(environment);
+                environment.ShadowLight = count == 0 ? -1 : 0;
+                environment.ShadowResolution = 1024;
+                environment.ShadowCascades = count;
+                float splits[rg::MaxSunCascades - 1];
+                rg::BalancedSunSplits((std::max)(count, 1u), splits);
+                std::copy(std::begin(splits), std::end(splits), environment.ShadowCascadeSplits);
+                environment.ShadowDistance = SunReach;
+                for (float& value : environment.Ambient)
+                    value = 0.1f;
+                environment.Exposure = 1.0f;
+                environment.ShadowBias = 0.0005f;
+                environment.ShadowNormalBias = 0.02f;
+                environment.ShadowStrength = 1.0f;
+                environment.Tonemap = TonemapCurve::None;
+                renderer.SetSceneEnvironment(&environment);
+                float ends[rg::MaxSunCascades];
+                rg::SunCascadeEnds((std::max)(count, 1u), SunReach, splits, ends);
+                std::vector<uint8_t> pictures[2];
+                for (int tinted = 0; tinted < 2; ++tinted)
+                {
+                    RenderViewDebug debug = { sizeof(RenderViewDebug), static_cast<uint32_t>(tinted ? RenderViewDebugMode::ShadowCascades : RenderViewDebugMode::None), 0, 0 };
+                    renderer.SetRenderViewDebug(view, &debug);
+                    for (int frame = 0; frame < 2; ++frame)
+                    {
+                        renderer.SubmitUI(nullptr);
+                        renderer.Render();
+                    }
+                    pictures[tinted].resize(static_cast<size_t>(ShadowWidth) * ShadowHeight * 4);
+                    XG_CHECK(renderer.ReadRenderView(view, pictures[tinted].data(), pictures[tinted].size()));
+                }
+                uint32_t pixels[5] = {};
+                uint32_t wrong = 0;
+                for (uint32_t i = 0; i < ShadowWidth * ShadowHeight; ++i)
+                {
+                    const float x = ((static_cast<float>(i % ShadowWidth) + 0.5f) / ShadowWidth * 2.0f - 1.0f) * tangent * ShadowWidth / ShadowHeight;
+                    const float y = (1.0f - (static_cast<float>(i / ShadowWidth) + 0.5f) / ShadowHeight * 2.0f) * tangent;
+                    const Vec3 ray = forward + right * x + up * y;
+                    if (ray.y > -0.03f)
+                        continue;
+                    const float distance = camera.Eye.y / -ray.y * std::sqrt(Dot(ray, ray));
+                    uint32_t index = 0;
+                    while (index < count && distance >= ends[index])
+                        ++index;
+                    const float fade = index < count ? std::clamp((distance / ends[index] - 0.9f) * 10.0f, 0.0f, 1.0f) : 0.0f;
+                    const uint32_t from = index < count ? index : 4;
+                    const uint32_t to = index + 1 < count ? index + 1 : 4;
+                    ++pixels[from];
+                    bool same = true;
+                    const float grey = linear(pictures[0][i * 4]) * 0.2126f + linear(pictures[0][i * 4 + 1]) * 0.7152f + linear(pictures[0][i * 4 + 2]) * 0.0722f;
+                    for (uint32_t c = 0; c < 3; ++c)
+                    {
+                        const float tint = Tints[from][c] + (Tints[to][c] - Tints[from][c]) * fade;
+                        same &= std::fabs(linear(pictures[1][i * 4 + c]) - grey * tint) < 0.02f;
+                    }
+                    wrong += same ? 0 : 1;
+                }
+                SavePicture(name, (std::string("cascade view ") + base + " " + std::to_string(count)).c_str(), "tinted", pictures[1].data());
+                std::printf("  cascade view, %s, %u: %u %u %u %u pixels in cascades, %u past them, %u wrong\n", base, count, pixels[0], pixels[1], pixels[2], pixels[3], pixels[4], wrong);
+                XG_CHECK(wrong == 0);
+                for (uint32_t c = 0; c < count; ++c)
+                    XG_CHECK(pixels[c] > 500);
+                XG_CHECK(pixels[4] > 500);
+            }
+    }
+
     // GPU time of 20,000 detailed boxes at 1920x1080 with and without occlusion culling: behind a wall, and seen from above
     // where nearly nothing hides anything (what the culling costs). Alternates the two so that both see the same clocks.
     template <typename DeviceType, typename... Arguments>
@@ -2194,6 +2703,7 @@ int main(int argc, char** argv)
     bool bench = false;
     bool meshlets = false;
     bool shadows = false;
+    bool sun = false;
     std::string only;
     for (int i = 1; i < argc; ++i)
     {
@@ -2209,15 +2719,17 @@ int main(int argc, char** argv)
             meshlets = true;
         else if (std::strcmp(argv[i], "shadows") == 0)
             shadows = true;
+        else if (std::strcmp(argv[i], "sun") == 0)
+            sun = true;
         else if (std::strncmp(argv[i], "only=", 5) == 0)
             only = argv[i] + 5;
     }
     auto runs = [&only](const char* part) { return only.empty() || only == part; };
     CountingLogger logger;
     SetLogger(&logger);
-    if (meshlets || shadows)
+    if (meshlets || shadows || sun)
     {
-        const auto run = shadows ? RunShadowBench : RunMeshletBench;
+        const auto run = sun ? RunSunBench : shadows ? RunShadowBench : RunMeshletBench;
         bool same = true;
         if (dx12)
         {
@@ -2271,6 +2783,10 @@ int main(int argc, char** argv)
             TestLightShadows<rhi::DX12Device>("RendererDX12", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1);
         if (!software && (only.empty() || only.rfind("held", 0) == 0))
             TestHeldShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
+        if (!software && (only.empty() || only.rfind("sun", 0) == 0))
+            TestSunShadows<rhi::DX12Device>("RendererDX12", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1);
+        if (!software && runs("cascadeview"))
+            TestCascadeView<rhi::DX12Device>("RendererDX12");
     }
     if (vulkan)
     {
@@ -2286,6 +2802,10 @@ int main(int argc, char** argv)
             TestLightShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1, window);
         if (!software && (only.empty() || only.rfind("held", 0) == 0))
             TestHeldShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
+        if (!software && (only.empty() || only.rfind("sun", 0) == 0))
+            TestSunShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1, window);
+        if (!software && runs("cascadeview"))
+            TestCascadeView<rhi::VulkanDevice>("RendererVulkan", window);
     }
     SetLogger(nullptr);
     std::printf("xgRenderDeviceVerify: %d checks, %d failures\n", _checks, _failures);

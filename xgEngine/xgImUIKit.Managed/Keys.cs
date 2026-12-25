@@ -24,6 +24,7 @@ namespace xg.imui
         Arrow = 0,
         Hand = 1,
         NotAllowed = 2,
+        ResizeHorizontal = 3,
     }
 
     // Mirrors xg::imui::KeyModifiers.

@@ -262,6 +262,7 @@ namespace xg::rhi {
         static constexpr uint32_t ConstantsSets = 64;
 
         Capabilities _caps;
+        bool _depthClamp = false;
         const Window& _window;
         const SurfaceSource* _surfaceSource = nullptr;
         VkInstance _instance = VK_NULL_HANDLE;

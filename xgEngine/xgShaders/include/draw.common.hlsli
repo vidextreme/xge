@@ -68,24 +68,26 @@ float4 XGClipPosition(float3 worldPosition)
     return position;
 }
 
-// A shadow caster's vertex output. The cut leaves out what lies behind a curved tile's half sphere; flat views have none.
+// A shadow caster's vertex output. Its pipelines flatten what lies outside the depth range, which is right for the sun: a caster
+// nearer to it still shadows. The cut leaves out what lies behind a curved tile's half sphere (x) and what is nearer to a point
+// or spot light than its shadows start (y).
 struct XGShadowPosition
 {
     float4 Position : SV_Position;
-    float Cut : SV_ClipDistance0;
+    float2 Cut : SV_ClipDistance0;
 };
 
 XGShadowPosition XGShadowClipPosition(float3 worldPosition)
 {
     XGShadowPosition output;
     output.Position = XGClipPosition(worldPosition);
-    output.Cut = 1.0f;
     float4 last = float4(XGDraw.ViewProjection._m03_m13_m23, XGDraw.ViewProjection._m33);
+    output.Cut = float2(1.0f, any(last.xyz != 0.0f) ? output.Position.z : 1.0f);
     if (XGIsCurvedShadow(last))
     {
         float3 local = output.Position.xyz;
         output.Position = float4(XGCurvedShadowPlace(local, last), 1.0f);
-        output.Cut = local.z / max(length(local), 1e-6f) + 1.0f + last.w;
+        output.Cut = float2(local.z / max(length(local), 1e-6f) + 1.0f + last.w, output.Position.z);
     }
     return output;
 }

@@ -139,6 +139,7 @@ namespace xg.imui
                     Min = style.Min,
                     Max = style.Max,
                     NotchTags = tags,
+                    ReadOnlyMask = style.ReadOnlyMask,
                 };
                 return (Native.FieldNumbers(Context, p, v, values.Length, speed, &abi) & Result.Changed) != 0;
             }

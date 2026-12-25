@@ -183,6 +183,8 @@ namespace xg.imui
         public float Min;
         public float Max;
         public string? NotchTags;
+        // Elements that only show their value (bit i = element i), dimmed.
+        public uint ReadOnlyMask;
 
         public static NumberFieldStyle Ranged(float min, float max, string? tags = null) =>
             new() { Flags = NumberFieldFlags.Range, Min = min, Max = max, NotchTags = tags };

@@ -247,7 +247,12 @@ namespace xg {
                 return;
             if (const ViewShadow& sun = shadow.Shadows->Sun; sun.Map)
             {
-                std::memcpy(pass.ShadowMatrix, sun.Matrix, sizeof(pass.ShadowMatrix));
+                std::copy_n(sun.Axes.Right, 3, pass.ShadowRight);
+                std::copy_n(sun.Axes.Up, 3, pass.ShadowUp);
+                std::copy_n(sun.Axes.Direction, 3, pass.ShadowForward);
+                std::copy_n(sun.Center, 3, pass.ShadowCenter);
+                pass.ShadowCenter[3] = static_cast<float>(sun.Count);
+                std::memcpy(pass.ShadowCascades, sun.Cascades, sizeof(pass.ShadowCascades));
                 pass.ShadowInfo[0] = shadow.Sun;
                 pass.ShadowInfo[1] = sun.Light;
                 pass.ShadowInfo[2] = sun.Size;
@@ -531,17 +536,18 @@ namespace xg {
         }
 
         // Records what classify takes of a list: its bins when the GPU culled it, else the draws culled here and batched by
-        // same(a, b). begin as in RecordBatches; event names the GPU event around the draws.
+        // same(a, b). begin as in RecordBatches; event names the GPU event around the draws. cullMatrix: what to cull against, when it isn't
+        // viewProjection.
         template <typename Classify, typename Same, typename Begin>
         void RecordList(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
-            const DrawCounts& counts, const char* event, Classify&& classify, Same&& same, Begin&& begin, uint32_t& drawn, uint32_t& culled)
+            const DrawCounts& counts, const char* event, Classify&& classify, Same&& same, Begin&& begin, uint32_t& drawn, uint32_t& culled, const float* cullMatrix = nullptr)
         {
             if (list.Culled.Work)
             {
                 RecordBins(resources, commands, list, viewProjection, skipEditorHidden, counts, event, classify, begin, drawn, culled);
                 return;
             }
-            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, viewProjection, skipEditorHidden, classify, drawn, culled);
+            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, cullMatrix ? cullMatrix : viewProjection, skipEditorHidden, classify, drawn, culled);
             Event drawsEvent(commands, "%s (%u)", event, static_cast<uint32_t>(items.size()));
             RecordBatches(resources, commands, list, items, viewProjection, counts, same, begin);
         }
@@ -753,90 +759,148 @@ namespace xg {
             return true;
         }
 
-        // The sun's view-projection for one view: an orthographic box around a sphere that holds the view's frustum up to
-        // the shadow distance, its centre snapped to whole shadow texels so the map doesn't shimmer as the camera moves.
-        bool BuildShadowMatrix(const RenderViewState& view, const SceneLight& light, const SceneEnvironment& environment, uint32_t size, float out[16])
+        // Where the camera of a view looks and what it sees up to the shadow distance.
+        struct SunCamera
+        {
+            float Eye[3];
+            float Forward[3];
+            float Right[3];
+            float Up[3];
+            float TangentX;
+            float TangentY;
+            float Distance;
+        };
+
+        bool SunCameraOf(const RenderViewState& view, const SceneEnvironment& environment, SunCamera& out)
         {
             const RenderViewCamera& camera = view.Camera;
-            float forward[3] = { camera.Target.x - camera.Eye.x, camera.Target.y - camera.Eye.y, camera.Target.z - camera.Eye.z };
-            float up[3] = { camera.Up.x, camera.Up.y, camera.Up.z };
-            float right[3];
-            if (!Normalize3(forward))
-                return false;
-            Cross3(up, forward, right);
-            if (!Normalize3(right))
-                return false;
-            Cross3(forward, right, up);
-            const float nearZ = camera.NearZ > 0.0f ? camera.NearZ : 0.1f;
-            const float cameraFar = camera.FarZ > nearZ ? camera.FarZ : 100.0f;
-            const float distance = environment.ShadowDistance > 0.0f ? environment.ShadowDistance : DefaultShadowDistance;
-            const float farZ = (std::max)((std::min)(cameraFar, distance), nearZ + 0.01f);
-            const float aspect = view.Height > 0 ? static_cast<float>(view.Width) / static_cast<float>(view.Height) : 1.0f;
-            const float tanHalf = std::tan((camera.FovY > 0.0f ? camera.FovY : 1.0471976f) * 0.5f);
-            float corners[8][3];
-            float center[3] = {};
-            for (int i = 0; i < 8; ++i)
-            {
-                const float z = (i & 4) ? farZ : nearZ;
-                const float halfHeight = view.OrthographicSize > 0.0f ? view.OrthographicSize : z * tanHalf;
-                const float x = ((i & 1) ? 1.0f : -1.0f) * halfHeight * aspect;
-                const float y = ((i & 2) ? 1.0f : -1.0f) * halfHeight;
-                const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
-                for (int c = 0; c < 3; ++c)
-                {
-                    corners[i][c] = eye[c] + forward[c] * z + right[c] * x + up[c] * y;
-                    center[c] += corners[i][c] / 8.0f;
-                }
-            }
-            float radius = 0.0f;
-            for (const float* corner : corners)
-            {
-                const float offset[3] = { corner[0] - center[0], corner[1] - center[1], corner[2] - center[2] };
-                radius = (std::max)(radius, std::sqrt(Dot3(offset, offset)));
-            }
-            radius = std::ceil(radius * 16.0f) / 16.0f;
-            float direction[3] = { light.Direction[0], light.Direction[1], light.Direction[2] };
-            if (!Normalize3(direction) || radius <= 0.0f)
-                return false;
-            float lightUp[3] = { 0.0f, std::fabs(direction[1]) > 0.99f ? 0.0f : 1.0f, std::fabs(direction[1]) > 0.99f ? 1.0f : 0.0f };
-            float lightRight[3];
-            Cross3(lightUp, direction, lightRight);
-            Normalize3(lightRight);
-            Cross3(direction, lightRight, lightUp);
-            const float texel = 2.0f * radius / static_cast<float>(size);
-            const float x = std::floor(Dot3(center, lightRight) / texel) * texel;
-            const float y = std::floor(Dot3(center, lightUp) / texel) * texel;
-            const float z = Dot3(center, direction);
-            const float back = (std::max)(radius, DefaultShadowDistance);
-            float target[3];
-            float eye[3];
+            const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
+            const float target[3] = { camera.Target.x, camera.Target.y, camera.Target.z };
+            const float up[3] = { camera.Up.x, camera.Up.y, camera.Up.z };
             for (int c = 0; c < 3; ++c)
             {
-                target[c] = lightRight[c] * x + lightUp[c] * y + direction[c] * z;
-                eye[c] = target[c] - direction[c] * (radius + back);
+                out.Eye[c] = eye[c];
+                out.Forward[c] = target[c] - eye[c];
             }
-            const Mat4x4 lightView = Mat4x4::LookAtLH(Vec3(eye[0], eye[1], eye[2]), Vec3(target[0], target[1], target[2]), Vec3(lightUp[0], lightUp[1], lightUp[2]));
-            const Mat4x4 projection = Mat4x4::OrthographicLH(2.0f * radius, 2.0f * radius, 0.0f, 2.0f * radius + back);
-            const Mat4x4 viewProjection = lightView * projection;
-            std::memcpy(out, &viewProjection, sizeof(float) * 16);
+            if (!Normalize3(out.Forward))
+                return false;
+            Cross3(up, out.Forward, out.Right);
+            if (!Normalize3(out.Right))
+                return false;
+            Cross3(out.Forward, out.Right, out.Up);
+            const float aspect = view.Height > 0 ? static_cast<float>(view.Width) / static_cast<float>(view.Height) : 1.0f;
+            out.TangentY = std::tan((camera.FovY > 0.0f ? camera.FovY : 1.0471976f) * 0.5f);
+            out.TangentX = out.TangentY * aspect;
+            const float nearZ = camera.NearZ > 0.0f ? camera.NearZ : 0.1f;
+            const float cameraFar = camera.FarZ > nearZ ? camera.FarZ : 100.0f;
+            const float corner = view.OrthographicSize > 0.0f ? 1.0f : std::sqrt(1.0f + out.TangentX * out.TangentX + out.TangentY * out.TangentY);
+            out.Distance = (std::min)(cameraFar * corner, environment.ShadowDistance > 0.0f ? environment.ShadowDistance : DefaultShadowDistance);
             return true;
         }
 
-        // The view's sun shadow (all but its map): false when its world has none.
-        bool PlanShadow(RenderResources& resources, const RenderViewState& state, ViewShadow& shadow)
+        // The sphere of the one cascade of an orthographic view: around all it sees up to the shadow distance, a little larger so that the
+        // fade at its end stays outside.
+        void OrthographicSphere(const RenderViewState& view, const SunCamera& camera, float center[3], float& radius)
         {
-            if (!resources.ShadowPipeline || !ViewLit(resources, state))
-                return false;
+            const float halfHeight = view.OrthographicSize;
+            const float halfWidth = halfHeight * camera.TangentX / camera.TangentY;
+            const float half = camera.Distance * 0.5f;
+            radius = std::ceil(std::sqrt(halfHeight * halfHeight + halfWidth * halfWidth + half * half) / 0.9f * 16.0f) / 16.0f;
+            for (int c = 0; c < 3; ++c)
+                center[c] = camera.Eye[c] + camera.Forward[c] * half;
+        }
+
+        // Plans the view's sun shadow, once per frame: moves its cascades with the camera and collects the parts to draw. Not Valid when
+        // the view's world has no sun shadow.
+        SunPlan& PlanSun(rg::ViewSetup& setup, RenderResources& resources, const RenderViewState& state)
+        {
+            if (SunPlan* planned = setup.View.Find<SunPlan>())
+                return *planned;
+            SunPlan& plan = setup.View.Add<SunPlan>();
+            if (!resources.ShadowPipeline || !resources.SunShadows || !ViewLit(resources, state))
+                return plan;
             const RenderWorld& world = resources.WorldOf(state);
             if (!world.HasEnvironment || world.Draws.empty())
-                return false;
+                return plan;
             const SceneEnvironment& environment = world.Environment;
+            ViewShadow& shadow = plan.Shadow;
             shadow.Light = PassLightIndex(world, environment.ShadowLight);
             if (shadow.Light == NoShadowLight || world.Lights[static_cast<size_t>(environment.ShadowLight)].Type != LightType::Directional)
-                return false;
-            shadow.Size = environment.ShadowResolution
-                ? (std::max)(256u, (std::min)(environment.ShadowResolution, 4096u)) : DefaultShadowResolution;
-            return BuildShadowMatrix(state, world.Lights[static_cast<size_t>(environment.ShadowLight)], environment, shadow.Size, shadow.Matrix);
+                return plan;
+            SunCamera camera;
+            if (!SunCameraOf(state, environment, camera) || !rg::BuildSunAxes(world.Lights[static_cast<size_t>(environment.ShadowLight)].Direction, shadow.Axes))
+                return plan;
+
+            const bool orthographic = state.OrthographicSize > 0.0f;
+            const uint32_t edge = std::bit_floor(std::clamp(environment.ShadowResolution ? environment.ShadowResolution : DefaultShadowResolution, 256u, 4096u));
+            shadow.Count = orthographic ? 1u : environment.ShadowCascades ? (std::min)(environment.ShadowCascades, rg::MaxSunCascades) : rg::DefaultSunCascades;
+            shadow.Size = shadow.Count == 1 ? edge : edge / 2;
+            bool created = false;
+            rg::SunView* held = resources.SunShadows->Acquire(state.Id, edge, shadow.Count == 2 ? edge / 2 : edge, created);
+            if (!held)
+            {
+                if (created)
+                    xg::Log(xg::MessageType::Warning, "[Render] the sun casts no shadow in a view: its %u wide shadow map can't be created", edge);
+                return plan;
+            }
+            plan.Valid = true;
+            plan.Created = created;
+            plan.Held = held;
+            const bool skipHidden = HasFlag(state.Flags, RenderViewFlags::HideEditorHidden);
+            const bool recorded = held->Recorded.exchange(false);
+            const bool turned = held->Cascades[0].Valid && !(held->Axes == shadow.Axes);
+            if ((held->Planned && !recorded) || turned || held->World != state.World || held->SkipHidden != skipHidden || held->Count != shadow.Count || held->Size != shadow.Size)
+                held->Forget();
+            held->World = state.World;
+            held->SkipHidden = skipHidden;
+            held->Count = shadow.Count;
+            held->Size = shadow.Size;
+            held->Axes = shadow.Axes;
+
+            float ends[rg::MaxSunCascades];
+            rg::SunCascadeEnds(shadow.Count, camera.Distance, environment.ShadowCascades ? environment.ShadowCascadeSplits : nullptr, ends);
+            std::copy_n(camera.Eye, 3, shadow.Center);
+            uint64_t texels = 0;
+            uint32_t drawn = 0;
+            for (uint32_t i = 0; i < shadow.Count; ++i)
+            {
+                float center[3];
+                float radius;
+                if (orthographic)
+                {
+                    OrthographicSphere(state, camera, center, radius);
+                    std::copy_n(center, 3, shadow.Center);
+                    ends[i] = radius;
+                }
+                else
+                    rg::SunSphere(camera.Eye, camera.Forward, camera.TangentX, camera.TangentY, ends[i], turned, center, radius);
+                rg::SunCascade& cascade = held->Cascades[i];
+                std::vector<rg::SunRect> parts;
+                rg::MoveSunCascade(cascade, shadow.Axes, center, radius, shadow.Size, !resources.SunShadows->Keep, parts);
+                rg::SunMatrix(cascade, shadow.Axes, shadow.Size, plan.Matrices[i]);
+                shadow.Cascades[i][0] = cascade.Texel;
+                shadow.Cascades[i][1] = ends[i];
+                shadow.Cascades[i][2] = cascade.DepthStart;
+                shadow.Cascades[i][3] = 1.0f / cascade.DepthRange;
+                std::vector<rg::SunPiece> pieces;
+                for (const rg::SunRect& part : parts)
+                    rg::CutSunPart(cascade, shadow.Size, part, static_cast<int32_t>((i & 1) * shadow.Size), static_cast<int32_t>((i >> 1) * shadow.Size), pieces);
+                for (const rg::SunPiece& piece : pieces)
+                {
+                    SunPart& part = plan.Parts.emplace_back();
+                    part.Cascade = i;
+                    part.Piece = piece;
+                    rg::SunCullMatrix(cascade, shadow.Axes, piece.Part, part.CullMatrix);
+                    texels += static_cast<uint64_t>(piece.Part.Area());
+                }
+                drawn += pieces.empty() ? 0u : 1u;
+            }
+            held->Planned = !plan.Parts.empty();
+            plan.All = texels == static_cast<uint64_t>(shadow.Size) * shadow.Size * shadow.Count;
+            resources.SunShadowCascades += shadow.Count;
+            resources.SunShadowCascadesDrawn += drawn;
+            resources.SunShadowTexelsDrawn += texels;
+            return plan;
         }
 
         bool ShowsSceneDraws(RenderResources& resources, const RenderViewState& state)
@@ -1068,18 +1132,23 @@ namespace xg {
                 bool occludes = false;
                 CullJob job;
                 if (ShowsSceneDraws(_resources, state)
-                    && Plan(setup, state, CullListKind::Scene, "Cull Scene", world.Draws, world.Instances, view.ViewProjection, skip, culls.Scene, job))
+                    && Plan(setup, state, CullKey(state.Id, CullListKind::Scene), "Cull Scene", world.Draws, world.Instances, view.ViewProjection, skip, culls.Scene, job))
                 {
                     occludes = PlanOcclusion(setup, view, world, job, occlusion);
                     jobs.push_back(job);
                 }
                 job = {};
-                if (Plan(setup, state, CullListKind::Materials, "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, 0, culls.Materials, job))
+                if (Plan(setup, state, CullKey(state.Id, CullListKind::Materials), "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, 0, culls.Materials, job))
                     jobs.push_back(job);
-                ViewShadow shadow;
-                if (PlanShadow(_resources, state, shadow)
-                    && Plan(setup, state, CullListKind::Shadow, "Cull Shadow", world.Draws, world.Instances, shadow.Matrix, skip, culls.Shadow, job))
-                    jobs.push_back(job);
+                std::vector<SunPart>& parts = PlanSun(setup, _resources, state).Parts;
+                uint32_t number = 0;
+                for (size_t i = 0; i < parts.size(); ++i)
+                {
+                    number = i > 0 && parts[i - 1].Cascade == parts[i].Cascade ? number + 1 : 0;
+                    job = {};
+                    if (Plan(setup, state, SunShadowKey(state.Id, parts[i].Cascade, number), "Cull Shadow", world.Draws, world.Instances, parts[i].CullMatrix, skip, parts[i].Culled, job))
+                        jobs.push_back(job);
+                }
                 if (jobs.empty())
                     return;
                 constexpr const char* Names[4] = { "View.Cull.Test", "View.Cull.Count", "View.Cull.Compact", "View.Cull.Counts" };
@@ -1099,10 +1168,10 @@ namespace xg {
             }
 
         private:
-            bool Plan(rg::ViewSetup& setup, RenderViewState& state, CullListKind kind, const char* name, const std::vector<SceneDraw>& draws,
+            bool Plan(rg::ViewSetup& setup, RenderViewState& state, uint64_t key, const char* name, const std::vector<SceneDraw>& draws,
                 const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, CullJob& job)
             {
-                if (!PlanCull(_resources, setup.Graph, CullKey(state.Id, kind), name, draws, instances, viewProjection, skipFlags, list, job.Constants))
+                if (!PlanCull(_resources, setup.Graph, key, name, draws, instances, viewProjection, skipFlags, list, job.Constants))
                     return false;
                 job.List = &list;
                 ++state.GpuCulledLists;
@@ -1213,7 +1282,7 @@ namespace xg {
 
         // Records the shadow casters of a world: every draw but those whose shader leaves out that pass.
         void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderWorld& world, bool skipEditorHidden, const DrawCounts& counts,
-            const float* viewProjection, const CulledDraws& culls)
+            const float* viewProjection, const CulledDraws& culls, const float* cullMatrix = nullptr)
         {
             uint32_t drawn = 0;
             uint32_t culled = 0;
@@ -1236,12 +1305,13 @@ namespace xg {
                         bound = pipeline;
                     }
                     return true;
-                }, drawn, culled);
+                }, drawn, culled, cullMatrix);
         }
 
         // LightShadows, before all views: the shadow maps of the point and spot lights that cast, all in one atlas, one set of tiles for the
         // views that show a world. A light's tile is as large as the light is in the view that shows it largest; lights no view
-        // can see get none. A tile is only drawn again when its place, its light or a caster in its view changed.
+        // can see get none. A tile is only drawn again when its place, its light or a caster in its view changed. Passes the frame's changed
+        // casters on to the sun's shadow maps too.
         class LightShadowFeature final : public rg::RenderFeature
         {
         public:
@@ -1258,11 +1328,18 @@ namespace xg {
                 _resources.LightShadowTiles = 0;
                 _resources.LightShadowTilesDrawn = 0;
                 _resources.LightShadowTexels = 0;
-                if (!_resources.LightShadowAtlas || !_resources.ShadowPipeline)
-                    return;
-                AddShadows(setup, *_resources.LightShadowAtlas);
-                for (RenderWorld& world : _resources.Worlds)
-                    world.Instances.ForgetCasterChanges();
+                _resources.SunShadowCascades = 0;
+                _resources.SunShadowCascadesDrawn = 0;
+                _resources.SunShadowTexelsDrawn = 0;
+                if (_resources.LightShadowAtlas && _resources.ShadowPipeline)
+                    AddShadows(setup, *_resources.LightShadowAtlas);
+                for (size_t i = 0; i < _resources.Worlds.size(); ++i)
+                {
+                    rg::GpuScene& instances = _resources.Worlds[i].Instances;
+                    if (_resources.SunShadows)
+                        _resources.SunShadows->NoteChanges(i, instances.AllCastersChanged(), instances.CasterChanges());
+                    instances.ForgetCasterChanges();
+                }
             }
 
         private:
@@ -1574,9 +1651,9 @@ namespace xg {
             RenderResources& _resources;
         };
 
-        // View.Shadow: the sun's shadow map for the view (a transient depth texture), drawn from the shadow casters of the
-        // view's world. Only views lit by a world whose environment names a directional shadow light get one; the map is
-        // culled with the passes that would read it.
+        // View.Shadow: the sun's shadow for the view, up to four cascades in one depth texture that is kept between frames. Only what came into
+        // range or changed is drawn (PlanSun), so there is no pass while nothing moves. Only views lit by a world whose
+        // environment names a directional shadow light get one.
         class ShadowFeature final : public rg::RenderFeature
         {
         public:
@@ -1586,28 +1663,38 @@ namespace xg {
             {
                 ViewData& view = *setup.View.Find<ViewData>();
                 RenderViewState& state = *view.View;
-                ViewShadow planned;
-                if (!PlanShadow(_resources, state, planned))
+                const SunPlan& plan = PlanSun(setup, _resources, state);
+                if (!plan.Valid)
                     return;
                 ViewShadow& shadow = setup.View.Add<ViewShadow>();
-                shadow = planned;
-                const CulledList culled = CullsOf(setup).Shadow;
+                shadow = plan.Shadow;
+                char name[48];
+                std::snprintf(name, sizeof(name), "View %llu Sun Shadow", static_cast<unsigned long long>(state.Id));
+                shadow.Map = setup.Graph.ImportTexture(name, plan.Held->Texture, plan.Held->Width, plan.Held->Height, RenderResources::DepthFormat,
+                    plan.Created ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+                if (plan.Parts.empty())
+                    return;
                 rg::PassBuilder pass = setup.Graph.AddPass("View.Shadow");
                 pass.SetGroup(view.Group);
-                ReadCulled(pass, culled);
-                rg::TextureInfo map;
-                map.Name = "Sun Shadow";
-                map.Size = rg::SizeMode::Absolute;
-                map.Width = shadow.Size;
-                map.Height = shadow.Size;
-                map.Format = RenderResources::DepthFormat;
-                shadow.Map = pass.WriteDepth(pass.CreateTexture(map), rhi::LoadOp::Clear, 1.0f);
-                RenderResources* resources = &_resources;
-                const RenderViewState* target = &state;
-                const xgSharedPtr<ViewShadow> data = xgMakeShared<ViewShadow>(shadow);
-                pass.SetExecute([resources, target, data, culled](rg::PassContext& context) {
-                    RecordShadowCasters(*resources, context.Commands(), resources->WorldOf(*target), HasFlag(target->Flags, RenderViewFlags::HideEditorHidden), *target,
-                        data->Matrix, BindCulled(context, culled));
+                for (const SunPart& part : plan.Parts)
+                    ReadCulled(pass, part.Culled);
+                shadow.Map = pass.WriteDepth(shadow.Map, plan.All ? rhi::LoadOp::Clear : rhi::LoadOp::Load, 1.0f);
+                pass.SetExecute([resources = &_resources, target = &state, data = xgMakeShared<SunPlan>(plan)](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    for (const SunPart& part : data->Parts)
+                    {
+                        const rg::SunPiece& piece = part.Piece;
+                        const uint32_t width = static_cast<uint32_t>(piece.Part.X1 - piece.Part.X0);
+                        const uint32_t height = static_cast<uint32_t>(piece.Part.Y1 - piece.Part.Y0);
+                        if (!data->All)
+                            commands.ClearDepth(piece.X, piece.Y, width, height, 1.0f);
+                        commands.SetViewport(static_cast<float>(piece.ViewportX), static_cast<float>(piece.ViewportY), static_cast<float>(data->Shadow.Size),
+                            static_cast<float>(data->Shadow.Size));
+                        commands.SetScissor(piece.X, piece.Y, width, height);
+                        RecordShadowCasters(*resources, commands, resources->WorldOf(*target), HasFlag(target->Flags, RenderViewFlags::HideEditorHidden), *target,
+                            data->Matrices[part.Cascade], BindCulled(context, part.Culled), part.CullMatrix);
+                    }
+                    data->Held->Recorded = true;
                 });
             }
 

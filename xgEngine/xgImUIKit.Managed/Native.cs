@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 60;
+        public const uint ApiVersion = 62;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -140,6 +140,7 @@ namespace xg.imui
             [FieldOffset(8)] public float Min;
             [FieldOffset(12)] public float Max;
             [FieldOffset(16)] public byte* NotchTags;
+            [FieldOffset(24)] public uint ReadOnlyMask;
         }
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIFieldNumbers")]

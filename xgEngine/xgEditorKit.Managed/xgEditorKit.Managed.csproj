@@ -123,6 +123,7 @@
     <Compile Include="EditorGUI.cs" />
     <Compile Include="BuiltinDrawers.cs" />
     <Compile Include="AssetPicker.cs" />
+    <Compile Include="ShadowCascadeDrawers.cs" />
     <Compile Include="AudioEventPicker.cs" />
     <Compile Include="LayerMaskField.cs" />
     <Compile Include="CollisionMeshPicker.cs" />

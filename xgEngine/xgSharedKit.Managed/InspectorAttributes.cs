@@ -57,6 +57,26 @@ namespace xg
         public string ItemField { get; set; } = "MeshItem";
     }
 
+    // Shows a whole number as a row of buttons, one per value:
+    //     [Segments(1024, 2048, 4096)] public uint Resolution;
+    public sealed class SegmentsAttribute : PropertyAttribute
+    {
+        public SegmentsAttribute(params int[] values) => Values = values;
+        public int[] Values { get; }
+    }
+
+    // The number of sun cascades and their splits (EnvironmentData): the Inspector draws them as buttons and as a bar with
+    // dividers. Changing the number goes back to the balanced splits.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class ShadowCascadesAttribute : PropertyAttribute
+    {
+    }
+
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class ShadowCascadeSplitsAttribute : PropertyAttribute
+    {
+    }
+
     // Marks the ResourceGUID field that holds a Collider Mesh's collision item. The [CollisionMesh] picker sets it (the
     // drill-down from the model to a mesh or submesh), so it draws no row of its own.
     [AttributeUsage(AttributeTargets.Field)]
