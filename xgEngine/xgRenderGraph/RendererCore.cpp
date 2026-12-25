@@ -302,12 +302,8 @@ namespace xg {
         _resources.Readbacks = _readbacks.get();
         _cullBuffers = xgMakeUnique<rg::CullBufferStore>(*_device);
         _resources.CullBuffers = _cullBuffers.get();
-        if (const uint32_t size = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", LightShadowSize); size >= 1024 && size <= 8192)
-        {
-            _lightShadows = xgMakeUnique<rg::ShadowAtlas>(*_device, std::bit_floor(size));
-            _lightShadows->Keep = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS_KEEP", 1) != 0;
-            _resources.LightShadowAtlas = _lightShadows.get();
-        }
+        SetLightShadowAtlas(EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", LightShadowSize));
+        _lightShadowsFixed = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", UINT32_MAX) != UINT32_MAX;
         _resources.ListOrder = EnvironmentFlag("XG_RENDER_LIST_ORDER");
 
         _resources.Textures.resize(MaxTextures);
@@ -669,6 +665,15 @@ namespace xg {
         stats.DrawCalls += _resources.LightShadowDraws.DrawCalls;
         stats.DrawInstances += _resources.LightShadowDraws.DrawInstances;
         stats.GpuCulledLists += _resources.LightShadowGpuLists;
+        stats.LightShadowLights = _resources.LightShadowLights;
+        stats.LightShadowTiles = _resources.LightShadowTiles;
+        stats.LightShadowTilesDrawn = _resources.LightShadowTilesDrawn;
+        stats.LightShadowTexels = _resources.LightShadowTexels;
+        if (_lightShadows)
+        {
+            stats.LightShadowSize = _lightShadows->Size();
+            stats.LightShadowBytes = _lightShadows->Bytes();
+        }
         stats.Lights = static_cast<uint32_t>(_resources.MainWorld().Lights.size());
         stats.Instances = _resources.MainWorld().Instances.Live();
         stats.InstanceUploads = _resources.MainWorld().Instances.LastUploads();
@@ -2559,6 +2564,24 @@ namespace xg {
         for (RenderViewState& view : _resources.Views)
             FitRenderView(view);
         xg::Log(xg::MessageType::Info, "[Render] 3D views draw at %.0f%% resolution%s", GetRenderScale() * 100.0f, next > 0.0f ? "" : " (automatic)");
+    }
+
+    void RendererCore::SetLightShadowAtlas(uint32_t size)
+    {
+        const uint32_t next = size == 0 ? 0 : std::bit_floor(std::clamp(size, 1024u, 8192u));
+        if (_lightShadowsFixed || next == (_lightShadows ? _lightShadows->Size() : 0))
+            return;
+        if (_main.Surface && next != 0)
+            xg::Log(xg::MessageType::Info, "[Render] point and spot light shadows use a %u x %u atlas", next, next);
+        else if (_main.Surface)
+            xg::Log(xg::MessageType::Info, "[Render] point and spot light shadows are off");
+        _resources.LightShadowAtlas = nullptr;
+        _lightShadows.reset();
+        if (next == 0)
+            return;
+        _lightShadows = xgMakeUnique<rg::ShadowAtlas>(*_device, next);
+        _lightShadows->Keep = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS_KEEP", 1) != 0;
+        _resources.LightShadowAtlas = _lightShadows.get();
     }
 
     uint64_t RendererCore::CreateRenderView(int32_t width, int32_t height)

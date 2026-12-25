@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
+using xg.math;
 
 namespace xgEditor.CoreCLR
 {
@@ -594,6 +595,27 @@ namespace xgEditor.CoreCLR
             Touch(SceneOf(actor.ID));
             return actor;
         }
+
+        // A light actor: Transform + Light, named after its type. A spot light points down and a directional one shines at a
+        // slant; a point or spot light starts LightHeight up, or at its parent's position under an actor.
+        public static Actor? CreateLight(LightType type, ActorPlace place)
+        {
+            Actor? actor = CreateActor(SerializedProperty.Nicify(type.ToString()) + " Light", place);
+            if (actor is null)
+                return null;
+            Transform transform = actor.AddTransform();
+            if (type == LightType.Spot)
+                transform.LocalRotation = Transform.FromEuler(new Vector3(90.0f, 0.0f, 0.0f));
+            else if (type == LightType.Directional)
+                transform.LocalRotation = Transform.FromEuler(new Vector3(50.0f, -30.0f, 0.0f));
+            if (type is LightType.Point or LightType.Spot && place.Parent is null)
+                transform.LocalPosition = new Vector3(0.0f, LightHeight, 0.0f);
+            actor.AddComponent<Light>().Type = type;
+            Touch(SceneOf(actor.ID));
+            return actor;
+        }
+
+        private const float LightHeight = 3.0f;
 
         public static bool Destroy(ActorID actor)
         {

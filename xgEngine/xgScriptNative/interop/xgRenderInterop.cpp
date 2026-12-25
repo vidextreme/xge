@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 21;
+    constexpr int32_t RenderApiVersion = 22;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine, uint32_t moduleId)
     {
@@ -222,6 +222,13 @@ XG_MODULE_EXPORT void XG_RenderSetPipelineBudget(xg::ScriptEngine* engine, uint3
 {
     if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->SetPipelineBudget(budget);
+}
+
+// The edge of the texture that holds the shadow maps of point and spot lights (0 = they cast none).
+XG_MODULE_EXPORT void XG_RenderSetLightShadowAtlas(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t size)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetLightShadowAtlas(size);
 }
 
 // Copies up to size bytes of a type's default settings into data; returns the block's size.

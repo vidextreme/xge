@@ -73,6 +73,23 @@ namespace xg.editor
             return true;
         }
 
+        // How far a point of the rect is from the segment in pixels, and the segment's nearest visible point; false when the
+        // segment is behind the camera.
+        public bool PixelsToSegment(Vector2 screen, V3 a, V3 b, out float pixels, out V3 nearest)
+        {
+            pixels = float.MaxValue;
+            nearest = a;
+            if (!Clip(ref a, ref b) || !Project(a, out Vector2 from) || !Project(b, out Vector2 to))
+                return false;
+            float x = to.x - from.x, y = to.y - from.y;
+            float length = x * x + y * y;
+            float t = length > 0.0f ? Math.Clamp(((screen.x - from.x) * x + (screen.y - from.y) * y) / length, 0.0f, 1.0f) : 0.0f;
+            pixels = MathF.Sqrt(MathF.Pow(from.x + x * t - screen.x, 2.0f) + MathF.Pow(from.y + y * t - screen.y, 2.0f));
+            float da = Depth(a), db = Depth(b);
+            nearest = V3.Lerp(a, b, IsOrthographic ? t : t * da / (db + t * (da - db)));
+            return true;
+        }
+
         // The unit direction of the ray through a point of the rect (Forward when orthographic).
         public V3 Ray(Vector2 screen) => IsOrthographic ? Forward : V3.Normalize(Forward
             + Right * ((screen.x - (_rect.min.x + _rect.max.x) * 0.5f) / PixelsPerTan)

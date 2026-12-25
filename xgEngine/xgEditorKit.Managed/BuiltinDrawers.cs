@@ -155,7 +155,8 @@ namespace xg.editor
         }
     }
 
-    // Enums: a combo, or for [Flags] enums a field listing the set flags whose popup toggles each one.
+    // Enums: a combo, or for [Flags] enums a field listing the set flags whose popup toggles each one. With
+    // several targets "(some)" marks flags that only some of them have, and a click changes only that flag in each.
     [CustomPropertyDrawer(typeof(Enum), true)]
     public sealed class EnumDrawer : PropertyDrawer
     {
@@ -172,33 +173,34 @@ namespace xg.editor
                 return;
             }
             int index = property.EnumIndex;
-            if (Gui.Combo(label, ref index, property.EnumNames))
+            if (Gui.Combo(label, ref index, property.EnumLabels))
                 property.EnumIndex = index;
         }
 
         private void DrawFlags(SerializedProperty property, string label)
         {
             Type type = property.FieldType;
-            ulong value = property.Value is null ? 0 : System.Convert.ToUInt64(property.Value);
+            (ulong value, ulong any) = property.FlagBits;
             List<(string Name, ulong Bit)> flags = new();
             string? noneName = null;
             foreach (string name in Enum.GetNames(type))
             {
-                ulong bit = System.Convert.ToUInt64(Enum.Parse(type, name));
+                ulong bit = SerializedProperty.BitsOf(Enum.Parse(type, name));
                 if (bit == 0)
-                    noneName ??= name;
+                    noneName ??= SerializedProperty.Nicify(name);
                 else if ((bit & (bit - 1)) == 0)
-                    flags.Add((name, bit));
+                    flags.Add((SerializedProperty.Nicify(name), bit));
             }
-            List<string> set = flags.Where(f => (value & f.Bit) != 0).Select(f => f.Name).ToList();
+            List<string> set = flags.Where(f => (any & f.Bit) != 0).Select(f => (value & f.Bit) != 0 ? f.Name : $"{f.Name} (some)").ToList();
             ulong known = flags.Aggregate(0UL, (all, f) => all | f.Bit);
-            if ((value & ~known) != 0)
-                set.Add($"0x{value & ~known:X}");
+            if ((any & ~known) != 0)
+                set.Add($"0x{any & ~known:X}");
             string text = set.Count == 0 ? noneName ?? "None" : string.Join(", ", set);
+            string tooltip = set.Count == 0 ? "No flags set; click to pick" : string.Join("\n", set);
             using (Gui.Id(property.Name))
             {
-                Result row = Gui.PickerField(label, text, Icon.None, Style.Color(StyleColor.Icon), null, set.Count > 1 ? set.Count.ToString() : null, _open);
-                Gui.Tooltip(set.Count == 0 ? "No flags set; click to pick" : string.Join("\n", set));
+                Result row = Gui.PickerField(label, text, Icon.None, Style.Color(StyleColor.Icon), null, null, _open);
+                Gui.Tooltip(tooltip);
                 if ((row & Result.Clicked) != 0)
                 {
                     Rect item = Gui.ItemRect;
@@ -211,24 +213,23 @@ namespace xg.editor
                     return;
                 int rows = flags.Count + 1;
                 float width = MathF.Max(Gui.AvailableSize.x, 100.0f);
-                ulong next = value;
                 using (var canvas = Gui.Canvas("##flag_rows", new Vector2(width, rows * (RowHeight + 2.0f))))
                 {
                     Painter draw = canvas.Draw;
                     if (ToggleButton.Draw(draw, "##none", Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), Icon.None, null, noneName ?? "None", null,
-                            "Clear every flag", value == 0, value != 0, ToggleDot.Radio).Clicked())
-                        next = 0;
+                            "Clear every flag", any == 0, any != 0, ToggleDot.Radio).Clicked())
+                        property.SetFlagBits(ulong.MaxValue, false);
                     for (int i = 0; i < flags.Count; i++)
                     {
                         (string name, ulong bit) = flags[i];
                         bool on = (value & bit) != 0;
+                        bool some = !on && (any & bit) != 0;
                         if (ToggleButton.Draw(draw, "##flag" + i, Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight), Icon.None, null, name, null,
-                                on ? $"Clear {name}" : $"Set {name}", on, true, ToggleDot.Check).Clicked())
-                            next = value ^ bit;
+                                on ? $"Clear {name}" : some ? $"Only some have {name}. Click to set it for all" : $"Set {name}", on, true,
+                                some ? ToggleDot.Mixed : ToggleDot.Check).Clicked())
+                            property.SetFlagBits(bit, !on);
                     }
                 }
-                if (next != value)
-                    property.Value = Enum.ToObject(type, next);
             }
         }
     }
@@ -277,7 +278,8 @@ namespace xg.editor
                 using (Gui.Vertical())
                 {
                     foreach (SerializedProperty child in property.Children)
-                        EditorGUI.PropertyField(child);
+                        if (child.IsShown)
+                            EditorGUI.PropertyField(child);
                 }
             }
         }

@@ -65,6 +65,11 @@ namespace xg
         XG_FIELD()
         float RenderScale = 0.0f;
 
+        // The edge in texels of the texture that holds the shadow maps of point and spot lights: 2048 (16 MB) or 4096
+        // (64 MB); 0 turns their shadows off.
+        XG_FIELD()
+        int LightShadowAtlas = 4096;
+
         // Draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU
         // driver for Vulkan. Without it the renderer, and so xge, doesn't start there.
         XG_FIELD()

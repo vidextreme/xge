@@ -403,6 +403,9 @@ namespace xg::imui::detail
             case Icon::CSharpFile:
                 return IconData;
             case Icon::Light:
+            case Icon::PointLight:
+            case Icon::SpotLight:
+            case Icon::DirectionalLight:
             case Icon::Star:
                 return IM_COL32(242, 201, 76, 255);
             case Icon::Lighting:
@@ -1163,6 +1166,24 @@ namespace xg::imui::detail
         case Icon::Signal:
             p.Shape({ p.At(1.8f, -7.4f), p.At(-5.0f, 1.2f), p.At(-0.2f, 1.2f) });
             p.Shape({ p.At(-1.8f, 7.4f), p.At(5.0f, -1.2f), p.At(0.2f, -1.2f) });
+            break;
+        case Icon::PointLight:
+            p.Dot(0, -2.4f, 5.0f);
+            p.Shape({ p.At(-2.6f, 1.0f), p.At(2.6f, 1.0f), p.At(2.0f, 3.8f), p.At(-2.0f, 3.8f) });
+            p.Fill(-2.2f, 4.8f, 2.2f, 5.9f);
+            p.Fill(-1.2f, 6.8f, 1.2f, 7.8f);
+            break;
+        case Icon::SpotLight:
+            p.Shape({ p.At(-1.8f, -7.4f), p.At(1.8f, -7.4f), p.At(4.0f, -1.8f), p.At(-4.0f, -1.8f) });
+            p.Path({ p.At(-3.8f, 0.4f), p.At(-7.0f, 7.0f) });
+            p.Path({ p.On(0, 0.4f), p.On(0, 7.0f) });
+            p.Path({ p.At(3.8f, 0.4f), p.At(7.0f, 7.0f) });
+            break;
+        case Icon::DirectionalLight:
+            p.Dot(-3.6f, -3.6f, 3.6f);
+            p.Path({ p.At(1.8f, -4.4f), p.At(7.2f, 1.0f) });
+            p.Path({ p.At(0.8f, 0.8f), p.At(7.0f, 7.0f) });
+            p.Path({ p.At(-4.4f, 1.8f), p.At(1.0f, 7.2f) });
             break;
         case Icon::Submesh:
             p.Path({ p.At(0, -6.6f), p.At(7.2f, 5.8f), p.At(-7.2f, 5.8f) }, true);

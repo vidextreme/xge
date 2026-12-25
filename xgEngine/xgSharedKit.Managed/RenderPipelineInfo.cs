@@ -150,6 +150,14 @@ namespace xg
                 XG_RenderSetPipelineBudget(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, budget);
         }
 
+        // The texture that holds the shadow maps of point and spot lights, by its edge in texels: 2048 (16 MB) or 4096
+        // (64 MB). 0 turns their shadows off.
+        public static void SetLightShadowAtlas(uint size)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderSetLightShadowAtlas(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, size);
+        }
+
         // A type's default value of a setting as floats (Int and Bool as one value), or null for none.
         public static float[]? GetTypeDefault(ulong type, RenderFeatureSettingInfo setting)
         {
@@ -229,6 +237,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetPipelineBudget")]
         private static partial void XG_RenderSetPipelineBudget(nint engine, uint moduleId, uint budget);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetLightShadowAtlas")]
+        private static partial void XG_RenderSetLightShadowAtlas(nint engine, uint moduleId, uint size);
     }
 
     // Which views an assigned pipeline runs for (xg::RenderPipelineSlot): Default covers every view kind without its own

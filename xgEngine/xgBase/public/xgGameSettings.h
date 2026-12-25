@@ -12,7 +12,7 @@ namespace xg
     // GameSettings.xgs: a project's player-facing settings, encoded by the editor (xgEditorKit.Managed GameSettingsFile)
     // into the player's data folder, so they can't be changed outside the build. A chunk file of kind "XGS " with
     // file-level chunks GSHD (GameSettingsHeader), GSTX (window title, UTF-8), GSPH (the physics settings table, JSON),
-    // GSAU (the audio settings table, JSON; optional) and GSPL (startsAs, version and buildNumber, JSON; optional).
+    // GSAU (the audio settings table, JSON; optional) and GSPL (startsAs, version, buildNumber and lightShadowAtlas, JSON; optional).
     inline constexpr const char* GameSettingsFileName = "GameSettings.xgs";
     inline constexpr uint32_t GameSettingsKind = MakeChunkTag('X', 'G', 'S', ' ');
     inline constexpr uint32_t GameSettingsHeaderChunk = MakeChunkTag('G', 'S', 'H', 'D');

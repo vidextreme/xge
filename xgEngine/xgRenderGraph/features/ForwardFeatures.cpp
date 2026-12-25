@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <span>
 #include <type_traits>
 #include "xgPointers.h"
@@ -1253,8 +1254,10 @@ namespace xg {
                     return;
                 _resources.LightShadowDraws = {};
                 _resources.LightShadowGpuLists = 0;
+                _resources.LightShadowLights = 0;
                 _resources.LightShadowTiles = 0;
                 _resources.LightShadowTilesDrawn = 0;
+                _resources.LightShadowTexels = 0;
                 if (!_resources.LightShadowAtlas || !_resources.ShadowPipeline)
                     return;
                 AddShadows(setup, *_resources.LightShadowAtlas);
@@ -1403,9 +1406,16 @@ namespace xg {
                     return;
                 std::memcpy(slice.Cpu, records.data(), records.size() * sizeof(shaders::LightShadowTile));
 
+                std::set<std::pair<uint64_t, uint32_t>> lights;
+                for (const Caster& caster : casters)
+                    if (shadows.Sets[caster.Set].Tiles[caster.PassLight] != 0)
+                        lights.emplace(shadows.Sets[caster.Set].World, caster.Light);
+                _resources.LightShadowLights = static_cast<uint32_t>(lights.size());
+
                 std::map<uint64_t, rg::HeldTile> holds;
                 for (const Tile& tile : tiles)
                 {
+                    _resources.LightShadowTexels += static_cast<uint64_t>(tile.Place.Size) * tile.Place.Size;
                     rg::HeldTile& hold = holds[tile.Key];
                     hold.Place = tile.Place;
                     std::memcpy(hold.Matrix, tile.Matrix, sizeof(hold.Matrix));

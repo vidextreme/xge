@@ -107,6 +107,7 @@ namespace xg::rg {
         // once (created then too).
         rhi::TextureHandle Acquire(bool& created);
         uint32_t Size() const { return _size; }
+        uint64_t Bytes() const { return _texture ? static_cast<uint64_t>(_size) * _size * sizeof(float) : 0; }
         void EndFrame();
 
         // By a key of the light, for ShadowTileSize.

@@ -28,6 +28,8 @@ namespace xg.editor
         public string StartsAs { get; init; } = GameSettingsFile.StartsAsWindow;
         public string Version { get; init; } = string.Empty;
         public int BuildNumber { get; init; }
+        // The edge in texels of the texture for point and spot light shadows; 0 = they cast none.
+        public int LightShadowAtlas { get; init; } = GameSettingsFile.DefaultLightShadowAtlas;
     }
 
     // GameSettings.xgs: the encoded GameSettingsData the player reads from its data folder (xgBase/public/xgGameSettings.h),
@@ -37,7 +39,7 @@ namespace xg.editor
     //   GSTX  the window title (UTF-8)
     //   GSPH  the physics settings table (JSON text)
     //   GSAU  the audio settings table (JSON text; optional)
-    //   GSPL  how the window starts, the version and the build number (JSON text; optional)
+    //   GSPL  how the window starts, the version, the build number and the light shadow atlas (JSON text; optional)
     public static class GameSettingsFile
     {
         public const string FileName = "GameSettings.xgs";
@@ -45,6 +47,7 @@ namespace xg.editor
         public const int HeaderSize = 48;
         public const int DefaultWidth = 1280;
         public const int DefaultHeight = 720;
+        public const int DefaultLightShadowAtlas = 4096;
         public const string StartsAsWindow = "window";
         public const string StartsAsMaximised = "maximised";
         public const string StartsAsFullscreen = "fullscreen";
@@ -81,9 +84,12 @@ namespace xg.editor
             };
             if (settings.AudioJSON.Length > 0)
                 file.Chunks.Add(new ChunkData(AudioChunk, Encoding.UTF8.GetBytes(settings.AudioJSON)));
-            if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0)
+            bool ownAtlas = settings.LightShadowAtlas != DefaultLightShadowAtlas;
+            if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0 || ownAtlas)
             {
                 JsonObject player = new() { ["startsAs"] = settings.StartsAs, ["version"] = settings.Version, ["buildNumber"] = settings.BuildNumber };
+                if (ownAtlas)
+                    player["lightShadowAtlas"] = settings.LightShadowAtlas;
                 file.Chunks.Add(new ChunkData(PlayerChunk, Encoding.UTF8.GetBytes(player.ToJsonString())));
             }
             return file.ToBytes();
@@ -117,6 +123,7 @@ namespace xg.editor
                 StartsAs = player["startsAs"]?.GetValue<string>() ?? StartsAsWindow,
                 Version = player["version"]?.GetValue<string>() ?? string.Empty,
                 BuildNumber = player["buildNumber"]?.GetValue<int>() ?? 0,
+                LightShadowAtlas = player["lightShadowAtlas"]?.GetValue<int>() ?? DefaultLightShadowAtlas,
             };
         }
 

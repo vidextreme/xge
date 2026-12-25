@@ -166,6 +166,8 @@ namespace xg::imui::detail
         Copy, Paste, Duplicate, Keyboard, Submesh,
         // ApiVersion 59.
         Graph, StepAsset, Bookmark, Sequence, Selector, Pick, Parallel, Repeat, Join, Subpage, Signal,
+        // ApiVersion 61: a light bulb, a spotlight with its cone and a sun with parallel rays.
+        PointLight, SpotLight, DirectionalLight,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

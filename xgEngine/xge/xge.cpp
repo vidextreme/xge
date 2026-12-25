@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <algorithm>
 #include <vector>
@@ -369,6 +370,8 @@ struct PlayerSettings
     std::string StartsAs;
     std::string Version;
     int BuildNumber = 0;
+    // Missing: the engine's own.
+    std::optional<int> LightShadowAtlas;
 };
 
 static PlayerSettings ReadPlayerSettings(std::string text)
@@ -386,6 +389,8 @@ static PlayerSettings ReadPlayerSettings(std::string text)
     settings.StartsAs = table.GetString("startsAs", "");
     settings.Version = table.GetString("version", "");
     settings.BuildNumber = table.GetInt("buildNumber");
+    if (const int size = table.GetInt("lightShadowAtlas", -1); size >= 0)
+        settings.LightShadowAtlas = size;
     return settings;
 }
 
@@ -512,6 +517,8 @@ static int RunEngine(int argc, char** argv)
         }
         if (const char* tier = xg::GameSettingsTierName(header.RenderTier))
             config.RenderTier = tier;
+        if (player.LightShadowAtlas)
+            config.LightShadowAtlas = *player.LightShadowAtlas;
         renderPipeline = xg::IsZero(header.RenderPipeline) ? std::string() : FormatGUID(header.RenderPipeline);
         config.RenderPipeline = renderPipeline.empty() ? nullptr : renderPipeline.c_str();
         startScene = xg::IsZero(header.StartScene) ? std::string() : FormatGUID(header.StartScene);

@@ -283,8 +283,16 @@ namespace xg
         // Detailed meshes drawn by meshlet: their triangles in view, and those drawn, a few frames late.
         uint64_t MeshletTriangles;
         uint64_t MeshletTrianglesDrawn;
+        // The shadow maps of point and spot lights: the lights that cast in some view, their tiles, the tiles that had to be
+        // drawn, the atlas' edge in texels (0: turned off), the texels its tiles cover and its memory (0 while no light casts).
+        uint32_t LightShadowLights;
+        uint32_t LightShadowTiles;
+        uint32_t LightShadowTilesDrawn;
+        uint32_t LightShadowSize;
+        uint64_t LightShadowTexels;
+        uint64_t LightShadowBytes;
     };
-    static_assert(sizeof(RenderStats) == 224, "RenderStats is mirrored in managed code");
+    static_assert(sizeof(RenderStats) == 256, "RenderStats is mirrored in managed code");
 
     // Type ids for XG_RenderSizeOf.
     XG_ENUM()
@@ -400,5 +408,8 @@ namespace xg
         // renderer changes. Get gives what it comes to (1 without a renderer).
         virtual void SetRenderScale(float scale) = 0;
         virtual float GetRenderScale() const = 0;
+        // The edge in texels of the texture that holds the shadow maps of point and spot lights (1024 to 8192, a power of
+        // two; 0 = these lights cast none), kept across renderer changes.
+        virtual void SetLightShadowAtlas(uint32_t size) = 0;
     };
 }

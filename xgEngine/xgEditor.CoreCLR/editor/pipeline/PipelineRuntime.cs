@@ -20,6 +20,7 @@ namespace xgEditor.CoreCLR
         public const string TierKey = "tier";
         public const string ResolutionKey = "resolution";
         public const string BudgetKey = "pipelineBudget";
+        public const string LightShadowAtlasKey = "lightShadowAtlas";
         public const int DefaultBudget = 512;
 
         private sealed class DraftState
@@ -40,6 +41,8 @@ namespace xgEditor.CoreCLR
         private static RenderQualityTier _tier = RenderQualityTier.High;
         private static float _renderScale;
         private static float _sentRenderScale;
+        private static int _lightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
+        private static int _sentLightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
         private static uint _budget = DefaultBudget;
         private static uint? _sentBudget;
 
@@ -48,6 +51,8 @@ namespace xgEditor.CoreCLR
         public static RenderQualityTier ProjectTier => _tier;
         // The project's 3D resolution as a render scale; 0 leaves it to the renderer.
         public static float ProjectRenderScale => _renderScale;
+        // The edge of the project's texture for point and spot light shadows; 0 = off.
+        public static int ProjectLightShadowAtlas => _lightShadowAtlas;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
         public static string DefaultPipeline => _default;
         // The pipeline the Scene view and the editor's previews run (empty: the engine's forward.xrp).
@@ -125,6 +130,7 @@ namespace xgEditor.CoreCLR
             if (SceneViews.HasRenderer() != 0 && RenderFeatures.QualityTier != tier)
                 RenderFeatures.QualityTier = tier;
             SendRenderScale(_renderScale);
+            SendLightShadowAtlas(_lightShadowAtlas);
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, _default);
             Assign(RenderPipelineSlot.Scene, _scene);
@@ -164,6 +170,8 @@ namespace xgEditor.CoreCLR
             _default = _scene = _game = string.Empty;
             _renderScale = 0.0f;
             SendRenderScale(_renderScale);
+            _lightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
+            SendLightShadowAtlas(_lightShadowAtlas);
             _budget = DefaultBudget;
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, string.Empty);
@@ -180,6 +188,15 @@ namespace xgEditor.CoreCLR
                 return;
             RenderFeatures.RenderScale = scale;
             _sentRenderScale = scale;
+        }
+
+        // Like the render scale: a config's size stays while the project keeps the default.
+        private static void SendLightShadowAtlas(int size)
+        {
+            if (size == _sentLightShadowAtlas)
+                return;
+            RenderFeatures.SetLightShadowAtlas((uint)size);
+            _sentLightShadowAtlas = size;
         }
 
         private static void SendBudget(uint budget)
@@ -238,6 +255,7 @@ namespace xgEditor.CoreCLR
             _game = file.GetString(GameKey);
             _tier = ParseTier(file.GetString(TierKey, "high"));
             _renderScale = ParseResolution(file.GetString(ResolutionKey));
+            _lightShadowAtlas = Math.Max(file.GetInt(LightShadowAtlasKey, GameSettingsFile.DefaultLightShadowAtlas), 0);
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
         }
     }

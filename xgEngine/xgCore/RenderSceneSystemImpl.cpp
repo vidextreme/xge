@@ -216,6 +216,15 @@ namespace xg
             renderer->SetPipelineBudget(_pipelineBudget);
         if (changed && renderer && _renderScale > 0.0f)
             renderer->SetRenderScale(_renderScale);
+        if (changed && renderer)
+            renderer->SetLightShadowAtlas(_lightShadowAtlas);
+    }
+
+    void RenderSceneSystemImpl::SetLightShadowAtlas(uint32_t size)
+    {
+        _lightShadowAtlas = size;
+        if (_renderer)
+            _renderer->SetLightShadowAtlas(size);
     }
 
     void RenderSceneSystemImpl::SetRenderScale(float scale)

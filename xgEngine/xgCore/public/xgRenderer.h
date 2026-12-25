@@ -851,6 +851,10 @@ namespace xg {
         // CreateMesh with the mesh's meshlets (null, or data that doesn't fit the mesh: as CreateMesh). The renderer decides
         // where it uses them; the picture is the same either way.
         virtual uint64_t CreateMeshWithMeshlets(const MeshDesc* desc, const MeshletsDesc* meshlets) = 0;
+
+        // The edge in texels of the texture that holds the shadow maps of point and spot lights (1024 to 8192, a power of
+        // two; 0 = these lights cast none). 4096 until it is set.
+        virtual void SetLightShadowAtlas(uint32_t size) = 0;
     };
 
     // The label when there is no renderer.

@@ -87,6 +87,22 @@ namespace xg
     {
     }
 
+    // Shows the field in the Inspector only while another field of the same object or struct has one of these values:
+    //     [ShowIf(nameof(Type), LightType.Point)] public float Radius;
+    // With several objects selected, all of them must have it. The field keeps its value while it is hidden.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class ShowIfAttribute : Attribute
+    {
+        public ShowIfAttribute(string field, params object[] values)
+        {
+            Field = field;
+            Values = values;
+        }
+
+        public string Field { get; }
+        public object[] Values { get; }
+    }
+
     // Shows a non-public field in the Inspector.
     [AttributeUsage(AttributeTargets.Field)]
     public sealed class SerializeFieldAttribute : Attribute

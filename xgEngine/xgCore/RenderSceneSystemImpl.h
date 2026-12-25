@@ -60,6 +60,7 @@ namespace xg
         void RestoreRenderPipelines() override { _pipelines.Restore(); }
         void SetPipelineBudget(uint32_t budget) override;
         void SetRenderScale(float scale) override;
+        void SetLightShadowAtlas(uint32_t size) override;
         float GetRenderScale() const override;
 
         // The renderer features go to (null while none is loaded).
@@ -116,6 +117,7 @@ namespace xg
         uint32_t _pipelineBudget = 0;
         bool _hasPipelineBudget = false;
         float _renderScale = 0.0f;
+        uint32_t _lightShadowAtlas = 4096;
         DataTypeID _cameraType = 0;
         DataTypeID _environmentType = 0;
         DataTypeID _volumeType = 0;

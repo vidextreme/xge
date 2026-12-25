@@ -65,6 +65,8 @@ A build profile is a named set of build settings, such as "Windows Release" or "
 | Console Window with the Log | Windows: shows the log in a console. Linux: the shortcut opens a terminal |
 | Show the Folder, Shortcut | After the build. The shortcut is for Linux |
 
+The **Light Shadow Atlas** (the shadows of point and spot lights) always comes from Project Settings > Rendering; a profile can't have its own.
+
 **Own values:** the square at the left of a setting is filled when the profile has its own value. Otherwise the setting is dimmed and follows Project Settings. Changing it gives the profile its own value; click the square to go back.
 
 **Without a GPU:** with If Installed, a DX12 game uses the software renderer that is part of Windows. A Vulkan game needs a CPU driver on the player's computer, such as Mesa's on Linux; Windows has none. Drawing with the processor is slow, so the game then draws 3D at half resolution unless the profile says otherwise. With No, the game shows a message and closes. New Windows profiles start with No, Linux ones with If Installed. To try it on a computer with a graphics card, start the game with the environment variable `XG_RENDER_NO_GPU=1`.

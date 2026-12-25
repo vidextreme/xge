@@ -145,7 +145,8 @@ namespace xg.editor
         public static void ObjectFields(SerializedObject target)
         {
             foreach (SerializedProperty property in target.Properties)
-                PropertyField(property);
+                if (property.IsShown)
+                    PropertyField(property);
         }
     }
 }

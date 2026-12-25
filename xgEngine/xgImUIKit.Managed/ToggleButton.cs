@@ -14,6 +14,8 @@ namespace xg.imui
         Radio,
         // A small accent dot (something is active behind this button, e.g. a filter while its options are hidden).
         Accent,
+        // A small dash: on for some of the edited items, off for the others.
+        Mixed,
     }
 
     // The raised button look shared by the Ribbon items and other toggle rows (Navigator filters and option tabs):
@@ -68,6 +70,11 @@ namespace xg.imui
             if (dot == ToggleDot.Accent)
             {
                 draw.CircleFilled(center, 2.5f, Style.Color(on ? StyleColor.TextOnAccent : StyleColor.Accent));
+                return;
+            }
+            if (dot == ToggleDot.Mixed)
+            {
+                draw.RectFilled(Rect.FromXYWH(center.x - 3.0f, center.y - 1.0f, 6.0f, 2.0f), Style.Color(on ? StyleColor.TextOnAccent : StyleColor.Accent));
                 return;
             }
             if (on)

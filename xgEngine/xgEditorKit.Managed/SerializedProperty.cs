@@ -146,6 +146,51 @@ namespace xg.editor
             }
         }
 
+        // [Flags] enum fields: the bits set in every target, and those set in at least one.
+        public (ulong All, ulong Any) FlagBits
+        {
+            get
+            {
+                ulong all = ulong.MaxValue;
+                ulong any = 0;
+                foreach (object target in Targets)
+                {
+                    ulong bits = BitsOf(LiveValueOf(target));
+                    all &= bits;
+                    any |= bits;
+                }
+                return (all, any);
+            }
+        }
+
+        // Sets or clears bits of a [Flags] enum field in every target, keeping each target's other bits.
+        public void SetFlagBits(ulong bits, bool on)
+        {
+            Type liveType = _livePath[^1].FieldType;
+            foreach (object target in Targets)
+            {
+                ulong current = BitsOf(LiveValueOf(target));
+                ulong next = on ? current | bits : current & ~bits;
+                if (next != current)
+                    Write(target, 0, Enum.ToObject(liveType, next));
+            }
+        }
+
+        // An enum value's bits, without the sign extension of negative values; 0 for anything else.
+        internal static ulong BitsOf(object? value)
+        {
+            if (value is not Enum constant)
+                return 0;
+            return constant.GetTypeCode() switch
+            {
+                TypeCode.SByte => (byte)System.Convert.ToSByte(constant),
+                TypeCode.Int16 => (ushort)System.Convert.ToInt16(constant),
+                TypeCode.Int32 => (uint)System.Convert.ToInt32(constant),
+                TypeCode.Int64 => (ulong)System.Convert.ToInt64(constant),
+                _ => System.Convert.ToUInt64(constant),
+            };
+        }
+
         // Visible fields of a nested struct field.
         public IReadOnlyList<SerializedProperty> Children
         {
@@ -174,6 +219,17 @@ namespace xg.editor
             if (liveOwner.GetField(name, flags) is not FieldInfo live || editorOwner.GetField(name, flags) is not FieldInfo editor)
                 return null;
             return new SerializedProperty(_target, _others, [.. _livePath[..^1], live], [.. _editorPath[..^1], editor]);
+        }
+
+        // False while its [ShowIf] doesn't hold for every target.
+        public bool IsShown
+        {
+            get
+            {
+                if (GetAttribute<ShowIfAttribute>() is not { } rule || Sibling(rule.Field) is not { } other)
+                    return true;
+                return !other.HasMixedValue && rule.Values.Any(value => Equals(value, other.Value));
+            }
         }
 
         public T? GetAttribute<T>() where T : Attribute => FieldInfo.GetCustomAttribute<T>();
@@ -210,6 +266,9 @@ namespace xg.editor
             field.SetValue(container, Write(child, depth + 1, value));
             return container;
         }
+
+        // The names as shown: "CubeMap" -> "Cube Map".
+        public string[] EnumLabels => EnumNames.Select(Nicify).ToArray();
 
         // "_moveSpeed" / "moveSpeed" / "MoveSpeed" -> "Move Speed".
         public static string Nicify(string name)

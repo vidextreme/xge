@@ -16,6 +16,8 @@ namespace xgEditor.CoreCLR
     {
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
         private static readonly string[] _resolutions = { "Automatic", "Full", "Half" };
+        private static readonly string[] _atlases = { "Off", "2048 (16 MB)", "4096 (64 MB)" };
+        private static readonly int[] _atlasSizes = { 0, 2048, 4096 };
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -99,6 +101,19 @@ namespace xgEditor.CoreCLR
                     }
                     Gui.Tooltip("Automatic draws 3D at half resolution without a GPU, and at full resolution with one. The UI always stays sharp");
                 }) { Tooltip = "The resolution the 3D views and the game draw at", Keywords = "resolution scale half full automatic software gpu speed" })
+                .Add(new Setting(PipelineRuntime.LightShadowAtlasKey, "Light Shadow Atlas", () =>
+                {
+                    int size = file.GetInt(PipelineRuntime.LightShadowAtlasKey, GameSettingsFile.DefaultLightShadowAtlas);
+                    int index = Math.Max(Array.FindLastIndex(_atlasSizes, s => s <= size), 0);
+                    if (Gui.Combo("Light Shadow Atlas", ref index, _atlases))
+                    {
+                        if (_atlasSizes[index] == GameSettingsFile.DefaultLightShadowAtlas)
+                            file.Remove(PipelineRuntime.LightShadowAtlasKey);
+                        else
+                            file.Set(PipelineRuntime.LightShadowAtlasKey, _atlasSizes[index]);
+                    }
+                    Gui.Tooltip("The texture all point and spot light shadows share. A smaller one gives softer shadows when many lights cast; Off turns their shadows off. The memory is only used while a light casts");
+                }) { Tooltip = "The texture for the shadows of point and spot lights", Keywords = "light shadow shadows atlas point spot memory off" })
                 .Add(Setting.Int(PipelineRuntime.BudgetKey, "Pipeline Budget",
                     () => file.GetInt(PipelineRuntime.BudgetKey, PipelineRuntime.DefaultBudget),
                     value => file.Set(PipelineRuntime.BudgetKey, value),

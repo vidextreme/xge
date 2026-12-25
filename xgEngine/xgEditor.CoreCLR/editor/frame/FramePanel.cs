@@ -387,6 +387,8 @@ namespace xgEditor.CoreCLR
                     "Triangles drawn of the detailed meshes that are drawn by meshlet, in clusters that are culled one by one"
                     + (stats.MeshletTriangles == 0 ? ". None are now: a view needs millions of triangles of such meshes in sight for it to be faster"
                         : string.Create(CultureInfo.InvariantCulture, $". The meshes in view have {stats.MeshletTriangles:N0} triangles, {stats.MeshletTrianglesDrawn:N0} were drawn; the counts arrive a few frames late")), false),
+                ("Light shadows", stats.LightShadowSize == 0 ? stats.Size == 0 ? "-" : "Off" : Plural(stats.LightShadowTiles, "tile"),
+                    stats.LightShadowSize == 0 ? string.Empty : $"{stats.LightShadowTilesDrawn} drawn", LightShadowTooltip(stats), false),
                 ("Pipelines", stats.Size == 0 ? "-" : variants.ToString(CultureInfo.InvariantCulture), pipelineDetail, pipelineTooltip, overBudget),
                 ("Transient VRAM", $"{_snapshot.PlacedBytes / MB:F1} MB", $"of {_snapshot.TransientBytes / MB:F1} MB unaliased",
                     $"Transient textures placed in aliasing heaps ({_snapshot.HeapBytes / MB:F1} MB of heaps) against their size one by one", false),
@@ -411,6 +413,19 @@ namespace xgEditor.CoreCLR
                 draw.Text(new Vector2(rect.min.x + 14.0f + valueWidth, rect.min.y + 19.0f), Style.Color(StyleColor.TextDim),
                     Fit(tiles[i].Detail, rect.Width - valueWidth - 22.0f));
             }
+        }
+
+        private static string Plural(uint count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+        private static string LightShadowTooltip(in RenderStats stats)
+        {
+            const string About = "Shadow maps of point and spot lights.\nA spot light takes one tile, a point light six, or two with Dual Paraboloid.\nA tile is only drawn again when something in it changes";
+            if (stats.LightShadowSize == 0)
+                return About + ".\nThey are turned off (Project Settings > Rendering > Light Shadow Atlas)";
+            if (stats.LightShadowTiles == 0)
+                return About + ".\nNo light casts now";
+            double used = 100.0 * stats.LightShadowTexels / ((double)stats.LightShadowSize * stats.LightShadowSize);
+            return string.Create(CultureInfo.InvariantCulture, $"{About}.\n{Plural(stats.LightShadowLights, "light")} cast now, {stats.LightShadowTilesDrawn} of {stats.LightShadowTiles} tiles drawn this frame.\n{used:F0}% of the {stats.LightShadowSize} x {stats.LightShadowSize} atlas in use, {stats.LightShadowBytes / (1024.0 * 1024.0):F0} MB");
         }
 
         private static string Count(ulong value) => value < 10_000 ? value.ToString("N0", CultureInfo.InvariantCulture)

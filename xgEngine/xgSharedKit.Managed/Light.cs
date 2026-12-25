@@ -105,8 +105,9 @@ namespace xg
         // Lights the engine handed to the renderer last frame, from every module (ambient lights included).
         public static int Count => ScriptRuntime._enginePtr != 0 ? Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) : 0;
 
-        // A small marker, about the same size at any distance (grey while disabled). A selected light, or
-        // every light while LightGizmos.ShowRanges is on, also shows what it reaches: the sphere of a point light, the cone of a spot light, the direction of a directional one.
+        // A small marker in the light's color, about the same size at any distance (grey while disabled). A selected light, or
+        // every light while LightGizmos.ShowRanges is on, also shows what it reaches: the sphere of a point light, the cone of a
+        // spot light, the direction of a directional one.
         // Like the lighting itself, the shapes don't scale with the actor.
         public void OnDrawGizmos(in GizmoContext context)
         {
@@ -119,10 +120,9 @@ namespace xg
             float distance = toCamera.Length();
             if (distance < 0.01f)
                 return;
-            pose.ScaleX = pose.ScaleY = 1.0f;
-            pose.ScaleZ = pose.ScaleZ < 0.0f ? -1.0f : 1.0f;
+            pose = Unscaled(pose);
             float size = MarkerSize(distance);
-            Color color = Enabled ? new Color(0.9f, 0.4f, 0.01f, 1.0f) : new Color(0.2f, 0.2f, 0.2f, 1.0f);
+            Color color = Enabled ? GizmoColor(data.Color) : new Color(0.2f, 0.2f, 0.2f, 1.0f);
             bool full = context.IsSelected || LightGizmos.ShowRanges;
             Color range = new(color.r, color.g, color.b, context.IsSelected ? 1.0f : 0.8f);
             Color faint = new(color.r, color.g, color.b, context.IsSelected ? 0.35f : 0.2f);
@@ -131,34 +131,71 @@ namespace xg
             {
                 case LightType.Point:
                     DrawStar(position, toCamera / distance, size);
-                    Gizmos.Color = range;
-                    if (full)
-                        Gizmos.DrawWireSphere(position, GizmoRange(data));
                     break;
                 case LightType.Spot:
                     using (Gizmos.Local(pose))
-                    {
-                        float outer = Math.Clamp(data.SpotAngle > 0.0f ? data.SpotAngle : DefaultSpotAngle, 1.0f, 179.0f);
-                        float inner = Math.Clamp(data.InnerSpotAngle, 0.0f, outer);
-                        DrawCone(MathF.Min(outer, 90.0f), size * SpotMarkerLength, 24);
-                        if (!full)
-                            break;
-                        Gizmos.Color = range;
-                        DrawCone(outer, GizmoRange(data), 48);
-                        DrawCap(outer, GizmoRange(data));
-                        Gizmos.Color = faint;
-                        if (inner > 0.0f && inner < outer)
-                            DrawCone(inner, GizmoRange(data), 48);
-                    }
+                        DrawCone(MathF.Min(OuterAngle(data), 90.0f), size * SpotMarkerLength, 24);
                     break;
-                case LightType.Directional:
+                case LightType.Directional when !full:
                     using (Gizmos.Local(pose))
-                        DrawSun(size, size * (full ? 8.0f : SunMarkerLength));
+                        DrawSun(size, size * SunMarkerLength);
                     break;
                 case LightType.Ambient:
                     Gizmos.DrawWireSphere(position, size, 24);
                     break;
             }
+            if (full)
+                DrawRange(data, pose, size, range, faint);
+        }
+
+        // What a light reaches: the sphere of a point light, the cones of a spot light, the long rays of a directional one. The
+        // circles at the end of a spot light's two cones also show, fainter, through what hides them, such as the floor.
+        private static void DrawRange(in LightData data, in TransformData pose, float size, Color range, Color faint)
+        {
+            using Gizmos.SpaceScope space = Gizmos.Local(pose);
+            Gizmos.Color = range;
+            switch (data.Type)
+            {
+                case LightType.Point:
+                    using (Gizmos.Local(TransformData.Identity))
+                        Gizmos.DrawWireSphere(new Vector3(pose.PositionX, pose.PositionY, pose.PositionZ), GizmoRange(data));
+                    break;
+                case LightType.Spot:
+                    float outer = OuterAngle(data);
+                    float inner = Math.Clamp(data.InnerSpotAngle, 0.0f, outer);
+                    bool hasInner = inner > 0.0f && inner < outer;
+                    DrawCone(outer, GizmoRange(data), 48);
+                    DrawCap(outer, GizmoRange(data));
+                    if (hasInner)
+                        DrawRim(inner, GizmoRange(data), 48);
+                    Gizmos.Color = faint;
+                    if (hasInner)
+                        DrawSides(inner, GizmoRange(data));
+                    Gizmos.Overlay = true;
+                    DrawRim(outer, GizmoRange(data), 48);
+                    if (hasInner)
+                        DrawRim(inner, GizmoRange(data), 48);
+                    Gizmos.Overlay = false;
+                    break;
+                case LightType.Directional:
+                    DrawSun(size, size * SunRangeLength);
+                    break;
+            }
+        }
+
+        // For the editor: adds the lines that show what a light at world reaches, as OnDrawGizmos draws them for camera.
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static void RangeLines(LightData data, TransformData world, Vector3 camera, List<DebugLine> lines)
+        {
+            float size = MarkerSize((camera - new Vector3(world.PositionX, world.PositionY, world.PositionZ)).Length());
+            Gizmos.Capture(lines, () => DrawRange(data, Unscaled(world), size, xg.math.Color.White(), xg.math.Color.White()));
+        }
+
+        private static TransformData Unscaled(TransformData pose)
+        {
+            pose.ScaleX = pose.ScaleY = 1.0f;
+            pose.ScaleZ = pose.ScaleZ < 0.0f ? -1.0f : 1.0f;
+            return pose;
         }
 
         // For the editor: whether a ray (a unit direction) goes through the marker that OnDrawGizmos draws for a light at world,
@@ -193,10 +230,21 @@ namespace xg
 
         private const float SpotMarkerLength = 2.0f;
         private const float SunMarkerLength = 3.0f;
+        private const float SunRangeLength = 8.0f;
         private const float DefaultRange = 10.0f;
         private const float DefaultSpotAngle = 45.0f;
         private const float GizmoMarkerScale = 0.035f;
         private const float GizmoMarkerMax = 1.0f;
+
+        // The light's color at full brightness, so the lines of a dark light stay visible; white for a black one.
+        private static Color GizmoColor(in Color color)
+        {
+            float r = MathF.Max(color.r, 0.0f), g = MathF.Max(color.g, 0.0f), b = MathF.Max(color.b, 0.0f);
+            float brightest = MathF.Max(r, MathF.Max(g, b));
+            return brightest > 0.0f ? new Color(r / brightest, g / brightest, b / brightest, 1.0f) : new Color(1.0f, 1.0f, 1.0f, 1.0f);
+        }
+
+        private static float OuterAngle(in LightData data) => Math.Clamp(data.SpotAngle > 0.0f ? data.SpotAngle : DefaultSpotAngle, 1.0f, 179.0f);
 
         private static float GizmoRange(in LightData data) => data.Range > 0.0f ? data.Range : DefaultRange;
 
@@ -218,10 +266,22 @@ namespace xg
         // A cone along +Z whose sides are length long: the light ends at a distance, so its rim lies on that sphere.
         private static void DrawCone(float degrees, float length, int segments)
         {
+            DrawRim(degrees, length, segments);
+            DrawSides(degrees, length);
+        }
+
+        // The circle at a cone's end.
+        private static void DrawRim(float degrees, float length, int segments)
+        {
+            (float sin, float cos) = MathF.SinCos(degrees * 0.5f * MathF.PI / 180.0f);
+            Gizmos.DrawWireCircle(new Vector3(0.0f, 0.0f, length * cos), new Vector3(0.0f, 0.0f, 1.0f), length * sin, segments);
+        }
+
+        private static void DrawSides(float degrees, float length)
+        {
             (float sin, float cos) = MathF.SinCos(degrees * 0.5f * MathF.PI / 180.0f);
             float radius = length * sin, z = length * cos;
             Vector3 tip = new(0.0f, 0.0f, 0.0f);
-            Gizmos.DrawWireCircle(new Vector3(0.0f, 0.0f, z), new Vector3(0.0f, 0.0f, 1.0f), radius, segments);
             Gizmos.DrawLine(tip, new Vector3(radius, 0.0f, z));
             Gizmos.DrawLine(tip, new Vector3(-radius, 0.0f, z));
             Gizmos.DrawLine(tip, new Vector3(0.0f, radius, z));

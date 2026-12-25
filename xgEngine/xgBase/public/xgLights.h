@@ -51,14 +51,16 @@ namespace xg
         LightType Type;
         LightFlags Flags;
         float Intensity;
+        XG_FIELD(notch = "m")
         float Range;
         ::xg::Color Color;
-        XG_FIELD(min = 1, max = 179)
+        XG_FIELD(min = 1, max = 179, notch = "°")
         float SpotAngle;
-        XG_FIELD(min = 0, max = 179)
+        XG_FIELD(min = 0, max = 179, notch = "°")
         float InnerSpotAngle;
         // Point lights that cast shadows only.
-        ::xg::ShadowProjection ShadowProjection;
+        XG_FIELD(attr = "ShowIf(nameof(Type), LightType.Point)", tooltip = "Cube Map is right for every scene. Dual Paraboloid draws fewer shadow maps, but needs finely split meshes: large floors and walls get wrong shadows.")
+        xg::ShadowProjection ShadowProjection;
         XG_FIELD(hide)
         uint32_t Reserved;
     };

@@ -44,6 +44,7 @@ namespace xg
         private static readonly List<DebugLine> _batch = new();
         private static readonly HashSet<Type> _failed = new();
         private static bool _collecting;
+        private static List<DebugLine>? _captured;
         // This module's attached IDrawGizmos components, so a frame doesn't visit the actors without one.
         private static readonly Dictionary<IDrawGizmos, Actor> _drawers = new(ReferenceEqualityComparer.Instance);
         private static readonly List<KeyValuePair<IDrawGizmos, Actor>> _drawing = new();
@@ -171,6 +172,25 @@ namespace xg
             }
         }
 
+        // Adds the lines draw makes to lines instead of showing them.
+        internal static void Capture(List<DebugLine> lines, Action draw)
+        {
+            List<DebugLine>? previous = _captured;
+            TransformData space = _space;
+            Color color = Color;
+            _captured = lines;
+            try
+            {
+                draw();
+            }
+            finally
+            {
+                _captured = previous;
+                _space = space;
+                Color = color;
+            }
+        }
+
         internal static void Add(IDrawGizmos drawer, Actor actor) => _drawers[drawer] = actor;
 
         internal static void Remove(IDrawGizmos drawer) => _drawers.Remove(drawer);
@@ -269,8 +289,8 @@ namespace xg
         private static void Add(Vector3 from, Vector3 to)
         {
             DebugLineFlags flags = DebugLineFlags.SceneOnly | (Overlay ? DebugLineFlags.NoDepthTest : DebugLineFlags.None);
-            _batch.Add(new DebugLine(from, to, Color.ToSRGB().ToColor32(), flags));
-            if (!_collecting)
+            (_captured ?? _batch).Add(new DebugLine(from, to, Color.ToSRGB().ToColor32(), flags));
+            if (!_collecting && _captured is null)
                 Flush();
         }
 

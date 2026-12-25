@@ -96,6 +96,7 @@ namespace verify
         const char* GetLabel() const override { return {}; }
         void SetRenderScale(float) override {}
         float GetRenderScale() const override { return {}; }
+        void SetLightShadowAtlas(uint32_t) override {}
         void UpdateSceneDraws(const uint32_t*, const xg::SceneDraw*, uint32_t, uint32_t) override {}
     };
 }

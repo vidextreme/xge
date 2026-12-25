@@ -28,6 +28,9 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\tools\MenuSearch.cs" Link="tools\MenuSearch.cs" />
     <Compile Include="..\..\..\xgImUIKit.Managed\RichTextLayout.cs" Link="RichTextLayout.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGeometry.cs" Link="SceneGeometry.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\SerializedObject.cs" Link="SerializedObject.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\SerializedProperty.cs" Link="SerializedProperty.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\TypeBridge.cs" Link="TypeBridge.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\SceneGizmos.cs" Link="SceneGizmos.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\PlacementMath.cs" Link="PlacementMath.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\EditorLayoutFile.cs" Link="EditorLayoutFile.cs" />

@@ -11,6 +11,7 @@
 #include "ArchetypeDriveSystemImpl.h"
 #include "PhysicsSystemImpl.h"
 #include "AudioSystemImpl.h"
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -73,6 +74,7 @@ namespace xg
         _qualityApplied = true;
         if (config->RenderScale > 0.0f)
             _renderScene->SetRenderScale(config->RenderScale);
+        _renderScene->SetLightShadowAtlas(static_cast<uint32_t>((std::max)(config->LightShadowAtlas, 0)));
         if (!config->RenderTier || !*config->RenderTier)
             return;
         const std::string tier = config->RenderTier;

@@ -290,6 +290,7 @@ The Inspector draws a component's visible fields (public, or `[SerializeField]`;
 | `[ColorField]` | `Vector3` / `Vector4` | Draws the vector as a colour: a swatch with a picker, then its r/g/b(/a). `Color` fields get this without the attribute. |
 | `[AssetType("material")]` | `AssetReference` | Which asset kind the picker lists: `mesh`, `material`, `image`, `shader`, ... (the Navigator's kinds, lower case). |
 | `[HideInInspector]` / `[SerializeField]` | field | Hide a public field / show a non-public one. |
+| `[ShowIf(nameof(Mode), Mode.Orbit)]` | field | Shows the field only while another field of the same object has one of the given values. A hidden field keeps its value. With several actors selected, all of them need the same value. |
 | `[FormerlyNamed("Old")]` | field, component class, struct, enum | Values saved under the old name (or a class's old full name) still load after a rename. |
 | `[InspectorButton("Label", Tooltip = ...)]` | parameterless method | A button under the component's fields that calls it on the live component, in edit and play mode. `[Conditional("XGE_EDITOR")]`, so player builds drop it. |
 | `[ComponentIcon("Physics", Color = "#RRGGBB")]` | component class | Icon of its tabs and cards and in Add Component; also lists the class in Add Component. A built-in icon name or a PNG/BMP/TGA path. |
@@ -299,6 +300,8 @@ The Inspector draws a component's visible fields (public, or `[SerializeField]`;
 | `[Description("...")]` (`System.ComponentModel`) | enum member | The label combos and option buttons show for that member. |
 | `[ScriptBase("...", Kind = ...)]` | class, interface, virtual method | Offers the type or method as a starting point in the Create Script dialog. |
 | Your own `PropertyAttribute` subclass | field | A marker that picks a custom drawer. |
+
+Enum and flags fields show their choices as words: `CastShadows` is "Cast Shadows".
 
 Native structs mirrored to C# get the same attributes from their `XG_FIELD` markers (`min`/`max` become `[Range]`, `hide` becomes `[HideInInspector]`, `former` becomes `[FormerlyNamed]`), so engine components such as `Light` and `Camera` are drawn by the same code as a project's.
 
@@ -437,7 +440,8 @@ public sealed class Orbiter : Component, IComponentUpdate<Orbiter>, IDrawGizmos
 - `DebugDraw` (`Line`, `Ray`, `Cross`, `Box`, `WireSphere`) is the run-time counterpart: lines from game code that show in the Game view too, for one frame.
 - An exception in `OnDrawGizmos` is logged once per component type; the others keep drawing.
 - Built-in examples: the `Volume` component draws its box or sphere and, when selected, its blend shell; cameras draw their frustum (through the editor's `CameraGizmos`).
-- Lights draw a small gold marker, grey while disabled: a star for point lights, a cone for spot lights, a disc with rays for directional lights and a small sphere for ambient ones. A selected point light also shows its Range, a selected spot light its Range, Spot Angle and, fainter, Inner Spot Angle, and a selected directional light longer rays. Clicking a marker selects its light, unless a model in front hides it. **Show Light Ranges** (Tools > Scene > Visibility, `L` in the Scene view) shows the range, cone or direction of every light, not only the selected ones. It is off when the editor starts.
+- **Create Point Light**, **Create Spot Light** and **Create Directional Light** (Tools > Scene > Actors, and the right-click menus of the Hierarchy and the Scene view) add a light in the same place as Create Actor and select it. Point and spot lights start 3 m up, or at their parent when they are made under an actor; a spot points down. A light's actor shows the icon of its type (bulb, spotlight or sun with rays) in the Hierarchy and the Inspector until you choose another. Turn on Cast Shadows in Flags for shadows.
+- Lights draw a small marker in the light's color, grey while disabled: a star for point lights, a cone for spot lights, a disc with rays for directional lights and a small sphere for ambient ones. A selected point light also shows its Range, a selected spot light its Range, Spot Angle and, fainter, Inner Spot Angle, and a selected directional light longer rays, all in the same color. A dark color is drawn at full brightness so the lines stay visible. The two cones of a spot light end in circles, which also show faintly through models. Clicking a marker or a range line selects its light, unless a model in front hides it there. When the light is already selected, a click on its line selects the model behind it. **Show Light Ranges** (Tools > Scene > Visibility, `L` in the Scene view) shows the range, cone or direction of every light, not only the selected ones. It is off when the editor starts.
 
 ---
 

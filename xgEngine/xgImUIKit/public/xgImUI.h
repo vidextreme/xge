@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 60;
+    inline constexpr uint32_t ApiVersion = 61;
 
     struct Context;
     struct PanelEntry;
@@ -145,6 +145,8 @@ namespace xg::imui
         Copy, Paste, Duplicate, Keyboard, Submesh,
         // ApiVersion 59: a Choreo Graph, a Step, a bookmark, its compositions, a subpage and a signal.
         Graph, StepAsset, Bookmark, Sequence, Selector, Pick, Parallel, Repeat, Join, Subpage, Signal,
+        // ApiVersion 61: a light bulb, a spotlight with its cone and a sun with parallel rays.
+        PointLight, SpotLight, DirectionalLight,
         Count
     };
 

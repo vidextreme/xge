@@ -120,6 +120,7 @@ namespace xg {
         bool GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram) override;
         const char* GetLabel() const override { return _label.c_str(); }
         void SetRenderScale(float scale) override;
+        void SetLightShadowAtlas(uint32_t size) override;
         float GetRenderScale() const override;
 
         bool SupportsSurfaces() const override { return !_failed; }
@@ -268,6 +269,8 @@ namespace xg {
         xgUniquePtr<rg::HistoryStore> _history;
         xgUniquePtr<rg::CullBufferStore> _cullBuffers;
         xgUniquePtr<rg::ShadowAtlas> _lightShadows;
+        // XG_RENDER_LIGHT_SHADOWS is set: SetLightShadowAtlas does nothing.
+        bool _lightShadowsFixed = false;
         xgUniquePtr<rg::ReadbackStore> _readbacks;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;

@@ -8,13 +8,17 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Selecting actors by clicking in the Scene view: a light by its marker, unless a model hides it there, else the nearest
-    // model box.
+    // Selecting actors by clicking in the Scene view: a light by its marker or by the lines that show its range, unless a
+    // model hides them there, else the nearest model box. The lines of a selected light give way to the model behind them.
     internal static class ScenePicking
     {
+        private const float LinePixels = 5.0f;
+        private static readonly List<DebugLine> _lines = new();
+
         public static ActorID ActorAt(SceneViewContext view, Vector2 position)
         {
-            ViewRay ray = view.Projector(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height)).RayAt(position);
+            ViewProjector projector = view.Projector(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height));
+            ViewRay ray = projector.RayAt(position);
             Vector3 origin = GizmoMath.V(ray.Origin);
             Vector3 direction = GizmoMath.V(ray.Direction).Normalized();
             SceneQuery query = new();
@@ -22,7 +26,48 @@ namespace xgEditor.CoreCLR
             ActorID light = LightAt(query, hits, view.CameraPosition, origin, direction);
             if (light.Value != ActorID.InvalidID.Value)
                 return light;
+            ActorID line = LineAt(query, view, projector, position);
+            if (line.Value != ActorID.InvalidID.Value && (hits.Count == 0 || !Selection.Contains(line)))
+                return line;
             return hits.Count > 0 ? hits[0].Actor : ActorID.InvalidID;
+        }
+
+        // The light with a visible range line nearest to the position on screen; lights that aren't selected come first.
+        private static ActorID LineAt(SceneQuery query, SceneViewContext view, in ViewProjector projector, Vector2 position)
+        {
+            List<(ActorID Actor, bool Selected, float Pixels, System.Numerics.Vector3 Point)> found = new();
+            Span<LightData> data = ComponentData.All<LightData>(out ReadOnlySpan<ActorID> owners);
+            for (int i = 0; i < data.Length; i++)
+            {
+                bool selected = Selection.Contains(owners[i]);
+                if ((!selected && !LightGizmos.ShowRanges) || !Transform.Exists(owners[i]) || !IsShown(owners[i]))
+                    continue;
+                _lines.Clear();
+                Light.RangeLines(data[i], Transform.Of(owners[i]).World, view.CameraPosition, _lines);
+                foreach (DebugLine line in _lines)
+                    if ((line.Flags & DebugLineFlags.NoDepthTest) == 0 && projector.PixelsToSegment(position, new(line.FromX, line.FromY, line.FromZ), new(line.ToX, line.ToY, line.ToZ), out float pixels, out System.Numerics.Vector3 point)
+                        && pixels <= LinePixels)
+                        found.Add((owners[i], selected, pixels, point));
+            }
+            try
+            {
+                foreach (var hit in found.OrderBy(f => f.Selected).ThenBy(f => f.Pixels))
+                {
+                    if (!projector.Project(hit.Point, out Vector2 screen))
+                        continue;
+                    ViewRay ray = projector.RayAt(screen);
+                    Vector3 origin = GizmoMath.V(ray.Origin);
+                    Vector3 direction = GizmoMath.V(ray.Direction).Normalized();
+                    float distance = System.Numerics.Vector3.Distance(hit.Point, ray.Origin) * 0.999f;
+                    if (!IsBlocked(query, query.Raycast(origin, direction, view.FarZ, IsShown), origin, direction, distance))
+                        return hit.Actor;
+                }
+            }
+            finally
+            {
+                SubmeshPick.Reset();
+            }
+            return ActorID.InvalidID;
         }
 
         private static bool IsShown(ActorID actor) => ActorEditorState.ShowHidden || !ActorEditorState.IsHiddenInHierarchy(actor);

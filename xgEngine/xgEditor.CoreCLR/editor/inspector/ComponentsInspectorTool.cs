@@ -275,7 +275,7 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < components.Count; i++)
             {
                 Type type = TypeBridge.ToEditor(components[i].GetType());
-                ComponentIcon icon = ComponentIcons.Get(type);
+                ComponentIcon icon = EditorIcons.OfComponent(type, driver?.Actor ?? default);
                 tabs.Add(new SideTab(SerializedProperty.Nicify(type.Name), Icon.Script)
                 {
                     DrawIcon = (draw, center) => icon.Draw(draw, center, SideTabs.IconSize),
@@ -386,7 +386,7 @@ namespace xgEditor.CoreCLR
                         Gui.Space(2.0f);
                     }
                 }
-                ComponentIcon icon = ComponentIcons.Get(type);
+                ComponentIcon icon = EditorIcons.OfComponent(type, driver.Actor);
                 string title = SerializedProperty.Nicify(type.Name);
                 using (Gui.Id(i))
                 {

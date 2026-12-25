@@ -1668,9 +1668,16 @@ namespace {
         XG_CHECK(_problems == problems);
     }
 
-    enum class ShadowMode { Kept, Always, Off };
+    // AlwaysSmall has an atlas of 2048 instead of 4096; Resized keeps tiles and changes the atlas while it runs (HeldAtlas).
+    enum class ShadowMode { Kept, Always, Off, AlwaysSmall, Resized };
 
     constexpr uint32_t HeldFrames = 220;
+
+    // Changed at frames where a light gets the same tile size with and without the size it had before (ShadowTileSize).
+    uint32_t HeldAtlas(uint32_t frame)
+    {
+        return frame >= 30 && frame < 50 ? 0u : frame >= 95 && frame < 195 ? 2048u : 4096u;
+    }
 
     struct HeldPictures
     {
@@ -1687,8 +1694,9 @@ namespace {
         _putenv_s("XG_RENDER_OCCLUSION", "0");
         _putenv_s("XG_RENDER_MESHLETS", "0");
         _putenv_s("XG_RENDER_GPU_CULLING", gpuCulling ? "1" : "0");
-        _putenv_s("XG_RENDER_LIGHT_SHADOWS", mode == ShadowMode::Off ? "0" : "4096");
-        _putenv_s("XG_RENDER_LIGHT_SHADOWS_KEEP", mode == ShadowMode::Kept ? "1" : "0");
+        const bool resized = mode == ShadowMode::Resized;
+        _putenv_s("XG_RENDER_LIGHT_SHADOWS", mode == ShadowMode::Off ? "0" : mode == ShadowMode::AlwaysSmall ? "2048" : resized ? "" : "4096");
+        _putenv_s("XG_RENDER_LIGHT_SHADOWS_KEEP", mode == ShadowMode::Kept || resized ? "1" : "0");
         HiddenWindow window;
         RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
         const bool ready = renderer.Initialize(window);
@@ -1816,6 +1824,7 @@ namespace {
                 camera.ClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
                 renderer.SetRenderViewCamera(views[v], &camera);
             }
+            renderer.SetLightShadowAtlas(HeldAtlas(frame));
             renderer.SubmitUI(nullptr);
             renderer.Render();
             uint64_t hash = 14695981039346656037ull;
@@ -1830,6 +1839,15 @@ namespace {
             stats.Size = sizeof(stats);
             renderer.GetRenderStats(&stats);
             pictures.Calls.push_back(stats.DrawCalls);
+            const uint64_t atlas = resized ? HeldAtlas(frame) : mode == ShadowMode::Off ? 0u : mode == ShadowMode::AlwaysSmall ? 2048u : 4096u;
+            XG_CHECK(stats.LightShadowSize == atlas);
+            XG_CHECK(stats.LightShadowTilesDrawn <= stats.LightShadowTiles && stats.LightShadowLights <= stats.LightShadowTiles);
+            XG_CHECK(stats.LightShadowTexels <= atlas * atlas && (stats.LightShadowTiles == 0) == (stats.LightShadowTexels == 0));
+            XG_CHECK(stats.LightShadowTiles == 0 || stats.LightShadowBytes == atlas * atlas * 4);
+            if (atlas == 0)
+                XG_CHECK(stats.LightShadowTiles == 0 && stats.LightShadowBytes == 0);
+            if (frame == 0 && atlas != 0)
+                XG_CHECK(stats.LightShadowLights == 4 && stats.LightShadowTiles > 9 && stats.LightShadowTilesDrawn == stats.LightShadowTiles);
         }
         return pictures;
     }
@@ -1856,9 +1874,15 @@ namespace {
             const HeldPictures kept = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::Kept, boxes, arguments...);
             const HeldPictures off = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::Off, boxes, arguments...);
             XG_CHECK(always.Hashes.size() == HeldFrames && kept.Hashes.size() == HeldFrames && off.Hashes.size() == HeldFrames);
+            const HeldPictures smaller = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::AlwaysSmall, boxes, arguments...);
+            const HeldPictures resized = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::Resized, boxes, arguments...);
+            XG_CHECK(smaller.Hashes.size() == HeldFrames && resized.Hashes.size() == HeldFrames);
+            if (smaller.Hashes.size() != HeldFrames || resized.Hashes.size() != HeldFrames)
+                return;
             if (off.Hashes.size() != HeldFrames || kept.Hashes.size() != HeldFrames || always.Hashes.size() != HeldFrames)
                 return;
             uint32_t different = 0;
+            uint32_t afterResize = 0;
             uint32_t shadowless = 0;
             uint32_t restless = 0;
             uint32_t still = 0;
@@ -1870,6 +1894,8 @@ namespace {
                     if (different++ < 6)
                         std::printf("    frame %u differs\n", frame);
                 }
+                const HeldPictures& same = HeldAtlas(frame) == 0 ? off : HeldAtlas(frame) == 2048 ? smaller : always;
+                afterResize += resized.Hashes[frame] != same.Hashes[frame] ? 1 : 0;
                 shadowless += always.Hashes[frame] == off.Hashes[frame] ? 1 : 0;
                 calls[0] += always.Calls[frame] - off.Calls[frame];
                 calls[1] += kept.Calls[frame] - off.Calls[frame];
@@ -1880,7 +1906,9 @@ namespace {
             }
             std::printf("  kept shadows, %s, culled on the %s: %u of %u frames differ, %u of %u still frames draw casters; caster draw calls %llu, always %llu\n", base,
                 run != 2 ? "GPU" : "CPU", different, HeldFrames, restless, still, static_cast<unsigned long long>(calls[1]), static_cast<unsigned long long>(calls[0]));
+            std::printf("    atlas changed while running (4096, off, 4096, 2048, 4096): %u frames differ\n", afterResize);
             XG_CHECK(different == 0);
+            XG_CHECK(afterResize == 0);
             XG_CHECK(restless == 0);
             XG_CHECK(shadowless <= 1);
             XG_CHECK(calls[1] * 2 < calls[0] && calls[1] > 0);

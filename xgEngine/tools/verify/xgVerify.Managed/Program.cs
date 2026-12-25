@@ -140,6 +140,7 @@ internal static partial class Program
         Run(nameof(TestChoreoEdit), TestChoreoEdit);
         Run(nameof(TestChoreoIssues), TestChoreoIssues);
         Run(nameof(TestChoreoArrange), TestChoreoArrange);
+        Run(nameof(TestSerializedFlags), TestSerializedFlags);
         Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
         Run(nameof(TestGameFolder), TestGameFolder);
         Run(nameof(TestBuildProfile), TestBuildProfile);
@@ -155,6 +156,7 @@ internal static partial class Program
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
         Run(nameof(TestLightMarkers), TestLightMarkers);
+        Run(nameof(TestLightRangeLines), TestLightRangeLines);
         Run(nameof(TestPlacementMath), TestPlacementMath);
         Run(nameof(TestIconImage), TestIconImage);
         Run(nameof(TestRichText), TestRichText);
@@ -2096,6 +2098,48 @@ internal static partial class Program
         Check(Hit(0, 0.3f, out _) && !Hit(1.0f, 0, out _), "ambient marker");
     }
 
+    private static void TestLightRangeLines()
+    {
+        TransformData world = TransformData.Identity;
+        world.PositionX = 3.0f;
+        world.ScaleX = world.ScaleY = world.ScaleZ = 4.0f;
+        Vector3 camera = new(3, 0, -10);
+        LightData light = LightData.Default;
+        light.Range = 5.0f;
+        List<DebugLine> Lines()
+        {
+            List<DebugLine> lines = new();
+            Light.RangeLines(light, world, camera, lines);
+            return lines;
+        }
+        float Far(DebugLine line) => MathF.Sqrt((line.ToX - 3) * (line.ToX - 3) + line.ToY * line.ToY + line.ToZ * line.ToZ);
+
+        List<DebugLine> sphere = Lines();
+        Check(sphere.Count == 144 && sphere.All(l => MathF.Abs(Far(l) - 5.0f) < 1e-3f), "a point light's lines lie on its range, whatever its scale");
+        light.Type = LightType.Spot;
+        List<DebugLine> cone = Lines();
+        Check(cone.Count > 100 && cone.All(l => Far(l) < 5.001f && l.ToZ >= 0.0f) && cone.Any(l => Far(l) > 4.999f), "a spot light's lines end at its range");
+        light.Type = LightType.Directional;
+        Check(MathF.Abs(Lines().Max(l => l.ToZ) - 0.35f * 8.0f) < 1e-3f, "a directional light's long rays");
+        light.Type = LightType.Ambient;
+        Check(Lines().Count == 0, "an ambient light has no range");
+
+        System.Numerics.Vector3 N(float x, float y, float z) => new(x, y, z);
+        foreach (float orthographic in new[] { 0.0f, 3.0f })
+        {
+            ViewProjector view = new(new Rect(new Vector2(0, 0), new Vector2(800, 600)), new Vector3(0, 0, -10), _origin, new Vector3(0, 1, 0), 0.9f, orthographic);
+            System.Numerics.Vector3 a = N(-2, 0, 0), b = N(2, 1, 8), middle = N(1, 0.75f, 6);
+            view.Project(middle, out Vector2 on);
+            Check(view.PixelsToSegment(on, a, b, out float pixels, out var nearest) && pixels < 0.05f && (nearest - middle).Length() < 0.01f, "point on a segment");
+            view.Project(a, out Vector2 start);
+            Check(view.PixelsToSegment(new Vector2(start.x - 7, start.y), a, b, out pixels, out nearest) && pixels > 6.5f && pixels < 7.1f && (nearest - a).Length() < 0.01f, "point beside the end");
+            Check(!view.PixelsToSegment(on, N(0, 0, -20), N(1, 0, -15), out _, out _), "segment behind the camera");
+            Check(view.PixelsToSegment(new Vector2(400, 300), N(0, 0, -20), N(0, 0, 5), out pixels, out _) && pixels < 0.05f, "segment through the camera");
+        }
+    }
+
+    private static readonly Vector3 _origin = new(0, 0, 0);
+
     private static void TestSceneGizmos()
     {
         System.Numerics.Vector3 N(float x, float y, float z) => new(x, y, z);
@@ -2829,6 +2873,87 @@ internal static partial class Program
         }
     }
 
+    [Flags]
+    private enum SampleFlags
+    {
+        None = 0,
+        First = 1,
+        Second = 2,
+        Third = 4,
+        Top = int.MinValue,
+    }
+
+    [Flags]
+    private enum SampleSmallFlags : sbyte
+    {
+        Low = 1,
+        High = sbyte.MinValue,
+    }
+
+    private enum SampleMode
+    {
+        Off,
+        On,
+        Auto,
+    }
+
+    private struct SampleInner
+    {
+        public SampleFlags Flags;
+    }
+
+    private sealed class SampleTarget
+    {
+        public SampleFlags Flags;
+        public SampleSmallFlags Small;
+        public SampleInner Inner;
+        public SampleMode Mode;
+        [ShowIf(nameof(Mode), SampleMode.On, SampleMode.Auto)] public float Shown = 1.0f;
+    }
+
+    private static void TestSerializedFlags()
+    {
+        SampleTarget a = new() { Flags = SampleFlags.First | SampleFlags.Second };
+        SampleTarget b = new() { Flags = SampleFlags.Second | SampleFlags.Third | SampleFlags.Top };
+        SampleTarget c = new() { Flags = SampleFlags.Second };
+        SerializedProperty flags = new SerializedObject(a, new object[] { b, c }).FindProperty("Flags")!;
+        Check(flags.FlagBits == (2ul, 0x80000007ul) && flags.HasMixedValue, "flags set in all and in some targets");
+
+        flags.SetFlagBits(1, true);
+        Check(a.Flags == (SampleFlags.First | SampleFlags.Second) && b.Flags == (SampleFlags.First | SampleFlags.Second | SampleFlags.Third | SampleFlags.Top)
+            && c.Flags == (SampleFlags.First | SampleFlags.Second), "setting a flag keeps each target's others");
+        flags.SetFlagBits(2, false);
+        Check(a.Flags == SampleFlags.First && b.Flags == (SampleFlags.First | SampleFlags.Third | SampleFlags.Top) && c.Flags == SampleFlags.First,
+            "clearing a flag keeps each target's others");
+        flags.SetFlagBits(0x80000000, true);
+        Check(a.Flags == (SampleFlags.First | SampleFlags.Top) && c.Flags == a.Flags, "the top bit of an int enum");
+        flags.SetFlagBits(ulong.MaxValue, false);
+        Check(a.Flags == 0 && b.Flags == 0 && c.Flags == 0 && !flags.HasMixedValue && flags.FlagBits == (0ul, 0ul), "clearing every flag");
+
+        a.Small = SampleSmallFlags.High;
+        SerializedProperty small = new SerializedObject(a, new object[] { b }).FindProperty("Small")!;
+        Check(small.FlagBits == (0ul, 0x80ul), "a negative constant is one bit");
+        small.SetFlagBits(0x80, true);
+        Check(b.Small == SampleSmallFlags.High && a.Small == SampleSmallFlags.High, "the top bit of an sbyte enum");
+
+        a.Inner.Flags = SampleFlags.Third;
+        SerializedProperty inner = new SerializedObject(a, new object[] { b }).FindProperty("Inner")!.Children[0];
+        inner.SetFlagBits(1, true);
+        Check(a.Inner.Flags == (SampleFlags.First | SampleFlags.Third) && b.Inner.Flags == SampleFlags.First, "flags inside a nested struct");
+
+        SerializedProperty single = new SerializedObject(a).FindProperty("Inner")!.Children[0];
+        Check(single.FlagBits == (5ul, 5ul), "one target is never mixed");
+
+        SerializedProperty shown = new SerializedObject(a, new object[] { b }).FindProperty("Shown")!;
+        Check(!shown.IsShown, "[ShowIf] hides the field for another value");
+        a.Mode = SampleMode.On;
+        Check(!shown.IsShown, "[ShowIf] hides the field while the targets differ");
+        b.Mode = SampleMode.On;
+        Check(shown.IsShown, "[ShowIf] shows the field when every target has the value");
+        a.Mode = b.Mode = SampleMode.Auto;
+        Check(shown.IsShown, "[ShowIf] takes several values");
+    }
+
     private static void TestGameSettingsFile()
     {
         GameSettingsData settings = new()
@@ -2844,12 +2969,18 @@ internal static partial class Program
         };
         byte[] bytes = GameSettingsFile.ToBytes(settings);
         Check(GameSettingsFile.Parse(bytes) == settings, "round trip");
+        foreach (int atlas in new[] { 0, 2048 })
+        {
+            GameSettingsData sized = settings with { LightShadowAtlas = atlas };
+            Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(sized)) == sized, $"round trip with a light shadow atlas of {atlas}");
+        }
         ChunkFile file = ChunkFile.Parse(bytes);
         Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 4 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
             "file-level GSHD, GSTX, GSPH and GSAU chunks");
         Check(BitConverter.ToUInt32(file.Chunks[0].Data, 12) == 2 && BitConverter.ToUInt64(file.Chunks[0].Data, 16) == 0x5c0e0cb82d9d4f0fUL, "tier index and GUID Hi first");
         GameSettingsData empty = GameSettingsFile.Parse(GameSettingsFile.ToBytes(new GameSettingsData()));
-        Check(empty.StartScene.Length == 0 && empty.RenderPipeline.Length == 0 && empty.RenderTier.Length == 0 && empty.WindowWidth == GameSettingsFile.DefaultWidth,
+        Check(empty.StartScene.Length == 0 && empty.RenderPipeline.Length == 0 && empty.RenderTier.Length == 0 && empty.WindowWidth == GameSettingsFile.DefaultWidth
+            && empty.LightShadowAtlas == GameSettingsFile.DefaultLightShadowAtlas,
             "no start scene, pipeline or tier");
         byte[] future = (byte[])bytes.Clone();
         BitConverter.TryWriteBytes(future.AsSpan(32 + 24), GameSettingsFile.LayoutVersion + 1);

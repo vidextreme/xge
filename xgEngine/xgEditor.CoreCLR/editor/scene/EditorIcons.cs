@@ -21,8 +21,25 @@ namespace xgEditor.CoreCLR
             return ComponentIcons.Resolve(value.Name, value.Color, fallback);
         }
 
-        public static ComponentIcon OfActor(ActorID actor) =>
-            Resolve(ActorEditorState.GetIcon(actor), Icon.Actor, Style.Color(StyleColor.IconObject));
+        // A light shows its type's icon until another one is chosen.
+        public static ComponentIcon OfActor(ActorID actor) => ComponentData.TryGet(actor, out LightData light)
+            ? Resolve(ActorEditorState.GetIcon(actor), OfLight(light.Type), Style.Color(StyleColor.Icon))
+            : Resolve(ActorEditorState.GetIcon(actor), Icon.Actor, Style.Color(StyleColor.IconObject));
+
+        public static Icon OfLight(LightType type) => type switch
+        {
+            LightType.Point => Icon.PointLight,
+            LightType.Spot => Icon.SpotLight,
+            LightType.Directional => Icon.DirectionalLight,
+            _ => Icon.Light,
+        };
+
+        // The icon of an actor's component: its type's, and for a light that of the kind of light.
+        public static ComponentIcon OfComponent(Type type, ActorID actor)
+        {
+            ComponentIcon icon = ComponentIcons.Get(type);
+            return type == typeof(Light) && ComponentData.TryGet(actor, out LightData light) ? new ComponentIcon(OfLight(light.Type), null, icon.Color) : icon;
+        }
 
         public static ComponentIcon OfGroup(SceneGroup group, bool open) =>
             Resolve(group.Icon, open ? Icon.GroupOpen : Icon.Group, HierarchyStyle.GroupIcon);

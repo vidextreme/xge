@@ -325,9 +325,11 @@ namespace xg {
         rg::ShadowAtlas* LightShadowAtlas = nullptr;
         DrawCounts LightShadowDraws;
         uint32_t LightShadowGpuLists = 0;
-        // The tiles in use last frame, and those of them it had to draw.
+        // The lights that cast last frame, their tiles, those of them it had to draw, and the texels they all cover.
+        uint32_t LightShadowLights = 0;
         uint32_t LightShadowTiles = 0;
         uint32_t LightShadowTilesDrawn = 0;
+        uint64_t LightShadowTexels = 0;
         std::vector<RenderShader> Shaders;
         std::vector<RenderMaterial> Materials;
         std::vector<RenderViewState> Views;

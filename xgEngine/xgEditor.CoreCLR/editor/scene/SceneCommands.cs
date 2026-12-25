@@ -52,6 +52,18 @@ namespace xgEditor.CoreCLR
             Tooltip = "Add a camera actor next to the selected actor or group, else to the selected scene")]
         public static void CreateCamera() => Select(SceneManager.CreateCamera(SceneManager.CurrentPlace()));
 
+        [ToolButton("Create Point Light", Category = "Scene", Group = "Actors", Icon = nameof(Icon.PointLight), Priority = 16,
+            Tooltip = "Add a light that shines in every direction, next to the selected actor or group, else to the selected scene")]
+        public static void CreatePointLight() => Select(SceneManager.CreateLight(LightType.Point, SceneManager.CurrentPlace()));
+
+        [ToolButton("Create Spot Light", Category = "Scene", Group = "Actors", Icon = nameof(Icon.SpotLight), Priority = 17,
+            Tooltip = "Add a light that shines in a cone, pointing down, next to the selected actor or group, else to the selected scene")]
+        public static void CreateSpotLight() => Select(SceneManager.CreateLight(LightType.Spot, SceneManager.CurrentPlace()));
+
+        [ToolButton("Create Directional Light", Category = "Scene", Group = "Actors", Icon = nameof(Icon.DirectionalLight), Priority = 18,
+            Tooltip = "Add a sun: it lights everything from one direction, next to the selected actor or group, else to the selected scene")]
+        public static void CreateDirectionalLight() => Select(SceneManager.CreateLight(LightType.Directional, SceneManager.CurrentPlace()));
+
         [ToolButton("Add Selected Archetype", Category = "Scene", Group = "Actors", Icon = nameof(Icon.Blocks), Priority = 20,
             Validate = nameof(ArchetypeSelected), Tooltip = "Add an actor that draws the selected archetype (.xco)")]
         public static void AddSelectedObject()
@@ -234,6 +246,8 @@ namespace xgEditor.CoreCLR
             });
         }
 
+        private static readonly LightType[] _lights = { LightType.Point, LightType.Spot, LightType.Directional };
+
         public const string ItemSource = "hierarchy.item";
         public const string BackgroundSource = "hierarchy.background";
 
@@ -297,6 +311,8 @@ namespace xgEditor.CoreCLR
                     tooltip: innerOpen ? $"Adds to {inner.Path}" : $"{inner.Path} is locked", keywords: "new add");
             }
             menu.Item("Create Camera", Icon.Camera, () => SceneCommands.Select(SceneManager.CreateCamera(place)), enabled: open, tooltip: where, keywords: "new add");
+            foreach (LightType type in _lights)
+                menu.Item($"Create {type} Light", EditorIcons.OfLight(type), () => SceneCommands.Select(SceneManager.CreateLight(type, place)), enabled: open, tooltip: where, keywords: "new add lamp sun");
             string? objectPath = SceneCommands.SelectedArchetype();
             menu.Item(objectPath is null ? "Add Selected Archetype" : $"Add {AssetNames.DisplayName(objectPath)}", Icon.Blocks, () =>
             {

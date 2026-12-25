@@ -116,7 +116,7 @@ namespace xgEditor.CoreCLR
                 bool custom = ComponentEditors.DataEditor(first.DataType(i)) is not null;
                 using (Gui.Id(1000 + i))
                     foreach (SerializedProperty property in serialized.Properties)
-                        if (!custom || !property.HasChildren)
+                        if (property.IsShown && (!custom || !property.HasChildren))
                             EditorGUI.PropertyField(property);
                 if (custom)
                     Gui.Label("Select one actor for the full editor.");
