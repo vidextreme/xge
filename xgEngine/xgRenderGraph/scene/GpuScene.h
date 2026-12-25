@@ -90,9 +90,29 @@ namespace xg::rg {
         bool _changed = false;
     };
 
+    // A shadow caster that appeared, vanished or changed, with the bounds it had before or has now. OnlyHides: nothing but its
+    // being hidden in the editor changed.
+    struct CasterChange
+    {
+        float Min[3];
+        float Max[3];
+        bool Unbounded;
+        bool Hidden;
+        bool OnlyHides;
+    };
+
     class GpuScene
     {
     public:
+        static constexpr size_t MaxCasterChanges = 65536;
+
+        // Whether the next Updates note which shadow casters change (CasterChanges, until ForgetCasterChanges). AllCastersChanged:
+        // too many to list, or the noting has just begun.
+        void TrackCasters(bool on);
+        const std::vector<CasterChange>& CasterChanges() const { return _casterChanges; }
+        bool AllCastersChanged() const { return _allCastersChanged; }
+        void ForgetCasterChanges();
+
         // Brings the instances up to date with draws, uploads the changed ones and grows the buffer when needed. changed:
         // the slots that may differ from the last call (any order, duplicates allowed), besides added or dropped ones at the
         // end; null compares every draw. meshlets: bins whose mesh has meshlets may be drawn by meshlet (MeshletBins).
@@ -144,6 +164,8 @@ namespace xg::rg {
         // Compares one slot with its draw and remembers it when it needs an upload.
         void Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added);
         void SetBinning(bool on);
+        void NoteCaster(const GpuInstance& instance, bool onlyHides);
+        void CompareCaster(const RenderResources& resources, uint32_t slot, const GpuInstance& before, const GpuInstance& next);
         // Forgets the instances, so that the next Update uploads them all.
         void Forget();
         bool Reserve(RenderResources& resources, uint32_t count, bool& created);
@@ -162,6 +184,13 @@ namespace xg::rg {
         std::vector<uint32_t> _moved;
         std::vector<uint32_t> _nextMoved;
         uint64_t _meshVersion = 0;
+        uint64_t _casterVersion = 0;
+        // Per slot what it casts: its mesh's buffers and shadow pipeline, 0 for nothing.
+        std::vector<uint64_t> _casts;
+        std::vector<CasterChange> _casterChanges;
+        bool _tracksCasters = false;
+        bool _allCastersChanged = false;
+        bool _compareCasters = false;
         uint32_t _live = 0;
         uint32_t _lastVisited = 0;
         rhi::BufferHandle _buffer;

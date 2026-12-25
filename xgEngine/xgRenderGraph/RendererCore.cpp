@@ -303,6 +303,7 @@ namespace xg {
         if (const uint32_t size = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", LightShadowSize); size >= 1024 && size <= 8192)
         {
             _lightShadows = xgMakeUnique<rg::ShadowAtlas>(*_device, std::bit_floor(size));
+            _lightShadows->Keep = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS_KEEP", 1) != 0;
             _resources.LightShadowAtlas = _lightShadows.get();
         }
         _resources.ListOrder = EnvironmentFlag("XG_RENDER_LIST_ORDER");
@@ -624,7 +625,10 @@ namespace xg {
         };
         for (RenderWorld& world : _resources.Worlds)
             if (world.Alive)
+            {
+                world.Instances.TrackCasters(_lightShadows && std::any_of(world.Lights.begin(), world.Lights.end(), rg::CastsLightShadow));
                 update(world.Instances, world.Draws, world.Changes, true);
+            }
         for (RenderViewState& view : _resources.Views)
             update(view.Instances, view.MaterialDraws, view.MaterialChanges, false);
     }
@@ -1183,6 +1187,8 @@ namespace xg {
         xg::Log(xg::MessageType::Info, "[Render] %s frame %llu: CPU %.2f ms, GPU %.2f ms, frame wait %.2f ms (average of 120), %u frames in flight; graph %u passes, %u render passes, %u barriers, %u pooled; %u draws, %u culled",
             _name, static_cast<unsigned long long>(_statsFrames), _statsCpuMs / 120.0, _statsGpuMs / 120.0, _statsWaitMs / 120.0, rhi::FramesInFlight,
             stats.Passes, stats.RenderPasses, stats.Barriers, _executor->PoolSize(), drawn, culled);
+        if (_resources.LightShadowTiles != 0)
+            xg::Log(xg::MessageType::Info, "[Render] light shadows: %u tile(s), %u drawn", _resources.LightShadowTiles, _resources.LightShadowTilesDrawn);
         constexpr double MB = 1024.0 * 1024.0;
         xg::Log(xg::MessageType::Info, "[RenderGraph] compile cache %llu hit(s), %llu miss(es), %zu cached; layouts %llu hit(s), %llu miss(es), %u cached; %u placed texture(s) in %.1f MB (%.1f MB one by one, %.1f MB placed)",
             static_cast<unsigned long long>(_main.Graph.CacheHits()), static_cast<unsigned long long>(_main.Graph.CacheMisses()), _main.Graph.CachedCount(),
@@ -1835,6 +1841,7 @@ namespace xg {
     uint64_t RendererCore::CreateSurfaceShader(const SurfaceShaderDesc* desc)
     {
         ++_resourceVersion;
+        ++_resources.CasterVersion;
         if (_failed || !_resources.LitPipeline || !desc || desc->Size < sizeof(uint32_t) * 2 + sizeof(void*) * 2 + sizeof(uint64_t) * 2)
             return 0;
         if (desc->Size >= offsetof(SurfaceShaderDesc, CSSize) + sizeof(uint64_t) && desc->Kind == static_cast<uint32_t>(SurfaceShaderKind::Compute))
@@ -1928,6 +1935,7 @@ namespace xg {
             return;
         ReleaseShaderPipelines(shader);
         shader = {};
+        ++_resources.CasterVersion;
         _freeShaders.push_back(static_cast<uint32_t>(id - 1));
     }
 
@@ -2068,6 +2076,7 @@ namespace xg {
             InstallMeshletPipelines(job, *shader);
             return;
         }
+        ++_resources.CasterVersion;
         shader->Pending = false;
         shader->Forward = job.Forward;
         shader->Shadow = job.Shadow;
@@ -2238,6 +2247,7 @@ namespace xg {
     uint64_t RendererCore::CreateMaterial(const MaterialDesc* desc)
     {
         ++_resourceVersion;
+        ++_resources.CasterVersion;
         if (_failed || !desc)
             return 0;
         RenderMaterial material;
@@ -2257,6 +2267,7 @@ namespace xg {
             && std::memcmp(material.Params, desc->Params, sizeof(material.Params)) == 0)
             return true;
         ++_resourceVersion;
+        _resources.CasterVersion += material.Shader != desc->Shader ? 1 : 0;
         material.Shader = desc->Shader;
         std::memcpy(material.Textures, desc->Textures, sizeof(material.Textures));
         std::memcpy(material.Params, desc->Params, sizeof(material.Params));
@@ -2266,6 +2277,7 @@ namespace xg {
     void RendererCore::DestroyMaterial(uint64_t id)
     {
         ++_resourceVersion;
+        ++_resources.CasterVersion;
         if (!_resources.FindMaterial(id))
             return;
         _resources.Materials[static_cast<size_t>(id - 1)] = RenderMaterial();

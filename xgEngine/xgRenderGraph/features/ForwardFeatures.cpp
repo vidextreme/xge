@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <span>
 #include <type_traits>
 #include "xgPointers.h"
 
@@ -1205,12 +1206,6 @@ namespace xg {
             return true;
         }
 
-        rhi::PipelineHandle ShadowPipeline(RenderResources& resources, const SceneDraw& draw)
-        {
-            const RenderShader* shader = ShaderOf(resources, draw);
-            return shader && shader->Shadow ? shader->Shadow : resources.ShadowPipeline;
-        }
-
         // Records the shadow casters of a world: every draw but those whose shader leaves out that pass.
         void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderWorld& world, bool skipEditorHidden, const DrawCounts& counts,
             const float* viewProjection, const CulledDraws& culls)
@@ -1220,16 +1215,16 @@ namespace xg {
             rhi::PipelineHandle bound;
             RecordList(resources, commands, DrawList{ world.Draws, world.Instances, culls }, viewProjection, skipEditorHidden, counts, "Shadow Casters", [&](const SceneDraw& draw) {
                 DrawClass sort;
-                const RenderShader* shader = ShaderOf(resources, draw);
-                if (shader && !HasFlag(shader->Tags, ShaderPassTags::ShadowCaster))
+                if (!resources.CasterPipeline(draw.Material))
                     return sort;
+                const RenderShader* shader = ShaderOf(resources, draw);
                 sort.Take = true;
                 sort.Pipeline = shader && shader->Shadow ? resources.FindMaterial(draw.Material)->Shader : 0;
                 return sort;
             },
-                [&](const SceneDraw& a, const SceneDraw& b) { return ShadowPipeline(resources, a) == ShadowPipeline(resources, b); },
+                [&](const SceneDraw& a, const SceneDraw& b) { return resources.CasterPipeline(a.Material) == resources.CasterPipeline(b.Material); },
                 [&](const SceneDraw& draw, uint32_t&, bool) {
-                    const rhi::PipelineHandle pipeline = ShadowPipeline(resources, draw);
+                    const rhi::PipelineHandle pipeline = resources.CasterPipeline(draw.Material);
                     if (bound != pipeline)
                     {
                         commands.BindPipeline(pipeline);
@@ -1241,7 +1236,7 @@ namespace xg {
 
         // LightShadows, before all views: the shadow maps of the point and spot lights that cast, all in one atlas, one set of tiles for the
         // views that show a world. A light's tile is as large as the light is in the view that shows it largest; lights no view
-        // can see get none. Every tile is drawn again each frame.
+        // can see get none. A tile is only drawn again when its place, its light or a caster in its view changed.
         class LightShadowFeature final : public rg::RenderFeature
         {
         public:
@@ -1254,101 +1249,13 @@ namespace xg {
                     return;
                 _resources.LightShadowDraws = {};
                 _resources.LightShadowGpuLists = 0;
-                rg::ShadowAtlas* atlas = _resources.LightShadowAtlas;
-                if (!atlas || !_resources.ShadowPipeline)
+                _resources.LightShadowTiles = 0;
+                _resources.LightShadowTilesDrawn = 0;
+                if (!_resources.LightShadowAtlas || !_resources.ShadowPipeline)
                     return;
-                FrameLightShadows shadows;
-                std::vector<Caster> casters;
-                for (const RenderViewState& view : _resources.Views)
-                    if (view.Active && ViewLit(_resources, view))
-                        AddCasters(view, shadows.Sets, casters);
-                std::vector<rg::ShadowTile> places;
-                std::map<uint64_t, uint32_t> sizes;
-                for (size_t i = 0; i < casters.size(); ++i)
-                {
-                    const auto last = atlas->LastSizes.find(casters[i].Key);
-                    rg::ShadowTile place;
-                    place.Size = rg::ShadowTileSize(casters[i].Pixels, last != atlas->LastSizes.end() ? last->second : 0u);
-                    place.Group = static_cast<uint32_t>(i) + 1;
-                    sizes[casters[i].Key] = place.Size;
-                    casters[i].Place = places.size();
-                    places.insert(places.end(), casters[i].Faces == 0 ? 1 : static_cast<size_t>(std::popcount(casters[i].Faces)), place);
-                }
-                atlas->LastSizes = std::move(sizes);
-                rg::PlaceShadowTiles(atlas->Size(), places);
-
-                std::vector<Tile> tiles;
-                std::vector<shaders::LightShadowTile> records;
-                for (const Caster& caster : casters)
-                {
-                    LightShadowSet& set = shadows.Sets[caster.Set];
-                    const SceneLight& light = _resources.Worlds[static_cast<size_t>(set.World)].Lights[caster.Light];
-                    const size_t first = records.size();
-                    const uint32_t views = caster.Faces == 0 ? 1 : rg::ShadowCubeFaces;
-                    size_t place = caster.Place;
-                    bool built = true;
-                    for (uint32_t face = 0; face < views; ++face)
-                    {
-                        const bool drawn = caster.Faces == 0 || (caster.Faces >> face & 1u) != 0;
-                        Tile tile;
-                        tile.World = set.World;
-                        tile.SkipHidden = set.SkipHidden;
-                        tile.Place = places[drawn ? place++ : caster.Place];
-                        tile.Key = caster.Key | static_cast<uint64_t>(face) << 3;
-                        shaders::LightShadowTile& record = records.emplace_back();
-                        built = built && (caster.Faces == 0 ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3])
-                            : rg::BuildCubeShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3]));
-                        if (!built || !drawn)
-                            continue;
-                        std::memcpy(record.Matrix, tile.Matrix, sizeof(record.Matrix));
-                        record.Place[0] = static_cast<float>(tile.Place.X);
-                        record.Place[1] = static_cast<float>(tile.Place.Y);
-                        record.Place[2] = static_cast<float>(tile.Place.Size);
-                        tiles.push_back(tile);
-                    }
-                    if (!built)
-                    {
-                        records.resize(first);
-                        continue;
-                    }
-                    const int32_t number = static_cast<int32_t>(first) + 1;
-                    set.Tiles[caster.PassLight] = caster.Faces == 0 ? number : -number;
-                }
-                bool created = false;
-                rhi::TransientSlice slice;
-                if (tiles.empty() || !_resources.Device->AllocateTransient(records.size() * sizeof(shaders::LightShadowTile), 16, slice))
-                    return;
-                const rhi::TextureHandle texture = atlas->Acquire(created);
-                shadows.Buffer = _resources.Device->BufferIndex(slice.Buffer);
-                shadows.Offset = static_cast<uint32_t>(slice.Offset);
-                if (!texture && created)
-                    xg::Log(xg::MessageType::Warning, "[Render] point and spot lights cast no shadows: their %u x %u shadow map can't be created", atlas->Size(), atlas->Size());
-                if (!texture || shadows.Buffer == rhi::InvalidBindless)
-                    return;
-                std::memcpy(slice.Cpu, records.data(), records.size() * sizeof(shaders::LightShadowTile));
-
-                PlanCulling(setup.Graph, tiles);
-                rg::PassBuilder pass = setup.Graph.AddPass("LightShadows.Atlas");
-                pass.SetGroup(Group);
-                for (const Tile& tile : tiles)
-                    ReadCulled(pass, tile.Culled);
-                shadows.Atlas = setup.Graph.ImportTexture("Light Shadows", texture, atlas->Size(), atlas->Size(), RenderResources::DepthFormat,
-                    created ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
-                shadows.Atlas = pass.WriteDepth(shadows.Atlas, rhi::LoadOp::Clear, 1.0f);
-                pass.SetExecute([resources = &_resources, tiles](rg::PassContext& context) {
-                    rhi::CommandList& commands = context.Commands();
-                    for (const Tile& tile : tiles)
-                    {
-                        const RenderWorld* world = resources->FindWorld(tile.World);
-                        if (!world)
-                            continue;
-                        commands.SetViewport(static_cast<float>(tile.Place.X), static_cast<float>(tile.Place.Y), static_cast<float>(tile.Place.Size),
-                            static_cast<float>(tile.Place.Size));
-                        commands.SetScissor(static_cast<int32_t>(tile.Place.X), static_cast<int32_t>(tile.Place.Y), tile.Place.Size, tile.Place.Size);
-                        RecordShadowCasters(*resources, commands, *world, tile.SkipHidden, resources->LightShadowDraws, tile.Matrix, BindCulled(context, tile.Culled));
-                    }
-                });
-                setup.Frame.Add<FrameLightShadows>() = std::move(shadows);
+                AddShadows(setup, *_resources.LightShadowAtlas);
+                for (RenderWorld& world : _resources.Worlds)
+                    world.Instances.ForgetCasterChanges();
             }
 
         private:
@@ -1374,8 +1281,195 @@ namespace xg {
                 rg::ShadowTile Place;
                 uint64_t Key = 0;
                 float Matrix[16] = {};
+                bool Drawn = true;
                 CulledList Culled;
             };
+
+            static uint64_t TileKey(const Caster& caster, uint32_t face)
+            {
+                return caster.Key | static_cast<uint64_t>(face) << 3;
+            }
+
+            void AddShadows(rg::FrameSetup& setup, rg::ShadowAtlas& atlas)
+            {
+                std::map<uint64_t, rg::HeldTile> held = atlas.TakeHeld();
+                FrameLightShadows shadows;
+                std::vector<Caster> casters;
+                for (const RenderViewState& view : _resources.Views)
+                    if (view.Active && ViewLit(_resources, view))
+                        AddCasters(view, shadows.Sets, casters);
+                if (casters.empty())
+                {
+                    atlas.LastSizes.clear();
+                    return;
+                }
+                bool created = false;
+                const rhi::TextureHandle texture = atlas.Acquire(created);
+                if (!texture && created)
+                    xg::Log(xg::MessageType::Warning, "[Render] point and spot lights cast no shadows: their %u x %u shadow map can't be created", atlas.Size(), atlas.Size());
+                if (!texture)
+                    return;
+                if (created)
+                    held.clear();
+                std::vector<rg::ShadowTile> places;
+                std::map<uint64_t, uint32_t> sizes;
+                for (size_t i = 0; i < casters.size(); ++i)
+                {
+                    const auto last = atlas.LastSizes.find(casters[i].Key);
+                    rg::ShadowTile place;
+                    place.Size = rg::ShadowTileSize(casters[i].Pixels, last != atlas.LastSizes.end() ? last->second : 0u);
+                    place.Group = static_cast<uint32_t>(i) + 1;
+                    sizes[casters[i].Key] = place.Size;
+                    casters[i].Place = places.size();
+                    for (uint32_t face = 0; face < rg::ShadowCubeFaces; ++face)
+                    {
+                        if (casters[i].Faces == 0 ? face != 0 : (casters[i].Faces >> face & 1u) == 0)
+                            continue;
+                        const auto before = held.find(TileKey(casters[i], face));
+                        rg::ShadowTile& added = places.emplace_back(place);
+                        if (before == held.end())
+                            continue;
+                        added.X = before->second.Place.X;
+                        added.Y = before->second.Place.Y;
+                        added.HeldSize = before->second.Place.Size;
+                    }
+                }
+                atlas.LastSizes = std::move(sizes);
+                rg::PlaceShadowTiles(atlas.Size(), places);
+
+                std::vector<Tile> tiles;
+                std::vector<shaders::LightShadowTile> records;
+                for (const Caster& caster : casters)
+                {
+                    LightShadowSet& set = shadows.Sets[caster.Set];
+                    const SceneLight& light = _resources.Worlds[static_cast<size_t>(set.World)].Lights[caster.Light];
+                    const size_t first = records.size();
+                    const size_t firstTile = tiles.size();
+                    const uint32_t views = caster.Faces == 0 ? 1 : rg::ShadowCubeFaces;
+                    size_t place = caster.Place;
+                    bool built = true;
+                    for (uint32_t face = 0; face < views; ++face)
+                    {
+                        const bool drawn = caster.Faces == 0 || (caster.Faces >> face & 1u) != 0;
+                        Tile tile;
+                        tile.World = set.World;
+                        tile.SkipHidden = set.SkipHidden;
+                        tile.Place = places[drawn ? place++ : caster.Place];
+                        tile.Key = TileKey(caster, face);
+                        shaders::LightShadowTile& record = records.emplace_back();
+                        built = built && (caster.Faces == 0 ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3])
+                            : rg::BuildCubeShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3]));
+                        if (!built || !drawn)
+                            continue;
+                        std::memcpy(record.Matrix, tile.Matrix, sizeof(record.Matrix));
+                        record.Place[0] = static_cast<float>(tile.Place.X);
+                        record.Place[1] = static_cast<float>(tile.Place.Y);
+                        record.Place[2] = static_cast<float>(tile.Place.Size);
+                        const auto before = held.find(tile.Key);
+                        tile.Drawn = !atlas.Keep || before == held.end() || before->second.Place.Size != tile.Place.Size || before->second.Place.X != tile.Place.X
+                            || before->second.Place.Y != tile.Place.Y || std::memcmp(before->second.Matrix, tile.Matrix, sizeof(tile.Matrix)) != 0;
+                        tiles.push_back(tile);
+                    }
+                    if (!built)
+                    {
+                        records.resize(first);
+                        tiles.resize(firstTile);
+                        continue;
+                    }
+                    FindChanges(light, std::span<Tile>(tiles).subspan(firstTile));
+                    const int32_t number = static_cast<int32_t>(first) + 1;
+                    set.Tiles[caster.PassLight] = caster.Faces == 0 ? number : -number;
+                }
+                rhi::TransientSlice slice;
+                if (tiles.empty() || !_resources.Device->AllocateTransient(records.size() * sizeof(shaders::LightShadowTile), 16, slice))
+                    return;
+                shadows.Buffer = _resources.Device->BufferIndex(slice.Buffer);
+                shadows.Offset = static_cast<uint32_t>(slice.Offset);
+                if (shadows.Buffer == rhi::InvalidBindless)
+                    return;
+                std::memcpy(slice.Cpu, records.data(), records.size() * sizeof(shaders::LightShadowTile));
+
+                std::map<uint64_t, rg::HeldTile> holds;
+                for (const Tile& tile : tiles)
+                {
+                    rg::HeldTile& hold = holds[tile.Key];
+                    hold.Place = tile.Place;
+                    std::memcpy(hold.Matrix, tile.Matrix, sizeof(hold.Matrix));
+                    hold.Fresh = tile.Drawn;
+                }
+                atlas.Hold(std::move(holds));
+                _resources.LightShadowTiles = static_cast<uint32_t>(tiles.size());
+                std::erase_if(tiles, [](const Tile& tile) { return !tile.Drawn; });
+                _resources.LightShadowTilesDrawn = static_cast<uint32_t>(tiles.size());
+                shadows.Atlas = setup.Graph.ImportTexture("Light Shadows", texture, atlas.Size(), atlas.Size(), RenderResources::DepthFormat,
+                    created ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+                if (!tiles.empty())
+                    AddAtlasPass(setup.Graph, atlas, shadows.Atlas, tiles);
+                setup.Frame.Add<FrameLightShadows>() = std::move(shadows);
+            }
+
+            // Marks the tiles of a light in which a caster changed.
+            void FindChanges(const SceneLight& light, std::span<Tile> tiles)
+            {
+                if (tiles.empty())
+                    return;
+                const rg::GpuScene& scene = _resources.Worlds[static_cast<size_t>(tiles[0].World)].Instances;
+                if (scene.AllCastersChanged())
+                    for (Tile& tile : tiles)
+                        tile.Drawn = true;
+                size_t unchanged = 0;
+                float planes[rg::ShadowCubeFaces][6][4];
+                for (size_t i = 0; i < tiles.size(); ++i)
+                {
+                    unchanged += tiles[i].Drawn ? 0 : 1;
+                    rg::BuildCullPlanes(tiles[i].Matrix, planes[i]);
+                }
+                const float reach = light.Range * 1.1f;
+                for (size_t c = 0; c < scene.CasterChanges().size() && unchanged > 0; ++c)
+                {
+                    const rg::CasterChange& change = scene.CasterChanges()[c];
+                    bool reached = true;
+                    for (int axis = 0; axis < 3; ++axis)
+                        reached = reached && change.Min[axis] <= light.Position[axis] + reach && change.Max[axis] >= light.Position[axis] - reach;
+                    if (tiles.size() > 1 && !reached && !change.Unbounded)
+                        continue;
+                    for (size_t i = 0; i < tiles.size(); ++i)
+                    {
+                        if (tiles[i].Drawn || !rg::TouchesShadow(planes[i], tiles[i].SkipHidden, change))
+                            continue;
+                        tiles[i].Drawn = true;
+                        --unchanged;
+                    }
+                }
+            }
+
+            // Clears and draws tiles; what the others hold stays.
+            void AddAtlasPass(rg::RenderGraph& graph, rg::ShadowAtlas& atlas, rg::TextureRef& texture, std::vector<Tile>& tiles)
+            {
+                const bool all = _resources.LightShadowTilesDrawn == _resources.LightShadowTiles;
+                PlanCulling(graph, tiles);
+                rg::PassBuilder pass = graph.AddPass("LightShadows.Atlas");
+                pass.SetGroup(Group);
+                for (const Tile& tile : tiles)
+                    ReadCulled(pass, tile.Culled);
+                texture = pass.WriteDepth(texture, all ? rhi::LoadOp::Clear : rhi::LoadOp::Load, 1.0f);
+                pass.SetExecute([resources = &_resources, atlas = &atlas, tiles, all](rg::PassContext& context) {
+                    rhi::CommandList& commands = context.Commands();
+                    for (const Tile& tile : tiles)
+                    {
+                        if (!all)
+                            commands.ClearDepth(static_cast<int32_t>(tile.Place.X), static_cast<int32_t>(tile.Place.Y), tile.Place.Size, tile.Place.Size, 1.0f);
+                        const RenderWorld* world = resources->FindWorld(tile.World);
+                        if (!world)
+                            continue;
+                        commands.SetViewport(static_cast<float>(tile.Place.X), static_cast<float>(tile.Place.Y), static_cast<float>(tile.Place.Size),
+                            static_cast<float>(tile.Place.Size));
+                        commands.SetScissor(static_cast<int32_t>(tile.Place.X), static_cast<int32_t>(tile.Place.Y), tile.Place.Size, tile.Place.Size);
+                        RecordShadowCasters(*resources, commands, *world, tile.SkipHidden, resources->LightShadowDraws, tile.Matrix, BindCulled(context, tile.Culled));
+                    }
+                    atlas->Recorded = true;
+                });
+            }
 
             static bool AnyHidden(const RenderWorld& world)
             {

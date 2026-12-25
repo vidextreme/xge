@@ -40,6 +40,7 @@ namespace xg::rhi {
         void EndRenderPass() override;
         void SetViewport(float x, float y, float width, float height) override;
         void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
+        void ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth) override;
         void BindPipeline(PipelineHandle pipeline) override;
         void PushConstants(const void* data, uint32_t size, uint32_t offset) override;
         bool SetConstants(const void* data, uint32_t size) override;
@@ -78,6 +79,8 @@ namespace xg::rhi {
         ID3D12GraphicsCommandList* _commands = nullptr;
         bool _globalsBound = false;
         SurfaceHandle _surface;
+        // The render pass's depth target (ptr 0: none).
+        D3D12_CPU_DESCRIPTOR_HANDLE _dsv = {};
         std::vector<TrackedBuffer> _bufferStates;
         bool _writesBuffers = false;
         uint32_t _stride = 0;

@@ -1294,7 +1294,8 @@ namespace {
         uint32_t Faces = 0;
     };
 
-    // Two views of the shadow scene, one without the hidden boxes: lit without shadows, with them and by nothing but ambient.
+    // Two views of the shadow scene, one without the hidden boxes: lit without shadows, with them and by nothing but ambient. stats
+    // are the first frame's, since the later ones keep its shadow tiles.
     template <typename DeviceType, typename... Arguments>
     std::vector<uint8_t> DrawShadows(const char* name, const ShadowRun& run, const std::vector<SolidBox>& boxes, const RenderViewCamera& camera, bool casts, bool lit,
         RenderStats& stats, Arguments&&... arguments)
@@ -1356,17 +1357,18 @@ namespace {
             environment.Tonemap = TonemapCurve::None;
             renderer.SetSceneEnvironment(&environment);
         }
+        stats = {};
+        stats.Size = sizeof(stats);
         for (int frame = 0; frame < 4; ++frame)
         {
             renderer.SubmitUI(nullptr);
             renderer.Render();
+            if (frame == 0)
+                renderer.GetRenderStats(&stats);
         }
         const size_t half = pixels.size() / 2;
         XG_CHECK(renderer.ReadRenderView(views[0], pixels.data(), half));
         XG_CHECK(renderer.ReadRenderView(views[1], pixels.data() + half, half));
-        stats = {};
-        stats.Size = sizeof(stats);
-        renderer.GetRenderStats(&stats);
         return pixels;
     }
 
@@ -1596,6 +1598,224 @@ namespace {
             XG_CHECK(stats[1].DrawCalls > stats[0].DrawCalls);
         }
         XG_CHECK(_problems == problems);
+    }
+
+    enum class ShadowMode { Kept, Always, Off };
+
+    constexpr uint32_t HeldFrames = 220;
+
+    struct HeldPictures
+    {
+        std::vector<uint64_t> Hashes;
+        std::vector<uint32_t> Calls;
+    };
+
+    // Two views, one without the hidden boxes, of a scene where lights, boxes, meshes, materials and cameras change for a while each,
+    // with still frames in between.
+    template <typename DeviceType, typename... Arguments>
+    HeldPictures DrawHeldShadows(const char* name, const char* base, bool gpuCulling, ShadowMode mode, const std::vector<SolidBox>& boxes, Arguments&&... arguments)
+    {
+        HeldPictures pictures;
+        _putenv_s("XG_RENDER_OCCLUSION", "0");
+        _putenv_s("XG_RENDER_MESHLETS", "0");
+        _putenv_s("XG_RENDER_GPU_CULLING", gpuCulling ? "1" : "0");
+        _putenv_s("XG_RENDER_LIGHT_SHADOWS", mode == ShadowMode::Off ? "0" : "4096");
+        _putenv_s("XG_RENDER_LIGHT_SHADOWS_KEEP", mode == ShadowMode::Kept ? "1" : "0");
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        _putenv_s("XG_RENDER_GPU_CULLING", "1");
+        _putenv_s("XG_RENDER_LIGHT_SHADOWS", "4096");
+        _putenv_s("XG_RENDER_LIGHT_SHADOWS_KEEP", "1");
+        XG_CHECK(ready);
+        if (!ready)
+            return pictures;
+        MaterialDesc desc = {};
+        desc.Shader = CreateSurface(renderer);
+        desc.Params[0] = desc.Params[1] = desc.Params[2] = 0.8f;
+        const uint64_t material = renderer.CreateMaterial(&desc);
+        const uint64_t special = renderer.CreateMaterial(&desc);
+        const uint64_t box = CreateBox(renderer);
+        uint64_t swapped = CreateBox(renderer);
+        const Ball ball = MakeBall(10, 5);
+        XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, base));
+        constexpr uint32_t Width = 320;
+        constexpr uint32_t Height = 180;
+        uint64_t views[2] = {};
+        for (int v = 0; v < 2; ++v)
+        {
+            views[v] = renderer.CreateRenderView(Width, Height);
+            const uint32_t hide = v == 0 ? static_cast<uint32_t>(RenderViewFlags::HideEditorHidden) : 0u;
+            renderer.SetRenderViewFlags(views[v], static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::PlayerView) | hide));
+        }
+        std::vector<SceneDraw> draws(boxes.size());
+        for (size_t i = 0; i < boxes.size(); ++i)
+        {
+            draws[i] = {};
+            draws[i].Mesh = i % 23 == 5 ? swapped : box;
+            draws[i].Material = i % 19 == 4 ? special : material;
+            std::memcpy(draws[i].World, boxes[i].World, sizeof(draws[i].World));
+        }
+        std::vector<SceneLight> lights = { MakePoint(Vec3(0.5f, 2.6f, -0.5f), 9.0f, 5.0f), MakeSpot(Vec3(-4.0f, 7.0f, 0.0f), Vec3(0.1f, -1.0f, 0.2f), 60.0f, 14.0f, 15.0f, true),
+            MakeSpot(Vec3(4.0f, 5.0f, -3.0f), Vec3(0.3f, -1.0f, 0.4f), 150.0f, 8.0f, 8.0f, true), MakePoint(Vec3(-6.0f, 3.0f, 4.0f), 6.0f, 5.0f) };
+        for (SceneLight& light : lights)
+            light.Direction[3] = 1.0f;
+        std::vector<uint8_t> pixels(static_cast<size_t>(Width) * Height * 4);
+        std::mt19937 random(9);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        for (uint32_t frame = 0; frame < HeldFrames; ++frame)
+        {
+            const uint32_t phase = frame / 20;
+            const uint32_t step = frame % 20;
+            const bool moves = step < 12;
+            std::vector<uint32_t> slots;
+            auto touch = [&](uint32_t slot) { slots.push_back(slot); };
+            for (uint32_t i = 0; moves && phase == 1 && i < 6; ++i)
+            {
+                const uint32_t slot = 2 + (i * 61) % 400;
+                draws[slot].World[12] += 0.3f * unit(random);
+                draws[slot].World[14] += 0.3f * unit(random);
+                touch(slot);
+            }
+            for (uint32_t slot = 40 + step; moves && phase == 1 && slot < 400; slot += 60)
+            {
+                draws[slot].World[13] += 40.0f;
+                touch(slot);
+            }
+            if (moves && phase == 2)
+                lights[step % 4].Position[step % 3] += 0.2f;
+            if (moves && phase == 3)
+                for (uint32_t slot = 10 + step * 5; slot < 400; slot += 80)
+                {
+                    draws[slot].Flags = draws[slot].Flags == SceneDrawFlags::None ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+                    touch(slot);
+                }
+            if (phase == 4 && step % 4 == 0 && moves)
+            {
+                renderer.DestroyMesh(swapped);
+                swapped = step % 8 == 0 ? CreateBall(renderer, ball) : CreateBox(renderer);
+                XG_CHECK(swapped == draws[5].Mesh);
+            }
+            if (phase == 5 && (step == 0 || step == 6))
+            {
+                desc.Params[0] = step == 0 ? 0.3f : 0.8f;
+                renderer.UpdateMaterial(special, &desc);
+            }
+            if (phase == 6 && step % 5 == 0 && moves)
+            {
+                const uint64_t shader = step == 5 ? 0 : desc.Shader;
+                MaterialDesc other = desc;
+                other.Shader = shader;
+                renderer.UpdateMaterial(special, &other);
+            }
+            if (phase == 7 && step == 2)
+                lights.erase(lights.begin() + 1);
+            if (phase == 7 && step == 6)
+                lights.push_back(MakePoint(Vec3(5.0f, 3.0f, 4.0f), 7.0f, 5.0f));
+            if (phase == 7 && step == 6)
+                lights.back().Direction[3] = 1.0f;
+            if (phase == 8 && step == 3)
+                draws.resize(300);
+            if (phase == 8 && step == 7)
+                draws.insert(draws.end(), draws.begin() + 100, draws.begin() + 200);
+            if (phase == 8 && step == 7)
+                for (uint32_t slot = 300; slot < draws.size(); ++slot)
+                {
+                    draws[slot].World[13] += 1.5f;
+                    touch(slot);
+                }
+            if (phase == 10 && moves)
+                lights[0].Direction[3] = step % 6 < 3 ? 0.0f : 1.0f;
+            std::vector<SceneDraw> changed;
+            for (const uint32_t slot : slots)
+                changed.push_back(draws[slot]);
+            if (frame == 0)
+                renderer.SetSceneDraws(draws.data(), static_cast<uint32_t>(draws.size()));
+            else
+                renderer.UpdateSceneDraws(slots.data(), changed.data(), static_cast<uint32_t>(slots.size()), static_cast<uint32_t>(draws.size()));
+            renderer.SetSceneLights(lights.data(), static_cast<uint32_t>(lights.size()));
+            const float away = phase == 9 && step < 6 ? 5.0f : phase == 9 && step < 12 ? 0.6f : 1.0f;
+            for (int v = 0; v < 2; ++v)
+            {
+                RenderViewCamera camera = {};
+                camera.Eye = Vec3((v == 0 ? -3.0f : 4.0f) * away, 7.0f * away, -11.0f * away);
+                camera.Target = phase == 9 && step == 13 ? Vec3(0.0f, 60.0f, -80.0f) : Vec3(0.0f, 0.5f, 1.0f);
+                camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+                camera.FovY = 1.0f;
+                camera.NearZ = 0.1f;
+                camera.FarZ = 200.0f;
+                camera.ClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
+                renderer.SetRenderViewCamera(views[v], &camera);
+            }
+            renderer.SubmitUI(nullptr);
+            renderer.Render();
+            uint64_t hash = 14695981039346656037ull;
+            for (const uint64_t view : views)
+            {
+                XG_CHECK(renderer.ReadRenderView(view, pixels.data(), pixels.size()));
+                for (uint8_t value : pixels)
+                    hash = (hash ^ value) * 1099511628211ull;
+            }
+            pictures.Hashes.push_back(hash);
+            RenderStats stats = {};
+            stats.Size = sizeof(stats);
+            renderer.GetRenderStats(&stats);
+            pictures.Calls.push_back(stats.DrawCalls);
+        }
+        return pictures;
+    }
+
+    // Keeping the shadow tiles that didn't change has to give the picture of drawing them all, frame by frame, and draw no caster
+    // while nothing changes.
+    template <typename DeviceType, typename... Arguments>
+    void TestHeldShadows(const char* name, int only, Arguments&&... arguments)
+    {
+        std::mt19937 random(11);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        std::vector<SolidBox> boxes;
+        boxes.push_back(MakeBox(Vec3(0.0f, -0.5f, 0.0f), Vec3(40.0f, 1.0f, 40.0f), Vec3(0.0f, 0.0f, 0.0f)));
+        boxes.push_back(MakeBox(Vec3(0.0f, 2.0f, 9.0f), Vec3(20.0f, 6.0f, 0.5f), Vec3(0.0f, 0.1f, 0.0f)));
+        for (int i = 0; i < 400; ++i)
+            boxes.push_back(MakeBox(Vec3(unit(random) * 9.0f, 0.3f + 1.2f * std::fabs(unit(random)), unit(random) * 7.5f),
+                Vec3(0.25f + 0.2f * unit(random), 0.4f + 0.3f * unit(random), 0.25f + 0.2f * unit(random)), Vec3(unit(random), unit(random) * 3.0f, 0.0f)));
+        for (int run = 0; run < 3; ++run)
+        {
+            if (only >= 0 && run != only % 3)
+                continue;
+            const char* base = run == 1 ? "xg.Deferred" : "xg.Forward";
+            const HeldPictures always = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::Always, boxes, arguments...);
+            const HeldPictures kept = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::Kept, boxes, arguments...);
+            const HeldPictures off = DrawHeldShadows<DeviceType>(name, base, run != 2, ShadowMode::Off, boxes, arguments...);
+            XG_CHECK(always.Hashes.size() == HeldFrames && kept.Hashes.size() == HeldFrames && off.Hashes.size() == HeldFrames);
+            if (off.Hashes.size() != HeldFrames || kept.Hashes.size() != HeldFrames || always.Hashes.size() != HeldFrames)
+                return;
+            uint32_t different = 0;
+            uint32_t shadowless = 0;
+            uint32_t restless = 0;
+            uint32_t still = 0;
+            uint64_t calls[2] = {};
+            for (uint32_t frame = 0; frame < HeldFrames; ++frame)
+            {
+                if (kept.Hashes[frame] != always.Hashes[frame])
+                {
+                    if (different++ < 6)
+                        std::printf("    frame %u differs\n", frame);
+                }
+                shadowless += always.Hashes[frame] == off.Hashes[frame] ? 1 : 0;
+                calls[0] += always.Calls[frame] - off.Calls[frame];
+                calls[1] += kept.Calls[frame] - off.Calls[frame];
+                if (frame % 20 < 15)
+                    continue;
+                ++still;
+                restless += kept.Calls[frame] != off.Calls[frame] ? 1 : 0;
+            }
+            std::printf("  kept shadows, %s, culled on the %s: %u of %u frames differ, %u of %u still frames draw casters; caster draw calls %llu, always %llu\n", base,
+                run != 2 ? "GPU" : "CPU", different, HeldFrames, restless, still, static_cast<unsigned long long>(calls[1]), static_cast<unsigned long long>(calls[0]));
+            XG_CHECK(different == 0);
+            XG_CHECK(restless == 0);
+            XG_CHECK(shadowless <= 1);
+            XG_CHECK(calls[1] * 2 < calls[0] && calls[1] > 0);
+        }
     }
 
     // GPU time of 20,000 detailed boxes at 1920x1080 with and without occlusion culling: behind a wall, and seen from above
@@ -1949,6 +2169,8 @@ int main(int argc, char** argv)
             TestMeshletPictures<rhi::DX12Device>("RendererDX12", only.size() > 8 ? only[8] - '0' : -1);
         if (!software && (only.empty() || only.rfind("lights", 0) == 0))
             TestLightShadows<rhi::DX12Device>("RendererDX12", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1);
+        if (!software && (only.empty() || only.rfind("held", 0) == 0))
+            TestHeldShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
     }
     if (vulkan)
     {
@@ -1962,6 +2184,8 @@ int main(int argc, char** argv)
             TestMeshletPictures<rhi::VulkanDevice>("RendererVulkan", only.size() > 8 ? only[8] - '0' : -1, window);
         if (!software && (only.empty() || only.rfind("lights", 0) == 0))
             TestLightShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1, window);
+        if (!software && (only.empty() || only.rfind("held", 0) == 0))
+            TestHeldShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
     }
     SetLogger(nullptr);
     std::printf("xgRenderDeviceVerify: %d checks, %d failures\n", _checks, _failures);

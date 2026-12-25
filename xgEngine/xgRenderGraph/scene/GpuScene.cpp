@@ -46,6 +46,21 @@ namespace xg::rg {
         {
             return flags & static_cast<uint32_t>(SceneDrawFlags::EditorHidden) ? 1u : 0u;
         }
+
+        uint64_t CastOf(const RenderResources& resources, const GpuInstance& instance)
+        {
+            const RenderMesh* mesh = instance.Mesh != 0 ? resources.FindMesh(instance.Mesh) : nullptr;
+            const rhi::PipelineHandle pipeline = mesh ? resources.CasterPipeline(instance.Material) : rhi::PipelineHandle();
+            if (!pipeline)
+                return 0;
+            uint64_t cast = 14695981039346656037ull;
+            for (const uint32_t part : { mesh->Vertices.Id, mesh->Indices.Id, mesh->IndexCount, pipeline.Id })
+            {
+                cast = (cast ^ part) * 0x9E3779B97F4A7C15ull;
+                cast ^= cast >> 32;
+            }
+            return cast | 1;
+        }
     }
 
     void InstanceBins::Add(GpuInstance& instance)
@@ -255,6 +270,10 @@ namespace xg::rg {
     void GpuScene::Forget()
     {
         _mirror.clear();
+        _casts.clear();
+        _casterChanges.clear();
+        _allCastersChanged = _tracksCasters;
+        _compareCasters = _tracksCasters;
         _moved.clear();
         _uploads.clear();
         _bins.Clear();
@@ -291,6 +310,8 @@ namespace xg::rg {
         next.Bin = before.Bin;
         if (std::memcmp(next.PrevWorld, next.World, sizeof(next.World)) != 0)
             _nextMoved.push_back(slot);
+        if (_tracksCasters)
+            CompareCaster(resources, slot, before, next);
         if (!added && std::memcmp(&next, &before, sizeof(next)) == 0)
             return;
         _live += (next.Mesh != 0 ? 1u : 0u) - (before.Mesh != 0 ? 1u : 0u);
@@ -308,6 +329,60 @@ namespace xg::rg {
         }
         instance = next;
         _uploads.push_back(slot);
+    }
+
+    void GpuScene::TrackCasters(bool on)
+    {
+        if (on == _tracksCasters)
+            return;
+        _tracksCasters = on;
+        _casts.clear();
+        _casterChanges.clear();
+        _allCastersChanged = on;
+        _compareCasters = on;
+    }
+
+    void GpuScene::ForgetCasterChanges()
+    {
+        _casterChanges.clear();
+        _allCastersChanged = _compareCasters;
+    }
+
+    void GpuScene::NoteCaster(const GpuInstance& instance, bool onlyHides)
+    {
+        if (_allCastersChanged)
+            return;
+        if (_casterChanges.size() >= MaxCasterChanges)
+        {
+            _casterChanges.clear();
+            _allCastersChanged = true;
+            return;
+        }
+        CasterChange& change = _casterChanges.emplace_back();
+        std::memcpy(change.Min, instance.BoundsMin, sizeof(change.Min));
+        std::memcpy(change.Max, instance.BoundsMax, sizeof(change.Max));
+        change.Unbounded = (instance.Flags & InstanceNoBounds) != 0;
+        change.Hidden = HiddenCount(instance.Flags) != 0;
+        change.OnlyHides = onlyHides;
+    }
+
+    void GpuScene::CompareCaster(const RenderResources& resources, uint32_t slot, const GpuInstance& before, const GpuInstance& next)
+    {
+        const uint64_t was = _casts[slot];
+        const uint64_t is = CastOf(resources, next);
+        _casts[slot] = is;
+        const bool same = was == is && std::memcmp(before.World, next.World, sizeof(next.World)) == 0
+            && std::memcmp(before.BoundsMin, next.BoundsMin, sizeof(next.BoundsMin)) == 0 && std::memcmp(before.BoundsMax, next.BoundsMax, sizeof(next.BoundsMax)) == 0;
+        if (same)
+        {
+            if (is != 0 && HiddenCount(before.Flags) != HiddenCount(next.Flags))
+                NoteCaster(next, true);
+            return;
+        }
+        if (was != 0)
+            NoteCaster(before, false);
+        if (is != 0)
+            NoteCaster(next, false);
     }
 
     bool GpuScene::Reserve(RenderResources& resources, uint32_t count, bool& created)
@@ -381,15 +456,25 @@ namespace xg::rg {
         {
             if (_mirror[i].Mesh == 0)
                 continue;
+            if (_tracksCasters && i < _casts.size() && _casts[i] != 0)
+                NoteCaster(_mirror[i], false);
             --_live;
             if (_hasBins)
                 _bins.Remove(_mirror[i]);
         }
         _mirror.resize(kept);
         _mirror.resize(count, GpuInstance{});
+        if (_tracksCasters)
+        {
+            _casts.resize(kept);
+            _casts.resize(count);
+        }
 
-        const bool all = !changed || _meshVersion != resources.MeshVersion || changed->size() >= kept;
+        const bool all = !changed || _meshVersion != resources.MeshVersion || changed->size() >= kept
+            || (_tracksCasters && (_compareCasters || _casterVersion != resources.CasterVersion));
         _meshVersion = resources.MeshVersion;
+        _casterVersion = resources.CasterVersion;
+        _compareCasters = false;
         _visits.clear();
         if (!all)
         {

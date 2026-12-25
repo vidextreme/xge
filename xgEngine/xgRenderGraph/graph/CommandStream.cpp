@@ -88,6 +88,7 @@ namespace xg::rg {
     void CommandStream::EndRenderPass() { Put(Op::EndRenderPass); }
     void CommandStream::SetViewport(float x, float y, float width, float height) { Put(Op::SetViewport, x, y, width, height); }
     void CommandStream::SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) { Put(Op::SetScissor, x, y, width, height); }
+    void CommandStream::ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth) { Put(Op::ClearDepth, x, y, width, height, depth); }
     void CommandStream::BindPipeline(rhi::PipelineHandle pipeline) { Put(Op::BindPipeline, pipeline); }
 
     void CommandStream::PushConstants(const void* data, uint32_t size, uint32_t offset)
@@ -208,6 +209,15 @@ namespace xg::rg {
                 const int32_t y = in.Get<int32_t>();
                 const uint32_t width = in.Get<uint32_t>();
                 commands.SetScissor(x, y, width, in.Get<uint32_t>());
+                break;
+            }
+            case Op::ClearDepth:
+            {
+                const int32_t x = in.Get<int32_t>();
+                const int32_t y = in.Get<int32_t>();
+                const uint32_t width = in.Get<uint32_t>();
+                const uint32_t height = in.Get<uint32_t>();
+                commands.ClearDepth(x, y, width, height, in.Get<float>());
                 break;
             }
             case Op::BindPipeline:

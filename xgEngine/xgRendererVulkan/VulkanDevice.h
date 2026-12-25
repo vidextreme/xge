@@ -32,6 +32,7 @@ namespace xg::rhi {
         void EndRenderPass() override;
         void SetViewport(float x, float y, float width, float height) override;
         void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
+        void ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth) override;
         void BindPipeline(PipelineHandle pipeline) override;
         void PushConstants(const void* data, uint32_t size, uint32_t offset) override;
         bool SetConstants(const void* data, uint32_t size) override;

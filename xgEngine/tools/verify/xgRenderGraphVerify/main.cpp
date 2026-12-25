@@ -75,6 +75,12 @@ namespace
         void EndRenderPass() override { Log.push_back("end-pass"); }
         void SetViewport(float, float, float, float) override {}
         void SetScissor(int32_t, int32_t, uint32_t, uint32_t) override {}
+        void ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth) override
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), "clear-depth %d,%d %ux%u %.2f", x, y, width, height, depth);
+            Log.push_back(line);
+        }
         void BindPipeline(rhi::PipelineHandle) override {}
         void PushConstants(const void*, uint32_t, uint32_t) override {}
         bool SetConstants(const void*, uint32_t) override { return true; }
@@ -2063,6 +2069,42 @@ namespace
         PlaceShadowTiles(1024, many);
         XG_CHECK(many[63].Size == 128 && many[64].Size == 0);
 
+        uint32_t stayed = 0;
+        std::vector<ShadowTile> held;
+        for (uint32_t step = 0; step < 3000; ++step)
+        {
+            const uint32_t atlas = 2048;
+            for (ShadowTile& tile : held)
+                tile.HeldSize = tile.Size;
+            const uint32_t action = random() % 4;
+            if (action == 0 && held.size() < 40)
+                held.push_back({ 128u << (random() % 4) });
+            else if (action == 1 && !held.empty())
+                held.erase(held.begin() + random() % held.size());
+            else if (action == 2 && !held.empty())
+                held[random() % held.size()].Size = 128u << (random() % 4);
+            uint64_t asked = 0;
+            for (const ShadowTile& tile : held)
+                asked += static_cast<uint64_t>(tile.Size) * tile.Size;
+            const bool fits = asked <= static_cast<uint64_t>(atlas) * atlas;
+            const std::vector<ShadowTile> wanted = held;
+            PlaceShadowTiles(atlas, held);
+            std::vector<uint8_t> taken(static_cast<size_t>(atlas / 128) * (atlas / 128));
+            uint32_t moved = 0;
+            for (size_t i = 0; i < held.size(); ++i)
+            {
+                const ShadowTile& tile = held[i];
+                wrong += (fits && tile.Size != wanted[i].Size) || tile.X + tile.Size > atlas || tile.Y + tile.Size > atlas ? 1 : 0;
+                moved += tile.HeldSize != 0 && tile.HeldSize == tile.Size && (tile.X != wanted[i].X || tile.Y != wanted[i].Y) ? 1 : 0;
+                for (uint32_t cell = 0; cell < tile.Size / 128 * (tile.Size / 128); ++cell)
+                    wrong += taken[(tile.Y / 128 + cell / (tile.Size / 128)) * (atlas / 128) + tile.X / 128 + cell % (tile.Size / 128)]++ != 0 ? 1 : 0;
+            }
+            wrong += (action == 1 || action == 3) && fits && moved != 0 ? 1 : 0;
+            stayed += moved == 0 ? 1 : 0;
+        }
+        XG_CHECK(wrong == 0);
+        XG_CHECK(stayed > 2700);
+
         uint32_t outside = 0;
         uint32_t unbounded = 0;
         uint32_t hidden = 0;
@@ -2205,6 +2247,185 @@ namespace
         for (uint64_t i = 0; i <= ShadowAtlas::KeepFrames; ++i)
             atlas.EndFrame();
         XG_CHECK(atlas.Acquire(created).Id != first.Id && created);
+    }
+
+    // Random edits of a draw list, its meshes and materials: whatever a tile's view shows has to be what it showed before, unless a
+    // noted change touches it.
+    void TestCasterChanges()
+    {
+        RecordingDevice device;
+        device.UploadsEnabled = true;
+        RenderResources resources;
+        resources.Device = &device;
+        resources.CullThreshold = 40;
+        resources.ShadowPipeline = { 7 };
+        auto makeMesh = [](uint32_t id) {
+            RenderMesh mesh;
+            mesh.Vertices = { id };
+            mesh.IndexCount = 3;
+            mesh.HasBounds = true;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                mesh.BoundsMin[axis] = -1.0f;
+                mesh.BoundsMax[axis] = 1.0f;
+            }
+            return mesh;
+        };
+        for (uint32_t m = 0; m < 4; ++m)
+            resources.Meshes.push_back(makeMesh(m + 1));
+        for (uint32_t s = 0; s < 3; ++s)
+        {
+            RenderShader shader;
+            shader.Alive = true;
+            shader.Forward = { 20 + s };
+            shader.Shadow = { s == 1 ? 30u : 0u };
+            shader.Tags = s == 2 ? ShaderPassTags::Forward : ShaderPassTags::Default;
+            resources.Shaders.push_back(shader);
+            RenderMaterial material;
+            material.Alive = true;
+            material.Shader = s + 1;
+            resources.Materials.push_back(material);
+        }
+        XG_CHECK(resources.CasterPipeline(0).Id == 7 && resources.CasterPipeline(1).Id == 7 && resources.CasterPipeline(2).Id == 30 && !resources.CasterPipeline(3));
+
+        std::mt19937 random(21);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        struct View
+        {
+            float Matrix[16];
+            float Planes[6][4];
+        };
+        std::vector<View> views;
+        for (uint32_t v = 0; v < 8; ++v)
+        {
+            SceneLight light = {};
+            light.Type = LightType::Point;
+            light.Range = 8.0f + 6.0f * unit(random);
+            for (float& place : light.Position)
+                place = 15.0f * unit(random);
+            View view;
+            float offset = 0.0f;
+            XG_CHECK(BuildCubeShadow(light, v % 6, 256, view.Matrix, offset));
+            BuildCullPlanes(view.Matrix, view.Planes);
+            views.push_back(view);
+        }
+        GpuScene scene;
+        std::vector<SceneDraw> draws;
+        using Seen = std::vector<std::vector<float>>;
+        auto look = [&](const View& view, bool skipHidden) {
+            Seen seen;
+            for (const SceneDraw& draw : draws)
+            {
+                const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
+                const rhi::PipelineHandle pipeline = resources.CasterPipeline(draw.Material);
+                if (!mesh || !pipeline || (skipHidden && draw.Flags == SceneDrawFlags::EditorHidden))
+                    continue;
+                GpuInstance instance;
+                GpuScene::BuildInstance(draw, mesh, nullptr, instance);
+                bool inside = true;
+                for (int p = 0; p < 6 && inside; ++p)
+                {
+                    float reach = view.Planes[p][3];
+                    for (int axis = 0; axis < 3; ++axis)
+                        reach += view.Planes[p][axis] * (view.Planes[p][axis] >= 0.0f ? instance.BoundsMax[axis] : instance.BoundsMin[axis]);
+                    inside = reach >= 0.0f;
+                }
+                if (!inside)
+                    continue;
+                std::vector<float> caster(instance.World, instance.World + 12);
+                caster.push_back(static_cast<float>(mesh->Vertices.Id));
+                caster.push_back(static_cast<float>(pipeline.Id));
+                seen.push_back(caster);
+            }
+            std::sort(seen.begin(), seen.end());
+            return seen;
+        };
+        std::vector<Seen> last(views.size() * 2);
+        uint32_t missed = 0;
+        uint32_t changed = 0;
+        uint32_t touched = 0;
+        uint32_t kept = 0;
+        uint32_t nextMesh = 100;
+        for (uint32_t step = 0; step < 1500; ++step)
+        {
+            std::vector<uint32_t> slots;
+            if (step % 60 == 0)
+                draws.resize(20 + random() % 60);
+            for (uint32_t change = random() % 3; change > 0; --change)
+            {
+                const uint32_t slot = random() % static_cast<uint32_t>(draws.size());
+                SceneDraw& draw = draws[slot];
+                slots.push_back(slot);
+                switch (random() % 6)
+                {
+                case 0:
+                    draw = {};
+                    break;
+                case 1:
+                    draw.Flags = draw.Flags == SceneDrawFlags::None ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+                    break;
+                case 2:
+                    draw.Material = random() % 4;
+                    break;
+                default:
+                    draw.Mesh = 1 + random() % 4;
+                    draw.World[0] = draw.World[5] = draw.World[10] = random() % 2 ? 1.0f : -1.0f;
+                    draw.World[15] = 1.0f;
+                    for (int axis = 0; axis < 3; ++axis)
+                        draw.World[12 + axis] = 20.0f * unit(random);
+                    break;
+                }
+            }
+            if (step % 37 == 5)
+            {
+                resources.Meshes[random() % 4] = makeMesh(nextMesh++);
+                ++resources.MeshVersion;
+            }
+            if (step % 41 == 7)
+            {
+                resources.Materials[random() % 3].Shader = 1 + random() % 3;
+                ++resources.CasterVersion;
+            }
+            const bool begins = step == 0 || step == 700;
+            if (begins)
+                scene.TrackCasters(false);
+            scene.TrackCasters(true);
+            scene.Update(resources, draws, &slots);
+            XG_CHECK(scene.AllCastersChanged() == begins);
+            for (size_t v = 0; v < last.size(); ++v)
+            {
+                const bool skip = v % 2 != 0;
+                Seen seen = look(views[v / 2], skip);
+                bool touches = scene.AllCastersChanged();
+                for (const CasterChange& change : scene.CasterChanges())
+                    touches = touches || TouchesShadow(views[v / 2].Planes, skip, change);
+                changed += seen != last[v] ? 1 : 0;
+                touched += touches ? 1 : 0;
+                kept += touches ? 0 : 1;
+                missed += seen != last[v] && !touches ? 1 : 0;
+                last[v] = std::move(seen);
+            }
+            scene.ForgetCasterChanges();
+        }
+        XG_CHECK(missed == 0);
+        std::printf("shadow casters: %u views changed, %u touched, %u kept\n", changed, touched, kept);
+        XG_CHECK(changed > 300 && touched < changed + 100 && kept > 10000);
+        scene.Update(resources, draws);
+        XG_CHECK(scene.CasterChanges().empty() && !scene.AllCastersChanged());
+        scene.TrackCasters(false);
+        draws[0].World[12] += 1.0f;
+        scene.Update(resources, draws);
+        XG_CHECK(scene.CasterChanges().empty() && !scene.AllCastersChanged());
+
+        ShadowAtlas atlas(device, 2048);
+        std::map<uint64_t, HeldTile> tiles;
+        tiles[1].Fresh = true;
+        tiles[2].Fresh = false;
+        atlas.Hold(tiles);
+        XG_CHECK(atlas.TakeHeld().size() == 1 && atlas.TakeHeld().empty());
+        atlas.Hold(tiles);
+        atlas.Recorded = true;
+        XG_CHECK(atlas.TakeHeld().size() == 2 && !atlas.Recorded);
     }
 
     // A box called hidden must have every pixel it can touch covered by something nearer, at view sizes that don't halve
@@ -2681,6 +2902,7 @@ int main()
     TestCullPlanes();
     TestCullBuffers();
     TestShadowTiles();
+    TestCasterChanges();
     TestPackMeshlets();
     TestDepthPyramid();
     TestSettingVolumes();

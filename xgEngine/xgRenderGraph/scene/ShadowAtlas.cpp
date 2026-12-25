@@ -20,6 +20,55 @@ namespace xg::rg {
             return value;
         }
 
+        uint32_t MortonCode(uint32_t x, uint32_t y)
+        {
+            uint32_t code = 0;
+            for (uint32_t bit = 0; bit < 16; ++bit)
+                code |= (x >> bit & 1u) << (bit * 2) | (y >> bit & 1u) << (bit * 2 + 1);
+            return code;
+        }
+
+        // Takes a tile's cells (of the smallest size, in Morton order) when all are free.
+        bool TakePlace(std::vector<bool>& taken, uint32_t first, uint32_t size)
+        {
+            const uint32_t cells = (size / MinShadowTile) * (size / MinShadowTile);
+            if (first % cells != 0 || first + cells > taken.size())
+                return false;
+            const auto from = taken.begin() + first;
+            if (std::find(from, from + cells, true) != from + cells)
+                return false;
+            std::fill(from, from + cells, true);
+            return true;
+        }
+
+        // Places the tiles of order; those that stay where they are first, when keep.
+        bool PlaceTiles(uint32_t atlas, std::vector<ShadowTile>& tiles, const std::vector<uint32_t>& order, bool keep)
+        {
+            const uint32_t edge = atlas / MinShadowTile;
+            std::vector<bool> taken(static_cast<size_t>(edge) * edge);
+            std::vector<uint32_t> moving;
+            for (const uint32_t index : order)
+            {
+                const ShadowTile& tile = tiles[index];
+                if (!keep || tile.HeldSize != tile.Size || tile.X + tile.Size > atlas || tile.Y + tile.Size > atlas
+                    || !TakePlace(taken, MortonCode(tile.X / MinShadowTile, tile.Y / MinShadowTile), tile.Size))
+                    moving.push_back(index);
+            }
+            for (const uint32_t index : moving)
+            {
+                ShadowTile& tile = tiles[index];
+                const uint32_t cells = (tile.Size / MinShadowTile) * (tile.Size / MinShadowTile);
+                uint32_t first = 0;
+                while (first < taken.size() && !TakePlace(taken, first, tile.Size))
+                    first += cells;
+                if (first >= taken.size())
+                    return false;
+                tile.X = EvenBits(first) * MinShadowTile;
+                tile.Y = EvenBits(first >> 1) * MinShadowTile;
+            }
+            return true;
+        }
+
         Vec3 FaceAxis(uint32_t face)
         {
             const float sign = face % 2 == 0 ? 1.0f : -1.0f;
@@ -159,15 +208,31 @@ namespace xg::rg {
             if (tiles[i].Size != 0)
                 order.push_back(i);
         std::stable_sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return tiles[a].Size > tiles[b].Size; });
-        uint32_t next = 0;
-        for (const uint32_t index : order)
+        if (!PlaceTiles(atlas, tiles, order, true))
+            PlaceTiles(atlas, tiles, order, false);
+    }
+
+    bool TouchesShadow(const float planes[6][4], bool skipHidden, const CasterChange& change)
+    {
+        if (skipHidden ? change.Hidden && !change.OnlyHides : change.OnlyHides)
+            return false;
+        if (change.Unbounded)
+            return true;
+        for (int p = 0; p < 6; ++p)
         {
-            ShadowTile& tile = tiles[index];
-            tile.X = EvenBits(next) * MinShadowTile;
-            tile.Y = EvenBits(next >> 1) * MinShadowTile;
-            const uint32_t edge = tile.Size / MinShadowTile;
-            next += edge * edge;
+            const float* plane = planes[p];
+            float reach = plane[3];
+            float size = std::fabs(plane[3]);
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const float along = plane[axis] * (plane[axis] >= 0.0f ? change.Max[axis] : change.Min[axis]);
+                reach += along;
+                size += std::fabs(along);
+            }
+            if (reach < size * -1e-5f)
+                return false;
         }
+        return true;
     }
 
     bool BuildSpotShadow(const SceneLight& light, uint32_t size, float matrix[16], float& offset)
@@ -191,6 +256,15 @@ namespace xg::rg {
     {
         if (_texture)
             _device.DestroyTexture(_texture);
+    }
+
+    std::map<uint64_t, HeldTile> ShadowAtlas::TakeHeld()
+    {
+        std::map<uint64_t, HeldTile> held = std::move(_held);
+        _held.clear();
+        if (!Recorded.exchange(false))
+            std::erase_if(held, [](const auto& entry) { return entry.second.Fresh; });
+        return held;
     }
 
     rhi::TextureHandle ShadowAtlas::Acquire(bool& created)
@@ -218,6 +292,7 @@ namespace xg::rg {
         _device.DestroyTexture(_texture);
         _texture = {};
         LastSizes.clear();
+        _held.clear();
     }
 
 }

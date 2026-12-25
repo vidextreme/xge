@@ -301,6 +301,9 @@ namespace xg {
         std::vector<RenderMesh> Meshes;
         // Goes up when a mesh is created or destroyed (an id can come back with other bounds).
         uint64_t MeshVersion = 0;
+        // Goes up when a shader's shadow stage or tags or a material's shader may have changed: a draw can then cast something
+        // else without having changed itself.
+        uint64_t CasterVersion = 0;
         uint64_t DrawVersion = 0;
         // The most draws one instanced draw takes (XG_RENDER_INSTANCING=0: 1, every draw alone).
         uint32_t MaxBatch = 0xFFFFFFFFu;
@@ -322,6 +325,9 @@ namespace xg {
         rg::ShadowAtlas* LightShadowAtlas = nullptr;
         DrawCounts LightShadowDraws;
         uint32_t LightShadowGpuLists = 0;
+        // The tiles in use last frame, and those of them it had to draw.
+        uint32_t LightShadowTiles = 0;
+        uint32_t LightShadowTilesDrawn = 0;
         std::vector<RenderShader> Shaders;
         std::vector<RenderMaterial> Materials;
         std::vector<RenderViewState> Views;
@@ -442,6 +448,16 @@ namespace xg {
                 return nullptr;
             const RenderMaterial& material = Materials[static_cast<size_t>(id - 1)];
             return material.Alive ? &material : nullptr;
+        }
+
+        // What draws a material into shadow maps, empty when its shader leaves that pass out.
+        rhi::PipelineHandle CasterPipeline(uint64_t material) const
+        {
+            const RenderMaterial* found = FindMaterial(material);
+            const RenderShader* shader = found ? FindShader(found->Shader) : nullptr;
+            if (shader && !HasFlag(shader->Tags, ShaderPassTags::ShadowCaster))
+                return {};
+            return shader && shader->Shadow ? shader->Shadow : ShadowPipeline;
         }
 
         // Whether draws with this material can be drawn by meshlet now. Asks for the pipelines of its shader when only they are

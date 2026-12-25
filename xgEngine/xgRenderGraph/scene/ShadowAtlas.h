@@ -2,14 +2,17 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The shadow maps of point and spot lights: square tiles of one large depth texture. This file has what the CPU decides
-// about them (how large a light's tile is, where it lies, the light's view-projection) and the texture itself.
+// about them (how large a light's tile is, where it lies, the light's view-projection, whether what it shows changed) and the
+// texture itself.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
+#include "scene/GpuScene.h"
 #include "xgShaderTypes.h"
 
 namespace xg::rg {
@@ -29,6 +32,8 @@ namespace xg::rg {
         uint32_t Y = 0;
         // Tiles with the same group (not 0) are next to each other in the list and always get the same size.
         uint32_t Group = 0;
+        // The size of the place (X, Y) it had last frame (0: none). A tile that still has that size stays there.
+        uint32_t HeldSize = 0;
     };
 
     // The tiles of a point light or a wide spot look along the world axes, 90 degrees each: +X, -X, +Y, -Y, +Z, -Z.
@@ -52,8 +57,9 @@ namespace xg::rg {
     // The tile edge for a light that spans pixels, with some slack around the size it had (0: none yet).
     uint32_t ShadowTileSize(float pixels, uint32_t previous);
 
-    // Halves the largest tiles (whole groups) until all fit into an atlas of that edge, then places them. Tiles that don't fit even at
-    // the smallest size, from the last one on, get size 0.
+    // Halves the largest tiles (whole groups) until all fit into an atlas of that edge, then places them: tiles stay where they were
+    // (HeldSize), the others take free places, and only when there are none for them is everything placed again. Tiles that don't
+    // fit even at the smallest size, from the last one on, get size 0.
     void PlaceShadowTiles(uint32_t atlas, std::vector<ShadowTile>& tiles);
 
     // The view-projection of a spot light's tile (row vectors, depth 0..1), and how far a surface has to be moved along its
@@ -62,8 +68,21 @@ namespace xg::rg {
     // The same for one cube tile.
     bool BuildCubeShadow(const SceneLight& light, uint32_t face, uint32_t size, float matrix[16], float& offset);
 
+    // Whether a changed caster can show in a tile with these planes (BuildCullPlanes), which leaves out the casters hidden in the
+    // editor or doesn't.
+    bool TouchesShadow(const float planes[6][4], bool skipHidden, const CasterChange& change);
+
+    // What a tile of the atlas holds: the casters seen through Matrix, at Place.
+    struct HeldTile
+    {
+        ShadowTile Place;
+        float Matrix[16] = {};
+        // Drawn by the pass that was added last; it only holds that once the pass was recorded (ShadowAtlas::Recorded).
+        bool Fresh = false;
+    };
+
     // The atlas texture, made when it is first needed and freed after KeepFrames frames without use, and the tile sizes of
-    // the last frame. It is in ShaderRead between frames.
+    // the last frame, and what its tiles hold. It is in ShaderRead between frames.
     class ShadowAtlas
     {
     public:
@@ -81,12 +100,21 @@ namespace xg::rg {
         // By a key of the light, for ShadowTileSize.
         std::map<uint64_t, uint32_t> LastSizes;
 
+        // By the tile's key. TakeHeld hands them out and leaves none, without those whose pass was never recorded; Hold sets
+        // this frame's. The pass that draws the fresh ones sets Recorded (on any thread).
+        std::map<uint64_t, HeldTile> TakeHeld();
+        void Hold(std::map<uint64_t, HeldTile> tiles) { _held = std::move(tiles); }
+        std::atomic<bool> Recorded = false;
+        // XG_RENDER_LIGHT_SHADOWS_KEEP=0: every tile is drawn again each frame.
+        bool Keep = true;
+
         static constexpr uint64_t KeepFrames = 240;
 
     private:
         rhi::Device& _device;
         uint32_t _size;
         rhi::TextureHandle _texture;
+        std::map<uint64_t, HeldTile> _held;
         uint64_t _unused = 0;
         bool _failed = false;
     };

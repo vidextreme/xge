@@ -363,6 +363,8 @@ namespace xg::rhi {
         virtual void EndRenderPass() = 0;
         virtual void SetViewport(float x, float y, float width, float height) = 0;
         virtual void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) = 0;
+        // Clears a rectangle of the render pass's depth target, whatever the scissor is.
+        virtual void ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth) = 0;
 
         virtual void BindPipeline(PipelineHandle pipeline) = 0;
         virtual void PushConstants(const void* data, uint32_t size, uint32_t offset = 0) = 0;

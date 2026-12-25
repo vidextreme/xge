@@ -363,6 +363,15 @@ namespace xg::rhi {
         vkCmdSetScissor(_commands, 0, 1, &scissor);
     }
 
+    void VulkanCommandList::ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth)
+    {
+        VkClearAttachment clear = {};
+        clear.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        clear.clearValue.depthStencil.depth = depth;
+        const VkClearRect rect = { { { x, y }, { width, height } }, 0, 1 };
+        vkCmdClearAttachments(_commands, 1, &clear, 1, &rect);
+    }
+
     void VulkanCommandList::BindPipeline(PipelineHandle pipeline)
     {
         VulkanDevice::Pipeline bound;

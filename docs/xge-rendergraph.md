@@ -116,7 +116,8 @@ A point or spot light with **Cast Shadows** in its Flags throws shadows, in forw
 - When the tiles don't fit, the largest get smaller: eight point lights have 512 each. While something is hidden in the editor, the Scene view needs tiles of its own, so shadows can look softer there than in the game.
 - The environment's Shadow Strength and its two bias values apply to these shadows too, but a scene doesn't need an environment for them. Shadow Distance and Shadow Resolution are for the sun only.
 - Objects with a shader that has no `ShadowCaster` tag don't cast. A lamp whose light sits inside its own mesh is dark outside of it.
-- Every tile is drawn again each frame, so a casting light also costs GPU time in a still scene. The Frame panel shows it under Light Shadows.
+- A tile is kept until something it shows changes: its light moves or changes range or angle, a mesh in its view moves, appears, disappears or gets another shader, or the light needs another size. A still scene draws no shadow maps, and an actor that moves near one light costs only the tiles it touches. The Frame panel lists `LightShadows.Atlas` in frames that draw some.
+- Changing a material's colours, selecting an actor or moving something out of reach of every light redraws nothing.
 - Only the first 8 lights of a scene light it, so at most 8 cast.
 
 ---
@@ -511,6 +512,7 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_OCCLUSION=0` | Turns occlusion culling off |
 | `XG_RENDER_MESHLETS=0`, `XG_RENDER_MESHLETS_MIN=<n>`, `XG_RENDER_MESHLET_TRIANGLES=<n>` | Draws every mesh whole, or changes how detailed meshes and views must be to draw by meshlet |
 | `XG_RENDER_LIGHT_SHADOWS=<size>` | Size of the light shadow texture, 1024 to 8192 (4096); 0 turns light shadows off |
+| `XG_RENDER_LIGHT_SHADOWS_KEEP=0` | Draws every light shadow again each frame instead of keeping those that didn't change |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 

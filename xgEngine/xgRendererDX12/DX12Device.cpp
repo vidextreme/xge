@@ -371,6 +371,7 @@ namespace xg::rhi {
         const bool hasDepth = depth && depth->Dsv != UINT32_MAX;
         if (hasDepth)
             dsv = _device._dsvs.Cpu(depth->Dsv);
+        _dsv = dsv;
 
         D3D12_CPU_DESCRIPTOR_HANDLE rtvs[MaxColorTargets] = { rtv };
         uint32_t rtvCount = hasColor ? 1u : 0u;
@@ -399,6 +400,7 @@ namespace xg::rhi {
             _commands->ResourceBarrier(1, &barrier);
         }
         _surface = {};
+        _dsv = {};
     }
 
     void DX12CommandList::SetViewport(float x, float y, float width, float height)
@@ -411,6 +413,14 @@ namespace xg::rhi {
     {
         const D3D12_RECT rect = { x, y, x + static_cast<LONG>(width), y + static_cast<LONG>(height) };
         _commands->RSSetScissorRects(1, &rect);
+    }
+
+    void DX12CommandList::ClearDepth(int32_t x, int32_t y, uint32_t width, uint32_t height, float depth)
+    {
+        if (_dsv.ptr == 0)
+            return;
+        const D3D12_RECT rect = { x, y, x + static_cast<LONG>(width), y + static_cast<LONG>(height) };
+        _commands->ClearDepthStencilView(_dsv, D3D12_CLEAR_FLAG_DEPTH, depth, 0, 1, &rect);
     }
 
     void DX12CommandList::BindPipeline(PipelineHandle pipeline)
