@@ -41,6 +41,7 @@
 #include "dxil.VSMain.h"
 #include "dxil.PSMain.h"
 #include "dxil.XGForwardVS.h"
+#include "dxil.XGShadowVS.h"
 #include "dxil.XGForwardPS.h"
 #include "dxil.XGGBufferPS.h"
 #include "spv.CSFill.h"
@@ -48,6 +49,7 @@
 #include "spv.VSMain.h"
 #include "spv.PSMain.h"
 #include "spv.XGForwardVS.h"
+#include "spv.XGShadowVS.h"
 #include "spv.XGForwardPS.h"
 #include "spv.XGGBufferPS.h"
 #include "dxil.cull.occlusion.h"
@@ -829,6 +831,7 @@ namespace {
         const bool dxil = renderer.GetShaderFormat() == ShaderFormat::DXIL;
         const Shader vertex = dxil ? Shader(_dxilXGForwardVS) : Shader(_spvXGForwardVS);
         const Shader pixel = dxil ? Shader(_dxilXGForwardPS) : Shader(_spvXGForwardPS);
+        const Shader shadow = dxil ? Shader(_dxilXGShadowVS) : Shader(_spvXGShadowVS);
         const Shader gbuffer = dxil ? Shader(_dxilXGGBufferPS) : Shader(_spvXGGBufferPS);
         SurfaceShaderDesc surface = {};
         surface.Size = sizeof(surface);
@@ -837,9 +840,45 @@ namespace {
         surface.VSSize = vertex.Code().Size;
         surface.PS = pixel.Code().Code;
         surface.PSSize = pixel.Code().Size;
+        surface.ShadowVS = shadow.Code().Code;
+        surface.ShadowVSSize = shadow.Code().Size;
         surface.GBufferPS = gbuffer.Code().Code;
         surface.GBufferPSSize = gbuffer.Code().Size;
         return renderer.CreateSurfaceShader(&surface);
+    }
+
+    // A cube of edge 1 around the origin, each side split into split x split squares.
+    uint64_t CreateSplitBox(RendererCore& renderer, uint32_t split)
+    {
+        std::vector<shaders::SceneLitVertex> vertices;
+        std::vector<uint32_t> indices;
+        for (int face = 0; face < 6; ++face)
+        {
+            const int axis = face / 2;
+            const float side = face % 2 == 0 ? 1.0f : -1.0f;
+            const uint32_t first = static_cast<uint32_t>(vertices.size());
+            for (uint32_t i = 0; i < (split + 1) * (split + 1); ++i)
+            {
+                const float u = static_cast<float>(i % (split + 1)) / static_cast<float>(split);
+                const float v = static_cast<float>(i / (split + 1)) / static_cast<float>(split);
+                float p[3] = {};
+                p[axis] = side * 0.5f;
+                p[(axis + 1) % 3] = (u - 0.5f) * side;
+                p[(axis + 2) % 3] = v - 0.5f;
+                float n[3] = {};
+                n[axis] = side;
+                vertices.push_back({ p[0], p[1], p[2], n[0], n[1], n[2], 1.0f, 0.0f, 0.0f, 1.0f, u, v, Color32(255, 200, 255, 255) });
+            }
+            for (uint32_t i = 0; i < split * split; ++i)
+            {
+                const uint32_t corner = first + i / split * (split + 1) + i % split;
+                for (const uint32_t index : { 0u, 1u, split + 2, 0u, split + 2, split + 1 })
+                    indices.push_back(corner + index);
+            }
+        }
+        const MeshDesc mesh = { static_cast<int32_t>(vertices.size()), static_cast<int32_t>(sizeof(shaders::SceneLitVertex)), vertices.data(),
+            static_cast<int32_t>(indices.size()), IndexFormat::UInt32, indices.data() };
+        return renderer.CreateMesh(&mesh);
     }
 
     // A cube of edge 1 around the origin.
@@ -1292,6 +1331,9 @@ namespace {
         // The edge of the lights' tiles, and the cube tiles (one bit each) that must have pixels to compare.
         float Texels = static_cast<float>(rg::MaxShadowTile);
         uint32_t Faces = 0;
+        // Dual Paraboloid point lights, and finely split boxes: only vertices are bent. Texels is then that of cube tiles with
+        // the same angle per texel, and Faces means up (4) and down (8).
+        bool Curved = false;
     };
 
     // Two views of the shadow scene, one without the hidden boxes: lit without shadows, with them and by nothing but ambient. stats
@@ -1315,7 +1357,8 @@ namespace {
         desc.Shader = CreateSurface(renderer);
         desc.Params[0] = desc.Params[1] = desc.Params[2] = 0.8f;
         const uint64_t material = renderer.CreateMaterial(&desc);
-        const uint64_t box = CreateBox(renderer);
+        const uint64_t box = run.Curved ? CreateSplitBox(renderer, 8) : CreateBox(renderer);
+        const uint64_t large = run.Curved ? CreateSplitBox(renderer, 64) : box;
         XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, run.Base));
         uint64_t views[2] = {};
         for (int v = 0; v < 2; ++v)
@@ -1329,7 +1372,7 @@ namespace {
         for (size_t i = 0; i < boxes.size(); ++i)
         {
             draws[i] = {};
-            draws[i].Mesh = box;
+            draws[i].Mesh = boxes[i].Radius > 4.0f ? large : box;
             draws[i].Material = material;
             std::memcpy(draws[i].World, boxes[i].World, sizeof(draws[i].World));
             draws[i].Flags = boxes[i].Hidden ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
@@ -1338,7 +1381,7 @@ namespace {
         std::vector<SceneLight> lights = run.Lights;
         for (SceneLight& light : lights)
         {
-            light.Direction[3] = casts ? 1.0f : 0.0f;
+            light.Direction[3] = casts ? run.Curved ? 2.0f : 1.0f : 0.0f;
             for (int c = 0; c < 3 && !lit; ++c)
                 light.Color[c] = 0.0f;
         }
@@ -1424,7 +1467,7 @@ namespace {
         const SceneLight down = MakeSpot(Vec3(1.0f, 7.0f, 0.0f), Vec3(-0.1f, -1.0f, 0.2f), 60.0f, 14.0f, 30.0f, true);
         const SceneLight wide = MakeSpot(Vec3(-2.0f, 5.0f, -3.0f), Vec3(0.3f, -1.0f, 0.4f), 118.0f, 16.0f, 25.0f, true);
         const SceneLight narrow = MakeSpot(Vec3(-14.0f, 9.0f, -12.0f), Vec3(1.0f, -0.55f, 0.9f), 25.0f, 60.0f, 300.0f, true);
-        std::vector<ShadowRun> runs(14);
+        std::vector<ShadowRun> runs(19);
         runs[0] = { "60 degrees" };
         runs[0].Lights = { down };
         runs[1] = { "118 degrees", "xg.Deferred" };
@@ -1467,6 +1510,27 @@ namespace {
         for (SceneLight& light : runs[13].Lights)
             for (int c = 0; c < 3; ++c)
                 light.Color[c] *= 0.3f;
+
+        runs[14] = { "two views", "xg.Forward" };
+        runs[14].Lights = { middle };
+        runs[14].Faces = 0xC;
+        runs[15] = { "two views in a room", "xg.Deferred" };
+        runs[15].Lights = { middle };
+        runs[15].Room = true;
+        runs[15].Faces = 0xC;
+        runs[16] = { "two views, culled on the CPU", "xg.Deferred", false };
+        runs[16].Lights = { middle };
+        runs[16].Faces = 0xC;
+        runs[17] = { "eight points with two views", "xg.Forward", true, true };
+        runs[17].Texels = 256.0f;
+        runs[17].Lights = runs[10].Lights;
+        runs[18] = { "two views, spots, half strength", "xg.Deferred", true, true, 0.5f };
+        runs[18].Lights = { middle, down, runs[11].Lights[0] };
+        for (SceneLight& light : runs[18].Lights)
+            for (int c = 0; c < 3; ++c)
+                light.Color[c] *= 0.3f;
+        for (size_t i = 14; i < runs.size(); ++i)
+            runs[i].Curved = true;
 
         for (const ShadowRun& run : runs)
         {
@@ -1571,7 +1635,11 @@ namespace {
                             if (rg::ShadowFacesOf(run.Lights[0]) != 0)
                             {
                                 float seam = 0.0f;
-                                ++faces[CubeFace(Vec3(point.x - run.Lights[0].Position[0], point.y - run.Lights[0].Position[1], point.z - run.Lights[0].Position[2]), &seam)];
+                                const Vec3 away(point.x - run.Lights[0].Position[0], point.y - run.Lights[0].Position[1], point.z - run.Lights[0].Position[2]);
+                                const uint32_t face = CubeFace(away, &seam);
+                                if (run.Curved)
+                                    seam = 1.0f - std::fabs(away.y) / std::sqrt(Dot(away, away));
+                                ++faces[run.Curved ? away.y < 0.0f ? 3 : 2 : face];
                                 seams += seam > 0.98f ? 1 : 0;
                             }
                             wrong[lit != 0 ? 0 : 1] += same ? 0 : 1;
@@ -1660,6 +1728,7 @@ namespace {
             MakeSpot(Vec3(4.0f, 5.0f, -3.0f), Vec3(0.3f, -1.0f, 0.4f), 150.0f, 8.0f, 8.0f, true), MakePoint(Vec3(-6.0f, 3.0f, 4.0f), 6.0f, 5.0f) };
         for (SceneLight& light : lights)
             light.Direction[3] = 1.0f;
+        lights[3].Direction[3] = 2.0f;
         std::vector<uint8_t> pixels(static_cast<size_t>(Width) * Height * 4);
         std::mt19937 random(9);
         std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
@@ -1725,7 +1794,7 @@ namespace {
                     touch(slot);
                 }
             if (phase == 10 && moves)
-                lights[0].Direction[3] = step % 6 < 3 ? 0.0f : 1.0f;
+                lights[0].Direction[3] = static_cast<float>(step / 2 % 3);
             std::vector<SceneDraw> changed;
             for (const uint32_t slot : slots)
                 changed.push_back(draws[slot]);

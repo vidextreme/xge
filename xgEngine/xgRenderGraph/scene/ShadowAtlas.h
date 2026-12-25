@@ -39,6 +39,16 @@ namespace xg::rg {
     // The tiles of a point light or a wide spot look along the world axes, 90 degrees each: +X, -X, +Y, -Y, +Z, -Z.
     inline constexpr uint32_t ShadowCubeFaces = 6;
 
+    // The two curved tiles of a point light (Dual Paraboloid) look along +Y and -Y, a half sphere each. They have twice the
+    // edge of cube tiles, which gives a texel the same angle.
+    inline constexpr uint32_t ShadowCurvedHalves = 2;
+    inline constexpr uint32_t CurvedShadowScale = 2;
+
+    enum class ShadowProjectionKind : uint8_t { Flat = 0, Cube, Curved };
+
+    // The tiles a casting light takes: one flat view, cube tiles (ShadowFacesOf) or two curved ones.
+    ShadowProjectionKind ShadowProjectionOf(const SceneLight& light);
+
     // True for a point or spot light that casts shadows (SceneLight::Direction[3]).
     bool CastsLightShadow(const SceneLight& light);
 
@@ -67,6 +77,8 @@ namespace xg::rg {
     bool BuildSpotShadow(const SceneLight& light, uint32_t size, float matrix[16], float& offset);
     // The same for one cube tile.
     bool BuildCubeShadow(const SceneLight& light, uint32_t face, uint32_t size, float matrix[16], float& offset);
+    // The same for one curved tile (half 0: up, 1: down); the matrix is the one shadow.common.hlsli reads.
+    bool BuildCurvedShadow(const SceneLight& light, uint32_t half, uint32_t size, float matrix[16], float& offset);
 
     // Whether a changed caster can show in a tile with these planes (BuildCullPlanes), which leaves out the casters hidden in the
     // editor or doesn't.

@@ -48,7 +48,10 @@ namespace xg::rg {
         uint32_t Drawn;
     };
 
-    // The six clip planes of viewProjection (row vectors, depth 0..1): a point is inside when dot(plane, point) >= 0.
+    // Whether viewProjection is a curved light shadow tile's matrix (shadow.common.hlsli, BuildCurvedShadow).
+    bool IsCurvedShadow(const float* viewProjection);
+    // The six clip planes of viewProjection (row vectors, depth 0..1): a point is inside when dot(plane, point) >= 0. A curved
+    // tile's are the box around its half sphere.
     void BuildCullPlanes(const float* viewProjection, float planes[6][4]);
     // What cull.test decides for world bounds: true when they lie behind one plane by more than the rounding allowance.
     bool OutsidePlanes(const float planes[6][4], const float* boundsMin, const float* boundsMax);

@@ -152,10 +152,10 @@ XGSurfaceInput XGMakeSurfaceInput(PSInput input)
     return surface;
 }
 
-// The shadow caster's vertex stage: only the position.
-float4 XGShadowVS(VSInput input) : SV_POSITION
+// The shadow caster's vertex stage: only the position, for flat views and curved light shadow tiles.
+XGShadowPosition XGShadowVS(VSInput input)
 {
-    return XGClipPosition(XGTransformPoint(XGLoadTransform(input.instance), input.pos));
+    return XGShadowClipPosition(XGTransformPoint(XGLoadTransform(input.instance), input.pos));
 }
 
 #endif

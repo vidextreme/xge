@@ -3,8 +3,8 @@
 //
 // Measures shadows of point and spot lights in one atlas (device.shadow.hlsl): drawing 1, 8 and 48 tiles, culling their
 // casters on the CPU and the GPU, and what reading the atlas costs a forward and a deferred pass. Every frame does all of
-// it with its own timestamps, so everything sees the same GPU clock. On DX12 point lights are also drawn as two half
-// spheres (a dual paraboloid) with as many texels as the six views; Vulkan has shaderClipDistance off.
+// it with its own timestamps, so everything sees the same GPU clock. Point lights are also drawn as two half spheres (a dual
+// paraboloid) with as many texels as the six views, and all tiles with a vertex stage of their kind or one for both.
 #include "rhi/xgRHI.h"
 #include "scene/GpuCulling.h"
 #include "xgMat4x4.h"
@@ -23,6 +23,7 @@
 #include "dxil.PSLitLoad.h"
 #include "dxil.PSLitGather.h"
 #include "dxil.VSCurved.h"
+#include "dxil.VSEither.h"
 #include "dxil.PSLitCurved.h"
 #include "dxil.PSDeferredCurved.h"
 #include "dxil.PSNormal.h"
@@ -37,6 +38,7 @@
 #include "spv.PSLitLoad.h"
 #include "spv.PSLitGather.h"
 #include "spv.VSCurved.h"
+#include "spv.VSEither.h"
 #include "spv.PSLitCurved.h"
 #include "spv.PSDeferredCurved.h"
 #include "spv.PSNormal.h"
@@ -191,6 +193,22 @@ namespace {
         return tile;
     }
 
+    // A curved tile's matrix as VSEither takes it.
+    void EitherMatrix(const Tile& tile, float matrix[16])
+    {
+        const float range = tile.Matrix[15];
+        const float* eye = tile.Matrix + 12;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float* row = tile.Matrix + axis * 4;
+            for (int k = 0; k < 3; ++k)
+                matrix[k * 4 + axis] = row[k] / range;
+            matrix[12 + axis] = -(row[0] * eye[0] + row[1] * eye[1] + row[2] * eye[2]) / range;
+        }
+        matrix[3] = matrix[7] = matrix[11] = 0.0f;
+        matrix[15] = -(tile.Size - 6.0f) / tile.Size;
+    }
+
     class Bench
     {
     public:
@@ -199,7 +217,6 @@ namespace {
         bool Initialize()
         {
             const bool dxil = _device.GetCapabilities().Shaders == ShaderFormat::DXIL;
-            _curves = dxil;
             auto code = [dxil](const auto& dx, const auto& spirv) {
                 return dxil ? rhi::ShaderBytecode{ dx, sizeof(dx) } : rhi::ShaderBytecode{ spirv, sizeof(spirv) };
             };
@@ -222,11 +239,10 @@ namespace {
             desc.DepthBias = 1;
             desc.DepthBiasSlope = 1.5f;
             _caster = _device.CreateGraphicsPipeline(desc);
-            if (_curves)
-            {
-                desc.VS = code(_dxilVSCurved, _spvVSCurved);
-                _curvedCaster = _device.CreateGraphicsPipeline(desc);
-            }
+            desc.VS = code(_dxilVSCurved, _spvVSCurved);
+            _curvedCaster = _device.CreateGraphicsPipeline(desc);
+            desc.VS = code(_dxilVSEither, _spvVSEither);
+            _eitherCaster = _device.CreateGraphicsPipeline(desc);
             desc.DepthBias = 0;
             desc.DepthBiasSlope = 0.0f;
             desc.VS = code(_dxilVSScene, _spvVSScene);
@@ -261,7 +277,7 @@ namespace {
             _depth = Target(Width, Height, rhi::Format::D32Float, depth, "Bench Depth");
             _color = Target(Width, Height, rhi::Format::RGBA8Unorm, color, "Bench Color");
             _normal = Target(Width, Height, rhi::Format::RGBA16Float, color, "Bench Normal");
-            return _reset && _cullTile && _cullAll && _clear && _caster && (_curvedCaster || !_curves) && _forward[0] && _forward[1] && _forward[2] && _geometry
+            return _reset && _cullTile && _cullAll && _clear && _caster && _curvedCaster && _eitherCaster && _forward[0] && _forward[1] && _forward[2] && _geometry
                 && _deferred[0] && _deferred[1] && _deferred[2] && _curvedAtlas.Handle
                 && _atlas.Handle && _spare.Handle && _sun.Handle && _depth.Handle && _color.Handle && _normal.Handle && _device.GetCapabilities().Timestamps;
         }
@@ -394,16 +410,18 @@ namespace {
                         commands->DrawIndexed(count, 6, 0, 1);
                     }
                 };
-                auto drawTiles = [&](Texture& texture, const TileSet& set, uint32_t count, bool single, bool curved = false) {
+                auto drawTiles = [&](Texture& texture, const TileSet& set, uint32_t count, bool single, bool curved = false, bool either = false) {
                     Move(commands, texture, rhi::TextureState::DepthTarget, true);
                     BeginDepth(commands, texture, AtlasSize);
-                    bind(curved ? _curvedCaster : _caster);
+                    bind(either ? _eitherCaster : curved ? _curvedCaster : _caster);
                     for (uint32_t t = 0; t < count; ++t)
                     {
                         const Tile& tile = set.Tiles[t];
                         commands->SetViewport(tile.X, tile.Y, tile.Size, tile.Size);
                         commands->SetScissor(static_cast<int32_t>(tile.X), static_cast<int32_t>(tile.Y), static_cast<uint32_t>(tile.Size), static_cast<uint32_t>(tile.Size));
                         std::memcpy(constants.ViewProjection, tile.Matrix, sizeof(tile.Matrix));
+                        if (either && curved)
+                            EitherMatrix(tile, constants.ViewProjection);
                         constants.Tile = t;
                         draw(set.Lists[t], single);
                     }
@@ -434,6 +452,16 @@ namespace {
                     draw(inSun, false);
                     commands->EndRenderPass();
                 });
+                timed("sun map 2048, either stage", [&] {
+                    Move(commands, _sun, rhi::TextureState::DepthTarget, true);
+                    BeginDepth(commands, _sun, SunSize);
+                    bind(_eitherCaster);
+                    std::memcpy(constants.ViewProjection, &sun, sizeof(constants.ViewProjection));
+                    draw(inSun, false);
+                    commands->EndRenderPass();
+                });
+                timed("48 tiles 512, either stage", [&] { drawTiles(_spare, _points, PointTiles, false, false, true); });
+                timed("48 tiles 512, own stage", [&] { drawTiles(_spare, _points, PointTiles, false); });
                 timed("1 tile 1024 (spot)", [&] { drawTiles(_spare, _spots, 1, false); });
                 timed("8 tiles 1024 (spots)", [&] { drawTiles(_spare, _spots, LightCount, false); });
                 timed("6 tiles 512 (1 point)", [&] { drawTiles(_spare, _points, 6, false); });
@@ -447,17 +475,15 @@ namespace {
                     drawTiles(_atlas, _points, PointTiles, false);
                     recordInstanced.push_back(Now() - start);
                 });
-                if (_curves)
-                {
-                    constants.Tiles = _device.BufferIndex(sidewaysTiles);
-                    timed("2 views: 8 points, split sideways", [&] { drawTiles(_spare, _curvedSideways, CurvedTiles, false, true); });
-                    constants.Tiles = _device.BufferIndex(curvedTiles);
-                    timed("2 views: 1 point, 2 tiles 886", [&] { drawTiles(_spare, _curved, 2, false, true); });
-                    timed("2 views: 8 points, draw per object", [&] { drawTiles(_spare, _curved, CurvedTiles, true, true); });
-                    timed("2 views: 8 points, 16 tiles 886", [&] { drawTiles(_curvedAtlas, _curved, CurvedTiles, false, true); });
-                    Move(commands, _curvedAtlas, rhi::TextureState::ShaderRead, false);
-                    constants.Tiles = _device.BufferIndex(tiles);
-                }
+                constants.Tiles = _device.BufferIndex(sidewaysTiles);
+                timed("2 views: 8 points, split sideways", [&] { drawTiles(_spare, _curvedSideways, CurvedTiles, false, true); });
+                constants.Tiles = _device.BufferIndex(curvedTiles);
+                timed("2 views: 1 point, 2 tiles 886", [&] { drawTiles(_spare, _curved, 2, false, true); });
+                timed("2 views: 8 points, draw per object", [&] { drawTiles(_spare, _curved, CurvedTiles, true, true); });
+                timed("2 views: 8 points, either stage", [&] { drawTiles(_spare, _curved, CurvedTiles, false, true, true); });
+                timed("2 views: 8 points, 16 tiles 886", [&] { drawTiles(_curvedAtlas, _curved, CurvedTiles, false, true); });
+                Move(commands, _curvedAtlas, rhi::TextureState::ShaderRead, false);
+                constants.Tiles = _device.BufferIndex(tiles);
                 commands->BufferBarrier(output, number == 0 ? rhi::BufferState::Undefined : rhi::BufferState::Storage, rhi::BufferState::Storage);
                 for (int all = 0; all < 2; ++all)
                 {
@@ -509,14 +535,11 @@ namespace {
                     constants.Tiles = _device.BufferIndex(on ? curvedTiles : tiles);
                     constants.Atlas = _device.BindlessIndex(on ? _curvedAtlas.Handle : _atlas.Handle);
                 };
-                if (_curves)
-                {
-                    readCurved(true);
-                    constants.Casting = LightCount;
-                    timed("2 views: forward, 8 cast", [&] { drawScene(_color, _forward[2], rhi::StoreOp::DontCare); });
-                    keep(8);
-                    readCurved(false);
-                }
+                readCurved(true);
+                constants.Casting = LightCount;
+                timed("2 views: forward, 8 cast", [&] { drawScene(_color, _forward[2], rhi::StoreOp::DontCare); });
+                keep(8);
+                readCurved(false);
                 for (uint32_t i = 0; i < 4; ++i)
                 {
                     constants.Casting = forwards[i].Casting;
@@ -543,13 +566,10 @@ namespace {
                     timed(deferreds[i].Name, [&] { light(deferreds[i].Casting, _deferred[deferreds[i].Gather]); });
                     keep(4 + i);
                 }
-                if (_curves)
-                {
-                    readCurved(true);
-                    timed("2 views: deferred, 8 cast", [&] { light(LightCount, _deferred[2]); });
-                    keep(9);
-                    readCurved(false);
-                }
+                readCurved(true);
+                timed("2 views: deferred, 8 cast", [&] { light(LightCount, _deferred[2]); });
+                keep(9);
+                readCurved(false);
                 if (last)
                 {
                     commands->BufferBarrier(pixels, rhi::BufferState::CopyDst, rhi::BufferState::HostRead);
@@ -597,22 +617,18 @@ namespace {
             const uint32_t shadowed = different(0, 2, 2);
             std::printf("    check: %u GPU lists differ, loads and gathers differ in %u pixels, forward and deferred in %u, shadows change %u pixels\n", wrong, gather,
                 different(2, 6, 2), shadowed);
-            if (_curves)
-            {
-                auto count = [](const TileSet& set) {
-                    uint64_t sum = 0;
-                    for (const Casters& c : set.Lists)
-                        sum += c.Count;
-                    return static_cast<unsigned long long>(sum);
-                };
-                std::printf("    2 views: draw %llu objects (split sideways %llu); the picture differs from 6 views in %u pixels, clearly in %u\n", count(_curved),
-                    count(_curvedSideways), different(2, 8, 2), different(2, 8, 25));
-            }
+            auto count = [](const TileSet& set) {
+                uint64_t sum = 0;
+                for (const Casters& c : set.Lists)
+                    sum += c.Count;
+                return static_cast<unsigned long long>(sum);
+            };
+            std::printf("    2 views: draw %llu objects (split sideways %llu); the picture differs from 6 views in %u pixels, clearly in %u\n", count(_curved),
+                count(_curvedSideways), different(2, 8, 2), different(2, 8, 25));
             good = wrong == 0 && shadowed > Width * Height / 50;
             if (save)
             {
-                if (_curves)
-                    Save(std::string("shadow.") + backend + (scene.Walls ? ".walls" : "") + ".two.bmp", mapped + picture * 8, pitch);
+                Save(std::string("shadow.") + backend + (scene.Walls ? ".walls" : "") + ".two.bmp", mapped + picture * 8, pitch);
                 Save(std::string("shadow.") + backend + (scene.Walls ? ".walls" : "") + ".off.bmp", mapped, pitch);
                 Save(std::string("shadow.") + backend + (scene.Walls ? ".walls" : "") + ".on.bmp", mapped + picture * 2, pitch);
             }
@@ -829,10 +845,10 @@ namespace {
         rhi::PipelineHandle _clear;
         rhi::PipelineHandle _caster;
         rhi::PipelineHandle _curvedCaster;
+        rhi::PipelineHandle _eitherCaster;
         rhi::PipelineHandle _forward[3];
         rhi::PipelineHandle _geometry;
         rhi::PipelineHandle _deferred[3];
-        bool _curves = false;
         Texture _atlas;
         Texture _curvedAtlas;
         Texture _spare;

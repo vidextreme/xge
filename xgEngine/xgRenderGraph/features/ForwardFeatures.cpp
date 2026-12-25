@@ -113,6 +113,8 @@ namespace xg {
                 return false;
             float m[16];
             Multiply4x4(world, viewProjection, m);
+            const bool curved = rg::IsCurvedShadow(viewProjection);
+            const float behind = curved ? -1.0f - viewProjection[15] : 0.0f;
             uint32_t outside = 0x3Fu;
             for (int corner = 0; corner < 8 && outside != 0; ++corner)
             {
@@ -124,12 +126,14 @@ namespace xg {
                 float clip[4];
                 for (int column = 0; column < 4; ++column)
                     clip[column] = p[0] * m[column] + p[1] * m[4 + column] + p[2] * m[8 + column] + m[12 + column];
+                if (curved)
+                    clip[3] = 1.0f;
                 uint32_t bits = 0;
                 bits |= clip[0] < -clip[3] ? 1u : 0u;
                 bits |= clip[0] > clip[3] ? 2u : 0u;
                 bits |= clip[1] < -clip[3] ? 4u : 0u;
                 bits |= clip[1] > clip[3] ? 8u : 0u;
-                bits |= clip[2] < 0.0f ? 16u : 0u;
+                bits |= clip[2] < behind ? 16u : 0u;
                 bits |= clip[2] > clip[3] ? 32u : 0u;
                 outside &= bits;
             }
@@ -1269,7 +1273,8 @@ namespace xg {
                 uint32_t PassLight = 0;
                 uint64_t Key = 0;
                 float Pixels = 0.0f;
-                // Its cube tiles (ShadowFacesOf; 0: one flat view) and its first place in the list of tiles.
+                // Its tiles (of cube ones, those in Faces) and its first place in the list of tiles.
+                rg::ShadowProjectionKind Kind = rg::ShadowProjectionKind::Flat;
                 uint32_t Faces = 0;
                 size_t Place = 0;
             };
@@ -1284,6 +1289,11 @@ namespace xg {
                 bool Drawn = true;
                 CulledList Culled;
             };
+
+            static uint32_t ViewsOf(const Caster& caster)
+            {
+                return caster.Kind == rg::ShadowProjectionKind::Flat ? 1 : caster.Kind == rg::ShadowProjectionKind::Curved ? rg::ShadowCurvedHalves : rg::ShadowCubeFaces;
+            }
 
             static uint64_t TileKey(const Caster& caster, uint32_t face)
             {
@@ -1320,10 +1330,12 @@ namespace xg {
                     place.Size = rg::ShadowTileSize(casters[i].Pixels, last != atlas.LastSizes.end() ? last->second : 0u);
                     place.Group = static_cast<uint32_t>(i) + 1;
                     sizes[casters[i].Key] = place.Size;
+                    if (casters[i].Kind == rg::ShadowProjectionKind::Curved)
+                        place.Size *= rg::CurvedShadowScale;
                     casters[i].Place = places.size();
-                    for (uint32_t face = 0; face < rg::ShadowCubeFaces; ++face)
+                    for (uint32_t face = 0; face < ViewsOf(casters[i]); ++face)
                     {
-                        if (casters[i].Faces == 0 ? face != 0 : (casters[i].Faces >> face & 1u) == 0)
+                        if ((casters[i].Faces >> face & 1u) == 0)
                             continue;
                         const auto before = held.find(TileKey(casters[i], face));
                         rg::ShadowTile& added = places.emplace_back(place);
@@ -1345,19 +1357,20 @@ namespace xg {
                     const SceneLight& light = _resources.Worlds[static_cast<size_t>(set.World)].Lights[caster.Light];
                     const size_t first = records.size();
                     const size_t firstTile = tiles.size();
-                    const uint32_t views = caster.Faces == 0 ? 1 : rg::ShadowCubeFaces;
+                    const uint32_t views = ViewsOf(caster);
                     size_t place = caster.Place;
                     bool built = true;
                     for (uint32_t face = 0; face < views; ++face)
                     {
-                        const bool drawn = caster.Faces == 0 || (caster.Faces >> face & 1u) != 0;
+                        const bool drawn = (caster.Faces >> face & 1u) != 0;
                         Tile tile;
                         tile.World = set.World;
                         tile.SkipHidden = set.SkipHidden;
                         tile.Place = places[drawn ? place++ : caster.Place];
                         tile.Key = TileKey(caster, face);
                         shaders::LightShadowTile& record = records.emplace_back();
-                        built = built && (caster.Faces == 0 ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3])
+                        built = built && (caster.Kind == rg::ShadowProjectionKind::Flat ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3])
+                            : caster.Kind == rg::ShadowProjectionKind::Curved ? rg::BuildCurvedShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3])
                             : rg::BuildCubeShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3]));
                         if (!built || !drawn)
                             continue;
@@ -1378,7 +1391,8 @@ namespace xg {
                     }
                     FindChanges(light, std::span<Tile>(tiles).subspan(firstTile));
                     const int32_t number = static_cast<int32_t>(first) + 1;
-                    set.Tiles[caster.PassLight] = caster.Faces == 0 ? number : -number;
+                    set.Tiles[caster.PassLight] = caster.Kind == rg::ShadowProjectionKind::Flat ? number
+                        : caster.Kind == rg::ShadowProjectionKind::Curved ? number + shaders::CurvedShadowTiles : -number;
                 }
                 rhi::TransientSlice slice;
                 if (tiles.empty() || !_resources.Device->AllocateTransient(records.size() * sizeof(shaders::LightShadowTile), 16, slice))
@@ -1516,7 +1530,11 @@ namespace xg {
                     if (same != casters.end())
                         same->Pixels = (std::max)(same->Pixels, pixels);
                     else
-                        casters.push_back({ set, i, index, LightShadowKey(view.World, sets[set].SkipHidden, index), pixels, rg::ShadowFacesOf(light) });
+                    {
+                        const rg::ShadowProjectionKind kind = rg::ShadowProjectionOf(light);
+                        casters.push_back({ set, i, index, LightShadowKey(view.World, sets[set].SkipHidden, index), pixels, kind,
+                            kind == rg::ShadowProjectionKind::Cube ? rg::ShadowFacesOf(light) : (1u << rg::ShadowCurvedHalves) - 1 });
+                    }
                 }
             }
 

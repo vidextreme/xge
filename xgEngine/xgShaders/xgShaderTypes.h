@@ -137,6 +137,7 @@ namespace xg::shaders {
     // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when
     // surfaces use the fixed editor light.
     inline constexpr uint32_t MaxPassLights = 8;
+    inline constexpr int32_t CurvedShadowTiles = 65536;
     struct PassConstants
     {
         float Ambient[4];
@@ -146,7 +147,8 @@ namespace xg::shaders {
         // rgb linear colour times intensity, w the type (0 directional, 1 point, 2 spot).
         float LightColor[MaxPassLights][4];
         // xyz the direction the light shines in (unit), w its shadow tile + 1 (0: it casts none), negative for the
-        // first of six tiles along the world axes (+X, -X, +Y, -Y, +Z, -Z).
+        // first of six tiles along the world axes (+X, -X, +Y, -Y, +Z, -Z); CurvedShadowTiles more for the first of two
+        // curved tiles (+Y, -Y).
         float LightDirection[MaxPassLights][4];
         // x cosine of the outer cone half-angle, y 1 / (cos inner - cos outer) (spot).
         float LightSpot[MaxPassLights][4];
@@ -169,7 +171,7 @@ namespace xg::shaders {
     // One tile of the light shadow atlas, as lighting.common.hlsli reads it.
     struct LightShadowTile
     {
-        // World to the tile's clip space (row vectors).
+        // World to the tile's clip space (row vectors), or a curved tile's matrix (shadow.common.hlsli).
         float Matrix[16];
         // x, y its corner and z its edge in the atlas, in texels (0: not drawn, everything is lit); w the offset along the normal per metre from the light.
         float Place[4];

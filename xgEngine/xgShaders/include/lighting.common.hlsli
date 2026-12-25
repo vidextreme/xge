@@ -9,6 +9,7 @@
 #define XGE_LIGHTING_COMMON_HLSLI
 
 #include "buffer.common.hlsli"
+#include "shadow.common.hlsli"
 
 #define XG_MAX_LIGHTS 8
 
@@ -107,17 +108,22 @@ float XGShadow(float3 worldPosition, float3 n)
 }
 
 static const uint XGShadowTileStride = 96;
+static const int XGCurvedShadowTiles = 65536;
 
 // How much of light i reaches worldPosition (1 = lit): 3x3 comparisons in its tile of the light shadow atlas. tiles is the
-// light's tile + 1, negative for the first of six along the world axes.
+// light's tile + 1, negative for the first of six along the world axes; XGCurvedShadowTiles more for the first of two curved
+// ones, up and down.
 float XGLightShadow(uint i, int tiles, float3 worldPosition, float3 n)
 {
+    bool curved = tiles > XGCurvedShadowTiles;
+    if (curved)
+        tiles -= XGCurvedShadowTiles;
     ByteAddressBuffer records = XGBuffers[XGDebug.z];
     uint base = XGDebug.w + (uint)(abs(tiles) - 1) * XGShadowTileStride;
     float4 place = asfloat(records.Load4(base + 64));
     float3 away = worldPosition - XGLightPosition[i].xyz;
     float3 lengths = abs(away);
-    float reach = tiles < 0 ? max(lengths.x, max(lengths.y, lengths.z)) : dot(away, XGLightDirection[i].xyz);
+    float reach = curved ? length(away) : tiles < 0 ? max(lengths.x, max(lengths.y, lengths.z)) : dot(away, XGLightDirection[i].xyz);
     float3 offset = worldPosition + n * (XGShadowParams.y + reach * place.w) - normalize(away) * (XGShadowParams.x * XGLightPosition[i].w);
     if (tiles < 0)
     {
@@ -129,11 +135,22 @@ float XGLightShadow(uint i, int tiles, float3 worldPosition, float3 n)
         if (place.z == 0.0f)
             return 1.0f;
     }
+    if (curved && offset.y < XGLightPosition[i].y)
+    {
+        base += XGShadowTileStride;
+        place = asfloat(records.Load4(base + 64));
+    }
     float4 rows[4] = { asfloat(records.Load4(base)), asfloat(records.Load4(base + 16)), asfloat(records.Load4(base + 32)), asfloat(records.Load4(base + 48)) };
     float4 clip = offset.x * rows[0] + offset.y * rows[1] + offset.z * rows[2] + rows[3];
-    if (clip.w <= 0.0f || clip.z <= 0.0f)
-        return 1.0f;
-    float3 ndc = clip.xyz / clip.w;
+    float3 ndc;
+    if (curved)
+        ndc = XGCurvedShadowPlace(clip.xyz, float4(rows[0].w, rows[1].w, rows[2].w, rows[3].w));
+    else
+    {
+        if (clip.w <= 0.0f || clip.z <= 0.0f)
+            return 1.0f;
+        ndc = clip.xyz / clip.w;
+    }
     int2 corner = int2(place.xy);
     int2 center = corner + clamp(int2(float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f) * place.z), 1, (int)place.z - 2);
     float lit = 0.0f;

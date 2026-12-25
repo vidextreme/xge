@@ -495,7 +495,7 @@ namespace xg {
     };
 
     // The lights of a world whose shadows some views share: Tiles has each pass light's first tile + 1 (0: none), negative
-    // when it is the first of six cube tiles. Views that
+    // when it is the first of six cube tiles, CurvedShadowTiles more for the first of two curved ones. Views that
     // leave out what is hidden in the editor and those that don't share them only while nothing is hidden (EveryView).
     struct LightShadowSet
     {

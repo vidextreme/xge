@@ -97,6 +97,12 @@ namespace xg::rg {
             return nearest;
         }
 
+        // The distance from the light at which its shadows start.
+        float ShadowStart(const SceneLight& light)
+        {
+            return (std::min)((std::max)(0.05f, light.Range * 0.001f), light.Range * 0.5f);
+        }
+
         // A square view along direction that covers tangent to every side, and the tile's border around it.
         bool BuildShadowView(const SceneLight& light, const Vec3& direction, const Vec3& up, float tangent, uint32_t size, float matrix[16], float& offset)
         {
@@ -104,9 +110,8 @@ namespace xg::rg {
                 return false;
             const Vec3 eye(light.Position[0], light.Position[1], light.Position[2]);
             const float covered = tangent * static_cast<float>(size) / static_cast<float>(size - ShadowTileBorder * 2);
-            const float nearZ = (std::min)((std::max)(0.05f, light.Range * 0.001f), light.Range * 0.5f);
             const Vec3 target(eye.x + direction.x, eye.y + direction.y, eye.z + direction.z);
-            const Mat4x4 viewProjection = Mat4x4::LookAtLH(eye, target, up) * Mat4x4::PerspectiveFovLH(2.0f * std::atan(covered), 1.0f, nearZ, light.Range);
+            const Mat4x4 viewProjection = Mat4x4::LookAtLH(eye, target, up) * Mat4x4::PerspectiveFovLH(2.0f * std::atan(covered), 1.0f, ShadowStart(light), light.Range);
             std::memcpy(matrix, &viewProjection, sizeof(float) * 16);
             offset = 2.0f * covered / static_cast<float>(size) * 1.5f;
             return true;
@@ -116,6 +121,13 @@ namespace xg::rg {
     bool CastsLightShadow(const SceneLight& light)
     {
         return (light.Type == LightType::Point || light.Type == LightType::Spot) && light.Direction[3] > 0.5f && light.Range > 0.0f;
+    }
+
+    ShadowProjectionKind ShadowProjectionOf(const SceneLight& light)
+    {
+        if (light.Type == LightType::Point && light.Direction[3] > 1.5f)
+            return ShadowProjectionKind::Curved;
+        return ShadowFacesOf(light) != 0 ? ShadowProjectionKind::Cube : ShadowProjectionKind::Flat;
     }
 
     uint32_t ShadowFacesOf(const SceneLight& light)
@@ -250,6 +262,26 @@ namespace xg::rg {
     {
         const Vec3 up = face / 2 == 1 ? Vec3(0.0f, 0.0f, 1.0f) : Vec3(0.0f, 1.0f, 0.0f);
         return face < ShadowCubeFaces && BuildShadowView(light, FaceAxis(face), up, 1.0f, size, matrix, offset);
+    }
+
+    bool BuildCurvedShadow(const SceneLight& light, uint32_t half, uint32_t size, float matrix[16], float& offset)
+    {
+        if (half >= ShadowCurvedHalves || light.Range <= 0.0f || size <= ShadowTileBorder * 2)
+            return false;
+        const float share = static_cast<float>(size - ShadowTileBorder * 2) / static_cast<float>(size);
+        const Vec3 eye(light.Position[0], light.Position[1], light.Position[2]);
+        const Mat4x4 view = Mat4x4::LookAtLH(eye, Vec3(eye.x, eye.y + (half == 0 ? 1.0f : -1.0f), eye.z), Vec3(0.0f, 0.0f, 1.0f));
+        std::memcpy(matrix, &view, sizeof(float) * 16);
+        for (int row = 0; row < 4; ++row)
+        {
+            for (int column = 0; column < 3; ++column)
+                matrix[row * 4 + column] /= light.Range;
+            matrix[row * 4 + 3] = 0.0f;
+        }
+        matrix[3] = ShadowStart(light) / light.Range;
+        matrix[15] = -share;
+        offset = 4.0f / (share * static_cast<float>(size)) * 1.5f;
+        return true;
     }
 
     ShadowAtlas::~ShadowAtlas()

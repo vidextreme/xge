@@ -35,6 +35,7 @@
     <None Include="src\scene.unlit.hlsl" />
     <None Include="src\scene.textured.hlsl" />
     <None Include="src\scene.lit.hlsl" />
+    <None Include="src\scene.shadow.hlsl" />
     <None Include="src\pass.copy.hlsl" />
     <None Include="src\pass.inspect.hlsl" />
     <None Include="src\pass.luminance.hlsl" />
@@ -75,6 +76,8 @@
     <ClInclude Include="compiled\spv.scene.textured.h" />
     <ClInclude Include="compiled\dxil.scene.lit.h" />
     <ClInclude Include="compiled\spv.scene.lit.h" />
+    <ClInclude Include="compiled\dxil.scene.shadow.h" />
+    <ClInclude Include="compiled\spv.scene.shadow.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="xgShaders.targets" />

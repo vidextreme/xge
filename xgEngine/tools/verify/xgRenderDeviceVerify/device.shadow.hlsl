@@ -116,6 +116,24 @@ Curved VSCurved(Vertex input)
     return output;
 }
 
+// Flat and curved tiles in one stage. A curved tile's matrix takes a point to its half sphere's axes over the range; its last
+// column is 0, 0, 0 and minus the share of the tile inside its border.
+Curved VSEither(Vertex input)
+{
+    Instance instance;
+    Curved output;
+    output.position = mul(float4(World(input, instance), 1.0f), _constants.ViewProjection);
+    output.cut = 1.0f;
+    float4 last = float4(_constants.ViewProjection._m03_m13_m23, _constants.ViewProjection._m33);
+    if (last.w < 0.0f && all(last.xyz == 0.0f))
+    {
+        float distance = max(length(output.position.xyz), 1e-6f);
+        output.cut = output.position.z / distance + 1.0f + last.w;
+        output.position = float4(Bend(output.position.xyz, distance) * -last.w, distance, 1.0f);
+    }
+    return output;
+}
+
 struct Pixel
 {
     float4 position : SV_Position;

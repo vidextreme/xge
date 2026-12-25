@@ -11,6 +11,7 @@
 #define XGE_DRAW_COMMON_HLSLI
 
 #include "buffer.common.hlsli"
+#include "shadow.common.hlsli"
 
 struct XGDrawConstants
 {
@@ -65,6 +66,28 @@ float4 XGClipPosition(float3 worldPosition)
 {
     precise float4 position = mul(float4(worldPosition, 1.0f), XGDraw.ViewProjection);
     return position;
+}
+
+// A shadow caster's vertex output. The cut leaves out what lies behind a curved tile's half sphere; flat views have none.
+struct XGShadowPosition
+{
+    float4 Position : SV_Position;
+    float Cut : SV_ClipDistance0;
+};
+
+XGShadowPosition XGShadowClipPosition(float3 worldPosition)
+{
+    XGShadowPosition output;
+    output.Position = XGClipPosition(worldPosition);
+    output.Cut = 1.0f;
+    float4 last = float4(XGDraw.ViewProjection._m03_m13_m23, XGDraw.ViewProjection._m33);
+    if (XGIsCurvedShadow(last))
+    {
+        float3 local = output.Position.xyz;
+        output.Position = float4(XGCurvedShadowPlace(local, last), 1.0f);
+        output.Cut = local.z / max(length(local), 1e-6f) + 1.0f + last.w;
+    }
+    return output;
 }
 
 #endif

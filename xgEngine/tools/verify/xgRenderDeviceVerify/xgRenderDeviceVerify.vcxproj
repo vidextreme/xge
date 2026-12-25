@@ -125,6 +125,7 @@
     <VerifyShader Include="VSMain" Profile="vs_6_0" Entry="VSMain" Source="device.indirect.hlsl" />
     <VerifyShader Include="PSMain" Profile="ps_6_0" Entry="PSMain" Source="device.indirect.hlsl" />
     <VerifyShader Include="XGForwardVS" Profile="vs_6_0" Entry="VSMain" Source="device.surface.hlsl" />
+    <VerifyShader Include="XGShadowVS" Profile="vs_6_0" Entry="VSMain" Source="device.surface.hlsl" />
     <VerifyShader Include="XGForwardPS" Profile="ps_6_0" Entry="PSMain" Source="device.surface.hlsl" />
     <VerifyShader Include="XGGBufferPS" Profile="ps_6_0" Entry="PSMain" Source="device.surface.hlsl" />
     <None Include="device.indirect.hlsl" />
@@ -140,6 +141,7 @@
     <VerifyShader Include="VSScreen" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
     <VerifyShader Include="PSLitLoad" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
     <VerifyShader Include="PSLitGather" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
+    <VerifyShader Include="VSEither" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
     <VerifyShader Include="VSCurved" Profile="vs_6_0" Entry="VSMain" Source="device.shadow.hlsl" />
     <VerifyShader Include="PSLitCurved" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />
     <VerifyShader Include="PSDeferredCurved" Profile="ps_6_0" Entry="PSMain" Source="device.shadow.hlsl" />

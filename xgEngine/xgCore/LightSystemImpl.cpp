@@ -79,6 +79,8 @@ namespace xg
                 light.SpotCosInner = std::cos(inner * 0.5f * DegreesToRadians);
                 const bool casts = (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(LightFlags::CastShadows)) != 0;
                 light.Direction[3] = casts && (data.Type == LightType::Point || data.Type == LightType::Spot) ? 1.0f : 0.0f;
+                if (casts && data.Type == LightType::Point && data.ShadowProjection == ShadowProjection::DualParaboloid)
+                    light.Direction[3] = 2.0f;
                 _lights.push_back(light);
                 _owners.push_back(owners[i]);
                 _castsShadows.push_back(casts && data.Type == LightType::Directional);

@@ -32,6 +32,7 @@
 #include "dxil.pass.upsample.h"
 #include "dxil.scene.lit.h"
 #include "dxil.scene.overdraw.h"
+#include "dxil.scene.shadow.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
 #include "spv.cull.compact.h"
@@ -49,6 +50,7 @@
 #include "spv.pass.upsample.h"
 #include "spv.scene.lit.h"
 #include "spv.scene.overdraw.h"
+#include "spv.scene.shadow.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
 #include <algorithm>
@@ -418,7 +420,8 @@ namespace xg {
         lit.AttributeCount = 5;
         lit.DebugName = "Scene Lit";
         _resources.LitPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, lit);
-        _resources.ShadowPipeline = CreateShadowPipeline(lit.VS, "Shadow Caster");
+        _resources.ShadowPipeline = CreateShadowPipeline(Bytecode(shaders::dxil::_sceneShadowVS, sizeof(shaders::dxil::_sceneShadowVS), shaders::spirv::_sceneShadowVS,
+            sizeof(shaders::spirv::_sceneShadowVS)), "Shadow Caster");
         if (_resources.ShadowPipeline)
             _resources.Variants.Add(rg::PipelineSource::BuiltIn);
         if (!_resources.LinePipeline || !_resources.OverlayLinePipeline || !_resources.TexturedPipeline || !_resources.LitPipeline || !_resources.ShadowPipeline)

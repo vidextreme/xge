@@ -59,6 +59,13 @@ namespace xg
             set => Data1.Flags = value ? Data1.Flags | LightFlags.CastShadows : Data1.Flags & ~LightFlags.CastShadows;
         }
 
+        // How a point light's shadow maps look at the scene.
+        public ShadowProjection ShadowProjection
+        {
+            get => Data1.ShadowProjection;
+            set => Data1.ShadowProjection = value;
+        }
+
         public bool Enabled
         {
             get => (Data1.Flags & LightFlags.Disabled) == 0;

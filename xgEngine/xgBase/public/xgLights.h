@@ -31,6 +31,17 @@ namespace xg
         CastShadows = 1u << 1,
     };
 
+    // How a point light's shadow maps look at the scene.
+    XG_ENUM()
+    enum class ShadowProjection : uint32_t
+    {
+        // Six flat views along the world axes: exact, whatever stands around the light.
+        CubeMap = 0,
+        // Two curved views, up and down: fewer objects to draw, but only vertices are bent, so large triangles (floors and
+        // walls of a few) cast wrong shadows or none.
+        DualParaboloid = 1,
+    };
+
     // A light placed by its actor's transform. Color is linear; angles are full cone angles in degrees. A zero Range or
     // SpotAngle uses the engine default (10 units, 45). Lives in the "xg.Light" pool, so lights can be added from any
     // module (CoreCLR, NativeAOT, native).
@@ -46,8 +57,10 @@ namespace xg
         float SpotAngle;
         XG_FIELD(min = 0, max = 179)
         float InnerSpotAngle;
+        // Point lights that cast shadows only.
+        ::xg::ShadowProjection ShadowProjection;
         XG_FIELD(hide)
-        uint32_t Reserved[2];
+        uint32_t Reserved;
     };
     static_assert(sizeof(LightData) == 48, "LightData is mirrored in managed code");
 

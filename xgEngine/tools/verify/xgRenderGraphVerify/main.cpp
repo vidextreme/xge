@@ -2235,6 +2235,55 @@ namespace
         XG_CHECK(wrong == 0);
         XG_CHECK(skipped > 100);
 
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < 400; ++i)
+        {
+            SceneLight light = {};
+            light.Type = LightType::Point;
+            light.Range = 0.02f + 30.0f * std::fabs(unit(random));
+            light.Direction[3] = 2.0f;
+            for (int axis = 0; axis < 3; ++axis)
+                light.Position[axis] = unit(random) * 60.0f;
+            wrong += CastsLightShadow(light) && ShadowProjectionOf(light) == ShadowProjectionKind::Curved ? 0 : 1;
+            const uint32_t size = 256u << (i % 4);
+            float halves[2][16];
+            float planes[2][6][4];
+            float offset = 0.0f;
+            for (uint32_t half = 0; half < ShadowCurvedHalves; ++half)
+            {
+                wrong += BuildCurvedShadow(light, half, size, halves[half], offset) && offset > 0.0f && IsCurvedShadow(halves[half]) ? 0 : 1;
+                BuildCullPlanes(halves[half], planes[half]);
+            }
+            for (uint32_t face = 0; face < ShadowCubeFaces; ++face)
+            {
+                float flat[16];
+                wrong += BuildCubeShadow(light, face, size, flat, offset) && !IsCurvedShadow(flat) ? 0 : 1;
+            }
+            for (uint32_t k = 0; k < 200; ++k)
+            {
+                const Vec3 ray = Normalize(Vec3(unit(random), k % 5 == 0 ? 0.0f : unit(random), unit(random)));
+                const float reach = light.Range * (k % 2 ? 0.999f : 0.55f);
+                const float point[3] = { light.Position[0] + ray.x * reach, light.Position[1] + ray.y * reach, light.Position[2] + ray.z * reach };
+                const uint32_t half = ray.y < 0.0f ? 1 : 0;
+                const float* m = halves[half];
+                float local[3];
+                for (int c = 0; c < 3; ++c)
+                    local[c] = point[0] * m[c] + point[1] * m[4 + c] + point[2] * m[8 + c] + m[12 + c];
+                const float length = std::sqrt(local[0] * local[0] + local[1] * local[1] + local[2] * local[2]);
+                const float edge = 1.0f - 2.0f * (ShadowTileBorder - 0.5f) / static_cast<float>(size);
+                const float x = local[0] / (length + local[2]) * -m[15];
+                const float y = local[1] / (length + local[2]) * -m[15];
+                const float depth = (length - m[3]) / (1.0f - m[3]);
+                wrong += std::fabs(length - reach / light.Range) > 0.01f || x * x + y * y > edge * edge || depth <= 0.0f || depth > 1.0f ? 1 : 0;
+                wrong += OutsidePlanes(planes[half], point, point) ? 1 : 0;
+                kept += OutsidePlanes(planes[1 - half], point, point) ? 0 : 1;
+                const float beyond[3] = { light.Position[0], light.Position[1] + (half == 0 ? 1.1f : -1.1f) * light.Range, light.Position[2] };
+                wrong += OutsidePlanes(planes[half], beyond, beyond) ? 0 : 1;
+            }
+        }
+        XG_CHECK(wrong == 0);
+        XG_CHECK(kept < 400 * 200 / 3);
+
         RecordingDevice device;
         ShadowAtlas atlas(device, 2048);
         bool created = false;

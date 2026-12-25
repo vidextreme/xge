@@ -754,7 +754,8 @@ namespace xg::rhi {
             VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
             features.pNext = &features13;
             vkGetPhysicalDeviceFeatures2(device, &features);
-            const char* lacks = !features13.dynamicRendering ? "dynamic rendering"
+            const char* lacks = !features.features.shaderClipDistance ? "clip distances"
+                : !features13.dynamicRendering ? "dynamic rendering"
                 : !features13.synchronization2 ? "synchronization2"
                 : !features12.timelineSemaphore ? "timeline semaphores"
                 : !features12.runtimeDescriptorArray ? "runtime descriptor arrays"
@@ -867,6 +868,7 @@ namespace xg::rhi {
         features.features.textureCompressionBC = _caps.TextureCompressionBC ? VK_TRUE : VK_FALSE;
         features.features.fullDrawIndexUint32 = supported.features.fullDrawIndexUint32;
         _caps.FullIndexRange = supported.features.fullDrawIndexUint32 == VK_TRUE;
+        features.features.shaderClipDistance = VK_TRUE;
         features.features.shaderStorageImageReadWithoutFormat = supported.features.shaderStorageImageReadWithoutFormat;
         features.features.shaderStorageImageWriteWithoutFormat = supported.features.shaderStorageImageWriteWithoutFormat;
 

@@ -17,8 +17,29 @@ namespace xg::rg {
         }
     }
 
+    bool IsCurvedShadow(const float* viewProjection)
+    {
+        const float* m = viewProjection;
+        return m[15] < 0.0f && m[3] * m[3] + m[7] * m[7] + m[11] * m[11] < 0.5f;
+    }
+
     void BuildCullPlanes(const float* viewProjection, float planes[6][4])
     {
+        if (IsCurvedShadow(viewProjection))
+        {
+            for (int k = 0; k < 4; ++k)
+            {
+                const float* row = viewProjection + k * 4;
+                const float one = k == 3 ? 1.0f : 0.0f;
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    planes[axis * 2][k] = one + row[axis];
+                    planes[axis * 2 + 1][k] = one - row[axis];
+                }
+            }
+            planes[4][3] += viewProjection[15];
+            return;
+        }
         for (int k = 0; k < 4; ++k)
         {
             const float* row = viewProjection + k * 4;
