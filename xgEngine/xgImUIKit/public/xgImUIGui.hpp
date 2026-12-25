@@ -67,6 +67,10 @@ namespace xg::imui
         {
             XG_ImUIDrawImage(_ctx, texture.Native(), &r, &uv0, &uv1, tint);
         }
+        void ImageRounded(const Texture& texture, const xg::Rect& r, float rounding, const Vec2& uv0 = Vec2(0.0f, 0.0f), const Vec2& uv1 = Vec2(1.0f, 1.0f), Color32 tint = Color32(255, 255, 255, 255)) const
+        {
+            XG_ImUIDrawImageRounded(_ctx, texture.Native(), &r, &uv0, &uv1, tint, rounding);
+        }
         void ExternalImage(uint64_t textureId, const xg::Rect& r, const Vec2& uv0 = Vec2(0.0f, 0.0f), const Vec2& uv1 = Vec2(1.0f, 1.0f), Color32 tint = Color32(255, 255, 255, 255)) const
         {
             XG_ImUIDrawExternalTexture(_ctx, textureId, &r, &uv0, &uv1, tint);

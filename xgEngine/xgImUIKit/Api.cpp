@@ -89,6 +89,18 @@ namespace xg::imui
         ImVec2 ContentOrigin;
         ImVec2 CanvasOrigins[MaxCanvasDepth];
         int CanvasDepth = 0;
+
+        // Open tree rows: the arrow is drawn when the row ends, above the row's own fills.
+        struct TreeRowFrame
+        {
+            ImVec2 ArrowLeft;
+            ImU32 ArrowColor = 0;
+            bool HasArrow = false;
+            bool Expanded = false;
+        };
+        TreeRowFrame TreeRows[MaxCanvasDepth];
+        int TreeRowDepth = 0;
+
         DrawLayer Layer = DrawLayer::Panel;
         int ToolbarCount = 0;
         bool RowRightClicked = false;
@@ -3760,6 +3772,8 @@ namespace xg
     {
         if (!ctx || ctx->ListDepth <= 0 || ctx->CanvasDepth >= imui::Context::MaxCanvasDepth)
             return imui::Result::None;
+        if (ctx->TreeRowDepth >= imui::Context::MaxCanvasDepth)
+            return imui::Result::None;
         constexpr float Indent = 14.0f;
         constexpr float ArrowWidth = 16.0f;
         const float rowHeight = ctx->Lists[ctx->ListDepth - 1].RowHeight;
@@ -3776,18 +3790,17 @@ namespace xg
         imui::Result result = ItemResult(false) | RowHoverResult(rowMin, rowMax);
 
         const float arrowX = rowMin.x + 4.0f + (std::max)(depth, 0) * Indent;
-        const float cy = rowMin.y + rowHeight * 0.5f;
+        imui::Context::TreeRowFrame& frame = ctx->TreeRows[ctx->TreeRowDepth++];
+        frame = {};
         if (HasFlag(flags, imui::TreeRowFlags::HasChildren))
         {
             ImGui::SetCursorScreenPos(ImVec2(arrowX, rowMin.y));
             if (ImGui::InvisibleButton("##arrow", ImVec2(ArrowWidth, rowHeight)))
                 result = result | imui::Result::Changed;
-            const ImU32 col = ImGui::IsItemHovered() ? imui::detail::TextColor : imui::detail::TextDim;
-            const float ax = arrowX + 4.0f;
-            if (HasFlag(flags, imui::TreeRowFlags::Expanded))
-                dl->AddTriangleFilled(ImVec2(ax, cy - 3.0f), ImVec2(ax + 8.0f, cy - 3.0f), ImVec2(ax + 4.0f, cy + 3.0f), col);
-            else
-                dl->AddTriangleFilled(ImVec2(ax + 1.0f, cy - 4.0f), ImVec2(ax + 7.0f, cy), ImVec2(ax + 1.0f, cy + 4.0f), col);
+            frame.ArrowLeft = ImVec2(arrowX + 4.0f, rowMin.y + rowHeight * 0.5f);
+            frame.ArrowColor = ImGui::IsItemHovered() ? imui::detail::TextColor : imui::detail::TextDim;
+            frame.HasArrow = true;
+            frame.Expanded = HasFlag(flags, imui::TreeRowFlags::Expanded);
         }
         ImGui::PopID();
 
@@ -3798,6 +3811,20 @@ namespace xg
 
     XG_MODULE_EXPORT void XG_ImUIEndTreeRow(imui::Context* ctx)
     {
+        if (ctx && ctx->TreeRowDepth > 0)
+        {
+            const imui::Context::TreeRowFrame& frame = ctx->TreeRows[--ctx->TreeRowDepth];
+            if (frame.HasArrow)
+            {
+                const float x = frame.ArrowLeft.x;
+                const float cy = frame.ArrowLeft.y;
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                if (frame.Expanded)
+                    dl->AddTriangleFilled(ImVec2(x, cy - 3.0f), ImVec2(x + 8.0f, cy - 3.0f), ImVec2(x + 4.0f, cy + 3.0f), frame.ArrowColor);
+                else
+                    dl->AddTriangleFilled(ImVec2(x + 1.0f, cy - 4.0f), ImVec2(x + 7.0f, cy), ImVec2(x + 1.0f, cy + 4.0f), frame.ArrowColor);
+            }
+        }
         XG_ImUIEndCanvas(ctx);
     }
 
@@ -4385,6 +4412,15 @@ namespace xg
         const Rect r = LoadRect(rect);
         ctx->DrawList()->AddImage(texture->Data->GetTexRef(), ctx->ToScreen(r.min), ctx->ToScreen(r.max),
             ToImVec2(LoadVec2(uv0)), ToImVec2(LoadVec2(uv1)), ToImU32(tint));
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIDrawImageRounded(imui::Context* ctx, imui::TextureHandle texture, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 tint, float rounding)
+    {
+        if (!ctx || !texture || !texture->Data)
+            return;
+        const Rect r = LoadRect(rect);
+        ctx->DrawList()->AddImageRounded(texture->Data->GetTexRef(), ctx->ToScreen(r.min), ctx->ToScreen(r.max),
+            ToImVec2(LoadVec2(uv0)), ToImVec2(LoadVec2(uv1)), ToImU32(tint), rounding);
     }
 
     XG_MODULE_EXPORT void XG_ImUIDrawExternalTexture(imui::Context* ctx, uint64_t textureId, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 tint)

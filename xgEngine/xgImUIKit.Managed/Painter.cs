@@ -72,6 +72,10 @@ namespace xg.imui
         public void Image(Texture texture, Rect rect, Vector2 uv0, Vector2 uv1, Color32 tint) =>
             Native.DrawImage(_ctx, texture.Handle, &rect, &uv0, &uv1, tint);
 
+        // The image with rounded corners, to sit under a rounded outline (ApiVersion 60).
+        public void ImageRounded(Texture texture, Rect rect, Vector2 uv0, Vector2 uv1, Color32 tint, float rounding) =>
+            Native.DrawImageRounded(_ctx, texture.Handle, &rect, &uv0, &uv1, tint, rounding);
+
         public void ExternalImage(ulong textureId, Rect rect) =>
             ExternalImage(textureId, rect, new Vector2(0.0f, 0.0f), new Vector2(1.0f, 1.0f), White);
 

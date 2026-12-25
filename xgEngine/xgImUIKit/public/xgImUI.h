@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 59;
+    inline constexpr uint32_t ApiVersion = 60;
 
     struct Context;
     struct PanelEntry;
@@ -782,6 +782,8 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUIDrawTextRotated(imui::Context* ctx, const Vec2* position, Color32 color, const char* text, int quarterTurns);
     XG_MODULE_EXPORT void XG_ImUIDrawIcon(imui::Context* ctx, imui::Icon icon, const Vec2* center, float size, Color32 color);
     XG_MODULE_EXPORT void XG_ImUIDrawImage(imui::Context* ctx, imui::TextureHandle texture, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 tint);
+    // The image with rounded corners (radius rounding), to sit under a rounded outline.
+    XG_MODULE_EXPORT void XG_ImUIDrawImageRounded(imui::Context* ctx, imui::TextureHandle texture, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 tint, float rounding);
     // Draws a texture owned by the render target (for example an offscreen render view id).
     XG_MODULE_EXPORT void XG_ImUIDrawExternalTexture(imui::Context* ctx, uint64_t textureId, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 tint);
 

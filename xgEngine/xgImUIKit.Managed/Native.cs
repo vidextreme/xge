@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 59;
+        public const uint ApiVersion = 60;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -480,6 +480,9 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIDrawImage")]
         public static partial void DrawImage(nint ctx, nint texture, Rect* rect, Vector2* uv0, Vector2* uv1, Color32 tint);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIDrawImageRounded")]
+        public static partial void DrawImageRounded(nint ctx, nint texture, Rect* rect, Vector2* uv0, Vector2* uv1, Color32 tint, float rounding);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIDrawExternalTexture")]
         public static partial void DrawExternalTexture(nint ctx, ulong textureId, Rect* rect, Vector2* uv0, Vector2* uv1, Color32 tint);

@@ -292,6 +292,7 @@ namespace xgHub.CoreCLR
 
         private static void DrawThumbnail(Painter draw, HubProject project, Rect rect, bool hovered)
         {
+            Rect face = Rect.FromXYWH(rect.min.x + 0.5f, rect.min.y + 0.5f, rect.Width - 1.0f, rect.Height - 1.0f);
             Texture? thumbnail = project.Thumbnail;
             if (thumbnail is not null && thumbnail.IsValid && thumbnail.Width > 0 && thumbnail.Height > 0)
             {
@@ -311,14 +312,14 @@ namespace xgHub.CoreCLR
                     uv0.y = crop;
                     uv1.y = 1.0f - crop;
                 }
-                draw.Image(thumbnail, rect, uv0, uv1, project.Missing ? new Color32(255, 255, 255, 110) : new Color32(255, 255, 255));
+                draw.ImageRounded(thumbnail, face, uv0, uv1, project.Missing ? new Color32(255, 255, 255, 110) : new Color32(255, 255, 255), 4.0f);
             }
             else
             {
                 Color32 fill = _placeholderColors[(int)((uint)StableHash(project.Name) % (uint)_placeholderColors.Length)];
                 if (project.Missing)
                     fill = new Color32(70, 70, 70);
-                draw.RectFilled(rect, fill, 4.0f);
+                draw.RectFilled(face, fill, 4.0f);
                 if (!hovered)
                 {
                     string initials = Initials(project.Name);
@@ -332,7 +333,7 @@ namespace xgHub.CoreCLR
             }
             if (hovered)
             {
-                draw.RectFilled(rect, new Color32(0, 0, 0, 120), 4.0f);
+                draw.RectFilled(face, new Color32(0, 0, 0, 120), 4.0f);
                 Vector2 center = new(rect.min.x + rect.Width * 0.5f, rect.min.y + rect.Height * 0.5f);
                 draw.CircleFilled(center, 18.0f, new Color32(0, 0, 0, 140));
                 draw.Icon(Icon.Play, center, 20.0f, new Color32(255, 255, 255));
