@@ -31,7 +31,7 @@ namespace xgMCP.CoreCLR
                     Console.Error.WriteLine("[MCP] The editor isn't loaded. Load this module as a child of the editor module.");
                     return 0;
                 }
-                Type commands = editor.LoadFromAssemblyPath(self.Location).GetType("xgMCP.CoreCLR.Commands", true)!;
+                Type commands = LoadInto(editor, self).GetType("xgMCP.CoreCLR.Commands", true)!;
                 if (!(bool)commands.GetMethod("Start")!.Invoke(null, [engine, moduleID])!)
                     return 0;
                 _update = commands.GetMethod("Update")!.CreateDelegate<Action<float>>();
@@ -44,6 +44,29 @@ namespace xgMCP.CoreCLR
                 Console.Error.WriteLine($"[MCP] The module can't start: {e.InnerException ?? e}");
                 return 0;
             }
+        }
+
+        // The editor's copy of this DLL, from memory so the file isn't locked. A context holds one copy for good, so a
+        // later start gets the same one.
+        private static Assembly LoadInto(AssemblyLoadContext editor, Assembly self)
+        {
+            if (editor.Assemblies.FirstOrDefault(a => a.GetName().Name == self.GetName().Name) is { } loaded)
+                return loaded;
+            string file = FileOf(self);
+            string symbols = Path.ChangeExtension(file, ".pdb");
+            using MemoryStream image = new(File.ReadAllBytes(file));
+            using MemoryStream? pdb = File.Exists(symbols) ? new MemoryStream(File.ReadAllBytes(symbols)) : null;
+            return editor.LoadFromStream(image, pdb);
+        }
+
+        // This DLL's file. A module loaded from bytes has no location; its load context then names the folder.
+        private static string FileOf(Assembly self)
+        {
+            if (self.Location.Length > 0)
+                return self.Location;
+            AssemblyLoadContext? context = AssemblyLoadContext.GetLoadContext(self);
+            string folder = context?.GetType().GetProperty("Folder")?.GetValue(context) as string ?? AppContext.BaseDirectory;
+            return Path.GetFullPath(Path.Combine(folder, self.GetName().Name + ".dll"));
         }
 
         [UnmanagedCallersOnly]

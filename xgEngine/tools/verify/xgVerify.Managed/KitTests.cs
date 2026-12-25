@@ -31,6 +31,26 @@ internal static partial class Program
         Check(registry.Find("Weather")!.Copies.ContainsKey("rain.XCM"), "copies are keyed ignoring case");
         Check(KitRegistry.Parse(KitJSON.Serialize(registry)).Kits[0].Copies["Rain.xcm"].Target == "Assets/Kits/Weather/Rain.xcm", "registry round trip");
 
+        Check(!KitJSON.Serialize(registry).Contains("inPlace"), "a project's entries stay as they were");
+
+        KitSwitches switches = KitSwitches.Parse("{ \"version\": 1, \"off\": [\"A.Tools\"], \"future\": 1 }");
+        Check(switches.IsOff("a.tools") && !switches.IsOff("B"), "kits switched off here, found ignoring case");
+        switches.Set("A.TOOLS", true);
+        switches.Set("B", false);
+        switches.Set("b", false);
+        Check(switches.Off.SequenceEqual(new[] { "b" }) && KitJSON.Serialize(switches).Contains("\"future\": 1"), "switches: on removes, off adds once, unknown keys stay");
+
+        string editorFolder = Path.Combine(Path.GetTempPath(), "xge", "bin");
+        string inEditor = Path.Combine(editorFolder, "Tools.dll");
+        string beside = Path.Combine(Path.GetTempPath(), "xge", "binary", "Tools.dll");
+        Check(KitSource.Store(inEditor, editorFolder) == "$(EditorFolder)/Tools.dll" && KitSource.Store(inEditor, editorFolder + Path.DirectorySeparatorChar) == "$(EditorFolder)/Tools.dll", "a DLL of the editor is stored relative to it");
+        Check(KitSource.Resolve("$(EditorFolder)/Tools.dll", Path.Combine(Path.GetTempPath(), "other")) == Path.Combine(Path.GetTempPath(), "other", "Tools.dll"), "and found in the editor that runs");
+        Check(!KitSource.Store(beside, editorFolder).Contains('$') && KitSource.Resolve(KitSource.Store(beside, editorFolder), editorFolder) == beside, "other files keep their full path");
+
+        Check(KitRules.ValidateUserKit(new[] { KitPlatform.Editor }) is null && KitRules.ValidateUserKit(new[] { KitPlatform.Editor, KitPlatform.Runtime }) is not null, "user kits are editor only");
+        Check(KitRules.DefaultParent(KitPlatform.Runtime, new[] { "xgEditor.CoreCLR" }) == "game.kernel" && KitRules.DefaultParent(KitPlatform.Editor, new[] { "xgEditorKit.Managed" }) == "editor.kernel"
+            && KitRules.DefaultParent(KitPlatform.Editor, new[] { "xgEditorKit.Managed", "xgEditor.CoreCLR" }) == "editor", "a module that uses the editor starts under it");
+
         Check(KitRules.ValidateKitName("Weather") is null && KitRules.ValidateKitName("xg.Kits.Weather_2") is null, "valid kit names");
         Check(KitRules.ValidateKitName("") is not null && KitRules.ValidateKitName("2Fast") is not null && KitRules.ValidateKitName("My Kit") is not null
             && KitRules.ValidateKitName("Weather-FX") is not null && KitRules.ValidateKitName("xg..Kits") is not null && KitRules.ValidateKitName("xg.") is not null, "invalid kit names");

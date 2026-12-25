@@ -37,6 +37,12 @@ namespace xgMCP.CoreCLR
 
         public static bool Start(nint engine, uint moduleID)
         {
+            if (_host is not null)
+            {
+                Warn("The server already runs in this editor. It is loaded twice, by the config and as a kit; only the first one is used.");
+                return false;
+            }
+            PromptPanel.Remove();
             if (ProjectService.Current is not { } project)
             {
                 Warn("No project is open, so the server doesn't start.");
@@ -122,7 +128,16 @@ namespace xgMCP.CoreCLR
             _connections?.SaveState(true);
             _transport = null;
             _host = null;
+            ScriptRuntime.RunBetweenFrames(RemoveWhenStopped);
             Debug.Log("[MCP] Stopped");
+        }
+
+        // Runs only when the editor goes on without the module. While it closes there is no next frame, so its layout is
+        // still saved with the panel.
+        private static void RemoveWhenStopped()
+        {
+            if (_host is null)
+                PromptPanel.Remove();
         }
 
         // Reads UserSettings/MCP.json now (after the settings pages wrote it) and moves the listener if the port changed.

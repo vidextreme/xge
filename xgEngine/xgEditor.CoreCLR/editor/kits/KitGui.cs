@@ -201,6 +201,33 @@ namespace xgEditor.CoreCLR
                 draw.CircleFilled(new Vector2(c.x + i * 4.0f, c.y), 1.2f, color);
         }
 
+        // A row with a label and one of two choices, the chosen one lit. Returns whether the choice changed.
+        public static bool ChoiceRow(string id, string label, float labelWidth, ref bool second, (string Text, string Tooltip, bool Enabled) first,
+            (string Text, string Tooltip, bool Enabled) other)
+        {
+            bool before = second;
+            using (Gui.Horizontal(0.0f))
+            {
+                LabelCell("##l_" + id, label, labelWidth);
+                using var canvas = Gui.Canvas("##c_" + id, new Vector2(0.0f, Row));
+                float half = MathF.Floor((canvas.Bounds.Width - 2.0f) * 0.5f);
+                if (ToggleButton.Draw(canvas.Draw, "##a_" + id, Rect.FromXYWH(0.0f, 0.0f, half, Row), Icon.None, null, first.Text, null, first.Tooltip, !second, first.Enabled, ToggleDot.Radio).Clicked() && first.Enabled)
+                    second = false;
+                if (ToggleButton.Draw(canvas.Draw, "##b_" + id, Rect.FromXYWH(half + 2.0f, 0.0f, half, Row), Icon.None, null, other.Text, null, other.Tooltip, second, other.Enabled, ToggleDot.Radio).Clicked() && other.Enabled)
+                    second = true;
+            }
+            return second != before;
+        }
+
+        // Who gets a new kit: the project, or this person in every project (editor assemblies only).
+        public static bool AddForRow(float labelWidth, ref bool user, bool editorOnly)
+        {
+            user &= editorOnly;
+            return ChoiceRow("add_for", "Add For", labelWidth, ref user,
+                ("This Project", "Everyone on the project gets it in their kit list", true),
+                ("Me, All Projects", editorOnly ? "Only you get it, in every project you open" : "Runtime kits ship with the game, so they belong to the project", editorOnly));
+        }
+
         // The inset well of a picker or text field.
         public static void Well(Painter draw, Rect rect, bool hovered, bool active)
         {

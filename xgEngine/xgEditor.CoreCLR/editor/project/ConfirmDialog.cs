@@ -8,7 +8,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // What the confirmation dialog asks: Title ("Remove Component"), the bold Message, a dim Detail line, the 48 px preview
+    // What the confirmation dialog asks: Title ("Remove Component"), the bold Message, a dim Detail (one or more lines), the 48 px preview
     // (default: a warning icon), the button labels and Confirm (runs on Yes). AltLabel + Alt add a third answer left of No
     // ("Discard" beside "Cancel" and "Save").
     public sealed class ConfirmRequest
@@ -98,7 +98,7 @@ namespace xgEditor.CoreCLR
                         Gui.Label(request.Message);
                     if (request.Detail.Length > 0)
                     {
-                        using var detail = Gui.Canvas("##confirm_detail", new Vector2(0.0f, 18.0f));
+                        using var detail = Gui.Canvas("##confirm_detail", new Vector2(0.0f, MathF.Max(18.0f, Gui.MeasureText(request.Detail).y + 4.0f)));
                         detail.Draw.Text(new Vector2(0.0f, 2.0f), Style.Color(StyleColor.TextDim), request.Detail);
                     }
                     Gui.Space(4.0f);

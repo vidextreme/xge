@@ -9,17 +9,20 @@ namespace xg
     // A collectible load context over a build folder, so a project's scripts can be unloaded and loaded again (hot
     // reload). Assemblies come from the folder as bytes (with their PDBs), so no file stays locked and a rebuild can
     // overwrite them. resolve may supply assemblies first (for example the editor's own copies of the editor kits);
-    // anything neither it nor the folder has (the framework) comes from the default context.
+    // fallbackFolder has what the folder lacks (the engine's assemblies, for a kit's DLL on its own); anything else (the
+    // framework) comes from the default context.
     public sealed class ScriptLoadContext : AssemblyLoadContext
     {
         private readonly string _folder;
         private readonly Func<AssemblyName, Assembly?>? _resolve;
+        private readonly string? _fallbackFolder;
 
-        public ScriptLoadContext(string name, string folder, Func<AssemblyName, Assembly?>? resolve = null)
+        public ScriptLoadContext(string name, string folder, Func<AssemblyName, Assembly?>? resolve = null, string? fallbackFolder = null)
             : base(name, isCollectible: true)
         {
             _folder = folder;
             _resolve = resolve;
+            _fallbackFolder = fallbackFolder;
         }
 
         public string Folder => _folder;
@@ -51,7 +54,9 @@ namespace xg
             string candidate = Path.Combine(_folder, name.Name + ".dll");
             if (File.Exists(candidate))
                 return LoadFile(candidate);
-            return name.Name is string simple && Probe?.Invoke(simple) is string probed && File.Exists(probed) ? LoadFile(probed) : null;
+            if (name.Name is string simple && Probe?.Invoke(simple) is string probed && File.Exists(probed))
+                return LoadFile(probed);
+            return _fallbackFolder is not null && Path.Combine(_fallbackFolder, name.Name + ".dll") is string fallback && File.Exists(fallback) ? LoadFile(fallback) : null;
         }
     }
 }

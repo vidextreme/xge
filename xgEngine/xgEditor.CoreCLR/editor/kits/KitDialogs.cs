@@ -361,6 +361,7 @@ namespace xgEditor.CoreCLR
         private bool _browsing;
         private bool _useEditor = true;
         private bool _useRuntime = true;
+        private bool _user;
         private bool _useMount;
         private bool _showErrors;
         private bool _open;
@@ -398,10 +399,10 @@ namespace xgEditor.CoreCLR
             string name = _name.Text.Trim();
             _editor.Follow(name);
             _runtime.Follow(name);
-            _editor.KitAssemblies = () => KitService.Kits.SelectMany(k => k.Assemblies).Where(a => !a.Native).Select(a => a.Assembly.Name)
+            _editor.KitAssemblies = () => KitService.Kits.Where(k => _user || !k.User).SelectMany(k => k.Assemblies).Where(a => !a.Native).Select(a => a.Assembly.Name)
                 .Concat(_useRuntime ? new[] { _runtime.Value.Name } : Array.Empty<string>());
             _editor.IsEditorAssembly = IsEditorName;
-            _runtime.KitAssemblies = () => KitService.Kits.SelectMany(k => k.Assemblies).Where(a => !a.Native && !a.Assembly.IsEditor).Select(a => a.Assembly.Name);
+            _runtime.KitAssemblies = () => KitService.Kits.Where(k => !k.User).SelectMany(k => k.Assemblies).Where(a => !a.Native && !a.Assembly.IsEditor).Select(a => a.Assembly.Name);
             _runtime.IsEditorAssembly = IsEditorName;
             Validate();
         }
@@ -458,8 +459,12 @@ namespace xgEditor.CoreCLR
                     Error("##e_name", nameError, labelWidth);
                 changed |= DestinationRow(labelWidth);
                 ErrorFor("destination", labelWidth);
-                changed |= MountRow(labelWidth);
-                ErrorFor("mount", labelWidth);
+                changed |= KitGui.AddForRow(labelWidth, ref _user, !_useRuntime);
+                if (!_user)
+                {
+                    changed |= MountRow(labelWidth);
+                    ErrorFor("mount", labelWidth);
+                }
 
                 Gui.Space(6.0f);
                 using (var heading = Gui.Canvas("##asm_heading", new Vector2(0.0f, 18.0f)))
@@ -503,7 +508,7 @@ namespace xgEditor.CoreCLR
             if (_errors.Count > 0)
                 return;
             string name = _name.Text.Trim();
-            _failed = KitService.CreateFolderKit(name, Assemblies(), _destination, _useMount ? AssetIndex.Normalize(_mount.Text) : null);
+            _failed = KitService.CreateFolderKit(name, Assemblies(), _destination, _useMount ? AssetIndex.Normalize(_mount.Text) : null, _user);
             if (_failed is not null)
                 return;
             Destination = _destination;
@@ -686,7 +691,7 @@ namespace xgEditor.CoreCLR
                 errors["name"] = "A kit with that name already exists";
             if (KitService.ValidateDestination(_destination, name) is string destination)
                 errors["destination"] = destination;
-            if (_useMount && !AssetIndex.Normalize(_mount.Text).StartsWith(AssetIndex.RootFolder, StringComparison.OrdinalIgnoreCase))
+            if (_useMount && !_user && !AssetIndex.Normalize(_mount.Text).StartsWith(AssetIndex.RootFolder, StringComparison.OrdinalIgnoreCase))
                 errors["mount"] = "Choose a folder under Assets";
             if (!_useEditor && !_useRuntime)
                 errors["assemblies"] = "Choose at least one assembly";
@@ -752,6 +757,9 @@ namespace xgEditor.CoreCLR
         private const string Id = "Add Kit Folder##kit_folder";
 
         private KitService.FolderKitInfo? _info;
+        private bool _user;
+        // Test hook: true = Me, false = This Project.
+        public bool? HookUser { get; set; }
         private bool _open;
         private string? _error;
 
@@ -761,6 +769,7 @@ namespace xgEditor.CoreCLR
         public void Open(string folder)
         {
             _info = KitService.InspectFolder(folder);
+            _user = false;
             _error = null;
             _open = true;
             Debug.Log($"[Kits] Inspected the folder {_info.Folder}: kit {_info.Manifest?.Name}, {_info.Assemblies.Count} .xam file(s)" +
@@ -805,8 +814,16 @@ namespace xgEditor.CoreCLR
                     draw.Text(new Vector2(26.0f, KitGui.TextY(y, 22.0f)), Style.Color(StyleColor.IconWarning), KitGui.Fit(unreadable, rowWidth - 30.0f));
                 }
             }
+            if (HookUser is bool hooked)
+            {
+                HookUser = null;
+                _user = hooked;
+            }
             if (info.Error is null)
-                Gui.PropertyLabel("Adds", "The folder in place, linked to this project; nothing is copied");
+            {
+                KitGui.AddForRow(KitGui.LabelWidth(Gui.AvailableSize.x), ref _user, info.Assemblies.All(a => a.Assembly.IsEditor));
+                Gui.PropertyLabel("Adds", _user ? "The folder in place, for you in every project; nothing is copied" : "The folder in place, linked to this project; nothing is copied");
+            }
             string? problem = _error ?? info.Error;
             if (problem is not null)
             {
@@ -836,7 +853,7 @@ namespace xgEditor.CoreCLR
             }
             if (!commit || problem is not null)
                 return;
-            _error = KitService.AddFolderKit(info);
+            _error = KitService.AddFolderKit(info, _user);
             if (_error is null)
             {
                 Gui.ClosePopup();
@@ -857,10 +874,15 @@ namespace xgEditor.CoreCLR
         private List<(int State, string Text)> _steps = new();
         private string _name = string.Empty;
         private int _platform;
+        private bool _user;
+        private bool _inPlace;
         private bool _open;
         private string? _error;
 
         public Action<string>? Imported { get; set; }
+        // Test hook: true = Me, false = This Project.
+        public bool? HookUser { get; set; }
+        public bool HookCopy { get; set; }
         public bool? HookAnswer { get; set; }
 
         private bool Detected => _info is { PlatformSource: not "ask" };
@@ -870,6 +892,8 @@ namespace xgEditor.CoreCLR
             _info = KitDetect.Inspect(path);
             _name = KitService.KitIdFor(_info);
             _platform = Detected ? (_info.Platform == KitPlatform.Editor ? 0 : 1) : 0;
+            _user = Detected && _info.Platform == KitPlatform.Editor;
+            _inPlace = _user;
             _error = _info.Error;
             _steps = Steps(_info);
             _open = true;
@@ -983,6 +1007,21 @@ namespace xgEditor.CoreCLR
                     _error = null;
             }
             KitPlatform? chosen = Chosen();
+            if (HookUser is bool hooked)
+            {
+                HookUser = null;
+                _user = hooked;
+                _inPlace = hooked && !HookCopy;
+            }
+            if (KitGui.AddForRow(labelWidth, ref _user, chosen == KitPlatform.Editor))
+            {
+                _inPlace = _user;
+                _error = null;
+            }
+            _inPlace &= _user;
+            KitGui.ChoiceRow("load_from", "Load From", labelWidth, ref _inPlace,
+                (_user ? "Copy" : "Library Copy", _user ? "Copy the DLL into your kit folder" : "Copy the DLL into the project's Library folder", true),
+                ("Use in Place", _user ? "Load the DLL from where it is, so a new build of it is used the next time" : "The path is only valid on this computer, so a project kit is copied", _user));
             if (chosen is not null)
                 Gui.PropertyLabel("Detected", Detected && chosen == info.Platform ? HowDetected(info.PlatformSource) : HowDetected("ask"));
             Gui.PropertyLabel("Script Module", info.ScriptModule ? "Yes, attach on activate" : "No");
@@ -995,7 +1034,7 @@ namespace xgEditor.CoreCLR
             {
                 cancel |= ToggleButton.Draw(buttons.Draw, "##kit_icancel", Rect.FromXYWH(width - 178.0f, 4.0f, 80.0f, 22.0f), Icon.None, null, "Cancel", null, null, false, true, ToggleDot.None).Clicked();
                 commit |= ToggleButton.Draw(buttons.Draw, "##kit_iok", Rect.FromXYWH(width - 94.0f, 4.0f, 90.0f, 22.0f), Icon.None, null, "Add Kit", null,
-                    "Copy the DLL into Library/Kits and add the kit", true, info.Error is null, ToggleDot.None).Clicked();
+                    _inPlace ? "Add the kit without copying it" : "Copy the DLL and add the kit", true, info.Error is null, ToggleDot.None).Clicked();
             }
             if (HookAnswer is bool answer)
             {
@@ -1020,8 +1059,7 @@ namespace xgEditor.CoreCLR
                 _error = "This kit is already added";
                 return;
             }
-            string parent = picked == KitPlatform.Editor ? "editor.kernel" : "game.kernel";
-            _error = KitService.ImportDll(info, picked, true, parent, _name);
+            _error = KitService.ImportDll(info, picked, true, KitRules.DefaultParent(picked, info.References), _name, _user, _inPlace);
             if (_error is null)
             {
                 Gui.ClosePopup();

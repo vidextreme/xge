@@ -29,6 +29,8 @@ namespace xgEditor.CoreCLR
         private static string _imguiText = string.Empty;
         private static MainWindow.State? _restored;
         private static string _written = string.Empty;
+        private static readonly List<EditorLayoutFile.PanelEntry> _late = new();
+        private static int _lateVersion;
         private static string _pending = string.Empty;
         private static long _pendingSince;
         private static long _nextCheck;
@@ -81,9 +83,13 @@ namespace xgEditor.CoreCLR
         // panels. Extra instances of a unique panel are dropped.
         public static void ApplyPanels(bool openMissing)
         {
-            if (_loaded is null || ToolsOrNull() is not { } tools)
-                return;
-            foreach (EditorLayoutFile.PanelEntry entry in _loaded.Panels)
+            if (_loaded is not null && ToolsOrNull() is { } tools)
+                ApplyPanels(tools, _loaded.Panels, openMissing);
+        }
+
+        private static void ApplyPanels(Tools tools, IEnumerable<EditorLayoutFile.PanelEntry> panels, bool openMissing)
+        {
+            foreach (EditorLayoutFile.PanelEntry entry in panels)
             {
                 Type? type = FindType(tools, entry.Type);
                 if (type is null || (entry.Instance > 0 && IsUnique(type)))
@@ -141,9 +147,15 @@ namespace xgEditor.CoreCLR
             {
                 _panelsApplied = true;
                 ApplyPanels(true);
+                if (_loaded is not null && ToolsOrNull() is { } known)
+                {
+                    _late.AddRange(_loaded.Panels.Where(p => p.Open && FindType(known, p.Type) is null));
+                    _lateVersion = known.Version;
+                }
                 _loaded = null;
                 return;
             }
+            ApplyLate();
             long now = Environment.TickCount64;
             if (now < _nextCheck)
                 return;
@@ -162,6 +174,21 @@ namespace xgEditor.CoreCLR
             }
             if (now - _pendingSince >= SettleMilliseconds)
                 Write(json);
+        }
+
+        // Open panels of the saved layout whose types appear after the first Tick (a kit's module starts later). They stay
+        // in the file while the kit is off.
+        private static void ApplyLate()
+        {
+            if (_late.Count == 0 || ToolsOrNull() is not { } tools || tools.Version == _lateVersion)
+                return;
+            _lateVersion = tools.Version;
+            List<EditorLayoutFile.PanelEntry> found = _late.Where(p => FindType(tools, p.Type) is not null).ToList();
+            if (found.Count == 0)
+                return;
+            _late.RemoveAll(found.Contains);
+            ApplyPanels(tools, found, true);
+            _lateVersion = tools.Version;
         }
 
         public static void Save()
@@ -210,6 +237,7 @@ namespace xgEditor.CoreCLR
                     State = panelState,
                 });
             }
+            layout.Panels.AddRange(_late);
             return layout;
         }
 

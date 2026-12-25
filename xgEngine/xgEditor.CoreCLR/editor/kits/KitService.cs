@@ -40,13 +40,18 @@ namespace xgEditor.CoreCLR
         // Its files clash by GUID with an earlier kit, so it isn't activated.
         public string? Blocked { get; set; }
 
+        // The user's own kit (their settings folder), not one of the project's.
+        public bool User { get; init; }
+        // User kits: switched off in this project.
+        public bool OffHere { get; set; }
+
         public string Id => Entry.Id;
         public string Name => Manifest.Name.Length > 0 ? Manifest.Name : Entry.Id;
         public string Version => Manifest.Version.Length > 0 ? Manifest.Version : Entry.Version;
         public bool IsFolder => Entry.Type == KitType.Folder;
         public bool IsDll => Entry.Type == KitType.Dll;
-        public bool Enabled => Entry.Enabled;
-        public bool Active => Entry.Enabled && Error is null && Blocked is null;
+        public bool Enabled => User ? !OffHere : Entry.Enabled;
+        public bool Active => Enabled && Error is null && Blocked is null;
         public bool IsGit => Entry.Type == KitType.Git;
         public bool IsScriptModule => IsDll && (Entry.ScriptModule is not null || Assemblies.Any(a => a.ScriptModule));
         public KitPlatform Platform => Assemblies.Count > 0 ? KitRules.PlatformOf(Assemblies.Select(a => a.Assembly.Platform)) : Manifest.Platform;
@@ -54,7 +59,7 @@ namespace xgEditor.CoreCLR
             : Error is not null || Blocked is not null || KitService.BuildErrorsOf(this).Count > 0 ? KitState.Error : KitState.Active;
         public string StateText => State switch
         {
-            KitState.Paused => "Paused",
+            KitState.Paused => User ? $"Off in {ProjectService.Current?.Name}" : "Paused",
             KitState.Future => "Not supported yet",
             KitState.Error => Error ?? (Blocked is not null ? "Not activated" : "Build error"),
             _ => "Active",
@@ -71,7 +76,7 @@ namespace xgEditor.CoreCLR
     // A file of a kit: kit-relative path, file, GUID and hash.
     public sealed record KitAssetEntry(string Path, string Full, string Guid, string? Hash);
 
-    // The open project's kits (ProjectSettings/Kits.json): resolves them, gives the asset index their roots, writes the
+    // The open project's kits (ProjectSettings/Kits.json) and the user's own (UserRegistryPath, in every project): resolves them, gives the asset index their roots, writes the
     // kit projects the script build compiles, loads their assemblies and script modules, extracts DLL kits' assets and
     // copies kit files into Assets.
     public static class KitService
@@ -81,6 +86,8 @@ namespace xgEditor.CoreCLR
 
         private static ProjectInfo? _project;
         private static KitRegistry _registry = new();
+        private static KitRegistry _userRegistry = new();
+        private static KitSwitches _switches = new();
         private static readonly List<Kit> _kits = new();
         private static readonly Dictionary<string, LoadedScriptModule?> _managedModules = new(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _nativeModules = new(StringComparer.OrdinalIgnoreCase);
@@ -102,6 +109,11 @@ namespace xgEditor.CoreCLR
         public static int Version => _version + Volatile.Read(ref _buildCount);
         public static bool IsOpen => _project is not null;
         public static string RegistryPath => Path.Combine(_project?.Root ?? string.Empty, "ProjectSettings", KitRegistry.FileName);
+        public static string UserRegistryPath => Path.Combine(SettingsPageContext.GlobalFolder, KitRegistry.FileName);
+        private static string SwitchesPath => Path.Combine(_project?.Root ?? string.Empty, "UserSettings", KitRegistry.FileName);
+        private static string EditorFolder => Path.GetDirectoryName(Environment.ProcessPath) ?? Environment.CurrentDirectory;
+        // Copies of the user's DLL kits, for every project.
+        private static string UserStorePath(string id) => Path.Combine(Path.GetDirectoryName(SettingsPageContext.GlobalFolder)!, "Kits", id);
         public static string LibraryKits => Path.Combine(_project?.LibraryPath ?? string.Empty, "Kits");
         public static string ProjectsFolder => Path.Combine(LibraryKits, ProjectsName);
         public static string OutputFolder(string kitId) => Path.Combine(LibraryKits, kitId);
@@ -149,15 +161,92 @@ namespace xgEditor.CoreCLR
                     dropped = true;
                     Debug.Log($"[Kits] The copy of {entry.Id}/{path} was deleted; the kit file is used again");
                 }
-                _kits.Add(Resolve(entry));
+                _kits.Add(Resolve(entry, false));
             }
+            LoadUserKits();
             if (dropped)
                 Save();
             FindBlocked();
             _version++;
         }
 
-        private static Kit Resolve(KitEntry entry)
+        private static void LoadUserKits()
+        {
+            try
+            {
+                _userRegistry = KitRegistry.Read(UserRegistryPath);
+                _switches = KitSwitches.Read(SwitchesPath);
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Kits] Can't read your own kits: {e.Message}");
+                _userRegistry = new KitRegistry();
+                return;
+            }
+            foreach (KitEntry entry in _userRegistry.Kits)
+            {
+                if (_registry.Find(entry.Id) is not null)
+                {
+                    Debug.Log($"[Kits] The project has its own {entry.Id}, so yours isn't used here");
+                    continue;
+                }
+                Kit kit = Resolve(entry, true);
+                if (kit.Error is null)
+                    kit.Error = KitRules.ValidateUserKit(kit.Assemblies.Select(a => a.Assembly.Platform));
+                _kits.Add(kit);
+            }
+        }
+
+        // Changes the user's list as it is on disk now, because another editor may have changed it.
+        private static string? EditUserKits(Action<KitRegistry> change)
+        {
+            try
+            {
+                KitRegistry fresh = KitRegistry.Read(UserRegistryPath);
+                change(fresh);
+                fresh.Write(UserRegistryPath);
+                _userRegistry = fresh;
+                return null;
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Kits] Can't change {UserRegistryPath}: {e.Message}");
+                return e.Message;
+            }
+        }
+
+        private static void Save(Kit kit)
+        {
+            if (!kit.User)
+            {
+                Save();
+                return;
+            }
+            EditUserKits(registry =>
+            {
+                int index = registry.Kits.FindIndex(k => string.Equals(k.Id, kit.Id, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                    registry.Kits[index] = kit.Entry;
+            });
+        }
+
+        private static void SaveSwitch(string id, bool on)
+        {
+            try
+            {
+                KitSwitches fresh = KitSwitches.Read(SwitchesPath);
+                fresh.Set(id, on);
+                if (fresh.Off.Count > 0 || File.Exists(SwitchesPath))
+                    fresh.Write(SwitchesPath);
+                _switches = fresh;
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                Debug.LogError($"[Kits] Can't change {SwitchesPath}: {e.Message}");
+            }
+        }
+
+        private static Kit Resolve(KitEntry entry, bool user)
         {
             ProjectInfo project = _project!;
             if (entry.Type == KitType.Folder)
@@ -165,7 +254,7 @@ namespace xgEditor.CoreCLR
                 string full = FullPathOf(entry.Source);
                 string rel = AssetIndex.KitsFolder + "/" + entry.Id;
                 if (!Directory.Exists(full))
-                    return new Kit { Entry = entry, Manifest = new KitInfo { Name = entry.Id }, RelRoot = rel, RootFull = full, Error = $"The kit folder {full} is missing" };
+                    return new Kit { User = user, OffHere = user && _switches.IsOff(entry.Id), Entry = entry, Manifest = new KitInfo { Name = entry.Id }, RelRoot = rel, RootFull = full, Error = $"The kit folder {full} is missing" };
                 List<string> xams = FindAssemblyFiles(full);
                 List<(string, KitAssembly)> read = new();
                 List<string> problems = new();
@@ -180,7 +269,7 @@ namespace xgEditor.CoreCLR
                         problems.Add($"Can't read {Path.GetFileName(xam)}: {e.Message}");
                     }
                 }
-                Kit kit = new() { Entry = entry, Manifest = KitInfo.From(entry.Id, read), RelRoot = rel, RootFull = full };
+                Kit kit = new() { User = user, OffHere = user && _switches.IsOff(entry.Id), Entry = entry, Manifest = KitInfo.From(entry.Id, read), RelRoot = rel, RootFull = full };
                 kit.Warnings.AddRange(problems);
                 if (xams.Count == 0)
                     kit.Error = $"No {KitAssembly.Extension} files in {full}";
@@ -205,9 +294,11 @@ namespace xgEditor.CoreCLR
 
             if (entry.Type == KitType.Dll)
             {
-                string store = StorePath(entry.Id);
+                string store = !user ? StorePath(entry.Id) : entry.InPlace == true ? Path.GetDirectoryName(KitSource.Resolve(entry.Source, EditorFolder))! : UserStorePath(entry.Id);
                 Kit kit = new()
                 {
+                    User = user,
+                    OffHere = user && _switches.IsOff(entry.Id),
                     Entry = entry,
                     Manifest = new KitInfo { Name = entry.Id, Version = entry.Version, Platform = entry.Platform },
                     RelRoot = AssetIndex.KitsFolder + "/" + entry.Id,
@@ -220,7 +311,7 @@ namespace xgEditor.CoreCLR
                     string path = Path.Combine(store, file.Name);
                     if (!File.Exists(path))
                     {
-                        kit.Error = $"Library/Kits/{entry.Id}/{file.Name} is missing; import the DLL again";
+                        kit.Error = user ? $"{path.Replace('\\', '/')} is missing" : $"Library/Kits/{entry.Id}/{file.Name} is missing; import the DLL again";
                         continue;
                     }
                     KitDllInfo info = KitDetect.Inspect(path);
@@ -258,6 +349,8 @@ namespace xgEditor.CoreCLR
 
             return new Kit
             {
+                User = user,
+                OffHere = user && _switches.IsOff(entry.Id),
                 Entry = entry,
                 Manifest = new KitInfo { Name = entry.Id, Version = entry.Version },
                 RelRoot = AssetIndex.KitsFolder + "/" + entry.Id,
@@ -352,7 +445,7 @@ namespace xgEditor.CoreCLR
         // Asset index and the editor-only rule
         // ------------------------------------------------------------
 
-        private static IReadOnlyList<AssetRoot> Roots() => _kits.Where(k => k.Active)
+        private static IReadOnlyList<AssetRoot> Roots() => _kits.Where(k => k.Active && !k.User)
             .Select(k => new AssetRoot(k.RelRoot, k.RootFull, k.Id, k.IsDll, path => OverriddenBy(k, path))).ToList();
 
         public static Kit? KitOf(string relPath)
@@ -378,10 +471,11 @@ namespace xgEditor.CoreCLR
             return kit.Platform == KitPlatform.Editor ? true : null;
         }
 
-        // The kit's files on disk (not the copies in Assets), with their GUIDs: from their metas, else derived.
+        // The kit's files on disk (not the copies in Assets), with their GUIDs: from their metas, else derived. None for
+        // a user kit: the project's assets must not refer to something only one person has.
         public static IReadOnlyList<KitAssetEntry> FilesOf(Kit kit)
         {
-            if (!Directory.Exists(kit.RootFull))
+            if (kit.User || !Directory.Exists(kit.RootFull))
                 return Array.Empty<KitAssetEntry>();
             long stamp = Directory.GetLastWriteTimeUtc(kit.RootFull).Ticks;
             foreach (string dir in Directory.EnumerateDirectories(kit.RootFull, "*", SearchOption.AllDirectories))
@@ -424,12 +518,13 @@ namespace xgEditor.CoreCLR
         public static bool HasEditorAssemblies => AssemblyNames(true).Count > 0;
 
         // The <ItemGroup> the generated project csproj (editor = the editor scripts' csproj) adds for its kits.
+        // User kits are built with the project but never referenced by its scripts.
         // A player build (xge.Player.targets) compiles the scripts against the kits the editor has built.
         public static string CsprojItems(bool editor)
         {
             List<(string, bool)> projects = FolderAssemblies().Where(p => p.Assembly.Assembly.IsEditor == editor)
-                .Select(p => (ProjectPathOf(p.Assembly.Assembly), p.Assembly.Assembly.AutoReferenced)).ToList();
-            List<string> dlls = ManagedDllAssemblies().Where(p => p.Assembly.Assembly.IsEditor == editor).Select(p => p.Assembly.File).ToList();
+                .Select(p => (ProjectPathOf(p.Assembly.Assembly), p.Assembly.Assembly.AutoReferenced && !p.Kit.User)).ToList();
+            List<string> dlls = ManagedDllAssemblies().Where(p => !p.Kit.User && p.Assembly.Assembly.IsEditor == editor).Select(p => p.Assembly.File).ToList();
             if (editor)
             {
                 projects.AddRange(FolderAssemblies().Where(p => !p.Assembly.Assembly.IsEditor).Select(p => (ProjectPathOf(p.Assembly.Assembly), p.Assembly.Assembly.AutoReferenced)));
@@ -543,7 +638,7 @@ namespace xgEditor.CoreCLR
                                 yield return script;
                     }
                 }
-                else
+                else if (!kit.User)
                 {
                     foreach (KitAssemblyInfo assembly in kit.Assemblies)
                         yield return assembly.File;
@@ -658,12 +753,14 @@ namespace xgEditor.CoreCLR
         {
             KitScriptModule module = kit.Entry.ScriptModule!;
             KitAssemblyInfo? assembly = kit.Assemblies.FirstOrDefault(a => a.ScriptModule && (module.File.Length == 0 || string.Equals(Path.GetFileName(a.File), module.File, StringComparison.OrdinalIgnoreCase)));
-            if (assembly is null || IsModuleRunning(kit))
+            if (assembly is null)
                 return;
             string id = module.Id.Length > 0 ? module.Id : "kit." + kit.Id;
             string? group = string.IsNullOrEmpty(module.Group) ? null : module.Group;
             ScriptRuntime.RunBetweenFrames(() =>
             {
+                if (_nativeModules.Contains(id) || _managedModules.ContainsKey(id))
+                    return;
                 if (assembly.Native)
                 {
                     if (ScriptRuntime.AddScriptModule(id, assembly.File, module.Parent, group))
@@ -676,7 +773,7 @@ namespace xgEditor.CoreCLR
                 }
                 else
                 {
-                    LoadedScriptModule? loaded = ScriptModuleLoader.Load(id, assembly.File, null, module.Parent, group);
+                    LoadedScriptModule? loaded = ScriptModuleLoader.Load(id, assembly.File, null, module.Parent, group, fallbackFolder: EditorFolder);
                     if (loaded is not null)
                     {
                         _managedModules[id] = loaded;
@@ -707,17 +804,19 @@ namespace xgEditor.CoreCLR
         {
             if (KitRules.ValidateKitName(id) is string error)
                 return error;
-            if (_registry.Find(id) is not null)
+            if (_registry.Find(id) is not null || _userRegistry.Find(id) is not null)
                 return $"A kit named {id} is already installed";
             return null;
         }
 
         // Creates <destination>/<name>/ (destination: a folder outside the project) with each include folder and its .xam,
-        // then links the kit in place. Returns null on success, otherwise the reason.
-        public static string? CreateFolderKit(string name, IReadOnlyList<KitAssembly> assemblies, string destination, string? mount = null)
+        // then links the kit in place, for the project or (user) for this person. Returns null on success, otherwise the reason.
+        public static string? CreateFolderKit(string name, IReadOnlyList<KitAssembly> assemblies, string destination, string? mount = null, bool user = false)
         {
             if (_project is null)
                 return "No project is open";
+            if (user && KitRules.ValidateUserKit(assemblies.Select(a => a.Platform)) is string runtime)
+                return runtime;
             if (ValidateNewId(name) is string error)
                 return error;
             if (ValidateDestination(destination, name) is string problem)
@@ -737,18 +836,28 @@ namespace xgEditor.CoreCLR
             {
                 return e.Message;
             }
-            _registry.Kits.Add(new KitEntry
+            string? failed = Add(user, new KitEntry
             {
                 Id = name,
                 Type = KitType.Folder,
-                Source = SourceFor(full),
+                Source = user ? KitSource.Store(full, EditorFolder) : SourceFor(full),
                 Version = assemblies.Select(a => a.Version).FirstOrDefault(v => v.Length > 0) ?? string.Empty,
                 Platform = KitRules.PlatformOf(assemblies),
-                Mount = mount is { Length: > 0 } ? mount : null,
+                Mount = !user && mount is { Length: > 0 } ? mount : null,
             });
-            Save();
+            if (failed is not null)
+                return failed;
             Debug.LogSuccess($"[Kits] Created the folder kit {name} in {full}");
             Changed(true);
+            return null;
+        }
+
+        private static string? Add(bool user, KitEntry entry)
+        {
+            if (user)
+                return EditUserKits(registry => registry.Kits.Add(entry));
+            _registry.Kits.Add(entry);
+            Save();
             return null;
         }
 
@@ -808,7 +917,7 @@ namespace xgEditor.CoreCLR
                 error = "Choose a folder outside the project";
             else if (assemblies.Count == 0)
                 error = $"No {KitAssembly.Extension} files in this folder";
-            else if (_registry.Kits.Any(k => k.Type == KitType.Folder && string.Equals(FullPathOf(k.Source).TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase)))
+            else if (_kits.Any(k => k.IsFolder && string.Equals(k.RootFull.TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase)))
                 error = "This folder is already added";
             else
                 error = ValidateNewId(name);
@@ -816,28 +925,32 @@ namespace xgEditor.CoreCLR
         }
 
         // Links the folder kit InspectFolder described, in place. Returns null on success, otherwise the reason.
-        public static string? AddFolderKit(FolderKitInfo info)
+        public static string? AddFolderKit(FolderKitInfo info, bool user = false)
         {
             if (_project is null)
                 return "No project is open";
             if (info.Error is not null || info.Manifest is null)
                 return info.Error ?? "The folder isn't a kit";
-            _registry.Kits.Add(new KitEntry
+            if (user && KitRules.ValidateUserKit(info.Assemblies.Select(a => a.Assembly.Platform)) is string runtime)
+                return runtime;
+            string? failed = Add(user, new KitEntry
             {
                 Id = info.Manifest.Name,
                 Type = KitType.Folder,
-                Source = SourceFor(info.Folder),
+                Source = user ? KitSource.Store(info.Folder, EditorFolder) : SourceFor(info.Folder),
                 Version = info.Manifest.Version,
                 Platform = info.Manifest.Platform,
             });
-            Save();
+            if (failed is not null)
+                return failed;
             Debug.LogSuccess($"[Kits] Added the folder kit {info.Manifest.Name} from {info.Folder}");
             Changed(true);
             return null;
         }
 
         // Copies a DLL (and its PDB, plus a native DLL's .xam) into Library/Kits/<id>/ and installs or updates the kit.
-        public static string? ImportDll(KitDllInfo info, KitPlatform platform, bool attachModule, string parent, string? id = null)
+        // user: into the user's list, with the copy in their own kit folder, or no copy at all (inPlace).
+        public static string? ImportDll(KitDllInfo info, KitPlatform platform, bool attachModule, string parent, string? id = null, bool user = false, bool inPlace = false)
         {
             if (_project is null)
                 return "No project is open";
@@ -846,23 +959,22 @@ namespace xgEditor.CoreCLR
             id ??= KitIdFor(info);
             if (KitRules.ValidateKitName(id) is string invalid)
                 return invalid;
-            KitEntry? entry = _registry.Find(id);
+            if (user && KitRules.ValidateUserKit(new[] { platform }) is string runtime)
+                return runtime;
+            if ((user ? _registry : _userRegistry).Find(id) is not null)
+                return user ? $"The project already has {id}" : $"{id} is already one of your own kits";
+            KitEntry? entry = (user ? _userRegistry : _registry).Find(id);
             if (entry is not null && entry.Type != KitType.Dll)
                 return $"{id} is already installed as a {entry.Type.ToString().ToLowerInvariant()} kit";
-            string store = StorePath(id);
+            if (entry is not null && user && (inPlace || entry.InPlace == true))
+                return "This kit is already added";
+            inPlace &= user;
+            string store = user ? UserStorePath(id) : StorePath(id);
             string name = Path.GetFileName(info.Path);
             try
             {
-                Directory.CreateDirectory(store);
-                File.Copy(info.Path, Path.Combine(store, name), true);
-                string pdb = Path.ChangeExtension(info.Path, ".pdb");
-                if (File.Exists(pdb))
-                    File.Copy(pdb, Path.Combine(store, Path.GetFileName(pdb)), true);
-                string sidecar = KitDetect.SidecarOf(info.Path);
-                if (!info.Managed && File.Exists(sidecar))
-                    File.Copy(sidecar, Path.Combine(store, Path.GetFileName(sidecar)), true);
-                if (info.Managed && File.Exists(Path.ChangeExtension(info.Path, ".runtimeconfig.json")))
-                    File.Copy(Path.ChangeExtension(info.Path, ".runtimeconfig.json"), Path.Combine(store, Path.GetFileName(Path.ChangeExtension(info.Path, ".runtimeconfig.json"))), true);
+                if (!inPlace)
+                    CopyDll(info, store, name);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -870,22 +982,51 @@ namespace xgEditor.CoreCLR
             }
             bool added = entry is null;
             entry ??= new KitEntry { Id = id, Type = KitType.Dll };
-            entry.Source = info.Path;
+            entry.Source = user ? KitSource.Store(info.Path, EditorFolder) : info.Path;
+            entry.InPlace = inPlace ? true : null;
             entry.Version = info.Manifest?.Version ?? info.AssemblyVersion;
             entry.Files.RemoveAll(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
-            entry.Files.Add(new KitFile { Name = name, Hash = KitGuids.HashFile(Path.Combine(store, name)) ?? string.Empty, Platform = platform, Native = !info.Managed });
+            entry.Files.Add(new KitFile { Name = name, Hash = inPlace ? string.Empty : KitGuids.HashFile(Path.Combine(store, name)) ?? string.Empty, Platform = platform, Native = !info.Managed });
             entry.Platform = KitRules.PlatformOf(entry.Files.Select(f => f.Platform));
             if (info.ScriptModule)
                 entry.ScriptModule = new KitScriptModule { Attach = attachModule, Id = "kit." + id, Parent = parent, File = name };
-            if (added)
-                _registry.Kits.Add(entry);
-            Save();
+            if (user)
+            {
+                string? failed = EditUserKits(registry =>
+                {
+                    registry.Kits.RemoveAll(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase));
+                    registry.Kits.Add(entry);
+                });
+                if (failed is not null)
+                    return failed;
+            }
+            else
+            {
+                if (added)
+                    _registry.Kits.Add(entry);
+                Save();
+            }
             Load();
             if (Find(id) is Kit kit)
                 Extract(kit, true);
-            Debug.LogSuccess($"[Kits] {(added ? "Imported" : "Updated")} the DLL kit {id} from {info.Path} ({platform}{(info.ScriptModule ? ", script module" : string.Empty)})");
-            Changed(true);
+            Debug.LogSuccess($"[Kits] {(added ? "Imported" : "Updated")} the DLL kit {id} from {info.Path} ({platform}{(info.ScriptModule ? ", script module" : string.Empty)}{(user ? ", for every project" : string.Empty)})");
+            Changed(!user || !info.ScriptModule);
+            StartModules();
             return null;
+        }
+
+        private static void CopyDll(KitDllInfo info, string store, string name)
+        {
+            Directory.CreateDirectory(store);
+            File.Copy(info.Path, Path.Combine(store, name), true);
+            string pdb = Path.ChangeExtension(info.Path, ".pdb");
+            if (File.Exists(pdb))
+                File.Copy(pdb, Path.Combine(store, Path.GetFileName(pdb)), true);
+            string sidecar = KitDetect.SidecarOf(info.Path);
+            if (!info.Managed && File.Exists(sidecar))
+                File.Copy(sidecar, Path.Combine(store, Path.GetFileName(sidecar)), true);
+            if (info.Managed && File.Exists(Path.ChangeExtension(info.Path, ".runtimeconfig.json")))
+                File.Copy(Path.ChangeExtension(info.Path, ".runtimeconfig.json"), Path.Combine(store, Path.GetFileName(Path.ChangeExtension(info.Path, ".runtimeconfig.json"))), true);
         }
 
         public static string KitIdFor(KitDllInfo info)
@@ -898,14 +1039,20 @@ namespace xgEditor.CoreCLR
 
         public static void SetEnabled(Kit kit, bool enabled)
         {
-            if (kit.Entry.Enabled == enabled)
+            if (kit.Enabled == enabled)
                 return;
-            kit.Entry.Enabled = enabled;
+            if (kit.User)
+                kit.OffHere = !enabled;
+            else
+                kit.Entry.Enabled = enabled;
             if (!enabled && kit.Entry.ScriptModule is { } module && IsModuleRunning(kit))
                 StopModule(module);
-            Save();
-            Debug.Log($"[Kits] {(enabled ? "Enabled" : "Disabled")} {kit.Id}");
-            Changed(true);
+            if (kit.User)
+                SaveSwitch(kit.Id, enabled);
+            else
+                Save();
+            Debug.Log($"[Kits] {(enabled ? "Enabled" : "Disabled")} {kit.Id}{(kit.User ? " in this project" : string.Empty)}");
+            Changed(!kit.User || !kit.IsScriptModule);
             if (enabled && Find(kit.Id) is Kit fresh && fresh.IsDll)
             {
                 Extract(fresh, false);
@@ -918,7 +1065,7 @@ namespace xgEditor.CoreCLR
             if (kit.Entry.ScriptModule is not { } module || module.Attach == attach)
                 return;
             module.Attach = attach;
-            Save();
+            Save(kit);
             if (attach && kit.Active)
                 StartModule(kit);
             else if (!attach && IsModuleRunning(kit))
@@ -929,7 +1076,7 @@ namespace xgEditor.CoreCLR
         // DLL kits: the platform chosen in the Kits panel (it overrides what was detected).
         public static void SetPlatform(Kit kit, KitPlatform platform)
         {
-            if (!kit.IsDll || kit.Entry.Platform == platform)
+            if (!kit.IsDll || kit.User || kit.Entry.Platform == platform)
                 return;
             kit.Entry.Platform = platform;
             foreach (KitFile file in kit.Entry.Files.Where(f => !f.Native))
@@ -947,24 +1094,36 @@ namespace xgEditor.CoreCLR
             if (running)
                 StopModule(module);
             module.Parent = parent;
-            Save();
+            Save(kit);
             if (running && module.Attach && kit.Active)
                 StartModule(kit);
             _version++;
         }
 
-        // Unregisters the kit. A DLL kit's files and extracted assets are deleted; a folder kit's folder stays.
+        // Unregisters the kit, a user kit from every project. A DLL kit's files and extracted assets are deleted, but not a
+        // DLL used in place; a folder kit's folder stays.
         public static void Remove(Kit kit)
         {
             if (kit.Entry.ScriptModule is { } module && IsModuleRunning(kit))
                 StopModule(module);
-            _registry.Kits.RemoveAll(k => string.Equals(k.Id, kit.Id, StringComparison.OrdinalIgnoreCase));
-            Save();
-            if (kit.IsDll)
+            if (kit.User)
+            {
+                if (EditUserKits(registry => registry.Kits.RemoveAll(k => string.Equals(k.Id, kit.Id, StringComparison.OrdinalIgnoreCase))) is not null)
+                    return;
+                SaveSwitch(kit.Id, true);
+                if (kit.IsDll && kit.Entry.InPlace != true)
+                    TryDelete(UserStorePath(kit.Id));
+            }
+            else
+            {
+                _registry.Kits.RemoveAll(k => string.Equals(k.Id, kit.Id, StringComparison.OrdinalIgnoreCase));
+                Save();
+            }
+            if (kit.IsDll && !kit.User)
                 TryDelete(Path.GetDirectoryName(kit.RootFull)!);
             TryDelete(OutputFolder(kit.Id));
             Debug.Log($"[Kits] Removed {kit.Id}{(kit.IsFolder ? $" (its folder {kit.RootFull} stays)" : string.Empty)}");
-            Changed(true);
+            Changed(!kit.User || !kit.IsScriptModule);
         }
 
         // Copies a folder kit's built assemblies (with everything embedded) to Library/Kits/_Export/<name>/.
@@ -1059,7 +1218,7 @@ namespace xgEditor.CoreCLR
         // kit's root, one folder per assembly. Skipped when the DLLs haven't changed since the last extraction.
         public static void Extract(Kit kit, bool force)
         {
-            if (!kit.IsDll)
+            if (!kit.IsDll || kit.User)
                 return;
             string stampPath = Path.Combine(Path.GetDirectoryName(kit.RootFull)!, "extracted.txt");
             string stamp = string.Join("\n", kit.Entry.Files.Select(f => f.Name + "|" + (KitGuids.HashFile(Path.Combine(kit.StoreFull, f.Name)) ?? string.Empty)));

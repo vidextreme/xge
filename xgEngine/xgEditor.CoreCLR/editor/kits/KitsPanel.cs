@@ -9,11 +9,12 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The project's kits. Left: search, the icon-only + menu, filters and the Editor Kits / Runtime Kits groups. Right:
+    // The user's and the project's kits. Left: search, the icon-only + menu, filters and the User Editor Kits (in every
+    // project), Editor Kits and Runtime Kits groups. Right:
     // the selected kit's header (Active, remove) over Inspector-style side tabs whose sections depend on the kit's
     // source. Settings edits (Active, platform, script module, .xam files) wait for Apply in the footer; asset copies
     // and conflict choices act at once.
-    [PanelTool("Kits", Icon = "Puzzle", Unique = true, Priority = 35, Tooltip = "Folder and DLL kits of the project")]
+    [PanelTool("Kits", Icon = "Puzzle", Unique = true, Priority = 35, Tooltip = "Folder and DLL kits of the project, and your own")]
     public sealed class KitsPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 24.0f;
@@ -25,9 +26,10 @@ namespace xgEditor.CoreCLR
         private const float MinList = 220.0f;
         private const float MinDetails = 300.0f;
 
-        private enum Filter { All, Editor, Runtime, Conflicts, Errors }
+        private enum Group { User, Editor, Runtime }
+        private enum Filter { All, User, Editor, Runtime, Conflicts, Errors }
 
-        private static readonly string[] _parents = { "game.kernel", "editor.kernel", "game.project" };
+        private static readonly string[] _parents = { "game.kernel", "editor.kernel", "editor", "game.project" };
         private static readonly string[] _platforms = { "Editor", "Runtime" };
 
         private sealed class Draft
@@ -52,9 +54,8 @@ namespace xgEditor.CoreCLR
         private string? _selected;
         private string _tab = "all";
         private Filter _filter;
-        private float _listWidth = 300.0f;
-        private bool _editorFolded;
-        private bool _runtimeFolded;
+        private float _listWidth = 346.0f;
+        private readonly HashSet<Group> _folded = new();
         private bool _plusOpen;
         private bool _hookMenu;
         private string? _assetSelected;
@@ -91,8 +92,9 @@ namespace xgEditor.CoreCLR
             ["tab"] = _tab,
             ["filter"] = _filter.ToString(),
             ["listWidth"] = MathF.Round(_listWidth),
-            ["editorFolded"] = _editorFolded,
-            ["runtimeFolded"] = _runtimeFolded,
+            ["userFolded"] = _folded.Contains(Group.User),
+            ["editorFolded"] = _folded.Contains(Group.Editor),
+            ["runtimeFolded"] = _folded.Contains(Group.Runtime),
             ["createDestination"] = _create.Destination,
         };
 
@@ -102,8 +104,10 @@ namespace xgEditor.CoreCLR
             _tab = LayoutState.Text(state, "tab") ?? "all";
             _filter = Enum.TryParse(LayoutState.Text(state, "filter"), out Filter filter) ? filter : Filter.All;
             _listWidth = LayoutState.Number(state, "listWidth", _listWidth);
-            _editorFolded = state["editorFolded"] is JsonValue e && e.TryGetValue(out bool editorFolded) && editorFolded;
-            _runtimeFolded = state["runtimeFolded"] is JsonValue r && r.TryGetValue(out bool runtimeFolded) && runtimeFolded;
+            _folded.Clear();
+            foreach ((Group group, string key) in new[] { (Group.User, "userFolded"), (Group.Editor, "editorFolded"), (Group.Runtime, "runtimeFolded") })
+                if (state[key] is JsonValue value && value.TryGetValue(out bool folded) && folded)
+                    _folded.Add(group);
             _create.Destination = LayoutState.Text(state, "createDestination") ?? string.Empty;
         }
 
@@ -197,9 +201,10 @@ namespace xgEditor.CoreCLR
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, FooterHeight), Style.Color(StyleColor.ToolbarBg));
             draw.Line(new Vector2(0.0f, 0.5f), new Vector2(width, 0.5f), Style.Color(StyleColor.Border));
             IReadOnlyList<Kit> kits = KitService.Kits;
-            int editor = kits.Count(k => InGroup(k, KitPlatform.Editor));
-            int runtime = kits.Count(k => InGroup(k, KitPlatform.Runtime));
-            string summary = $"{kits.Count} kit{(kits.Count == 1 ? string.Empty : "s")} · {editor} editor, {runtime} runtime";
+            int user = kits.Count(k => k.User);
+            int editor = kits.Count(k => InGroup(k, Group.Editor));
+            int runtime = kits.Count(k => InGroup(k, Group.Runtime));
+            string summary = $"{kits.Count} kit{(kits.Count == 1 ? string.Empty : "s")} · {user} user, {editor} editor, {runtime} runtime";
             draw.Text(new Vector2(10.0f, KitGui.TextY(0.0f, FooterHeight)), Style.Color(StyleColor.TextDim), summary);
             bool dirty = IsDirty;
             float right = width - 6.0f;
@@ -306,7 +311,7 @@ namespace xgEditor.CoreCLR
             {
                 KitAssemblyEditor editor = new() { Root = kit.RootFull, FolderEditable = false };
                 editor.Load(assembly.Assembly);
-                editor.KitAssemblies = () => KitService.Kits.Where(k => !string.Equals(k.Id, kit.Id, StringComparison.OrdinalIgnoreCase))
+                editor.KitAssemblies = () => KitService.Kits.Where(k => (kit.User || !k.User) && !string.Equals(k.Id, kit.Id, StringComparison.OrdinalIgnoreCase))
                     .SelectMany(k => k.Assemblies).Where(a => !a.Native).Select(a => a.Assembly.Name)
                     .Concat(editors.Where(e => !ReferenceEquals(e, editor)).Select(e => e.Value.Name));
                 editor.IsEditorAssembly = name => editors.Any(e => e.Value.IsEditor && string.Equals(e.Value.Name, name, StringComparison.OrdinalIgnoreCase))
@@ -321,7 +326,10 @@ namespace xgEditor.CoreCLR
         // List
         // ------------------------------------------------------------
 
-        private static bool InGroup(Kit kit, KitPlatform group) => kit.Platform == group || kit.Platform == KitPlatform.Both;
+        private static bool InGroup(Kit kit, Group group) => kit.User ? group == Group.User
+            : group != Group.User && (kit.Platform == KitPlatform.Both || kit.Platform == (group == Group.Editor ? KitPlatform.Editor : KitPlatform.Runtime));
+
+        private static string TitleOf(Group group) => group switch { Group.User => "User Editor Kits", Group.Editor => "Editor Kits", _ => "Runtime Kits" };
 
         private bool Matches(Kit kit, string query)
         {
@@ -329,8 +337,9 @@ namespace xgEditor.CoreCLR
                 return false;
             return _filter switch
             {
-                Filter.Editor => InGroup(kit, KitPlatform.Editor),
-                Filter.Runtime => InGroup(kit, KitPlatform.Runtime),
+                Filter.User => kit.User,
+                Filter.Editor => InGroup(kit, Group.Editor) || kit.User,
+                Filter.Runtime => InGroup(kit, Group.Runtime),
                 Filter.Conflicts => KitService.ConflictRows(kit).Count > 0,
                 Filter.Errors => kit.State == KitState.Error,
                 _ => true,
@@ -358,71 +367,87 @@ namespace xgEditor.CoreCLR
                 }
                 DrawPlusMenu();
             }
-            using (var bar = Gui.Canvas("##kits_filter", new Vector2(size.x, 30.0f)))
+            float FilterWidth(Filter filter) => Gui.MeasureText(filter.ToString()).x + 20.0f;
+            int lines = 1;
+            float used = 6.0f;
+            foreach (Filter filter in Enum.GetValues<Filter>())
+            {
+                if (used > 6.0f && used + FilterWidth(filter) > size.x - 4.0f)
+                {
+                    lines++;
+                    used = 6.0f;
+                }
+                used += FilterWidth(filter) + 3.0f;
+            }
+            float filterHeight = 6.0f + lines * 24.0f;
+            using (var bar = Gui.Canvas("##kits_filter", new Vector2(size.x, filterHeight)))
             {
                 float x = 6.0f;
+                float top = 4.0f;
                 foreach (Filter filter in Enum.GetValues<Filter>())
                 {
                     string label = filter.ToString();
-                    float w = Gui.MeasureText(label).x + 14.0f;
-                    if (ToggleButton.Draw(bar.Draw, "##kits_f" + label, Rect.FromXYWH(x, 4.0f, w, 22.0f), Icon.None, null, label, null, "Filter the list",
-                        _filter == filter, true, ToggleDot.None).Clicked())
+                    float w = FilterWidth(filter);
+                    if (x > 6.0f && x + w > size.x - 4.0f)
+                    {
+                        x = 6.0f;
+                        top += 24.0f;
+                    }
+                    if (ToggleButton.Draw(bar.Draw, "##kits_f" + label, Rect.FromXYWH(x, top, w, 22.0f), Icon.None, null, label, null, "Filter the list",
+                        _filter == filter, true, ToggleDot.Radio).Clicked())
                         _filter = filter;
                     x += w + 3.0f;
                 }
             }
 
             string query = _search.Text.Trim();
-            List<(int Kind, KitPlatform Group, Kit? Kit, KitAssemblyInfo? Assembly, int Count)> rows = new();
-            foreach (KitPlatform group in new[] { KitPlatform.Editor, KitPlatform.Runtime })
+            List<(int Kind, Group Group, Kit? Kit, KitAssemblyInfo? Assembly, int Count)> rows = new();
+            foreach (Group group in Enum.GetValues<Group>())
             {
                 List<Kit> kits = KitService.Kits.Where(k => InGroup(k, group) && Matches(k, query)).ToList();
                 rows.Add((0, group, null, null, kits.Count));
-                if (group == KitPlatform.Editor ? _editorFolded : _runtimeFolded)
+                if (_folded.Contains(group))
                     continue;
                 foreach (Kit kit in kits)
                 {
                     rows.Add((1, group, kit, null, 0));
-                    foreach (KitAssemblyInfo assembly in kit.Assemblies.Where(a => a.Assembly.IsEditor == (group == KitPlatform.Editor)))
+                    foreach (KitAssemblyInfo assembly in kit.Assemblies.Where(a => kit.User || a.Assembly.IsEditor == (group == Group.Editor)))
                         rows.Add((2, group, kit, assembly, 0));
                 }
                 if (kits.Count == 0)
                     rows.Add((3, group, null, null, 0));
             }
-            using var scroll = Gui.ScrollArea("##kits_list", new Vector2(size.x, MathF.Max(size.y - 56.0f - 16.0f, 40.0f)));
+            using var scroll = Gui.ScrollArea("##kits_list", new Vector2(size.x, MathF.Max(size.y - 26.0f - filterHeight - 16.0f, 40.0f)));
             float height = rows.Sum(r => r.Kind switch { 0 => GroupHeight, 2 => SubRowHeight, _ => RowHeight });
             float width = MathF.Max(Gui.AvailableSize.x, 1.0f);
             using var canvas = Gui.Canvas("##kits_rows", new Vector2(width, height));
             Painter draw = canvas.Draw;
             float y = 0.0f;
             int stripe = 0;
-            foreach ((int kind, KitPlatform group, Kit? kit, KitAssemblyInfo? assembly, int count) in rows)
+            foreach ((int kind, Group group, Kit? kit, KitAssemblyInfo? assembly, int count) in rows)
             {
                 if (kind == 0)
                 {
                     Rect header = Rect.FromXYWH(0.0f, y, width, GroupHeight);
                     Result hit = Gui.HitArea("##kits_group" + group, header);
                     draw.RectFilled(header, hit.Hovered() ? Style.Color(StyleColor.PanelHeaderHover) : Style.Color(StyleColor.PanelHeaderBg));
-                    bool folded = group == KitPlatform.Editor ? _editorFolded : _runtimeFolded;
-                    KitGui.Chevron(draw, new Vector2(12.0f, y + GroupHeight * 0.5f), !folded, Style.Color(StyleColor.TextDim));
+                    KitGui.Chevron(draw, new Vector2(12.0f, y + GroupHeight * 0.5f), !_folded.Contains(group), Style.Color(StyleColor.TextDim));
                     using (Gui.Font(FontStyle.Bold))
-                        draw.Text(new Vector2(24.0f, KitGui.TextY(y, GroupHeight)), Style.Color(StyleColor.Text), group == KitPlatform.Editor ? "Editor Kits" : "Runtime Kits");
+                        draw.Text(new Vector2(24.0f, KitGui.TextY(y, GroupHeight)), Style.Color(StyleColor.Text), TitleOf(group));
                     string number = count.ToString();
                     draw.Text(new Vector2(width - 10.0f - Gui.MeasureText(number).x, KitGui.TextY(y, GroupHeight)), Style.Color(StyleColor.TextDim), number);
-                    if (hit.Clicked())
-                    {
-                        if (group == KitPlatform.Editor)
-                            _editorFolded = !_editorFolded;
-                        else
-                            _runtimeFolded = !_runtimeFolded;
-                    }
+                    if (hit.Hovered() && group == Group.User)
+                        Gui.Tooltip("Yours, in every project you open. They aren't shared and never go into a game");
+                    if (hit.Clicked() && !_folded.Remove(group))
+                        _folded.Add(group);
                     y += GroupHeight;
                     stripe = 0;
                     continue;
                 }
                 if (kind == 3)
                 {
-                    draw.Text(new Vector2(12.0f, KitGui.TextY(y, RowHeight)), Style.Color(StyleColor.TextDim), "No matching kits");
+                    draw.Text(new Vector2(12.0f, KitGui.TextY(y, RowHeight)), Style.Color(StyleColor.TextDim),
+                        query.Length > 0 || _filter != Filter.All ? "No matching kits" : group == Group.User ? "None yet. Use + and choose Me, All Projects" : "None");
                     y += RowHeight;
                     continue;
                 }
@@ -464,7 +489,11 @@ namespace xgEditor.CoreCLR
                 KitGui.Dot(draw, new Vector2(11.0f, cy), KitGui.StateColor(kit.State));
                 KitGui.KitIcon(draw, kit, new Vector2(25.0f, cy), 13.0f);
                 bool conflicts = KitService.ConflictRows(kit).Count > 0;
-                float nameRoom = width - 36.0f - 8.0f - (conflicts ? 18.0f : 0.0f);
+                string? off = kit.Enabled ? null : kit.User ? "Off here" : "Off";
+                float offWidth = off is null ? 0.0f : Gui.MeasureText(off).x + 8.0f;
+                if (off is not null)
+                    draw.Text(new Vector2(width - offWidth - (conflicts ? 18.0f : 0.0f), KitGui.TextY(y, rowHeight)), Style.Color(selected ? StyleColor.TextSelected : StyleColor.TextDim), off);
+                float nameRoom = width - 36.0f - 8.0f - (conflicts ? 18.0f : 0.0f) - offWidth;
                 Color32 nameColor = kit.IsGit ? new Color32(150, 150, 150, 140) : Style.Color(selected ? StyleColor.TextSelected : StyleColor.Text);
                 draw.Text(new Vector2(36.0f, KitGui.TextY(y, rowHeight)), nameColor, KitGui.Fit(kit.Name, nameRoom));
                 if (conflicts)
@@ -588,15 +617,16 @@ namespace xgEditor.CoreCLR
             if (!kit.IsGit)
             {
                 bool active = EnabledOf(kit);
-                if (ToggleButton.Draw(draw, "##kit_active", Rect.FromXYWH(right - 78.0f, 13.0f, 78.0f, 22.0f), Icon.None, null, "Active", null,
-                    "Load this kit", active, true, ToggleDot.Check).Clicked())
+                float activeWidth = kit.User ? 110.0f : 78.0f;
+                if (ToggleButton.Draw(draw, "##kit_active", Rect.FromXYWH(right - activeWidth, 13.0f, activeWidth, 22.0f), Icon.None, null, kit.User ? "Active Here" : "Active", null,
+                    kit.User ? $"Load this kit in {ProjectService.Current?.Name}. Other projects keep their own setting" : "Load this kit", active, true, ToggleDot.Check).Clicked())
                     DraftOf(kit).Enabled = !active == kit.Enabled ? null : !active;
-                right -= 82.0f;
+                right -= activeWidth + 4.0f;
             }
             float room = right - 44.0f;
             using (Gui.Font(FontStyle.Bold))
                 draw.Text(new Vector2(40.0f, 7.0f), Style.Color(StyleColor.Text), KitGui.Fit(kit.Name, room));
-            string line = $"{kit.TypeLabel} kit · {KitGui.PlatformText(PlatformOf(kit))} · ";
+            string line = $"{(kit.User ? "User" : "Project")} · {kit.TypeLabel} kit · {KitGui.PlatformText(PlatformOf(kit))} · ";
             draw.Text(new Vector2(40.0f, 26.0f), Style.Color(StyleColor.TextDim), line);
             float x = 40.0f + Gui.MeasureText(line).x;
             KitGui.Dot(draw, new Vector2(x + 4.0f, 26.0f + MathF.Round(Gui.MeasureText("A").y * 0.5f)), KitGui.StateColor(kit.State));
@@ -608,8 +638,9 @@ namespace xgEditor.CoreCLR
             ConfirmDialog.Open(new ConfirmRequest
             {
                 Title = "Remove Kit",
-                Message = $"Remove {kit.Name} from the project?",
-                Detail = kit.IsFolder ? $"The folder {kit.RootFull} stays on disk." : $"Library/Kits/{kit.Id} and its extracted assets are deleted.",
+                Message = kit.User ? $"Remove {kit.Name} from every project?" : $"Remove {kit.Name} from the project?",
+                Detail = kit.User ? "To turn it off only here, use Active Here instead.\n" + (kit.IsFolder ? "Its folder stays on disk." : kit.Entry.InPlace == true ? "The DLL stays on disk." : "Your copy of the DLL is deleted.")
+                    : kit.IsFolder ? $"The folder {kit.RootFull} stays on disk." : $"Library/Kits/{kit.Id} and its extracted assets are deleted.",
                 YesLabel = "Remove",
                 NoLabel = "Cancel",
                 Confirm = () =>
@@ -623,6 +654,8 @@ namespace xgEditor.CoreCLR
         private List<Section> Sections(Kit kit)
         {
             List<Section> sections = new();
+            if (kit.User)
+                sections.Add(new Section("user", Icon.Account, "User Kit", null, DrawUser));
             if (kit.IsGit)
                 sections.Add(new Section("git", Icon.Branch, "Git Source", null, () => DrawGit(kit)));
             if (kit.IsDll)
@@ -635,14 +668,25 @@ namespace xgEditor.CoreCLR
             {
                 sections.Add(new Section("asm", Icon.Object, "Assemblies", KitService.BuildErrorsOf(kit).Count > 0 ? KitGui.ErrorColor : null, () => DrawAssemblies(kit)));
                 sections.Add(new Section("xam", Icon.Puzzle, "Assembly Settings (.xam)", _drafts.TryGetValue(kit.Id, out Draft? d) && d.Xam ? KitGui.WarnColor : null, () => DrawAssemblySettings(kit)));
-                sections.Add(new Section("data", Icon.Image, "Kit Assets", AssetFiles(kit).Any(f => BuildStateOf(kit, f).Failed) ? KitGui.ErrorColor : null, () => DrawFolderAssets(kit)));
+                if (!kit.User)
+                    sections.Add(new Section("data", Icon.Image, "Kit Assets", AssetFiles(kit).Any(f => BuildStateOf(kit, f).Failed) ? KitGui.ErrorColor : null, () => DrawFolderAssets(kit)));
                 sections.Add(new Section("res", Icon.Data, "Embedded Resources", null, () => DrawResources(kit)));
             }
-            if (kit.IsDll)
+            if (kit.IsDll && !kit.User)
                 sections.Add(new Section("data", Icon.Image, "Kit Assets", NeedsAttention(kit) > 0 ? KitGui.WarnColor : null, () => DrawAssets(kit)));
             if (KitService.ConflictRows(kit).Count > 0)
                 sections.Add(new Section("conf", Icon.Warning, "Conflicts with Assets", KitGui.WarnColor, () => DrawConflicts(kit)));
             return sections;
+        }
+
+        private static void DrawUser()
+        {
+            using var card = Gui.Card("##kit_user", "User Kit", Icon.Account, null, Style.Color(StyleColor.AccentHover));
+            if (!card.IsOpen)
+                return;
+            Gui.PropertyLabel("Added For", "Me, all projects");
+            Gui.PropertyLabel("In a Game Build", "Never included");
+            Gui.PropertyLabel("Project Use", "Scripts and assets can't depend on it");
         }
 
         private static void DrawGit(Kit kit)
@@ -662,13 +706,15 @@ namespace xgEditor.CoreCLR
 
         private void DrawBinary(Kit kit)
         {
-            Gui.CardAction(Icon.FolderOpen, "Reveal in Library: show the copy in the Library folder");
+            Gui.CardAction(Icon.FolderOpen, kit.User ? "Show the DLL in its folder" : "Reveal in Library: show the copy in the Library folder");
             using var card = Gui.Card("##kit_bin", "Binary", Icon.Code, null, KitGui.DllColor);
             if (Gui.TakeCardAction())
                 FileManager.OpenFolder(kit.StoreFull);
             if (!card.IsOpen)
                 return;
-            Gui.PropertyLabel("Source", kit.Entry.Source);
+            Gui.PropertyLabel("Source", kit.Entry.Source.Replace(KitSource.EditorFolder, "<editor folder>"));
+            if (kit.User)
+                Gui.PropertyLabel("Load From", kit.Entry.InPlace == true ? "Use in Place" : "Copy");
             float labelWidth = KitGui.LabelWidth(Gui.AvailableSize.x);
             foreach (KitAssemblyInfo assembly in kit.Assemblies)
             {
@@ -689,7 +735,9 @@ namespace xgEditor.CoreCLR
                 }
             }
             int platform = PlatformOf(kit) == KitPlatform.Editor ? 0 : 1;
-            if (Gui.Combo("Platform", ref platform, _platforms))
+            if (kit.User)
+                Gui.PropertyLabel("Platform", "Editor");
+            else if (Gui.Combo("Platform", ref platform, _platforms))
             {
                 KitPlatform chosen = platform == 0 ? KitPlatform.Editor : KitPlatform.Runtime;
                 DraftOf(kit).Platform = chosen == kit.Platform ? null : chosen;
@@ -1258,8 +1306,8 @@ namespace xgEditor.CoreCLR
 
         // ------------------------------------------------------------
         // Hook: XG_UI_TEST_KITS=open[:select=<id>][:tab=<section id>][:filter=<name>][:create[=<name>][:dest=<path, | for :>][:ok|:cancel]]
-        //   [:import=<path, | for :>[:ok]][:folder=<path, | for :>[:ok|:cancel]][:menu][:copy=<kit path>][:export]
-        //   [:conflicts][:pause][:apply][:asset=<kit path>]
+        //   [:import=<path, | for :>[:me[:copied]|:project][:ok]][:folder=<path, | for :>[:me|:project][:ok|:cancel]][:menu][:copy=<kit path>][:export]
+        //   [:conflicts][:pause][:apply][:remove][:switch=<times>][:asset=<kit path>]
         // ------------------------------------------------------------
 
         private void TickHook()
@@ -1295,11 +1343,16 @@ namespace xgEditor.CoreCLR
                     _create.HookDestination = dest.Replace('|', ':');
                 if (Value("import") is { Length: > 0 } import)
                     _import.Open(Path.GetFullPath(import.Replace('|', ':')));
+                if (parts.Contains("me") || parts.Contains("project"))
+                    _import.HookUser = _folder.HookUser = parts.Contains("me");
+                _import.HookCopy = parts.Contains("copied");
                 _hookMenu = parts.Contains("menu");
                 if (Value("folder") is { Length: > 0 } folder)
                     _folder.Open(Path.GetFullPath(folder.Replace('|', ':')));
                 if (parts.Contains("pause") && _selected is not null && KitService.Find(_selected) is Kit paused)
                     DraftOf(paused).Enabled = !paused.Enabled;
+                if (parts.Contains("remove") && _selected is not null && KitService.Find(_selected) is Kit removed)
+                    ConfirmRemove(removed);
             }
             if (frame == 90)
             {
@@ -1324,6 +1377,13 @@ namespace xgEditor.CoreCLR
                 }
                 if (parts.Contains("apply"))
                     Apply();
+            }
+            if (int.TryParse(Value("switch"), out int switches) && frame >= 200 && frame % 100 == 0 && frame < 200 + switches * 100
+                && _selected is not null && KitService.Find(_selected) is Kit switched)
+            {
+                DraftOf(switched).Enabled = !switched.Enabled;
+                Apply();
+                Debug.Log($"[Kits] Switched {switched.Id}: {KitService.Find(switched.Id)?.State}");
             }
             if (frame == 120)
             {

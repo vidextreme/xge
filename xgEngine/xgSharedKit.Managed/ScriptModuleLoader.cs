@@ -46,18 +46,18 @@ namespace xg
 
         // Loads the assembly at path (its folder supplies its dependencies) as module id. state: a ReloadState capture
         // to restore (a reload), or null for a first load. beforeRestore can load more assemblies into the context, whose
-        // components the capture may hold (kits). Returns null when loading or the module's Init fails.
+        // components the capture may hold (kits). fallbackFolder: see ScriptLoadContext. Returns null when loading or the module's Init fails.
         public static LoadedScriptModule? Load(string id, string path, string? state = null, string? parentId = null, string? group = null,
-            Action<ScriptLoadContext>? beforeRestore = null)
+            Action<ScriptLoadContext>? beforeRestore = null, string? fallbackFolder = null)
         {
             string pdb = Path.ChangeExtension(path, ".pdb");
-            return Load(id, Path.GetDirectoryName(path)!, File.ReadAllBytes(path), File.Exists(pdb) ? File.ReadAllBytes(pdb) : null, state, parentId, group, beforeRestore);
+            return Load(id, Path.GetDirectoryName(path)!, File.ReadAllBytes(path), File.Exists(pdb) ? File.ReadAllBytes(pdb) : null, state, parentId, group, beforeRestore, fallbackFolder);
         }
 
         public static LoadedScriptModule? Load(string id, string folder, byte[] image, byte[]? symbols, string? state = null,
-            string? parentId = null, string? group = null, Action<ScriptLoadContext>? beforeRestore = null)
+            string? parentId = null, string? group = null, Action<ScriptLoadContext>? beforeRestore = null, string? fallbackFolder = null)
         {
-            ScriptLoadContext context = new(id, folder);
+            ScriptLoadContext context = new(id, folder, null, fallbackFolder);
             try
             {
                 Assembly assembly = context.LoadBytes(image, symbols);

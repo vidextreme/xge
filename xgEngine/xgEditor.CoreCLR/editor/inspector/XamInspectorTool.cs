@@ -175,7 +175,7 @@ namespace xgEditor.CoreCLR
                 _saved = KitJSON.Serialize(assembly);
                 Editor.Root = Kit?.RootFull;
                 Editor.Load(assembly);
-                Editor.KitAssemblies = () => KitService.Kits.SelectMany(k => k.Assemblies)
+                Editor.KitAssemblies = () => KitService.Kits.Where(k => !k.User).SelectMany(k => k.Assemblies)
                     .Where(a => !a.Native && !string.Equals(a.File, FullPath, StringComparison.OrdinalIgnoreCase)).Select(a => a.Assembly.Name);
                 Editor.IsEditorAssembly = name => KitService.Kits.SelectMany(k => k.Assemblies)
                     .Any(a => a.Assembly.IsEditor && string.Equals(a.Assembly.Name, name, StringComparison.OrdinalIgnoreCase));

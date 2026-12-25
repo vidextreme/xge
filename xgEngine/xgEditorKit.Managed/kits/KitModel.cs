@@ -157,6 +157,8 @@ namespace xg.editor
         }
         // Kit-relative paths whose conflict with an Assets file the user chose to stop hearing about.
         public List<string>? IgnoredConflicts { get; set; }
+        // DLL kits of the user's list: Source itself is loaded, not a copy of it.
+        public bool? InPlace { get; set; }
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Extra { get; set; }
     }
@@ -169,7 +171,48 @@ namespace xg.editor
         public bool Native { get; set; }
     }
 
-    // ProjectSettings/Kits.json: the project's kits, shared by the team.
+    // <project>/UserSettings/Kits.json: the user's own kits that are switched off in this project.
+    public sealed class KitSwitches
+    {
+        public int Version { get; set; } = 1;
+        public List<string> Off { get; set; } = new();
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Extra { get; set; }
+
+        public bool IsOff(string id) => Off.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+        public void Set(string id, bool on)
+        {
+            Off.RemoveAll(o => string.Equals(o, id, StringComparison.OrdinalIgnoreCase));
+            if (!on)
+                Off.Add(id);
+        }
+
+        public static KitSwitches Parse(string json) => KitJSON.Deserialize<KitSwitches>(json) ?? new KitSwitches();
+        public static KitSwitches Read(string path) => File.Exists(path) ? Parse(JSONFile.ReadShared(path)) : new KitSwitches();
+        public bool Write(string path) => KitJSON.Write(path, this);
+    }
+
+    // Where a user kit's files are: a full path, or $(EditorFolder)/... for one in the running editor's own folder, so
+    // each engine build loads the kit it was built with.
+    public static class KitSource
+    {
+        public const string EditorFolder = "$(EditorFolder)";
+
+        public static string Store(string full, string editorFolder)
+        {
+            full = Path.GetFullPath(full);
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(editorFolder)) + Path.DirectorySeparatorChar;
+            string source = full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? EditorFolder + "/" + full[root.Length..] : full;
+            return source.Replace('\\', '/');
+        }
+
+        public static string Resolve(string source, string editorFolder) =>
+            Path.GetFullPath(source.StartsWith(EditorFolder + "/", StringComparison.Ordinal) ? Path.Combine(editorFolder, source[(EditorFolder.Length + 1)..]) : source);
+    }
+
+    // ProjectSettings/Kits.json: the project's kits, shared by the team. The user's own kits are in a file of the same
+    // form in their settings folder.
     public sealed class KitRegistry
     {
         public const string FileName = "Kits.json";
@@ -208,6 +251,15 @@ namespace xg.editor
         public static bool IsEditorSdkReference(string name) =>
             EditorSdkReferences.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(r.Replace(".Managed", string.Empty), name, StringComparison.OrdinalIgnoreCase));
+
+        // A kit only one person has can't be part of the game or of what the team shares.
+        public static string? ValidateUserKit(IEnumerable<KitPlatform> assemblies) =>
+            assemblies.Any(p => p != KitPlatform.Editor) ? "Your own kits are for the editor only; add a runtime kit to the project" : null;
+
+        // The module a script-module kit starts under: one that uses the editor itself has to stop before it does.
+        public static string DefaultParent(KitPlatform platform, IEnumerable<string> references) =>
+            platform != KitPlatform.Editor ? "game.kernel"
+            : references.Contains("xgEditor.CoreCLR", StringComparer.OrdinalIgnoreCase) ? "editor" : "editor.kernel";
 
         public static string? ValidateKitName(string name)
         {

@@ -111,6 +111,15 @@ namespace xgMCP.CoreCLR
             _panel = null;
         }
 
+        // Takes the module's panels, tools and settings pages out of the editor. Does nothing when there are none.
+        public static void Remove()
+        {
+            System.Reflection.Assembly module = typeof(PromptPanel).Assembly;
+            foreach (Panel panel in ImUI.RegisteredPanels.Where(p => p.GetType().Assembly == module).ToArray())
+                panel.Unregister();
+            Subsystem.Get<Tools>()?.UnregisterAssembly(module);
+        }
+
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
         public JsonObject? SaveState()
