@@ -437,6 +437,7 @@ public sealed class Orbiter : Component, IComponentUpdate<Orbiter>, IDrawGizmos
 - `DebugDraw` (`Line`, `Ray`, `Cross`, `Box`, `WireSphere`) is the run-time counterpart: lines from game code that show in the Game view too, for one frame.
 - An exception in `OnDrawGizmos` is logged once per component type; the others keep drawing.
 - Built-in examples: the `Volume` component draws its box or sphere and, when selected, its blend shell; cameras draw their frustum (through the editor's `CameraGizmos`).
+- Lights draw a small gold marker, grey while disabled: a star for point lights, a cone for spot lights, a disc with rays for directional lights and a small sphere for ambient ones. A selected point light also shows its Range, a selected spot light its Range, Spot Angle and, fainter, Inner Spot Angle, and a selected directional light longer rays. Clicking a marker selects its light, unless a model in front hides it. **Show Light Ranges** (Tools > Scene > Visibility, `L` in the Scene view) shows the range, cone or direction of every light, not only the selected ones. It is off when the editor starts.
 
 ---
 

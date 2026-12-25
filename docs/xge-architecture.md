@@ -154,7 +154,7 @@ Tools > Scene > Edit holds Select, Move, Rotate and Scale, the selection command
 - `TransformTool` (`xgEditor.CoreCLR/editor/scene/TransformTools.cs`) is the base of Move, Rotate and Scale. A drag computes every update from the poses at the press and writes `Transform.Local`, so a stretched parent never changes the rotation or scale of what is moved. Escape puts the poses back.
 - Locked actors and Composition Actors are never changed; a selection with only those shows a grey gizmo. An actor below another selected actor just follows it.
 - `GizmoPainter` projects shaded shapes and paints them over the view, so gizmos stay on top, keep their size and have smooth edges with every renderer. The math (`ViewProjector`, `GizmoMath`) is in `xgEditorKit.Managed/SceneGizmos.cs`.
-- A left click in the Scene view that the active tool didn't use selects the nearest actor by its model boxes (`ScenePicking`); empty space clears the selection. `SelectionBoxes` outlines the selected models.
+- A left click in the Scene view that the active tool didn't use selects a light by its marker, unless a model hides it there, or else the nearest actor by its model boxes (`ScenePicking`); empty space clears the selection. `SelectionBoxes` outlines the selected models.
 
 ### Remembered editor UI
 

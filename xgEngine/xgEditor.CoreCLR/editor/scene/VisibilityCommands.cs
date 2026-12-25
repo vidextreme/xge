@@ -9,7 +9,8 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Tools ribbon Scene > Visibility: the Show Hidden Actors override and the selection's hide and lock toggles.
+    // Tools ribbon Scene > Visibility: the Show Hidden Actors override, the lights' ranges and the selection's hide and lock
+    // toggles.
     public static class VisibilityCommands
     {
         [ToolToggle("Show Hidden Actors", Category = "Scene", Group = "Visibility", Icon = nameof(Icon.Eye), Priority = 10, AllowLocked = true,
@@ -17,6 +18,14 @@ namespace xgEditor.CoreCLR
         public static bool ShowHidden(bool requested)
         {
             ActorEditorState.ShowHidden = requested;
+            return requested;
+        }
+
+        [ToolToggle("Show Light Ranges", Shortcut = "L", ShortcutContext = "Scene", Category = "Scene", Group = "Visibility", Icon = nameof(Icon.Light), Priority = 15,
+            AllowLocked = true, State = nameof(ShowingLightRanges), Tooltip = "Every light shows its range, cone or direction in the Scene view, not only the selected ones")]
+        public static bool ShowLightRanges(bool requested)
+        {
+            LightGizmos.ShowRanges = requested;
             return requested;
         }
 
@@ -37,6 +46,8 @@ namespace xgEditor.CoreCLR
         }
 
         public static bool ShowingHidden() => ActorEditorState.ShowHidden;
+
+        public static bool ShowingLightRanges() => LightGizmos.ShowRanges;
 
         public static bool SelectionHidden() => Selection.Actors.Count > 0 && Selection.Actors.All(ActorEditorState.IsHidden);
 

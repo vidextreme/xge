@@ -72,6 +72,14 @@ namespace xgEditor.CoreCLR
             return best;
         }
 
+        // Whether the ray meets a triangle the actor draws before maxDistance; null when its triangles aren't known.
+        public static bool? Blocks(ActorID actor, Vector3 origin, Vector3 direction, float maxDistance)
+        {
+            if (!ComponentData.TryGet(actor, out MeshRendererData data) || HasArchetype(actor) || !Readable(data.Model.ToString()))
+                return null;
+            return Triangles(actor, data, origin, direction) is { } hit && hit.Distance < maxDistance;
+        }
+
         // Drops the cached boxes and geometry (a drag ended).
         public static void Reset()
         {

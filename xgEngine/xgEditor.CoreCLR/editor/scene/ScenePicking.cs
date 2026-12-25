@@ -8,15 +8,70 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Selecting actors by clicking in the Scene view (model boxes, nearest first).
+    // Selecting actors by clicking in the Scene view: a light by its marker, unless a model hides it there, else the nearest
+    // model box.
     internal static class ScenePicking
     {
         public static ActorID ActorAt(SceneViewContext view, Vector2 position)
         {
             ViewRay ray = view.Projector(Rect.FromXYWH(0.0f, 0.0f, view.ViewRect.Width, view.ViewRect.Height)).RayAt(position);
-            List<SceneHit> hits = new SceneQuery().Raycast(GizmoMath.V(ray.Origin), GizmoMath.V(ray.Direction), view.FarZ,
-                actor => ActorEditorState.ShowHidden || !ActorEditorState.IsHiddenInHierarchy(actor));
+            Vector3 origin = GizmoMath.V(ray.Origin);
+            Vector3 direction = GizmoMath.V(ray.Direction).Normalized();
+            SceneQuery query = new();
+            List<SceneHit> hits = query.Raycast(origin, direction, view.FarZ, IsShown);
+            ActorID light = LightAt(query, hits, view.CameraPosition, origin, direction);
+            if (light.Value != ActorID.InvalidID.Value)
+                return light;
             return hits.Count > 0 ? hits[0].Actor : ActorID.InvalidID;
+        }
+
+        private static bool IsShown(ActorID actor) => ActorEditorState.ShowHidden || !ActorEditorState.IsHiddenInHierarchy(actor);
+
+        // The nearest light whose marker is under the ray and in sight.
+        private static ActorID LightAt(SceneQuery query, List<SceneHit> hits, Vector3 camera, Vector3 origin, Vector3 direction)
+        {
+            List<(ActorID Actor, float Distance)> lights = new();
+            Span<LightData> data = ComponentData.All<LightData>(out ReadOnlySpan<ActorID> owners);
+            for (int i = 0; i < data.Length; i++)
+                if (Transform.Exists(owners[i]) && IsShown(owners[i])
+                    && Light.RaycastMarker(data[i], Transform.Of(owners[i]).World, camera, origin, direction, out float distance))
+                    lights.Add((owners[i], distance));
+            if (lights.Count == 0)
+                return ActorID.InvalidID;
+            lights.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            try
+            {
+                foreach ((ActorID actor, float distance) in lights)
+                    if (!IsBlocked(query, hits, origin, direction, distance))
+                        return actor;
+            }
+            finally
+            {
+                SubmeshPick.Reset();
+            }
+            return ActorID.InvalidID;
+        }
+
+        // Whether a model hides the point at distance along the ray: by its triangles, or, when those aren't known, by a box
+        // that lies wholly in front of the point.
+        private static bool IsBlocked(SceneQuery query, List<SceneHit> hits, Vector3 origin, Vector3 direction, float distance)
+        {
+            List<SceneHit>? behind = null;
+            foreach (SceneHit hit in hits)
+            {
+                if (hit.Distance >= distance)
+                    return false;
+                if (SubmeshPick.Blocks(hit.Actor, origin, direction, distance) is { } blocks)
+                {
+                    if (blocks)
+                        return true;
+                    continue;
+                }
+                behind ??= query.Raycast(origin + direction * distance, -direction, distance);
+                if (behind.Any(b => b.Actor.Value == hit.Actor.Value))
+                    return true;
+            }
+            return false;
         }
 
         public static void Pick(SceneViewContext view, Vector2 position)

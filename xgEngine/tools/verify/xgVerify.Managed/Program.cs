@@ -154,6 +154,7 @@ internal static partial class Program
         Run(nameof(TestAudioProjectSettings), TestAudioProjectSettings);
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
+        Run(nameof(TestLightMarkers), TestLightMarkers);
         Run(nameof(TestPlacementMath), TestPlacementMath);
         Run(nameof(TestIconImage), TestIconImage);
         Run(nameof(TestRichText), TestRichText);
@@ -2064,6 +2065,35 @@ internal static partial class Program
         Check(PlacementMath.RayTriangle(new Vector3(3, 5, 0), new Vector3(0, -1, 0), a, b, c) is null, "ray beside the triangle misses");
         Check(PlacementMath.RayTriangle(new Vector3(0, 5, 0), new Vector3(0, 1, 0), a, b, c) is null, "triangle behind the ray misses");
         Check(PlacementMath.RayTriangle(new Vector3(0, 5, 0), new Vector3(1, 0, 0), a, b, c) is null, "parallel ray misses");
+    }
+
+    private static void TestLightMarkers()
+    {
+        TransformData world = TransformData.Identity;
+        world.PositionZ = 10.0f;
+        Vector3 zero = new(0, 0, 0), forward = new(0, 0, 1);
+        LightData light = LightData.Default;
+        bool Hit(float x, float y, out float distance) => Light.RaycastMarker(light, world, zero, new Vector3(x, y, 0), forward, out distance);
+
+        Check(Hit(0, 0, out float at) && MathF.Abs(at - 10.0f) < 0.001f, "point marker centre");
+        Check(Hit(0.3f, 0, out _) && !Hit(0.4f, 0, out _), "point marker edge");
+        Check(!Light.RaycastMarker(light, world, zero, zero, new Vector3(0, 0, -1), out _), "marker behind the ray");
+        world.ScaleX = world.ScaleY = world.ScaleZ = 5.0f;
+        Check(!Hit(0.4f, 0, out _), "scale doesn't grow the marker");
+        world.PositionZ = 1000.0f;
+        Check(Hit(0.9f, 0, out _) && !Hit(1.1f, 0, out _), "far markers stop growing");
+
+        world = TransformData.Identity;
+        world.PositionZ = 10.0f;
+        world.RotationY = world.RotationW = MathF.Sqrt(0.5f);
+        light.Type = LightType.Spot;
+        Check(Hit(0.9f, 0, out _) && !Hit(-0.4f, 0, out _) && !Hit(1.2f, 0, out _), "spot marker points along +Z");
+        light.Type = LightType.Directional;
+        Check(Hit(1.3f, 0, out _) && !Hit(-0.4f, 0, out _), "directional marker points along +Z");
+        world.ScaleZ = -1.0f;
+        Check(Hit(-1.3f, 0, out _) && !Hit(0.4f, 0, out _), "mirrored marker");
+        light.Type = LightType.Ambient;
+        Check(Hit(0, 0.3f, out _) && !Hit(1.0f, 0, out _), "ambient marker");
     }
 
     private static void TestSceneGizmos()
