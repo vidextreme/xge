@@ -34,6 +34,7 @@ namespace xg
     };
 
     // The shapes a physics backend builds (PhysicsShapeDesc::Shape).
+    XG_ENUM()
     enum class PhysicsShapeType : uint32_t
     {
         Box = 0,
@@ -83,6 +84,41 @@ namespace xg
         None = 0,
         // Reports overlaps (trigger enter and exit) without colliding.
         Trigger = 1u << 0,
+    };
+
+    // How an archetype's Jointer lets its element move against its parent.
+    XG_ENUM()
+    enum class PhysicsJointType : uint32_t
+    {
+        Fixed = 0,
+        // Turns around one axis.
+        Hinge = 1,
+        // Moves along one axis.
+        Slider = 2,
+        // Swings and twists around a point.
+        Ball = 3,
+        // Keeps a distance, stiff or springy.
+        Distance = 4,
+        // Locks, limits or frees each of the six axes.
+        Custom = 5,
+    };
+
+    XG_ENUM()
+    enum class PhysicsMotorMode : uint32_t
+    {
+        Off = 0,
+        // Target is a speed (degrees or metres per second).
+        Velocity = 1,
+        // Target is a position (degrees or metres from the authored pose).
+        Position = 2,
+    };
+
+    XG_ENUM()
+    enum class PhysicsAxisMode : uint32_t
+    {
+        Locked = 0,
+        Limited = 1,
+        Free = 2,
     };
 
     // Physical properties of an actor's body; its shape comes from the actor's ColliderShape and ColliderMesh. Mass 0
@@ -299,7 +335,30 @@ namespace xg
         Shape = 0,
         // The actor's ColliderMesh.
         Mesh = 1,
+        // This and every value above: a collider of the actor's archetype (PhysicsSystem::GetHitElement names its Object).
+        Element = 2,
     };
+
+    // A collider of a placed archetype and where its Object is now, for drawing it.
+    struct ArchetypeColliderInfo
+    {
+        // Row-major, row vectors.
+        float World[16];
+        uint32_t Shape;
+        int32_t Body;
+        int32_t Object;
+        uint32_t Trigger;
+        float Size[3];
+        float Radius;
+        float Height;
+        float Center[3];
+        float Rotation[3];
+        // Whether its body is Dynamic (a triangle mesh collides as its hull then).
+        uint32_t Dynamic;
+        ResourceGUID Mesh;
+        ResourceGUID MeshItem;
+    };
+    static_assert(sizeof(ArchetypeColliderInfo) == 160, "ArchetypeColliderInfo is mirrored in managed code");
 
     // A ray or shape cast result. Point and Normal are in world space.
     struct PhysicsHit
@@ -318,6 +377,8 @@ namespace xg
         End = 1,
         TriggerEnter = 2,
         TriggerExit = 3,
+        // A Jointer of an archetype broke: A and B are the placed actor, Element its Object.
+        JointBreak = 4,
     };
 
     // A contact or trigger event of this frame's fixed steps. Point and Normal (from A to B) are zero for End and
@@ -329,7 +390,8 @@ namespace xg
         PhysicsContactEvent Event;
         float Point[3];
         float Normal[3];
-        uint32_t Reserved;
+        // JointBreak only (PhysicsSystem::GetElementName).
+        uint32_t Element;
     };
     static_assert(sizeof(PhysicsContact) == 48, "PhysicsContact is mirrored in managed code");
 
@@ -402,5 +464,38 @@ namespace xg
         // The share of sound energy per band (low, mid, high; 0..1) that gets through an actor's collider, from its physics
         // material, else the project's default one, else GenericTransmission. False for a collider that isn't simulated.
         virtual bool GetTransmission(ActorID actor, PhysicsColliderKind collider, float* transmission) const = 0;
+
+        // The Object of the actor's archetype that a hit's collider belongs to; "" when it's one of the actor's own
+        // colliders. Valid until the next fixed step.
+        virtual const char* GetHitElement(ActorID actor, PhysicsColliderKind collider) const = 0;
+        // The Object a JointBreak event is about.
+        virtual const char* GetElementName(ActorID actor, int32_t element) const = 0;
+        // Drives the Hinge or Slider of an Object of the actor's archetype: degrees (or metres) a second for Velocity, an
+        // angle (or a distance) for Position. False when it has no such joint.
+        virtual bool SetJointMotor(ActorID actor, const char* element, PhysicsMotorMode mode, float target) = 0;
+        // The colliders of the actor's archetype, by body. Writes up to capacity and returns how many there are.
+        virtual int32_t GetArchetypeColliders(ActorID actor, ArchetypeColliderInfo* out, int32_t capacity) const = 0;
+
+        // Simulations: one archetype each, in a physics world of its own that no scene, ray or contact sees, with this
+        // system's settings (the Archetype Editor's Simulate). Objects are numbered as in the .xdo, matrices are world ones.
+        // 0 without a backend.
+        virtual uint32_t CreateSimulation() = 0;
+        virtual void DestroySimulation(uint32_t simulation) = 0;
+        // Reads a built .xdo from memory. On a later call the bodies keep the poses and speeds they have, by Object.
+        virtual bool SetSimulationArchetype(uint32_t simulation, const void* data, uint64_t size) = 0;
+        // A floor with its top at height. Call it after the archetype.
+        virtual void SetSimulationGround(uint32_t simulation, bool on, float height) = 0;
+        // The actors that stand for the placed actor and for each Object (0 = none): forces, velocities and motors set on
+        // them reach the simulation.
+        virtual void SetSimulationActors(uint32_t simulation, ActorID root, const ActorID* objects, int32_t count) = 0;
+        // Moves the Kinematic body an Object stands for, by the end of a step of dt seconds (0 = at once). False for an
+        // Object that isn't a script's to move.
+        virtual bool SetSimulationObject(uint32_t simulation, int32_t object, const float* world, float dt) = 0;
+        virtual void StepSimulation(uint32_t simulation, float dt) = 0;
+        virtual bool GetSimulationObject(uint32_t simulation, int32_t object, float* world) const = 0;
+        // Takes hold of the Dynamic body a ray hits first; returns its Object and the point, -1 for none.
+        virtual int32_t GrabSimulation(uint32_t simulation, const float* origin, const float* ray, float* point) = 0;
+        // Where the held point is pulled to; null lets go.
+        virtual void MoveSimulationGrab(uint32_t simulation, const float* target) = 0;
     };
 }

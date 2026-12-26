@@ -28,6 +28,7 @@ namespace xg
         {
             Actor actor = new() { ID = ActorUtils.XG_CreateActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) };
             ActorRegistry.Register(actor);
+            ActorRegistry.NotifyCreated(actor);
             return actor;
         }
 
@@ -35,6 +36,7 @@ namespace xg
         {
             Actor actor = new() { ID = ActorUtils.XG_CreateActorWithName(ScriptRuntime._enginePtr, actorName, ScriptRuntime.ModuleID) };
             ActorRegistry.Register(actor);
+            ActorRegistry.NotifyCreated(actor);
             return actor;
         }
 
@@ -53,6 +55,7 @@ namespace xg
             if (local is not null)
                 actor._transform = new Transform(actor.ID);
             ActorRegistry.Register(actor);
+            ActorRegistry.NotifyCreated(actor);
             return actor;
         }
 

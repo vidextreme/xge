@@ -91,6 +91,7 @@ namespace xgEditor.CoreCLR
                 if (State != PlayState.Edit)
                     return;
                 ChoreoPlays.EndNow();
+                ArchetypeSimulator.StopCurrent();
                 _editorSnapshot = ReloadState.Capture();
                 _transforms = Transform.Snapshot.Capture();
                 _data = ComponentData.Snapshot.Capture();

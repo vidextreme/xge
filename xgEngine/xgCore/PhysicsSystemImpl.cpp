@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "PhysicsSystemImpl.h"
+#include "ArchetypeDriveSystemImpl.h"
 #include "xgModules.h"
 #include "xgTransforms.h"
 #include "xgLog.h"
@@ -19,12 +20,10 @@ namespace xg
         constexpr uint64_t ColliderShapeLayoutHash = 0x6373'0001'0060ull;
         constexpr uint64_t ColliderMeshLayoutHash = 0x636d'0001'0068ull;
         constexpr uint64_t ZoneLayoutHash = 0x707a'0002'0060ull;
-        constexpr float DegreesToRadians = 0.01745329252f;
         constexpr float PoseEpsilon = 1e-4f;
         constexpr float ScaleEpsilon = 1e-4f;
         constexpr float DefaultDensity = 1000.0f;
         constexpr float DefaultFriction = 0.5f;
-        constexpr float MinExtent = 0.001f;
         constexpr int32_t OptimizeAfterAdds = 16;
 
         bool Near(const float* a, const float* b, int count, float epsilon)
@@ -49,20 +48,6 @@ namespace xg
         uint32_t LayerBit(uint32_t layer)
         {
             return 1u << (layer % PhysicsLayerCount);
-        }
-
-        void EulerToQuat(const float* degrees, float* q)
-        {
-            const float hp = degrees[0] * DegreesToRadians * 0.5f;
-            const float hy = degrees[1] * DegreesToRadians * 0.5f;
-            const float hr = degrees[2] * DegreesToRadians * 0.5f;
-            const float cp = std::cos(hp), sp = std::sin(hp);
-            const float cy = std::cos(hy), sy = std::sin(hy);
-            const float cr = std::cos(hr), sr = std::sin(hr);
-            q[0] = cr * sp * cy + sr * cp * sy;
-            q[1] = cr * cp * sy - sr * sp * cy;
-            q[2] = sr * cp * cy - cr * sp * sy;
-            q[3] = cr * cp * cy + sr * sp * sy;
         }
     }
 
@@ -98,8 +83,10 @@ namespace xg
 
     void PhysicsSystemImpl::SetResources(ResourceSystem* resources, ResourceTypeID materialType, ResourceTypeID collisionType)
     {
+        _objects.clear();
         ReleaseMaterials(false);
         _resources = resources;
+        _archetypeType = 0;
         _materialType = resources ? materialType : 0;
         _collisionType = resources ? collisionType : 0;
     }
@@ -150,9 +137,9 @@ namespace xg
         return static_cast<const PhysicsMaterialInfo*>(UseResource(_materialType, material, {}));
     }
 
-    const CollisionInfo* PhysicsSystemImpl::UseCollision(const ColliderMeshData& collider)
+    const CollisionInfo* PhysicsSystemImpl::CollisionOf(const ResourceGUID& model, const ResourceGUID& item)
     {
-        return static_cast<const CollisionInfo*>(UseResource(_collisionType, collider.Mesh, collider.MeshItem));
+        return static_cast<const CollisionInfo*>(UseResource(_collisionType, model, item));
     }
 
     bool PhysicsSystemImpl::GetCollision(const ResourceGUID* model, const ResourceGUID* item, CollisionInfo* info)
@@ -166,13 +153,13 @@ namespace xg
         return true;
     }
 
-    PhysicsSystemImpl::SurfaceValues PhysicsSystemImpl::ResolveSurface(const ResourceGUID& materialGuid, float* transmission)
+    PhysicsSurface PhysicsSystemImpl::SurfaceOf(const ResourceGUID& materialGuid)
     {
-        SurfaceValues surface;
+        PhysicsSurface surface;
         const PhysicsMaterialInfo* material = UseMaterial(materialGuid);
         if (!material && IsZero(materialGuid))
             material = UseMaterial(_settings.DefaultMaterial);
-        std::memcpy(transmission, material ? material->Transmission : GenericTransmission, sizeof(GenericTransmission));
+        std::memcpy(surface.Transmission, material ? material->Transmission : GenericTransmission, sizeof(GenericTransmission));
         if (material)
         {
             surface.Friction = material->Friction;
@@ -207,15 +194,15 @@ namespace xg
         }
         if (auto setLogger = reinterpret_cast<XG_PhysicsSetLoggerFunc>(GetSymbol(_module, "XG_PhysicsSetLogger")))
             setLogger(xg::GetLogger());
-        auto create = reinterpret_cast<XG_CreatePhysicsBackendFunc>(GetSymbol(_module, "XG_CreatePhysicsBackend"));
+        _create = reinterpret_cast<XG_CreatePhysicsBackendFunc>(GetSymbol(_module, "XG_CreatePhysicsBackend"));
         _destroy = reinterpret_cast<XG_DestroyPhysicsBackendFunc>(GetSymbol(_module, "XG_DestroyPhysicsBackend"));
-        if (!create || !_destroy)
+        if (!_create || !_destroy)
         {
             xg::Log(MessageType::Error, "[Physics] %s has no XG_CreatePhysicsBackend/XG_DestroyPhysicsBackend export", path);
             UnloadBackend();
             return false;
         }
-        _backend = create(_jobs);
+        _backend = _create(_jobs);
         if (!_backend)
         {
             xg::Log(MessageType::Error, "[Physics] %s failed to create its backend", path);
@@ -230,13 +217,19 @@ namespace xg
 
     void PhysicsSystemImpl::PushSettings()
     {
-        if (!_backend)
-            return;
-        _backend->SetGravity(_settings.Gravity);
+        if (_backend)
+            PushSettings(_backend);
+        for (const auto& [id, simulation] : _simulations)
+            PushSettings(simulation->GetBackend());
+    }
+
+    void PhysicsSystemImpl::PushSettings(PhysicsBackend* backend) const
+    {
+        backend->SetGravity(_settings.Gravity);
         for (uint32_t a = 0; a < PhysicsLayerCount; ++a)
             for (uint32_t b = a; b < PhysicsLayerCount; ++b)
-                _backend->SetLayerCollision(a, b, (_settings.CollisionMatrix[a] & LayerBit(b)) != 0);
-        _backend->SetSolverSteps(_settings.VelocitySteps, _settings.PositionSteps, _settings.AllowSleep != 0);
+                backend->SetLayerCollision(a, b, (_settings.CollisionMatrix[a] & LayerBit(b)) != 0);
+        backend->SetSolverSteps(_settings.VelocitySteps, _settings.PositionSteps, _settings.AllowSleep != 0);
     }
 
     void PhysicsSystemImpl::ApplySettings(const PhysicsSettings* settings)
@@ -263,11 +256,14 @@ namespace xg
 
     void PhysicsSystemImpl::UnloadBackend()
     {
+        ClearObjects();
+        _simulations.clear();
         _bodies.clear();
         _contacts.clear();
         if (_backend && _destroy)
             _destroy(_backend);
         _backend = nullptr;
+        _create = nullptr;
         _destroy = nullptr;
         _backendName.clear();
         if (_module)
@@ -312,85 +308,7 @@ namespace xg
         return has;
     }
 
-    bool PhysicsSystemImpl::FillPrimitive(const ColliderShapeData& collider, const SurfaceValues& surface, const float* scale, PhysicsShapeDesc& shape) const
-    {
-        const float sx = std::fabs(scale[0]);
-        const float sy = std::fabs(scale[1]);
-        const float sz = std::fabs(scale[2]);
-        shape = {};
-        shape.Shape = static_cast<PhysicsShapeType>(collider.Shape);
-        shape.Density = surface.Density;
-        shape.HalfExtents[0] = (std::max)(Positive(collider.Size[0], 1.0f) * sx * 0.5f, MinExtent);
-        shape.HalfExtents[1] = (std::max)(Positive(collider.Size[1], 1.0f) * sy * 0.5f, MinExtent);
-        shape.HalfExtents[2] = (std::max)(Positive(collider.Size[2], 1.0f) * sz * 0.5f, MinExtent);
-        const float radius = Positive(collider.Radius, 0.5f);
-        const float height = Positive(collider.Height, 2.0f);
-        switch (collider.Shape)
-        {
-        case ColliderPrimitive::Sphere:
-            shape.Radius = (std::max)(radius * (std::max)({ sx, sy, sz }), MinExtent);
-            break;
-        case ColliderPrimitive::Capsule:
-            shape.Radius = (std::max)(radius * (std::max)(sx, sz), MinExtent);
-            shape.HalfHeight = (std::max)(height * sy * 0.5f - shape.Radius, MinExtent);
-            break;
-        case ColliderPrimitive::Cylinder:
-            shape.Radius = (std::max)(radius * (std::max)(sx, sz), MinExtent);
-            shape.HalfHeight = (std::max)(height * sy * 0.5f, MinExtent);
-            break;
-        default:
-            shape.Shape = PhysicsShapeType::Box;
-            break;
-        }
-        for (int c = 0; c < 3; ++c)
-            shape.Position[c] = collider.Center[c] * scale[c];
-        EulerToQuat(collider.Rotation, shape.Rotation);
-        std::memcpy(shape.Scale, scale, sizeof(shape.Scale));
-        shape.Friction = surface.Friction;
-        shape.Restitution = surface.Restitution;
-        shape.FrictionCombine = surface.FrictionCombine;
-        shape.RestitutionCombine = surface.RestitutionCombine;
-        return true;
-    }
-
-    bool PhysicsSystemImpl::FillMesh(const ColliderMeshData& collider, const SurfaceValues& surface, const CollisionInfo* collision, bool dynamic,
-        const float* scale, PhysicsShapeDesc& shape) const
-    {
-        shape = {};
-        if (!collision)
-            return false;
-        const bool mesh = collider.Mode == ColliderMeshMode::TriangleMesh && !dynamic && collision->MeshTriangleCount > 0;
-        if (mesh)
-        {
-            shape.Shape = PhysicsShapeType::Mesh;
-            shape.Points = collision->MeshVertices;
-            shape.PointCount = collision->MeshVertexCount;
-            shape.Indices = collision->MeshIndices;
-            shape.TriangleCount = collision->MeshTriangleCount;
-        }
-        else
-        {
-            shape.Shape = PhysicsShapeType::ConvexHull;
-            shape.Points = collision->HullPoints;
-            shape.PointCount = collision->HullPointCount;
-        }
-        if (!shape.Points || shape.PointCount < 4)
-            return false;
-        shape.ShapeKey = (collider.Mesh.Hi * 31u + collider.Mesh.Lo) ^ (collider.MeshItem.Hi * 17u + collider.MeshItem.Lo)
-            ^ static_cast<uint64_t>(reinterpret_cast<uintptr_t>(collision)) ^ (mesh ? 0x9e37'79b9ull : 0ull);
-        shape.Density = surface.Density;
-        for (int c = 0; c < 3; ++c)
-            shape.Position[c] = collider.Center[c] * scale[c];
-        EulerToQuat(collider.Rotation, shape.Rotation);
-        std::memcpy(shape.Scale, scale, sizeof(shape.Scale));
-        shape.Friction = surface.Friction;
-        shape.Restitution = surface.Restitution;
-        shape.FrictionCombine = surface.FrictionCombine;
-        shape.RestitutionCombine = surface.RestitutionCombine;
-        return true;
-    }
-
-    bool PhysicsSystemImpl::BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const SurfaceValues* surfaces, const CollisionInfo* collision,
+    bool PhysicsSystemImpl::BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const PhysicsSurface* surfaces, const CollisionInfo* collision,
         const RigidBodyData* rigidBody, const float* position, const float* rotation, const float* scale)
     {
         body.HasRigidBody = rigidBody != nullptr;
@@ -407,9 +325,9 @@ namespace xg
 
         PhysicsShapeDesc shapes[2];
         uint32_t shapeCount = 0;
-        if (colliders.HasShape && FillPrimitive(colliders.Shape, surfaces[0], scale, shapes[shapeCount]))
+        if (colliders.HasShape && FillPrimitiveShape(colliders.Shape, surfaces[0], scale, shapes[shapeCount]))
             body.ShapeKinds[shapeCount++] = PhysicsColliderKind::Shape;
-        if (colliders.HasMesh && FillMesh(colliders.Mesh, surfaces[1], collision, body.MotionType == PhysicsMotionType::Dynamic, scale, shapes[shapeCount]))
+        if (colliders.HasMesh && FillMeshShape(colliders.Mesh, surfaces[1], collision, body.MotionType == PhysicsMotionType::Dynamic, scale, shapes[shapeCount]))
             body.ShapeKinds[shapeCount++] = PhysicsColliderKind::Mesh;
         if (shapeCount == 0)
             return false;
@@ -477,6 +395,9 @@ namespace xg
         }
         for (MaterialUse& use : _materials)
             use.Seen = false;
+        _rebuilt.clear();
+        for (const auto& [id, simulation] : _simulations)
+            simulation->Touch(*this);
 
         for (const auto& [actor, colliders] : pending)
         {
@@ -490,13 +411,12 @@ namespace xg
             float rotation[4];
             float scale[3];
             ReadWorld(actor, position, rotation, scale);
-            SurfaceValues surfaces[2];
-            float transmission[2][3] = {};
+            PhysicsSurface surfaces[2];
             if (colliders.HasShape)
-                surfaces[0] = ResolveSurface(colliders.Shape.Material, transmission[0]);
+                surfaces[0] = SurfaceOf(colliders.Shape.Material);
             if (colliders.HasMesh)
-                surfaces[1] = ResolveSurface(colliders.Mesh.Material, transmission[1]);
-            const CollisionInfo* collision = colliders.HasMesh ? UseCollision(colliders.Mesh) : nullptr;
+                surfaces[1] = SurfaceOf(colliders.Mesh.Material);
+            const CollisionInfo* collision = colliders.HasMesh ? CollisionOf(colliders.Mesh.Mesh, colliders.Mesh.MeshItem) : nullptr;
 
             auto found = _bodies.find(actor);
             bool rebuild = found == _bodies.end()
@@ -504,7 +424,8 @@ namespace xg
                 || (rigidBody && std::memcmp(&found->second.RigidBody, rigidBody, sizeof(RigidBodyData)) != 0)
                 || found->second.Colliders.HasShape != colliders.HasShape
                 || found->second.Colliders.HasMesh != colliders.HasMesh
-                || std::memcmp(found->second.Surfaces, surfaces, sizeof(surfaces)) != 0
+                || !SameSurface(found->second.Surfaces[0], surfaces[0])
+                || !SameSurface(found->second.Surfaces[1], surfaces[1])
                 || found->second.Collision != collision
                 || !Near(found->second.Scale, scale, 3, ScaleEpsilon);
             if (!rebuild && colliders.HasShape)
@@ -519,13 +440,13 @@ namespace xg
                 body = Body();
                 if (BuildBody(actor, body, colliders, surfaces, collision, rigidBody, position, rotation, scale))
                     ++added;
-                std::memcpy(body.Transmission, transmission, sizeof(transmission));
+                _rebuilt.push_back(actor);
                 body.Seen = _serial;
                 continue;
             }
 
             Body& body = found->second;
-            std::memcpy(body.Transmission, transmission, sizeof(transmission));
+            std::memcpy(body.Surfaces, surfaces, sizeof(surfaces));
             body.Seen = _serial;
             if (body.Id == 0 || (Near(body.Position, position, 3, PoseEpsilon) && SameRotation(body.Rotation, rotation)))
                 continue;
@@ -551,9 +472,99 @@ namespace xg
             }
         }
 
+        added += SyncObjects(fixedDt, simulate);
         ReleaseMaterials(true);
         if (added >= OptimizeAfterAdds)
             _backend->OptimizeBroadPhase();
+    }
+
+    int32_t PhysicsSystemImpl::SyncObjects(float fixedDt, bool simulate)
+    {
+        int32_t added = 0;
+        if (_archetypeType == 0 && _resources)
+            _archetypeType = _resources->FindType(ArchetypeResourceType);
+        const DataTypeID driverType = _registry->FindType(ArchetypeDriverDataKey);
+        const ActorID* owners = nullptr;
+        uint32_t count = 0;
+        const auto* dense = driverType != 0 && _archetypeType != 0
+            ? static_cast<const ArchetypeDriverData*>(_registry->GetDenseActive(driverType, &owners, &count)) : nullptr;
+        for (uint32_t i = 0; dense && i < count; ++i)
+        {
+            const ActorID actor = owners[i];
+            const auto* object = static_cast<const ArchetypeResourceData*>(UseResource(_archetypeType, dense[i].Archetype, {}));
+            if (!object || object->Physics.Bodies.empty())
+                continue;
+            TransformData world = {};
+            ReadWorld(actor, world.Position, world.Rotation, world.Scale);
+            ObjectBodies& entry = _objects[actor];
+            if (!entry.Bodies)
+                entry.Bodies = std::make_unique<ArchetypeBodies>(_backend, actor);
+            entry.Seen = _serial;
+            ArchetypeBodies& bodies = *entry.Bodies;
+            const bool built = bodies.Update(*object, world, *this);
+            added += static_cast<int32_t>(built);
+            const auto own = _bodies.find(actor);
+            if (own != _bodies.end() && own->second.Id != 0
+                && (built || std::find(_rebuilt.begin(), _rebuilt.end(), actor) != _rebuilt.end()))
+                bodies.ForEachBody([&](uint32_t id) { _backend->IgnoreCollision(own->second.Id, id); });
+            if (simulate)
+            {
+                bodies.Follow(world, fixedDt);
+                if (_archetypes)
+                    MoveScripted(actor, bodies, fixedDt);
+            }
+            else if (bodies.IsSimulated())
+            {
+                bodies.MoveWith(world);
+            }
+            else
+            {
+                bodies.Place(world);
+            }
+        }
+        for (auto it = _objects.begin(); it != _objects.end();)
+        {
+            if (it->second.Seen == _serial)
+            {
+                ++it;
+                continue;
+            }
+            _movedObjects.push_back(it->first);
+            it = _objects.erase(it);
+        }
+        return added;
+    }
+
+    void PhysicsSystemImpl::MoveScripted(ActorID owner, ArchetypeBodies& bodies, float fixedDt)
+    {
+        bool moved = false;
+        _archetypes->ForEachCompositionActor(owner, [&](int32_t node, ActorID actor)
+        {
+            float world[16];
+            if (bodies.IsScripted(node) && _transforms && _transforms->GetWorldMatrix(actor, world))
+                moved = bodies.SetNodePose(node, world, fixedDt) || moved;
+        });
+        if (moved)
+            _movedObjects.push_back(owner);
+    }
+
+    void PhysicsSystemImpl::ClearObjects()
+    {
+        for (const auto& [actor, entry] : _objects)
+            _movedObjects.push_back(actor);
+        _objects.clear();
+    }
+
+    void PhysicsSystemImpl::TakeMovedObjects(std::vector<ActorID>& out)
+    {
+        out.clear();
+        out.swap(_movedObjects);
+    }
+
+    const ArchetypeBodies* PhysicsSystemImpl::GetObjectBodies(ActorID owner) const
+    {
+        const auto found = _objects.find(owner);
+        return found == _objects.end() ? nullptr : found->second.Bodies.get();
     }
 
     void PhysicsSystemImpl::CollectZones()
@@ -652,16 +663,13 @@ namespace xg
         CollectZones();
         if (_zones.empty())
             return;
-        for (auto& [actor, body] : _bodies)
+        const auto apply = [&](uint32_t id, uint32_t layer, float factor)
         {
-            if (body.Id == 0 || body.MotionType != PhysicsMotionType::Dynamic || !_backend->IsBodyActive(body.Id))
-                continue;
             float position[3];
             float rotation[4];
-            if (!_backend->GetBodyPose(body.Id, position, rotation))
-                continue;
-            const ZoneBlend blend = BlendZones(position, body.Layer);
-            const float factor = body.HasRigidBody ? body.RigidBody.GravityFactor : 1.0f;
+            if (id == 0 || !_backend->IsBodyActive(id) || !_backend->GetBodyPose(id, position, rotation))
+                return;
+            const ZoneBlend blend = BlendZones(position, layer);
             float acceleration[3];
             bool push = false;
             for (int c = 0; c < 3; ++c)
@@ -670,26 +678,31 @@ namespace xg
                 push |= std::fabs(acceleration[c]) > 1e-5f;
             }
             if (push)
-                _backend->AddForce(body.Id, acceleration, PhysicsForceMode::Acceleration);
+                _backend->AddForce(id, acceleration, PhysicsForceMode::Acceleration);
             if (blend.LinearDrag > 0.0f)
             {
                 float velocity[3];
-                _backend->GetLinearVelocity(body.Id, velocity);
+                _backend->GetLinearVelocity(id, velocity);
                 const float keep = (std::max)(1.0f - blend.LinearDrag * fixedDt, 0.0f);
                 for (float& v : velocity)
                     v *= keep;
-                _backend->SetLinearVelocity(body.Id, velocity);
+                _backend->SetLinearVelocity(id, velocity);
             }
             if (blend.AngularDrag > 0.0f)
             {
                 float velocity[3];
-                _backend->GetAngularVelocity(body.Id, velocity);
+                _backend->GetAngularVelocity(id, velocity);
                 const float keep = (std::max)(1.0f - blend.AngularDrag * fixedDt, 0.0f);
                 for (float& v : velocity)
                     v *= keep;
-                _backend->SetAngularVelocity(body.Id, velocity);
+                _backend->SetAngularVelocity(id, velocity);
             }
-        }
+        };
+        for (const auto& [actor, body] : _bodies)
+            if (body.MotionType == PhysicsMotionType::Dynamic)
+                apply(body.Id, body.Layer, body.HasRigidBody ? body.RigidBody.GravityFactor : 1.0f);
+        for (const auto& [actor, entry] : _objects)
+            entry.Bodies->ForEachDynamic([&](uint32_t id, uint32_t layer) { apply(id, layer, 1.0f); });
     }
 
     void PhysicsSystemImpl::GetGravityAt(const float* position, uint32_t layer, float* gravity)
@@ -722,6 +735,18 @@ namespace xg
             std::memcpy(world.Scale, body.Scale, sizeof(world.Scale));
             _transforms->SetWorld(actor, &world);
         }
+        for (auto& [actor, entry] : _objects)
+        {
+            TransformData world = {};
+            bool nodesMoved = false;
+            const bool actorMoved = entry.Bodies->Read(world, nodesMoved);
+            const auto own = _bodies.find(actor);
+            const bool held = own != _bodies.end() && own->second.HasRigidBody;
+            if (actorMoved && !held && _transforms && _transforms->Has(actor))
+                _transforms->SetWorld(actor, &world);
+            if (nodesMoved)
+                _movedObjects.push_back(actor);
+        }
     }
 
     void PhysicsSystemImpl::DrainContacts()
@@ -745,10 +770,32 @@ namespace xg
             if (drained < static_cast<int32_t>(_drain.size()))
                 break;
         }
+        uint32_t broken[32];
+        for (;;)
+        {
+            const int32_t drained = _backend->DrainBrokenJoints(broken, 32);
+            for (int32_t i = 0; i < drained; ++i)
+                for (const auto& [actor, entry] : _objects)
+                {
+                    const int32_t node = entry.Bodies->GetJointNode(broken[i]);
+                    if (node < 0)
+                        continue;
+                    PhysicsContact contact = {};
+                    contact.A = actor;
+                    contact.B = actor;
+                    contact.Event = PhysicsContactEvent::JointBreak;
+                    contact.Element = static_cast<uint32_t>(node);
+                    _contacts.push_back(contact);
+                    break;
+                }
+            if (drained < 32)
+                break;
+        }
     }
 
     void PhysicsSystemImpl::DestroyBodies()
     {
+        ClearObjects();
         if (_backend)
             for (auto& [actor, body] : _bodies)
                 if (body.Id != 0)
@@ -822,6 +869,11 @@ namespace xg
         std::memcpy(out.Point, hit.Point, sizeof(out.Point));
         std::memcpy(out.Normal, hit.Normal, sizeof(out.Normal));
         out.Distance = hit.Distance;
+        if (hit.ShapeIndex >= static_cast<uint32_t>(PhysicsColliderKind::Element))
+        {
+            out.Collider = static_cast<PhysicsColliderKind>(hit.ShapeIndex);
+            return out;
+        }
         const auto found = _bodies.find(out.Actor);
         if (found != _bodies.end() && hit.ShapeIndex < 2)
             out.Collider = found->second.ShapeKinds[hit.ShapeIndex];
@@ -856,11 +908,19 @@ namespace xg
 
     bool PhysicsSystemImpl::GetTransmission(ActorID actor, PhysicsColliderKind collider, float* transmission) const
     {
-        const auto found = _bodies.find(actor);
         const auto kind = static_cast<uint32_t>(collider);
+        if (transmission && kind >= static_cast<uint32_t>(PhysicsColliderKind::Element))
+        {
+            const ArchetypeBodies* bodies = GetObjectBodies(actor);
+            const PhysicsSurface* surface = bodies ? bodies->GetColliderSurface(kind - static_cast<uint32_t>(PhysicsColliderKind::Element)) : nullptr;
+            if (surface)
+                std::memcpy(transmission, surface->Transmission, sizeof(surface->Transmission));
+            return surface != nullptr;
+        }
+        const auto found = _bodies.find(actor);
         if (found == _bodies.end() || !transmission || kind > 1 || !(kind == 0 ? found->second.Colliders.HasShape : found->second.Colliders.HasMesh))
             return false;
-        std::memcpy(transmission, found->second.Transmission[kind], sizeof(found->second.Transmission[kind]));
+        std::memcpy(transmission, found->second.Surfaces[kind].Transmission, sizeof(found->second.Surfaces[kind].Transmission));
         return true;
     }
 
@@ -871,79 +931,256 @@ namespace xg
         return _backend->OverlapSphere(center, radius, layerMask, out, out ? capacity : 0);
     }
 
-    PhysicsSystemImpl::Body* PhysicsSystemImpl::FindDynamic(ActorID actor)
+    const char* PhysicsSystemImpl::GetHitElement(ActorID actor, PhysicsColliderKind collider) const
+    {
+        const auto kind = static_cast<uint32_t>(collider);
+        const ArchetypeBodies* bodies = GetObjectBodies(actor);
+        if (!bodies || kind < static_cast<uint32_t>(PhysicsColliderKind::Element))
+            return "";
+        return GetElementName(actor, bodies->GetColliderNode(kind - static_cast<uint32_t>(PhysicsColliderKind::Element)));
+    }
+
+    const char* PhysicsSystemImpl::GetElementName(ActorID actor, int32_t element) const
+    {
+        const ArchetypeBodies* bodies = GetObjectBodies(actor);
+        const ArchetypeResourceData* object = bodies ? bodies->GetObject() : nullptr;
+        return object && element >= 0 && static_cast<size_t>(element) < object->Nodes.size() ? object->Nodes[static_cast<size_t>(element)].Name.c_str() : "";
+    }
+
+    int32_t PhysicsSystemImpl::GetArchetypeColliders(ActorID actor, ArchetypeColliderInfo* out, int32_t capacity) const
+    {
+        const ArchetypeBodies* bodies = GetObjectBodies(actor);
+        const ArchetypeResourceData* object = bodies ? bodies->GetObject() : nullptr;
+        if (!object)
+            return 0;
+        Mat4x4 placed = Mat4x4::Identity();
+        if (_transforms)
+            _transforms->GetWorldMatrix(actor, reinterpret_cast<float*>(&placed));
+        const std::vector<ArchetypeCollider>& colliders = object->Physics.Colliders;
+        for (size_t i = 0; i < colliders.size() && static_cast<int32_t>(i) < capacity; ++i)
+        {
+            const ArchetypeCollider& collider = colliders[i];
+            Mat4x4 baked;
+            std::memcpy(&baked, object->Nodes[static_cast<size_t>(collider.Node)].Baked, sizeof(float) * 16);
+            const Mat4x4* live = bodies->GetNodeWorld(collider.Node);
+            const Mat4x4 world = live ? *live : baked * placed;
+            ArchetypeColliderInfo& info = out[i];
+            info = {};
+            std::memcpy(info.World, &world, sizeof(info.World));
+            info.Shape = static_cast<uint32_t>(collider.Shape);
+            info.Body = collider.Body;
+            info.Object = collider.Node;
+            info.Trigger = collider.Trigger ? 1u : 0u;
+            std::memcpy(info.Size, collider.Size, sizeof(info.Size));
+            info.Radius = collider.Radius;
+            info.Height = collider.Height;
+            std::memcpy(info.Center, collider.Center, sizeof(info.Center));
+            std::memcpy(info.Rotation, collider.Rotation, sizeof(info.Rotation));
+            info.Dynamic = object->Physics.Bodies[static_cast<size_t>(collider.Body)].Motion == PhysicsMotionType::Dynamic ? 1u : 0u;
+            info.Mesh = collider.Mesh;
+            info.MeshItem = collider.MeshItem;
+        }
+        return static_cast<int32_t>(colliders.size());
+    }
+
+    bool PhysicsSystemImpl::SetJointMotor(ActorID actor, const char* element, PhysicsMotorMode mode, float target)
+    {
+        const auto found = _objects.find(actor);
+        ArchetypeBodies* bodies = found != _objects.end() ? found->second.Bodies.get() : nullptr;
+        for (const auto& [id, simulation] : _simulations)
+            if (actor != 0 && simulation->GetRoot() == actor)
+                bodies = simulation->GetBodies();
+        const ArchetypeResourceData* object = bodies ? bodies->GetObject() : nullptr;
+        if (!object || !element)
+            return false;
+        for (size_t i = 0; i < object->Nodes.size(); ++i)
+            if (object->Nodes[i].Name == element && bodies->SetMotor(static_cast<int32_t>(i), mode, target))
+                return true;
+        return false;
+    }
+
+    PhysicsSystemImpl::DynamicBody PhysicsSystemImpl::FindDynamic(ActorID actor) const
     {
         if (!_backend)
-            return nullptr;
-        auto found = _bodies.find(actor);
-        if (found == _bodies.end() || found->second.Id == 0 || found->second.MotionType != PhysicsMotionType::Dynamic)
-            return nullptr;
-        return &found->second;
+            return {};
+        for (const auto& [id, simulation] : _simulations)
+            if (simulation->Holds(actor))
+                return { simulation->GetBackend(), simulation->GetDynamicBody(actor) };
+        const auto found = _bodies.find(actor);
+        if (found != _bodies.end() && found->second.Id != 0 && found->second.MotionType == PhysicsMotionType::Dynamic)
+            return { _backend, found->second.Id };
+        if (const ArchetypeBodies* bodies = GetObjectBodies(actor))
+            return { _backend, bodies->GetActorBody() };
+        const ActorID owner = _archetypes ? _archetypes->GetCompositionOwner(actor) : 0;
+        const ArchetypeBodies* bodies = owner != 0 ? GetObjectBodies(owner) : nullptr;
+        uint32_t result = 0;
+        if (bodies)
+            _archetypes->ForEachCompositionActor(owner, [&](int32_t node, ActorID composition)
+            {
+                if (composition == actor)
+                    result = bodies->GetNodeBody(node);
+            });
+        return { _backend, result };
     }
 
     bool PhysicsSystemImpl::AddForce(ActorID actor, const float* force, PhysicsForceMode mode)
     {
-        Body* body = force ? FindDynamic(actor) : nullptr;
-        if (body)
-            _backend->AddForce(body->Id, force, mode);
-        return body != nullptr;
+        const DynamicBody body = force ? FindDynamic(actor) : DynamicBody{};
+        if (body.Id != 0)
+            body.Backend->AddForce(body.Id, force, mode);
+        return body.Id != 0;
     }
 
     bool PhysicsSystemImpl::AddTorque(ActorID actor, const float* torque, PhysicsForceMode mode)
     {
-        Body* body = torque ? FindDynamic(actor) : nullptr;
-        if (body)
-            _backend->AddTorque(body->Id, torque, mode);
-        return body != nullptr;
+        const DynamicBody body = torque ? FindDynamic(actor) : DynamicBody{};
+        if (body.Id != 0)
+            body.Backend->AddTorque(body.Id, torque, mode);
+        return body.Id != 0;
     }
 
     bool PhysicsSystemImpl::SetLinearVelocity(ActorID actor, const float* velocity)
     {
-        Body* body = velocity ? FindDynamic(actor) : nullptr;
-        if (body)
-            _backend->SetLinearVelocity(body->Id, velocity);
-        return body != nullptr;
+        const DynamicBody body = velocity ? FindDynamic(actor) : DynamicBody{};
+        if (body.Id != 0)
+            body.Backend->SetLinearVelocity(body.Id, velocity);
+        return body.Id != 0;
     }
 
     bool PhysicsSystemImpl::GetLinearVelocity(ActorID actor, float* velocity)
     {
-        Body* body = velocity ? FindDynamic(actor) : nullptr;
-        if (body)
-            _backend->GetLinearVelocity(body->Id, velocity);
-        return body != nullptr;
+        const DynamicBody body = velocity ? FindDynamic(actor) : DynamicBody{};
+        if (body.Id != 0)
+            body.Backend->GetLinearVelocity(body.Id, velocity);
+        return body.Id != 0;
     }
 
     bool PhysicsSystemImpl::SetAngularVelocity(ActorID actor, const float* velocity)
     {
-        Body* body = velocity ? FindDynamic(actor) : nullptr;
-        if (body)
-            _backend->SetAngularVelocity(body->Id, velocity);
-        return body != nullptr;
+        const DynamicBody body = velocity ? FindDynamic(actor) : DynamicBody{};
+        if (body.Id != 0)
+            body.Backend->SetAngularVelocity(body.Id, velocity);
+        return body.Id != 0;
     }
 
     bool PhysicsSystemImpl::GetAngularVelocity(ActorID actor, float* velocity)
     {
-        Body* body = velocity ? FindDynamic(actor) : nullptr;
-        if (body)
-            _backend->GetAngularVelocity(body->Id, velocity);
-        return body != nullptr;
+        const DynamicBody body = velocity ? FindDynamic(actor) : DynamicBody{};
+        if (body.Id != 0)
+            body.Backend->GetAngularVelocity(body.Id, velocity);
+        return body.Id != 0;
     }
 
     bool PhysicsSystemImpl::Teleport(ActorID actor)
     {
         if (!_backend)
             return false;
-        auto found = _bodies.find(actor);
-        if (found == _bodies.end() || found->second.Id == 0)
-            return false;
         float position[3];
         float rotation[4];
         float scale[3];
         ReadWorld(actor, position, rotation, scale);
+        const auto object = _objects.find(actor);
+        if (object != _objects.end())
+        {
+            TransformData world = {};
+            std::memcpy(world.Position, position, sizeof(position));
+            std::memcpy(world.Rotation, rotation, sizeof(rotation));
+            object->second.Bodies->MoveWith(world);
+            _movedObjects.push_back(actor);
+        }
+        auto found = _bodies.find(actor);
+        if (found == _bodies.end() || found->second.Id == 0)
+            return object != _objects.end();
         _backend->SetBodyPose(found->second.Id, position, rotation);
         std::memcpy(found->second.Position, position, sizeof(position));
         std::memcpy(found->second.Rotation, rotation, sizeof(rotation));
         return true;
+    }
+
+    ArchetypeSimulation* PhysicsSystemImpl::FindSimulation(uint32_t simulation) const
+    {
+        const auto found = _simulations.find(simulation);
+        return found == _simulations.end() ? nullptr : found->second.get();
+    }
+
+    uint32_t PhysicsSystemImpl::CreateSimulation()
+    {
+        PhysicsBackend* backend = _backend && _create ? _create(_jobs) : nullptr;
+        if (!backend)
+            return 0;
+        PushSettings(backend);
+        _simulations[++_nextSimulation] = std::make_unique<ArchetypeSimulation>(backend, _destroy);
+        return _nextSimulation;
+    }
+
+    void PhysicsSystemImpl::DestroySimulation(uint32_t simulation)
+    {
+        _simulations.erase(simulation);
+    }
+
+    bool PhysicsSystemImpl::SetSimulationArchetype(uint32_t simulation, const void* data, uint64_t size)
+    {
+        ArchetypeSimulation* found = FindSimulation(simulation);
+        auto object = std::make_unique<ArchetypeResourceData>();
+        if (!found || !data || !ReadArchetype(data, size, *object))
+            return false;
+        found->SetObject(std::move(object), *this);
+        return true;
+    }
+
+    void PhysicsSystemImpl::SetSimulationGround(uint32_t simulation, bool on, float height)
+    {
+        if (ArchetypeSimulation* found = FindSimulation(simulation))
+            found->SetGround(on, height, _settings.CollisionMatrix);
+    }
+
+    void PhysicsSystemImpl::SetSimulationActors(uint32_t simulation, ActorID root, const ActorID* objects, int32_t count)
+    {
+        if (ArchetypeSimulation* found = FindSimulation(simulation))
+            found->SetActors(root, objects, count);
+    }
+
+    bool PhysicsSystemImpl::SetSimulationObject(uint32_t simulation, int32_t object, const float* world, float dt)
+    {
+        ArchetypeSimulation* found = FindSimulation(simulation);
+        return found && found->SetNode(object, world, dt);
+    }
+
+    void PhysicsSystemImpl::StepSimulation(uint32_t simulation, float dt)
+    {
+        if (ArchetypeSimulation* found = FindSimulation(simulation))
+            found->Step(dt, *this);
+    }
+
+    bool PhysicsSystemImpl::GetSimulationObject(uint32_t simulation, int32_t object, float* world) const
+    {
+        const ArchetypeSimulation* found = FindSimulation(simulation);
+        return found && found->GetNodeWorld(object, world);
+    }
+
+    int32_t PhysicsSystemImpl::GrabSimulation(uint32_t simulation, const float* origin, const float* ray, float* point)
+    {
+        ArchetypeSimulation* found = FindSimulation(simulation);
+        return found ? found->Grab(origin, ray, point) : -1;
+    }
+
+    void PhysicsSystemImpl::MoveSimulationGrab(uint32_t simulation, const float* target)
+    {
+        ArchetypeSimulation* found = FindSimulation(simulation);
+        if (!found)
+            return;
+        if (target)
+            found->MoveGrab(target);
+        else
+            found->ReleaseGrab();
+    }
+
+    ActorID PhysicsSystemImpl::GetSimulationRoot(ActorID actor) const
+    {
+        for (const auto& [id, simulation] : _simulations)
+            if (simulation->Holds(actor) && simulation->GetRoot() != actor)
+                return simulation->GetRoot();
+        return 0;
     }
 
     int32_t PhysicsSystemImpl::ReadContacts(PhysicsContact* out, int32_t capacity) const

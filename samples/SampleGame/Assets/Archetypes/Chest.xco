@@ -1,0 +1,518 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "8fad51c40c61476f997baea08533f803",
+    "tags": [
+      "physics_lab"
+    ],
+    "items": [
+      {
+        "kind": "object",
+        "path": "",
+        "guid": "d0fcc46a777842259ae2b3506c65bf31"
+      }
+    ],
+    "names": {
+      "48963df515185b2eb80f7854cc4aab6b": "Assets/Materials/Toy Room/Wood.xcm",
+      "6a3838e0c7ed5cb186e120ff82331fca": "Assets/Materials/Toy Room/Sunny.xcm",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
+      "93402cdf4dbc5838b22bb94675a0b0c4": "Assets/Materials/Toy Room/Coral.xcm",
+      "c8315eb64e7d549e81044e3e48014ddd": "Assets/Materials/Toy Room/Cream.xcm"
+    }
+  },
+  "objects": [
+    {
+      "id": "22ac16de60294b51af29429c63c01ed5",
+      "name": "Root",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": null,
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "2c4bfc82385d4081bb5bb59feb31272b",
+      "name": "Base",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "22ac16de60294b51af29429c63c01ed5",
+        "type": "fixed",
+        "position": [
+          0,
+          0.4,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "physics": {
+        "body": "dynamic",
+        "mass": 20,
+        "layer": 0,
+        "colliders": [
+          {
+            "shape": "box",
+            "size": [
+              1.2,
+              0.8,
+              0.8
+            ],
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "75ea3703520a45d99ccc93161258f581",
+      "name": "Base Mesh",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "2c4bfc82385d4081bb5bb59feb31272b",
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1.2,
+          0.8,
+          0.8
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "48963df515185b2eb80f7854cc4aab6b"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16e6036050d4d69826305e1045bee48",
+      "name": "Lock",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "2c4bfc82385d4081bb5bb59feb31272b",
+        "type": "fixed",
+        "position": [
+          0,
+          0.32,
+          -0.43
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "physics": {
+        "body": "dynamic",
+        "mass": 0,
+        "layer": 0,
+        "colliders": [
+          {
+            "shape": "box",
+            "size": [
+              0.2,
+              0.16,
+              0.06
+            ],
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "5bff1f4858924491ba7b7c1157b05d41",
+      "name": "Lock Mesh",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "b16e6036050d4d69826305e1045bee48",
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.2,
+          0.16,
+          0.06
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "6a3838e0c7ed5cb186e120ff82331fca"
+          }
+        ]
+      }
+    },
+    {
+      "id": "491a6f5b92b0406db8aa85904ff44d57",
+      "name": "Lid",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "2c4bfc82385d4081bb5bb59feb31272b",
+        "type": "hinge",
+        "position": [
+          0,
+          0.47,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "anchor": [
+          0,
+          -0.07,
+          0.43
+        ],
+        "axis": "x",
+        "limits": true,
+        "motor": {
+          "mode": "position",
+          "target": 0,
+          "maxForce": 40
+        },
+        "range": [
+          0,
+          110
+        ],
+        "friction": 0.5
+      },
+      "physics": {
+        "body": "dynamic",
+        "mass": 2,
+        "layer": 0,
+        "colliders": [
+          {
+            "shape": "box",
+            "size": [
+              1.26,
+              0.14,
+              0.86
+            ],
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "9dc8272f6bc244819414d77c5eb2e06d",
+      "name": "Lid Mesh",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "491a6f5b92b0406db8aa85904ff44d57",
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1.26,
+          0.14,
+          0.86
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "93402cdf4dbc5838b22bb94675a0b0c4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "55d601c27b7749a0896868d2e075c37b",
+      "name": "Drawer",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "2c4bfc82385d4081bb5bb59feb31272b",
+        "type": "slider",
+        "position": [
+          0,
+          -0.22,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "axis": "z",
+        "limits": true,
+        "range": [
+          -0.5,
+          0
+        ],
+        "friction": 2
+      },
+      "physics": {
+        "body": "dynamic",
+        "mass": 1,
+        "layer": 0,
+        "colliders": [
+          {
+            "shape": "box",
+            "size": [
+              0.9,
+              0.24,
+              0.76
+            ],
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "d8bd62ed197e4afdbd7d1eb249162159",
+      "name": "Drawer Mesh",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "55d601c27b7749a0896868d2e075c37b",
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.9,
+          0.24,
+          0.76
+        ]
+      },
+      "mesh": {
+        "model": "9060820164184503952b088bf330dba4",
+        "parts": [
+          {
+            "submesh": "cf70168b8860491d9b4da901637b05d3",
+            "material": "c8315eb64e7d549e81044e3e48014ddd"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b184b721ad3d47f69325d6db7b4b611c",
+      "name": "Charm",
+      "kind": "proxy",
+      "expose": "none",
+      "jointer": {
+        "parent": "2c4bfc82385d4081bb5bb59feb31272b",
+        "type": "ball",
+        "position": [
+          0.72,
+          0.05,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "anchor": [
+          0,
+          0.25,
+          0
+        ],
+        "axis": "y",
+        "range": [
+          -30,
+          30
+        ],
+        "swing": 60
+      },
+      "physics": {
+        "body": "dynamic",
+        "mass": 0.2,
+        "layer": 0,
+        "colliders": [
+          {
+            "shape": "sphere",
+            "radius": 0.09,
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bd3af4de7c934c60bed635b6b005e28a",
+      "name": "Charm Mesh",
+      "kind": "mesh",
+      "expose": "none",
+      "jointer": {
+        "parent": "b184b721ad3d47f69325d6db7b4b611c",
+        "type": "fixed",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.18,
+          0.18,
+          0.18
+        ]
+      },
+      "mesh": {
+        "model": "6ecd9a902f4047f2b09ecd1ba9b51dbf",
+        "parts": [
+          {
+            "submesh": "46214142c34647018156fe11e424fb59",
+            "material": "6a3838e0c7ed5cb186e120ff82331fca"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -211,7 +211,6 @@ Not implemented yet:
 
 - **Animation:** `.xda` data, skinned meshes, bone attachment and animated Jointers, a Timeline in the Archetype Editor.
 - **More compositions:** `.xcf` texture flipbooks and `.xca` texture atlases.
-- **Physics** data in archetypes (colliders and joints on elements; the format reserves a key).
 - **Player packaging:** packing processed data and compositions by GUID, never shipping raw data, with a GUID → path manifest, copying only the built-in assets a project references.
 - **Built-in assets:** a sky shader for `CameraClear.Skybox`, thumbnails of built-in materials in pickers, and moving the renderers' grid to built-in assets.
 - **Eviction** of unused resources under a memory budget.

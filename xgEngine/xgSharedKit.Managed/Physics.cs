@@ -45,6 +45,8 @@ namespace xg
         End = 1,
         TriggerEnter = 2,
         TriggerExit = 3,
+        // A Jointer of an archetype broke: A and B are the placed actor, Element the Object it held.
+        JointBreak = 4,
     }
 
     public struct PhysicsHit
@@ -55,6 +57,9 @@ namespace xg
         public float Distance;
         // Which of the actor's colliders was hit.
         public PhysicsColliderKind Collider;
+
+        // The Object of the actor's archetype that was hit; empty for one of the actor's own colliders.
+        public readonly string Element => Physics.GetHitElement(this);
     }
 
     // A contact or trigger event of last frame's fixed steps. Normal points from A to B; Point and Normal are zero for
@@ -66,11 +71,13 @@ namespace xg
         public PhysicsContactEvent Event;
         public Vector3 Point;
         public Vector3 Normal;
+        // JointBreak only.
+        public string Element;
     }
 
     // Components that want their actor's contact and trigger events: called once per frame (play mode) for the events of
     // the previous frame's fixed steps. other is the actor touched; contact.Normal points away from this actor.
-    [ScriptBase("Receives the actor's physics contact and trigger events (OnContactBegin/End, OnTriggerEnter/Exit).",
+    [ScriptBase("Receives the actor's physics contact and trigger events (OnContactBegin/End, OnTriggerEnter/Exit, OnJointBreak).",
         Kind = ScriptBaseKind.Interface, Label = "IPhysicsContacts", Requires = typeof(Component), Order = 3)]
     public interface IPhysicsContacts
     {
@@ -78,6 +85,8 @@ namespace xg
         void OnContactEnd(in PhysicsContact contact, ActorID other) { }
         void OnTriggerEnter(in PhysicsContact contact, ActorID other) { }
         void OnTriggerExit(in PhysicsContact contact, ActorID other) { }
+        // A Jointer of this actor's archetype broke; element is the Object it held.
+        void OnJointBreak(string element) { }
     }
 
     // Moved by the physics simulation (Dynamic), by its transform (Kinematic) or not at all (Static). The body's shape
@@ -171,32 +180,19 @@ namespace xg
             if (!context.HasTransform || !context.IsSelected)
                 return;
             ColliderShapeData data = Data1;
-            Vector3 scale = ColliderGizmos.ScaleOf(context.World);
-            Vector3 zero = new(0.0f, 0.0f, 0.0f);
-            float radius = data.Radius > 0.0f ? data.Radius : 0.5f;
-            float height = data.Height > 0.0f ? data.Height : 2.0f;
-            using (Gizmos.Local(ColliderGizmos.Pose(context.World, data.Center, data.Rotation)))
+            PhysicsShapeType shape = data.Shape switch
             {
-                Gizmos.Color = ColliderGizmos.ColorOf(data.Flags);
-                switch (data.Shape)
-                {
-                    case ColliderPrimitive.Sphere:
-                        Gizmos.DrawWireSphere(zero, radius * MathF.Max(scale.x, MathF.Max(scale.y, scale.z)));
-                        break;
-                    case ColliderPrimitive.Capsule:
-                        Gizmos.DrawWireCapsule(zero, radius * MathF.Max(scale.x, scale.z), height * scale.y);
-                        break;
-                    case ColliderPrimitive.Cylinder:
-                        Gizmos.DrawWireCylinder(zero, radius * MathF.Max(scale.x, scale.z), height * scale.y);
-                        break;
-                    default:
-                        Gizmos.DrawWireCube(zero, new Vector3(Positive(data.Size.x) * scale.x, Positive(data.Size.y) * scale.y, Positive(data.Size.z) * scale.z));
-                        break;
-                }
-            }
+                ColliderPrimitive.Sphere => PhysicsShapeType.Sphere,
+                ColliderPrimitive.Capsule => PhysicsShapeType.Capsule,
+                ColliderPrimitive.Cylinder => PhysicsShapeType.Cylinder,
+                _ => PhysicsShapeType.Box,
+            };
+            Gizmos.Color = ColliderGizmos.ColorOf(data.Flags);
+            ColliderGizmos.Draw(context.World, new ColliderWire
+            {
+                Shape = shape, Size = data.Size, Radius = data.Radius, Height = data.Height, Center = data.Center, Rotation = data.Rotation,
+            });
         }
-
-        private static float Positive(float value) => value > 0.0f ? value : 1.0f;
 
         protected override void OnAttached()
         {
@@ -277,12 +273,12 @@ namespace xg
             if (!context.HasTransform || !context.IsSelected)
                 return;
             ColliderMeshData data = Data1;
-            using (Gizmos.Local(ColliderGizmos.Pose(context.World, data.Center, data.Rotation)))
+            Gizmos.Color = ColliderGizmos.ColorOf(data.Flags);
+            ColliderGizmos.Draw(context.World, new ColliderWire
             {
-                Gizmos.Color = ColliderGizmos.ColorOf(data.Flags);
-                if (!CollisionGizmo.Draw(data.Mesh.Guid, data.MeshItem, data.Mode == ColliderMeshMode.TriangleMesh, ColliderGizmos.ScaleOf(context.World)))
-                    Gizmos.DrawCross(new Vector3(0.0f, 0.0f, 0.0f), 0.25f);
-            }
+                Shape = data.Mode == ColliderMeshMode.TriangleMesh ? PhysicsShapeType.Mesh : PhysicsShapeType.ConvexHull,
+                Mesh = data.Mesh.Guid, MeshItem = data.MeshItem, Center = data.Center, Rotation = data.Rotation,
+            });
         }
 
         public ColliderMeshMode Mode
@@ -338,8 +334,73 @@ namespace xg
         }
     }
 
-    internal static class ColliderGizmos
+    // A collider's shape and place for drawing its outline.
+    public struct ColliderWire
     {
+        public PhysicsShapeType Shape;
+        public Vector3 Size;
+        public float Radius;
+        public float Height;
+        public Vector3 Center;
+        public Vector3 Rotation;
+        public ResourceGUID Mesh;
+        public ResourceGUID MeshItem;
+    }
+
+    public static class ColliderGizmos
+    {
+        private static readonly Color[] _bodies =
+        {
+            new(0.21f, 0.55f, 0.22f, 1.0f), new(0.15f, 0.45f, 0.9f, 1.0f), new(0.5f, 0.27f, 0.86f, 1.0f), new(0.86f, 0.23f, 0.12f, 1.0f), new(0.1f, 0.63f, 0.55f, 1.0f),
+        };
+
+        // The colliders of an actor's archetype where they are now, one colour per body, amber for triggers.
+        public static void DrawArchetype(ActorID actor)
+        {
+            foreach (Physics.ArchetypeCollider collider in Physics.GetArchetypeColliders(actor))
+            {
+                Gizmos.Color = collider.Trigger ? ColorOf(ColliderFlags.Trigger) : _bodies[collider.Body % _bodies.Length];
+                Draw(collider.World, collider.Wire);
+            }
+        }
+
+        // Draws a collider of something at world in the current gizmo colour, sized and placed like its body's shape.
+        public static void Draw(in TransformData world, in ColliderWire wire)
+        {
+            Vector3 scale = ScaleOf(world);
+            Vector3 zero = new(0.0f, 0.0f, 0.0f);
+            float radius = wire.Radius > 0.0f ? wire.Radius : 0.5f;
+            float height = wire.Height > 0.0f ? wire.Height : 2.0f;
+            using (Gizmos.Local(Pose(world, wire.Center, wire.Rotation)))
+            {
+                switch (wire.Shape)
+                {
+                    case PhysicsShapeType.Sphere:
+                        Gizmos.DrawWireSphere(zero, radius * MathF.Max(scale.x, MathF.Max(scale.y, scale.z)));
+                        break;
+                    case PhysicsShapeType.Capsule:
+                        Gizmos.DrawWireCapsule(zero, radius * MathF.Max(scale.x, scale.z), height * scale.y);
+                        break;
+                    case PhysicsShapeType.Cylinder:
+                        Gizmos.DrawWireCylinder(zero, radius * MathF.Max(scale.x, scale.z), height * scale.y);
+                        break;
+                    case PhysicsShapeType.ConvexHull:
+                    case PhysicsShapeType.Mesh:
+                        if (!CollisionGizmo.Draw(wire.Mesh, wire.MeshItem, wire.Shape == PhysicsShapeType.Mesh, scale))
+                            Gizmos.DrawCross(zero, 0.25f);
+                        break;
+                    default:
+                        Gizmos.DrawWireCube(zero, new Vector3(Positive(wire.Size.x) * scale.x, Positive(wire.Size.y) * scale.y, Positive(wire.Size.z) * scale.z));
+                        break;
+                }
+            }
+        }
+
+        // The lines Draw makes, in world space.
+        public static void Capture(List<DebugLine> lines, TransformData world, ColliderWire wire) => Gizmos.Capture(lines, () => Draw(world, wire));
+
+        private static float Positive(float value) => value > 0.0f ? value : 1.0f;
+
         public static Vector3 ScaleOf(in TransformData world) => new(MathF.Abs(world.ScaleX), MathF.Abs(world.ScaleY), MathF.Abs(world.ScaleZ));
 
         public static Color ColorOf(ColliderFlags flags) =>
@@ -470,8 +531,11 @@ namespace xg
         public uint MeshTriangleCount;
         public uint Mode;
         public uint Reserved;
-        public Vector3 BoundsMin;
-        public Vector3 BoundsMax;
+        private float _minX, _minY, _minZ;
+        private float _maxX, _maxY, _maxZ;
+
+        public readonly Vector3 BoundsMin => new(_minX, _minY, _minZ);
+        public readonly Vector3 BoundsMax => new(_maxX, _maxY, _maxZ);
 
         public bool HasMesh => MeshTriangleCount > 0;
     }
@@ -705,6 +769,46 @@ namespace xg
 
         public static bool Teleport(ActorID actor) => Engine != 0 && Native.Teleport(Engine, ScriptRuntime.ModuleID, actor.Value) != 0;
 
+        // The Object of the hit actor's archetype the collider belongs to; empty for one of the actor's own colliders. Ask
+        // before the next fixed step.
+        public static string GetHitElement(in PhysicsHit hit) => Engine != 0 && hit.Collider >= PhysicsColliderKind.Element
+            ? Marshal.PtrToStringUTF8(Native.GetHitElement(Engine, ScriptRuntime.ModuleID, hit.Actor.Value, (uint)hit.Collider)) ?? string.Empty
+            : string.Empty;
+
+        internal readonly record struct ArchetypeCollider(TransformData World, ColliderWire Wire, int Body, bool Trigger);
+
+        internal static List<ArchetypeCollider> GetArchetypeColliders(ActorID actor)
+        {
+            List<ArchetypeCollider> result = new();
+            int total = Engine != 0 ? Native.GetArchetypeColliders(Engine, ScriptRuntime.ModuleID, actor.Value, null, 0) : 0;
+            if (total <= 0)
+                return result;
+            ArchetypeColliderAbi[] buffer = new ArchetypeColliderAbi[total];
+            fixed (ArchetypeColliderAbi* p = buffer)
+                total = Math.Min(total, Native.GetArchetypeColliders(Engine, ScriptRuntime.ModuleID, actor.Value, p, buffer.Length));
+            for (int i = 0; i < total; i++)
+            {
+                ref ArchetypeColliderAbi c = ref buffer[i];
+                TransformData world;
+                fixed (float* matrix = c.World)
+                    world = ArchetypeDriver.Decompose(new ReadOnlySpan<float>(matrix, 16));
+                PhysicsShapeType shape = (PhysicsShapeType)c.Shape;
+                result.Add(new ArchetypeCollider(world, new ColliderWire
+                {
+                    Shape = shape == PhysicsShapeType.Mesh && c.Dynamic != 0 ? PhysicsShapeType.ConvexHull : shape,
+                    Size = new Vector3(c.Size[0], c.Size[1], c.Size[2]), Radius = c.Radius, Height = c.Height,
+                    Center = new Vector3(c.Center[0], c.Center[1], c.Center[2]), Rotation = new Vector3(c.Rotation[0], c.Rotation[1], c.Rotation[2]),
+                    Mesh = c.Mesh, MeshItem = c.MeshItem,
+                }, c.Body, c.Trigger != 0));
+            }
+            return result;
+        }
+
+        // Drives the Hinge or Slider Jointer of an Object of the actor's archetype: degrees (or metres) a second for
+        // Velocity, an angle (or a distance) for Position. False when it has no such joint.
+        public static bool SetJointMotor(ActorID actor, string element, PhysicsMotorMode mode, float target) =>
+            Engine != 0 && Native.SetJointMotor(Engine, ScriptRuntime.ModuleID, actor.Value, element, (uint)mode, target) != 0;
+
         // Destroys every body; they're made again from the components before the next step, at rest.
         public static void ResetWorld()
         {
@@ -734,6 +838,9 @@ namespace xg
                     Event = (PhysicsContactEvent)c.Event,
                     Point = new Vector3(c.PointX, c.PointY, c.PointZ),
                     Normal = new Vector3(c.NormalX, c.NormalY, c.NormalZ),
+                    Element = (PhysicsContactEvent)c.Event == PhysicsContactEvent.JointBreak
+                        ? Marshal.PtrToStringUTF8(Native.GetElementName(Engine, ScriptRuntime.ModuleID, c.A, c.Element)) ?? string.Empty
+                        : string.Empty,
                 });
             }
             return total;
@@ -764,6 +871,8 @@ namespace xg
             foreach (PhysicsContact contact in _dispatch)
             {
                 Deliver(contact, contact.A, contact.B);
+                if (contact.Event == PhysicsContactEvent.JointBreak)
+                    continue;
                 PhysicsContact flipped = contact;
                 flipped.A = contact.B;
                 flipped.B = contact.A;
@@ -791,6 +900,7 @@ namespace xg
                         case PhysicsContactEvent.End: receiver.OnContactEnd(contact, other); break;
                         case PhysicsContactEvent.TriggerEnter: receiver.OnTriggerEnter(contact, other); break;
                         case PhysicsContactEvent.TriggerExit: receiver.OnTriggerExit(contact, other); break;
+                        case PhysicsContactEvent.JointBreak: receiver.OnJointBreak(contact.Element); break;
                     }
                 }
                 catch (Exception e)
@@ -820,7 +930,25 @@ namespace xg
             public uint Event;
             public float PointX, PointY, PointZ;
             public float NormalX, NormalY, NormalZ;
-            public uint Reserved;
+            public uint Element;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct ArchetypeColliderAbi
+        {
+            public fixed float World[16];
+            public uint Shape;
+            public int Body;
+            public int Object;
+            public uint Trigger;
+            public fixed float Size[3];
+            public float Radius;
+            public float Height;
+            public fixed float Center[3];
+            public fixed float Rotation[3];
+            public uint Dynamic;
+            public ResourceGUID Mesh;
+            public ResourceGUID MeshItem;
         }
 
         private static partial class Native
@@ -896,6 +1024,18 @@ namespace xg
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsReadContacts")]
             public static partial int ReadContacts(nint engine, uint moduleId, ContactAbi* output, int capacity);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetHitElement")]
+            public static partial nint GetHitElement(nint engine, uint moduleId, ulong actor, uint collider);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetArchetypeColliders")]
+            public static partial int GetArchetypeColliders(nint engine, uint moduleId, ulong actor, ArchetypeColliderAbi* colliders, int capacity);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsGetElementName")]
+            public static partial nint GetElementName(nint engine, uint moduleId, ulong actor, uint element);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsSetJointMotor", StringMarshalling = StringMarshalling.Utf8)]
+            public static partial int SetJointMotor(nint engine, uint moduleId, ulong actor, string element, uint mode, float target);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_PhysicsResetWorld")]
             public static partial void ResetWorld(nint engine, uint moduleId);

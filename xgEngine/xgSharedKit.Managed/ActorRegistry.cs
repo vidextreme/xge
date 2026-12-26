@@ -101,7 +101,7 @@ namespace xg
             _pendingDestroys.Add((actor, seconds));
         }
 
-        private static void DestroyPending(float deltaTime)
+        private static void DestroyPending(float deltaTime, HashSet<ActorID>? only = null)
         {
             if (_pendingDestroys.Count == 0)
                 return;
@@ -109,6 +109,8 @@ namespace xg
             for (int i = _pendingDestroys.Count - 1; i >= 0; i--)
             {
                 (Actor actor, float seconds) = _pendingDestroys[i];
+                if (only is not null && !only.Contains(actor.ID))
+                    continue;
                 if (!actor.IsValid || seconds <= 0.0f)
                 {
                     _pendingDestroys.RemoveAt(i);

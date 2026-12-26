@@ -32,8 +32,9 @@ namespace xg.editor
         public ArchetypePartAsset Clone() => new() { Submesh = Submesh, Material = Material, Hidden = Hidden };
     }
 
-    // One Object of a composition: a node GUID, a name, a kind, a fixed Jointer (parent + local pose), what it exposes
-    // and, for Mesh Objects, a model and its drawn submeshes. Components and physics are kept as JSON (not built yet).
+    // One Object of a composition: a node GUID, a name, a kind, a Jointer (parent, local pose, and how it moves unless
+    // it's "fixed"), what it exposes, its physics (Body, Mass, Layer and colliders) and, for Mesh Objects, a model and its
+    // drawn submeshes. Components are kept as JSON.
     public sealed class ArchetypeNodeAsset
     {
         public string Id { get; set; } = string.Empty;
@@ -42,6 +43,7 @@ namespace xg.editor
         public ArchetypeNodeExpose Expose { get; set; } = ArchetypeNodeExpose.None;
         public string Parent { get; set; } = string.Empty;
         public string Jointer { get; set; } = "fixed";
+        public ArchetypeJointAsset Joint { get; set; } = new();
         public float[] Position { get; set; } = { 0.0f, 0.0f, 0.0f };
         public float[] Rotation { get; set; } = { 0.0f, 0.0f, 0.0f, 1.0f };
         public float[] Scale { get; set; } = { 1.0f, 1.0f, 1.0f };
@@ -49,18 +51,32 @@ namespace xg.editor
         public string Model { get; set; } = string.Empty;
         public List<ArchetypePartAsset> Parts { get; } = new();
         public JsonArray? Components { get; set; }
-        public JsonNode? Physics { get; set; }
+        public ArchetypeBody Body { get; set; } = ArchetypeBody.None;
+        // Kilograms, for a Dynamic body; 0 = from the colliders' volume and density.
+        public float Mass { get; set; }
+        public int Layer { get; set; }
+        public List<ArchetypeColliderAsset> Colliders { get; } = new();
+
+        // An unknown Jointer type counts as Fixed and is kept.
+        public PhysicsJointType JointType
+        {
+            get => Enum.TryParse(Jointer, true, out PhysicsJointType type) && Enum.IsDefined(type) ? type : PhysicsJointType.Fixed;
+            set => Jointer = value.ToString().ToLowerInvariant();
+        }
 
         public ArchetypeNodeAsset Clone()
         {
             ArchetypeNodeAsset copy = new()
             {
-                Id = Id, Name = Name, Kind = Kind, Expose = Expose, Parent = Parent, Jointer = Jointer,
+                Id = Id, Name = Name, Kind = Kind, Expose = Expose, Parent = Parent, Jointer = Jointer, Joint = Joint.Clone(),
                 Position = (float[])Position.Clone(), Rotation = (float[])Rotation.Clone(), Scale = (float[])Scale.Clone(),
-                Bone = Bone, Model = Model, Components = Components?.DeepClone().AsArray(), Physics = Physics?.DeepClone(),
+                Bone = Bone, Model = Model, Components = Components?.DeepClone().AsArray(),
+                Body = Body, Mass = Mass, Layer = Layer,
             };
             foreach (ArchetypePartAsset part in Parts)
                 copy.Parts.Add(part.Clone());
+            foreach (ArchetypeColliderAsset collider in Colliders)
+                copy.Colliders.Add(collider.Clone());
             return copy;
         }
 
@@ -157,8 +173,18 @@ namespace xg.editor
                 Kind = Text(json["kind"]) == "mesh" ? ArchetypeNodeKind.Mesh : ArchetypeNodeKind.Proxy,
                 Expose = Text(json["expose"]) switch { "actor" => ArchetypeNodeExpose.Actor, "proxy" => ArchetypeNodeExpose.Proxy, _ => ArchetypeNodeExpose.None },
                 Components = json["components"]?.DeepClone() as JsonArray,
-                Physics = json["physics"]?.DeepClone(),
             };
+            if (json["physics"] is JsonObject physics)
+            {
+                node.Body = Text(physics["body"]) switch
+                {
+                    "static" => ArchetypeBody.Static, "kinematic" => ArchetypeBody.Kinematic, "dynamic" => ArchetypeBody.Dynamic, _ => ArchetypeBody.None,
+                };
+                node.Mass = MathF.Max(ArchetypeJSON.Float(physics["mass"], 0.0f), 0.0f);
+                node.Layer = Math.Clamp((int)ArchetypeJSON.Float(physics["layer"], 0.0f), 0, 31);
+                foreach (JsonObject collider in (physics["colliders"] as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+                    node.Colliders.Add(ArchetypeColliderAsset.Parse(collider));
+            }
             if (json["jointer"] is JsonObject jointer)
             {
                 node.Parent = Text(jointer["parent"]);
@@ -167,6 +193,7 @@ namespace xg.editor
                 node.Rotation = Floats(jointer["rotation"], node.Rotation);
                 node.Scale = Floats(jointer["scale"], node.Scale);
                 node.Bone = Text(jointer["bone"]);
+                node.Joint = ArchetypeJointAsset.Parse(jointer, node.JointType);
             }
             if (json["mesh"] is JsonObject mesh)
             {
@@ -214,6 +241,8 @@ namespace xg.editor
                 };
                 if (node.Bone.Length > 0)
                     jointer["bone"] = node.Bone;
+                if (node.JointType != PhysicsJointType.Fixed)
+                    node.Joint.Write(jointer, node.JointType);
                 JsonObject json = new()
                 {
                     ["id"] = node.Id,
@@ -236,8 +265,14 @@ namespace xg.editor
                 }
                 if (node.Components is not null)
                     json["components"] = node.Components.DeepClone();
-                if (node.Physics is not null)
-                    json["physics"] = node.Physics.DeepClone();
+                if (node.Body != ArchetypeBody.None || node.Colliders.Count > 0)
+                    json["physics"] = new JsonObject
+                    {
+                        ["body"] = node.Body.ToString().ToLowerInvariant(),
+                        ["mass"] = ArchetypeJSON.Number(node.Mass),
+                        ["layer"] = node.Layer,
+                        ["colliders"] = new JsonArray(node.Colliders.Select(c => (JsonNode)c.ToJSON()).ToArray()),
+                    };
                 objects.Add(json);
             }
             JsonObject document = new() { ["version"] = CurrentVersion };
@@ -270,7 +305,8 @@ namespace xg.editor
             return changed;
         }
 
-        // The GUIDs this object references (models, materials), for the name tree in its meta.
+        // The GUIDs this object references (models, materials, collision models and physics materials), for the name tree
+        // in its meta.
         public IEnumerable<string> ReferencedGuids()
         {
             foreach (ArchetypeNodeAsset node in Objects)
@@ -280,6 +316,13 @@ namespace xg.editor
                 foreach (ArchetypePartAsset part in node.Parts)
                     if (AssetMeta.IsValidGuid(part.Material))
                         yield return part.Material;
+                foreach (ArchetypeColliderAsset collider in node.Colliders)
+                {
+                    if (collider.IsMesh && AssetMeta.IsValidGuid(collider.Mesh))
+                        yield return collider.Mesh;
+                    if (AssetMeta.IsValidGuid(collider.Material))
+                        yield return collider.Material;
+                }
             }
         }
 
@@ -300,6 +343,19 @@ namespace xg.editor
                         part.Material = newGuid;
                         changed = true;
                     }
+                foreach (ArchetypeColliderAsset collider in node.Colliders)
+                {
+                    if (collider.Mesh == oldGuid)
+                    {
+                        collider.Mesh = newGuid;
+                        changed = true;
+                    }
+                    if (collider.Material == oldGuid)
+                    {
+                        collider.Material = newGuid;
+                        changed = true;
+                    }
+                }
             }
             return changed;
         }
@@ -400,6 +456,7 @@ namespace xg.editor
     //   OBNM: node names, UTF-8, each zero-terminated
     //   OBCP: authored components of actor nodes: per record the node index and the UTF-8 byte count (32-bit), then
     //         the JSON array (padded to 4 bytes)
+    //   OBPH: bodies, colliders and joints (ArchetypePhysicsData), only when an Object has a body
     public static class ArchetypeAssets
     {
         public const string ItemKind = "object";
@@ -560,7 +617,7 @@ namespace xg.editor
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), ordered.Count);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8), parts.Count);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(12), (int)names.Length);
-            return new List<ChunkData>
+            List<ChunkData> chunks = new()
             {
                 new(HeaderChunk, header),
                 new(NodesChunk, nodeBytes),
@@ -568,6 +625,9 @@ namespace xg.editor
                 new(NamesChunk, names.ToArray()),
                 new(ComponentsChunk, components.ToArray()),
             };
+            if (ArchetypePhysicsData.Pack(ArchetypePhysics.Of(ordered)) is { } physics)
+                chunks.Add(new ChunkData(ArchetypePhysicsData.Chunk, physics));
+            return chunks;
         }
 
         public readonly record struct PackedNode(string Id, int Parent, ArchetypeNodeKind Kind, ArchetypeNodeExpose Expose, string Name, uint NameHash, float[] Baked,
@@ -666,7 +726,7 @@ namespace xg.editor
         private sealed class Processor : IAssetProcessor
         {
             public string Id => "object.pack";
-            public int Version => 1;
+            public int Version => 2;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 
@@ -683,6 +743,9 @@ namespace xg.editor
                     int actors = asset.Objects.Count(o => o.Expose == ArchetypeNodeExpose.Actor);
                     if (actors > 0)
                         tags.Add($"@archetype:{actors}actors");
+                    int bodies = ArchetypePhysics.Of(asset).Bodies.Count;
+                    if (bodies > 0)
+                        tags.Add($"@archetype:{bodies}bodies");
                 }
                 return new AssetDataFile(ProcessedExtension, ProcessedKind, items, Tags: tags);
             }

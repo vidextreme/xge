@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // draft (every Mesh Object's submeshes with their materials, placed by the Jointer chain), so edits show before
     // they're saved. Proxy axes, the selected Object's marker and names are drawn over it. Left or right drag orbits,
     // the wheel zooms; the settings icon at the top-left opens the preview menu.
-    public sealed unsafe class ArchetypePreview : IDisposable
+    public sealed unsafe partial class ArchetypePreview : IDisposable
     {
         private const float MenuWidth = 170.0f;
         private const float MenuRowHeight = 22.0f;
@@ -58,15 +58,18 @@ namespace xgEditor.CoreCLR
             Painter draw = canvas.Draw;
             Rect area = Rect.FromXYWH(0.0f, 0.0f, size.x, size.y);
             DrawBackground(draw, area);
+            DrawSimulateBack(draw, driver, area);
             using (var region = Gui.Region("##object_preview_region", area, out _))
             {
                 if (region.IsOpen)
                 {
                     _state.TextureId = _view;
                     Gui.SceneView("##object_preview_view", ref _state, "No 3D renderer", size);
-                    UpdateCamera();
+                    UpdateCamera(UpdatePull(driver, size));
                     UpdateView(driver, selected);
                     DrawOverlay(size);
+                    DrawSimulateFront(driver, size);
+                    DrawSimulateBar(driver, size);
                     DrawMenuButton();
                     DrawMenu();
                 }
@@ -109,7 +112,7 @@ namespace xgEditor.CoreCLR
             if (!popup.IsOpen)
                 return;
             float headerHeight = Gui.MeasureText("A").y + 6.0f;
-            float height = 4.0f + headerHeight * 2.0f + (MenuRowHeight + 2.0f) * 6.0f + 6.0f;
+            float height = 4.0f + headerHeight * 2.0f + (MenuRowHeight + 2.0f) * 7.0f + 6.0f;
             using var canvas = Gui.Canvas("##object_preview_menu_rows", new Vector2(MenuWidth, height));
             Painter draw = canvas.Draw;
             float inner = MenuWidth - 8.0f;
@@ -132,6 +135,8 @@ namespace xgEditor.CoreCLR
                 ShowProxies = !ShowProxies;
             if (Row("##names", Icon.Tag, "Names", ShowNames, ToggleDot.Check))
                 ShowNames = !ShowNames;
+            if (Row("##collision", Icon.Physics, "Collision", ShowCollision, ToggleDot.Check))
+                ShowCollision = !ShowCollision;
             Header("Background");
             if (Row("##checker", Icon.None, "Checker", Checker, ToggleDot.Radio))
                 Checker = true;
@@ -146,9 +151,10 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private void UpdateCamera()
+        private void UpdateCamera(bool pulling)
         {
-            Vector2 drag = new(_state.DragLeft.x + _state.DragRight.x, _state.DragLeft.y + _state.DragRight.y);
+            Vector2 left = pulling ? default : _state.DragLeft;
+            Vector2 drag = new(left.x + _state.DragRight.x, left.y + _state.DragRight.y);
             _yaw += drag.x * 0.01f;
             _pitch = Math.Clamp(_pitch + drag.y * 0.01f, -1.4f, 1.4f);
             if (_state.Wheel != 0.0f)
@@ -213,15 +219,17 @@ namespace xgEditor.CoreCLR
             {
                 bool isSelected = string.Equals(node.Id, selected, StringComparison.OrdinalIgnoreCase);
                 if (node.Kind == ArchetypeNodeKind.Proxy || isSelected)
-                    _markers.Add((node.Name, driver.WorldOf(node), node.Kind == ArchetypeNodeKind.Proxy, isSelected));
+                    _markers.Add((node.Name, PoseOf(driver, node), node.Kind == ArchetypeNodeKind.Proxy, isSelected));
             }
+            _drawList.PoseOf = Moved(driver) ? node => PoseOf(driver, node) : null;
             _drawList.Build(driver.Draft);
+            BuildColliders(driver, selected);
             DrawCount = _drawList.Draws.Count;
             TriangleCount = _drawList.TriangleCount;
-            if (_drawList.HasBounds)
+            if (_drawList.HasBounds && !Moved(driver))
             {
                 _center = _drawList.Center;
-                _radius = _drawList.Radius;
+                _radius = MathF.Max(_drawList.Radius, ColliderReach(_center));
             }
         }
 
@@ -248,6 +256,7 @@ namespace xgEditor.CoreCLR
         {
             Painter draw = Gui.Draw;
             float axis = _radius * 0.18f;
+            DrawColliders(draw, size);
             foreach ((string name, float[] world, bool proxy, bool selected) in _markers)
             {
                 if (proxy && !ShowProxies && !selected)

@@ -2,7 +2,7 @@
 
 > Status: current implementation (2026-12). Future work is listed at the end. See the [README](../README.md) for the overall status table.
 
-Physics is part of the engine, not a script module. The engine owns a backend-neutral root subsystem, `xg::PhysicsSystem`. The simulation itself runs in a backend DLL that `EngineConfig` names, the same way the renderer is chosen. The only backend today is `xgPhysicsJolt` ([Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7.0, MIT, vendored in `xgEngine/3rdparty/JoltPhysics`).
+Physics is part of the engine, not a script module. The backend-neutral `xg::PhysicsSystem` is a subsystem of the game kernel module. The simulation itself runs in a backend DLL that `EngineConfig` names, the same way the renderer is chosen. The only backend today is `xgPhysicsJolt` ([Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7.0, MIT, vendored in `xgEngine/3rdparty/JoltPhysics`).
 
 | Piece | State |
 |---|---|
@@ -14,7 +14,8 @@ Physics is part of the engine, not a script module. The engine owns a backend-ne
 | Contact and trigger events (`IPhysicsContacts`) | Working |
 | Play mode (bodies reset at Stop) | Working |
 | Collider and zone gizmos in the Scene view | Working |
-| Colliders and joints on archetype elements, character controller, picking through physics | Planned |
+| Bodies, colliders and joints on archetype elements | Working |
+| Character controller, picking through physics | Planned |
 
 ---
 
@@ -71,6 +72,28 @@ Collision per mesh: the Model Editor's Collision tab has the Collision card (the
 - Changing a field of `RigidBodyData`, `ColliderShapeData` or `ColliderMeshData`, a material, or the actor's scale rebuilds the body.
 
 These are data components, so native code and NativeAOT modules use the same pools (`PhysicsSystem::GetRigidBodyType`/`GetColliderShapeType`/`GetColliderMeshType`).
+
+### Archetypes
+
+An archetype isn't a rigid body. Each of its elements (Objects) has its own Body (None, Static, Kinematic or Dynamic) and colliders, authored in the [Archetype Editor](xge-archetype-editor.md#physics). A placed archetype collides without any physics component on its actor.
+
+- **Bodies are grouped when the archetype is built.** Elements with the same Body and Layer that hang together on Fixed Jointers become one compound body. Elements without a body are looked through. A movable Jointer always starts a new body.
+- **Different bodies on a Fixed Jointer** (Dynamic on Static, say) stay two bodies held by a fixed joint.
+- **Moving the actor:** the placed actor follows the Dynamic body nearest the root, when that body is fixed to the root and the archetype has no Static or Kinematic body. Every other body moves only its own elements, so a hinged door leaves its frame, and the actor, where they are.
+- A `RigidBody` or collider component on the placed actor keeps its own body and doesn't change the elements'. When it has a `RigidBody`, that one moves the actor.
+- A Kinematic element exposed as an Actor can be moved by a script on its Composition Actor.
+- Is Trigger colliders go to a sensor body that follows the solid one. A triangle mesh on a Dynamic body uses the hull, with a warning.
+- Rays, overlaps and contacts report the placed actor. `PhysicsHit.Element` names the element that was hit.
+- Joint limits are measured from the authored pose, in degrees (metres for Slider and Distance). The anchor and axes are in the element's own space.
+
+```csharp
+ArchetypeDriver chest = GetComponent<ArchetypeDriver>()!;
+chest.SetMotor("Lid", PhysicsMotorMode.Position, 100.0f);    // degrees; Velocity takes degrees per second
+
+public void OnJointBreak(string element) => Debug.Log($"{element} broke off");   // IPhysicsContacts
+```
+
+`SetMotor` drives a Hinge or Slider Jointer; it returns false for any other. The motor's Max Torque or Max Force is authored, and at 0 the motor does nothing. `Scenes/Physics` in SampleGame has a chest with a hinged lid (`LidOpener`), a sliding drawer and a hanging charm.
 
 ### Fixed updates
 
@@ -131,11 +154,13 @@ Ray casts skip triggers. `RaycastAll` reports each collider once, where the ray 
 - `xgBase/public/xgPhysics.h`: the enums, the `RigidBodyData`/`ColliderShapeData`/`ColliderMeshData`/`PhysicsZoneData` pools (mirrored to C# by xgReflectGen) and `xg::PhysicsSystem`.
 - `xgBase/public/xgPhysicsBackend.h`: the backend interface (`PhysicsBackend`, `PhysicsBodyDesc`) and the exports a backend DLL provides: `XG_CreatePhysicsBackend(JobSystem*)`, `XG_DestroyPhysicsBackend` and `XG_PhysicsSetLogger`. A backend only sees bodies, poses and queries, never actors or pools.
 - `xgCore/PhysicsSystemImpl.*`: maps actors to bodies, syncs them from the pools and transforms, and writes poses back. It loads the backend through `Engine::SetPhysicsModule`.
+- `xgCore/ArchetypeBodies.*`: the bodies and joints of one placed archetype. `xgCore/ArchetypeSimulation.*`: one archetype in a private world, for Simulate in the Archetype Editor.
 - `xgPhysicsJolt/JoltBackend.cpp`: Jolt's job system runs on `xg::JobSystem` workers. Object layers are the collider layer times two plus a moving bit, over two broad-phase layers (static, moving). Triggers are Jolt sensors.
 - C exports `XG_Physics*` in `xgScriptNative/interop/xgPhysicsInterop.cpp`; fixed updates use `XG_RegisterActorFixedUpdate`/`XG_UnregisterActorFixedUpdate`/`XG_GetFixedDeltaTime` (`xgSharedKit/xgActorSystem.cpp`) and `ActorRegistry::AddFixedUpdateCallback`.
 
 ## Checks
 
+- `xgVerify physics` and `xgVerify archetypes` (`tools/verify/xgVerify`): bodies, queries, archetype compounds, joints, motors, breaking and the private simulation.
 - `XG_PHYSICS_TEST=1` (native, `xgGameKernel`): a ground and ten falling spheres. It logs `[PhysicsTest]` lines with the resting height, the fixed-update rate, a ray cast and a paused Step. Without a backend the body checks are skipped.
 - `XG_PHYSICS_TEST=managed` with `XG_UI_TEST_PLAY=play` (editor, `ScriptEntry.cs`): a ball built from C# components. It logs `[PhysicsManaged]` lines for the resting height, `OnFixedUpdate`, the contact callback, a ray cast and the pose restored after Stop.
 
@@ -143,4 +168,4 @@ Both run with the default gameconfig, which loads the Jolt backend.
 
 ## Planned
 
-Colliders and joints on archetype elements, several colliders of one kind per actor, a character controller, interpolation between fixed steps, `IComponentDataFixedUpdate` (data updates at the fixed rate), and Scene view picking through physics.
+Several colliders of one kind per actor, a character controller, interpolation between fixed steps, `IComponentDataFixedUpdate` (data updates at the fixed rate), and Scene view picking through physics.

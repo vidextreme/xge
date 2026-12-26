@@ -7,6 +7,8 @@ namespace xg
     {
         int Count { get; }
         void Update(float deltaTime);
+        // Only the components of these actors.
+        void Update(float deltaTime, HashSet<ActorID> owners);
         void FlushRemovals();
         void Clear();
     }
@@ -51,6 +53,17 @@ namespace xg
             {
                 T? component = _components[i];
                 if (component is not null)
+                    _update(component, deltaTime);
+            }
+        }
+
+        public void Update(float deltaTime, HashSet<ActorID> owners)
+        {
+            int count = _components.Count;
+            for (int i = 0; i < count; i++)
+            {
+                T? component = _components[i];
+                if (component is not null && ActorRegistry.GetOwner(component) is { } owner && owners.Contains(owner.ID))
                     _update(component, deltaTime);
             }
         }
@@ -114,6 +127,17 @@ namespace xg
             {
                 T? component = _components[i];
                 if (component is not null)
+                    _update(component, deltaTime);
+            }
+        }
+
+        public void Update(float deltaTime, HashSet<ActorID> owners)
+        {
+            int count = _components.Count;
+            for (int i = 0; i < count; i++)
+            {
+                T? component = _components[i];
+                if (component is not null && ActorRegistry.GetOwner(component) is { } owner && owners.Contains(owner.ID))
                     _update(component, deltaTime);
             }
         }

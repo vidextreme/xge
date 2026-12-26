@@ -175,6 +175,7 @@ namespace xgEditor.CoreCLR
         private static void Reload(ProjectInfo project, string? restore)
         {
             ChoreoPlays.EndNow();
+            ArchetypeSimulator.StopCurrent();
             if (!File.Exists(project.ScriptAssemblyPath))
                 return;
             Stopwatch clock = Stopwatch.StartNew();
@@ -189,6 +190,7 @@ namespace xgEditor.CoreCLR
             InspectorButtons.Clear();
             DataSetAccess.Clear();
             ChoreoScripts.Drop();
+            ArchetypeEditorView.DropScripts();
             WeakReference? editorContext = UnloadEditorAssembly();
             Selection.Refresh();
             if (restore is not null && _scripts is not null)

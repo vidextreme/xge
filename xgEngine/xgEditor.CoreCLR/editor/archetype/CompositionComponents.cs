@@ -55,6 +55,7 @@ namespace xgEditor.CoreCLR
                 _components.Clear();
                 ActorTree.GetComponents(actor, _components);
                 object? component = _components.LastOrDefault(c => c.GetType().FullName == fullName);
+                _components.Clear();
                 if (component is null)
                     continue;
                 if (authored["id"] is JsonValue idValue && idValue.TryGetValue(out string? id) && id.Length > 0)

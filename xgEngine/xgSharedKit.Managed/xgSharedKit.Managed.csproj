@@ -37,7 +37,9 @@
     <Compile Include="Prefab.cs" />
     <Compile Include="PrefabSpawn.cs" />
     <Compile Include="Operation.cs" />
+    <Compile Include="ActorRegistry.Simulate.cs" />
     <Compile Include="ActorTree.cs" />
+    <Compile Include="ArchetypeSimulation.cs" />
     <Compile Include="ScriptModules.cs" />
     <Compile Include="HubRecents.cs" />
     <Compile Include="Enums.cs" />

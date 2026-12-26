@@ -12,8 +12,15 @@ namespace xg
     [RequireComponent(typeof(Transform))]
     [FormerlyNamed("xg.ObjectDriverComponent")]
     [FormerlyNamed("xg.ObjectDriver")]
-    public sealed partial class ArchetypeDriver : ComponentDataSet<ArchetypeDriverData>
+    public sealed partial class ArchetypeDriver : ComponentDataSet<ArchetypeDriverData>, IDrawGizmos
     {
+        // Selected: the colliders of its bodies.
+        public void OnDrawGizmos(in GizmoContext context)
+        {
+            if (context.HasTransform && context.IsSelected)
+                ColliderGizmos.DrawArchetype(ActorID);
+        }
+
         public AssetReference Archetype
         {
             get => Data1.Archetype;
@@ -105,6 +112,9 @@ namespace xg
             pose.RotationW = w;
             return pose;
         }
+
+        // Drives the Hinge or Slider Jointer of an Object while the game runs (Physics.SetJointMotor).
+        public bool SetMotor(string element, PhysicsMotorMode mode, float target) => Physics.SetJointMotor(Actor.ID, element, mode, target);
 
         // The Composition Actor spawned for an Object exposed as an actor (ActorID.InvalidID until the object loads).
         public ActorID GetCompositionActor(string name) =>

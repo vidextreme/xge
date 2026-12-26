@@ -15,6 +15,7 @@ namespace xgEditor.CoreCLR
         private const float RowHeight = 22.0f;
 
         private readonly Dictionary<ulong, AssetPicker> _pickers = new();
+        private readonly Dictionary<string, (DateTime Written, ArchetypePhysics Physics)> _physics = new();
 
         public string DataType => typeof(ArchetypeDriverData).FullName!;
 
@@ -46,6 +47,8 @@ namespace xgEditor.CoreCLR
             string tip = path is null
                 ? string.IsNullOrEmpty(guid) ? "Pick an archetype first" : "The archetype's file is missing"
                 : $"Open {path} in the Archetype Editor";
+            if (path is not null)
+                DrawBodies(path);
             Gui.Space(2.0f);
             float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
             using (var canvas = Gui.Canvas("##edit_archetype", new Vector2(width, RowHeight)))
@@ -58,6 +61,33 @@ namespace xgEditor.CoreCLR
             if (!changed)
                 return data;
             return data is ArchetypeDriverData ? driver : TypeBridge.Convert(driver, data.GetType()) ?? data;
+        }
+
+        // The physics bodies the archetype's Objects make, read-only.
+        private void DrawBodies(string path)
+        {
+            if (ProjectService.Assets?.FullPath(path) is not string full || !File.Exists(full))
+                return;
+            DateTime written = File.GetLastWriteTimeUtc(full);
+            if (!_physics.TryGetValue(path, out var cached) || cached.Written != written)
+            {
+                ArchetypePhysics physics = new();
+                try
+                {
+                    physics = ArchetypePhysics.Of(ArchetypeAsset.Read(full));
+                }
+                catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException or UnauthorizedAccessException)
+                {
+                }
+                _physics[path] = cached = (written, physics);
+            }
+            for (int b = 0; b < cached.Physics.Bodies.Count; b++)
+            {
+                ArchetypeBodyGroup body = cached.Physics.Bodies[b];
+                string names = string.Join(", ", body.Nodes.Select(n => cached.Physics.Nodes[n].Name));
+                Gui.PropertyLabel($"Body {b + 1}", $"{body.Motion}: {names}");
+                Gui.Tooltip($"{PhysicsProjectSettings.Active.LayerName(body.Layer)} layer: {names}. Edit the archetype to change it.");
+            }
         }
     }
 }

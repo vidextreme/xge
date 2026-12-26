@@ -30,8 +30,8 @@ namespace xgMCP.CoreCLR
             ["material"] = ["path", "shader", "params", "textures"],
             ["texture"] = ["path", "settings"],
             ["model"] = ["path", "scale", "upAxis", "normals", "meshes", "materials", "extract"],
-            ["object_add"] = ["path", "name", "kind", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components"],
-            ["object_set"] = ["path", "object", "name", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components"],
+            ["object_add"] = ["path", "name", "kind", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components", .. ArchetypePhysicsEdits.Keys],
+            ["object_set"] = ["path", "object", "name", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components", .. ArchetypePhysicsEdits.Keys],
             ["object_remove"] = ["path", "object"],
             ["physics_material"] = ["path", "friction", "restitution", "density", "frictionCombine", "restitutionCombine", "acousticPreset", "transmission"],
             ["controls"] = ["path", "enum", "bindings", "reset", "remove"],
@@ -48,7 +48,7 @@ namespace xgMCP.CoreCLR
             "material {path, shader?, params?: {name: number or [numbers], null for the default}, textures?: {name: image}}\n" +
             "texture {path, settings: {format: standard|uncompressed, type: color|normal|luminance, alpha: auto|none|keep, quality: normal|high, mipFilter: none|box, scale: none|half|quarter, flipGreen: bool}}\n" +
             "model {path, scale?, upAxis?: y|z, normals?: import|recalculate, meshes?: {name: imported?}, materials?: {submesh: material}, extract?: true writes the file's own materials and textures into the project}\n" +
-            "object_add {path, name, kind: mesh|proxy, parent?: object, expose?: none|actor|proxy, position?, rotation?, scale?, model?, material? for every submesh, materials?: {submesh: material}, submeshes?: {submesh: drawn?}, components?: {type: {field: value}}} adds an object to an archetype. Components need expose: actor.\n" +
+            "object_add {path, name, kind: mesh|proxy, parent?: object, expose?: none|actor|proxy, position?, rotation?, scale?, model?, material? for every submesh, materials?: {submesh: material}, submeshes?: {submesh: drawn?}, components?: {type: {field: value}}, " + ArchetypePhysicsEdits.Help + "} adds an object to an archetype. Components need expose: actor.\n" +
             "object_set {path, object: name or id, ...as object_add} parent \"\" is the root and keeps the pose; a component of null is removed.\n" +
             "object_remove {path, object} also its children.\n" +
             "physics_material {path, friction?: 0 or more, restitution?: 0 to 1, density?: kg/m^3, frictionCombine?, restitutionCombine?: average|minimum|multiply|maximum, acousticPreset?: Generic|Brick|Concrete|Ceramic|Gravel|Carpet|Glass|Plaster|Wood|Metal|Rock, transmission?: [low, mid, high], the share of sound energy (0 to 1) that gets through}\n" +
@@ -799,6 +799,7 @@ namespace xgMCP.CoreCLR
             }
             foreach ((string type, JsonNode? value) in Map(operation, "components"))
                 changes.Add(Component(node, type, value));
+            changes.AddRange(ArchetypePhysicsEdits.Set(node, operation, (value, key) => Reference(value, batch, key)));
             driver.Changed();
             return changes;
         }

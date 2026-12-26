@@ -47,6 +47,7 @@ namespace xg
         PhysicsSystemImpl* _physics = nullptr;
         AudioSystemImpl* _audio = nullptr;
 
+        std::vector<ActorID> _movedObjects;
         SceneDrawList _sceneDraws;
         Renderer* _drawnBy = nullptr;
     };

@@ -67,7 +67,8 @@ namespace xg
         // single shape above is used.
         const PhysicsShapeDesc* Shapes;
         uint32_t ShapeCount;
-        uint32_t Reserved2;
+        // Added to the shape indices ray hits report (PhysicsBackendHit::ShapeIndex), to tell an actor's bodies apart.
+        uint32_t ShapeBase;
     };
 
     inline constexpr uint32_t PhysicsBodyDescLegacySize = static_cast<uint32_t>(offsetof(PhysicsBodyDesc, Shapes));
@@ -79,7 +80,7 @@ namespace xg
         float Point[3];
         float Normal[3];
         float Distance;
-        // The hit shape's index in PhysicsBodyDesc::Shapes.
+        // The hit shape's index in PhysicsBodyDesc::Shapes, plus the body's ShapeBase.
         uint32_t ShapeIndex;
     };
 
@@ -91,6 +92,44 @@ namespace xg
         float Point[3];
         float Normal[3];
         uint32_t Reserved;
+    };
+
+    // A joint between two bodies at their current poses, which are its zero: limits and motor targets are measured from
+    // them, in degrees (metres for a Slider, a Distance and the moves of a Custom joint). Anchors and axes are in world
+    // space.
+    struct PhysicsJointDesc
+    {
+        uint32_t Size;
+        PhysicsJointType Type;
+        uint32_t BodyA;
+        uint32_t BodyB;
+        // Distance measures from AnchorA (on body A) to Anchor (on body B); the others only use Anchor.
+        float AnchorA[3];
+        float Anchor[3];
+        // The X, Y and Z axes (unit length); Axis picks the one a Hinge turns around, a Slider moves along or a Ball twists
+        // around.
+        float Axes[9];
+        uint32_t Axis;
+        // Hinge and Slider: Min and Max count. Ball (twist) and Distance always use them.
+        uint32_t Limits;
+        float Min;
+        float Max;
+        PhysicsMotorMode Motor;
+        float Target;
+        // The motor's: newtons, or newton-metres for a Hinge.
+        float MaxForce;
+        float Friction;
+        // Ball: how far it swings from the twist axis.
+        float Swing;
+        // Distance: the limits spring back when Frequency (Hz) is above 0.
+        float Frequency;
+        float Damping;
+        // Newtons; 0 never breaks.
+        float BreakForce;
+        // Custom: move X, Y, Z, then turn X, Y, Z.
+        PhysicsAxisMode Modes[6];
+        float AxisMin[6];
+        float AxisMax[6];
     };
 
     class PhysicsBackend
@@ -138,6 +177,20 @@ namespace xg
         // Every shape the ray enters, nearest first, once per shape of a body: writes up to capacity and returns the
         // total count. ray and layerMask as in RayCast; triggers are ignored.
         virtual int32_t RayCastAll(const float* origin, const float* ray, uint32_t layerMask, PhysicsBackendHit* out, int32_t capacity) const = 0;
+
+        // A kinematic body without a shape, to hold joints where nothing else does. Destroyed with DestroyBody.
+        virtual uint32_t CreateAnchor(const float* position, const float* rotation) = 0;
+        // Returns 0 when it can't be made. Destroy a body's joints before the body.
+        virtual uint32_t CreateJoint(const PhysicsJointDesc* desc) = 0;
+        virtual void DestroyJoint(uint32_t joint) = 0;
+        // Hinge and Slider; false for the others. Target as in PhysicsJointDesc.
+        virtual bool SetJointMotor(uint32_t joint, PhysicsMotorMode mode, float target) = 0;
+        // Moves the joints that broke since the last call into out (up to capacity, the rest stay) and returns how many. A
+        // broken joint does nothing until it is destroyed.
+        virtual int32_t DrainBrokenJoints(uint32_t* out, int32_t capacity) = 0;
+        // Two bodies that never touch, whatever their layers. Bodies with the same user value never raise contact events
+        // between them, and a trigger never reports them.
+        virtual void IgnoreCollision(uint32_t a, uint32_t b) = 0;
     };
 
     XG_DECLARE_MODULE_FUNCTION(XG_CreatePhysicsBackend, PhysicsBackend*, JobSystem*);

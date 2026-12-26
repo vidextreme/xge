@@ -60,6 +60,14 @@ namespace xgEditor.CoreCLR
 
         public void Changed() => DraftVersion++;
 
+        // Puts an earlier state of the draft back (undo); the meta stays the draft's.
+        public void RestoreDraft(ArchetypeAsset content)
+        {
+            content.Meta = Draft.Meta;
+            Draft = content;
+            Changed();
+        }
+
         public ArchetypeNodeAsset? Find(string? id) => string.IsNullOrEmpty(id) ? null : Draft.Find(id);
 
         // Children of a node in draft order ("" = the roots).

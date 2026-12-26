@@ -133,6 +133,8 @@
     <ClInclude Include="CollisionResources.h" />
     <ClInclude Include="RenderSceneSystemImpl.h" />
     <ClInclude Include="ArchetypeDriveSystemImpl.h" />
+    <ClInclude Include="ArchetypeBodies.h" />
+    <ClInclude Include="ArchetypeSimulation.h" />
     <ClInclude Include="ArchetypeResources.h" />
     <ClInclude Include="DynamicObjectImpl.h" />
     <ClInclude Include="EventDispatcherImpl.h" />
@@ -188,6 +190,8 @@
     <ClCompile Include="CollisionResources.cpp" />
     <ClCompile Include="RenderSceneSystemImpl.cpp" />
     <ClCompile Include="ArchetypeDriveSystemImpl.cpp" />
+    <ClCompile Include="ArchetypeBodies.cpp" />
+    <ClCompile Include="ArchetypeSimulation.cpp" />
     <ClCompile Include="ArchetypeResources.cpp" />
     <ClCompile Include="LoggerImpl.cpp" />
     <ClCompile Include="MessengerImpl.cpp" />

@@ -153,7 +153,6 @@ namespace xg
         uint32_t _modelType = 0;
         uint32_t _shaderType = 0;
         uint32_t _materialType = 0;
-        uint32_t _archetypeType = 0;
         uint32_t _profileType = 0;
         struct FrameCallbackEntry
         {

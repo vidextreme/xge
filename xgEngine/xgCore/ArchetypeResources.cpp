@@ -15,7 +15,12 @@ namespace xg
         constexpr uint32_t TagParts = MakeChunkTag('O', 'B', 'M', 'S');
         constexpr uint32_t TagNames = MakeChunkTag('O', 'B', 'N', 'M');
         constexpr uint32_t TagComponents = MakeChunkTag('O', 'B', 'C', 'P');
+        constexpr uint32_t TagPhysics = MakeChunkTag('O', 'B', 'P', 'H');
         constexpr uint32_t LayoutVersion = 2;
+        constexpr uint32_t PhysicsLayoutVersion = 1;
+        constexpr uint64_t BodyRecordSize = 16;
+        constexpr uint64_t ColliderRecordSize = 112;
+        constexpr uint64_t JointRecordSize = 152;
         constexpr uint64_t NodeRecordSize = 184;
         constexpr uint64_t PartRecordSize = 56;
 
@@ -40,6 +45,111 @@ namespace xg
             return guid;
         }
 
+        // Reads 32-bit values one after the other; the caller has checked the size.
+        struct Reader
+        {
+            const uint8_t* At;
+
+            template<typename T>
+            void Take(T& value)
+            {
+                static_assert(sizeof(T) % 4 == 0);
+                std::memcpy(&value, At, sizeof(T));
+                At += sizeof(T);
+            }
+
+            template<typename T>
+            T Take()
+            {
+                T value;
+                Take(value);
+                return value;
+            }
+        };
+
+        bool ReadPhysics(const uint8_t* data, uint64_t size, size_t nodeCount, ArchetypePhysics& physics)
+        {
+            if (size < 16)
+                return false;
+            Reader reader{ data };
+            const uint32_t version = reader.Take<uint32_t>();
+            const uint64_t bodyCount = reader.Take<uint32_t>();
+            const uint64_t colliderCount = reader.Take<uint32_t>();
+            const uint64_t jointCount = reader.Take<uint32_t>();
+            if (version != PhysicsLayoutVersion
+                || size < 16 + bodyCount * BodyRecordSize + colliderCount * ColliderRecordSize + jointCount * JointRecordSize + nodeCount * 4)
+                return false;
+            const auto isNode = [&](int32_t node) { return node >= 0 && static_cast<size_t>(node) < nodeCount; };
+            const auto isBody = [&](int32_t body) { return body >= 0 && static_cast<uint64_t>(body) < bodyCount; };
+            physics.Bodies.resize(bodyCount);
+            for (ArchetypeBody& body : physics.Bodies)
+            {
+                reader.Take(body.Motion);
+                reader.Take(body.Layer);
+                reader.Take(body.Node);
+                body.MovesActor = (reader.Take<uint32_t>() & 1u) != 0;
+                if (!isNode(body.Node))
+                    return false;
+            }
+            physics.Colliders.resize(colliderCount);
+            for (ArchetypeCollider& collider : physics.Colliders)
+            {
+                reader.Take(collider.Body);
+                reader.Take(collider.Node);
+                reader.Take(collider.Shape);
+                collider.Trigger = (reader.Take<uint32_t>() & 1u) != 0;
+                reader.Take(collider.Size);
+                reader.Take(collider.Radius);
+                reader.Take(collider.Height);
+                reader.Take(collider.Center);
+                reader.Take(collider.Rotation);
+                reader.Take(collider.Mass);
+                reader.Take(collider.Mesh);
+                reader.Take(collider.MeshItem);
+                reader.Take(collider.Material);
+                if (!isNode(collider.Node) || !isBody(collider.Body))
+                    return false;
+            }
+            physics.Joints.resize(jointCount);
+            for (ArchetypeJoint& joint : physics.Joints)
+            {
+                reader.Take(joint.Type);
+                reader.Take(joint.BodyA);
+                reader.Take(joint.BodyB);
+                reader.Take(joint.Node);
+                const uint32_t flags = reader.Take<uint32_t>();
+                joint.Limits = (flags & 1u) != 0;
+                joint.CollideWithParent = (flags & 2u) != 0;
+                joint.Spring = (flags & 4u) != 0;
+                reader.Take(joint.Axis);
+                reader.Take(joint.Motor);
+                reader.Take(joint.Anchor);
+                reader.Take(joint.Min);
+                reader.Take(joint.Max);
+                reader.Take(joint.Target);
+                reader.Take(joint.MaxForce);
+                reader.Take(joint.Friction);
+                reader.Take(joint.BreakForce);
+                reader.Take(joint.Frequency);
+                reader.Take(joint.Damping);
+                reader.Take(joint.Swing);
+                reader.Take(joint.Modes);
+                reader.Take(joint.AxisMin);
+                reader.Take(joint.AxisMax);
+                reader.Take<uint32_t>();
+                if (!isNode(joint.Node) || !isBody(joint.BodyB) || (joint.BodyA != -1 && !isBody(joint.BodyA)))
+                    return false;
+            }
+            physics.Follows.resize(nodeCount);
+            for (int32_t& follows : physics.Follows)
+            {
+                reader.Take(follows);
+                if (follows != -1 && !isBody(follows))
+                    return false;
+            }
+            return true;
+        }
+
         bool ReadObject(const uint8_t* data, uint64_t size, ArchetypeResourceData& object)
         {
             uint64_t cursor = sizeof(ChunkFileHeader);
@@ -55,6 +165,7 @@ namespace xg
                 ChunkView parts = {};
                 ChunkView names = {};
                 ChunkView components = {};
+                ChunkView physics = {};
                 uint64_t inner = item.Offset + sizeof(ResourceGUID);
                 const uint64_t end = item.Offset + item.Size;
                 while (inner < end)
@@ -72,6 +183,8 @@ namespace xg
                         names = child;
                     else if (child.Type == TagComponents)
                         components = child;
+                    else if (child.Type == TagPhysics)
+                        physics = child;
                 }
                 if (header.Size < 16 || ReadU32(data, header.Offset) != LayoutVersion)
                     return false;
@@ -125,7 +238,7 @@ namespace xg
                     object.Nodes[node].Components.assign(reinterpret_cast<const char*>(data + components.Offset + cursor + 8), length);
                     cursor += 8 + ((static_cast<uint64_t>(length) + 3) & ~3ull);
                 }
-                return true;
+                return physics.Size == 0 || ReadPhysics(data + physics.Offset, physics.Size, nodeCount, object.Physics);
             }
             return false;
         }
@@ -139,10 +252,7 @@ namespace xg
             auto* object = new ArchetypeResourceData();
             bool valid = context->Resources->ReadFile(&id->File, "xdo", &blob);
             if (valid)
-            {
-                const auto* data = static_cast<const uint8_t*>(blob.Data);
-                valid = ValidateChunkFile(data, blob.Size) == ChunkFileStatus::Valid && ReadObject(data, blob.Size, *object);
-            }
+                valid = ReadArchetype(blob.Data, blob.Size, *object);
             context->Resources->FreeBlob(&blob);
             if (!valid)
             {
@@ -158,6 +268,11 @@ namespace xg
         {
             delete static_cast<ArchetypeResourceData*>(data);
         }
+    }
+
+    bool ReadArchetype(const void* data, uint64_t size, ArchetypeResourceData& object)
+    {
+        return ValidateChunkFile(data, size) == ChunkFileStatus::Valid && ReadObject(static_cast<const uint8_t*>(data), size, object);
     }
 
     ResourceTypeID RegisterArchetypeResources(ResourceSystem& resources, uint32_t moduleId)

@@ -519,13 +519,21 @@ namespace xg.editor
                 if (itemField is not null)
                     itemField.Value = ParseGuid(item);
             }
-            if (guid.Length == 0 || browser is null)
-                return;
+            if (Problem(guid, item, triangles) is string problem)
+                Gui.PropertyLabel(" ", problem);
+        }
+
+        // Why a model (item "" = the whole model) can't be a hull or triangle mesh collider, or null when it can.
+        public static string? Problem(string guid, string item, bool triangles)
+        {
+            if (guid.Length == 0 || AssetBrowser.Current is not { } browser)
+                return null;
             CollisionAssets.Summary? picked = item.Length == 0 ? browser.CollisionOf(guid)
                 : browser.CollisionItemsOf(guid).FirstOrDefault(i => string.Equals(i.ItemGuid, item, StringComparison.OrdinalIgnoreCase)) is { ItemGuid: not null } found ? found.Summary : null;
-            if (picked is not { } s || (triangles ? !s.HasMesh : !s.HasHull))
-                Gui.PropertyLabel(" ", picked is null && item.Length > 0 ? "That mesh has no collision any more: pick another"
-                    : triangles ? "No triangle mesh here: set its Collision to Convex Hull and Triangle Mesh" : "No collision: set its Collision to Convex Hull");
+            if (picked is { } s && (triangles ? s.HasMesh : s.HasHull))
+                return null;
+            return picked is null && item.Length > 0 ? "That mesh has no collision any more: pick another"
+                : triangles ? "No triangle mesh here: set its Collision to Convex Hull and Triangle Mesh" : "No collision: set its Collision to Convex Hull";
         }
 
         public static ResourceGUID ParseGuid(string text) =>

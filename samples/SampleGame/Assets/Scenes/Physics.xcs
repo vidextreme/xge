@@ -3812,6 +3812,71 @@
       ]
     },
     {
+      "id": "c8028615326c448b7965abfb414b3916",
+      "name": "Chest",
+      "parent": null,
+      "transform": {
+        "position": [
+          -3.2,
+          0,
+          1
+        ],
+        "rotation": [
+          0,
+          0.258819,
+          0,
+          0.965926
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "ee1558be6be74b46",
+          "type": "xg.ArchetypeDriver, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Archetype": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10353021020857780079,
+                    "Lo": 11059625314391160835
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.ArchetypeDriverFlags",
+                "value": "None"
+              }
+            }
+          ]
+        },
+        {
+          "id": "b2f2ef70cdf3769b",
+          "type": "SampleGame.LidOpener, SampleGame.CoreCLR",
+          "fields": {
+            "Element": {
+              "type": "System.String",
+              "value": "Lid"
+            },
+            "OpenAngle": {
+              "type": "System.Single",
+              "value": 100
+            },
+            "Interval": {
+              "type": "System.Single",
+              "value": 2
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "53f29fa3ce664075a7b3ff25355aa1c0",
       "name": "Sunlight",
       "parent": null,

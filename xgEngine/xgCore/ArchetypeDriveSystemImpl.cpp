@@ -2,11 +2,14 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "ArchetypeDriveSystemImpl.h"
+#include <cmath>
 #include <cstring>
 #include "MaterialResources.h"
 #include "MeshRenderSystemImpl.h"
 #include "ModelResources.h"
 #include "ArchetypeResources.h"
+#include "ArchetypeBodies.h"
+#include "PhysicsSystemImpl.h"
 #include "xgHierarchyNode.h"
 #include "xgSceneGraph.h"
 #include "xgScriptEngine.h"
@@ -16,6 +19,7 @@ namespace xg
 {
     namespace
     {
+        constexpr float HoldEpsilon = 1e-4f;
         constexpr uint64_t ArchetypeDriverLayoutHash = 0x6f64'0001'0018ull;
 
         bool SameGuid(const ResourceGUID& a, const ResourceGUID& b)
@@ -67,6 +71,7 @@ namespace xg
             _worlds->RemoveWorldQueue(&_worldChanges);
         _worlds = nullptr;
         ResetAll();
+        _physics = nullptr;
         _registry = nullptr;
         _resources = nullptr;
         _transforms = nullptr;
@@ -143,8 +148,62 @@ namespace xg
         }
     }
 
+    const ArchetypeBodies* ArchetypeDriveSystemImpl::SimulatedBodies(ActorID driver) const
+    {
+        const ArchetypeBodies* bodies = _physics ? _physics->GetObjectBodies(driver) : nullptr;
+        return bodies && bodies->IsSimulated() ? bodies : nullptr;
+    }
+
+    void ArchetypeDriveSystemImpl::HoldMoved(const std::vector<ActorID>& drivers)
+    {
+        if (!_registry || !_resources || !_transforms)
+            return;
+        for (const ActorID driver : drivers)
+        {
+            const int32_t slot = _registry->GetSlot(_type, driver);
+            if (slot < 0 || static_cast<size_t>(slot) >= _slots.size())
+                continue;
+            SlotState& state = _slots[static_cast<size_t>(slot)];
+            const ArchetypeResourceData* object = ReadyObject(state);
+            if (object && state.ActorsSpawned)
+                HoldActors(state, *object);
+            _moved.push_back(driver);
+        }
+    }
+
     void ArchetypeDriveSystemImpl::HoldActors(SlotState& state, const ArchetypeResourceData& object)
     {
+        if (const ArchetypeBodies* bodies = SimulatedBodies(state.Owner))
+        {
+            float actorWorld[16];
+            ActorWorld(state.Owner, actorWorld);
+            for (const SpawnedActor& actor : state.Actors)
+            {
+                if (bodies->IsScripted(actor.Node))
+                    continue;
+                float target[16];
+                if (const Mat4x4* live = bodies->GetNodeWorld(actor.Node))
+                    std::memcpy(target, live, sizeof(target));
+                else
+                    Multiply(object.Nodes[static_cast<size_t>(actor.Node)].Baked, actorWorld, target);
+                float current[16];
+                bool moved = !_transforms->GetWorldMatrix(actor.Id, current);
+                for (int i = 0; i < 16 && !moved; ++i)
+                    moved = std::fabs(current[i] - target[i]) > HoldEpsilon;
+                if (!moved)
+                    continue;
+                Mat4x4 matrix;
+                std::memcpy(&matrix, target, sizeof(target));
+                Vec3 scale;
+                Quat rotation;
+                Vec3 position;
+                matrix.Decompose(scale, rotation, position);
+                const TransformData world = { { position.x, position.y, position.z }, { rotation.x, rotation.y, rotation.z, rotation.w },
+                    { scale.x, scale.y, scale.z } };
+                _transforms->SetWorld(actor.Id, &world);
+            }
+            return;
+        }
         for (const SpawnedActor& actor : state.Actors)
         {
             const TransformData& pose = object.Nodes[static_cast<size_t>(actor.Node)].ActorPose;
@@ -176,7 +235,9 @@ namespace xg
     ActorID ArchetypeDriveSystemImpl::GetCompositionOwner(ActorID actor) const
     {
         auto it = _owners.find(actor);
-        return it == _owners.end() ? 0 : it->second;
+        if (it != _owners.end())
+            return it->second;
+        return _physics ? _physics->GetSimulationRoot(actor) : 0;
     }
 
     int32_t ArchetypeDriveSystemImpl::TakeSpawned(ActorID* outActor, char* json, int32_t capacity)
@@ -327,6 +388,12 @@ namespace xg
         }
         if (!found)
             return false;
+        const ArchetypeBodies* bodies = SimulatedBodies(actor);
+        if (const Mat4x4* live = bodies ? bodies->GetNodeWorld(static_cast<int32_t>(found - object->Nodes.data())) : nullptr)
+        {
+            std::memcpy(outWorld, live, sizeof(float) * 16);
+            return true;
+        }
         float actorWorld[16];
         ActorWorld(actor, actorWorld);
         Multiply(found->Baked, actorWorld, outWorld);
@@ -349,6 +416,7 @@ namespace xg
     {
         float actorWorld[16];
         ActorWorld(owner, actorWorld);
+        const ArchetypeBodies* bodies = SimulatedBodies(owner);
         for (size_t p = 0; p < object.Parts.size() && p < state.Parts.size(); ++p)
         {
             const ArchetypePart& part = object.Parts[p];
@@ -367,7 +435,10 @@ namespace xg
             else if (handles.Material == 0 && IsZero(part.Material))
                 material = xg::ResolveDefaultMaterial();
             float nodeWorld[16];
-            Multiply(object.Nodes[static_cast<size_t>(part.Node)].Baked, actorWorld, nodeWorld);
+            if (const Mat4x4* live = bodies ? bodies->GetNodeWorld(part.Node) : nullptr)
+                std::memcpy(nodeWorld, live, sizeof(nodeWorld));
+            else
+                Multiply(object.Nodes[static_cast<size_t>(part.Node)].Baked, actorWorld, nodeWorld);
             for (int32_t m = 0; m < model->PartCount; ++m)
             {
                 if (!IsZero(part.Submesh) && (!items || !SameGuid(items[m], part.Submesh)))
@@ -439,6 +510,8 @@ namespace xg
         }
         _changedActors.clear();
         _changedActors.swap(_worldChanges);
+        _changedActors.insert(_changedActors.end(), _moved.begin(), _moved.end());
+        _moved.clear();
         if (!renderer)
             return;
         if (_archetypeType == 0)

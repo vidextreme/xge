@@ -24,12 +24,20 @@
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/Shape/EmptyShape.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 
 #include "xgPhysicsBackend.h"
 #include "xgJobs.h"
 #include "xgLog.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -315,6 +323,9 @@ namespace xg
 
             ~JoltBackend() override
             {
+                for (const auto& [handle, joint] : _joints)
+                    _system->RemoveConstraint(joint.Constraint);
+                _joints.clear();
                 JPH::BodyInterface& bodies = _system->GetBodyInterfaceNoLock();
                 for (const auto& [handle, info] : _info)
                 {
@@ -423,8 +434,97 @@ namespace xg
                     xg::Log(MessageType::Error, "[Physics] Out of bodies (%u)", MaxBodies);
                     return 0;
                 }
-                _info[handle] = { desc->UserData, sensor };
+                _info[handle] = { desc->UserData, sensor, desc->Size >= PhysicsBodyDescShapesSize ? desc->ShapeBase : 0u };
                 return handle;
+            }
+
+            uint32_t CreateAnchor(const float* position, const float* rotation) override
+            {
+                const JPH::BodyCreationSettings settings(new JPH::EmptyShape(), JPH::RVec3(position[0], position[1], position[2]), ToQuat(rotation),
+                    JPH::EMotionType::Kinematic, ObjectLayerOf(0, true));
+                const uint32_t handle = ToHandle(_system->GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate));
+                if (handle != 0)
+                    _info[handle] = { 0, false, 0u };
+                return handle;
+            }
+
+            uint32_t CreateJoint(const PhysicsJointDesc* desc) override
+            {
+                if (!desc || desc->Size < sizeof(PhysicsJointDesc) || !_info.contains(desc->BodyA) || !_info.contains(desc->BodyB))
+                    return 0;
+                float zero = 0.0f;
+                const JPH::Ref<JPH::TwoBodyConstraintSettings> settings = MakeJoint(*desc, zero);
+                Joint joint;
+                joint.Constraint = _system->GetBodyInterface().CreateConstraint(settings, ToBodyID(desc->BodyA), ToBodyID(desc->BodyB));
+                if (!joint.Constraint)
+                    return 0;
+                joint.Type = desc->Type;
+                joint.BreakForce = desc->BreakForce;
+                joint.Zero = zero;
+                _system->AddConstraint(joint.Constraint);
+                const uint32_t handle = ++_lastJoint;
+                _joints[handle] = joint;
+                _system->GetBodyInterface().ActivateConstraint(joint.Constraint);
+                SetJointMotor(handle, desc->Motor, desc->Target);
+                return handle;
+            }
+
+            void DestroyJoint(uint32_t handle) override
+            {
+                auto found = _joints.find(handle);
+                if (found == _joints.end())
+                    return;
+                _system->GetBodyInterface().ActivateConstraint(found->second.Constraint);
+                _system->RemoveConstraint(found->second.Constraint);
+                _joints.erase(found);
+            }
+
+            bool SetJointMotor(uint32_t handle, PhysicsMotorMode mode, float target) override
+            {
+                auto found = _joints.find(handle);
+                if (found == _joints.end())
+                    return false;
+                const Joint& joint = found->second;
+                const JPH::EMotorState state = mode == PhysicsMotorMode::Velocity ? JPH::EMotorState::Velocity
+                    : mode == PhysicsMotorMode::Position ? JPH::EMotorState::Position : JPH::EMotorState::Off;
+                if (joint.Type == PhysicsJointType::Hinge)
+                {
+                    auto* hinge = static_cast<JPH::HingeConstraint*>(joint.Constraint.GetPtr());
+                    hinge->SetTargetAngularVelocity(JPH::DegreesToRadians(target));
+                    hinge->SetTargetAngle(JPH::DegreesToRadians(target - joint.Zero));
+                    hinge->SetMotorState(state);
+                }
+                else if (joint.Type == PhysicsJointType::Slider)
+                {
+                    auto* slider = static_cast<JPH::SliderConstraint*>(joint.Constraint.GetPtr());
+                    slider->SetTargetVelocity(target);
+                    slider->SetTargetPosition(target - joint.Zero);
+                    slider->SetMotorState(state);
+                }
+                else
+                {
+                    return false;
+                }
+                _system->GetBodyInterface().ActivateConstraint(joint.Constraint);
+                return true;
+            }
+
+            int32_t DrainBrokenJoints(uint32_t* out, int32_t capacity) override
+            {
+                const int32_t count = (std::min)(capacity, static_cast<int32_t>(_broken.size()));
+                if (count <= 0)
+                    return 0;
+                std::copy(_broken.begin(), _broken.begin() + count, out);
+                _broken.erase(_broken.begin(), _broken.begin() + count);
+                return count;
+            }
+
+            void IgnoreCollision(uint32_t a, uint32_t b) override
+            {
+                if (a == 0 || b == 0 || a == b || Ignores(a, b))
+                    return;
+                _ignored[a].push_back(b);
+                _ignored[b].push_back(a);
             }
 
             void DestroyBody(uint32_t body) override
@@ -434,6 +534,12 @@ namespace xg
                     return;
                 _retired[body] = found->second;
                 _info.erase(found);
+                if (auto ignored = _ignored.find(body); ignored != _ignored.end())
+                {
+                    for (const uint32_t other : ignored->second)
+                        std::erase(_ignored[other], body);
+                    _ignored.erase(body);
+                }
                 JPH::BodyInterface& bodies = _system->GetBodyInterface();
                 const JPH::BodyID id = ToBodyID(body);
                 bodies.RemoveBody(id);
@@ -452,6 +558,7 @@ namespace xg
             void MoveKinematic(uint32_t body, const float* position, const float* rotation, float dt) override
             {
                 _system->GetBodyInterface().MoveKinematic(ToBodyID(body), JPH::RVec3(position[0], position[1], position[2]), ToQuat(rotation), dt);
+                _moving.push_back(body);
             }
 
             bool GetBodyPose(uint32_t body, float* position, float* rotation) const override
@@ -581,6 +688,17 @@ namespace xg
                         static_cast<unsigned>(error));
                 }
                 _retired.clear();
+                for (const uint32_t body : _moving)
+                    if (_info.contains(body))
+                        _system->GetBodyInterface().SetLinearAndAngularVelocity(ToBodyID(body), JPH::Vec3::sZero(), JPH::Vec3::sZero());
+                _moving.clear();
+                for (auto& [handle, joint] : _joints)
+                {
+                    if (joint.BreakForce <= 0.0f || !joint.Constraint->GetEnabled() || !joint.Constraint->IsActive() || ForceOf(joint) <= joint.BreakForce * dt)
+                        continue;
+                    joint.Constraint->SetEnabled(false);
+                    _broken.push_back(handle);
+                }
             }
 
             bool RayCast(const float* origin, const float* ray, uint32_t layerMask, PhysicsBackendHit* hit) const override
@@ -669,6 +787,13 @@ namespace xg
                 _system->SetPhysicsSettings(settings);
             }
 
+            JPH::ValidateResult OnContactValidate(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3Arg, const JPH::CollideShapeResult&) override
+            {
+                const bool reject = body1.GetUserData() == body2.GetUserData()
+                    && (body1.IsSensor() || body2.IsSensor() || Ignores(ToHandle(body1.GetID()), ToHandle(body2.GetID())));
+                return reject ? JPH::ValidateResult::RejectAllContactsForThisBodyPair : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+            }
+
             void OnContactPersisted(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override
             {
                 CombineSurfaces(body1, body2, manifold, settings);
@@ -677,6 +802,8 @@ namespace xg
             void OnContactAdded(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override
             {
                 CombineSurfaces(body1, body2, manifold, settings);
+                if (body1.GetUserData() == body2.GetUserData())
+                    return;
                 PhysicsBackendContact contact = {};
                 contact.UserDataA = body1.GetUserData();
                 contact.UserDataB = body2.GetUserData();
@@ -697,7 +824,7 @@ namespace xg
             {
                 const BodyInfo* a = Find(ToHandle(pair.GetBody1ID()));
                 const BodyInfo* b = Find(ToHandle(pair.GetBody2ID()));
-                if (!a || !b)
+                if (!a || !b || a->UserData == b->UserData)
                     return;
                 PhysicsBackendContact contact = {};
                 contact.UserDataA = a->UserData;
@@ -708,6 +835,150 @@ namespace xg
             }
 
         private:
+            struct Joint
+            {
+                JPH::Ref<JPH::TwoBodyConstraint> Constraint;
+                PhysicsJointType Type = PhysicsJointType::Fixed;
+                float BreakForce = 0.0f;
+                // Added to the constraint's own angle or position to give the joint's.
+                float Zero = 0.0f;
+            };
+
+            bool Ignores(uint32_t a, uint32_t b) const
+            {
+                const auto found = _ignored.find(a);
+                return found != _ignored.end() && std::find(found->second.begin(), found->second.end(), b) != found->second.end();
+            }
+
+            // The impulse that kept the joint together in the last step.
+            static float ForceOf(const Joint& joint)
+            {
+                switch (joint.Type)
+                {
+                case PhysicsJointType::Hinge:
+                    return static_cast<const JPH::HingeConstraint*>(joint.Constraint.GetPtr())->GetTotalLambdaPosition().Length();
+                case PhysicsJointType::Slider:
+                {
+                    const auto* slider = static_cast<const JPH::SliderConstraint*>(joint.Constraint.GetPtr());
+                    const JPH::Vector<2> across = slider->GetTotalLambdaPosition();
+                    return JPH::Vec3(across[0], across[1], slider->GetTotalLambdaPositionLimits()).Length();
+                }
+                case PhysicsJointType::Ball:
+                    return static_cast<const JPH::SwingTwistConstraint*>(joint.Constraint.GetPtr())->GetTotalLambdaPosition().Length();
+                case PhysicsJointType::Distance:
+                    return std::fabs(static_cast<const JPH::DistanceConstraint*>(joint.Constraint.GetPtr())->GetTotalLambdaPosition());
+                case PhysicsJointType::Custom:
+                    return static_cast<const JPH::SixDOFConstraint*>(joint.Constraint.GetPtr())->GetTotalLambdaPosition().Length();
+                default:
+                    return static_cast<const JPH::FixedConstraint*>(joint.Constraint.GetPtr())->GetTotalLambdaPosition().Length();
+                }
+            }
+
+            // Jolt wants a hinge's and a slider's limits around 0: for a range past it, body A's side moves to the middle of
+            // the range, and zero gets the difference.
+            static JPH::Ref<JPH::TwoBodyConstraintSettings> MakeJoint(const PhysicsJointDesc& desc, float& zero)
+            {
+                const JPH::RVec3 anchor(desc.Anchor[0], desc.Anchor[1], desc.Anchor[2]);
+                const uint32_t index = desc.Axis % 3;
+                const JPH::Vec3 axis = ToVec3(desc.Axes + index * 3);
+                const JPH::Vec3 normal = ToVec3(desc.Axes + ((index + 1) % 3) * 3);
+                float low = (std::min)(desc.Min, desc.Max);
+                float high = (std::max)(desc.Min, desc.Max);
+                if (desc.Limits != 0 && (low > 0.0f || high < 0.0f))
+                    zero = 0.5f * (low + high);
+                const float force = (std::max)(desc.MaxForce, 0.0f);
+                switch (desc.Type)
+                {
+                case PhysicsJointType::Hinge:
+                {
+                    JPH::Ref<JPH::HingeConstraintSettings> hinge = new JPH::HingeConstraintSettings();
+                    hinge->mPoint1 = hinge->mPoint2 = anchor;
+                    hinge->mHingeAxis1 = hinge->mHingeAxis2 = axis;
+                    hinge->mNormalAxis2 = normal;
+                    hinge->mNormalAxis1 = JPH::Quat::sRotation(axis, JPH::DegreesToRadians(zero)) * normal;
+                    if (desc.Limits != 0)
+                    {
+                        hinge->mLimitsMin = JPH::DegreesToRadians(std::clamp(low - zero, -180.0f, 0.0f));
+                        hinge->mLimitsMax = JPH::DegreesToRadians(std::clamp(high - zero, 0.0f, 180.0f));
+                    }
+                    hinge->mMaxFrictionTorque = (std::max)(desc.Friction, 0.0f);
+                    hinge->mMotorSettings.SetTorqueLimit(force);
+                    return hinge.GetPtr();
+                }
+                case PhysicsJointType::Slider:
+                {
+                    JPH::Ref<JPH::SliderConstraintSettings> slider = new JPH::SliderConstraintSettings();
+                    slider->mPoint2 = anchor;
+                    slider->mPoint1 = anchor + JPH::RVec3(axis * zero);
+                    slider->mSliderAxis1 = slider->mSliderAxis2 = axis;
+                    slider->mNormalAxis1 = slider->mNormalAxis2 = normal;
+                    if (desc.Limits != 0)
+                    {
+                        slider->mLimitsMin = (std::min)(low - zero, 0.0f);
+                        slider->mLimitsMax = (std::max)(high - zero, 0.0f);
+                    }
+                    slider->mMaxFrictionForce = (std::max)(desc.Friction, 0.0f);
+                    slider->mMotorSettings.SetForceLimit(force);
+                    return slider.GetPtr();
+                }
+                case PhysicsJointType::Ball:
+                {
+                    zero = 0.0f;
+                    JPH::Ref<JPH::SwingTwistConstraintSettings> ball = new JPH::SwingTwistConstraintSettings();
+                    ball->mPosition1 = ball->mPosition2 = anchor;
+                    ball->mTwistAxis1 = ball->mTwistAxis2 = axis;
+                    ball->mPlaneAxis1 = ball->mPlaneAxis2 = normal;
+                    ball->mNormalHalfConeAngle = ball->mPlaneHalfConeAngle = JPH::DegreesToRadians(std::clamp(desc.Swing, 0.0f, 180.0f));
+                    ball->mTwistMinAngle = JPH::DegreesToRadians(std::clamp(low, -180.0f, 180.0f));
+                    ball->mTwistMaxAngle = JPH::DegreesToRadians(std::clamp(high, -180.0f, 180.0f));
+                    ball->mMaxFrictionTorque = (std::max)(desc.Friction, 0.0f);
+                    return ball.GetPtr();
+                }
+                case PhysicsJointType::Distance:
+                {
+                    zero = 0.0f;
+                    JPH::Ref<JPH::DistanceConstraintSettings> distance = new JPH::DistanceConstraintSettings();
+                    distance->mPoint1 = JPH::RVec3(desc.AnchorA[0], desc.AnchorA[1], desc.AnchorA[2]);
+                    distance->mPoint2 = anchor;
+                    distance->mMinDistance = (std::max)(low, 0.0f);
+                    distance->mMaxDistance = (std::max)(high, 0.0f);
+                    if (desc.Frequency > 0.0f)
+                        distance->mLimitsSpringSettings = JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping, desc.Frequency, (std::max)(desc.Damping, 0.0f));
+                    return distance.GetPtr();
+                }
+                case PhysicsJointType::Custom:
+                {
+                    zero = 0.0f;
+                    JPH::Ref<JPH::SixDOFConstraintSettings> custom = new JPH::SixDOFConstraintSettings();
+                    custom->mPosition1 = custom->mPosition2 = anchor;
+                    custom->mAxisX1 = custom->mAxisX2 = ToVec3(desc.Axes);
+                    custom->mAxisY1 = custom->mAxisY2 = ToVec3(desc.Axes + 3);
+                    custom->mSwingType = JPH::ESwingType::Pyramid;
+                    for (int i = 0; i < 6; ++i)
+                    {
+                        const auto which = static_cast<JPH::SixDOFConstraintSettings::EAxis>(i);
+                        const float limit = i < 3 ? FLT_MAX : JPH::JPH_PI;
+                        const float unit = i < 3 ? 1.0f : JPH::JPH_PI / 180.0f;
+                        if (desc.Modes[i] == PhysicsAxisMode::Free)
+                            custom->MakeFreeAxis(which);
+                        else if (desc.Modes[i] == PhysicsAxisMode::Limited)
+                            custom->SetLimitedAxis(which, std::clamp((std::min)(desc.AxisMin[i], desc.AxisMax[i]) * unit, -limit, limit),
+                                std::clamp((std::max)(desc.AxisMin[i], desc.AxisMax[i]) * unit, -limit, limit));
+                        else
+                            custom->MakeFixedAxis(which);
+                    }
+                    return custom.GetPtr();
+                }
+                default:
+                {
+                    zero = 0.0f;
+                    JPH::Ref<JPH::FixedConstraintSettings> fixed = new JPH::FixedConstraintSettings();
+                    fixed->mAutoDetectPoint = true;
+                    return fixed.GetPtr();
+                }
+                }
+            }
+
             static void CombineSurfaces(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings)
             {
                 const JPH::PhysicsMaterial* m1 = body1.GetShape()->GetMaterial(manifold.mSubShapeID1);
@@ -781,7 +1052,7 @@ namespace xg
                     mesh = false;
                 }
                 const uint64_t key = desc.ShapeKey == 0 ? 0 : desc.ShapeKey * 31u + reinterpret_cast<uintptr_t>(material) + (mesh ? 1u : 0u)
-                    + static_cast<uint64_t>(density * 16.0f);
+                    + static_cast<uint64_t>(std::bit_cast<uint32_t>(density)) * 0x9e37'79b9'7f4a'7c15ull;
                 JPH::RefConst<JPH::Shape> base;
                 if (key != 0)
                     if (auto found = _pointShapes.find(key); found != _pointShapes.end())
@@ -845,15 +1116,17 @@ namespace xg
                 return new JPH::RotatedTranslatedShape(offset, rotation, shape);
             }
 
-            // The index in PhysicsBodyDesc::Shapes of the shape a ray hit.
+            // The index in PhysicsBodyDesc::Shapes of the shape a ray hit, plus its body's ShapeBase.
             uint32_t ShapeIndexOf(const JPH::RayCastResult& result) const
             {
+                const BodyInfo* info = Find(ToHandle(result.mBodyID));
+                const uint32_t base = info ? info->ShapeBase : 0u;
                 const JPH::BodyLockRead lock(_system->GetBodyLockInterface(), result.mBodyID);
                 if (!lock.Succeeded() || lock.GetBody().GetShape()->GetSubType() != JPH::EShapeSubType::StaticCompound)
-                    return 0;
+                    return base;
                 const auto* compound = static_cast<const JPH::StaticCompoundShape*>(lock.GetBody().GetShape());
                 JPH::SubShapeID rest;
-                return compound->GetCompoundUserData(compound->GetSubShapeIndexFromID(result.mSubShapeID2, rest));
+                return base + compound->GetCompoundUserData(compound->GetSubShapeIndexFromID(result.mSubShapeID2, rest));
             }
 
             void FillHit(const JPH::RRayCast& cast, const JPH::RayCastResult& result, PhysicsBackendHit& hit) const
@@ -877,6 +1150,7 @@ namespace xg
             {
                 uint64_t UserData;
                 bool Sensor;
+                uint32_t ShapeBase;
             };
 
             const BodyInfo* Find(uint32_t handle) const
@@ -896,6 +1170,12 @@ namespace xg
             std::unique_ptr<JPH::PhysicsSystem> _system;
             std::unordered_map<uint32_t, BodyInfo> _info;
             std::unordered_map<uint32_t, BodyInfo> _retired;
+            std::unordered_map<uint32_t, std::vector<uint32_t>> _ignored;
+            std::unordered_map<uint32_t, Joint> _joints;
+            std::vector<uint32_t> _broken;
+            // Kinematic bodies moved for the next step only.
+            std::vector<uint32_t> _moving;
+            uint32_t _lastJoint = 0;
             std::vector<JPH::Ref<SurfaceMaterial>> _materials;
             std::unordered_map<uint64_t, JPH::RefConst<JPH::Shape>> _pointShapes;
             std::unordered_set<uint64_t> _warnedMeshKeys;

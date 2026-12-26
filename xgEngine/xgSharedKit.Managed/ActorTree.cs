@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace xg
@@ -9,6 +10,7 @@ namespace xg
     // Ids can disappear between frames; GetName returns an empty string for destroyed actors.
     public static unsafe partial class ActorTree
     {
+        private const string HiddenKey = "xge.hiddenRoots";
         [ThreadStatic] private static ulong[]? _buffer;
 
         public static void GetRoots(List<ActorID> result)
@@ -28,6 +30,20 @@ namespace xg
                     count = Math.Min(XG_ActorGetRoots(engine, p, buffer.Length, ScriptRuntime.ModuleID), buffer.Length);
             }
             Append(result, buffer, count);
+            if (AppContext.GetData(HiddenKey) is HashSet<ulong> { Count: > 0 } hidden)
+                result.RemoveAll(id => hidden.Contains(id.Value));
+        }
+
+        // Leaves a root out of GetRoots in every module, so no list of the scene shows it (the editor's temporary actors).
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static void SetHiddenRoot(ActorID root, bool on)
+        {
+            if (AppContext.GetData(HiddenKey) is not HashSet<ulong> hidden)
+                AppContext.SetData(HiddenKey, hidden = new HashSet<ulong>());
+            if (on)
+                hidden.Add(root.Value);
+            else
+                hidden.Remove(root.Value);
         }
 
         public static void GetChildren(ActorID id, List<ActorID> result)

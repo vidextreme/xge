@@ -264,10 +264,11 @@ namespace xg
             _groups.Add(this);
         }
 
-        internal static void UpdateAll(float dt)
+        // owners: only the elements of these actors, active or not.
+        internal static void UpdateAll(float dt, HashSet<ActorID>? owners = null)
         {
             for (int i = 0; i < _groups.Count; i++)
-                _groups[i].Update(dt);
+                _groups[i].Update(dt, owners);
         }
 
         internal static void ClearAll(nint engine)
@@ -284,7 +285,7 @@ namespace xg
             _groups.Clear();
         }
 
-        private void Update(float dt)
+        private void Update(float dt, HashSet<ActorID>? only)
         {
             nint engine = ScriptRuntime._enginePtr;
             if (_blocked || engine == 0)
@@ -310,7 +311,9 @@ namespace xg
 
             ulong* owners = null;
             uint count = 0;
-            void* dense = ComponentData.Native.GetDenseActive(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count);
+            void* dense = only is null
+                ? ComponentData.Native.GetDenseActive(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count)
+                : ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count);
             if (count == 0 || dense == null)
                 return;
             int n = (int)count;
@@ -329,13 +332,23 @@ namespace xg
                     ReadSlots[r].AsSpan(0, n).Fill(-1);
             }
 
-            int rangeCount = n < ParallelThreshold || !Jobs.IsAvailable ? 1 : (n + RangeSize - 1) / RangeSize;
+            int rangeCount = only is not null || n < ParallelThreshold || !Jobs.IsAvailable ? 1 : (n + RangeSize - 1) / RangeSize;
             while (_ranges.Count < rangeCount)
                 _ranges.Add(new Range(this));
             ScriptThread.InDataPass = true;
             try
             {
-                if (rangeCount == 1)
+                if (only is not null)
+                {
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (!only.Contains(new ActorID(owners[i])))
+                            continue;
+                        _ranges[0].Set((nint)dense, (nint)owners, i, i + 1, dt);
+                        _ranges[0].Run();
+                    }
+                }
+                else if (rangeCount == 1)
                 {
                     _ranges[0].Set((nint)dense, (nint)owners, 0, n, dt);
                     _ranges[0].Run();

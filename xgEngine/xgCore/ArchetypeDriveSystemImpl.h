@@ -15,6 +15,8 @@ namespace xg
     class TransformSystemImpl;
     class MeshRenderSystemImpl;
     class ScriptEngine;
+    class ArchetypeBodies;
+    class PhysicsSystemImpl;
     class SceneGraph;
     struct ArchetypeResourceData;
 
@@ -41,6 +43,21 @@ namespace xg
         // Updates the draws of the drivers that changed (the engine calls it after the transform update, before the mesh
         // renderers, whose editor flags the draws share).
         void Update(Renderer* renderer, SceneDrawList& list, const MeshRenderSystemImpl* meshes);
+
+        // Where simulated Objects are. Null lets go of it.
+        void SetPhysics(const PhysicsSystemImpl* physics) { _physics = physics; }
+        // Moves the Composition Actors of these drivers to their simulated Objects, and has the next Update draw them.
+        void HoldMoved(const std::vector<ActorID>& drivers);
+
+        // Calls visit(node index, actor) for each Composition Actor of a driver.
+        template<typename Visit>
+        void ForEachCompositionActor(ActorID driver, Visit&& visit) const
+        {
+            const int32_t slot = _registry ? _registry->GetSlot(_type, driver) : -1;
+            if (slot >= 0 && static_cast<size_t>(slot) < _slots.size())
+                for (const SpawnedActor& actor : _slots[static_cast<size_t>(slot)].Actors)
+                    visit(actor.Node, actor.Id);
+        }
 
     private:
         struct PartState
@@ -93,6 +110,7 @@ namespace xg
         void ResetAll();
         const ArchetypeResourceData* ReadyObject(const SlotState& state) const;
         void ActorWorld(ActorID actor, float* out) const;
+        const ArchetypeBodies* SimulatedBodies(ActorID driver) const;
 
         ScriptEngine* _engine = nullptr;
         ComponentDataRegistry* _registry = nullptr;
@@ -114,7 +132,9 @@ namespace xg
         std::vector<uint32_t> _freed;
         std::vector<uint32_t> _touched;
         TransformSystemImpl* _worlds = nullptr;
+        const PhysicsSystemImpl* _physics = nullptr;
         std::vector<ActorID> _worldChanges;
+        std::vector<ActorID> _moved;
         std::vector<ActorID> _changedActors;
         uint64_t _resourceVersion = 0;
         uint64_t _pass = 0;

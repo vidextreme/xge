@@ -34,6 +34,11 @@ namespace xg
         _archetypes = static_cast<ArchetypeDriveSystemImpl*>(_engine->GetSubsystem<ArchetypeDriveSystem>(_moduleId));
         _physics = static_cast<PhysicsSystemImpl*>(_engine->GetSubsystem<PhysicsSystem>(_moduleId));
         _audio = static_cast<AudioSystemImpl*>(_engine->GetSubsystem<AudioSystem>(_moduleId));
+        if (_physics && _archetypes)
+        {
+            _physics->SetArchetypes(_archetypes);
+            _archetypes->SetPhysics(_physics);
+        }
         ApplyConfig();
     }
 
@@ -115,7 +120,12 @@ namespace xg
             break;
         case FramePhase::FixedStep:
             if (_physics)
+            {
                 _physics->Step(event->Dt, event->Simulate != 0);
+                _physics->TakeMovedObjects(_movedObjects);
+                if (_archetypes)
+                    _archetypes->HoldMoved(_movedObjects);
+            }
             break;
         case FramePhase::PreRender:
             if (_transforms)
@@ -165,6 +175,8 @@ namespace xg
 
     void SceneDriverImpl::Shutdown()
     {
+        if (_physics)
+            _physics->SetArchetypes(nullptr);
         if (_archetypes)
             _archetypes->Detach();
         if (_meshes)

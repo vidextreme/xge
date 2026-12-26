@@ -59,6 +59,7 @@
     <Compile Include="assets\ShaderAssets.cs" />
     <Compile Include="assets\MaterialAssets.cs" />
     <Compile Include="assets\ArchetypeAssets.cs" />
+    <Compile Include="assets\ArchetypePhysics.cs" />
     <Compile Include="assets\PipelineAssets.cs" />
     <Compile Include="assets\RenderTextureAssets.cs" />
     <Compile Include="assets\ProfileAssets.cs" />

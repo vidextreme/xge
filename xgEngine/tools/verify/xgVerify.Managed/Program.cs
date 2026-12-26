@@ -114,6 +114,7 @@ internal static partial class Program
         Run(nameof(TestMaterialAsset), TestMaterialAsset);
         Run(nameof(TestEmbeddedMeta), TestEmbeddedMeta);
         Run(nameof(TestArchetypeAsset), TestArchetypeAsset);
+        Run(nameof(TestArchetypePhysics), TestArchetypePhysics);
         Run(nameof(TestMemberOrder), TestMemberOrder);
         Run(nameof(TestPipelineAsset), TestPipelineAsset);
         Run(nameof(TestRenderTextureAsset), TestRenderTextureAsset);
@@ -1699,6 +1700,84 @@ internal static partial class Program
         ArchetypeAsset moved = asset.Clone();
         Check(moved.ReplaceGuid(model, "00000000000000000000000000000abc") && moved.Objects.Where(o => o.Kind == ArchetypeNodeKind.Mesh).All(o => o.Model == "00000000000000000000000000000abc"),
             "ReplaceGuid repairs model references");
+    }
+
+    private static void TestArchetypePhysics()
+    {
+        const string model = "7d0000000000000000000000000000b1";
+        ArchetypeAsset chest = new();
+        ArchetypeNodeAsset Add(string name, ArchetypeNodeAsset? parent, ArchetypeBody body, params PhysicsShapeType[] shapes)
+        {
+            ArchetypeNodeAsset node = new() { Id = AssetMeta.NewGuid(), Name = name, Parent = parent?.Id ?? string.Empty, Body = body };
+            foreach (PhysicsShapeType shape in shapes)
+                node.Colliders.Add(new ArchetypeColliderAsset { Shape = shape, Mesh = shape is PhysicsShapeType.ConvexHull or PhysicsShapeType.Mesh ? model : string.Empty });
+            chest.Objects.Add(node);
+            return node;
+        }
+        ArchetypeNodeAsset root = Add("Chest", null, ArchetypeBody.None);
+        ArchetypeNodeAsset basis = Add("Base", root, ArchetypeBody.Dynamic, PhysicsShapeType.ConvexHull, PhysicsShapeType.Box);
+        ArchetypeNodeAsset locked = Add("Lock", basis, ArchetypeBody.Dynamic, PhysicsShapeType.Box);
+        ArchetypeNodeAsset charm = Add("Charm", locked, ArchetypeBody.Dynamic, PhysicsShapeType.Box);
+        ArchetypeNodeAsset lid = Add("Lid", basis, ArchetypeBody.Dynamic, PhysicsShapeType.Mesh);
+        ArchetypeNodeAsset use = Add("Use Area", root, ArchetypeBody.Dynamic, PhysicsShapeType.Sphere);
+        ArchetypeNodeAsset decal = Add("Decal", lid, ArchetypeBody.None);
+        use.Colliders[0].Trigger = true;
+        locked.Mass = 0.5f;
+
+        ArchetypePhysics fixedOnly = ArchetypePhysics.Of(chest);
+        Check(fixedOnly.Bodies.Count == 1 && fixedOnly.Bodies[0].Nodes.Count == 5 && fixedOnly.Joints.Count == 0 && fixedOnly.Bodies[0].MovesActor,
+            "similar bodies on Fixed Jointers are one compound, also through an Object without a body");
+
+        charm.JointType = PhysicsJointType.Ball;
+        charm.Joint = ArchetypeJointAsset.For(PhysicsJointType.Ball);
+        lid.JointType = PhysicsJointType.Hinge;
+        lid.Joint = ArchetypeJointAsset.For(PhysicsJointType.Hinge);
+        lid.Joint.Anchor = new[] { 0.0f, 0.5f, 0.4f };
+        lid.Joint.Max = 110.0f;
+        lid.Joint.Motor = PhysicsMotorMode.Position;
+        lid.Joint.BreakForce = 500.0f;
+        ArchetypePhysics jointed = ArchetypePhysics.Of(chest);
+        Check(jointed.Bodies.Count == 3 && jointed.Joints.Count == 2 && jointed.Joints.All(j => j.BodyA == 0 && !j.Held), "a movable Jointer starts a body joined to the one above");
+        int At(ArchetypePhysics physics, ArchetypeNodeAsset node) => physics.Nodes.IndexOf(node);
+        Check(jointed.Follows[At(jointed, decal)] == jointed.BodyOf[At(jointed, lid)] && jointed.Follows[At(jointed, root)] == -1 && jointed.BodyOf[At(jointed, decal)] == -1,
+            "an Object without a body moves with the body above it");
+        Check(jointed.Bodies.Count(b => b.MovesActor) == 1 && jointed.Bodies[0].MovesActor, "the actor follows the Dynamic body fixed to the root");
+
+        ArchetypeAsset parsed = ArchetypeAsset.Parse(chest.ToJSON());
+        ArchetypeNodeAsset parsedLid = parsed.Objects.First(o => o.Name == "Lid");
+        Check(parsed.SameAs(chest) && chest.Clone().SameAs(chest) && parsedLid.JointType == PhysicsJointType.Hinge && parsedLid.Joint.Max == 110.0f
+            && parsedLid.Joint.Motor == PhysicsMotorMode.Position && parsedLid.Joint.BreakForce == 500.0f && parsedLid.Colliders[0].Mesh == model
+            && parsed.Objects.First(o => o.Name == "Lock").Mass == 0.5f, "physics and Jointer settings survive a JSON round trip and Clone");
+        Check(!new ArchetypeAsset { Objects = { new ArchetypeNodeAsset { Id = AssetMeta.NewGuid(), Name = "Plain" } } }.ToJSON().Contains("physics"), "an Object without a body saves no physics");
+        Check(chest.ReferencedGuids().Distinct().SequenceEqual(new[] { model }) && parsed.ReplaceGuid(model, "7d0000000000000000000000000000b2")
+            && parsed.Objects.First(o => o.Name == "Lid").Colliders[0].Mesh.EndsWith("b2"), "collision models are references");
+
+        List<ChunkData> chunks = ArchetypeAssets.Pack(chest);
+        byte[] data = chunks.First(c => c.Type == ArchetypePhysicsData.Chunk).Data;
+        var packed = ArchetypePhysicsData.Unpack(data);
+        Check(packed.Bodies.Count == 3 && packed.Colliders.Count == 6 && packed.Joints.Count == 2 && packed.Follows.SequenceEqual(jointed.Follows)
+            && data.Length == ArchetypePhysicsData.HeaderSize + 3 * ArchetypePhysicsData.BodyRecordSize + 6 * ArchetypePhysicsData.ColliderRecordSize
+            + 2 * ArchetypePhysicsData.JointRecordSize + 7 * 4, "OBPH holds the bodies, colliders, joints and what each Object moves with");
+        Check(packed.Colliders.First(c => c.Node == At(jointed, lid)).Shape == PhysicsShapeType.ConvexHull && packed.Colliders.Count(c => c.Trigger) == 1
+            && packed.Colliders.First(c => c.Node == At(jointed, locked)).Mass == 0.5f && packed.Colliders[0].Mesh == model, "a Dynamic triangle mesh packs as its hull");
+
+        locked.Layer = 3;
+        ArchetypePhysics layered = ArchetypePhysics.Of(chest);
+        Check(layered.Bodies.Count == 4 && layered.Joints.Count(j => j.Held && j.Type == PhysicsJointType.Fixed) == 1, "another Layer is another body, held by a fixed joint");
+        locked.Layer = 0;
+        basis.Body = ArchetypeBody.Static;
+        ArchetypePhysics pinned = ArchetypePhysics.Of(chest);
+        Check(pinned.Bodies.All(b => !b.MovesActor) && pinned.Joints.Count(j => j.Held) == 1 && pinned.Bodies[pinned.Joints.First(j => j.Held).BodyA].Motion == ArchetypeBody.Static,
+            "a Static body holds the Dynamic ones fixed to it, and the actor stays");
+        basis.Body = ArchetypeBody.None;
+        locked.Body = ArchetypeBody.None;
+        use.Body = ArchetypeBody.None;
+        ArchetypePhysics loose = ArchetypePhysics.Of(chest);
+        Check(loose.Bodies.Count == 2 && loose.Joints.All(j => j.BodyA == -1) && loose.Bodies.All(b => !b.MovesActor), "without a body above, a Jointer is anchored where the actor is placed");
+        lid.Colliders.Clear();
+        Check(ArchetypePhysics.JointOf(lid) == PhysicsJointType.Fixed && ArchetypePhysics.Problems(lid).Count() == 2, "a movable Jointer without a collider acts as Fixed and says so");
+        charm.Body = ArchetypeBody.None;
+        Check(ArchetypeAssets.Pack(chest).All(c => c.Type != ArchetypePhysicsData.Chunk), "an archetype without bodies has no OBPH");
     }
 
     private static void TestConvexHull3D()

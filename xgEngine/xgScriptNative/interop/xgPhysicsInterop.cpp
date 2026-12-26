@@ -132,6 +132,92 @@ XG_MODULE_EXPORT int32_t XG_PhysicsReadContacts(xg::ScriptEngine* engine, uint32
     return physics ? physics->ReadContacts(out, capacity) : 0;
 }
 
+// The Object of the actor's archetype a hit's collider belongs to; "" for the actor's own colliders.
+XG_MODULE_EXPORT const char* XG_PhysicsGetHitElement(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, uint32_t collider)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics ? physics->GetHitElement(actor, static_cast<xg::PhysicsColliderKind>(collider)) : "";
+}
+
+// The Object a joint break event is about.
+XG_MODULE_EXPORT const char* XG_PhysicsGetElementName(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, uint32_t element)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics ? physics->GetElementName(actor, static_cast<int32_t>(element)) : "";
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsGetArchetypeColliders(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, xg::ArchetypeColliderInfo* out, int32_t capacity)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics ? physics->GetArchetypeColliders(actor, out, out ? capacity : 0) : 0;
+}
+
+XG_MODULE_EXPORT uint32_t XG_SimulationCreate(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics ? physics->CreateSimulation() : 0;
+}
+
+XG_MODULE_EXPORT void XG_SimulationDestroy(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId))
+        physics->DestroySimulation(simulation);
+}
+
+XG_MODULE_EXPORT int32_t XG_SimulationSetArchetype(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, const void* data, uint64_t size)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics && physics->SetSimulationArchetype(simulation, data, size) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT void XG_SimulationSetGround(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, int32_t on, float height)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId))
+        physics->SetSimulationGround(simulation, on != 0, height);
+}
+
+XG_MODULE_EXPORT void XG_SimulationSetActors(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, uint64_t root, const uint64_t* objects, int32_t count)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId))
+        physics->SetSimulationActors(simulation, root, objects, count);
+}
+
+XG_MODULE_EXPORT int32_t XG_SimulationSetObject(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, int32_t object, const float* world, float dt)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics && physics->SetSimulationObject(simulation, object, world, dt) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT void XG_SimulationStep(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, float dt)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId))
+        physics->StepSimulation(simulation, dt);
+}
+
+XG_MODULE_EXPORT int32_t XG_SimulationGetObject(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, int32_t object, float* world)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics && physics->GetSimulationObject(simulation, object, world) ? 1 : 0;
+}
+
+XG_MODULE_EXPORT int32_t XG_SimulationGrab(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, const float* origin, const float* ray, float* point)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics ? physics->GrabSimulation(simulation, origin, ray, point) : -1;
+}
+
+XG_MODULE_EXPORT void XG_SimulationMoveGrab(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t simulation, const float* target)
+{
+    if (xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId))
+        physics->MoveSimulationGrab(simulation, target);
+}
+
+XG_MODULE_EXPORT int32_t XG_PhysicsSetJointMotor(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t actor, const char* element, uint32_t mode, float target)
+{
+    xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId);
+    return physics && physics->SetJointMotor(actor, element, static_cast<xg::PhysicsMotorMode>(mode), target) ? 1 : 0;
+}
+
 XG_MODULE_EXPORT void XG_PhysicsResetWorld(xg::ScriptEngine* engine, uint32_t moduleId)
 {
     if (xg::PhysicsSystem* physics = PhysicsOf(engine, moduleId))

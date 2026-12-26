@@ -2627,6 +2627,26 @@ namespace xgEditor.CoreCLR
                         panel.View.AddAuthored(author, authorNode, componentType);
                         Debug.Log($"[Debug] Object authored {componentType.Key} on {authorNode.Name}");
                     }
+                    else if (pair[0] is "body" or "collider" or "joint" && pair.Length > 1 && panel.Driver is { } physical && panel.View.Selected is string physicalId
+                        && physical.Find(physicalId) is { } physicalNode)
+                    {
+                        if (pair[0] == "body" && Enum.TryParse(pair[1], true, out xg.editor.ArchetypeBody motion))
+                            panel.View.SetBody(physical, physicalNode, motion);
+                        else if (pair[0] == "collider" && Enum.TryParse(pair[1], true, out PhysicsShapeType shape))
+                            panel.View.AddCollider(physical, physicalNode, shape);
+                        else if (pair[0] == "joint" && Enum.TryParse(pair[1], true, out PhysicsJointType joint))
+                            panel.View.SetJointType(physical, physicalNode, joint);
+                        Debug.Log($"[Debug] Archetype physics {physicalNode.Name}: {physicalNode.Body}, {physicalNode.Colliders.Count} collider(s), {physicalNode.JointType}");
+                    }
+                    else if (pair[0] == "addcollider")
+                        panel.View.OpenAddCollider(30);
+                    else if (pair[0] == "simulate")
+                        _simulateHook = (panel, objectEdit.Split(':').FirstOrDefault(o => o.StartsWith("simulate", StringComparison.Ordinal)) ?? string.Empty);
+                    else if (pair[0] == "jointpreview" && pair.Length > 1)
+                    {
+                        float moved = float.Parse(pair[1], System.Globalization.CultureInfo.InvariantCulture);
+                        _controlsHookLater = () => panel.View.PreviewJoint(moved);
+                    }
                     else if (pair[0] == "save" && panel.Driver is { } saved)
                     {
                         saved.Apply();
@@ -2640,6 +2660,7 @@ namespace xgEditor.CoreCLR
                     }
                 }
             }
+            SimulateHook(frame);
             if (frame == 20 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineEdit)
                 PipelineEditTest(pipelineEdit);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_FRAME") is { Length: > 0 } frameTest)
@@ -2748,6 +2769,50 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        private static (ArchetypeEditorPanel Panel, string Steps) _simulateHook;
+
+        // simulate[=<frame>@<step>+...]: starts at frame 60, then start, stop, pause, step, options, physics, logic, ground,
+        // drop, where, raise~<y> (the selected Object), release and pull~x~y~x2~y2 (0..1 of the preview); logs where every Object is after each.
+        private static void SimulateHook(long frame)
+        {
+            if (_simulateHook.Panel is not { Driver: { } driver } panel)
+                return;
+            string[] steps = _simulateHook.Steps.Split('=', 2) is { Length: 2 } pair ? pair[1].Split('+') : new[] { "60@start" };
+            foreach (string[] step in steps.Select(s => s.Split('@')).Where(s => s.Length == 2 && long.Parse(s[0]) == frame))
+            {
+                string[] verb = step[1].Split('~');
+                string result = string.Empty;
+                switch (verb[0])
+                {
+                    case "start": ArchetypeSimulator.Start(driver); break;
+                    case "stop": ArchetypeSimulator.StopCurrent(); break;
+                    case "pause": ArchetypeSimulator.Current!.Paused = !ArchetypeSimulator.Current.Paused; break;
+                    case "step": ArchetypeSimulator.Current!.Step(); break;
+                    case "options": panel.View.Preview.OpenSimulateOptions(1); break;
+                    case "where": break;
+                    case "raise" when driver.Find(panel.View.Selected) is { } raised:
+                        raised.Position[1] += float.Parse(verb[1], System.Globalization.CultureInfo.InvariantCulture);
+                        driver.Changed();
+                        break;
+                    case "physics": ArchetypeSimulator.Physics = !ArchetypeSimulator.Physics; break;
+                    case "logic": ArchetypeSimulator.Logic = !ArchetypeSimulator.Logic; break;
+                    case "ground": ArchetypeSimulator.Ground = !ArchetypeSimulator.Ground; break;
+                    case "drop": ArchetypeSimulator.Drop = !ArchetypeSimulator.Drop; break;
+                    case "release": panel.View.Preview.PullForTest(null, default); break;
+                    case "pull":
+                        float[] at = verb.Skip(1).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                        result = " took " + (panel.View.Preview.PullForTest(new xg.math.Vector2(at[0], at[1]), new xg.math.Vector2(at[2], at[3])) ?? "nothing");
+                        break;
+                }
+                ArchetypeSimulator? current = ArchetypeSimulator.Current;
+                string places = string.Join(", ", driver.Draft.Objects.Select(o => (o.Name, World: current?.WorldOf(o.Id) ?? driver.WorldOf(o)))
+                    .Select(o => FormattableString.Invariant($"{o.Name} ({o.World[12]:0.00} {o.World[13]:0.00} {o.World[14]:0.00} / {ArchetypeDriver.Decompose(o.World).RotationZ:0.00})")));
+                List<ActorID> roots = new();
+                ActorTree.GetRoots(roots);
+                Debug.Log($"[Simulate] {frame} {step[1]}{result}: time {current?.Time ?? -1:0.00}, {places}; roots {roots.Count}, actors {ActorRegistry.Count}, pending {driver.HasPendingChanges}");
+            }
+        }
+
         [UnmanagedCallersOnly]
         public static void Update(float dt)
         {
@@ -2767,6 +2832,7 @@ namespace xgEditor.CoreCLR
             xg.editor.DragPayload.Tick();
             AssetDropTest.Update();
             PlayMode.Update(dt);
+            ArchetypeSimulator.Tick(dt);
             UpdateSelectionHooks();
             long frames = ++_updateFrames;
             ResourceSmoke.Update(frames);

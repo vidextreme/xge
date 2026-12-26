@@ -105,6 +105,7 @@ namespace xgMCP.CoreCLR
                 }
                 if (node.Components is { Count: > 0 } components)
                     row["components"] = new JsonArray(components.OfType<JsonObject>().Select(c => (JsonNode)new JsonObject { ["type"] = c["type"]?.DeepClone(), ["fields"] = Values(c["fields"] as JsonObject) }).ToArray());
+                ArchetypePhysicsEdits.Describe(row, node, guid => Name(guid));
                 objects.Add(row);
             }
             result["objects"] = objects;

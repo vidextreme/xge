@@ -92,7 +92,8 @@ namespace xg
 
         internal static void Adopt(ChoreoPump pump, Task task) => _left.Add((pump, task));
 
-        internal static void Update(float deltaTime, bool previews = false)
+        // owners: only the drivers and plays of these actors.
+        internal static void Update(float deltaTime, bool previews = false, HashSet<ActorID>? owners = null)
         {
             for (int i = _left.Count - 1; i >= 0; i--)
             {
@@ -104,12 +105,13 @@ namespace xg
                 return;
             if (!previews)
                 for (int i = 0; i < Drivers.Count; i++)
-                    Drivers[i].AutoStart();
+                    if (owners is null || (Drivers[i].Actor is { } actor && owners.Contains(actor.ID)))
+                        Drivers[i].AutoStart();
             int count = _plays.Count;
             for (int i = 0; i < count && i < _plays.Count; i++)
             {
                 ChoreoPlay play = _plays[i];
-                if (play.IsPreview != previews || !(previews || play.Self.ActiveInHierarchy))
+                if (play.IsPreview != previews || !(previews || play.Self.ActiveInHierarchy) || (owners is not null && !owners.Contains(play.Self.ID)))
                     continue;
                 play.Update(deltaTime);
                 if (i < _plays.Count && !ReferenceEquals(_plays[i], play))
@@ -122,12 +124,12 @@ namespace xg
             }
         }
 
-        internal static void LateUpdate(float deltaTime, bool previews = false)
+        internal static void LateUpdate(float deltaTime, bool previews = false, HashSet<ActorID>? owners = null)
         {
             if (IsBroken)
                 return;
             foreach (ChoreoPlay play in _plays.ToArray())
-                if (play.IsPreview == previews && (previews || play.Self.ActiveInHierarchy))
+                if (play.IsPreview == previews && (previews || play.Self.ActiveInHierarchy) && (owners is null || owners.Contains(play.Self.ID)))
                     play.LateUpdate(deltaTime);
         }
 

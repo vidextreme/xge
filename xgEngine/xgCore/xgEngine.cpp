@@ -139,6 +139,7 @@ namespace xg
         auto* resources = new ResourceSystemImpl(jobs);
         RegisterSubsystem(_rootModule, resources);
         AddEngineDataSource(*resources, _rootModule->GetModuleId());
+        RegisterArchetypeResources(*resources, _rootModule->GetModuleId());
 
         auto eventDispatcher = new EventDispatcherImpl();
         RegisterSubsystem(_rootModule, eventDispatcher);
@@ -235,9 +236,6 @@ namespace xg
     {
         ResourceSystem* resources = GetSubsystem<ResourceSystem>();
         FireFrame(FramePhase::RendererChanged, 0.0f, false);
-        if (resources && _archetypeType != 0)
-            resources->UnregisterType(_rootModule->GetModuleId(), _archetypeType);
-        _archetypeType = 0;
         if (resources && _materialType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _materialType);
         if (resources && _shaderType != 0)
@@ -268,7 +266,6 @@ namespace xg
             _modelType = RegisterModelResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _shaderType = RegisterShaderResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _materialType = RegisterMaterialResources(*resources, _rootModule->GetModuleId(), Renderer.get(), _shaderType, _textureType);
-            _archetypeType = RegisterArchetypeResources(*resources, _rootModule->GetModuleId());
             _profileType = RegisterProfileResources(*resources, _rootModule->GetModuleId(), Renderer.get());
         }
         FireFrame(FramePhase::RendererChanged, 0.0f, false);

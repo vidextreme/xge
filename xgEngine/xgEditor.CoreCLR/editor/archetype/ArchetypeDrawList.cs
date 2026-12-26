@@ -53,6 +53,9 @@ namespace xgEditor.CoreCLR
         // A renderer material to draw in place of a material GUID (the Archetype Editor's Auto Apply draft), or 0.
         public Func<string, ulong>? MaterialOverride { get; set; }
 
+        // Where to draw an Object instead of its authored place (moved by a Jointer or the simulation).
+        public Func<ArchetypeNodeAsset, float[]>? PoseOf { get; set; }
+
         public void Build(ArchetypeAsset asset, bool includeProxies = true)
         {
             _draws.Clear();
@@ -74,7 +77,7 @@ namespace xgEditor.CoreCLR
 
             foreach (ArchetypeNodeAsset node in asset.Objects)
             {
-                float[] world = WorldOf(asset, node);
+                float[] world = PoseOf?.Invoke(node) ?? WorldOf(asset, node);
                 if (node.Kind == ArchetypeNodeKind.Proxy && includeProxies)
                     Grow(world[12], world[13], world[14]);
                 if (node.Kind != ArchetypeNodeKind.Mesh || !AssetMeta.IsValidGuid(node.Model))

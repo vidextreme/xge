@@ -21,6 +21,7 @@ namespace xgEditor.CoreCLR
             undo.Busy = () => TransformTool.IsDragging || SceneManager.HoldDirtyCheck;
             undo.AddSource(new SceneUndoSource(resolver));
             undo.AddSource(new MaterialUndoSource());
+            undo.AddSource(new ArchetypeUndoSource());
             undo.AddSource(new ChoreoUndoSource());
             if (Subsystem.Get<Tools>() is { } tools)
             {

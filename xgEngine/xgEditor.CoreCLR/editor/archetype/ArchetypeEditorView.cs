@@ -13,9 +13,9 @@ namespace xgEditor.CoreCLR
     // The Archetype Editor as a mountable control (no panel base class, like MaterialEditorView): a host owns
     // one, sets Driver and calls OnGUI from a panel with NoPadding | NoScrollbar. Header on top; then the left column
     // (Tools card, Objects tree), the preview and the Inspector-style properties (a tab strip with All, Naming, Jointer,
-    // Mesh and Material, Components); the Timeline strip (a future feature) spans the bottom. OnCompactGUI is the
+    // Mesh and Material, Physics, Components); the Timeline strip (a future feature) spans the bottom. OnCompactGUI is the
     // one-column Inspector layout.
-    public sealed class ArchetypeEditorView : IDisposable
+    public sealed partial class ArchetypeEditorView : IDisposable
     {
         private const float LeftWidth = 220.0f;
         private const float RightWidth = 350.0f;
@@ -24,8 +24,8 @@ namespace xgEditor.CoreCLR
         private const float TreeIndent = 14.0f;
         private const float TimelineHeight = 30.0f;
 
-        private static readonly string[] _tabNames = { "All", "Naming", "Jointer", "Mesh and Material", "Components" };
-        private static readonly Icon[] _tabIcons = { Icon.Cards, Icon.Info, Icon.Link, Icon.Mesh, Icon.Component };
+        private static readonly string[] _tabNames = { "All", "Naming", "Jointer", "Mesh and Material", "Physics", "Components" };
+        private static readonly Icon[] _tabIcons = { Icon.Cards, Icon.Info, Icon.Link, Icon.Mesh, Icon.Physics, Icon.Component };
 
         private readonly ArchetypePreview _preview;
         private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
@@ -36,6 +36,7 @@ namespace xgEditor.CoreCLR
 
         // The Material Editor view mounted by Edit Here.
         public MaterialEditorView MaterialView => _meshTable.MaterialView;
+        private static readonly HashSet<ArchetypeEditorView> _views = new();
         private readonly Dictionary<string, AuthoredPrototype> _prototypes = new(StringComparer.Ordinal);
         private readonly TextBuffer _componentSearch = new(64);
         private ListState _list;
@@ -48,11 +49,13 @@ namespace xgEditor.CoreCLR
         private bool _previewOpen = true;
         private bool _timelineOpen;
         private bool _compact;
+        private bool _simulating => ArchetypeSimulator.Current is { } current && ReferenceEquals(current.Driver, Driver);
         private float _treeWidth = LeftWidth;
         private ArchetypeToolDriver? _shown;
 
         public ArchetypeEditorView(string id)
         {
+            _views.Add(this);
             _preview = new ArchetypePreview("##" + id + "_preview");
             _preview.MaterialOverride = DraftMaterialFor;
         }
@@ -115,6 +118,7 @@ namespace xgEditor.CoreCLR
                         FillBackground();
                         DrawTools(driver);
                         DrawTree(driver);
+                        DrawBodies(driver);
                         DrawTags(driver);
                     }
                 }
@@ -189,6 +193,7 @@ namespace xgEditor.CoreCLR
                             float width = MathF.Max(Gui.AvailableSize.x, 64.0f);
                             DrawPreview(driver, new Vector2(width, Math.Clamp(MathF.Round(width * 0.75f), 120.0f, 280.0f)));
                             DrawTree(driver);
+                            DrawBodies(driver);
                             Gui.Space(EditorStyle.BarGap);
                             DrawProperties(driver);
                             DrawTags(driver);
@@ -420,7 +425,7 @@ namespace xgEditor.CoreCLR
             using var card = Gui.Card("##object_tree", "Objects", Icon.Hierarchy, null, Style.Color(StyleColor.Icon));
             if (driver is null)
                 return;
-            _treeWidth = _compact ? Gui.AvailableSize.x + 10.0f : LeftWidth;
+            _treeWidth = Gui.AvailableSize.x + 10.0f;
             _rows.Clear();
             Flatten(driver, string.Empty, 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             _list.Count = _rows.Count;
@@ -432,6 +437,7 @@ namespace xgEditor.CoreCLR
             Color32 text = Style.Color(StyleColor.Text);
             Color32 textSelected = Style.Color(StyleColor.TextSelected);
             float textY = (RowHeight - Gui.MeasureText("A").y) * 0.5f;
+            ArchetypePhysics physics = PhysicsOf(driver);
             for (int i = _list.First; i < _list.Last && i < _rows.Count; ++i)
             {
                 (ArchetypeNodeAsset node, int depth, bool hasChildren) = _rows[i];
@@ -457,9 +463,12 @@ namespace xgEditor.CoreCLR
                 draw.Icon(mesh ? Icon.Mesh : Icon.Gizmo, new Vector2(7.0f, RowHeight * 0.5f), 13.0f,
                     mesh ? Style.Color(StyleColor.IconComponent) : new Color32(230, 160, 208, 255));
                 draw.Text(new Vector2(18.0f, textY), selected ? textSelected : text, node.Name.Length > 0 ? node.Name : "(unnamed)");
+                float right = _treeWidth - 30.0f - (TreeArrowOffset + depth * TreeIndent);
+                int body = BodyIndexOf(physics, node);
+                if (body >= 0)
+                    draw.RectFilled(Rect.FromXYWH(right - (node.Expose != ArchetypeNodeExpose.None ? 18.0f : 4.0f), RowHeight * 0.5f - 4.0f, 8.0f, 8.0f), ArchetypeTones.Body(body), 2.0f);
                 if (node.Expose != ArchetypeNodeExpose.None)
                 {
-                    float right = _treeWidth - 30.0f - (TreeArrowOffset + depth * TreeIndent);
                     bool actor = node.Expose == ArchetypeNodeExpose.Actor;
                     draw.Icon(actor ? Icon.Actor : Icon.Gizmo, new Vector2(right, RowHeight * 0.5f), 12.0f,
                         actor ? new Color32(143, 209, 158, 255) : new Color32(230, 160, 208, 255));
@@ -485,10 +494,13 @@ namespace xgEditor.CoreCLR
 
         private void DrawPreview(ArchetypeToolDriver? driver, Vector2 size)
         {
+            SyncPreviewPhysics(driver);
+            _preview.CanSimulate = !_compact;
+            _preview.Pulled ??= id => _selected = id;
             using (var card = Gui.Card("##object_preview", "Preview", Icon.Sphere, null, Style.Color(StyleColor.Icon), ref _previewOpen))
             {
                 if (card.IsOpen)
-                    _preview.OnGUI(driver, _selected, size);
+                    _preview.OnGUI(driver, _selected, new Vector2(MathF.Max(MathF.Min(size.x, Gui.AvailableSize.x), 64.0f), size.y));
             }
             if (_compact)
                 Gui.Space(EditorStyle.BarGap);
@@ -539,7 +551,9 @@ namespace xgEditor.CoreCLR
                 DrawJointer(driver, node);
             if (Tab == 0 || Tab == 3)
                 DrawMesh(driver, node);
-            if (Tab == 0 || Tab == 4)
+            if (Tab == 0 || Tab == PhysicsTab)
+                DrawPhysics(driver, node);
+            if (Tab == 0 || Tab == 5)
                 DrawComponents(driver, node);
         }
 
@@ -596,7 +610,10 @@ namespace xgEditor.CoreCLR
             if (Gui.Combo("Parent", ref index, names))
                 driver.SetParent(node.Id, index <= 0 ? string.Empty : parents[index - 1].Id);
             Gui.Tooltip("Reparenting keeps the Object's place in the composition");
-            Gui.PropertyLabel("Type", "Fixed");
+            if (node.Parent.Length > 0)
+                DrawJointType(driver, node, "Type");
+            else
+                Gui.PropertyLabel("Type", "None (root)");
 
             NumberFieldStyle xyz = new() { NotchTags = "x,y,z" };
             Span<float> position = stackalloc float[3] { node.Position[0], node.Position[1], node.Position[2] };
@@ -628,6 +645,7 @@ namespace xgEditor.CoreCLR
                 driver.Changed();
             }
             Gui.PropertyLabel("Bone", node.Bone.Length > 0 ? node.Bone : "None (later)");
+            DrawJointSettings(driver, node);
         }
 
         private void DrawMesh(ArchetypeToolDriver driver, ArchetypeNodeAsset node)
@@ -854,8 +872,18 @@ namespace xgEditor.CoreCLR
             });
         }
 
+        // The project's scripts are about to unload: lets go of the components made from them.
+        public static void DropScripts()
+        {
+            foreach (ArchetypeEditorView view in _views)
+                view._prototypes.Clear();
+        }
+
         public void Dispose()
         {
+            _views.Remove(this);
+            if (!_compact && _simulating)
+                ArchetypeSimulator.StopCurrent();
             _preview.Dispose();
             _meshTable.Dispose();
         }

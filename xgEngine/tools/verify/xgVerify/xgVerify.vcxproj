@@ -92,6 +92,7 @@
     <ClCompile Include="AudioTests.cpp" />
     <ClCompile Include="DrawTests.cpp" />
     <ClCompile Include="MathTests.cpp" />
+    <ClCompile Include="ArchetypePhysicsTests.cpp" />
     <ClCompile Include="PhysicsTests.cpp" />
     <ClCompile Include="SceneRig.cpp" />
   </ItemGroup>

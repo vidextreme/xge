@@ -1,20 +1,24 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include "xgPhysics.h"
 #include "xgPhysicsBackend.h"
 #include "xgResources.h"
+#include "ArchetypeBodies.h"
+#include "ArchetypeSimulation.h"
 #include "PhysicsMaterialResources.h"
 
 namespace xg
 {
     class TransformSystem;
     class JobSystem;
+    class ArchetypeDriveSystemImpl;
 
-    class PhysicsSystemImpl : public PhysicsSystem
+    class PhysicsSystemImpl : public PhysicsSystem, public PhysicsShapeSource
     {
         XG_DECLARE_SUBSYSTEM(PhysicsSystemImpl, PhysicsSystem)
     public:
@@ -26,6 +30,13 @@ namespace xg
         // Where colliders find their physics materials (the "physicsmaterial" resource type). Null releases them (before
         // the resource system goes away).
         void SetResources(ResourceSystem* resources, ResourceTypeID materialType, ResourceTypeID collisionType);
+
+        // Knows the Composition Actors, so scripts can move and push the bodies of their Objects. Null lets go of it.
+        void SetArchetypes(ArchetypeDriveSystemImpl* archetypes) { _archetypes = archetypes; }
+        // Swaps out the drivers whose Objects moved, or went back to their place, since the last call.
+        void TakeMovedObjects(std::vector<ActorID>& out);
+        // The bodies of a driver's archetype, null when it has none.
+        const ArchetypeBodies* GetObjectBodies(ActorID owner) const;
 
         // Loads the backend module (a null or empty path unloads it). False when it can't be loaded or created.
         bool SetBackendModule(const char* path);
@@ -67,17 +78,27 @@ namespace xg
         bool GetCollision(const ResourceGUID* model, const ResourceGUID* item, CollisionInfo* info) override;
         int32_t RayCastAll(const float* origin, const float* direction, float maxDistance, uint32_t layerMask, PhysicsHit* out, int32_t capacity) override;
         bool GetTransmission(ActorID actor, PhysicsColliderKind collider, float* transmission) const override;
+        const char* GetHitElement(ActorID actor, PhysicsColliderKind collider) const override;
+        const char* GetElementName(ActorID actor, int32_t element) const override;
+        bool SetJointMotor(ActorID actor, const char* element, PhysicsMotorMode mode, float target) override;
+        int32_t GetArchetypeColliders(ActorID actor, ArchetypeColliderInfo* out, int32_t capacity) const override;
+        uint32_t CreateSimulation() override;
+        void DestroySimulation(uint32_t simulation) override;
+        bool SetSimulationArchetype(uint32_t simulation, const void* data, uint64_t size) override;
+        void SetSimulationGround(uint32_t simulation, bool on, float height) override;
+        void SetSimulationActors(uint32_t simulation, ActorID root, const ActorID* objects, int32_t count) override;
+        bool SetSimulationObject(uint32_t simulation, int32_t object, const float* world, float dt) override;
+        void StepSimulation(uint32_t simulation, float dt) override;
+        bool GetSimulationObject(uint32_t simulation, int32_t object, float* world) const override;
+        int32_t GrabSimulation(uint32_t simulation, const float* origin, const float* ray, float* point) override;
+        void MoveSimulationGrab(uint32_t simulation, const float* target) override;
+        // The simulated actor's stand-in for the placed one, 0 for an actor of no simulation.
+        ActorID GetSimulationRoot(ActorID actor) const;
+
+        PhysicsSurface SurfaceOf(const ResourceGUID& material) override;
+        const CollisionInfo* CollisionOf(const ResourceGUID& model, const ResourceGUID& item) override;
 
     private:
-        struct SurfaceValues
-        {
-            float Friction = 0.0f;
-            float Restitution = 0.0f;
-            float Density = 0.0f;
-            PhysicsCombineMode FrictionCombine = PhysicsCombineMode::Average;
-            PhysicsCombineMode RestitutionCombine = PhysicsCombineMode::Average;
-        };
-
         struct Zone
         {
             PhysicsZoneData Data = {};
@@ -118,11 +139,9 @@ namespace xg
             PhysicsMotionType MotionType = PhysicsMotionType::Static;
             RigidBodyData RigidBody = {};
             ActorColliders Colliders = {};
-            SurfaceValues Surfaces[2] = {};
+            PhysicsSurface Surfaces[2] = {};
             uint32_t Layer = 0;
             PhysicsColliderKind ShapeKinds[2] = {};
-            // By PhysicsColliderKind; low, mid, high.
-            float Transmission[2][3] = {};
             const CollisionInfo* Collision = nullptr;
             float Scale[3] = { 1.0f, 1.0f, 1.0f };
             float Position[3] = {};
@@ -130,27 +149,39 @@ namespace xg
             uint32_t Seen = 0;
         };
 
+        struct ObjectBodies
+        {
+            std::unique_ptr<ArchetypeBodies> Bodies;
+            uint32_t Seen = 0;
+        };
+
         void Sync(float fixedDt, bool simulate);
+        int32_t SyncObjects(float fixedDt, bool simulate);
+        void MoveScripted(ActorID owner, ArchetypeBodies& bodies, float fixedDt);
+        void ClearObjects();
         void CollectZones();
         void ApplyZones(float fixedDt);
         ZoneBlend BlendZones(const float* position, uint32_t layer) const;
         void WriteBack();
         void DrainContacts();
-        bool BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const SurfaceValues* surfaces, const CollisionInfo* collision,
+        bool BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const PhysicsSurface* surfaces, const CollisionInfo* collision,
             const RigidBodyData* rigidBody, const float* position, const float* rotation, const float* scale);
-        bool FillPrimitive(const ColliderShapeData& collider, const SurfaceValues& surface, const float* scale, PhysicsShapeDesc& shape) const;
-        bool FillMesh(const ColliderMeshData& collider, const SurfaceValues& surface, const CollisionInfo* collision, bool dynamic, const float* scale,
-            PhysicsShapeDesc& shape) const;
         const void* UseResource(ResourceTypeID type, const ResourceGUID& file, const ResourceGUID& chunk);
-        const CollisionInfo* UseCollision(const ColliderMeshData& collider);
-        SurfaceValues ResolveSurface(const ResourceGUID& material, float* transmission);
         const PhysicsMaterialInfo* UseMaterial(const ResourceGUID& material);
         void ReleaseMaterials(bool unseenOnly);
         void DestroyBodies();
         void UnloadBackend();
         void PushSettings();
+        void PushSettings(PhysicsBackend* backend) const;
+        ArchetypeSimulation* FindSimulation(uint32_t simulation) const;
         bool ReadWorld(ActorID actor, float* position, float* rotation, float* scale);
-        Body* FindDynamic(ActorID actor);
+        // The dynamic body forces on an actor go to: its own, its archetype's, or its Object's for a Composition Actor.
+        struct DynamicBody
+        {
+            PhysicsBackend* Backend = nullptr;
+            uint32_t Id = 0;
+        };
+        DynamicBody FindDynamic(ActorID actor) const;
         PhysicsHit ToHit(const PhysicsBackendHit& hit) const;
 
         ComponentDataRegistry* _registry = nullptr;
@@ -165,14 +196,22 @@ namespace xg
         ResourceSystem* _resources = nullptr;
         ResourceTypeID _materialType = 0;
         ResourceTypeID _collisionType = 0;
+        ResourceTypeID _archetypeType = 0;
+        ArchetypeDriveSystemImpl* _archetypes = nullptr;
         std::vector<MaterialUse> _materials;
 
         void* _module = nullptr;
         PhysicsBackend* _backend = nullptr;
+        XG_CreatePhysicsBackendFunc _create = nullptr;
         XG_DestroyPhysicsBackendFunc _destroy = nullptr;
+        std::unordered_map<uint32_t, std::unique_ptr<ArchetypeSimulation>> _simulations;
+        uint32_t _nextSimulation = 0;
         std::string _backendName;
 
         std::unordered_map<ActorID, Body> _bodies;
+        std::unordered_map<ActorID, ObjectBodies> _objects;
+        std::vector<ActorID> _movedObjects;
+        std::vector<ActorID> _rebuilt;
         std::vector<PhysicsContact> _contacts;
         std::vector<PhysicsBackendContact> _drain;
         std::vector<PhysicsBackendHit> _hits;
