@@ -21,7 +21,7 @@ namespace xgMCP.CoreCLR
                 CommandKind.Read, MCPTool.Arguments(
                     ("type", "string", "Describe this type: full name, optionally with its assembly (\"Game.Health, MyGame.CoreCLR\")."),
                     ("text", "string", "Only full names containing this text."),
-                    ("source", "string", "component (types Add Component lists), project, sdk (xgSharedKit, xgEditorKit, xgImUIKit), editor or all (default component)."),
+                    ("source", "string", "component (types Add Component lists), project, sdk (xgSharedKit, xgEditorKit, xgImUIKit), editor or all (default component). choreo lists the Steps, conditions and signal enums of Choreo Graphs with their fields."),
                     ("offset", "integer", "Where to start (default 0)."),
                     ("limit", "integer", "How many at most (default 100, up to 500).")),
                 FindTypes));
@@ -42,8 +42,10 @@ namespace xgMCP.CoreCLR
             if (arguments.Text("type") is string wanted)
                 return Describe(wanted);
             string source = arguments.Text("source")?.ToLowerInvariant() ?? "component";
+            if (source == "choreo")
+                return MCPPage.Of("types", ChoreoGraphEdits.Catalog(arguments.Text("text")), arguments.Range("offset", 0, 0, int.MaxValue), arguments.Range("limit", 100, 1, 500));
             if (source is not ("component" or "project" or "sdk" or "editor" or "all"))
-                throw new MCPException($"Unknown source {source}. Expected: component, project, sdk, editor or all.");
+                throw new MCPException($"Unknown source {source}. Expected: component, project, sdk, editor, choreo or all.");
             string? text = arguments.Text("text");
             IEnumerable<Type> types = source == "component" ? ComponentCatalog.Types.Select(t => t.Type) : PublicTypes(source);
             List<JsonNode> found = types

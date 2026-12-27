@@ -18,13 +18,13 @@ namespace xgMCP.CoreCLR
                 "The open project: paths, scenes, selection, play mode and script state.",
                 CommandKind.Read, MCPTool.Arguments(), _ => Info()));
             host.Add(new MCPTool("asset_find",
-                "Finds project assets, or describes one: with path or guid it includes what asset_edit can change (material values, archetype objects, import settings). Filters combine. tags uses the Navigator's syntax: plain tags must all match, +tag matches on its own, and @type:<kind> and @ext:<extension> are computed.",
+                "Finds project assets, or describes one: with path or guid it includes what asset_edit can change (material values, archetype objects, Choreo Graph nodes and links, import settings). Filters combine. tags uses the Navigator's syntax: plain tags must all match, +tag matches on its own, and @type:<kind> and @ext:<extension> are computed.",
                 CommandKind.Read, MCPTool.Arguments(
                     ("path", "string", "Describe the asset or folder at this path (Assets/..., or engine/... for built-in assets)."),
                     ("guid", "string", "Describe the asset with this GUID."),
                     ("folder", "string", "Only assets under this folder, for example Assets/Models."),
                     ("text", "string", "Only names containing this text."),
-                    ("kind", "string", "Only this kind: Folder, Script, Image, Material, Shader, Mesh, Archetype, Audio, Scene, Text or Other."),
+                    ("kind", "string", "Only this kind: Folder, Script, Image, Material, Shader, Mesh, Archetype, ChoreoGraph, Step, Audio, Scene, Text or Other."),
                     ("tags", "string", "Tag query, for example: tree +rock @type:mesh"),
                     ("offset", "integer", "Where to start (default 0)."),
                     ("limit", "integer", "How many at most (default 100, up to 500).")),

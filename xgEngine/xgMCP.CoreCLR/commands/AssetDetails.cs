@@ -33,6 +33,10 @@ namespace xgMCP.CoreCLR
                 PhysicsMaterial(result, path);
             else if (ControlProfileAsset.IsControlProfile(path) && !builtIn)
                 ControlProfile(result, path);
+            else if (ChoreoGraphAsset.IsChoreoGraph(path) && !builtIn)
+                ChoreoGraph(result, path);
+            else if (ChoreoStepAsset.IsStep(path) && !builtIn)
+                Step(result, path);
             if (AssetDrafts.Unsaved(path) is not null)
                 result["unsavedInEditor"] = true;
             return result;
@@ -165,6 +169,20 @@ namespace xgMCP.CoreCLR
             using ControlProfileDriver driver = new(path);
             if (!Failed(result, driver.Error))
                 InputCommands.AddDetails(result, driver);
+        }
+
+        private static void ChoreoGraph(JsonObject result, string path)
+        {
+            using ChoreoGraphDriver driver = new(path);
+            if (!Failed(result, driver.Error))
+                ChoreoGraphEdits.Describe(result, driver);
+        }
+
+        private static void Step(JsonObject result, string path)
+        {
+            using ChoreoStepDriver driver = new(path);
+            if (!Failed(result, driver.Error))
+                ChoreoGraphEdits.Describe(result, driver);
         }
 
         private static bool Failed(JsonObject result, string? error)
