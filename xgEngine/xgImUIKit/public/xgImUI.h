@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 63;
+    inline constexpr uint32_t ApiVersion = 64;
 
     struct Context;
     struct PanelEntry;
@@ -617,6 +617,8 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUIGetItemRect(imui::Context* ctx, Rect* out);
     // Mouse cursor in the current draw space (ApiVersion 20), e.g. to open a context menu at the cursor.
     XG_MODULE_EXPORT bool XG_ImUIGetMousePosition(imui::Context* ctx, Vec2* out);
+    // Where the current draw space starts in its OS window, in pixels (ApiVersion 64), to compare with window mouse events.
+    XG_MODULE_EXPORT bool XG_ImUIGetWindowOrigin(imui::Context* ctx, Vec2* out);
     // Where the next item goes, in the current draw space (ApiVersion 48), e.g. to mark a row that is about to be drawn.
     XG_MODULE_EXPORT bool XG_ImUIGetCursorPosition(imui::Context* ctx, Vec2* out);
     // Moves the next item to x in the current draw space, same line (ApiVersion 49), e.g. to indent one property row's label.

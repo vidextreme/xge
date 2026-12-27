@@ -203,6 +203,7 @@ namespace xg::imui
         const char* GetClipboard() const { return XG_ImUIGetClipboardText(_ctx); }
         xg::Rect ItemRect() const { xg::Rect rect; XG_ImUIGetItemRect(_ctx, &rect); return rect; }
         xg::Vec2 MousePosition() const { xg::Vec2 position; XG_ImUIGetMousePosition(_ctx, &position); return position; }
+        xg::Vec2 WindowOrigin() const { xg::Vec2 origin; XG_ImUIGetWindowOrigin(_ctx, &origin); return origin; }
         // Inside a scroll area: its scroll offset, the largest offset, and a new offset applied next frame.
         xg::Vec2 Scroll() const { xg::Vec2 scroll; XG_ImUIGetScroll(_ctx, &scroll, nullptr); return scroll; }
         xg::Vec2 ScrollMax() const { xg::Vec2 scrollMax; XG_ImUIGetScroll(_ctx, nullptr, &scrollMax); return scrollMax; }

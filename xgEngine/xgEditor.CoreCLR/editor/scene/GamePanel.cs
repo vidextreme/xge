@@ -56,8 +56,8 @@ namespace xgEditor.CoreCLR
 
         protected override void DrawOverlay(Rect rect)
         {
-            if (MainWindow.TryGet(out MainWindow.State window))
-                UILink.GameView = (ViewId, rect.min.x - window.X, rect.min.y - window.Y, rect.Width, rect.Height);
+            Vector2 origin = Gui.WindowOrigin;
+            UILink.GameView = (ViewId, origin.x + rect.min.x, origin.y + rect.min.y, rect.Width, rect.Height);
             string text = _hasCamera ? ActorTree.GetName(CameraActor) : "No main camera (showing a fixed view)";
             Vector2 size = Gui.MeasureText(text);
             Painter draw = Gui.Draw;

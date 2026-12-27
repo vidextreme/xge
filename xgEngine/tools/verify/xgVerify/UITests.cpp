@@ -379,6 +379,17 @@ namespace
         for (int i = 0; i < 60; ++i)
             rig.Frame();
         XG_CHECK_NEAR(rig.Info(document, scroll).ScrollY, 800, 1);
+        rig.UI.ScrollTo(document, scroll, 0, 0);
+        for (int i = 0; i < 60; ++i)
+            rig.Frame();
+        rig.Mouse(100, 150);
+        xgEvent wheel = {};
+        wheel.Type = xgEventType::MouseWheel;
+        wheel.MouseWheel.Y = -2;
+        rig.Send({ wheel });
+        for (int i = 0; i < 60; ++i)
+            rig.Frame();
+        XG_VERIFY("the wheel scrolls what is under the mouse", rig.Info(document, scroll).ScrollY > 100);
         const uint32_t list = rig.Box(document, root, UIElementType::List, 400, 0, 300, 200);
         rig.Set(document, list, UIProperty::ItemSize, 50);
         rig.Set(document, list, UIProperty::ItemCount, 10000);

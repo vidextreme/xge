@@ -100,6 +100,7 @@ namespace xgEditor.CoreCLR
 
         // The render view and place of the Game view, from the panel that drew it last.
         public static (ulong View, float X, float Y, float Width, float Height) GameView { get; set; }
+        private static ulong _shownView;
 
         public static void AssetBuilt(string path, string guid)
         {
@@ -145,6 +146,9 @@ namespace xgEditor.CoreCLR
             _changed.Clear();
             foreach (IAssetDriver driver in AssetDrafts.All)
                 (driver as IUIDraft)?.Push(false);
+            if (_shownView != GameView.View)
+                UI.SetGameViewRect(_shownView, 0.0f, 0.0f, 0.0f, 0.0f);
+            _shownView = GameView.View;
             UI.SetGameViewRect(GameView.View, GameView.X, GameView.Y, GameView.Width, GameView.Height);
             UI.SetInputActive(PlayMode.State == PlayState.Playing);
             _ready |= assets.PendingBuilds == 0;

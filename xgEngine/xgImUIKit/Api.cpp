@@ -3129,6 +3129,16 @@ namespace xg
         return true;
     }
 
+    XG_MODULE_EXPORT bool XG_ImUIGetWindowOrigin(imui::Context* ctx, Vec2* out)
+    {
+        if (!ctx || !out)
+            return false;
+        const ImVec2 origin = ctx->Origin();
+        const ImVec2 window = ImGui::GetWindowViewport()->Pos;
+        interop::Store(out, Vec2(origin.x - window.x, origin.y - window.y));
+        return true;
+    }
+
     XG_MODULE_EXPORT imui::Result XG_ImUIIconButton(imui::Context* ctx, const char* id, imui::Icon icon, const Vec2* position, float size, Color32 color)
     {
         if (!ctx)

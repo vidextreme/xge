@@ -444,6 +444,17 @@ namespace xg.imui
             }
         }
 
+        // Where the current draw space starts in its OS window, in pixels (to compare with the window's mouse events).
+        public static Vector2 WindowOrigin
+        {
+            get
+            {
+                Vector2 origin;
+                Native.GetWindowOrigin(Context, &origin);
+                return origin;
+            }
+        }
+
         // Square flat icon button laid out inline. size <= 0 uses the frame height.
         public static bool IconButton(string id, Icon icon, float size, Color32 color)
         {
