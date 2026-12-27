@@ -198,6 +198,10 @@ namespace xg
             e.Type = xgEventType::MouseMove;
             e.MouseMove.X = static_cast<int>(sdl.motion.x);
             e.MouseMove.Y = static_cast<int>(sdl.motion.y);
+            e.MouseMove.DeltaX = sdl.motion.xrel;
+            e.MouseMove.DeltaY = sdl.motion.yrel;
+            if (SDL_Window* window = SDL_GetWindowFromID(sdl.motion.windowID))
+                e.MouseMove.Relative = SDL_GetWindowRelativeMouseMode(window);
             break;
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN:

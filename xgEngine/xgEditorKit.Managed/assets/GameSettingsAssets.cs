@@ -24,6 +24,8 @@ namespace xg.editor
         public string RenderPipeline { get; init; } = string.Empty;
         public string PhysicsJSON { get; init; } = string.Empty;
         public string AudioJSON { get; init; } = string.Empty;
+        // Empty = the engine's look, made for 1920 x 1080.
+        public string UIJSON { get; init; } = string.Empty;
         // window, maximised or fullscreen.
         public string StartsAs { get; init; } = GameSettingsFile.StartsAsWindow;
         public string Version { get; init; } = string.Empty;
@@ -39,6 +41,7 @@ namespace xg.editor
     //   GSTX  the window title (UTF-8)
     //   GSPH  the physics settings table (JSON text)
     //   GSAU  the audio settings table (JSON text; optional)
+    //   GSUI  the UI settings: theme, reference size, fallback fonts (JSON text; optional)
     //   GSPL  how the window starts, the version, the build number and the light shadow atlas (JSON text; optional)
     public static class GameSettingsFile
     {
@@ -57,6 +60,7 @@ namespace xg.editor
         public static readonly uint TitleChunk = ChunkTag.Make("GSTX");
         public static readonly uint PhysicsChunk = ChunkTag.Make("GSPH");
         public static readonly uint AudioChunk = ChunkTag.Make("GSAU");
+        public static readonly uint UIChunk = ChunkTag.Make("GSUI");
         public static readonly uint PlayerChunk = ChunkTag.Make("GSPL");
 
         private static readonly string[] _tiers = { "", "low", "medium", "high" };
@@ -84,6 +88,8 @@ namespace xg.editor
             };
             if (settings.AudioJSON.Length > 0)
                 file.Chunks.Add(new ChunkData(AudioChunk, Encoding.UTF8.GetBytes(settings.AudioJSON)));
+            if (settings.UIJSON.Length > 0)
+                file.Chunks.Add(new ChunkData(UIChunk, Encoding.UTF8.GetBytes(settings.UIJSON)));
             bool ownAtlas = settings.LightShadowAtlas != DefaultLightShadowAtlas;
             if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0 || ownAtlas)
             {
@@ -120,6 +126,7 @@ namespace xg.editor
                 WindowTitle = Text(file, TitleChunk),
                 PhysicsJSON = Text(file, PhysicsChunk),
                 AudioJSON = Text(file, AudioChunk),
+                UIJSON = Text(file, UIChunk),
                 StartsAs = player["startsAs"]?.GetValue<string>() ?? StartsAsWindow,
                 Version = player["version"]?.GetValue<string>() ?? string.Empty,
                 BuildNumber = player["buildNumber"]?.GetValue<int>() ?? 0,

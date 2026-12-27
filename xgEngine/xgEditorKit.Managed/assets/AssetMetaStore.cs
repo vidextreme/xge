@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace xg.editor
 {
     // Where an asset's meta lives. Imported sources (".png", ".fbx", ".hlsl") keep it in the ".xmd" next to them;
-    // compositions the editor authors (".xc*", ".xrp", ".xrt", ".xpp" and ".xpm" JSON files) embed it as their top-level "meta" object (guid, tags,
+    // compositions the editor authors (".xc*", ".xrp", ".xrt", ".xpp", ".xpm", ".xui" and ".xut" JSON files) embed it as their top-level "meta" object (guid, tags,
     // optional items, names and any other keys), so they're a single file.
     public static class AssetMetaStore
     {
@@ -17,7 +17,8 @@ namespace xg.editor
             Path.GetExtension(path) is { Length: > 3 } extension
                 && (extension.StartsWith(".xc", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xrp", StringComparison.OrdinalIgnoreCase)
                     || extension.Equals(".xrt", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xpp", StringComparison.OrdinalIgnoreCase)
-                    || extension.Equals(".xpm", StringComparison.OrdinalIgnoreCase));
+                    || extension.Equals(".xpm", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".xui", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xut", StringComparison.OrdinalIgnoreCase));
 
         // The asset's meta (full path of the asset file). Throws IOException/JsonException when it can't be read.
         public static AssetMeta Read(string assetFull)

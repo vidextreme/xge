@@ -132,6 +132,7 @@ namespace {
         bool HasCustomFrame() const noexcept override { return false; }
         void SetDragRegions(const WindowRect*, int) override {}
         void SetCursorShape(CursorShape) override {}
+        void SetCursorMode(CursorMode) override {}
         void SetClipboardText(const char*) override {}
         const char* GetClipboardText() override { return ""; }
         void StartTextInput() override {}

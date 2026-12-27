@@ -56,6 +56,8 @@ namespace verify
         template<typename T>
         T* Get() { return _engine.GetSubsystem<T>(_module->GetModuleId()); }
 
+        xg::Engine& GetEngine() { return _engine; }
+
         uint32_t ModuleId() const { return _module->GetModuleId(); }
 
         xg::SceneGraph& Graph() { return *Get<xg::SceneGraph>(); }

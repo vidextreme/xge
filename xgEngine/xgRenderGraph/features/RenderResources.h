@@ -148,6 +148,17 @@ namespace xg {
         mutable uint32_t DrawInstances = 0;
     };
 
+    // The game's UI over a view (Renderer::SetRenderViewUI).
+    struct GameUIList
+    {
+        uint64_t Version = 0;
+        std::vector<UIPrimitive> Primitives;
+        std::vector<UITransform> Transforms;
+        std::vector<UIClip> Clips;
+        std::vector<uint64_t> Textures;
+        float ToClip[16] = {};
+    };
+
     struct RenderViewState : DrawCounts
     {
         uint64_t Id = 0;
@@ -166,6 +177,7 @@ namespace xg {
         std::vector<RenderViewDraw> Draws;
         std::vector<SceneDraw> MaterialDraws;
         DrawChanges MaterialChanges;
+        GameUIList UI;
         // The instances of MaterialDraws.
         rg::GpuScene Instances;
         RenderViewFlags Flags = RenderViewFlags::None;
@@ -646,7 +658,7 @@ namespace xg {
 
     // The built-in pipeline: frame-scoped LightShadows (the shadow atlas of point and spot lights, before all views), view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
     // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
-    // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay and the frame-scoped UI.
+    // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay, View.UI (the game's) and the frame-scoped UI (the editor's).
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 
     // The deferred pipeline (xg.Deferred): LightShadows, View.Cull, View.Shadow, View.Clear, View.Lit, View.GBuffer (surface

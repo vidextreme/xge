@@ -15,6 +15,11 @@ namespace xg
     class PhysicsSystemImpl;
     class AudioSystemImpl;
 
+    namespace ui
+    {
+        class UISystem;
+    }
+
     class SceneDriverImpl : public SceneDriver
     {
         XG_DECLARE_SUBSYSTEM(SceneDriverImpl, SceneDriver)
@@ -46,6 +51,7 @@ namespace xg
         ArchetypeDriveSystemImpl* _archetypes = nullptr;
         PhysicsSystemImpl* _physics = nullptr;
         AudioSystemImpl* _audio = nullptr;
+        ui::UISystem* _ui = nullptr;
 
         std::vector<ActorID> _movedObjects;
         SceneDrawList _sceneDraws;

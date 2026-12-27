@@ -7,6 +7,8 @@
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
 #include "dxil.ui.textured.h"
+#include "dxil.game.ui.h"
+#include "spv.game.ui.h"
 #include "spv.ui.textured.h"
 #include <algorithm>
 #include <atomic>
@@ -2269,6 +2271,104 @@ namespace xg {
             RenderResources& _resources;
         };
 
+        // The game's UI over the view, from records in the upload memory: one draw, whatever it shows.
+        class GameUIFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit GameUIFeature(RenderResources& resources) : RenderFeature("View.UI", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                ViewResources& targets = *setup.View.Find<ViewResources>();
+                if (view.View->UI.Primitives.empty())
+                    return;
+                const rhi::PipelineHandle pipeline = Pipeline();
+                if (!pipeline)
+                    return;
+                rg::PassBuilder pass = setup.Graph.AddPass("View.UI");
+                pass.SetGroup(view.Group);
+                if (const FrameData* frame = setup.Frame.Find<FrameData>())
+                    for (uint64_t target : view.View->ReadTargets)
+                        for (const auto& entry : frame->ViewColors)
+                            if (entry.first == target)
+                                pass.Read(entry.second);
+                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
+                RenderResources* resources = &_resources;
+                const GameUIList* list = &view.View->UI;
+                pass.SetExecute([resources, list, pipeline](rg::PassContext& context) { Record(*resources, context.Commands(), *list, pipeline); });
+            }
+
+        private:
+            struct Constants
+            {
+                float ToClip[16];
+                uint32_t Buffer;
+                uint32_t Primitives;
+                uint32_t Transforms;
+                uint32_t Clips;
+                uint32_t Textures;
+            };
+
+            rhi::PipelineHandle Pipeline()
+            {
+                if (_pipeline || _failed)
+                    return _pipeline;
+                const bool dxil = _resources.Device->GetCapabilities().Shaders == ShaderFormat::DXIL;
+                rhi::GraphicsPipelineDesc desc;
+                desc.VS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_gameUiVS, sizeof(shaders::dxil::_gameUiVS) }
+                               : rhi::ShaderBytecode{ shaders::spirv::_gameUiVS, sizeof(shaders::spirv::_gameUiVS) };
+                desc.PS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_gameUiPS, sizeof(shaders::dxil::_gameUiPS) }
+                               : rhi::ShaderBytecode{ shaders::spirv::_gameUiPS, sizeof(shaders::spirv::_gameUiPS) };
+                desc.ColorFormat = RenderResources::ViewTargetFormat;
+                desc.Blend = rhi::BlendMode::Alpha;
+                desc.DebugName = "Game UI";
+                _pipeline = _resources.Device->CreateGraphicsPipeline(desc);
+                _failed = !_pipeline;
+                if (_pipeline)
+                    _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+                return _pipeline;
+            }
+
+            static void Record(RenderResources& resources, rhi::CommandList& commands, const GameUIList& list, rhi::PipelineHandle pipeline)
+            {
+                const uint64_t primitives = list.Primitives.size() * sizeof(UIPrimitive);
+                const uint64_t transforms = list.Transforms.size() * sizeof(UITransform);
+                const uint64_t clips = list.Clips.size() * sizeof(UIClip);
+                const uint64_t textures = list.Textures.size() * sizeof(uint32_t);
+                rhi::TransientSlice slice;
+                if (!resources.Device->AllocateTransient(primitives + transforms + clips + textures, 16, slice))
+                    return;
+                std::memcpy(slice.Cpu, list.Primitives.data(), static_cast<size_t>(primitives));
+                std::memcpy(slice.Cpu + primitives, list.Transforms.data(), static_cast<size_t>(transforms));
+                if (clips != 0)
+                    std::memcpy(slice.Cpu + primitives + transforms, list.Clips.data(), static_cast<size_t>(clips));
+                uint8_t* slots = slice.Cpu + primitives + transforms + clips;
+                for (uint64_t id : list.Textures)
+                {
+                    const RenderTextureSlot* texture = resources.FindTexture(id);
+                    const uint32_t slot = resources.TextureIndex(id) | (texture && texture->Sampled ? RenderResources::LinearInputBit : 0u);
+                    std::memcpy(slots, &slot, sizeof(slot));
+                    slots += sizeof(slot);
+                }
+                Constants constants = {};
+                std::memcpy(constants.ToClip, list.ToClip, sizeof(constants.ToClip));
+                constants.Buffer = resources.Device->BufferIndex(slice.Buffer);
+                constants.Primitives = static_cast<uint32_t>(slice.Offset);
+                constants.Transforms = constants.Primitives + static_cast<uint32_t>(primitives);
+                constants.Clips = constants.Transforms + static_cast<uint32_t>(transforms);
+                constants.Textures = constants.Clips + static_cast<uint32_t>(clips);
+                Event event(commands, "Game UI (%u)", static_cast<uint32_t>(list.Primitives.size()));
+                commands.BindPipeline(pipeline);
+                commands.PushConstants(&constants, sizeof(constants));
+                commands.Draw(static_cast<uint32_t>(list.Primitives.size()) * 6);
+            }
+
+            RenderResources& _resources;
+            rhi::PipelineHandle _pipeline;
+            bool _failed = false;
+        };
+
         class UIFeature final : public rg::RenderFeature
         {
         public:
@@ -2436,6 +2536,7 @@ namespace xg {
             pipeline.Add(xgMakeUnique<GridFeature>(resources));
             pipeline.Add(xgMakeUnique<DebugLinesFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);
+            pipeline.Add(xgMakeUnique<GameUIFeature>(resources));
             pipeline.Add(xgMakeUnique<UIFeature>(resources));
         }
 

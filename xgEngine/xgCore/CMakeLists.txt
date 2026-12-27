@@ -8,5 +8,5 @@ xge_target(xgCore SHARED
             CodecBinary.cpp CodecJSON.cpp TreeSceneGraph.cpp xgEngine.cpp EventDispatcherImpl.cpp
             EventQueueImpl.cpp InputSystemImpl.cpp xgModules.cpp xgRendererAPI.cpp xgScriptAPI.cpp ScriptTree.cpp ${_generated}
     INCLUDES Generated public
-    LINKS xgBase)
+    LINKS xgBase xgUI)
 add_dependencies(xgCore xge_reflect)

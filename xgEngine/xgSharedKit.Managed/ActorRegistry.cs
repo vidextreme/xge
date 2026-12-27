@@ -66,6 +66,7 @@ namespace xg
             ControlSystem.Tick();
             Physics.DispatchContacts();
             Prefab.PumpSpawns();
+            ui.UIRuntime.Begin();
             int groupCount = _groups.Count;
             for (int i = 0; i < groupCount; i++)
             {
@@ -84,6 +85,7 @@ namespace xg
             ChoreoSystem.Update(deltaTime);
             DataUpdateGroup.UpdateAll(deltaTime);
             ChoreoSystem.LateUpdate(deltaTime);
+            ui.UIRuntime.End();
             DestroyPending(deltaTime);
             FrameCount++;
         }
@@ -370,6 +372,7 @@ namespace xg
                 _attached = false;
             }
             ChoreoSystem.Clear();
+            ui.UIRuntime.Clear();
             FreeComponentHandles();
             if (_watchingAssemblies)
             {

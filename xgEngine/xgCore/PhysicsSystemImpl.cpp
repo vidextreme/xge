@@ -36,8 +36,9 @@ namespace xg
 
         bool SameRotation(const float* a, const float* b)
         {
-            const float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-            return std::fabs(dot) > 1.0f - PoseEpsilon * PoseEpsilon;
+            const float side = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0.0f ? -1.0f : 1.0f;
+            const float same[4] = { b[0] * side, b[1] * side, b[2] * side, b[3] * side };
+            return Near(a, same, 4, PoseEpsilon);
         }
 
         float Positive(float value, float fallback)
@@ -271,8 +272,71 @@ namespace xg
         _module = nullptr;
     }
 
+    void PhysicsSystemImpl::SmoothActor(ActorID actor, const TransformData& last, const TransformData& exact, float alpha)
+    {
+        TransformData world = {};
+        if (!_transforms || !_transforms->Has(actor) || !_transforms->GetWorld(actor, &world)
+            || !Near(world.Position, exact.Position, 3, PoseEpsilon) || !SameRotation(world.Rotation, exact.Rotation))
+            return;
+        SmoothedActor entry = { actor, exact, exact };
+        float dot = 0.0f;
+        for (int i = 0; i < 4; ++i)
+            dot += last.Rotation[i] * exact.Rotation[i];
+        const float side = dot < 0.0f ? -1.0f : 1.0f;
+        float length = 0.0f;
+        for (int i = 0; i < 3; ++i)
+            entry.Shown.Position[i] = last.Position[i] + (exact.Position[i] - last.Position[i]) * alpha;
+        for (int i = 0; i < 4; ++i)
+        {
+            entry.Shown.Rotation[i] = last.Rotation[i] * side + (exact.Rotation[i] - last.Rotation[i] * side) * alpha;
+            length += entry.Shown.Rotation[i] * entry.Shown.Rotation[i];
+        }
+        if (length < 1.0e-6f)
+            return;
+        for (float& part : entry.Shown.Rotation)
+            part /= std::sqrt(length);
+        std::memcpy(entry.Exact.Scale, world.Scale, sizeof(world.Scale));
+        std::memcpy(entry.Shown.Scale, world.Scale, sizeof(world.Scale));
+        _transforms->SetWorld(actor, &entry.Shown);
+        _smoothed.push_back(entry);
+    }
+
+    void PhysicsSystemImpl::Smooth(float alpha)
+    {
+        if (alpha >= 1.0f || !_transforms)
+            return;
+        TransformData last = {};
+        TransformData exact = {};
+        for (const auto& [actor, body] : _bodies)
+        {
+            if (body.Id == 0 || body.MotionType != PhysicsMotionType::Dynamic
+                || (std::memcmp(body.LastPosition, body.Position, sizeof(body.Position)) == 0 && std::memcmp(body.LastRotation, body.Rotation, sizeof(body.Rotation)) == 0))
+                continue;
+            std::memcpy(last.Position, body.LastPosition, sizeof(last.Position));
+            std::memcpy(last.Rotation, body.LastRotation, sizeof(last.Rotation));
+            std::memcpy(exact.Position, body.Position, sizeof(exact.Position));
+            std::memcpy(exact.Rotation, body.Rotation, sizeof(exact.Rotation));
+            SmoothActor(actor, last, exact, alpha);
+        }
+        for (auto& [actor, entry] : _objects)
+        {
+            if (entry.Moving)
+                SmoothActor(actor, entry.LastPose, entry.Pose, alpha);
+            if (entry.Bodies && entry.Bodies->SmoothNodes(alpha))
+                _movedObjects.push_back(actor);
+        }
+    }
+
     void PhysicsSystemImpl::BeginFrame()
     {
+        for (const SmoothedActor& entry : _smoothed)
+        {
+            TransformData world = {};
+            if (_transforms && _transforms->Has(entry.Actor) && _transforms->GetWorld(entry.Actor, &world)
+                && Near(world.Position, entry.Shown.Position, 3, PoseEpsilon) && SameRotation(world.Rotation, entry.Shown.Rotation))
+                _transforms->SetWorld(entry.Actor, &entry.Exact);
+        }
+        _smoothed.clear();
         _contacts.clear();
         _lastStepCount = 0;
         _lastStepMs = 0.0f;
@@ -322,6 +386,8 @@ namespace xg
         std::memcpy(body.Scale, scale, sizeof(body.Scale));
         std::memcpy(body.Position, position, sizeof(body.Position));
         std::memcpy(body.Rotation, rotation, sizeof(body.Rotation));
+        std::memcpy(body.LastPosition, position, sizeof(body.LastPosition));
+        std::memcpy(body.LastRotation, rotation, sizeof(body.LastRotation));
 
         PhysicsShapeDesc shapes[2];
         uint32_t shapeCount = 0;
@@ -456,6 +522,8 @@ namespace xg
                 _backend->SetBodyPose(body.Id, position, rotation);
             std::memcpy(body.Position, position, sizeof(body.Position));
             std::memcpy(body.Rotation, rotation, sizeof(body.Rotation));
+            std::memcpy(body.LastPosition, position, sizeof(body.LastPosition));
+            std::memcpy(body.LastRotation, rotation, sizeof(body.LastRotation));
         }
 
         for (auto it = _bodies.begin(); it != _bodies.end();)
@@ -719,6 +787,8 @@ namespace xg
     {
         for (auto& [actor, body] : _bodies)
         {
+            std::memcpy(body.LastPosition, body.Position, sizeof(body.Position));
+            std::memcpy(body.LastRotation, body.Rotation, sizeof(body.Rotation));
             if (body.Id == 0 || body.MotionType != PhysicsMotionType::Dynamic || !_backend->IsBodyActive(body.Id))
                 continue;
             float position[3];
@@ -743,7 +813,17 @@ namespace xg
             const auto own = _bodies.find(actor);
             const bool held = own != _bodies.end() && own->second.HasRigidBody;
             if (actorMoved && !held && _transforms && _transforms->Has(actor))
+            {
+                if (!_transforms->GetWorld(actor, &entry.LastPose))
+                    entry.LastPose = world;
+                entry.Pose = world;
+                entry.Moving = true;
                 _transforms->SetWorld(actor, &world);
+            }
+            else
+            {
+                entry.Moving = false;
+            }
             if (nodesMoved)
                 _movedObjects.push_back(actor);
         }

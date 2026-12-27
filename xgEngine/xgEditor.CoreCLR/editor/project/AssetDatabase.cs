@@ -206,6 +206,8 @@ namespace xgEditor.CoreCLR
             AudioClipAssets.Register(Pipeline, DecodeAudio);
             ControlProfileAssets.Register(Pipeline);
             ChoreoAssets.Register(Pipeline);
+            UIAssets.Register(Pipeline);
+            FontAssets.Register(Pipeline);
             SceneDataAssets.Register(Pipeline);
             PrefabDataAssets.Register(Pipeline);
             PipelineAssets.Register(Pipeline);
@@ -1043,6 +1045,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.ControlProfile => Icon.Game,
                     AssetKind.ChoreoGraph => Icon.Graph,
                     AssetKind.Step => Icon.StepAsset,
+                    AssetKind.UIDocument or AssetKind.UITheme or AssetKind.Font => AssetIndex.IconOf(AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.'))),
                     _ => Icon.File,
                 };
                 _buildTasks[path] = BackgroundTasks.Add("Import " + AssetNames.DisplayName(path), icon, () => CancelBuild(path));
@@ -1186,7 +1189,10 @@ namespace xgEditor.CoreCLR
             if (result.Status is AssetBuildStatus.Imported or AssetBuildStatus.Processed or AssetBuildStatus.ManifestUpdated)
                 RefreshImportTags(running.Guid);
             if (result.Status is AssetBuildStatus.Imported or AssetBuildStatus.Processed)
+            {
                 Resources.Invalidate(running.Guid);
+                UILink.AssetBuilt(path, running.Guid);
+            }
             if (result.Status != AssetBuildStatus.Canceled)
                 _buildResults[path] = result;
             if (result.Status != AssetBuildStatus.Canceled && _cache.ByPath.TryGetValue(path, out AssetCache.Record? record))

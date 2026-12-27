@@ -582,6 +582,32 @@ namespace xg.editor
         }
     }
 
+    [CustomPropertyDrawer(typeof(xg.ui.UIDocumentRef))]
+    public sealed class UIDocumentRefDrawer : PropertyDrawer
+    {
+        private readonly AssetPicker _picker = new();
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            string guid = property.Value is xg.ui.UIDocumentRef reference ? reference.ToString() : string.Empty;
+            if (_picker.Field(property.Name, label, "uidocument", ref guid))
+                property.Value = xg.ui.UIDocumentRef.FromText(guid);
+        }
+    }
+
+    [CustomPropertyDrawer(typeof(xg.ui.UIThemeRef))]
+    public sealed class UIThemeRefDrawer : PropertyDrawer
+    {
+        private readonly AssetPicker _picker = new();
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            string guid = property.Value is xg.ui.UIThemeRef reference ? reference.ToString() : string.Empty;
+            if (_picker.Field(property.Name, label, "uitheme", ref guid))
+                property.Value = xg.ui.UIThemeRef.FromText(guid);
+        }
+    }
+
     // The project's Choreo Graphs.
     [CustomPropertyDrawer(typeof(ChoreoGraphRef))]
     public sealed class ChoreoGraphRefDrawer : PropertyDrawer

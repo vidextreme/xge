@@ -71,6 +71,7 @@ include(XGEReflect)
 
 add_subdirectory(xgBase)
 add_subdirectory(xgSharedKit)
+add_subdirectory(xgUI)
 add_subdirectory(xgCore)
 add_subdirectory(xgPlatform)
 add_subdirectory(xgImUIKit)

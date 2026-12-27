@@ -67,7 +67,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
       <ImportLibrary>$(XgeLibDir)\$(TargetName).lib</ImportLibrary>
-      <AdditionalDependencies>xgBase.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>xgBase.lib;xgUI.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(XgeLibDir)</AdditionalLibraryDirectories>
     </Link>
     <PreBuildEvent>
@@ -95,7 +95,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
       <ImportLibrary>$(XgeLibDir)\$(TargetName).lib</ImportLibrary>
-      <AdditionalDependencies>xgBase.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>xgBase.lib;xgUI.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(XgeLibDir)</AdditionalLibraryDirectories>
     </Link>
     <PreBuildEvent>

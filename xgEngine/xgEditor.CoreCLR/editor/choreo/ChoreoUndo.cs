@@ -5,11 +5,12 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
+using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
     // Open Choreo Graphs (with their tags and the Step assets changed there) and Step assets. Play mode suspends the
-    // editor's undo, so Playing takes over for the Choreo Graph Editor until play stops.
+    // editor's undo, so Playing takes over for the Choreo Graph Editor and the UI editors until play stops.
     internal sealed class ChoreoUndoSource : IUndoSource
     {
         private static readonly ConditionalWeakTable<IAssetDriver, string> _keys = new();
@@ -19,6 +20,9 @@ namespace xgEditor.CoreCLR
         // The undo the Choreo Graph Editor uses now.
         public static UndoSystem? Current => PlayMode.IsActive ? Playing : SceneUndo.System;
 
+        // What Undo and Redo use while one of these editors has the focus during play.
+        public static UndoSystem? InPlay() => PlayMode.IsActive && ImUI.FocusedPanel is ChoreoGraphEditorPanel or UIDesignerPanel or UIThemeEditorPanel ? Current : null;
+
         private static UndoSystem Playing
         {
             get
@@ -27,6 +31,7 @@ namespace xgEditor.CoreCLR
                 {
                     _playing = new UndoSystem { Suspended = () => !PlayMode.IsActive };
                     _playing.AddSource(new ChoreoUndoSource());
+                    _playing.AddSource(new UIUndoSource());
                     if (Subsystem.Get<Tools>() is { } tools)
                         _playing.Changed += tools.Invalidate;
                 }

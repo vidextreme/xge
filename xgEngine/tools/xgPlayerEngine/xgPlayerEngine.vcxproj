@@ -37,6 +37,7 @@
   <!-- In steps: a module links the libraries of the steps before it. -->
   <ItemGroup>
     <PlayerStep1 Include="xgBase;xgShaders" />
+    <PlayerStep1b Include="xgUI" />
     <PlayerStep2 Include="xgCore;xgPlatform;xgImUIKit;xgRenderGraph;xgPhysicsJolt;xgAudioMiniaudio" />
     <PlayerStep3 Include="xgEditorKit;xgSharedKit" />
     <PlayerStep4 Include="xgScriptNative;xgGameKernel;xgRendererDX12;xgRendererVulkan;xgGameMain;xgGameLauncher" />
@@ -48,6 +49,7 @@
   </PropertyGroup>
   <Target Name="BuildPlayerEngine" AfterTargets="Build">
     <MSBuild Projects="@(PlayerStep1->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
+    <MSBuild Projects="@(PlayerStep1b->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
     <MSBuild Projects="@(PlayerStep2->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
     <MSBuild Projects="@(PlayerStep3->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />
     <MSBuild Projects="@(PlayerStep4->'$(XgEngineRoot)%(Identity)\%(Identity).vcxproj')" Targets="Build" Properties="$(PlayerProperties)" RemoveProperties="$(PlayerRemove)" BuildInParallel="true" />

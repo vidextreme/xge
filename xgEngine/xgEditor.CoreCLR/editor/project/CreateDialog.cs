@@ -127,6 +127,14 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.PhysicsMaterial, "Create Physics Material", folder, "New Physics Material", xg.editor.PhysicsMaterialAsset.Extension,
                 AssetTemplates.CreatePhysicsMaterial, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
 
+        public static void UIDocument(string folder) =>
+            Prompt(AssetKind.UIDocument, "Create UI Document", folder, "New UI Document", xg.ui.UIFiles.DocumentExtension,
+                AssetTemplates.CreateUIDocument, path => UICommands.Open(path));
+
+        public static void UITheme(string folder) =>
+            Prompt(AssetKind.UITheme, "Create UI Theme", folder, "New UI Theme", xg.ui.UIFiles.ThemeExtension,
+                AssetTemplates.CreateUITheme, path => UICommands.Open(path));
+
         public static void ChoreoGraph(string folder) =>
             Prompt(AssetKind.ChoreoGraph, "Create Choreo Graph", folder, "New Choreo Graph", xg.editor.ChoreoGraphAsset.Extension,
                 AssetTemplates.CreateChoreoGraph, path => ChoreoGraphEditorPanel.Open(path));
@@ -194,6 +202,8 @@ namespace xgEditor.CoreCLR
                     case "physicsmaterial": PhysicsMaterial(folder); break;
                     case "scene": Scene(folder); break;
                     case "choreograph": ChoreoGraph(folder); break;
+                    case "uidocument": UIDocument(folder); break;
+                    case "uitheme": UITheme(folder); break;
                     case "folder": Folder(folder); break;
                     case var controls when controls == "controls" || controls.StartsWith("controls=", StringComparison.Ordinal):
                         ControlProfile(folder, controls.Length > "controls=".Length ? controls["controls=".Length..] : null);

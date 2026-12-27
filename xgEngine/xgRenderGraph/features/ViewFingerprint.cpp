@@ -71,6 +71,7 @@ namespace xg {
         hash.Value(view.StageMode);
         hash.List(view.Draws);
         hash.Value(view.MaterialChanges.Version);
+        hash.Value(view.UI.Version);
 
         const RenderWorld& world = resources.WorldOf(view);
         hash.Value(world.Changes.Version);

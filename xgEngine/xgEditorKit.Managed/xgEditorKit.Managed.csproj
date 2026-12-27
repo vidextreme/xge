@@ -81,6 +81,8 @@
     <Compile Include="assets\AudioEventFiles.cs" />
     <Compile Include="assets\ControlProfileAssets.cs" />
     <Compile Include="assets\ChoreoAssets.cs" />
+    <Compile Include="assets\UIAssets.cs" />
+    <Compile Include="ui\UIEdit.cs" />
     <Compile Include="choreo\ChoreoCatalog.cs" />
     <Compile Include="choreo\ChoreoIssues.cs" />
     <Compile Include="choreo\ChoreoEdit.cs" />

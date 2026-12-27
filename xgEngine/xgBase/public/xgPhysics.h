@@ -497,5 +497,9 @@ namespace xg
         virtual int32_t GrabSimulation(uint32_t simulation, const float* origin, const float* ray, float* point) = 0;
         // Where the held point is pulled to; null lets go.
         virtual void MoveSimulationGrab(uint32_t simulation, const float* target) = 0;
+
+        // Before drawing: shows the actors of dynamic bodies alpha (0..1) of the way from their second last fixed step to
+        // the last one. The next frame's fixed update starts from where they really are.
+        virtual void Smooth(float alpha) = 0;
     };
 }

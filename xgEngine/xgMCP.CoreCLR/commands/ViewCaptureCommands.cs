@@ -21,6 +21,7 @@ namespace xgMCP.CoreCLR
         private const int SettleUpdates = 3;
         private const float DefaultFov = 45.0f;
         private const uint HideTestScene = 1;
+        private const uint HideSceneDraws = 2;
         private const uint HideEditorHidden = 4;
 
         private static int _active;
@@ -50,7 +51,7 @@ namespace xgMCP.CoreCLR
         {
             _active = 0;
             host.Add(new MCPTool("view_capture",
-                "Renders the scene and returns it as an image, also during play. Pick one: camera, actor, or position with target; with none of them the whole scene is framed. Editor-hidden actors show only through a camera. Overlays and gizmos aren't drawn.",
+                "Renders the scene and returns it as an image, also during play. Pick one: camera, actor, or position with target; with none of them the whole scene is framed. Editor-hidden actors show only through a camera. Overlays and gizmos aren't drawn. With ui it draws a UI Document instead, as the editor shows it, with preview values in its bindings.",
                 CommandKind.Read, MCPTool.Arguments(
                     ("camera", "string", "Through a camera: main, or the id or sceneId of an actor with a Camera. Its viewport rect is ignored."),
                     ("actor", "string", "Frames this actor and its children: an actor id or sceneId."),
@@ -58,6 +59,10 @@ namespace xgMCP.CoreCLR
                     ("position", "array", "Where to look from, [x,y,z]."),
                     ("target", "array", "What to look at, [x,y,z]."),
                     ("fov", "number", "Vertical field of view in degrees, 10 to 120 (default 45). Not for a camera."),
+                    ("ui", "string", "Draws this UI Document (.xui path or GUID) in place of the scene. With camera, actor or position it is drawn over the scene."),
+                    ("theme", "string", "With ui: another UI Theme (.xut) than the document's."),
+                    ("state", "object", "With ui: elements to show in a state, {element id or name: Hover, Pressed, Focus, Checked, Disabled or a state of its own}."),
+                    ("resolution", "array", "With ui: the screen size it is laid out for, [width, height] (default width and height)."),
                     ("width", "integer", "Pixels, 64 to 1600 (default 960)."),
                     ("height", "integer", "Pixels, 64 to 1600 (default 540).")),
                 MCPWork (arguments) => new Capture(arguments)));
@@ -70,6 +75,10 @@ namespace xgMCP.CoreCLR
             private readonly int _height;
             private ulong _view;
             private int _updates;
+            private xg.ui.UIView? _ui;
+            private xg.ui.UITheme? _theme;
+            private readonly bool _alone;
+            private readonly JsonObject? _layout;
 
             public Capture(MCPArguments arguments)
             {
@@ -80,17 +89,65 @@ namespace xgMCP.CoreCLR
                     throw new MCPException("There is no 3D renderer, so nothing can be captured.");
                 if (_active >= MaxAtOnce)
                     throw new MCPException("Other captures are still running. Try again when they have finished.");
-                Pose pose = PoseOf(arguments, (float)_width / _height);
+                _alone = arguments.Text("ui") is not null && arguments.Text("camera") is null && arguments.Text("actor") is null && arguments.Node("position") is null;
+                Pose pose = PoseNow();
                 _view = XG_EditorCreateSceneView(_width, _height);
                 if (_view == 0)
                     throw new MCPException("The renderer can't create another view.");
                 _active++;
                 Send(pose);
+                try
+                {
+                    if (arguments.Text("ui") is string document)
+                        _layout = OpenUI(document);
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+            }
+
+            private Pose PoseNow() => _alone
+                ? Free(new Vector3(0.0f, 0.0f, 0.0f), new Vector3(0.0f, 0.0f, 1.0f), new Vector3(0.0f, 0.0f, 1.0f), 1.0f, 0.1f, 10.0f, "UI Document") with { Flags = HideTestScene | HideSceneDraws }
+                : PoseOf(_arguments, (float)_width / _height);
+
+            private JsonObject OpenUI(string text)
+            {
+                (string path, string guid) = SceneEditCommands.AssetGuid(text);
+                if (!UIAssetFiles.IsDocument(path) || UIAssetReader.Document(guid) is not { } data)
+                    throw new MCPException($"{path} isn't a UI Document that can be read.");
+                _theme = UIAssetReader.ThemeOf(data);
+                if (_arguments.Text("theme") is string wanted)
+                {
+                    (string themePath, string themeGuid) = SceneEditCommands.AssetGuid(wanted);
+                    if (!UIAssetFiles.IsTheme(themePath) || UIAssetReader.Theme(themeGuid) is not { } themeData)
+                        throw new MCPException($"{themePath} isn't a UI Theme.");
+                    _theme = xg.ui.UITheme.Create(themeData, UIAssetReader.Theme);
+                }
+                float scale = 1.0f;
+                if (_arguments.Node("resolution") is JsonArray { Count: 2 } size)
+                {
+                    float width = (float)SceneEditCommands.Finite(size[0], "resolution"), height = (float)SceneEditCommands.Finite(size[1], "resolution");
+                    if (width < 1.0f || height < 1.0f)
+                        throw new MCPException("resolution must be [width, height] of at least 1.");
+                    if (MathF.Abs(width / height - (float)_width / _height) > 0.02f)
+                        throw new MCPException($"resolution and the image need the same shape. Use a height of {MathF.Round(_width * height / width)} for a width of {_width}.");
+                    scale = data.Scaling == xg.ui.UIScaling.FixedPixels ? _width / width : 1.0f;
+                }
+                _ui = xg.ui.UIView.Create(data, _theme, new xg.ui.UIViewOptions { Target = _view, Preview = true, Scale = scale, Find = UIAssetReader.Document });
+                foreach ((string name, JsonNode? state) in _arguments.Node("state") as JsonObject ?? new JsonObject())
+                {
+                    xg.ui.UIElement element = _ui.FindById(name) ?? _ui.Find(name) ?? throw new MCPException($"the document has no element {SceneEditCommands.Plain(name, "an element")}.");
+                    if (JSONRPC.Text(state) is not string shown || !_ui.ShowState(element, shown))
+                        throw SceneEditCommands.Wrong(name, "the name of a state");
+                }
+                return new JsonObject { ["document"] = path };
             }
 
             public override CallResult? Poll()
             {
-                Pose pose = PoseOf(_arguments, (float)_width / _height);
+                Pose pose = PoseNow();
                 if (++_updates < SettleUpdates)
                 {
                     Send(pose);
@@ -107,12 +164,22 @@ namespace xgMCP.CoreCLR
                     throw new MCPException($"The image has {image.Length} bytes, more than the limit of {MaxImage}. Ask for a smaller width and height.");
                 JsonObject result = new()
                 {
-                    ["shows"] = pose.Shows,
+                    ["shows"] = _ui is not null && _alone ? _layout!["document"]!.GetValue<string>() : pose.Shows,
                     ["width"] = _width,
                     ["height"] = _height,
                     ["position"] = Array(pose.Camera.Eye),
                     ["target"] = Array(pose.Camera.Target),
                 };
+                if (_ui is not null)
+                {
+                    if (_alone)
+                    {
+                        result.Remove("position");
+                        result.Remove("target");
+                    }
+                    (float width, float height, float scale) = _ui.Size;
+                    result["ui"] = new JsonObject { ["document"] = _layout!["document"]!.GetValue<string>(), ["width"] = width, ["height"] = height, ["scale"] = scale };
+                }
                 return new CallResult(false, result.ToJsonString(JSONRPC.Compact), image);
             }
 
@@ -120,6 +187,10 @@ namespace xgMCP.CoreCLR
             {
                 if (_view == 0)
                     return;
+                _ui?.Dispose();
+                _ui = null;
+                _theme?.Release();
+                _theme = null;
                 XG_EditorDestroySceneView(_view);
                 _view = 0;
                 _active--;

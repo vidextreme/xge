@@ -128,6 +128,17 @@ XG_MODULE_EXPORT void XG_SetActorUpdatesPaused(xg::ScriptEngine* engine, bool pa
         engine->SetActorUpdatesPaused(paused);
 }
 
+XG_MODULE_EXPORT const xg::TimeState* XG_GetTimeState(xg::ScriptEngine* engine)
+{
+    return engine ? engine->GetTime() : nullptr;
+}
+
+XG_MODULE_EXPORT void XG_SetTimeScale(xg::ScriptEngine* engine, float scale)
+{
+    if (engine)
+        engine->SetTimeScale(scale);
+}
+
 XG_MODULE_EXPORT bool XG_AreActorUpdatesPaused(xg::ScriptEngine* engine)
 {
     return engine && engine->AreActorUpdatesPaused();

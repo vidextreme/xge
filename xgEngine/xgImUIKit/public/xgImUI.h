@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 62;
+    inline constexpr uint32_t ApiVersion = 63;
 
     struct Context;
     struct PanelEntry;
@@ -147,6 +147,9 @@ namespace xg::imui
         Graph, StepAsset, Bookmark, Sequence, Selector, Pick, Parallel, Repeat, Join, Subpage, Signal,
         // ApiVersion 61: a light bulb, a spotlight with its cone and a sun with parallel rays.
         PointLight, SpotLight, DirectionalLight,
+        // ApiVersion 63: a UI Document, a UI Theme, a font and the elements of UI Documents.
+        UIDocument, UITheme, Font, UICanvas, UIRow, UIColumn, UIGrid, UIStack, UIScroll, UIList,
+        UIText, UIButton, UIProgress, UISlider, UIToggle, UIInput,
         Count
     };
 

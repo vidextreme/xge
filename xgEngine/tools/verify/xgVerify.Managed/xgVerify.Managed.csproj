@@ -63,6 +63,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioEventFiles.cs" Link="assets\AudioEventFiles.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ControlProfileAssets.cs" Link="assets\ControlProfileAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ChoreoAssets.cs" Link="assets\ChoreoAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\UIAssets.cs" Link="assets\UIAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\choreo\ChoreoCatalog.cs" Link="choreo\ChoreoCatalog.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\choreo\ChoreoIssues.cs" Link="choreo\ChoreoIssues.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\choreo\ChoreoEdit.cs" Link="choreo\ChoreoEdit.cs" />
@@ -88,6 +89,7 @@
     <Compile Include="..\..\..\xgImUIKit.Managed\Keys.cs" Link="imui\Keys.cs" />
     <Compile Include="..\..\..\xgImUIKit.Managed\NameHint.cs" Link="imui\NameHint.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\shortcuts\ShortcutModel.cs" Link="shortcuts\ShortcutModel.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\ui\UIEdit.cs" Link="ui\UIEdit.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetScope.cs" Link="assets\AssetScope.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\tags\TagQuery.cs" Link="tags\TagQuery.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\ComponentOrderModel.cs" Link="ComponentOrderModel.cs" />

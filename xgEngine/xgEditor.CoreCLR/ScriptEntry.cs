@@ -2828,6 +2828,7 @@ namespace xgEditor.CoreCLR
             AudioMixerDriver.Shared.Update();
             AudioMixerPanel.UpdateHook();
             ChoreoGraphEditorPanel.UpdateHook();
+            UIDesignerPanel.UpdateHook();
             AssetThumbnails.NewFrame();
             xg.editor.DragPayload.Tick();
             AssetDropTest.Update();
@@ -2847,6 +2848,7 @@ namespace xgEditor.CoreCLR
             SceneManager.Update();
             ExitGuard.Update();
             ChoreoPlays.Update(dt);
+            UILink.Update();
             SceneUndo.Update();
             PrefabInstances.Update();
             PrefabSmoke.Update();

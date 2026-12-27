@@ -410,6 +410,25 @@ namespace xg::imui::detail
                 return IM_COL32(242, 201, 76, 255);
             case Icon::Lighting:
                 return IM_COL32(127, 209, 168, 255);
+            case Icon::UIDocument:
+            case Icon::UICanvas:
+            case Icon::UIRow:
+            case Icon::UIColumn:
+            case Icon::UIGrid:
+            case Icon::UIStack:
+            case Icon::UIScroll:
+            case Icon::UIList:
+            case Icon::UIText:
+            case Icon::UIButton:
+            case Icon::UIProgress:
+            case Icon::UISlider:
+            case Icon::UIToggle:
+            case Icon::UIInput:
+                return IM_COL32(96, 176, 240, 255);
+            case Icon::UITheme:
+                return IM_COL32(240, 170, 110, 255);
+            case Icon::Font:
+                return IM_COL32(206, 206, 150, 255);
             case Icon::Audio:
             case Icon::Wave:
             case Icon::Note:
@@ -1188,6 +1207,84 @@ namespace xg::imui::detail
         case Icon::Submesh:
             p.Path({ p.At(0, -6.6f), p.At(7.2f, 5.8f), p.At(-7.2f, 5.8f) }, true);
             p.Shape({ p.At(-3.6f, -0.4f), p.At(3.6f, -0.4f), p.At(0, 5.8f) });
+            break;
+        case Icon::UIDocument:
+            p.Box(-7, -5.6f, 7, 5.6f, 1.4f);
+            p.Fill(-4.6f, -3.4f, 0.6f, -1.6f);
+            p.Fill(-4.6f, 0.4f, -1.2f, 3.4f, 0.6f);
+            p.Fill(1.2f, 0.4f, 4.8f, 3.4f, 0.6f);
+            break;
+        case Icon::UITheme:
+            p.Ring(0, 0, 6.4f);
+            p.Dot(-2.8f, -2.2f, 1.5f);
+            p.Dot(1.6f, -3.2f, 1.5f);
+            p.Dot(-2.8f, 2.4f, 1.5f);
+            p.Dot(3.0f, 2.2f, 2.4f);
+            break;
+        case Icon::Font:
+            p.Path({ p.At(-6.6f, 6.0f), p.At(-1.6f, -6.4f), p.At(3.4f, 6.0f) });
+            p.Path({ p.On(-4.8f, 2.0f), p.On(1.6f, 2.0f) });
+            p.Ring(5.0f, 3.8f, 2.0f);
+            break;
+        case Icon::UICanvas:
+            p.Box(-6.6f, -6.6f, 6.6f, 6.6f, 1.0f);
+            p.Fill(-4.4f, -4.4f, -0.4f, -1.4f);
+            p.Fill(1.2f, 1.6f, 4.4f, 4.4f);
+            break;
+        case Icon::UIRow:
+            p.Box(-7.2f, -4.6f, -3.0f, 4.6f, 0.8f);
+            p.Box(-1.6f, -4.6f, 1.6f, 4.6f, 0.8f);
+            p.Box(3.0f, -4.6f, 7.2f, 4.6f, 0.8f);
+            break;
+        case Icon::UIColumn:
+            p.Box(-4.6f, -7.2f, 4.6f, -3.0f, 0.8f);
+            p.Box(-4.6f, -1.6f, 4.6f, 1.6f, 0.8f);
+            p.Box(-4.6f, 3.0f, 4.6f, 7.2f, 0.8f);
+            break;
+        case Icon::UIGrid:
+            for (float x : { -6.6f, 1.2f })
+                for (float y : { -6.6f, 1.2f })
+                    p.Box(x, y, x + 5.4f, y + 5.4f, 0.8f);
+            break;
+        case Icon::UIStack:
+            p.Box(-6.6f, -6.6f, 3.0f, 3.0f, 1.0f);
+            p.Fill(-2.4f, -2.4f, 6.8f, 6.8f, 1.0f);
+            break;
+        case Icon::UIScroll:
+            p.Box(-6.6f, -6.6f, 2.8f, 6.6f, 1.0f);
+            p.Path({ p.On(6.2f, -6.6f), p.On(6.2f, 6.6f) });
+            p.Fill(4.8f, -4.6f, 7.6f, 1.0f, 1.2f);
+            break;
+        case Icon::UIList:
+            for (float y : { -5.0f, 0.0f, 5.0f })
+            {
+                p.Fill(-7.0f, y - 1.4f, -4.0f, y + 1.4f, 0.6f);
+                p.Path({ p.On(-1.8f, y), p.On(7.0f, y) });
+            }
+            break;
+        case Icon::UIText:
+            p.Fill(-6.0f, -6.4f, 6.0f, -4.2f);
+            p.Fill(-1.2f, -4.4f, 1.2f, 6.6f);
+            break;
+        case Icon::UIButton:
+            p.Box(-7.2f, -4.2f, 7.2f, 4.2f, 2.6f);
+            p.Path({ p.On(-3.4f, 0), p.On(3.4f, 0) });
+            break;
+        case Icon::UIProgress:
+            p.Box(-7.2f, -2.8f, 7.2f, 2.8f, 1.4f);
+            p.Fill(-5.4f, -1.0f, 1.0f, 1.2f, 0.6f);
+            break;
+        case Icon::UISlider:
+            p.Path({ p.On(-7.2f, 0), p.On(7.2f, 0) });
+            p.Dot(1.8f, 0, 3.4f);
+            break;
+        case Icon::UIToggle:
+            p.Box(-7.2f, -4.0f, 7.2f, 4.0f, 4.0f);
+            p.Dot(3.2f, 0, 2.4f);
+            break;
+        case Icon::UIInput:
+            p.Box(-7.2f, -4.4f, 7.2f, 4.4f, 1.0f);
+            p.Path({ p.On(-4.0f, -2.2f), p.On(-4.0f, 2.4f) });
             break;
         }
     }

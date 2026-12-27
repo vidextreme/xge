@@ -40,14 +40,14 @@ namespace xgMCP.CoreCLR
 
         static AssetEditCommands()
         {
-            foreach ((string op, string[] keys) in ChoreoGraphEdits.Operations)
+            foreach ((string op, string[] keys) in ChoreoGraphEdits.Operations.Concat(UIEdits.Operations))
                 _operations[op] = keys;
         }
 
         private const string Help =
             "The operations, in order. Each is an object with op and its arguments. path is an asset (Assets/...). Assets are referenced by path or GUID, null for none. asset_find with a path shows the current values. Vectors are [x,y,z]; rotation is in degrees.\n" +
             "folder {path} creates a folder.\n" +
-            "create {path, from?, enum?} the extension decides what: .xcm material, .xco archetype, .hlsl surface shader, .xpm physics material, .xcg Choreo Graph (one page with Start), .xcc control profile (needs enum, the name of an enum marked [Controls]; starts with its default bindings). from copies an asset of the same type; for .xco it can also be a model, which gives one object per mesh.\n" +
+            "create {path, from?, enum?} the extension decides what: .xcm material, .xco archetype, .hlsl surface shader, .xpm physics material, .xcg Choreo Graph (one page with Start), .xui UI Document (an empty Canvas), .xut UI Theme (starts as the engine's own look), .xcc control profile (needs enum, the name of an enum marked [Controls]; starts with its default bindings). from copies an asset of the same type; for .xco it can also be a model, which gives one object per mesh.\n" +
             "rename {path, name} also folders; keep the extension.\n" +
             "tags {path, add?: [...], remove?: [...]}\n" +
             "build {path} builds the asset again.\n" +
@@ -60,6 +60,7 @@ namespace xgMCP.CoreCLR
             "physics_material {path, friction?: 0 or more, restitution?: 0 to 1, density?: kg/m^3, frictionCombine?, restitutionCombine?: average|minimum|multiply|maximum, acousticPreset?: Generic|Brick|Concrete|Ceramic|Gravel|Carpet|Glass|Plaster|Wood|Metal|Rock, transmission?: [low, mid, high], the share of sound energy (0 to 1) that gets through}\n" +
             "controls {path, enum?, bindings?: {control: [binding, ...]}, reset?: [control, ...] to its defaults, remove?: [control, ...] that the enum no longer has} edits a control profile. A list replaces every binding of that control. A binding is a path (\"Keyboard/Space\", \"Composite/WASD\") or {path, or parts: {up, down, left, right} or {negative, positive}, name?, scheme?, interaction?, threshold?, processors?}; input_get lists the values.\n" +
             ChoreoGraphEdits.Help + "\n" +
+            UIEdits.Help + "\n" +
             "restore {path, checkpoint} puts back the content or import settings a checkpoint holds.";
 
         public static void Register(CommandHost host)
@@ -89,7 +90,7 @@ namespace xgMCP.CoreCLR
                 ["additionalProperties"] = false,
             };
             host.Add(new MCPTool("asset_edit",
-                "Creates and renames assets, sets tags, and edits materials, archetypes, physics materials, control profiles, Choreo Graphs and the import settings of textures and models. Changes are saved and built in the background; asset_find shows the build result and project_info how many builds wait. Assets with unsaved changes in the editor are refused. Each changed asset gets a checkpoint that restore can put back.",
+                "Creates and renames assets, sets tags, and edits materials, archetypes, physics materials, control profiles, Choreo Graphs, UI Documents, UI Themes and the import settings of textures and models. Changes are saved and built in the background; asset_find shows the build result and project_info how many builds wait. Assets with unsaved changes in the editor are refused. Each changed asset gets a checkpoint that restore can put back.",
                 CommandKind.AssetEdit, schema, Run) { Preview = Preview });
         }
 
@@ -141,8 +142,10 @@ namespace xgMCP.CoreCLR
 
         private static string Preview(MCPArguments arguments)
         {
-            SceneFileCommands.RequireEditing();
             List<JsonObject> operations = Operations(arguments);
+            // A running game takes changed UI Documents and Themes right away.
+            if (!operations.All(o => JSONRPC.Text(o["op"])!.StartsWith("ui_", StringComparison.Ordinal)))
+                SceneFileCommands.RequireEditing();
             using Batch batch = new() { Saving = false };
             StringBuilder text = new();
             text.Append("Assets, ").Append(operations.Count).AppendLine(operations.Count == 1 ? " change:" : " changes:");
@@ -213,6 +216,8 @@ namespace xgMCP.CoreCLR
             foreach ((string path, IAssetDriver driver) in batch.Drivers)
                 if (driver is ChoreoGraphDriver graph && ChoreoGraphEdits.Issues(graph) is { Count: > 0 } found)
                     issues[path] = new JsonArray(found.Take(50).Select(i => (JsonNode)i).ToArray());
+                else if (UIEdits.Issues(driver) is { Count: > 0 } wrong)
+                    issues[path] = new JsonArray(wrong.Take(50).Select(i => (JsonNode)i).ToArray());
             if (issues.Count > 0)
                 result["issues"] = issues;
             result["buildsPending"] = Assets.PendingBuilds;
@@ -256,6 +261,9 @@ namespace xgMCP.CoreCLR
                 case "restore":
                     return Restore(path, operation, batch);
                 default:
+                    if (UIEdits.Operations.ContainsKey(op))
+                        return UIEdits.IsTheme(op) ? UIEdits.Apply(op, UITheme(path, batch), operation, (value, key) => Reference(value, batch, key))
+                            : UIEdits.Apply(op, UIDocument(path, batch), operation, (value, key) => Reference(value, batch, key));
                     if (ChoreoGraphEdits.Operations.ContainsKey(op))
                         return ChoreoGraphEdits.Apply(op, ChoreoGraph(path, batch), operation, (value, key) => Reference(value, batch, key));
                     return Object(op, Archetype(path, batch), operation, batch);
@@ -288,8 +296,9 @@ namespace xgMCP.CoreCLR
                 throw new MCPException($"there is no folder {parent}. Create it with folder first.");
             bool material = MaterialAsset.IsMaterial(path), archetype = ArchetypeAsset.IsArchetype(path);
             bool physics = PhysicsMaterialAsset.IsPhysicsMaterial(path), controls = ControlProfileAsset.IsControlProfile(path), graph = ChoreoGraphAsset.IsChoreoGraph(path);
-            if (!material && !archetype && !physics && !controls && !graph && !ShaderAssets.IsShaderSource(path))
-                throw new MCPException("only .xcm, .xco, .hlsl, .xpm, .xcg and .xcc assets can be created. Scenes are made with scene_file.");
+            bool document = UIAssetFiles.IsDocument(path), theme = UIAssetFiles.IsTheme(path);
+            if (!material && !archetype && !physics && !controls && !graph && !document && !theme && !ShaderAssets.IsShaderSource(path))
+                throw new MCPException("only .xcm, .xco, .hlsl, .xpm, .xcg, .xui, .xut and .xcc assets can be created. Scenes are made with scene_file.");
             if (operation["enum"] is not null && (!controls || operation["from"] is not null))
                 throw new MCPException("enum is only for a new .xcc without from.");
             ControlEnumInfo? controlEnum = controls && operation["from"] is null ? InputCommands.EnumOf(operation) : null;
@@ -318,6 +327,10 @@ namespace xgMCP.CoreCLR
                 batch.Drivers[path] = PlannedControls(path, from, controlEnum, batch);
             if (!batch.Saving && graph)
                 batch.Drivers[path] = PlannedGraph(path, from, batch);
+            if (!batch.Saving && document)
+                batch.Drivers[path] = PlannedUI(new UIDocumentDriver(path), from, batch, () => new xg.ui.UIDocumentData { Meta = PlannedMeta(path, batch) }, p => new UIDocumentDriver(p));
+            if (!batch.Saving && theme)
+                batch.Drivers[path] = PlannedUI(new UIThemeDriver(path), from, batch, () => PlannedTheme(path, batch), p => new UIThemeDriver(p));
             if (controlEnum is not null)
                 return $"Create {path} for {controlEnum.FullName}";
             return from is null ? $"Create {path}" : $"Create {path} from {from}";
@@ -334,6 +347,8 @@ namespace xgMCP.CoreCLR
                     : ArchetypeAsset.IsArchetype(path) ? AssetTemplates.CreateObject(folder, name)
                     : PhysicsMaterialAsset.IsPhysicsMaterial(path) ? AssetTemplates.CreatePhysicsMaterial(folder, name)
                     : ChoreoGraphAsset.IsChoreoGraph(path) ? AssetTemplates.CreateChoreoGraph(folder, name)
+                    : UIAssetFiles.IsDocument(path) ? AssetTemplates.CreateUIDocument(folder, name)
+                    : UIAssetFiles.IsTheme(path) ? AssetTemplates.CreateUITheme(folder, name)
                     : controls is not null ? AssetTemplates.CreateControlProfile(folder, name, controls)
                     : AssetTemplates.CreateShader(folder, name);
             else if (MaterialAsset.IsMaterial(from))
@@ -344,6 +359,10 @@ namespace xgMCP.CoreCLR
                 made = Copy(new ControlProfileDriver(from), d => d.SaveAs(path), path);
             else if (ChoreoGraphAsset.IsChoreoGraph(from))
                 made = Copy(new ChoreoGraphDriver(from), d => d.SaveAs(path), path);
+            else if (UIAssetFiles.IsDocument(from))
+                made = Copy(new UIDocumentDriver(from), d => d.SaveAs(path), path);
+            else if (UIAssetFiles.IsTheme(from))
+                made = Copy(new UIThemeDriver(from), d => d.SaveAs(path), path);
             else if (PhysicsMaterialAsset.IsPhysicsMaterial(from))
                 made = CopyPhysicsMaterial(from, path);
             else if (ShaderAssets.IsShaderSource(from))
@@ -410,6 +429,36 @@ namespace xgMCP.CoreCLR
                 using ChoreoGraphDriver source = new(from);
                 RequireReadable(from, source.Error);
                 ChoreoGraphEdits.Fill(driver, source.Graph);
+            }
+            return driver;
+        }
+
+        private static JsonObject PlannedMeta(string path, Batch batch) => new() { ["guid"] = batch.Planned[path] };
+
+        private static xg.ui.UIThemeData PlannedTheme(string path, Batch batch)
+        {
+            xg.ui.UIThemeData theme = xg.ui.UIThemeData.CreateDefault();
+            theme.Meta = PlannedMeta(path, batch);
+            return theme;
+        }
+
+        private static UIAssetDriver<T> PlannedUI<T>(UIAssetDriver<T> driver, string? from, Batch batch, Func<T> create, Func<string, UIAssetDriver<T>> open) where T : class
+        {
+            if (from is null)
+            {
+                driver.Fill(create());
+            }
+            else if (batch.Drivers.TryGetValue(from, out IAssetDriver? edited) && edited is UIAssetDriver<T> other)
+            {
+                driver.Fill(create());
+                driver.Restore(other.Content);
+            }
+            else
+            {
+                using UIAssetDriver<T> source = open(from);
+                RequireReadable(from, source.Error);
+                driver.Fill(create());
+                driver.Restore(source.Content);
             }
             return driver;
         }
@@ -601,6 +650,12 @@ namespace xgMCP.CoreCLR
 
         private static ControlProfileDriver Controls(string path, Batch batch) =>
             Driver<ControlProfileDriver>(path, batch, ControlProfileAsset.IsControlProfile, "a control profile", p => new ControlProfileDriver(p));
+
+        private static UIDocumentDriver UIDocument(string path, Batch batch) =>
+            Driver<UIDocumentDriver>(path, batch, UIAssetFiles.IsDocument, "a UI Document", p => new UIDocumentDriver(p));
+
+        private static UIThemeDriver UITheme(string path, Batch batch) =>
+            Driver<UIThemeDriver>(path, batch, UIAssetFiles.IsTheme, "a UI Theme", p => new UIThemeDriver(p));
 
         private static ChoreoGraphDriver ChoreoGraph(string path, Batch batch) =>
             Driver<ChoreoGraphDriver>(path, batch, ChoreoGraphAsset.IsChoreoGraph, "a Choreo Graph", p => new ChoreoGraphDriver(p));
@@ -919,6 +974,8 @@ namespace xgMCP.CoreCLR
                 PhysicsMaterialDriver physics => physics.Error,
                 ControlProfileDriver controls => controls.Error,
                 ChoreoGraphDriver graph => graph.Error,
+                UIDocumentDriver document => document.Error,
+                UIThemeDriver theme => theme.Error,
                 _ => null,
             };
             if (error is not null)
@@ -997,6 +1054,10 @@ namespace xgMCP.CoreCLR
                 Fill(Controls(path, batch), ControlProfileAsset.Parse(content.ToJsonString()).Data);
             else if (ChoreoGraphAsset.IsChoreoGraph(path))
                 ChoreoGraphEdits.Fill(ChoreoGraph(path, batch), ChoreoGraphAsset.Parse(content.ToJsonString()).Data);
+            else if (UIAssetFiles.IsDocument(path))
+                UIDocument(path, batch).Restore(xg.ui.UIDocumentData.Parse(content.ToJsonString()).Write(false).ToJsonString());
+            else if (UIAssetFiles.IsTheme(path))
+                UITheme(path, batch).Restore(xg.ui.UIThemeData.Parse(content.ToJsonString()).Write(false).ToJsonString());
             else if (IsTexture(path))
                 Driver<TextureImportDriver>(path, batch, IsTexture, "an image", p => new TextureImportDriver(p)).Draft!.Draft = TextureSettings.From(content["importer"]?["process"] as JsonObject ?? new JsonObject());
             else if (IsModel(path))

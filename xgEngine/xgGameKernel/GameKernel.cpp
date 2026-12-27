@@ -88,6 +88,7 @@ namespace xg
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.archetype");
 		CreateSubsystem(subsystemFactory, actorRegistry, "sim.physics");
 		CreateSubsystem(subsystemFactory, actorRegistry, "sim.audio");
+		CreateSubsystem(subsystemFactory, actorRegistry, "ui.system");
 
 		engine->RegisterSubsystem<SceneGraph>(this, sceneGraphFactory->Create("tree", *actorRegistry));
 		_subsystems.push_back(SceneGraph::SuperTypeID);

@@ -121,6 +121,8 @@ namespace xg {
         const char* GetLabel() const override { return _label.c_str(); }
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
+        void SetRenderViewUI(uint64_t viewId, const UIRenderList* list) override;
+        uint32_t GetRenderViews(RenderViewSize* views, uint32_t capacity) const override;
         float GetRenderScale() const override;
 
         bool SupportsSurfaces() const override { return !_failed; }

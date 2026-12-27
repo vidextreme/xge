@@ -94,6 +94,33 @@ namespace xg
         InputGamepadState Gamepads[InputMaxGamepads];
     };
 
+    enum class InputConsumeFlags : uint32_t
+    {
+        None = 0,
+        AllKeys = 1u << 0,
+        AllGamepads = 1u << 1,
+        // Buttons, movement and wheel.
+        Mouse = 1u << 2,
+        Wheel = 1u << 3,
+        LeftStick = 1u << 4,
+    };
+
+    constexpr InputConsumeFlags operator|(InputConsumeFlags a, InputConsumeFlags b)
+    {
+        return static_cast<InputConsumeFlags>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
+    }
+    constexpr InputConsumeFlags& operator|=(InputConsumeFlags& a, InputConsumeFlags b) { return a = a | b; }
+
+    // What the UI used this frame. Bits as in InputState; gamepad buttons are of every pad.
+    struct InputConsume
+    {
+        uint32_t Size;
+        InputConsumeFlags Flags;
+        uint32_t Keys[InputKeyWords];
+        uint32_t MouseButtons;
+        uint32_t GamepadButtons;
+    };
+
     // Root subsystem that folds each frame's main window events into an InputState.
     class InputSystem : public Subsystem
     {
@@ -105,5 +132,8 @@ namespace xg
         virtual const InputState* GetState() const = 0;
         virtual void SetGameBlocked(bool blocked) = 0;
         virtual bool IsGameBlocked() const = 0;
+        // Holds what is named here back from the state: keys and buttons that are down now read as up until they are
+        // released, axes and movement as zero this frame.
+        virtual void Consume(const InputConsume* consume) = 0;
     };
 }

@@ -35,6 +35,10 @@ namespace xgMCP.CoreCLR
                 ControlProfile(result, path);
             else if (ChoreoGraphAsset.IsChoreoGraph(path) && !builtIn)
                 ChoreoGraph(result, path);
+            else if (UIAssetFiles.IsDocument(path) && !builtIn)
+                UIDocument(result, path);
+            else if (UIAssetFiles.IsTheme(path) && !builtIn)
+                UITheme(result, path);
             else if (ChoreoStepAsset.IsStep(path) && !builtIn)
                 Step(result, path);
             if (AssetDrafts.Unsaved(path) is not null)
@@ -176,6 +180,20 @@ namespace xgMCP.CoreCLR
             using ChoreoGraphDriver driver = new(path);
             if (!Failed(result, driver.Error))
                 ChoreoGraphEdits.Describe(result, driver);
+        }
+
+        private static void UIDocument(JsonObject result, string path)
+        {
+            using UIDocumentDriver driver = new(path);
+            if (!Failed(result, driver.Error))
+                UIEdits.Describe(result, driver);
+        }
+
+        private static void UITheme(JsonObject result, string path)
+        {
+            using UIThemeDriver driver = new(path);
+            if (!Failed(result, driver.Error))
+                UIEdits.Describe(result, driver);
         }
 
         private static void Step(JsonObject result, string path)

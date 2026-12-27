@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "guid": "e0f00000000000000000000000000f01",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {
+      "font": {
+        "bold": "e0f00000000000000000000000000f02"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "font",
+      "path": "",
+      "guid": "45ee6817e9804aa0a94261f1f9ab7ba4"
+    }
+  ]
+}

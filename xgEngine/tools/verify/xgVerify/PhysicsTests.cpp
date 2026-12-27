@@ -203,6 +203,94 @@ namespace
         destroy(backend);
     }
 
+    // A falling box is drawn between its last two steps, and is back where it really is before the next one.
+    void TestSmoothing(SceneRig& rig, PhysicsSystem* physics)
+    {
+        const ActorID box = AddWall(rig, physics, 0.0f);
+        rig.MoveActor(box, 500.0f, 100.0f, 0.0f);
+        auto* body = static_cast<RigidBodyData*>(rig.Get<ComponentDataRegistry>()->Add(physics->GetRigidBodyType(), box));
+        *body = {};
+        body->MotionType = PhysicsMotionType::Dynamic;
+        body->Mass = 1.0f;
+        body->GravityFactor = 1.0f;
+        TransformSystem* transforms = rig.Get<TransformSystem>();
+        const auto height = [&]
+        {
+            TransformData world = {};
+            transforms->GetWorld(box, &world);
+            return world.Position[1];
+        };
+        const FrameEvent begin = { FramePhase::FixedBegin, 1.0f / 60.0f, 0u, 0u, nullptr };
+        const FrameEvent step = { FramePhase::FixedStep, 1.0f / 60.0f, 1u, 0u, nullptr };
+        SceneDriver* driver = rig.Get<SceneDriver>();
+        for (int i = 0; i < 20; ++i)
+        {
+            driver->OnFrame(&begin);
+            driver->OnFrame(&step);
+        }
+        const float before = height();
+        driver->OnFrame(&step);
+        const float after = height();
+        XG_VERIFY("the box falls", after < before - 0.01f);
+        physics->Smooth(0.25f);
+        XG_CHECK_NEAR(height(), before + (after - before) * 0.25f, 1e-4);
+        driver->OnFrame(&begin);
+        XG_CHECK_NEAR(height(), after, 1e-5);
+        physics->Smooth(0.75f);
+        XG_CHECK_NEAR(height(), before + (after - before) * 0.75f, 1e-4);
+        rig.MoveActor(box, 500.0f, 200.0f, 0.0f);
+        driver->OnFrame(&begin);
+        XG_VERIFY("what a script moved stays where it put it", height() == 200.0f);
+        physics->Smooth(0.5f);
+        XG_VERIFY("and isn't smoothed from where it was", height() == 200.0f);
+        driver->OnFrame(&step);
+        XG_VERIFY("it falls on from there", height() < 200.0f && height() > 199.0f);
+        const ActorID floor = AddWall(rig, physics, 0.0f);
+        auto* ground = static_cast<ColliderShapeData*>(rig.Get<ComponentDataRegistry>()->Get(physics->GetColliderShapeType(), floor));
+        ground->Size[0] = 40.0f;
+        ground->Size[1] = 1.0f;
+        ground->Size[2] = 40.0f;
+        rig.MoveActor(floor, 500.0f, 193.0f, 0.0f);
+        for (int i = 0; i < 900; ++i)
+        {
+            driver->OnFrame(&begin);
+            driver->OnFrame(&step);
+        }
+        XG_VERIFY("it lands", height() > 193.5f && height() < 196.0f);
+        XG_VERIFY("a body at rest falls asleep", physics->GetActiveBodyCount() == 0);
+        rig.Get<ComponentDataRegistry>()->Release(physics->GetColliderShapeType(), floor);
+        rig.Get<ComponentDataRegistry>()->Release(physics->GetRigidBodyType(), box);
+        rig.Get<ComponentDataRegistry>()->Release(physics->GetColliderShapeType(), box);
+    }
+
+    void TestTime(SceneRig& rig)
+    {
+        constexpr float Frame = 1.0f / 60.0f;
+        for (const float scale : { 0.0f, 0.25f, 1.0f, 2.0f })
+        {
+            TimeState time = {};
+            float accumulator = 0.0f;
+            int steps = 0;
+            for (int i = 0; i < 600; ++i)
+            {
+                AdvanceTime(time, Frame, scale, false, false, Frame);
+                steps += TakeFixedSteps(accumulator, time.DeltaTime, Frame, 4, scale);
+            }
+            XG_CHECK_NEAR(time.UnscaledElapsed, 10.0, 0.001);
+            XG_CHECK_NEAR(time.Elapsed, 10.0 * scale, 0.001);
+            XG_CHECK(time.FrameCount == 600);
+            XG_CHECK_NEAR(steps, 600.0 * scale, 1.0);
+        }
+        TimeState time = {};
+        AdvanceTime(time, Frame, 1.0f, true, false, 0.5f);
+        XG_VERIFY("paused, game time stands still", time.DeltaTime == 0.0f && time.UnscaledDeltaTime == Frame);
+        AdvanceTime(time, Frame, 1.0f, true, true, 0.5f);
+        XG_VERIFY("a step is a frame of its own length", time.DeltaTime == 0.5f && time.Elapsed == 0.5);
+        float accumulator = 0.0f;
+        XG_VERIFY("a slow frame at double speed takes twice the steps at most", TakeFixedSteps(accumulator, 10.0f, Frame, 4, 2.0f) == 8);
+        XG_CHECK(rig.GetEngine().GetTime()->Scale == 1.0f);
+    }
+
     void RunPhysics()
     {
         SceneRig rig({ "system.component", "data.transform", "sim.physics", "scene.driver" });
@@ -217,6 +305,8 @@ namespace
             return;
         TestWalls(rig, physics);
         TestTransmission(rig, physics);
+        TestSmoothing(rig, physics);
+        TestTime(rig);
         driver->SetPhysicsBackend(nullptr);
         TestCompound(rig);
     }

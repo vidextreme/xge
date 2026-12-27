@@ -608,11 +608,14 @@ namespace xg
         nodesMoved = false;
         for (BodyState& body : _bodies)
         {
+            body.Moving = false;
             if (body.Id == 0 || body.Motion != PhysicsMotionType::Dynamic || !_backend->IsBodyActive(body.Id))
                 continue;
             Pose pose = {};
             if (!_backend->GetBodyPose(body.Id, pose.Position, pose.Rotation))
                 continue;
+            body.Last = body.World;
+            body.Moving = true;
             body.World = RigidMatrix(pose.Position, pose.Rotation);
             if (body.Trigger != 0)
                 _backend->SetBodyPose(body.Trigger, pose.Position, pose.Rotation);
@@ -633,6 +636,41 @@ namespace xg
         if (nodesMoved)
             UpdateNodes();
         return actorMoved;
+    }
+
+    bool ArchetypeBodies::SmoothNodes(float alpha)
+    {
+        bool moved = false;
+        for (size_t n = 0; _simulated && n < _nodes.size(); ++n)
+        {
+            const int32_t follows = _object->Physics.Follows[n];
+            if (follows < 0)
+                continue;
+            const BodyState& body = _bodies[static_cast<size_t>(follows)];
+            if (!body.Moving || body.MovesActor)
+                continue;
+            const Pose last = PoseOf(body.Last);
+            Pose shown = PoseOf(body.World);
+            float dot = 0.0f;
+            for (int i = 0; i < 4; ++i)
+                dot += last.Rotation[i] * shown.Rotation[i];
+            const float side = dot < 0.0f ? -1.0f : 1.0f;
+            float length = 0.0f;
+            for (int i = 0; i < 3; ++i)
+                shown.Position[i] = last.Position[i] + (shown.Position[i] - last.Position[i]) * alpha;
+            for (int i = 0; i < 4; ++i)
+            {
+                shown.Rotation[i] = last.Rotation[i] * side + (shown.Rotation[i] - last.Rotation[i] * side) * alpha;
+                length += shown.Rotation[i] * shown.Rotation[i];
+            }
+            if (length < 1.0e-6f)
+                continue;
+            for (float& part : shown.Rotation)
+                part /= std::sqrt(length);
+            _nodes[n] = _offsets[n] * RigidMatrix(shown.Position, shown.Rotation);
+            moved = true;
+        }
+        return moved;
     }
 
     void ArchetypeBodies::UpdateNodes()

@@ -11,6 +11,9 @@
 #include "ArchetypeDriveSystemImpl.h"
 #include "PhysicsSystemImpl.h"
 #include "AudioSystemImpl.h"
+#include "xgEventQueue.h"
+#include "xgInput.h"
+#include "xgUI.h"
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -34,6 +37,7 @@ namespace xg
         _archetypes = static_cast<ArchetypeDriveSystemImpl*>(_engine->GetSubsystem<ArchetypeDriveSystem>(_moduleId));
         _physics = static_cast<PhysicsSystemImpl*>(_engine->GetSubsystem<PhysicsSystem>(_moduleId));
         _audio = static_cast<AudioSystemImpl*>(_engine->GetSubsystem<AudioSystem>(_moduleId));
+        _ui = _engine->GetSubsystem<ui::UISystem>(_moduleId);
         if (_physics && _archetypes)
         {
             _physics->SetArchetypes(_archetypes);
@@ -104,6 +108,8 @@ namespace xg
         }
         if (_meshes)
             _meshes->SetRenderer(nullptr);
+        if (_ui)
+            _ui->DetachRenderer();
     }
 
     void SceneDriverImpl::OnFrame(const FrameEvent* event)
@@ -128,6 +134,13 @@ namespace xg
             }
             break;
         case FramePhase::PreRender:
+            if (_physics)
+            {
+                _physics->Smooth(_engine->GetTime()->FixedAlpha);
+                _physics->TakeMovedObjects(_movedObjects);
+                if (_archetypes && !_movedObjects.empty())
+                    _archetypes->HoldMoved(_movedObjects);
+            }
             if (_transforms)
                 _transforms->Update();
             if (renderer != _drawnBy)
@@ -145,6 +158,15 @@ namespace xg
                 _renderScene->Submit(renderer, _lights);
             if (_audio)
                 _audio->Update(event->Dt);
+            if (_ui)
+                _ui->Update(renderer, event->Dt, _engine->GetTime()->DeltaTime);
+            break;
+        case FramePhase::Input:
+            if (_ui)
+            {
+                const EventQueue* queue = _engine->GetSubsystem<EventQueue>();
+                _ui->UpdateInput(_engine->GetSubsystem<InputSystem>(), _engine->MainWindow.get(), queue ? queue->Data() : nullptr, queue ? static_cast<int32_t>(queue->Count()) : 0, event->Dt);
+            }
             break;
         case FramePhase::PostRender:
             if (_renderScene)
@@ -192,6 +214,9 @@ namespace xg
         _archetypes = nullptr;
         _physics = nullptr;
         _audio = nullptr;
+        if (_ui)
+            _ui->DetachRenderer();
+        _ui = nullptr;
         _sceneDraws.Reset();
         _drawnBy = nullptr;
     }

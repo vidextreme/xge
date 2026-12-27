@@ -53,6 +53,9 @@ namespace xg
             {
                 _state.Gamepads[i] = {};
                 _state.Gamepads[i].DeviceId = deviceId;
+                _padButtons[i] = 0;
+                _hiddenPadButtons[i] = 0;
+                std::memset(_axes[i], 0, sizeof(_axes[i]));
                 return i;
             }
         }
@@ -61,8 +64,8 @@ namespace xg
 
     void InputSystemImpl::ReleaseAll()
     {
-        std::memset(_state.Keys, 0, sizeof(_state.Keys));
-        _state.MouseButtons = 0;
+        std::memset(_keys, 0, sizeof(_keys));
+        _mouseButtons = 0;
     }
 
     void InputSystemImpl::Update(const xgEvent* events, int count)
@@ -84,10 +87,17 @@ namespace xg
             {
             case xgEventType::KeyDown:
             case xgEventType::KeyUp:
-                SetBit(_state.Keys, InputKeyWords, static_cast<int>(e.Key.Code), e.Type == xgEventType::KeyDown);
+                SetBit(_keys, InputKeyWords, static_cast<int>(e.Key.Code), e.Type == xgEventType::KeyDown);
                 break;
             case xgEventType::MouseMove:
             {
+                if (e.MouseMove.Relative)
+                {
+                    _state.MouseDeltaX += e.MouseMove.DeltaX;
+                    _state.MouseDeltaY += e.MouseMove.DeltaY;
+                    _hasMouse = false;
+                    break;
+                }
                 const float x = static_cast<float>(e.MouseMove.X);
                 const float y = static_cast<float>(e.MouseMove.Y);
                 if (_hasMouse)
@@ -102,7 +112,7 @@ namespace xg
             }
             case xgEventType::MouseButtonDown:
             case xgEventType::MouseButtonUp:
-                SetBit(&_state.MouseButtons, 1, static_cast<int>(e.MouseButton.Button), e.Type == xgEventType::MouseButtonDown);
+                SetBit(&_mouseButtons, 1, static_cast<int>(e.MouseButton.Button), e.Type == xgEventType::MouseButtonDown);
                 break;
             case xgEventType::MouseWheel:
                 _state.WheelX += e.MouseWheel.X;
@@ -128,6 +138,7 @@ namespace xg
                 if (slot >= 0)
                 {
                     _state.Gamepads[slot] = {};
+                    _padButtons[slot] = 0;
                     xg::Log(xg::MessageType::Info, "[Input] Gamepad %d disconnected", e.GamepadConnection.DeviceId);
                 }
                 break;
@@ -137,19 +148,35 @@ namespace xg
             {
                 const int slot = SlotOf(e.GamepadButton.DeviceId, true);
                 if (slot >= 0)
-                    SetBit(&_state.Gamepads[slot].Buttons, 1, e.GamepadButton.Button, e.Type == xgEventType::GamepadButtonDown);
+                    SetBit(&_padButtons[slot], 1, e.GamepadButton.Button, e.Type == xgEventType::GamepadButtonDown);
                 break;
             }
             case xgEventType::GamepadAxisMotion:
             {
                 const int slot = SlotOf(e.GamepadAxis.DeviceId, true);
                 if (slot >= 0 && e.GamepadAxis.Axis >= 0 && e.GamepadAxis.Axis < static_cast<int>(GamepadAxis::Count))
-                    _state.Gamepads[slot].Axes[e.GamepadAxis.Axis] = NormalizeAxis(e.GamepadAxis.Axis, e.GamepadAxis.Value);
+                    _axes[slot][e.GamepadAxis.Axis] = NormalizeAxis(e.GamepadAxis.Axis, e.GamepadAxis.Value);
                 break;
             }
             default:
                 break;
             }
+        }
+
+        for (int i = 0; i < InputKeyWords; ++i)
+        {
+            _hiddenKeys[i] &= _keys[i];
+            _state.Keys[i] = _keys[i] & ~_hiddenKeys[i];
+        }
+        _hiddenMouseButtons &= _mouseButtons;
+        _state.MouseButtons = _mouseButtons & ~_hiddenMouseButtons;
+        for (int i = 0; i < InputMaxGamepads; ++i)
+        {
+            if (_state.Gamepads[i].DeviceId == 0)
+                continue;
+            _hiddenPadButtons[i] &= _padButtons[i];
+            _state.Gamepads[i].Buttons = _padButtons[i] & ~_hiddenPadButtons[i];
+            std::memcpy(_state.Gamepads[i].Axes, _axes[i], sizeof(_axes[i]));
         }
 
         int pads = 0;
@@ -161,5 +188,42 @@ namespace xg
             _state.Flags |= static_cast<uint32_t>(InputStateFlags::GameBlocked);
         else
             _state.Flags &= ~static_cast<uint32_t>(InputStateFlags::GameBlocked);
+    }
+
+    void InputSystemImpl::Consume(const InputConsume* consume)
+    {
+        if (!consume || consume->Size < sizeof(InputConsume))
+            return;
+        const auto has = [consume](InputConsumeFlags flag) { return (static_cast<uint32_t>(consume->Flags) & static_cast<uint32_t>(flag)) != 0; };
+        for (int i = 0; i < InputKeyWords; ++i)
+        {
+            _hiddenKeys[i] |= (has(InputConsumeFlags::AllKeys) ? 0xFFFFFFFFu : consume->Keys[i]) & _keys[i];
+            _state.Keys[i] &= ~_hiddenKeys[i];
+        }
+        _hiddenMouseButtons |= (has(InputConsumeFlags::Mouse) ? 0xFFFFFFFFu : consume->MouseButtons) & _mouseButtons;
+        _state.MouseButtons &= ~_hiddenMouseButtons;
+        if (has(InputConsumeFlags::Mouse))
+        {
+            _state.MouseDeltaX = 0.0f;
+            _state.MouseDeltaY = 0.0f;
+        }
+        if (has(InputConsumeFlags::Mouse) || has(InputConsumeFlags::Wheel))
+        {
+            _state.WheelX = 0.0f;
+            _state.WheelY = 0.0f;
+        }
+        for (int i = 0; i < InputMaxGamepads; ++i)
+        {
+            InputGamepadState& pad = _state.Gamepads[i];
+            _hiddenPadButtons[i] |= (has(InputConsumeFlags::AllGamepads) ? 0xFFFFFFFFu : consume->GamepadButtons) & _padButtons[i];
+            pad.Buttons &= ~_hiddenPadButtons[i];
+            if (has(InputConsumeFlags::AllGamepads))
+                std::memset(pad.Axes, 0, sizeof(pad.Axes));
+            else if (has(InputConsumeFlags::LeftStick))
+            {
+                pad.Axes[static_cast<int>(GamepadAxis::LeftX)] = 0.0f;
+                pad.Axes[static_cast<int>(GamepadAxis::LeftY)] = 0.0f;
+            }
+        }
     }
 }

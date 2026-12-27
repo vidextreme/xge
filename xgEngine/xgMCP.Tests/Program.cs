@@ -45,6 +45,8 @@ try
     await TestHTTP();
     if (args is ["client", ..])
         await Client(args);
+    if (args is ["ui", _, _, ..])
+        await new UILive(args[1], args[2], Check).Run();
 }
 finally
 {
@@ -1080,6 +1082,7 @@ async Task TestHTTP()
     Check(!log.Any(l => l.Contains(token)), "the log holds no token");
 }
 
+// ui <MCP.json> <connection>: checks the game UI tools against an editor that is running on that project.
 // client <url> <token file json> <connection id> <tool> [arguments json]: one real call, for scripts. The token stays out
 // of the command line.
 async Task Client(string[] a)

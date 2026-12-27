@@ -57,6 +57,7 @@ namespace xg {
         void SetDragRegions(const WindowRect* rects, int count) override;
 
         void SetCursorShape(CursorShape shape) override;
+        void SetCursorMode(CursorMode mode) override;
         void SetClipboardText(const char* text) override;
         const char* GetClipboardText() override;
         void StartTextInput() override;
@@ -104,6 +105,7 @@ namespace xg {
         static constexpr int CursorCount = static_cast<int>(CursorShape::Hidden);
         SDL_Cursor* _cursors[CursorCount] = {};
         CursorShape _cursorShape = CursorShape::Arrow;
+        CursorMode _cursorMode = CursorMode::Normal;
         std::string _clipboard;
 
         EventQueue* _queue = nullptr;

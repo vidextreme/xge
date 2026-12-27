@@ -421,7 +421,20 @@ namespace xg {
             _cursors[index] = SDL_CreateSystemCursor(systemCursors[index]);
         if (_cursors[index])
             SDL_SetCursor(_cursors[index]);
-        SDL_ShowCursor();
+        if (_cursorMode == CursorMode::Normal)
+            SDL_ShowCursor();
+    }
+
+    void WindowSDL::SetCursorMode(CursorMode mode)
+    {
+        if (mode == _cursorMode)
+            return;
+        _cursorMode = mode;
+        SDL_SetWindowRelativeMouseMode(_sdlWindow, mode == CursorMode::Locked);
+        if (mode == CursorMode::Normal && _cursorShape != CursorShape::Hidden)
+            SDL_ShowCursor();
+        else
+            SDL_HideCursor();
     }
 
     void WindowSDL::SetClipboardText(const char* text)

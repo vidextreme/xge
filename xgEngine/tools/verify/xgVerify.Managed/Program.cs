@@ -141,6 +141,12 @@ internal static partial class Program
         Run(nameof(TestChoreoEdit), TestChoreoEdit);
         Run(nameof(TestChoreoIssues), TestChoreoIssues);
         Run(nameof(TestChoreoArrange), TestChoreoArrange);
+        Run(nameof(TestUICatalog), TestUICatalog);
+        Run(nameof(TestUIDocumentEdit), TestUIDocumentEdit);
+        Run(nameof(TestUIThemeEdit), TestUIThemeEdit);
+        Run(nameof(TestUIDesignerEdit), TestUIDesignerEdit);
+        Run(nameof(TestUITemplate), TestUITemplate);
+        Run(nameof(TestUIAssets), TestUIAssets);
         Run(nameof(TestSerializedFlags), TestSerializedFlags);
         Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
         Run(nameof(TestGameFolder), TestGameFolder);
@@ -3074,6 +3080,7 @@ internal static partial class Program
             RenderPipeline = "787212615d8c4e49bbf0bf9a00000000",
             PhysicsJSON = "{\"gravity\":[0,-9.81,0],\"fixedUpdateHz\":50}",
             AudioJSON = "{\"maxVoices\":32}",
+            UIJSON = "{\"referenceWidth\":1280}",
         };
         byte[] bytes = GameSettingsFile.ToBytes(settings);
         Check(GameSettingsFile.Parse(bytes) == settings, "round trip");
@@ -3083,7 +3090,7 @@ internal static partial class Program
             Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(sized)) == sized, $"round trip with a light shadow atlas of {atlas}");
         }
         ChunkFile file = ChunkFile.Parse(bytes);
-        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 4 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
+        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 5 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
             "file-level GSHD, GSTX, GSPH and GSAU chunks");
         Check(BitConverter.ToUInt32(file.Chunks[0].Data, 12) == 2 && BitConverter.ToUInt64(file.Chunks[0].Data, 16) == 0x5c0e0cb82d9d4f0fUL, "tier index and GUID Hi first");
         GameSettingsData empty = GameSettingsFile.Parse(GameSettingsFile.ToBytes(new GameSettingsData()));

@@ -152,6 +152,7 @@ namespace xgEditor.CoreCLR
                 _editorSnapshot = null;
                 _transforms = null;
                 SetState(PlayState.Edit);
+                xg.Time.Scale = 1.0f;
                 ChoreoScripts.StopAll();
                 if (editorSnapshot is not null)
                 {

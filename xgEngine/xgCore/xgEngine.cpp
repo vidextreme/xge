@@ -62,6 +62,8 @@
 #include <set>
 #include <thread>
 #include <unordered_set>
+#include "xgUI.h"
+#include "../xgUI/UISystemFactory.h"
 
 namespace xg
 {    
@@ -525,6 +527,12 @@ namespace xg
                 return audio;
             });
 
+        subsystemFactory->Register<ui::UISystem>("ui.system",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                return ui::NewUISystem(reg.GetEngine()->GetSubsystem<ResourceSystem>(moduleID), moduleID);
+            });
+
         subsystemFactory->Register<SceneDriver>("scene.driver",
             [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
             {
@@ -789,6 +797,8 @@ namespace xg
             meshes->ReleaseRuntimeObjects(module->GetModuleId());
         if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>(module))
             componentData->ReleaseModule(module->GetModuleId());
+        if (ui::UISystem* gameUI = GetSubsystem<ui::UISystem>(module))
+            gameUI->ReleaseModule(module->GetModuleId());
         if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
             actors->RemoveDestroyListeners(module->GetModuleId());
         if (ScriptNode* node = _scriptTree->FindNode(module))
@@ -875,6 +885,12 @@ namespace xg
             _config.MaxFixedSteps = (std::min)(maxSteps, 64);
     }
 
+    void Engine::SetTimeScale(float scale)
+    {
+        if (std::isfinite(scale))
+            _timeScale = (std::clamp)(scale, 0.0f, MaxTimeScale);
+    }
+
     void Engine::RunFixedSteps(float dt)
     {
         const float fixedDt = 1.0f / static_cast<float>(_config.FixedUpdateHz > 0 ? _config.FixedUpdateHz : 60);
@@ -889,10 +905,9 @@ namespace xg
         }
         else
         {
-            _fixedAccumulator += dt;
-            steps = (std::min)(static_cast<int>(_fixedAccumulator / fixedDt), maxSteps);
-            _fixedAccumulator = (std::min)(_fixedAccumulator - static_cast<float>(steps) * fixedDt, fixedDt);
+            steps = TakeFixedSteps(_fixedAccumulator, dt, fixedDt, maxSteps, _time.Scale);
         }
+        _time.FixedAlpha = _actorsPaused ? 1.0f : (std::clamp)(_fixedAccumulator / fixedDt, 0.0f, 1.0f);
 
         if (steps == 0)
         {
@@ -1251,12 +1266,14 @@ namespace xg
             if (frameTime > MaxDeltaTime)
                 xg::Log(xg::MessageType::Info, "Frame took %.2f s; delta capped to %.2f s", frameTime, MaxDeltaTime);
 #endif
+            AdvanceTime(_time, dt, _timeScale, _actorsPaused, _actorStep, ScriptNode::StepDeltaTime);
 
             if (eventQueue)
                 eventQueue->Clear();
             MainWindow->PollEvents();
             if (input && eventQueue)
                 input->Update(eventQueue->Data(), eventQueue->Count());
+            FireFrame(FramePhase::Input, dt, false);
 
             if (JobSystem* jobs = GetSubsystem<JobSystem>())
                 jobs->PumpMain(MainJobBudget);
@@ -1264,8 +1281,8 @@ namespace xg
             _scriptTree->Update(dt);
 
             if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
-                actors->UpdateActorsPerModule(dt, &Engine::ActorFrameDelta, this);
-            RunFixedSteps(dt);
+                actors->UpdateActorsPerModule(dt * _time.Scale, &Engine::ActorFrameDelta, this);
+            RunFixedSteps(dt * _time.Scale);
             _scriptTree->ClearSteps();
             _actorStep = false;
 
@@ -1407,6 +1424,8 @@ namespace xg
                 resources->ReleaseModule(module->GetModuleId());
             if (ComponentDataRegistry* componentData = GetSubsystem<ComponentDataRegistry>(module))
                 componentData->ReleaseModule(module->GetModuleId());
+            if (ui::UISystem* gameUI = GetSubsystem<ui::UISystem>(module))
+                gameUI->ReleaseModule(module->GetModuleId());
             if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
                 actors->RemoveDestroyListeners(module->GetModuleId());
             delete module;

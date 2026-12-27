@@ -32,6 +32,14 @@ namespace xg {
         Hidden,
     };
 
+    enum class CursorMode : int
+    {
+        Normal,
+        Hidden,
+        // Hidden and kept in the window; MouseMove events carry only movement (Relative).
+        Locked,
+    };
+
     class Window {
     public:
         virtual ~Window() = default;
@@ -119,6 +127,9 @@ namespace xg {
         // Whether a held close request arrived since the last call.
         virtual bool TakeCloseRequest() = 0;
         virtual void Close() = 0;
+
+        // Hides or locks the mouse cursor, whatever its shape.
+        virtual void SetCursorMode(CursorMode mode) = 0;
     };
 
     // Factory implemented in xgPlatform

@@ -52,7 +52,7 @@ namespace xgMCP.CoreCLR
             "group {actor, group: name, created when missing, or \"\" for none}: groups sit under the actor's parent (or the scene root).\n" +
             "component_add {actor, component: type name, fields?}\n" +
             "component_remove {actor, component, index?}: index (from 0) picks one of several components of that type.\n" +
-            "set {actor, component, fields: {name: value}, index?} where a name can be a path (Recoil.Kick) and asset references take a path, a GUID or null; index (from 0) picks one of several components of that type.\n" +
+            "set {actor, component, fields: {name: value}, index?} where a name can be a path (Recoil.Kick) and asset references take a path, a GUID or null, and actor references an actor, \"self\" or null (Slots of a UIDocument: {slot name: actor}); index (from 0) picks one of several components of that type.\n" +
             "duplicate {actor, count?: 1 to 100, offset?: [x,y,z], name?, as?} copies an actor with its children, components and prefab links, next to it. offset is in world units and adds up per copy. With several copies the labels are as1, as2, ...\n" +
             "align {actors: [...], axis: x|y|z, edge?: min|center|max (default center), to?: number} moves each actor so that this edge of its box is at to, or where the first actor has it.\n" +
             "distribute {actors: [...], axis, gap?} with gap: one after the other from the first, in the listed order. Without: equal gaps between the two outermost, which stay.\n" +
@@ -333,13 +333,13 @@ namespace xgMCP.CoreCLR
                     Group(actor, IsEmpty(operation["group"]) ? null : Required(operation, "group"));
                     break;
                 case "component_add":
-                    Add(actor, operation);
+                    Add(actor, operation, batch);
                     break;
                 case "component_remove":
                     Require(ComponentsDriver.Remove(ComponentOf(actor, operation)), "the component can't be removed.");
                     break;
                 default:
-                    SetFields(ComponentOf(actor, operation), operation["fields"]!.AsObject());
+                    SetFields(ComponentOf(actor, operation), operation["fields"]!.AsObject(), text => Find(text, batch));
                     break;
             }
             return actor.Value.ToString();
@@ -688,7 +688,7 @@ namespace xgMCP.CoreCLR
             };
         }
 
-        private static void Add(ActorID actor, JsonObject operation)
+        private static void Add(ActorID actor, JsonObject operation, Batch batch)
         {
             ComponentType type = TypeOf(operation);
             List<object> before = new();
@@ -702,11 +702,11 @@ namespace xgMCP.CoreCLR
             ActorTree.GetComponents(actor, after);
             object added = after.LastOrDefault(c => !before.Any(b => ReferenceEquals(b, c)) && TypeBridge.KeyOf(c.GetType()) == type.Key)
                 ?? throw new MCPException($"{type.Name} was added but can't be found.");
-            SetFields(added, fields);
+            SetFields(added, fields, text => Find(text, batch));
         }
 
         // A field of the component, or of its component data.
-        internal static void SetFields(object component, JsonObject fields)
+        internal static void SetFields(object component, JsonObject fields, Func<string, ActorID>? find = null)
         {
             if (component is Transform)
                 throw new MCPException("use the transform operation for a Transform.");
@@ -723,7 +723,7 @@ namespace xgMCP.CoreCLR
                 string[] parts = path.Split('.');
                 if (Property(own, parts) is { } property)
                 {
-                    Assign(property, value, path);
+                    Assign(property, value, path, find);
                     continue;
                 }
                 bool found = false;
@@ -732,7 +732,7 @@ namespace xgMCP.CoreCLR
                     string[] inner = parts.Length > 1 && parts[0] == data[i].Value.GetType().Name ? parts[1..] : parts;
                     if (Property(data[i].Object, inner) is not { } element)
                         continue;
-                    Assign(element, value, path);
+                    Assign(element, value, path, find);
                     data[i] = data[i] with { Changed = true };
                     found = true;
                 }
@@ -752,9 +752,24 @@ namespace xgMCP.CoreCLR
             return property;
         }
 
-        private static void Assign(SerializedProperty property, JsonNode? value, string path)
+        private static void Assign(SerializedProperty property, JsonNode? value, string path, Func<string, ActorID>? find)
         {
             Type type = property.FieldType;
+            if (type == typeof(xg.ui.UIDocumentRef) || type == typeof(xg.ui.UIThemeRef))
+            {
+                bool document = type == typeof(xg.ui.UIDocumentRef);
+                string? guid = IsEmpty(value) ? null : AssetOf(JSONRPC.Text(value), document ? UIAssetFiles.IsDocument : UIAssetFiles.IsTheme, path, document ? "a .xui" : "a .xut");
+                property.Value = document ? xg.ui.UIDocumentRef.FromText(guid) : xg.ui.UIThemeRef.FromText(guid);
+                return;
+            }
+            if (typeof(ActorRef).IsAssignableFrom(type) || type == typeof(xg.ui.UISlotBindings))
+            {
+                JsonNode saved = type != typeof(xg.ui.UISlotBindings) ? ActorValue(value, path, find)
+                    : value is JsonObject slots ? new JsonObject(slots.Where(s => !IsEmpty(s.Value)).Select(s => KeyValuePair.Create(s.Key, (JsonNode?)ActorValue(s.Value, path + "." + s.Key, find))))
+                    : throw Wrong(path, "an object of slot names and actors");
+                property.Value = SerializedValues.Read(property.LiveFieldType, saved);
+                return;
+            }
             if (type == typeof(AssetReference))
             {
                 property.Value = AssetReference.FromText(IsEmpty(value) ? null : AssetGuid(JSONRPC.Text(value) ?? throw Wrong(path, "an asset path or GUID")).Guid);
@@ -802,16 +817,32 @@ namespace xgMCP.CoreCLR
                 if (list.Count != children.Count)
                     throw Wrong(path, $"{children.Count} values");
                 for (int i = 0; i < list.Count; i++)
-                    Assign(children[i], list[i], path + "." + children[i].Name);
+                    Assign(children[i], list[i], path + "." + children[i].Name, find);
                 return;
             }
             if (children.Count > 0 && value is JsonObject members)
             {
                 foreach ((string name, JsonNode? member) in members)
-                    Assign(children.FirstOrDefault(c => c.Name == name) ?? throw new MCPException($"{path} has no field {name}."), member, path + "." + name);
+                    Assign(children.FirstOrDefault(c => c.Name == name) ?? throw new MCPException($"{path} has no field {name}."), member, path + "." + name, find);
                 return;
             }
             throw new MCPException($"{path} ({type.Name}) can't be set here.");
+        }
+
+        private static string AssetOf(string? text, Func<string, bool> fits, string path, string what)
+        {
+            (string file, string guid) = AssetGuid(text ?? throw Wrong(path, what));
+            return fits(file) ? guid : throw new MCPException($"{path}: {file} isn't {what}.");
+        }
+
+        private static JsonObject ActorValue(JsonNode? value, string path, Func<string, ActorID>? find)
+        {
+            if (IsEmpty(value))
+                return new JsonObject { [ActorRef.Key] = 0UL };
+            string text = JSONRPC.Text(value) ?? value!.ToJsonString();
+            if (text == ActorRef.SelfValue)
+                return new JsonObject { [ActorRef.Key] = ActorRef.SelfValue };
+            return find is null ? throw new MCPException($"{path} can't name an actor here.") : new JsonObject { [ActorRef.Key] = (ulong)find(text) };
         }
 
         // ------------------------------------------------------------

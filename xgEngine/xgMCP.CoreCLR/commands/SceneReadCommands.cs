@@ -229,6 +229,10 @@ namespace xgMCP.CoreCLR
                     return asset.ToString() is { } guid && ProjectService.Assets?.PathOf(guid) is string path ? path : asset.ToString();
             }
             Type type = value.GetType();
+            if (value is xg.ui.UIDocumentRef or xg.ui.UIThemeRef)
+                return value.ToString() is { Length: > 0 } file ? ProjectService.Assets?.PathOf(file) ?? file : null;
+            if (type.FullName == typeof(xg.ui.UISlotBindings).FullName && SerializedValues.Write(value) is JsonObject slots)
+                return new JsonObject(slots.Select(s => KeyValuePair.Create(s.Key, s.Value?[ActorRef.Key]?.DeepClone())));
             if (type.IsPrimitive)
                 return JsonValue.Create(Convert.ToInt64(value, CultureInfo.InvariantCulture));
             if (depth <= 0)

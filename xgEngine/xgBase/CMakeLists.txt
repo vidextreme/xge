@@ -3,7 +3,7 @@
 # Mirrors xgBase.vcxproj (static library).
 xge_target(xgBase STATIC
     SOURCES pch.cpp xgDynamicObject.cpp xgID.cpp xgJSON.cpp xgReflectJSON.cpp xgLog.cpp MemoryStreamImpl.cpp
-            xgPathUtils.cpp xgRoute.cpp xgTypeRegistry.cpp
+            xgPathUtils.cpp xgRoute.cpp xgTypeRegistry.cpp xgUIProperties.cpp
     INCLUDES Generated ${XGE_ROOT}/3rdparty/json)
 target_include_directories(xgBase PUBLIC public math)
 if(NOT WIN32)

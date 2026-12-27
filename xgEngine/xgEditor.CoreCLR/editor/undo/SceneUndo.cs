@@ -23,6 +23,7 @@ namespace xgEditor.CoreCLR
             undo.AddSource(new MaterialUndoSource());
             undo.AddSource(new ArchetypeUndoSource());
             undo.AddSource(new ChoreoUndoSource());
+            undo.AddSource(new UIUndoSource());
             if (Subsystem.Get<Tools>() is { } tools)
             {
                 tools.Undo = undo;

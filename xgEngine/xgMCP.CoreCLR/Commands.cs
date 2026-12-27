@@ -77,6 +77,7 @@ namespace xgMCP.CoreCLR
             ScriptCommands.Register(_host);
             ToolCommands.Register(_host);
             PlayCommands.Register(_host);
+            UIRunCommands.Register(_host);
             ModuleCommands.Register(_host);
             AssetEditCommands.Register(_host);
             JobCommands.Register(_host);

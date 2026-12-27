@@ -6,6 +6,7 @@ xge_target(xgScriptNative SHARED
             interop/xgUIHostInterop.cpp interop/xgMat4x4Interop.cpp interop/xgQuatInterop.cpp
             interop/xgScriptMessageInterop.cpp interop/xgVec2Interop.cpp interop/xgVec3Interop.cpp
             interop/xgGeometryInterop.cpp interop/xgMathExtInterop.cpp interop/xgPhysicsInterop.cpp interop/xgAudioInterop.cpp interop/xgInputInterop.cpp NativeSubsystem.cpp ScriptModuleNative.cpp ScriptModuleFunctions.cpp ScriptHostNative.cpp ScriptNative.cpp
+            interop/xgGeometryInterop.cpp interop/xgMathExtInterop.cpp interop/xgPhysicsInterop.cpp interop/xgUIInterop.cpp interop/xgInputInterop.cpp NativeSubsystem.cpp ScriptModuleNative.cpp ScriptModuleFunctions.cpp ScriptHostNative.cpp ScriptNative.cpp
     INCLUDES ${XGE_ROOT}/xgCore/public public ${XGE_ROOT}/xgCore/Generated ${XGE_ROOT}/xgEditorKit/public
              ${XGE_ROOT}/xgImUIKit/public
     LINKS xgBase xgEditorKit xgImUIKit xgPlatform)

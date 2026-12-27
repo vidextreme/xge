@@ -62,7 +62,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>xgBase.lib;xgCore.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>xgUI.lib;xgBase.lib;xgCore.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\..\..\lib</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -83,7 +83,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>xgBase.lib;xgCore.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>xgUI.lib;xgBase.lib;xgCore.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\..\..\lib</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -95,6 +95,7 @@
     <ClCompile Include="ArchetypePhysicsTests.cpp" />
     <ClCompile Include="PhysicsTests.cpp" />
     <ClCompile Include="SceneRig.cpp" />
+    <ClCompile Include="UITests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="NullRenderer.h" />
@@ -102,6 +103,7 @@
     <ClInclude Include="Verify.h" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\xgUI\xgUI.vcxproj" />
     <ProjectReference Include="..\..\..\xgCore\xgCore.vcxproj">
       <Project>{eebfc737-b3c1-4075-b6f8-e3262dea651f}</Project>
     </ProjectReference>

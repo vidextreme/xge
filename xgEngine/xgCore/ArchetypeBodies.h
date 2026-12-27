@@ -74,6 +74,9 @@ namespace xg
         // Returns whether the actor moved (its new pose in actor), and whether any node did.
         bool Read(TransformData& actor, bool& nodesMoved);
 
+        // Places the nodes of dynamic bodies between the last two steps, for drawing. False when none of them moved.
+        bool SmoothNodes(float alpha);
+
         // The world matrix of a node that moves on its own; null for one that follows the actor.
         const Mat4x4* GetNodeWorld(int32_t node) const;
 
@@ -128,6 +131,9 @@ namespace xg
             // Its pose relative to the actor's position and rotation, as authored.
             Mat4x4 Frame = Mat4x4::Identity();
             Mat4x4 World = Mat4x4::Identity();
+            // Where it was the step before, while it moves.
+            Mat4x4 Last = Mat4x4::Identity();
+            bool Moving = false;
         };
 
         struct JointState

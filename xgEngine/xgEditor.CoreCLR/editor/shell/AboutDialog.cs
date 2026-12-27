@@ -64,6 +64,7 @@ namespace xgEditor.CoreCLR
             new("volk", "1.4.363", "MIT", "zeux/volk"),
             new("Vulkan Headers", "1.4.363", "Apache-2.0 or MIT", "KhronosGroup/Vulkan-Headers"),
             new("Vulkan Memory Allocator", "3.5.0", "MIT", "GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator"),
+            new("Yoga", "3.2.1", "MIT", "facebook/yoga"),
         ];
 
         private static MenuCommand? _menu;

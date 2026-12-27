@@ -43,6 +43,7 @@ namespace xg
 
         // Clears the previous frame's contacts and stats; the engine calls it once a frame before the fixed steps.
         void BeginFrame();
+        void Smooth(float alpha) override;
         // Makes and updates bodies from the pools and the transforms; with simulate, steps the world by fixedDt and writes
         // the dynamic bodies' poses back. Without, every body is just placed (edit mode, for queries).
         void Step(float fixedDt, bool simulate);
@@ -146,12 +147,27 @@ namespace xg
             float Scale[3] = { 1.0f, 1.0f, 1.0f };
             float Position[3] = {};
             float Rotation[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            // The pose of the step before.
+            float LastPosition[3] = {};
+            float LastRotation[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
             uint32_t Seen = 0;
+        };
+
+        // An actor drawn between its last two steps: where it really is, and where it was put for drawing.
+        struct SmoothedActor
+        {
+            ActorID Actor = 0;
+            TransformData Exact = {};
+            TransformData Shown = {};
         };
 
         struct ObjectBodies
         {
             std::unique_ptr<ArchetypeBodies> Bodies;
+            TransformData Pose = {};
+            TransformData LastPose = {};
+            // The actor moved in one of the last two steps.
+            bool Moving = false;
             uint32_t Seen = 0;
         };
 
@@ -163,6 +179,7 @@ namespace xg
         void ApplyZones(float fixedDt);
         ZoneBlend BlendZones(const float* position, uint32_t layer) const;
         void WriteBack();
+        void SmoothActor(ActorID actor, const TransformData& last, const TransformData& exact, float alpha);
         void DrainContacts();
         bool BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const PhysicsSurface* surfaces, const CollisionInfo* collision,
             const RigidBodyData* rigidBody, const float* position, const float* rotation, const float* scale);
@@ -210,6 +227,7 @@ namespace xg
 
         std::unordered_map<ActorID, Body> _bodies;
         std::unordered_map<ActorID, ObjectBodies> _objects;
+        std::vector<SmoothedActor> _smoothed;
         std::vector<ActorID> _movedObjects;
         std::vector<ActorID> _rebuilt;
         std::vector<PhysicsContact> _contacts;

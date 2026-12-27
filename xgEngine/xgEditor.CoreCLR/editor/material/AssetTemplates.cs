@@ -125,6 +125,18 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, profile.ToJSON());
         }
 
+        // A UI Document with an empty Canvas over the whole screen. Returns its path.
+        public static string? CreateUIDocument(string folder, string name = "New UI Document.xui") =>
+            ProjectService.Assets?.CreateAsset(folder, name, UIAssetFiles.ToText(new xg.ui.UIDocumentData { Meta = NewMeta() }.Write()));
+
+        // A UI Theme that starts as the engine's own look. Returns its path.
+        public static string? CreateUITheme(string folder, string name = "New UI Theme.xut")
+        {
+            xg.ui.UIThemeData theme = xg.ui.UIThemeData.CreateDefault();
+            theme.Meta = NewMeta();
+            return ProjectService.Assets?.CreateAsset(folder, name, UIAssetFiles.ToText(theme.Write()));
+        }
+
         // A Choreo Graph with one page and Start. Returns its path.
         public static string? CreateChoreoGraph(string folder, string name = "New Choreo Graph.xcg")
         {

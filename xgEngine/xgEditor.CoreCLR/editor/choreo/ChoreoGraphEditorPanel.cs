@@ -48,7 +48,7 @@ namespace xgEditor.CoreCLR
         public ChoreoGraphEditorPanel()
         {
             _canvas = new NodeGraph(new Host(this));
-            UndoCommands.Override = () => PlayMode.IsActive && ImUI.FocusedPanel is ChoreoGraphEditorPanel ? ChoreoUndoSource.Current : null;
+            UndoCommands.Override = ChoreoUndoSource.InPlay;
         }
 
         public override string Title => "Choreo Graph Editor";
@@ -372,7 +372,7 @@ namespace xgEditor.CoreCLR
             KeepView();
         }
 
-        private static void FillBackground()
+        internal static void FillBackground()
         {
             Vector2 avail = Gui.AvailableSize;
             Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.ToolbarBg));
@@ -398,7 +398,7 @@ namespace xgEditor.CoreCLR
         // Toolbar
         // ------------------------------------------------------------
 
-        private static bool ToolbarButton(Painter draw, ref float x, string id, Icon icon, string? label, string tooltip, bool on = false, bool enabled = true,
+        internal static bool ToolbarButton(Painter draw, ref float x, string id, Icon icon, string? label, string tooltip, bool on = false, bool enabled = true,
             Color32? color = null, ToggleDot dot = ToggleDot.None)
         {
             float width = label is null ? 26.0f : MathF.Ceiling(Gui.MeasureText(label).x) + (icon == Icon.None ? 16.0f : 32.0f);
@@ -407,7 +407,7 @@ namespace xgEditor.CoreCLR
             return ToggleButton.Draw(draw, id, rect, icon, color, label, null, tooltip, on, enabled, dot).Clicked() && enabled;
         }
 
-        private static void ToolbarGap(Painter draw, ref float x)
+        internal static void ToolbarGap(Painter draw, ref float x)
         {
             draw.Line(new Vector2(x + 4.5f, 5.0f), new Vector2(x + 4.5f, 23.0f), Style.Color(StyleColor.Border));
             x += 10.0f;

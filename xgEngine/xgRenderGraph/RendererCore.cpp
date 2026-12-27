@@ -1353,6 +1353,9 @@ namespace xg {
             }
             for (const SceneDraw& draw : view.MaterialDraws)
                 addReads(view, draw.Material);
+            for (uint64_t texture : view.UI.Textures)
+                if (texture != view.Id && isTarget(texture) && std::find(view.ReadTargets.begin(), view.ReadTargets.end(), texture) == view.ReadTargets.end())
+                    view.ReadTargets.push_back(texture);
         }
 
         auto hasCamera = [this](const RenderViewState& view) {
@@ -2579,6 +2582,57 @@ namespace xg {
         for (RenderViewState& view : _resources.Views)
             FitRenderView(view);
         xg::Log(xg::MessageType::Info, "[Render] 3D views draw at %.0f%% resolution%s", GetRenderScale() * 100.0f, next > 0.0f ? "" : " (automatic)");
+    }
+
+    void RendererCore::SetRenderViewUI(uint64_t viewId, const UIRenderList* list)
+    {
+        RenderViewState* view = _resources.FindView(viewId);
+        if (!view)
+            return;
+        GameUIList& ui = view->UI;
+        const bool valid = list && list->Size >= sizeof(UIRenderList) && list->PrimitiveCount != 0 && list->Primitives && list->TransformCount != 0 && list->Transforms;
+        if (!valid && ui.Primitives.empty())
+            return;
+        ++ui.Version;
+        ui.Primitives.clear();
+        ui.Transforms.clear();
+        ui.Clips.clear();
+        ui.Textures.clear();
+        if (!valid)
+            return;
+        ui.Primitives.assign(list->Primitives, list->Primitives + list->PrimitiveCount);
+        ui.Transforms.assign(list->Transforms, list->Transforms + list->TransformCount);
+        if (list->Clips)
+            ui.Clips.assign(list->Clips, list->Clips + list->ClipCount);
+        if (list->Textures)
+            ui.Textures.assign(list->Textures, list->Textures + list->TextureCount);
+        std::memcpy(ui.ToClip, list->ToClip, sizeof(ui.ToClip));
+        for (UIPrimitive& primitive : ui.Primitives)
+        {
+            if (primitive.Texture >= ui.Textures.size())
+                primitive.Texture = UINoIndex;
+            if (primitive.Clip >= ui.Clips.size())
+                primitive.Clip = UINoIndex;
+            if (primitive.Transform >= ui.Transforms.size())
+                primitive.Transform = 0;
+        }
+        for (UIClip& clip : ui.Clips)
+            if (clip.Parent >= ui.Clips.size())
+                clip.Parent = UINoIndex;
+    }
+
+    uint32_t RendererCore::GetRenderViews(RenderViewSize* views, uint32_t capacity) const
+    {
+        uint32_t count = 0;
+        for (const RenderViewState& view : _resources.Views)
+        {
+            if (view.Target)
+                continue;
+            if (views && count < capacity)
+                views[count] = { view.Id, static_cast<uint32_t>(view.Flags), static_cast<int32_t>(view.ShownWidth), static_cast<int32_t>(view.ShownHeight), 0 };
+            ++count;
+        }
+        return count;
     }
 
     void RendererCore::SetLightShadowAtlas(uint32_t size)

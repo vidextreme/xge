@@ -147,6 +147,7 @@
     <ClInclude Include="public\xgTransforms.h" />
     <ClInclude Include="public\xgMeshRenderer.h" />
     <ClInclude Include="public\xgLights.h" />
+    <ClInclude Include="public\xgTime.h" />
     <ClInclude Include="public\xgPhysics.h" />
     <ClInclude Include="public\xgPhysicsBackend.h" />
     <ClInclude Include="public\xgAudio.h" />
@@ -204,6 +205,7 @@
     <ClCompile Include="xgPathUtils.cpp" />
     <ClCompile Include="xgRoute.cpp" />
     <ClCompile Include="xgTypeRegistry.cpp" />
+    <ClCompile Include="xgUIProperties.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="math\xgVec3Interop.h" />

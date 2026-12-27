@@ -30,6 +30,9 @@ namespace xgEditor.CoreCLR
         Other,
         KitAssembly,
         Prefab,
+        UIDocument,
+        UITheme,
+        Font,
     }
 
     public sealed class AssetEntry
@@ -106,6 +109,10 @@ namespace xgEditor.CoreCLR
         // The icon colour of Choreo Graphs (.xcg), also used by the Choreo Driver component, and of Step assets (.xct).
         public static readonly Color32 ChoreoGraphColor = new(122, 184, 232, 255);
         public static readonly Color32 StepColor = new(150, 205, 170, 255);
+        // The icon colours of UI Documents (.xui), UI Themes (.xut) and fonts (.ttf).
+        public static readonly Color32 UIDocumentColor = new(96, 176, 240, 255);
+        public static readonly Color32 UIThemeColor = new(240, 170, 110, 255);
+        public static readonly Color32 FontColor = new(206, 206, 150, 255);
         // The tag colour of shader files (.hlsl).
         public static readonly Color32 ShaderColor = new(224, 123, 90, 255);
         // The tag colour of Markdown documents (.md).
@@ -127,6 +134,7 @@ namespace xgEditor.CoreCLR
             ["xpm"] = AssetKind.PhysicsMaterial,
             ["xcc"] = AssetKind.ControlProfile,
             ["xcg"] = AssetKind.ChoreoGraph, ["xct"] = AssetKind.Step,
+            ["xui"] = AssetKind.UIDocument, ["xut"] = AssetKind.UITheme, ["ttf"] = AssetKind.Font,
             ["fbx"] = AssetKind.Mesh, ["xcp"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
@@ -236,6 +244,9 @@ namespace xgEditor.CoreCLR
             AssetKind.ControlProfile => Icon.Game,
             AssetKind.ChoreoGraph => Icon.Graph,
             AssetKind.Step => Icon.StepAsset,
+            AssetKind.UIDocument => Icon.UIDocument,
+            AssetKind.UITheme => Icon.UITheme,
+            AssetKind.Font => Icon.Font,
             AssetKind.Audio => Icon.Wave,
             AssetKind.Scene => Icon.Scene,
             AssetKind.Document => Icon.MarkdownFile,
@@ -260,6 +271,9 @@ namespace xgEditor.CoreCLR
             AssetKind.ControlProfile => ControlProfileColor,
             AssetKind.ChoreoGraph => ChoreoGraphColor,
             AssetKind.Step => StepColor,
+            AssetKind.UIDocument => UIDocumentColor,
+            AssetKind.UITheme => UIThemeColor,
+            AssetKind.Font => FontColor,
             AssetKind.Audio => AudioColor,
             AssetKind.Scene => Style.Color(StyleColor.IconWarning),
             AssetKind.Document => DocumentColor,
@@ -285,6 +299,9 @@ namespace xgEditor.CoreCLR
             AssetKind.ControlProfile => "Control Profile",
             AssetKind.ChoreoGraph => "Choreo Graph",
             AssetKind.Step => "Step",
+            AssetKind.UIDocument => "UI Document",
+            AssetKind.UITheme => "UI Theme",
+            AssetKind.Font => "Font",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scene",
             AssetKind.Text => "Text",
@@ -310,6 +327,9 @@ namespace xgEditor.CoreCLR
             AssetKind.ControlProfile => "Control Profiles",
             AssetKind.ChoreoGraph => "Choreo Graphs",
             AssetKind.Step => "Steps",
+            AssetKind.UIDocument => "UI Documents",
+            AssetKind.UITheme => "UI Themes",
+            AssetKind.Font => "Fonts",
             AssetKind.Audio => "Audio",
             AssetKind.Scene => "Scenes",
             AssetKind.Text => "Text",

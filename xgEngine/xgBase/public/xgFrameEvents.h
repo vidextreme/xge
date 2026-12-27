@@ -18,6 +18,7 @@ namespace xg
         PreRender = 2,       // after the between-frames queue, before the player view and Renderer::Render
         PostRender = 3,      // after Renderer::Render
         RendererChanged = 4, // the engine dropped its renderer (ActiveRenderer null) or created a new one
+        Input = 5,           // after the window's events and InputSystem::Update, before anything updates
     };
 
     struct FrameEvent

@@ -190,6 +190,7 @@ namespace xgEditor.CoreCLR
             InspectorButtons.Clear();
             DataSetAccess.Clear();
             ChoreoScripts.Drop();
+            UIScripts.Drop();
             ArchetypeEditorView.DropScripts();
             WeakReference? editorContext = UnloadEditorAssembly();
             Selection.Refresh();
@@ -225,6 +226,7 @@ namespace xgEditor.CoreCLR
         private static void HostScriptTypes()
         {
             ChoreoScripts.Drop();
+            UIScripts.Drop();
             bool hosted = _scripts is not null;
             if (ActorRegistry.ScriptsHostTypes == hosted)
                 return;

@@ -19,6 +19,7 @@
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
+#include "xgUI.h"
 #include "xgVersion.h"
 #if !XG_PLATFORM_WINDOWS
 #include "xgModules.h"
@@ -269,6 +270,58 @@ static bool ApplyAudioJSON(xg::Engine& engine, std::string text, const char* sou
     }
     ApplyAudioTable(engine, table, source);
     return true;
+}
+
+// The UI settings a player gets from its GameSettings.xgs: the theme, the size documents are made for and the fallback fonts.
+static void ApplyUIJSON(xg::Engine& engine, std::string text, const char* source)
+{
+    if (text.empty())
+        return;
+    xg::MemoryStreamUnique stream = xg::CreateMemoryStream(text.data(), text.size());
+    xg::JSON table;
+    if (!stream || !table.Load(*stream))
+    {
+        xg::Log(xg::MessageType::Warning, "%s: the UI settings can't be read", source);
+        return;
+    }
+    const auto parse = [](const std::string& guid, xg::ResourceGUID* out)
+    {
+        return guid.size() == xg::ResourceGUIDTextLength && xg::ParseResourceGUID(guid.c_str(), guid.size(), out);
+    };
+    xg::ResourceGUID theme = {};
+    parse(table.GetString("theme", ""), &theme);
+    std::vector<xg::ResourceGUID> fonts;
+    const std::string list = table.GetString("fallbackFonts", "");
+    for (size_t at = 0; at < list.size();)
+    {
+        const size_t end = (std::min)(list.find(',', at), list.size());
+        xg::ResourceGUID font = {};
+        if (parse(list.substr(at, end - at), &font))
+            fonts.push_back(font);
+        at = end + 1;
+    }
+    struct UITargets
+    {
+        xg::Engine* Engine;
+        std::vector<xg::ui::UISystem*> Systems;
+    } targets = { &engine, {} };
+    engine.VisitScriptModules([](void* user, const xg::ScriptModuleInfo* info)
+        {
+            auto* targets = static_cast<UITargets*>(user);
+            if (!info || info->ModuleId == 0)
+                return;
+            xg::ui::UISystem* ui = targets->Engine->GetSubsystem<xg::ui::UISystem>(info->ModuleId);
+            if (ui && std::find(targets->Systems.begin(), targets->Systems.end(), ui) == targets->Systems.end())
+                targets->Systems.push_back(ui);
+        }, &targets);
+    for (xg::ui::UISystem* ui : targets.Systems)
+    {
+        ui->SetReferenceSize(table.GetFloat("referenceWidth", 1920.0f), table.GetFloat("referenceHeight", 1080.0f));
+        ui->SetFallbackFonts(fonts.data(), static_cast<uint32_t>(fonts.size()));
+        ui->SetDefaultTheme(&theme);
+    }
+    xg::Log(xg::MessageType::Info, "%s: UI settings: made for %.0fx%.0f, %u fallback font(s)", source,
+        table.GetFloat("referenceWidth", 1920.0f), table.GetFloat("referenceHeight", 1080.0f), static_cast<uint32_t>(fonts.size()));
 }
 
 static ConfigResult LoadGameConfig(xg::Engine& engine, const char* path, xg::JSON& json, xg::EngineConfig& config, xg::ReflectStringStore& strings)
@@ -614,6 +667,7 @@ static int RunEngine(int argc, char** argv)
         ApplyPhysicsSettings(engine, gameConfig);
     if (!hasGameSettings || !ApplyAudioJSON(engine, gameSettings.AudioJSON, xg::GameSettingsFileName))
         ApplyAudioSettings(engine, gameConfig);
+    ApplyUIJSON(engine, gameSettings.UIJSON, xg::GameSettingsFileName);
 
 	xg::Log(xg::MessageType::Info, "Initialization complete. Entering main loop.");
 

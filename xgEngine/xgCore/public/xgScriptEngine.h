@@ -3,6 +3,7 @@
 #pragma once
 
 #include "xgLog.h"
+#include "xgTime.h"
 #include "xgScriptHost.h"
 #include "xgScriptMessage.h"
 #include "xgDynamicObject.h"
@@ -239,5 +240,10 @@ namespace xg
 
         // What the process returns when the main loop ends (0 by default).
         virtual void SetExitCode(int code) = 0;
+
+        // The clock, for as long as the engine lives. xg::Time reads it by name.
+        virtual const TimeState* GetTime() const = 0;
+        // How fast game time runs from the next frame on: 1 is normal, 0 stands still.
+        virtual void SetTimeScale(float scale) = 0;
     };
 }

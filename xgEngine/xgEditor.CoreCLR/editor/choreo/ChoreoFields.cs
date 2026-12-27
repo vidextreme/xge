@@ -47,6 +47,7 @@ namespace xgEditor.CoreCLR
 
         public bool Own;
         public bool Linkable;
+        public string LinkTooltip = "Read this value from the Blackboard";
         public string Tooltip = string.Empty;
         public Action? Revert;
         public Action? Menu;
@@ -80,7 +81,7 @@ namespace xgEditor.CoreCLR
                 else
                 {
                     draw.Icon(Icon.Link, center, 11.0f, Style.Color(hit.Hovered() ? StyleColor.Text : StyleColor.TextDim));
-                    Gui.Tooltip("Read this value from the Blackboard");
+                    Gui.Tooltip(LinkTooltip);
                 }
                 if (hit.Clicked())
                 {

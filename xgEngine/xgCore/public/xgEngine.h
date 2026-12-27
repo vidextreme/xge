@@ -123,6 +123,8 @@ namespace xg
         xg::Renderer* GetRenderer() const override;
         void SetExitCode(int code) override { _exitCode = code; }
         int GetExitCode() const { return _exitCode; }
+        const TimeState* GetTime() const override { return &_time; }
+        void SetTimeScale(float scale) override;
     private:
         struct FailedModule
         {
@@ -162,6 +164,8 @@ namespace xg
         };
         std::vector<FrameCallbackEntry> _frameCallbacks;
         float _fixedAccumulator = 0.0f;
+        TimeState _time = { 0.0, 0.0, 0, 1.0f, 0.0f, 0.0f, 1.0f };
+        float _timeScale = 1.0f;
         uint64_t _playerView = 0;
         bool _softwareRendering = true;
         int _playerWidth = 0;

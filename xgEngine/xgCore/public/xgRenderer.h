@@ -8,6 +8,7 @@
 #include "xgRenderPass.h"
 #include "xgRenderScene.h"
 #include "xgUIDraw.h"
+#include "xgUIRender.h"
 #include "xgVec3.h"
 
 namespace xg {
@@ -861,6 +862,12 @@ namespace xg {
         // The edge in texels of the texture that holds the shadow maps of point and spot lights (1024 to 8192, a power of
         // two; 0 = these lights cast none). 4096 until it is set.
         virtual void SetLightShadowAtlas(uint32_t size) = 0;
+
+        // The game's UI of one render view, drawn over everything else in it until the next call (copied; null clears).
+        // Texture ids that don't exist are drawn without a texture.
+        virtual void SetRenderViewUI(uint64_t viewId, const UIRenderList* list) = 0;
+        // The render views and the sizes they were asked for, render textures left out. Returns how many there are.
+        virtual uint32_t GetRenderViews(RenderViewSize* views, uint32_t capacity) const = 0;
     };
 
     // The label when there is no renderer.

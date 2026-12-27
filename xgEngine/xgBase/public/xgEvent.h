@@ -118,7 +118,13 @@ namespace xg {
 
     struct xgTextInputEvent { char Text[32]; };
 
-    struct xgMouseMoveEvent { int X, Y; };
+    struct xgMouseMoveEvent
+    {
+        int X, Y;
+        // The movement itself, for a locked cursor (Relative), which stays where it is.
+        float DeltaX, DeltaY;
+        bool Relative;
+    };
 
     struct xgMouseButtonEvent
     {

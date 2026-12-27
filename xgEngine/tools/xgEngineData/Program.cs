@@ -57,6 +57,7 @@ internal static class Program
         MaterialAssets.Register(pipeline);
         ArchetypeAssets.Register(pipeline);
         PipelineAssets.Register(pipeline);
+        FontAssets.Register(pipeline);
 
         if (newAssets.Count > 0)
             return CreateMetas(pipeline, assets, newAssets);
