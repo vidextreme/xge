@@ -18,6 +18,16 @@ namespace xgEditor.CoreCLR
         {
             ("Full HD", 1920, 1080), ("QHD", 2560, 1440), ("4K", 3840, 2160), ("HD", 1280, 720), ("Steam Deck", 1280, 800), ("Ultrawide", 3440, 1440), ("4:3", 1024, 768), ("Phone", 1080, 2340), ("Phone, Wide", 2340, 1080), ("Tablet", 2048, 1536),
         };
+        // The screen chosen here, for the other previews of UI Documents.
+        internal static (int Width, int Height) ShownScreen
+        {
+            get
+            {
+                (_, int width, int height) = _resolutions[ImUI.RegisteredPanels.OfType<UIDesignerPanel>().FirstOrDefault()?._resolution ?? 0];
+                return (width, height);
+            }
+        }
+
         private static readonly (string Name, string Tooltip)[] _backdrops =
         {
             ("Dark", "A dark grey"), ("Light", "A light grey, to check how readable it is"), ("Game", "What the main camera of the open scenes sees"),

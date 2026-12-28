@@ -14,7 +14,6 @@ namespace xgEditor.CoreCLR
     public sealed partial class UIDesignerPanel
     {
         private sealed record PaletteDrag(UIElementType Type);
-        private sealed record ElementDrag(string[] Ids);
 
         private const string PreviewPopup = "ui_preview_actor";
 
@@ -215,8 +214,8 @@ namespace xgEditor.CoreCLR
                 Drop(parent, index, null);
         }
 
-        private static bool TakesDrag() => DragPayload.Items is { Length: > 0 } items
-            && (items[0] is PaletteDrag or ElementDrag || DragPayload.Asset is { } asset && (UIAssetFiles.IsDocument(asset.Path) || AssetIndex.KindOf(Path.GetExtension(asset.Path).TrimStart('.')) == AssetKind.Image));
+        private bool TakesDrag() => DragPayload.Items is { Length: > 0 } items
+            && (items[0] is PaletteDrag || Dragged().Any() || DragPayload.Asset is { } asset && (UIAssetFiles.IsDocument(asset.Path) || AssetIndex.KindOf(Path.GetExtension(asset.Path).TrimStart('.')) == AssetKind.Image));
 
         private IEnumerable<UIElementData> Dragged() =>
             DragPayload.Items is [ElementDrag drag] ? drag.Ids.Select(id => Document.Find(id)).OfType<UIElementData>() : Array.Empty<UIElementData>();

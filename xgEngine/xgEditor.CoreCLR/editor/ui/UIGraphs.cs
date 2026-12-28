@@ -39,27 +39,6 @@ namespace xgEditor.CoreCLR
 
         public static UIDocumentData? DocumentOf(string graph) => DocumentGuid(graph) is { } guid ? UIAssetReader.Document(guid) : null;
 
-        // A graph of a UI Document opens in the UI Designer, the others in the Choreo Graph Editor.
-        public static void OpenGraph(string path)
-        {
-            if (ProjectService.Assets is { } assets && assets.GuidOf(path) is { } graph && DocumentGuid(graph) is { } document && assets.PathOf(document) is { } owner)
-                UIDesignerPanel.Open(owner).ShowGraph(true);
-            else
-                ChoreoGraphEditorPanel.Open(path);
-        }
-
-        [ContextMenuButton("Open in Choreo Graph Editor", Sources = "navigator", Category = "Scene", Group = "Assets", Priority = 42, Icon = nameof(Icon.Graph), Validate = nameof(IsGraph), Tooltip = "The graph of a UI Document opens in the UI Designer otherwise")]
-        public static void OpenInGraphEditor()
-        {
-            if (SelectedGraph() is { } path)
-                ChoreoGraphEditorPanel.Open(path);
-        }
-
-        private static string? SelectedGraph() => Selection.Objects.OfType<AssetRef>().Select(a => a.Path).FirstOrDefault(ChoreoGraphAsset.IsChoreoGraph);
-
-        [ToolValidator]
-        public static ToolUsability IsGraph() => SelectedGraph() is not null ? ToolUsability.Usable : ToolUsability.NotApplicable;
-
         // An element by its id, else by its name.
         public static UIElementData? Find(UIDocumentData document, string element) => document.Find(element) ?? document.Elements.FirstOrDefault(e => e.Name.Length > 0 && e.Name == element);
 

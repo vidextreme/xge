@@ -15,7 +15,10 @@ namespace xgEditor.CoreCLR
 
     internal sealed record ChoreoHostPreview(string Where, string? Problem, Func<int> Start);
 
-    // What a window that shows a ChoreoGraphView adds to it.
+    // A button at the end of the toolbar that opens what the graph belongs to.
+    internal sealed record ChoreoHostLink(string Label, Icon Icon, Color32 Color, string Tooltip, Action Open);
+
+    // What the asset a graph belongs to adds to a ChoreoGraphView.
     internal interface IChoreoGraphHost
     {
         IReadOnlyList<ChoreoHostCards> Cards { get; }
@@ -28,5 +31,6 @@ namespace xgEditor.CoreCLR
         ChoreoHostDrag? Dragged { get; }
         // What the graph is previewed on, and why it can't be now; null = on an actor with a Choreo Driver.
         ChoreoHostPreview? Preview { get; }
+        ChoreoHostLink? Link { get; }
     }
 }

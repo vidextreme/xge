@@ -15,7 +15,13 @@ namespace xgEditor.CoreCLR
         private static int _hookFrame;
         private readonly ChoreoGraphView _view;
 
-        public ChoreoGraphEditorPanel() => _view = new ChoreoGraphView(this);
+        private readonly UIGraphHost _host;
+
+        public ChoreoGraphEditorPanel()
+        {
+            _host = new UIGraphHost(this, () => _view?.Driver?.Guid ?? string.Empty);
+            _view = new ChoreoGraphView(this, _host);
+        }
 
         public override string Title => "Choreo Graph Editor";
         public override string? MenuPath => "General/Choreo Graph Editor";
@@ -49,8 +55,6 @@ namespace xgEditor.CoreCLR
             string? guid = ChoreoUserState.Breakpoints().Select(b => b.Guid).Append(shown).FirstOrDefault(g => g.Length > 0 && ChoreoPlayView.List(g).Exists(p => p.Id == play));
             if (guid is null || ProjectService.Assets?.PathOf(guid) is not { } path)
                 return;
-            if (UIDesignerPanel.ShowBreak(guid, play, node))
-                return;
             if (panel?._view.Driver is { HasPendingChanges: true, IsShared: false } && shown != guid)
             {
                 Debug.Log($"[Choreo] Paused at a breakpoint in {path}");
@@ -59,9 +63,23 @@ namespace xgEditor.CoreCLR
             Open(path)._view.ShowBreak(play, node);
         }
 
-        protected override void OnGUI() => _view.OnGUI();
-        protected override void OnDestroy() => _view.Close();
-        protected override void OnDisable() => ChoreoGraphView.Hide();
+        protected override void OnGUI()
+        {
+            _view.OnGUI();
+            _host.ReleaseDrag();
+        }
+
+        protected override void OnDestroy()
+        {
+            _view.Close();
+            _host.Drop();
+        }
+
+        protected override void OnDisable()
+        {
+            _host.Hide();
+            ChoreoGraphView.Hide();
+        }
 
         // Hook: XG_UI_TEST_CHOREO=<step>,... (one step every 30 frames from frame 200): open:<path>, select:<title>, slot:<name>,
         // wire:<source title>[=<pin>], comment:<text>, nothing, search:<text>, asset:<title>=<path> (Save as Step Asset),
@@ -79,11 +97,16 @@ namespace xgEditor.CoreCLR
                 return;
             string[] parts = steps[at].Split(':', 2);
             string value = parts.Length > 1 ? parts[1] : string.Empty;
-            if (parts[0] == "open")
+            RunStep(parts[0], value);
+            Debug.Log($"[Choreo] Hook {steps[at]}");
+        }
+
+        internal static void RunStep(string step, string value)
+        {
+            if (step == "open")
                 Open(value);
             else if (ImUI.RegisteredPanels.OfType<ChoreoGraphEditorPanel>().FirstOrDefault() is { _view: { Driver: not null } view })
-                view.RunStep(parts[0], value);
-            Debug.Log($"[Choreo] Hook {steps[at]}");
+                view.RunStep(step, value);
         }
     }
 }

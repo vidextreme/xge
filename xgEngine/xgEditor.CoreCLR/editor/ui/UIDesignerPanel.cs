@@ -29,12 +29,7 @@ namespace xgEditor.CoreCLR
         private string? _pendingPath;
         private string _state = "Normal";
 
-        public UIDesignerPanel()
-        {
-            UndoCommands.Override = ChoreoUndoSource.InPlay;
-            _graph = new ChoreoGraphView(this, this);
-            _graphCards = [new ChoreoHostCards("Elements of the UI Document. Drag one onto the page for the Steps that fit", Icon.Hierarchy, UILook.LayoutColor, () => DrawElements(0.0f))];
-        }
+        public UIDesignerPanel() => UndoCommands.Override = ChoreoUndoSource.InPlay;
 
         public override string Title => "UI Designer";
         public override string? MenuPath => "General/UI Designer";
@@ -77,8 +72,6 @@ namespace xgEditor.CoreCLR
             };
             if (Driver is { } driver)
                 state["asset"] = driver.Path;
-            state["graph"] = _graph.SaveState();
-            state["showGraph"] = _showGraph;
             return state;
         }
 
@@ -94,12 +87,6 @@ namespace xgEditor.CoreCLR
             string asset = LayoutState.Text(state, "asset");
             if (asset.Length > 0 && ProjectService.Assets is { } assets && File.Exists(assets.FullPath(asset)))
                 Edit(asset);
-            if (state["graph"] is JsonObject graph)
-            {
-                graph.Remove("asset");
-                _graph.LoadState(graph);
-            }
-            _showGraph = state["showGraph"] is JsonValue shown && shown.TryGetValue(out bool graphOn) && graphOn;
         }
 
         public void Edit(string path)
@@ -145,8 +132,6 @@ namespace xgEditor.CoreCLR
         private void CloseDocument()
         {
             DropView();
-            DropGraphView();
-            _graph.Close();
             _preview = false;
             _selected.Clear();
             _hidden.Clear();
@@ -161,15 +146,7 @@ namespace xgEditor.CoreCLR
         }
 
         protected override void OnDestroy() => CloseDocument();
-        protected override void OnDisable()
-        {
-            DropView();
-            if (!GraphPreviewsNow)
-                DropGraphView();
-            ChoreoGraphView.Hide();
-        }
-
-        private bool GraphPreviewsNow => Driver is { Error: null } && GraphPreviews;
+        protected override void OnDisable() => DropView();
 
         // ------------------------------------------------------------
         // Selecting and editing
@@ -182,6 +159,12 @@ namespace xgEditor.CoreCLR
             _reveal = true;
             if (Active is not { } active || !StatesOf(active).Contains(_state))
                 _state = "Normal";
+        }
+
+        public void ShowElement(string id)
+        {
+            if (Driver is { Error: null } && Document.Find(id) is { } element)
+                Select(element);
         }
 
         private void ToggleSelected(UIElementData element)
@@ -426,14 +409,6 @@ namespace xgEditor.CoreCLR
             ChoreoUndoSource.SampleInput();
             if (Driver is not null)
                 RunHookStep();
-            _showGraph = ChoreoGraphView.Tabs("##ui_modes", _showGraph ? 1 : 0, "Canvas", "Choreo Graph") == 1;
-            if (_showGraph)
-            {
-                DrawGraph();
-                _menu.OnGUI();
-                ReleaseDrag();
-                return;
-            }
             DrawToolbar();
             float bodyHeight = MathF.Max(Gui.AvailableSize.y - StatusHeight - 4.0f, 160.0f);
             float total = Gui.AvailableSize.x;
@@ -494,8 +469,14 @@ namespace xgEditor.CoreCLR
                 _snap = !_snap;
             if (ChoreoGraphView.ToolbarButton(draw, ref x, "##fit", Icon.None, "Fit View", "Shows the whole screen (F)"))
                 _fit = true;
-            float right = width - MathF.Ceiling(Gui.MeasureText("Preview").x) - 42.0f;
-            if (right > x && ChoreoGraphView.ToolbarButton(draw, ref right, "##preview", Icon.Play, "Preview", "Mouse and keys go to the UI, as in the game. Its events are only named below", _preview, dot: ToggleDot.Check))
+            string? graph = ProjectService.Assets?.PathOf(Document.Graph);
+            bool create = Document.Graph.Length == 0;
+            string open = create ? "Create Choreo Graph..." : "Choreo Graph";
+            float right = MathF.Max(x, width - ChoreoGraphView.ToolbarWidth(Icon.Graph, open) - ChoreoGraphView.ToolbarWidth(Icon.Play, "Preview") - 14.0f);
+            if (ChoreoGraphView.ToolbarButton(draw, ref right, "##graph", Icon.Graph, open, create ? "Makes a graph for this document: what happens when it opens, closes and is used"
+                    : graph is null ? "The Choreo Graph of this document is missing" : $"Opens {graph} in the Choreo Graph Editor", enabled: create || graph is not null, color: AssetIndex.ChoreoGraphColor))
+                OpenGraph();
+            if (ChoreoGraphView.ToolbarButton(draw, ref right, "##preview", Icon.Play, "Preview", "Mouse and keys go to the UI, as in the game. Its events are only named below", _preview, dot: ToggleDot.Check))
                 SetPreview(!_preview);
         }
 

@@ -677,7 +677,7 @@ namespace xgEditor.CoreCLR
                         else
                             menu.Item("Send Signal", Icon.Signal, () => { }, enabled: false, tooltip: Document.Graph.Length == 0 ? "The document has no Choreo Graph" : "The Choreo Graph has no signals");
                         if (signal is not null)
-                            menu.Item("Show in Choreo Graph", Icon.Graph, () => ShowGraph(true, signal), tooltip: "The Graph Signal node it starts");
+                            menu.Item("Show in Choreo Graph", Icon.Graph, () => OpenGraph(signal), tooltip: "The Graph Signal node it starts");
                         menu.List("Call", Paths(true).Select(p => p with { Clicked = () => Do($"Set {name}", () => UIEdit.Call(Document, active, name, p.Keywords)) }).Select(Item).ToList(), 12);
                     });
             }
@@ -713,6 +713,21 @@ namespace xgEditor.CoreCLR
             Flag("Right to Left", Document.RightToLeft, on => Document.RightToLeft = on, "Mirrors Start and End, for languages written from right to left");
         }
 
+        // Opens the document's graph, or makes one first.
+        private void OpenGraph(string? signal = null)
+        {
+            if (Document.Graph.Length == 0)
+            {
+                CreateGraph();
+                return;
+            }
+            if (ProjectService.Assets?.PathOf(Document.Graph) is not { } path)
+                return;
+            ChoreoGraphEditorPanel panel = ChoreoGraphEditorPanel.Open(path);
+            if (signal is not null)
+                panel.View.ShowSignal(signal);
+        }
+
         private void CreateGraph()
         {
             if (Driver is not { } driver)
@@ -721,7 +736,10 @@ namespace xgEditor.CoreCLR
             AssetCreate.ChoreoGraphFor(slash > 0 ? driver.Path[..slash] : AssetIndex.RootFolder, driver.Name, UIGraphs.Create(Document), path =>
             {
                 if (ProjectService.Assets?.GuidOf(path) is { } guid)
+                {
                     Do("Create Choreo Graph", () => { Document.Graph = guid; });
+                    OpenGraph();
+                }
             });
         }
 

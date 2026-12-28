@@ -8,7 +8,7 @@ Game UI is made of three assets, each with one job:
 | --- | --- | --- |
 | UI Document (`.xui`) | What is on the screen, where is it, and which values does it show? | UI Designer |
 | UI Theme (`.xut`) | How does it look: colors, fonts, and the styles of buttons, texts and panels? | UI Theme Editor |
-| Choreo Graph (`.xcg`) | What happens when it opens, is used and closes, and in what order? | UI Designer, **Choreo Graph** tab |
+| Choreo Graph (`.xcg`) | What happens when it opens, is used and closes, and in what order? | Choreo Graph Editor |
 
 The **UIDocument** component on an actor shows a document in the game. C# does the game's part: it holds the values and does the work the graph asks for.
 
@@ -128,13 +128,15 @@ You can type a path, or pick it from the list behind the link icon next to a val
 
 ### 5. The graph
 
-In the document's settings press **Create Choreo Graph...**. The new graph runs in real time, so it also plays while the game is paused. Set its **Signals** to `RewardSignalID`.
+Press **Create Choreo Graph...** in the toolbar of the UI Designer. The graph opens in the Choreo Graph Editor. It runs in real time, so it also plays while the game is paused. Set its **Signals** to `RewardSignalID`.
 
-Go back to the **Canvas** tab, select the button and set **Click** to **Send Signal > Collect**.
+The button is now called **Choreo Graph** and opens the graph again. **UI Document**, in the toolbar of the graph, brings you back. Drag one of the two windows to the side to see both at once.
+
+In the UI Designer, select the button and set **Click** to **Send Signal > Collect**.
 
 ![Click sends the signal Collect](images/ui-event.png)
 
-Then build these flows in the **Choreo Graph** tab:
+Then build these flows in the graph. For a graph of a UI Document, the left column also lists its **Elements**: drag one onto the page to get the Steps that fit it.
 
 ![The graph: Start brings the window in, Collect and Back lead to Close, Closing sends it out](images/ui-graph.png)
 
@@ -147,7 +149,7 @@ Then build these flows in the **Choreo Graph** tab:
 
 An Animate Step with only **From** comes in from there to where the element belongs. With only **To** it leaves. *Concurrent* means that the next node doesn't wait, so the shade and the window move together.
 
-Press **Preview** to watch it. The **UI Preview** tab shows the document while the nodes light up:
+Open the **UI Preview** tab below the graph and press **Preview** to watch it. The tab shows the document while the nodes light up:
 
 ![The graph in preview: the nodes that ran are lit and the UI Preview shows the window](images/ui-graph-preview.png)
 

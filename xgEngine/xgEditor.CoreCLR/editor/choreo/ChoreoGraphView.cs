@@ -386,10 +386,12 @@ namespace xgEditor.CoreCLR
         // Toolbar
         // ------------------------------------------------------------
 
+        internal static float ToolbarWidth(Icon icon, string? label) => label is null ? 26.0f : MathF.Ceiling(Gui.MeasureText(label).x) + (icon == Icon.None ? 16.0f : 32.0f);
+
         internal static bool ToolbarButton(Painter draw, ref float x, string id, Icon icon, string? label, string tooltip, bool on = false, bool enabled = true,
             Color32? color = null, ToggleDot dot = ToggleDot.None)
         {
-            float width = label is null ? 26.0f : MathF.Ceiling(Gui.MeasureText(label).x) + (icon == Icon.None ? 16.0f : 32.0f);
+            float width = ToolbarWidth(icon, label);
             Rect rect = Rect.FromXYWH(x, 3.0f, width, RowHeight);
             x += width + 2.0f;
             return ToggleButton.Draw(draw, id, rect, icon, color, label, null, tooltip, on, enabled, dot).Clicked() && enabled;
@@ -474,6 +476,12 @@ namespace xgEditor.CoreCLR
             }
             if (ToolbarButton(draw, ref x, "##arrange", Icon.Hierarchy, "Arrange", "Lay out the open page, or the selected nodes"))
                 OpenMenu("choreo.arrange", PageTarget(), ArrangeEntries);
+            if (_host?.Link is { } link)
+            {
+                float right = MathF.Max(x, width - ToolbarWidth(link.Icon, link.Label) - 4.0f);
+                if (ToolbarButton(draw, ref right, "##link", link.Icon, link.Label, link.Tooltip, color: link.Color))
+                    link.Open();
+            }
         }
 
         // ------------------------------------------------------------

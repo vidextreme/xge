@@ -1884,7 +1884,7 @@ namespace xgEditor.CoreCLR
                 else if (xg.editor.ControlProfileAsset.IsControlProfile(entry.RelPath))
                     ControlProfileEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ChoreoGraphAsset.IsChoreoGraph(entry.RelPath))
-                    UIGraphs.OpenGraph(entry.RelPath);
+                    ChoreoGraphEditorPanel.Open(entry.RelPath);
                 else if (entry.Kind is AssetKind.UIDocument or AssetKind.UITheme)
                     UICommands.Open(entry.RelPath);
                 else if (ModelEditorPanel.IsModel(entry.RelPath))

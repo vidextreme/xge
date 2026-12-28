@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
 {
     // XG_UI_TEST_UI=<step>,... runs one step every 30 frames from frame 200: open:<path>, theme:<path>[=<style>], select:<name>,
     // add:<type>, state:<state>, left:<tab>, right:<tab>, slot:<name>=<actor>, drag:<x>;<y>, resize:<x>;<y>, menu, preview, safe,
-    // fit, resolution:<n>, backdrop:<n>, undo, redo, save, revert, graph (switches the tab), g:<step of XG_UI_TEST_CHOREO>, styleleft:<tab>, styleright:<tab>.
+    // fit, resolution:<n>, backdrop:<n>, undo, redo, save, revert, graph (its button), g:<step of XG_UI_TEST_CHOREO>, styleleft:<tab>, styleright:<tab>.
     public sealed partial class UIDesignerPanel
     {
         private static readonly string? _hook = Environment.GetEnvironmentVariable("XG_UI_TEST_UI");
@@ -33,6 +33,8 @@ namespace xgEditor.CoreCLR
                 Open(value);
             else if (parts[0] == "theme")
                 UIThemeEditorPanel.Open(pair[0], pair.Length > 1 ? pair[1] : string.Empty);
+            else if (parts[0] == "g")
+                ChoreoGraphEditorPanel.RunStep(value.Split(':')[0], value.Contains(':') ? value[(value.IndexOf(':') + 1)..] : string.Empty);
             else if (parts[0] is "styleleft" or "styleright" or "stylestate")
                 ImUI.RegisteredPanels.OfType<UIThemeEditorPanel>().FirstOrDefault()?.RunStep(parts[0], value);
             else if (ImUI.RegisteredPanels.OfType<UIDesignerPanel>().FirstOrDefault() is { Driver: not null } panel)
@@ -98,10 +100,7 @@ namespace xgEditor.CoreCLR
                     break;
                 }
                 case "graph":
-                    ShowGraph(!_showGraph);
-                    break;
-                case "g":
-                    _graph.RunStep(value.Split(':')[0], value.Contains(':') ? value[(value.IndexOf(':') + 1)..] : string.Empty);
+                    OpenGraph();
                     break;
                 case "menu":
                     OpenElementMenu();

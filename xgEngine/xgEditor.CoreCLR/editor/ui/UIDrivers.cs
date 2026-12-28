@@ -225,12 +225,36 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // One .xui being edited. No UI.
-    public sealed class UIDocumentDriver : UIAssetDriver<UIDocumentData>
+    // The theme a document is shown with, kept up to date with the themes being edited.
+    internal sealed class UIDocumentTheme
     {
         private static readonly UIThemeData _standard = UIThemeData.CreateDefault();
         private UITheme? _theme;
-        private int _themeVersion;
+        private int _version;
+
+        public UITheme Of(UIDocumentData document)
+        {
+            UIThemeData data = UIAssetReader.Theme(UIAssetReader.ThemeGuid(document)) ?? _standard;
+            int version = AssetDrafts.All.OfType<UIThemeDriver>().Sum(d => d.Version);
+            if (_theme is null)
+                _theme = UITheme.Create(data, UIAssetReader.Theme);
+            else if (!ReferenceEquals(_theme.Data, data) || _version != version)
+                _theme.Set(data);
+            _version = version;
+            return _theme;
+        }
+
+        public void Release()
+        {
+            _theme?.Release();
+            _theme = null;
+        }
+    }
+
+    // One .xui being edited. No UI.
+    public sealed class UIDocumentDriver : UIAssetDriver<UIDocumentData>
+    {
+        private readonly UIDocumentTheme _theme = new();
 
         public UIDocumentDriver(string path) : base(path)
         {
@@ -244,26 +268,11 @@ namespace xgEditor.CoreCLR
         protected override void SetMeta(UIDocumentData data, JsonObject? meta) => data.Meta = meta;
 
         // The theme it is shown with: its own, else the project's, as they are being edited.
-        public UITheme Theme
-        {
-            get
-            {
-                string guid = UIAssetReader.ThemeGuid(Data);
-                UIThemeData data = UIAssetReader.Theme(guid) ?? _standard;
-                int version = AssetDrafts.All.OfType<UIThemeDriver>().Sum(d => d.Version);
-                if (_theme is null)
-                    _theme = UITheme.Create(data, UIAssetReader.Theme);
-                else if (!ReferenceEquals(_theme.Data, data) || _themeVersion != version)
-                    _theme.Set(data);
-                _themeVersion = version;
-                return _theme;
-            }
-        }
+        public UITheme Theme => _theme.Of(Data);
 
         public override void Dispose()
         {
-            _theme?.Release();
-            _theme = null;
+            _theme.Release();
             base.Dispose();
         }
 
@@ -344,6 +353,9 @@ namespace xgEditor.CoreCLR
 
         public static UIDocumentData? Document(string guid) =>
             AssetDrafts.All.OfType<UIDocumentDriver>().FirstOrDefault(d => d.Error is null && d.Guid == guid)?.Data ?? Read(guid, UIDocumentData.Parse);
+
+        // The driver that edits this data; null when it is the saved file.
+        internal static UIDocumentDriver? Draft(UIDocumentData data) => AssetDrafts.All.OfType<UIDocumentDriver>().FirstOrDefault(d => ReferenceEquals(d.Data, data));
 
         // The theme a document is shown with: its own, else the project's. Empty: the engine's.
         public static string ThemeGuid(UIDocumentData data) => data.Theme.Length > 0 || ProjectService.Assets is not { } assets ? data.Theme : UISettingsPage.Load(assets.ProjectRoot).Theme;

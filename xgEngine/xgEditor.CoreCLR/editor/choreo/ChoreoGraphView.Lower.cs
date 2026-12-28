@@ -45,15 +45,17 @@ namespace xgEditor.CoreCLR
         {
             List<(string Node, string Value)> watched = User.Watch.Where(w => Graph.FindNode(w.Node) is not null).ToList();
             int flows = _play.IsRunning ? _play.Flows.Count(f => Graph.FindNode(f.Node)?.Kind == ChoreoNodeKind.Step) : 0;
-            _lowerTab = Tabs("##cg_lower_tabs", Math.Clamp(_lowerTab, 0, _host?.LowerTab is null ? 2 : 3),
-                new[] { "Play Log", flows > 0 ? $"Active Flows {flows}" : "Active Flows", watched.Count > 0 ? $"Watch {watched.Count}" : "Watch", _host?.LowerTab }.OfType<string>().ToArray());
+            int open = _lowerTab is >= 0 and < 3 || _lowerTab == 3 && _host?.LowerTab is not null ? _lowerTab : 0;
+            int tab = Tabs("##cg_lower_tabs", open, new[] { "Play Log", flows > 0 ? $"Active Flows {flows}" : "Active Flows", watched.Count > 0 ? $"Watch {watched.Count}" : "Watch", _host?.LowerTab }.OfType<string>().ToArray());
+            if (tab != open)
+                _lowerTab = tab;
             float height = MathF.Max(Gui.AvailableSize.y - 2.0f, 30.0f);
-            if (_lowerTab == 3)
+            if (tab == 3)
             {
                 _host!.DrawLowerTab(new Vector2(width, height));
                 return;
             }
-            if (_lowerTab == 2)
+            if (tab == 2)
             {
                 DrawWatch(watched, height);
                 return;
@@ -63,7 +65,7 @@ namespace xgEditor.CoreCLR
                 Gui.Label("Preview the graph, or press the editor's Play, to see what it does.");
                 return;
             }
-            if (_lowerTab == 0)
+            if (tab == 0)
                 DrawLog(height);
             else
                 DrawFlows(shown, height);
