@@ -56,6 +56,104 @@ namespace xg.ui
         private static UICursorMode _cursor;
         private static bool _reduceMotion;
 
+        // What points at World and Texture documents: the mouse (the middle of the screen while the cursor is locked), always
+        // the middle of the screen, or the ray PointerRay gives.
+        public static UIPointerSource PointerSource
+        {
+            get => _source;
+            set
+            {
+                _source = value;
+                SendPointerSource();
+            }
+        }
+
+        // For PointerSource.Ray: a hand, a VR controller.
+        public static Ray PointerRay
+        {
+            get => _ray;
+            set
+            {
+                _ray = value;
+                SendPointerSource();
+            }
+        }
+
+        // Presses what is pointed at in the scene, as the left mouse button does.
+        public static bool PointerPressed
+        {
+            get => _pressed;
+            set
+            {
+                if (_pressed == value)
+                    return;
+                _pressed = value;
+                SendPointerSource();
+            }
+        }
+
+        private static UIPointerSource _source;
+        private static Ray _ray = new(new Vector3(0.0f, 0.0f, 0.0f), new Vector3(0.0f, 0.0f, 1.0f));
+        private static bool _pressed;
+
+        private static void SendPointerSource()
+        {
+            Vector3Abi origin = new(_ray.origin);
+            Vector3Abi direction = new(_ray.direction);
+            if (UINative.Engine != 0)
+                UINative.XG_UISetPointerSource(UINative.Engine, UINative.Module, _source, &origin, &direction, _pressed ? 1 : 0);
+        }
+
+        internal static void ResetPointer()
+        {
+            _source = UIPointerSource.Mouse;
+            _pressed = false;
+            SendPointerSource();
+        }
+
+        // The ray of the main camera through a point of the screen, x and y from 0 (left, top) to 1.
+        internal static bool TryScreenRay(float x, float y, out Ray ray)
+        {
+            ray = default;
+            ActorID camera = Camera.Main;
+            Span<TransformData> poses = stackalloc TransformData[1];
+            if (camera.Value == 0 || !ComponentData.TryGet(camera, out CameraData lens) || Transform.GetWorlds([camera], poses) != 1)
+                return false;
+            UIStatus status = Status;
+            float aspect = status.ViewHeight > 0.0f ? status.ViewWidth / status.ViewHeight : 16.0f / 9.0f;
+            TransformData eye = poses[0];
+            Camera.ViewBasis(eye, out Vector3 forward, out Vector3 up);
+            Vector3 right = Vector3.Cross(up, forward), origin = new(eye.PositionX, eye.PositionY, eye.PositionZ);
+            bool flat = lens.Projection == CameraProjection.Orthographic;
+            float half = flat ? lens.OrthographicSize : MathF.Tan(lens.VerticalFovRadians(aspect) * 0.5f);
+            Vector3 aside = right * ((x * 2.0f - 1.0f) * half * aspect) + up * ((1.0f - y * 2.0f) * half);
+            ray = flat ? new Ray(origin + aside, forward) : new Ray(origin, (forward + aside).Normalized());
+            return true;
+        }
+
+        // The nearest World or Texture document on a ray, whatever is solid before it. maxDistance 0 = any.
+        public static bool Raycast(Ray ray, out UIHit hit, float maxDistance = 0.0f)
+        {
+            hit = default;
+            UIRayHitAbi found = default;
+            Vector3Abi origin = new(ray.origin);
+            Vector3Abi direction = new(ray.direction);
+            if (UINative.Engine == 0 || UINative.XG_UIRaycast(UINative.Engine, UINative.Module, &origin, &direction, maxDistance, &found) == 0)
+                return false;
+            uint document = found.Document;
+            if (UIRuntime.Views.Find(v => v.Native == document) is not { } view)
+                return false;
+            hit = new UIHit
+            {
+                Document = view,
+                Element = view.FindNative(found.Element),
+                Point = new Vector3(found.Point.X, found.Point.Y, found.Point.Z),
+                Distance = found.Distance,
+                Position = new Vector2(found.X, found.Y),
+            };
+            return true;
+        }
+
         // The size documents are made for unless they say otherwise (Project Settings > UI).
         public static void SetReferenceSize(float width, float height) => UINative.XG_UISetReferenceSize(UINative.Engine, UINative.Module, width, height);
 
@@ -97,6 +195,7 @@ namespace xg.ui
     {
         public static readonly List<UIView> Views = new();
         public static readonly List<UIDocument> Documents = new();
+        public static readonly List<UIInteractionArea> Areas = new();
         private static UIDevice _device = (UIDevice)uint.MaxValue;
 
         public static void Begin()
@@ -105,16 +204,79 @@ namespace xg.ui
             foreach (UIDocument document in Documents.ToArray())
                 document.Sync(false);
             PumpEvents();
+            foreach (UIDocument document in Documents.ToArray())
+                document.PumpControls();
         }
 
-        public static void End() => Refresh();
+        public static void End()
+        {
+            foreach (UIDocument document in Documents.ToArray())
+                document.EndFrame();
+            Place();
+            Refresh();
+        }
 
         // While the game isn't played: what is set up shows in the Game view with its preview values.
         public static void EditTick()
         {
             foreach (UIDocument document in Documents.ToArray())
                 document.Sync(true);
+            Place();
             Refresh();
+        }
+
+        // Once everything has moved.
+        private static void Place()
+        {
+            foreach (UIDocument document in Documents)
+                document.PlaceView();
+            foreach (UIInteractionArea area in Areas)
+                area.Sync();
+        }
+
+        // A press in the editor's preview since the last update.
+        public static bool PreviewPressed;
+        private static bool _previewDown;
+
+        public static UIDocument? StartPreview(string document, ulong target, float scale)
+        {
+            if (!ResourceID.TryParse(document, out ResourceID id))
+                return null;
+            UIDocument made = new() { Document = new UIDocumentRef(id.File), OpenOnStart = false, OwnsActor = true, Previews = true, Target = target, TargetScale = scale };
+            Actor.Create("UI Preview").AddComponent(made);
+            made.Open();
+            if (made.Play is not null)
+                return made;
+            StopPreviews();
+            return null;
+        }
+
+        public static void StopPreviews()
+        {
+            foreach (UIDocument document in Documents.Where(d => d.Previews).ToArray())
+                document.CloseNow();
+        }
+
+        // Before the plays of the preview go on: what was clicked.
+        public static void BeginPreviews() => PumpEvents();
+
+        public static void EndPreviews()
+        {
+            PreviewPressed = false;
+            foreach (UIDocument document in Documents.Where(d => d.Previews).ToArray())
+                document.EndFrame();
+        }
+
+        // The pointer goes to the document opened last, as over a modal one. command: a UICommand, or -1.
+        public static void PreviewInput(float x, float y, float wheel, bool down, bool inside, int command)
+        {
+            if (Documents.LastOrDefault(d => d.Previews && d.View is not null)?.View is not { } view)
+                return;
+            PreviewPressed |= down && inside && !_previewDown || command >= 0;
+            _previewDown = down;
+            view.SendPointer(new UIPointer { X = x, Y = y, WheelY = wheel, Buttons = down ? 1u : 0u, Inside = inside ? 1u : 0u });
+            if (command >= 0)
+                view.SendCommand((UICommand)command);
         }
 
         private static void PumpEvents()
@@ -242,6 +404,10 @@ namespace xg.ui
             foreach (UIView view in Views.ToArray())
                 view.Dispose();
             Documents.Clear();
+            foreach (UIInteractionArea area in Areas)
+                area.Drop();
+            Areas.Clear();
+            UI.ResetPointer();
             UITheme.ClearAll();
             UIFiles.Clear();
             UIFiles.Edited.Clear();

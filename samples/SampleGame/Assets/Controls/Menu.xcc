@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "ff525fb5e1084326977112c1b6d20238",
+    "tags": [],
+    "items": [
+      {
+        "kind": "controls",
+        "path": "",
+        "guid": "42e04de09b484649898a19cf14d9e40d"
+      }
+    ]
+  },
+  "enum": "SampleGame.MenuControlID",
+  "controls": {
+    "Back": {
+      "bindings": [
+        {
+          "type": "Button",
+          "path": "Keyboard/Escape",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Button",
+          "path": "Keyboard/P",
+          "scheme": "KeyboardMouse"
+        },
+        {
+          "type": "Button",
+          "path": "Gamepad/Start",
+          "scheme": "Gamepad"
+        },
+        {
+          "type": "Button",
+          "path": "Gamepad/East",
+          "scheme": "Gamepad"
+        }
+      ]
+    }
+  }
+}

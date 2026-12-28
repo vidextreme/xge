@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "UIDocument.h"
+#include "UILanguage.h"
 
 namespace xg::ui
 {
@@ -43,6 +44,8 @@ namespace xg::ui
 
         constexpr float Whole[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
         constexpr float Clear[4] = {};
+
+        bool IsFor(uint32_t types, UIElementType type) { return (types >> static_cast<uint32_t>(type) & 1u) != 0; }
     }
 
     void DrawTarget::Clear()
@@ -65,11 +68,13 @@ namespace xg::ui
     }
 
     void Document::DrawBox(DrawTarget& target, const DrawState& state, uint32_t transform, float x, float y, float w, float h, const float* fill, float fillOpacity,
-        const float* line, float lineWidth, float corner, uint32_t texture, const float* uv)
+        const float* line, float lineWidth, float corner, uint32_t texture, const float* uv, const Look* gradient)
     {
         const uint32_t color = Pack(fill, fillOpacity);
+        const int32_t blend = gradient ? gradient->Choice(UIProperty::Gradient) : 0;
+        const uint32_t end = blend != 0 ? Pack(gradient->Color(UIProperty::FillEnd), fillOpacity) : 0u;
         const uint32_t outline = lineWidth > 0.0f ? Pack(line, 1.0f) : 0u;
-        if ((color >> 24) == 0 && (outline >> 24) == 0)
+        if ((color >> 24) == 0 && (end >> 24) == 0 && (outline >> 24) == 0)
             return;
         if (w <= 0.0f || h <= 0.0f)
             return;
@@ -100,16 +105,88 @@ namespace xg::ui
         primitive.Transform = transform;
         primitive.Clip = state.Clip;
         primitive.Kind = UIPrimitiveKind::Shape;
+        if (blend != 0)
+        {
+            primitive.FillEnd = end;
+            primitive.Gradient = static_cast<uint32_t>(blend);
+            const float angle = (*gradient)[UIProperty::GradientAngle] * Degrees;
+            const float across = std::cos(angle);
+            const float down = std::sin(angle);
+            const float way = (std::max)(std::abs(across) * w + std::abs(down) * h, 1e-6f);
+            primitive.GradientX = across / way;
+            primitive.GradientY = down / way;
+        }
         target.Primitives.push_back(primitive);
     }
 
-    uint32_t Document::PushClip(DrawTarget& target, const DrawState& state, float x, float y, float w, float h, float corner)
+    void Document::DrawBack(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform)
+    {
+        const Look& look = element.Shown;
+        const auto put = [&](UIPrimitiveKind kind, float x, float y, float w, float h, float corner, float softness, uint32_t fill)
+        {
+            if (w <= 0.0f || h <= 0.0f)
+                return;
+            UIPrimitive primitive = {};
+            const float rect[4] = { x, y, w, h };
+            const float box[4] = { 0.0f, 0.0f, element.W, element.H };
+            std::memcpy(primitive.Rect, rect, sizeof(rect));
+            std::memcpy(primitive.UV, box, sizeof(box));
+            std::fill(primitive.Corners, primitive.Corners + 4, corner);
+            if (kind == UIPrimitiveKind::Shadow)
+                primitive.Corners[1] = look[UIProperty::Corners];
+            primitive.Fill = fill;
+            primitive.Texture = UINoIndex;
+            primitive.Transform = transform;
+            primitive.Clip = state.Clip;
+            primitive.Kind = kind;
+            primitive.Softness = softness;
+            target.Primitives.push_back(primitive);
+        };
+        const uint32_t shadow = Pack(look.Color(UIProperty::Shadow), 1.0f);
+        if ((shadow >> 24) != 0 && IsFor(GetUIPropertyInfo(static_cast<uint32_t>(UIProperty::Shadow))->Types, element.Type))
+        {
+            const float spread = look[UIProperty::ShadowSpread];
+            const float corner = look[UIProperty::Corners];
+            put(UIPrimitiveKind::Shadow, look[UIProperty::ShadowX] - spread, look[UIProperty::ShadowY] - spread, element.W + spread * 2.0f, element.H + spread * 2.0f,
+                corner > 0.0f ? (std::max)(corner + spread, 0.0f) : 0.0f, look[UIProperty::ShadowBlur] * 0.5f, shadow);
+        }
+        if (look[UIProperty::BackgroundBlur] > 0.0f && IsFor(GetUIPropertyInfo(static_cast<uint32_t>(UIProperty::BackgroundBlur))->Types, element.Type))
+            put(UIPrimitiveKind::Backdrop, 0.0f, 0.0f, element.W, element.H, look[UIProperty::Corners], look[UIProperty::BackgroundBlur], 0xFFFFFFFFu);
+    }
+
+    uint32_t Document::PushMask(DrawTarget& target, const Element& element, const DrawState& state)
+    {
+        const std::string& asset = element.Text(TextSlot::Mask);
+        if (asset.empty() || element.W <= 0.0f || element.H <= 0.0f)
+            return state.Clip;
+        const ImageRef found = _host.FindImage(asset);
+        if (found.Texture == 0 || found.Width <= 0.0f || found.Height <= 0.0f)
+            return state.Clip;
+        const uint32_t index = PushClip(target, state, 0.0f, 0.0f, element.W, element.H, 0.0f);
+        if (index == state.Clip)
+            return index;
+        UIClip& clip = target.Clips[index];
+        clip.Texture = target.TextureIndex(found.Texture);
+        const auto fit = static_cast<UIImageFit>(element.Shown.Choice(UIProperty::MaskFit));
+        const float across = element.W / found.Width;
+        const float down = element.H / found.Height;
+        const float scale = fit == UIImageFit::Contain ? (std::min)(across, down) : (std::max)(across, down);
+        const float u = fit == UIImageFit::Stretch ? 0.5f : across / scale * 0.5f;
+        const float v = fit == UIImageFit::Stretch ? 0.5f : down / scale * 0.5f;
+        const float uv[4] = { 0.5f - u, 0.5f - v, 0.5f + u, 0.5f + v };
+        std::memcpy(clip.UV, uv, sizeof(uv));
+        return index;
+    }
+
+    uint32_t Document::PushClip(DrawTarget& target, const DrawState& state, float x, float y, float w, float h, float corner, float soft)
     {
         UIClip clip = {};
         if (!Invert(state.World, clip.Inverse))
             return state.Clip;
         clip.Parent = state.Clip;
         clip.Corner = corner;
+        clip.Softness = soft;
+        clip.Texture = UINoIndex;
         clip.Rect[0] = x;
         clip.Rect[1] = y;
         clip.Rect[2] = (std::max)(w, 0.0f);
@@ -121,8 +198,12 @@ namespace xg::ui
     void Document::DrawLines(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform, float x, float y, float width, int32_t align,
         const float* color, float opacity, const std::vector<TextLine>& lines)
     {
+        const Look& look = element.Shown;
         const uint32_t fill = Pack(color, opacity);
-        if ((fill >> 24) == 0)
+        const uint32_t outline = look[UIProperty::TextOutlineWidth] > 0.0f ? Pack(look.Color(UIProperty::TextOutline), opacity) : 0u;
+        const uint32_t shadow = Pack(look.Color(UIProperty::TextShadow), opacity);
+        const bool effects = (outline >> 24) != 0 || (shadow >> 24) != 0;
+        if ((fill >> 24) == 0 && !effects)
             return;
         TextSystem& fonts = _host.Fonts();
         const TextStyle& style = element.ShapedStyle;
@@ -133,16 +214,43 @@ namespace xg::ui
         const bool exact = Straight(world) && std::abs(shown - state.Size) < 1e-4f * shown;
         const float pixels = state.Size * style.Size;
         const float perPixel = 1.0f / state.Size;
+        const bool fields = effects || Has(UIDocumentFlags::World) || pixels > 256.0f || shown > state.Size * 1.5f;
 
         ShapedText dots;
+        std::vector<PlacedGlyph> placed;
         uint32_t flat = UINoIndex;
         if (Has(UIDocumentFlags::RightToLeft))
             align = align == 0 ? 2 : align == 2 ? 0 : align;
 
-        const auto put = [&](const ShapedGlyph& glyph, float penX, float penY)
+        const auto field = [&](const ShapedGlyph& glyph, float penX, float penY, uint32_t paint, float grow, float blur)
         {
-            if (glyph.Space || glyph.NewLine)
+            AtlasGlyph picture;
+            if (!fonts.GetDistanceGlyph(glyph.Font, glyph.Glyph, style.Bold, picture))
                 return;
+            UIPrimitive primitive = {};
+            primitive.Rect[0] = penX + picture.X * style.Size;
+            primitive.Rect[1] = penY + picture.Y * style.Size;
+            primitive.Rect[2] = picture.Width * style.Size;
+            primitive.Rect[3] = picture.Height * style.Size;
+            primitive.UV[0] = picture.U0;
+            primitive.UV[1] = picture.V0;
+            primitive.UV[2] = picture.U1;
+            primitive.UV[3] = picture.V1;
+            primitive.Fill = paint;
+            primitive.Texture = target.TextureIndex(fonts.PageTexture(picture.Page));
+            primitive.Transform = transform;
+            primitive.Clip = state.Clip;
+            primitive.Kind = UIPrimitiveKind::DistanceGlyph;
+            primitive.Softness = picture.Span * style.Size;
+            const float reach = primitive.Softness * 0.5f;
+            primitive.Corners[1] = (std::min)(grow, reach * 0.9f);
+            primitive.Corners[0] = (std::min)(blur, reach - primitive.Corners[1]);
+            if (primitive.Texture != UINoIndex)
+                target.Primitives.push_back(primitive);
+        };
+
+        const auto picture = [&](const ShapedGlyph& glyph, float penX, float penY)
+        {
             float left = 0.0f;
             float top = 0.0f;
             uint32_t quarter = 0;
@@ -186,28 +294,71 @@ namespace xg::ui
                 target.Primitives.push_back(primitive);
         };
 
-        float baseline = y + (height - natural) * 0.5f + element.Shaped.Ascent * style.Size;
-        for (const TextLine& line : lines)
+        const auto letters = [&](auto&& put)
         {
-            float pen = x + (align == 1 ? (width - line.Width) * 0.5f : align == 2 ? width - line.Width : 0.0f);
-            for (uint32_t i = 0; i < line.Count; ++i)
+            float baseline = y + (height - natural) * 0.5f + element.Shaped.Ascent * style.Size;
+            for (const TextLine& line : lines)
             {
-                const ShapedGlyph& glyph = element.Shaped.Glyphs[line.First + i];
-                put(glyph, pen + glyph.X * style.Size, baseline + glyph.Y * style.Size);
-                pen += TextSystem::GlyphWidth(glyph, style);
+                const float start = x + (align == 1 ? (width - line.Width) * 0.5f : align == 2 ? width - line.Width : 0.0f);
+                TextSystem::Place(element.Shaped, line, style, placed);
+                for (const PlacedGlyph& at : placed)
+                {
+                    const ShapedGlyph& glyph = element.Shaped.Glyphs[at.Index];
+                    if (!glyph.Space && !glyph.NewLine)
+                        put(glyph, start + at.X + glyph.X * style.Size, baseline + glyph.Y * style.Size);
+                }
+                if (line.Ellipsis)
+                {
+                    if (dots.Glyphs.empty())
+                        fonts.Shape("\xE2\x80\xA6", style, dots);
+                    if (!dots.Glyphs.empty())
+                        put(dots.Glyphs[0], line.RightToLeft ? start : start + line.Width - line.Dots, baseline);
+                }
+                baseline += height;
             }
-            if (line.Ellipsis)
-            {
-                if (dots.Glyphs.empty())
-                    fonts.Shape("\xE2\x80\xA6", style, dots);
-                if (!dots.Glyphs.empty())
-                    put(dots.Glyphs[0], pen, baseline);
-            }
-            baseline += height;
-        }
+        };
+
+        const float grow = (outline >> 24) != 0 ? look[UIProperty::TextOutlineWidth] : 0.0f;
+        if ((shadow >> 24) != 0)
+            letters([&](const ShapedGlyph& glyph, float penX, float penY)
+                { field(glyph, penX + look[UIProperty::TextShadowX], penY + look[UIProperty::TextShadowY], shadow, grow, look[UIProperty::TextShadowBlur]); });
+        if ((outline >> 24) != 0)
+            letters([&](const ShapedGlyph& glyph, float penX, float penY) { field(glyph, penX, penY, outline, grow, 0.0f); });
+        if ((fill >> 24) != 0)
+            letters([&](const ShapedGlyph& glyph, float penX, float penY)
+                {
+                    const LetterMode mode = fonts.ModeOf(glyph.Font);
+                    if (mode == LetterMode::DistanceField || (effects || mode == LetterMode::Automatic) && fields)
+                        field(glyph, penX, penY, fill, 0.0f, 0.0f);
+                    else
+                        picture(glyph, penX, penY);
+                });
     }
 
-    float Document::CaretX(const Element& element, size_t caret) const
+    TextLine Document::InputLine(const Element& element) const
+    {
+        TextLine line = {};
+        const std::vector<ShapedGlyph>& glyphs = element.Shaped.Glyphs;
+        while (line.Count < glyphs.size() && !glyphs[line.Count].NewLine)
+            line.Width += TextSystem::GlyphWidth(glyphs[line.Count++], element.ShapedStyle);
+        line.RightToLeft = glyphs.empty() ? element.ShapedStyle.RightToLeft : glyphs[0].RightToLeft;
+        return line;
+    }
+
+    float Document::InputStart(const Element& element, const TextLine& line, float& left, float& room) const
+    {
+        const Look& look = element.Shown;
+        const bool mirrored = Has(UIDocumentFlags::RightToLeft);
+        const float edge = look[UIProperty::OutlineWidth];
+        left = look[mirrored ? UIProperty::PaddingEnd : UIProperty::PaddingStart] + edge;
+        room = (std::max)(element.W - left - look[mirrored ? UIProperty::PaddingStart : UIProperty::PaddingEnd] - edge, 0.0f);
+        if (line.Width >= room)
+            return left - element.TextScroll;
+        const int32_t align = look.Choice(UIProperty::TextAlign);
+        return align == 1 ? left + (room - line.Width) * 0.5f : (align == 2) != mirrored ? left + room - line.Width : left;
+    }
+
+    float Document::CaretX(const Element& element, const TextLine& line, const std::vector<TextCluster>& clusters, size_t caret) const
     {
         size_t shown = caret;
         if (element.Shown.On(UIProperty::Password))
@@ -218,31 +369,41 @@ namespace xg::ui
                 NextCharacter(text, at);
             shown = letters * 3;
         }
-        float x = 0.0f;
-        for (const ShapedGlyph& glyph : element.Shaped.Glyphs)
+        const TextCluster* last = nullptr;
+        for (const TextCluster& cluster : clusters)
         {
-            if (glyph.Cluster >= shown)
-                break;
-            x += TextSystem::GlyphWidth(glyph, element.ShapedStyle);
+            if (shown >= cluster.Start && shown < cluster.End)
+            {
+                const auto before = static_cast<float>(CountLetters(element.ShapedFrom, cluster.Start, shown));
+                const auto all = static_cast<float>((std::max<size_t>)(CountLetters(element.ShapedFrom, cluster.Start, cluster.End), 1));
+                const float share = before / all;
+                return cluster.Left + (cluster.Right - cluster.Left) * (cluster.RightToLeft ? 1.0f - share : share);
+            }
+            if (!last || cluster.Start > last->Start)
+                last = &cluster;
         }
-        return x;
+        return !last ? 0.0f : last->RightToLeft ? last->Left : last->Right;
     }
 
     void Document::DrawInput(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform)
     {
         const Look& look = element.Shown;
-        const float left = look[UIProperty::PaddingStart] + look[UIProperty::OutlineWidth];
-        const float width = (std::max)(element.W - left - look[UIProperty::PaddingEnd] - look[UIProperty::OutlineWidth], 0.0f);
-        const float line = element.Shaped.Height * element.ShapedStyle.Size;
-        const float top = (element.H - line * element.ShapedStyle.LineHeight) * 0.5f;
+        const float height = element.Shaped.Height * element.ShapedStyle.Size;
+        const float top = (element.H - height * element.ShapedStyle.LineHeight) * 0.5f;
         const bool focused = element.Id == _focus && Enabled(element);
+        const TextLine line = InputLine(element);
+        std::vector<TextCluster> clusters;
+        TextSystem::Clusters(element.Shaped, line, element.ShapedStyle, clusters);
+        const float caret = CaretX(element, line, clusters, element.Caret);
+
+        float left = 0.0f;
+        float width = 0.0f;
+        InputStart(element, line, left, width);
+        element.TextScroll = (std::clamp)(element.TextScroll, (std::max)(caret - width, 0.0f), (std::max)(caret, 0.0f));
+        element.TextScroll = (std::min)(element.TextScroll, (std::max)(line.Width - width, 0.0f));
+        const float start = InputStart(element, line, left, width);
         DrawState inside = state;
         inside.Clip = PushClip(target, state, left - 1.0f, 0.0f, width + 2.0f, element.H, 0.0f);
-
-        const float caret = CaretX(element, element.Caret);
-        const float length = CaretX(element, element.Text(TextSlot::Text).size());
-        element.TextScroll = (std::clamp)(element.TextScroll, (std::max)(caret - width, 0.0f), caret);
-        element.TextScroll = (std::min)(element.TextScroll, (std::max)(length - width, 0.0f));
 
         const float* color = look.Color(UIProperty::Color);
         if (element.Text(TextSlot::Text).empty())
@@ -258,21 +419,57 @@ namespace xg::ui
         }
         else
         {
-            const int32_t align = length < width ? look.Choice(UIProperty::TextAlign) : 0;
-            const float start = align == 0 ? left - element.TextScroll : left;
-            if (focused && element.Caret != element.Mark && align == 0)
+            if (focused && element.Caret != element.Mark)
             {
-                const float from = CaretX(element, (std::min)(element.Caret, element.Mark));
-                const float to = CaretX(element, (std::max)(element.Caret, element.Mark));
-                DrawBox(target, inside, transform, start + from, top, to - from, line, color, 0.3f, Clear, 0.0f, 0.0f, UINoIndex, nullptr);
+                const size_t from = (std::min)(element.Caret, element.Mark);
+                const size_t to = (std::max)(element.Caret, element.Mark);
+                const bool secret = look.On(UIProperty::Password);
+                const std::string& text = element.Text(TextSlot::Text);
+                const auto shown = [&](size_t at)
+                {
+                    size_t letters = 0;
+                    for (size_t i = 0; secret && i < (std::min)(at, text.size()); ++letters)
+                        NextCharacter(text, i);
+                    return secret ? letters * 3 : at;
+                };
+                const size_t first = shown(from);
+                const size_t last = shown(to);
+                float begin = 0.0f;
+                float end = -1.0f;
+                const auto flush = [&]
+                {
+                    if (end > begin)
+                        DrawBox(target, inside, transform, start + begin, top, end - begin, height, color, 0.3f, Clear, 0.0f, 0.0f, UINoIndex, nullptr);
+                };
+                for (const TextCluster& cluster : clusters)
+                {
+                    if (cluster.End <= first || cluster.Start >= last)
+                        continue;
+                    const auto all = static_cast<float>((std::max<size_t>)(CountLetters(element.ShapedFrom, cluster.Start, cluster.End), 1));
+                    const float size = cluster.Right - cluster.Left;
+                    float a = size * static_cast<float>(CountLetters(element.ShapedFrom, cluster.Start, (std::max<size_t>)(first, cluster.Start))) / all;
+                    float b = size * static_cast<float>(CountLetters(element.ShapedFrom, cluster.Start, (std::min<size_t>)(last, cluster.End))) / all;
+                    if (cluster.RightToLeft)
+                    {
+                        a = size - a;
+                        b = size - b;
+                        std::swap(a, b);
+                    }
+                    if (end < begin || std::abs(cluster.Left + a - end) > 0.01f)
+                    {
+                        flush();
+                        begin = cluster.Left + a;
+                    }
+                    end = cluster.Left + b;
+                }
+                flush();
             }
-            DrawLines(element, target, inside, transform, start, top, width, align, color, 1.0f, element.Lines);
+            DrawLines(element, target, inside, transform, start, top, line.Width, Has(UIDocumentFlags::RightToLeft) ? 2 : 0, color, 1.0f, { line });
         }
         if (focused && std::fmod(element.CaretTime, 1.0f) < 0.5f)
         {
-            const int32_t align = length < width ? look.Choice(UIProperty::TextAlign) : 0;
-            const float start = align == 1 ? left + (width - length) * 0.5f : align == 2 ? left + width - length : left - element.TextScroll;
-            DrawBox(target, inside, transform, start + caret, top, (std::max)(element.ShapedStyle.Size / 14.0f, 1.0f), line, color, 1.0f, Clear, 0.0f, 0.0f, UINoIndex, nullptr);
+            const float thick = (std::max)(element.ShapedStyle.Size / 14.0f, 1.0f);
+            DrawBox(target, inside, transform, (std::min)(start + caret, left + width + 1.0f - thick), top, thick, height, color, 1.0f, Clear, 0.0f, 0.0f, UINoIndex, nullptr);
         }
     }
 
@@ -288,7 +485,9 @@ namespace xg::ui
         const float w = element.W;
         const float h = element.H;
         const float left = look[UIProperty::PaddingStart];
+        const float textLeft = Has(UIDocumentFlags::RightToLeft) ? look[UIProperty::PaddingEnd] : left;
         const float line = element.Shaped.Height * element.ShapedStyle.Size;
+        const Look* gradient = look.Choice(UIProperty::Gradient) != 0 ? &look : nullptr;
 
         const auto image = [&](const float* tint)
         {
@@ -331,7 +530,7 @@ namespace xg::ui
         {
         case UIElementType::Text:
         {
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr, gradient);
             const float inside = w - left - look[UIProperty::PaddingEnd];
             const float room = h - look[UIProperty::PaddingTop] - look[UIProperty::PaddingBottom];
             const float height = line * element.ShapedStyle.LineHeight * static_cast<float>(element.Lines.size());
@@ -340,31 +539,30 @@ namespace xg::ui
             DrawState text = state;
             if (look.Choice(UIProperty::Overflow) == static_cast<int32_t>(UIOverflow::Clip))
                 text.Clip = PushClip(target, state, 0.0f, 0.0f, w, h, 0.0f);
-            const float start = Has(UIDocumentFlags::RightToLeft) ? look[UIProperty::PaddingEnd] : left;
-            DrawLines(element, target, text, transform, start, top, inside, look.Choice(UIProperty::TextAlign), color, 1.0f, element.Lines);
+            DrawLines(element, target, text, transform, textLeft, top, inside, look.Choice(UIProperty::TextAlign), color, 1.0f, element.Lines);
             break;
         }
         case UIElementType::Image:
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, Clear, 0.0f, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, Clear, 0.0f, corner, UINoIndex, nullptr, gradient);
             image(color);
             DrawBox(target, state, transform, 0.0f, 0.0f, w, h, Clear, 0.0f, outline, lineWidth, corner, UINoIndex, nullptr);
             break;
         case UIElementType::Button:
         {
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr, gradient);
             constexpr float White[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
             image(White);
             DrawState text = state;
             if (look.Choice(UIProperty::Overflow) == static_cast<int32_t>(UIOverflow::Clip))
                 text.Clip = PushClip(target, state, 0.0f, 0.0f, w, h, corner);
             const float height = line * static_cast<float>(element.Lines.size());
-            DrawLines(element, target, text, transform, left, look[UIProperty::PaddingTop] + (h - look[UIProperty::PaddingTop] - look[UIProperty::PaddingBottom] - height) * 0.5f,
+            DrawLines(element, target, text, transform, textLeft, look[UIProperty::PaddingTop] + (h - look[UIProperty::PaddingTop] - look[UIProperty::PaddingBottom] - height) * 0.5f,
                 w - left - look[UIProperty::PaddingEnd], look.Choice(UIProperty::TextAlign), color, 1.0f, element.Lines);
             break;
         }
         case UIElementType::Progress:
         {
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, Clear, 0.0f, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, Clear, 0.0f, corner, UINoIndex, nullptr, gradient);
             const float range = look[UIProperty::Maximum] - look[UIProperty::Minimum];
             const float share = range != 0.0f ? (std::clamp)((look[UIProperty::Value] - look[UIProperty::Minimum]) / range, 0.0f, 1.0f) : 0.0f;
             if (share > 0.0f)
@@ -388,7 +586,7 @@ namespace xg::ui
             const float track = h * 0.35f;
             const float top = (h - track) * 0.5f;
             const float x = (w - knob) * share;
-            DrawBox(target, state, transform, 0.0f, top, w, track, fill, opacity, outline, lineWidth, track * 0.5f, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, top, w, track, fill, opacity, outline, lineWidth, track * 0.5f, UINoIndex, nullptr, gradient);
             const bool mirrored = Has(UIDocumentFlags::RightToLeft);
             DrawBox(target, state, transform, mirrored ? x + knob * 0.5f : 0.0f, top, mirrored ? w - x - knob * 0.5f : x + knob * 0.5f, track, color, 1.0f, Clear, 0.0f,
                 track * 0.5f, UINoIndex, nullptr);
@@ -401,7 +599,7 @@ namespace xg::ui
             const float top = (h - size) * 0.5f;
             const bool mirrored = Has(UIDocumentFlags::RightToLeft);
             const float box = mirrored ? w - left - size : left;
-            DrawBox(target, state, transform, box, top, size, size, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, box, top, size, size, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr, gradient);
             if (look[UIProperty::Value] > 0.5f)
             {
                 const float inset = size * 0.24f;
@@ -413,18 +611,18 @@ namespace xg::ui
             break;
         }
         case UIElementType::Input:
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr, gradient);
             DrawInput(element, target, state, transform);
             break;
         case UIElementType::InputIcon:
         {
             const bool round = _host.Device() == UIDevice::Gamepad && element.Lines.size() == 1 && element.Lines[0].Count == 1;
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, round ? (std::min)(w, h) * 0.5f : corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, round ? (std::min)(w, h) * 0.5f : corner, UINoIndex, nullptr, gradient);
             DrawLines(element, target, state, transform, 0.0f, (h - line) * 0.5f, w, 1, color, 1.0f, element.Lines);
             break;
         }
         default:
-            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr);
+            DrawBox(target, state, transform, 0.0f, 0.0f, w, h, fill, opacity, outline, lineWidth, corner, UINoIndex, nullptr, gradient);
             break;
         }
     }
@@ -479,6 +677,8 @@ namespace xg::ui
         std::memcpy(record.M, element.World, sizeof(record.M));
         record.Opacity = state.Opacity;
         target.Transforms.push_back(record);
+        state.Clip = PushMask(target, element, state);
+        DrawBack(element, target, state, transform);
         DrawContent(element, target, state, transform);
 
         const bool scrolls = element.Type == UIElementType::Scroll || element.Type == UIElementType::List;
@@ -486,7 +686,7 @@ namespace xg::ui
         {
             DrawState inside = state;
             if (scrolls || look.On(UIProperty::Clip))
-                inside.Clip = PushClip(target, state, 0.0f, 0.0f, element.W, element.H, look[UIProperty::Corners]);
+                inside.Clip = PushClip(target, state, 0.0f, 0.0f, element.W, element.H, look[UIProperty::Corners], look[UIProperty::SoftEdge]);
             for (Element* child : element.Children)
             {
                 const float childX = child->X - element.ScrollX;

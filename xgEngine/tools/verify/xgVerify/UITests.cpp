@@ -403,6 +403,154 @@ namespace
         XG_CHECK(info.FirstItem > 4980 && info.FirstItem <= 5000 && info.LastItem >= 5003 && info.LastItem < 5020);
     }
 
+    UIDocumentFlags Both(UIDocumentFlags a, UIDocumentFlags b) { return static_cast<UIDocumentFlags>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b)); }
+
+    struct Scene final : UISceneQuery
+    {
+        bool Wall = false;
+        uint64_t Asked = 0;
+
+        bool GetCamera(UICamera* camera) override
+        {
+            *camera = {};
+            camera->Forward[2] = 1.0f;
+            camera->Up[1] = 1.0f;
+            camera->FieldOfView = 1.5707963f;
+            return true;
+        }
+
+        bool IsBlocked(const float*, const float*, float, uint32_t layers, uint64_t actor) override
+        {
+            Asked = actor;
+            return Wall && layers == 3;
+        }
+    };
+
+    // A panel 2 metres wide, 2 metres before a camera that sees 90 degrees, has the size of half the view's height on screen.
+    void TestWorld()
+    {
+        Rig rig(1000.0f, 1000.0f);
+        Scene scene;
+        rig.UI.SetSceneQuery(&scene);
+        uint32_t root = 0;
+        const uint32_t document = rig.Document(Both(UIDocumentFlags::World, UIDocumentFlags::Modal), 0, &root);
+        UISurfaceDesc surface = {};
+        surface.Size = sizeof(surface);
+        surface.BlockedBy = 3;
+        surface.PixelsPerMetre = 100.0f;
+        surface.Width = 2.0f;
+        surface.Height = 1.0f;
+        surface.Actor = 42;
+        surface.ToWorld[0] = surface.ToWorld[5] = surface.ToWorld[10] = surface.ToWorld[15] = 1.0f;
+        surface.ToWorld[14] = 2.0f;
+        rig.UI.SetSurface(document, &surface);
+        const uint32_t button = rig.Box(document, root, UIElementType::Button, 0.0f, 0.0f, 100.0f, 100.0f);
+        rig.Frame();
+        XG_CHECK(rig.At(document, root, 0.0f, 0.0f, 200.0f, 100.0f));
+
+        const auto status = [&]
+        {
+            UIStatus result = {};
+            result.Size = sizeof(result);
+            rig.UI.GetStatus(&result);
+            return result;
+        };
+        const auto move = [&](float x, float y, bool down)
+        {
+            xgEvent events[2] = {};
+            events[0].Type = xgEventType::MouseMove;
+            events[0].MouseMove.X = static_cast<decltype(events[0].MouseMove.X)>(100.0f + x);
+            events[0].MouseMove.Y = static_cast<decltype(events[0].MouseMove.Y)>(50.0f + y);
+            events[1].Type = down ? xgEventType::MouseButtonDown : xgEventType::MouseButtonUp;
+            events[1].MouseButton.Button = xgMouseButton::Left;
+            rig.UI.UpdateInput(nullptr, nullptr, events, 2, 0.016f);
+            rig.Frame();
+        };
+        move(400.0f, 500.0f, false);
+        XG_CHECK(status().HoverDocument == document && status().HoverElement == button && status().PointerOverUI != 0 && scene.Asked == 42);
+        move(600.0f, 500.0f, false);
+        XG_CHECK(status().PointerOverUI == 0 && status().HoverElement == 0);
+        move(200.0f, 500.0f, false);
+        XG_CHECK(status().PointerOverUI == 0);
+
+        UIEvent events[16];
+        rig.UI.TakeEvents(Module, events, 16);
+        move(400.0f, 500.0f, true);
+        move(400.0f, 500.0f, false);
+        bool clicked = false;
+        const uint32_t sent = rig.UI.TakeEvents(Module, events, 16);
+        for (uint32_t i = 0; i < sent; ++i)
+            clicked |= events[i].Type == UIEventType::Click && events[i].Element == button;
+        XG_CHECK(clicked && status().FocusDocument == 0);
+
+        // Released away from it: held until then, not clicked.
+        move(400.0f, 500.0f, true);
+        move(900.0f, 500.0f, true);
+        XG_CHECK(status().PointerOverUI != 0);
+        move(900.0f, 500.0f, false);
+        clicked = false;
+        const uint32_t more = rig.UI.TakeEvents(Module, events, 16);
+        for (uint32_t i = 0; i < more; ++i)
+            clicked |= events[i].Type == UIEventType::Click;
+        XG_CHECK(!clicked);
+
+        scene.Wall = true;
+        move(400.0f, 500.0f, false);
+        XG_CHECK(status().PointerOverUI == 0);
+        scene.Wall = false;
+        surface.MaxDistance = 1.5f;
+        rig.UI.SetSurface(document, &surface);
+        move(401.0f, 500.0f, false);
+        XG_CHECK(status().PointerOverUI == 0);
+        surface.MaxDistance = 0.0f;
+        rig.UI.SetSurface(document, &surface);
+        move(400.0f, 500.0f, false);
+        XG_CHECK(status().PointerOverUI != 0);
+
+        // What is on the screen comes first.
+        uint32_t top = 0;
+        const uint32_t screen = rig.Document(UIDocumentFlags::None, -5, &top);
+        const uint32_t over = rig.Box(screen, top, UIElementType::Button, 0.0f, 0.0f, 2000.0f, 2000.0f);
+        rig.Frame();
+        move(400.0f, 500.0f, false);
+        XG_CHECK(status().HoverDocument == screen && status().HoverElement == over);
+        rig.UI.DestroyDocument(screen);
+
+        const float origin[3] = { -0.5f, 0.0f, 0.0f };
+        const float ahead[3] = { 0.0f, 0.0f, 3.0f };
+        const float back[3] = { 0.0f, 0.0f, -1.0f };
+        const float behind[3] = { -0.5f, 0.0f, 4.0f };
+        UIRayHit hit = {};
+        XG_CHECK(rig.UI.Raycast(origin, ahead, 3.0f, &hit));
+        XG_CHECK(hit.Document == document && hit.Element == button && hit.Distance > 1.99f && hit.Distance < 2.01f && hit.X > 49.0f && hit.X < 51.0f && hit.Y > 49.0f && hit.Y < 51.0f);
+        XG_CHECK(!rig.UI.Raycast(origin, ahead, 1.0f, &hit) && !rig.UI.Raycast(origin, back, 0.0f, &hit) && !rig.UI.Raycast(behind, back, 0.0f, &hit));
+
+        rig.UI.SetPointerSource(UIPointerSource::Ray, origin, ahead, true);
+        move(999.0f, 1.0f, false);
+        XG_CHECK(status().HoverElement == button);
+        rig.UI.SetPointerSource(UIPointerSource::Ray, origin, ahead, false);
+        move(999.0f, 1.0f, false);
+        clicked = false;
+        const uint32_t last = rig.UI.TakeEvents(Module, events, 16);
+        for (uint32_t i = 0; i < last; ++i)
+            clicked |= events[i].Type == UIEventType::Click && events[i].Element == button;
+        XG_CHECK(clicked);
+
+        // Seen from behind, once it shows there: what is on its left is on the right.
+        UIDocumentDesc desc = {};
+        desc.Size = sizeof(desc);
+        desc.Flags = Both(UIDocumentFlags::World, UIDocumentFlags::DoubleSided);
+        rig.UI.SetDocument(document, &desc);
+        XG_CHECK(rig.UI.Raycast(behind, back, 0.0f, &hit) && hit.X > 49.0f && hit.X < 51.0f);
+        // Turned to whoever looks.
+        desc.Flags = Both(UIDocumentFlags::World, UIDocumentFlags::FaceCamera);
+        rig.UI.SetDocument(document, &desc);
+        const float side[3] = { -4.0f, 0.0f, 2.0f };
+        const float right[3] = { 1.0f, 0.0f, 0.0f };
+        XG_CHECK(rig.UI.Raycast(side, right, 0.0f, &hit) && hit.X > 99.0f && hit.X < 101.0f && hit.Distance > 3.99f && hit.Distance < 4.01f);
+        rig.UI.SetSceneQuery(nullptr);
+    }
+
     void TestStylesAndAnimation()
     {
         Rig rig;
@@ -458,6 +606,7 @@ namespace
         TestControls();
         TestScrollAndList();
         TestStylesAndAnimation();
+        TestWorld();
     }
 
     const verify::VerifyGroup _group("ui", &Run);

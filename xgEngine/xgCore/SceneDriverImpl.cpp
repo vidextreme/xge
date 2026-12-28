@@ -38,6 +38,8 @@ namespace xg
         _physics = static_cast<PhysicsSystemImpl*>(_engine->GetSubsystem<PhysicsSystem>(_moduleId));
         _audio = static_cast<AudioSystemImpl*>(_engine->GetSubsystem<AudioSystem>(_moduleId));
         _ui = _engine->GetSubsystem<ui::UISystem>(_moduleId);
+        if (_ui)
+            _ui->SetSceneQuery(this);
         if (_physics && _archetypes)
         {
             _physics->SetArchetypes(_archetypes);
@@ -195,6 +197,37 @@ namespace xg
         return _audio && _audio->SetBackendModule(path);
     }
 
+    bool SceneDriverImpl::GetCamera(ui::UICamera* camera)
+    {
+        const SceneCamera* main = _renderScene ? _renderScene->GetMainCamera() : nullptr;
+        if (!main)
+            return false;
+        for (int i = 0; i < 3; ++i)
+        {
+            camera->Eye[i] = main->Eye[i];
+            camera->Forward[i] = main->Target[i] - main->Eye[i];
+            camera->Up[i] = main->Up[i];
+        }
+        camera->FieldOfView = main->FieldOfView;
+        camera->FovAxis = main->FovAxis;
+        camera->OrthographicSize = main->OrthographicSize;
+        return true;
+    }
+
+    bool SceneDriverImpl::IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor)
+    {
+        constexpr float Touching = 0.001f;
+        constexpr float Slack = 0.01f;
+        if (!_physics || distance <= Slack)
+            return false;
+        PhysicsHit hits[16] = {};
+        const int32_t count = (std::min)(_physics->RayCastAll(origin, direction, distance - Slack, layers, hits, 16), 16);
+        for (int32_t i = 0; i < count; ++i)
+            if (hits[i].Actor != actor && hits[i].Distance > Touching)
+                return true;
+        return false;
+    }
+
     void SceneDriverImpl::Shutdown()
     {
         if (_physics)
@@ -215,7 +248,10 @@ namespace xg
         _physics = nullptr;
         _audio = nullptr;
         if (_ui)
+        {
             _ui->DetachRenderer();
+            _ui->SetSceneQuery(nullptr);
+        }
         _ui = nullptr;
         _sceneDraws.Reset();
         _drawnBy = nullptr;

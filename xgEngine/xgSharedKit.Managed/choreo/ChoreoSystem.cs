@@ -92,8 +92,8 @@ namespace xg
 
         internal static void Adopt(ChoreoPump pump, Task task) => _left.Add((pump, task));
 
-        // owners: only the drivers and plays of these actors.
-        internal static void Update(float deltaTime, bool previews = false, HashSet<ActorID>? owners = null)
+        // owners: only the drivers and plays of these actors. unscaled: for graphs in real time; as deltaTime when left out.
+        internal static void Update(float deltaTime, bool previews = false, HashSet<ActorID>? owners = null, float? unscaled = null)
         {
             for (int i = _left.Count - 1; i >= 0; i--)
             {
@@ -113,7 +113,7 @@ namespace xg
                 ChoreoPlay play = _plays[i];
                 if (play.IsPreview != previews || !(previews || play.Self.ActiveInHierarchy) || (owners is not null && !owners.Contains(play.Self.ID)))
                     continue;
-                play.Update(deltaTime);
+                play.Update(DeltaOf(play, deltaTime, unscaled));
                 if (i < _plays.Count && !ReferenceEquals(_plays[i], play))
                 {
                     i--;
@@ -124,13 +124,15 @@ namespace xg
             }
         }
 
-        internal static void LateUpdate(float deltaTime, bool previews = false, HashSet<ActorID>? owners = null)
+        private static float DeltaOf(ChoreoPlay play, float deltaTime, float? unscaled) => play.Graph.Data.Time == ChoreoTime.Unscaled ? unscaled ?? deltaTime : deltaTime;
+
+        internal static void LateUpdate(float deltaTime, bool previews = false, HashSet<ActorID>? owners = null, float? unscaled = null)
         {
             if (IsBroken)
                 return;
             foreach (ChoreoPlay play in _plays.ToArray())
                 if (play.IsPreview == previews && (previews || play.Self.ActiveInHierarchy) && (owners is null || owners.Contains(play.Self.ID)))
-                    play.LateUpdate(deltaTime);
+                    play.LateUpdate(DeltaOf(play, deltaTime, unscaled));
         }
 
         internal static void Clear()

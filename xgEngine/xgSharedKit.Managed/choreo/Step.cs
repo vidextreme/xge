@@ -25,6 +25,10 @@ namespace xg
         public float Duration { get; set; }
         // For a Step class that calls SetResult with an actor.
         public bool GivesActor { get; set; }
+        // The engine's own Steps only: it acts on a slot though it asks for no component, or sends signals. A project's Steps
+        // always do both.
+        public bool OnSlot { get; set; }
+        public bool Signals { get; set; }
     }
 
     // Shows a method that returns bool as a condition of a Pick. It should only look, not change anything.

@@ -139,6 +139,10 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.ChoreoGraph, "Create Choreo Graph", folder, "New Choreo Graph", xg.editor.ChoreoGraphAsset.Extension,
                 AssetTemplates.CreateChoreoGraph, path => ChoreoGraphEditorPanel.Open(path));
 
+        // A graph that starts as data, named after what it is for.
+        public static void ChoreoGraphFor(string folder, string name, ChoreoGraphData data, Action<string> created) =>
+            Prompt(AssetKind.ChoreoGraph, "Create Choreo Graph", folder, name, xg.editor.ChoreoGraphAsset.Extension, (target, file) => AssetTemplates.CreateChoreoGraph(target, file, data), created);
+
         // Asks for the name and the [Controls] enum (preset = an enum full name to pick first), then opens the profile.
         public static void ControlProfile(string folder, string? preset = null)
         {

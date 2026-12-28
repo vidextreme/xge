@@ -12,6 +12,7 @@
 #include "spv.ui.textured.h"
 #include <algorithm>
 #include <atomic>
+#include <cfloat>
 #include <cmath>
 #include <bit>
 #include <cstdarg>
@@ -2271,6 +2272,88 @@ namespace xg {
             RenderResources& _resources;
         };
 
+        class GameUIPipeline
+        {
+        public:
+            rhi::PipelineHandle Get(RenderResources& resources, rhi::Format color, bool depth, bool tested)
+            {
+                if (_pipeline || _failed)
+                    return _pipeline;
+                const bool dxil = resources.Device->GetCapabilities().Shaders == ShaderFormat::DXIL;
+                rhi::GraphicsPipelineDesc desc;
+                desc.VS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_gameUiVS, sizeof(shaders::dxil::_gameUiVS) }
+                               : rhi::ShaderBytecode{ shaders::spirv::_gameUiVS, sizeof(shaders::spirv::_gameUiVS) };
+                desc.PS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_gameUiPS, sizeof(shaders::dxil::_gameUiPS) }
+                               : rhi::ShaderBytecode{ shaders::spirv::_gameUiPS, sizeof(shaders::spirv::_gameUiPS) };
+                desc.ColorFormat = color;
+                if (depth)
+                    desc.DepthFormat = RenderResources::DepthFormat;
+                desc.DepthTest = tested;
+                desc.Blend = rhi::BlendMode::Alpha;
+                desc.DebugName = depth ? "World UI" : "Game UI";
+                _pipeline = resources.Device->CreateGraphicsPipeline(desc);
+                _failed = !_pipeline;
+                if (_pipeline)
+                    resources.Variants.Add(rg::PipelineSource::BuiltIn);
+                return _pipeline;
+            }
+
+        private:
+            rhi::PipelineHandle _pipeline;
+            bool _failed = false;
+        };
+
+        // The constants of game.ui.hlsl.
+        struct GameUIConstants
+        {
+            float ToClip[16];
+            uint32_t Buffer;
+            uint32_t Primitives;
+            uint32_t Transforms;
+            uint32_t Clips;
+            uint32_t Textures;
+            uint32_t Backdrop;
+            float Pixel[2];
+        };
+
+        void RecordGameUI(RenderResources& resources, rhi::CommandList& commands, const GameUIList& list, const float* toClip, rhi::PipelineHandle pipeline,
+            uint32_t first, uint32_t count, uint32_t backdrop, float width, float height)
+        {
+            const uint64_t primitives = list.Primitives.size() * sizeof(UIPrimitive);
+            const uint64_t transforms = list.Transforms.size() * sizeof(UITransform);
+            const uint64_t clips = list.Clips.size() * sizeof(UIClip);
+            const uint64_t textures = list.Textures.size() * sizeof(uint32_t);
+            rhi::TransientSlice slice;
+            if (!resources.Device->AllocateTransient(primitives + transforms + clips + textures, 16, slice))
+                return;
+            std::memcpy(slice.Cpu, list.Primitives.data(), static_cast<size_t>(primitives));
+            std::memcpy(slice.Cpu + primitives, list.Transforms.data(), static_cast<size_t>(transforms));
+            if (clips != 0)
+                std::memcpy(slice.Cpu + primitives + transforms, list.Clips.data(), static_cast<size_t>(clips));
+            uint8_t* slots = slice.Cpu + primitives + transforms + clips;
+            for (uint64_t id : list.Textures)
+            {
+                const RenderTextureSlot* texture = resources.FindTexture(id);
+                const uint32_t slot = resources.TextureIndex(id) | (texture && texture->Sampled ? RenderResources::LinearInputBit : 0u);
+                std::memcpy(slots, &slot, sizeof(slot));
+                slots += sizeof(slot);
+            }
+            GameUIConstants constants = {};
+            std::memcpy(constants.ToClip, toClip, sizeof(constants.ToClip));
+            constants.Buffer = resources.Device->BufferIndex(slice.Buffer);
+            constants.Primitives = static_cast<uint32_t>(slice.Offset + first * sizeof(UIPrimitive));
+            constants.Transforms = static_cast<uint32_t>(slice.Offset) + static_cast<uint32_t>(primitives);
+            constants.Clips = constants.Transforms + static_cast<uint32_t>(transforms);
+            constants.Textures = constants.Clips + static_cast<uint32_t>(clips);
+            constants.Backdrop = backdrop;
+            constants.Pixel[0] = 1.0f / width;
+            constants.Pixel[1] = 1.0f / height;
+            Event event(commands, "Game UI (%u)", count);
+            commands.BindPipeline(pipeline);
+            commands.PushConstants(&constants, sizeof(constants));
+            commands.Draw(count * 6);
+        }
+
         // The game's UI over the view, from records in the upload memory: one draw, whatever it shows.
         class GameUIFeature final : public rg::RenderFeature
         {
@@ -2283,90 +2366,265 @@ namespace xg {
                 ViewResources& targets = *setup.View.Find<ViewResources>();
                 if (view.View->UI.Primitives.empty())
                     return;
-                const rhi::PipelineHandle pipeline = Pipeline();
+                const rhi::PipelineHandle pipeline = _pipeline.Get(_resources, RenderResources::ViewTargetFormat, false, false);
                 if (!pipeline)
                     return;
-                rg::PassBuilder pass = setup.Graph.AddPass("View.UI");
-                pass.SetGroup(view.Group);
-                if (const FrameData* frame = setup.Frame.Find<FrameData>())
-                    for (uint64_t target : view.View->ReadTargets)
-                        for (const auto& entry : frame->ViewColors)
-                            if (entry.first == target)
-                                pass.Read(entry.second);
-                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
                 RenderResources* resources = &_resources;
                 const GameUIList* list = &view.View->UI;
-                pass.SetExecute([resources, list, pipeline](rg::PassContext& context) { Record(*resources, context.Commands(), *list, pipeline); });
+                const float width = static_cast<float>(view.View->Width);
+                const float height = static_cast<float>(view.View->Height);
+                for (const Part& part : Split(*list, width))
+                {
+                    rg::TextureRef behind;
+                    if (part.Blur > 0.0f && _resources.DownsamplePipeline[0] && _resources.BlurPipeline[0])
+                        behind = AddBlur(setup, view, targets.Color, part.Blur);
+                    rg::PassBuilder pass = setup.Graph.AddPass("View.UI");
+                    pass.SetGroup(view.Group);
+                    if (const FrameData* frame = setup.Frame.Find<FrameData>())
+                        for (uint64_t target : view.View->ReadTargets)
+                            for (const auto& entry : frame->ViewColors)
+                                if (entry.first == target)
+                                    pass.Read(entry.second);
+                    if (behind)
+                        pass.Read(behind);
+                    targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
+                    pass.SetExecute([resources, list, pipeline, part, behind, width, height](rg::PassContext& context) {
+                        RecordGameUI(*resources, context.Commands(), *list, list->ToClip, pipeline, part.First, part.Count,
+                            behind ? context.BindlessIndex(behind) : UINoIndex, width, height);
+                    });
+                }
             }
 
         private:
-            struct Constants
+            // Primitives drawn in one go. With a Blur, what is in the view before them is blurred by so many pixels first.
+            struct Part
             {
-                float ToClip[16];
-                uint32_t Buffer;
-                uint32_t Primitives;
-                uint32_t Transforms;
-                uint32_t Clips;
-                uint32_t Textures;
+                uint32_t First = 0;
+                uint32_t Count = 0;
+                float Blur = 0.0f;
             };
 
-            rhi::PipelineHandle Pipeline()
+            static constexpr uint32_t MaxBlurs = 8;
+
+            static std::vector<Part> Split(const GameUIList& list, float width)
             {
-                if (_pipeline || _failed)
-                    return _pipeline;
-                const bool dxil = _resources.Device->GetCapabilities().Shaders == ShaderFormat::DXIL;
-                rhi::GraphicsPipelineDesc desc;
-                desc.VS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_gameUiVS, sizeof(shaders::dxil::_gameUiVS) }
-                               : rhi::ShaderBytecode{ shaders::spirv::_gameUiVS, sizeof(shaders::spirv::_gameUiVS) };
-                desc.PS = dxil ? rhi::ShaderBytecode{ shaders::dxil::_gameUiPS, sizeof(shaders::dxil::_gameUiPS) }
-                               : rhi::ShaderBytecode{ shaders::spirv::_gameUiPS, sizeof(shaders::spirv::_gameUiPS) };
-                desc.ColorFormat = RenderResources::ViewTargetFormat;
-                desc.Blend = rhi::BlendMode::Alpha;
-                desc.DebugName = "Game UI";
-                _pipeline = _resources.Device->CreateGraphicsPipeline(desc);
-                _failed = !_pipeline;
-                if (_pipeline)
-                    _resources.Variants.Add(rg::PipelineSource::BuiltIn);
-                return _pipeline;
+                std::vector<Part> parts(1);
+                const auto pixels = [&](uint32_t transform) {
+                    const float* m = list.Transforms[transform].M;
+                    return std::sqrt(m[0] * m[0] + m[1] * m[1]) * std::abs(list.ToClip[0]) * width * 0.5f;
+                };
+                const auto bounds = [&](const UIPrimitive& primitive, float (&box)[4]) {
+                    const float* m = list.Transforms[primitive.Transform].M;
+                    const float grow = primitive.Kind == UIPrimitiveKind::Shadow ? primitive.Softness * 3.0f : 0.0f;
+                    box[0] = box[1] = FLT_MAX;
+                    box[2] = box[3] = -FLT_MAX;
+                    for (int corner = 0; corner < 4; ++corner)
+                    {
+                        const float x = primitive.Rect[0] + ((corner & 1) != 0 ? primitive.Rect[2] + grow : -grow);
+                        const float y = primitive.Rect[1] + ((corner & 2) != 0 ? primitive.Rect[3] + grow : -grow);
+                        const float at[2] = { m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5] };
+                        box[0] = (std::min)(box[0], at[0]);
+                        box[1] = (std::min)(box[1], at[1]);
+                        box[2] = (std::max)(box[2], at[0]);
+                        box[3] = (std::max)(box[3], at[1]);
+                    }
+                };
+                uint32_t blurs = 0;
+                for (uint32_t i = 0; i < static_cast<uint32_t>(list.Primitives.size()); ++i)
+                {
+                    const UIPrimitive& primitive = list.Primitives[i];
+                    Part& part = parts.back();
+                    if (primitive.Kind == UIPrimitiveKind::Backdrop && blurs < MaxBlurs)
+                    {
+                        const float blur = (std::max)(primitive.Softness * pixels(primitive.Transform), 0.5f);
+                        bool again = std::abs(blur - part.Blur) > 0.25f;
+                        if (!again)
+                        {
+                            float mine[4];
+                            bounds(primitive, mine);
+                            for (uint32_t k = part.First; k < i && !again; ++k)
+                            {
+                                float other[4];
+                                bounds(list.Primitives[k], other);
+                                again = other[0] < mine[2] + blur && other[2] > mine[0] - blur && other[1] < mine[3] + blur && other[3] > mine[1] - blur;
+                            }
+                        }
+                        if (again)
+                        {
+                            ++blurs;
+                            if (part.Count == 0)
+                                part.Blur = blur;
+                            else
+                                parts.push_back({ i, 0, blur });
+                        }
+                    }
+                    ++parts.back().Count;
+                }
+                return parts;
             }
 
-            static void Record(RenderResources& resources, rhi::CommandList& commands, const GameUIList& list, rhi::PipelineHandle pipeline)
+            rg::TextureRef AddFilter(rg::ViewSetup& setup, const ViewData& view, rg::TextureRef source, uint32_t width, uint32_t height,
+                rhi::PipelineHandle pipeline, float x, float y, float radius)
             {
-                const uint64_t primitives = list.Primitives.size() * sizeof(UIPrimitive);
-                const uint64_t transforms = list.Transforms.size() * sizeof(UITransform);
-                const uint64_t clips = list.Clips.size() * sizeof(UIClip);
-                const uint64_t textures = list.Textures.size() * sizeof(uint32_t);
-                rhi::TransientSlice slice;
-                if (!resources.Device->AllocateTransient(primitives + transforms + clips + textures, 16, slice))
-                    return;
-                std::memcpy(slice.Cpu, list.Primitives.data(), static_cast<size_t>(primitives));
-                std::memcpy(slice.Cpu + primitives, list.Transforms.data(), static_cast<size_t>(transforms));
-                if (clips != 0)
-                    std::memcpy(slice.Cpu + primitives + transforms, list.Clips.data(), static_cast<size_t>(clips));
-                uint8_t* slots = slice.Cpu + primitives + transforms + clips;
-                for (uint64_t id : list.Textures)
+                rg::TextureInfo info;
+                info.Name = "UI Background Blur";
+                info.Size = rg::SizeMode::Absolute;
+                info.Width = width;
+                info.Height = height;
+                info.Format = RenderResources::ViewColorFormat;
+                info.TargetFormat = RenderResources::ViewTargetFormat;
+                const rg::TextureRef target = setup.Graph.CreateTexture(info);
+                rg::PassBuilder pass = setup.Graph.AddPass("View.UI Blur");
+                pass.SetGroup(view.Group);
+                pass.Read(source);
+                const rg::TextureRef written = pass.WriteColor(target, rhi::LoadOp::DontCare);
+                pass.SetExecute([pipeline, source, x, y, radius](rg::PassContext& context) {
+                    struct FilterConstants
+                    {
+                        uint32_t Inputs[4];
+                        float Params[4];
+                    };
+                    const FilterConstants constants = { { context.BindlessIndex(source), 0, 0, 0 }, { x, y, radius, 0.0f } };
+                    context.Commands().BindPipeline(pipeline);
+                    context.Commands().PushConstants(&constants, sizeof(constants));
+                    context.Commands().Draw(3);
+                });
+                return written;
+            }
+
+            rg::TextureRef AddBlur(rg::ViewSetup& setup, const ViewData& view, rg::TextureRef color, float radius)
+            {
+                uint32_t width = view.View->Width;
+                uint32_t height = view.View->Height;
+                rg::TextureRef current = color;
+                float reach = radius;
+                for (int level = 0; level < 5 && (level == 0 || reach > 12.0f) && width > 8 && height > 8; ++level)
                 {
-                    const RenderTextureSlot* texture = resources.FindTexture(id);
-                    const uint32_t slot = resources.TextureIndex(id) | (texture && texture->Sampled ? RenderResources::LinearInputBit : 0u);
-                    std::memcpy(slots, &slot, sizeof(slot));
-                    slots += sizeof(slot);
+                    const float x = 1.0f / static_cast<float>(width);
+                    const float y = 1.0f / static_cast<float>(height);
+                    width = (width + 1) / 2;
+                    height = (height + 1) / 2;
+                    current = AddFilter(setup, view, current, width, height, _resources.DownsamplePipeline[0], x, y, 0.0f);
+                    reach *= 0.5f;
                 }
-                Constants constants = {};
-                std::memcpy(constants.ToClip, list.ToClip, sizeof(constants.ToClip));
-                constants.Buffer = resources.Device->BufferIndex(slice.Buffer);
-                constants.Primitives = static_cast<uint32_t>(slice.Offset);
-                constants.Transforms = constants.Primitives + static_cast<uint32_t>(primitives);
-                constants.Clips = constants.Transforms + static_cast<uint32_t>(transforms);
-                constants.Textures = constants.Clips + static_cast<uint32_t>(clips);
-                Event event(commands, "Game UI (%u)", static_cast<uint32_t>(list.Primitives.size()));
-                commands.BindPipeline(pipeline);
-                commands.PushConstants(&constants, sizeof(constants));
-                commands.Draw(static_cast<uint32_t>(list.Primitives.size()) * 6);
+                current = AddFilter(setup, view, current, width, height, _resources.BlurPipeline[0], 1.0f / static_cast<float>(width), 0.0f, reach);
+                return AddFilter(setup, view, current, width, height, _resources.BlurPipeline[0], 0.0f, 1.0f / static_cast<float>(height), reach);
             }
 
             RenderResources& _resources;
-            rhi::PipelineHandle _pipeline;
-            bool _failed = false;
+            GameUIPipeline _pipeline;
+        };
+
+        // The game's UI on surfaces in the scene, far ones first: before the post effects, or on the finished picture.
+        class SurfaceUIFeature final : public rg::RenderFeature
+        {
+        public:
+            SurfaceUIFeature(RenderResources& resources, bool post)
+                : RenderFeature(post ? "View.World UI Before Post" : "View.World UI", rg::FeatureScope::View), _resources(resources), _post(post) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                const RenderViewState& state = *view.View;
+                if (_resources.UISurfaces.empty() || state.World != 0 || HasFlag(state.Flags, RenderViewFlags::HideSceneDraws) || DebugSkipsFeatures(state.DebugMode))
+                    return;
+                const float eye[3] = { state.Camera.Eye.x, state.Camera.Eye.y, state.Camera.Eye.z };
+                const float forward[3] = { state.Camera.Target.x - eye[0], state.Camera.Target.y - eye[1], state.Camera.Target.z - eye[2] };
+                xgSharedPtr<std::vector<Shown>> shown = xgMakeShared<std::vector<Shown>>();
+                for (const UISurfaceInScene& surface : _resources.UISurfaces)
+                    if (!surface.List.Primitives.empty() && Has(surface, UISurfaceFlags::AffectedByPost) == _post)
+                        Add(*shown, surface, eye, forward, state.OrthographicSize > 0.0f, view.ViewProjection);
+                if (shown->empty())
+                    return;
+                std::stable_sort(shown->begin(), shown->end(), [](const Shown& a, const Shown& b) { return a.OnTop != b.OnTop ? b.OnTop : a.Away > b.Away; });
+                const rhi::Format format = _post ? RenderResources::SceneColorFormat : RenderResources::ViewTargetFormat;
+                const rhi::PipelineHandle tested = _pipeline.Get(_resources, format, true, true);
+                const rhi::PipelineHandle over = _onTop.Get(_resources, format, true, false);
+                if (!tested || !over)
+                    return;
+                RenderResources* resources = &_resources;
+                const float width = static_cast<float>(state.Width);
+                const float height = static_cast<float>(state.Height);
+                AddViewPass(setup, _post ? "View.World UI Before Post" : "View.World UI", [resources, shown, tested, over, width, height](rg::PassContext& context, const ShadowBinding&) {
+                    for (const Shown& entry : *shown)
+                        RecordGameUI(*resources, context.Commands(), *entry.List, entry.ToClip, entry.OnTop ? over : tested, 0,
+                            static_cast<uint32_t>(entry.List->Primitives.size()), UINoIndex, width, height);
+                }, true);
+            }
+
+        private:
+            struct Shown
+            {
+                const GameUIList* List;
+                float ToClip[16];
+                float Away;
+                bool OnTop;
+            };
+
+            static bool Has(const UISurfaceInScene& surface, UISurfaceFlags flag)
+            {
+                return (static_cast<uint32_t>(surface.Place.Flags) & static_cast<uint32_t>(flag)) != 0;
+            }
+
+            static void Add(std::vector<Shown>& shown, const UISurfaceInScene& surface, const float* eye, const float* forward, bool flat, const float* viewProjection)
+            {
+                float world[16];
+                std::memcpy(world, surface.Place.ToWorld, sizeof(world));
+                if (Has(surface, UISurfaceFlags::FaceCamera))
+                    FaceEye(surface.Place, eye, world);
+                float to[3];
+                for (int i = 0; i < 3; ++i)
+                    to[i] = world[12 + i] + world[i] * surface.Place.Width * 0.5f + world[4 + i] * surface.Place.Height * 0.5f - eye[i];
+                float behind[3];
+                Cross3(world + 4, world, behind);
+                if (!Has(surface, UISurfaceFlags::DoubleSided) && Dot3(behind, flat ? forward : to) <= 0.0f)
+                    return;
+                Shown& entry = shown.emplace_back();
+                entry.List = &surface.List;
+                entry.Away = Dot3(to, to);
+                entry.OnTop = Has(surface, UISurfaceFlags::AlwaysOnTop);
+                for (int row = 0; row < 4; ++row)
+                    for (int column = 0; column < 4; ++column)
+                    {
+                        float sum = 0.0f;
+                        for (int k = 0; k < 4; ++k)
+                            sum += world[row * 4 + k] * viewProjection[k * 4 + column];
+                        entry.ToClip[row * 4 + column] = sum;
+                    }
+            }
+
+            RenderResources& _resources;
+            GameUIPipeline _pipeline;
+            GameUIPipeline _onTop;
+            bool _post;
+        };
+
+        // A render texture that shows only UI: starts empty.
+        class ScreenClearFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit ScreenClearFeature(RenderResources& resources) : RenderFeature("View.Clear", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                const RenderViewState& state = *view.View;
+                ViewResources& targets = setup.View.Add<ViewResources>();
+                char name[48];
+                std::snprintf(name, sizeof(name), "View %llu Color", static_cast<unsigned long long>(state.Id));
+                const RenderTextureSlot& slot = _resources.Textures[static_cast<size_t>(state.Id - 1)];
+                targets.Output = setup.Graph.ImportTexture(name, slot.Texture, state.Width, state.Height, RenderResources::ViewColorFormat,
+                    rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+                rg::PassBuilder pass = setup.Graph.AddPass("View.Clear");
+                pass.SetGroup(view.Group);
+                const float none[4] = {};
+                targets.Output = pass.WriteColor(targets.Output, rhi::LoadOp::Clear, none);
+                targets.Color = targets.Output;
+                pass.SetExecute([](rg::PassContext&) {});
+            }
+
+        private:
+            RenderResources& _resources;
         };
 
         class UIFeature final : public rg::RenderFeature
@@ -2530,9 +2788,11 @@ namespace xg {
         void AddPostFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
         {
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
+            pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, true));
             AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
             pipeline.Add(xgMakeUnique<OutputTransformFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
+            pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, false));
             pipeline.Add(xgMakeUnique<GridFeature>(resources));
             pipeline.Add(xgMakeUnique<DebugLinesFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);
@@ -2575,6 +2835,12 @@ namespace xg {
                         bound, texture);
                 }, drawn, culled);
         }
+    }
+
+    void AddScreenFeatures(rg::RenderPipeline& pipeline, RenderResources& resources)
+    {
+        pipeline.Add(xgMakeUnique<ScreenClearFeature>(resources));
+        pipeline.Add(xgMakeUnique<GameUIFeature>(resources));
     }
 
     void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,

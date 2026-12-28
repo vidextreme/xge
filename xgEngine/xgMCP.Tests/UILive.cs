@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 
 // The game UI tools, called for real on a running editor. The assets go into Assets/UILiveTest, which mustn't exist and is
-// deleted at the end; the open scene gets two actors, which are destroyed again.
+// deleted at the end; the open scene gets three actors, which are destroyed again.
 internal sealed class UILive
 {
     private const string Folder = "Assets/UILiveTest";
@@ -43,9 +43,13 @@ internal sealed class UILive
             await Documents();
             await Designer();
             await Looks();
+            await Effects();
+            await Languages();
             await Component(actors);
             await Play();
+            await Surfaces(actors);
             await Data(actors);
+            await Graphs(actors);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -151,6 +155,67 @@ internal sealed class UILive
         await Settled();
     }
 
+    // Gradients, shadows, background blur, soft edges and masks, on an element and in a style.
+    private async Task Effects()
+    {
+        const string picture = Folder + "/Mask.png";
+        File.WriteAllBytes(Path.Combine(_project, picture), Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="));
+        _check(await Until(async () => !(await Call("asset_find", $$$"""{"path":"{{{picture}}}"}""")).Error, 10.0), "the picture was imported");
+        await Settled();
+        await Edit(Add("Canvas", "Glass", null, $$$"""{"Width":300,"Height":200,"Clip":true,"Fill":"#ffffff","Gradient":"Linear","FillEnd":"#4060ff80","GradientAngle":45,"Shadow":"#000000a0","ShadowY":10,"ShadowBlur":30,"BackgroundBlur":20,"SoftEdge":16,"Mask":"{{{picture}}}","MaskFit":"Cover"}"""),
+            $$$"""{"op":"ui_style","path":"{{{Look}}}","style":"Button.Live","values":{"Shadow":"$Accent","ShadowY":0,"ShadowBlur":24} }""");
+        string glass = (await Find("Glass")).ToJsonString(), look = (await Get("asset_find", $$$"""{"path":"{{{Look}}}"}""")).ToJsonString();
+        _check(new[] { "\"Gradient\":\"Linear\"", "FillEnd", "\"GradientAngle\":45", "\"ShadowBlur\":30", "\"BackgroundBlur\":20", "\"SoftEdge\":16", picture, "Cover" }.All(glass.Contains), "the effects read back: " + glass);
+        _check(look.Contains("ShadowBlur") && look.Contains("\"Shadow\":\"$Accent\""), "a style has a shadow with a token of the theme");
+        _check((await Call("asset_edit", $$$"""{"operations":[{"op":"ui_element_set","path":"{{{Page}}}","element":"Glass","values":{"Gradient":"Sideways"} }]}""")).Error, "a gradient that doesn't exist is refused");
+        _check((await Call("asset_edit", $$$"""{"operations":[{"op":"ui_element_set","path":"{{{Page}}}","element":"Glass","values":{"Mask":"{{{Page}}}"} }]}""")).Error, "a mask has to be a picture");
+        _check((await Call("view_capture", $$$"""{"ui":"{{{Page}}}"}""")).Image, "the document with effects draws");
+        await Edit($$$"""{"op":"ui_element_remove","path":"{{{Page}}}","element":"Glass"}""");
+        await Settled();
+    }
+
+    // The project's UI settings, a fallback font for Hebrew and a mirrored document. Everything is put back.
+    private async Task Languages()
+    {
+        const string font = Folder + "/Hebrew.ttf";
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "gameroot/editor/fonts/NotoSansHebrew.ttf")))
+            root = root.Parent;
+        if (root is null)
+        {
+            _check(false, "gameroot/editor/fonts/NotoSansHebrew.ttf is missing");
+            return;
+        }
+        File.Copy(Path.Combine(root.FullName, "gameroot/editor/fonts/NotoSansHebrew.ttf"), Path.Combine(_project, font));
+        _check(await Until(async () => !(await Call("asset_find", $$$"""{"path":"{{{font}}}"}""")).Error, 10.0), "the font was imported");
+        await Settled();
+        JsonNode before = await Get("ui_get", """{"settings":true}""");
+        _check(before["reference"] is JsonArray { Count: 2 } && before["fallbackFonts"] is JsonArray, "ui_get shows the project's settings: " + before.ToJsonString());
+        try
+        {
+            JsonNode now = await Get("ui_settings_edit", $$$"""{"fallbackFonts":["{{{font}}}"],"reference":[1600,900]}""");
+            _check((string?)now["fallbackFonts"]?[0] == font && (int?)now["reference"]?[0] == 1600, "the fallback fonts and the reference size are set: " + now.ToJsonString());
+            _check((await Get("ui_get", """{"settings":true}""")).ToJsonString() == now.ToJsonString(), "and read back the same");
+            _check((await Call("ui_settings_edit", $$$"""{"fallbackFonts":["{{{Page}}}"]}""")).Error, "a document isn't a font");
+            _check((await Call("ui_settings_edit", $$$"""{"fallbackFonts":["{{{font}}}","{{{font}}}"]}""")).Error, "a font is in the list once");
+            _check((await Call("ui_settings_edit", """{"reference":[10,10]}""")).Error, "a reference size can be too small");
+            _check((await Call("ui_settings_edit", $$$"""{"theme":"{{{font}}}"}""")).Error, "a font isn't a theme");
+            _check((await Call("ui_settings_edit", "{}")).Error, "nothing to change is an error");
+            await Edit($$$"""{"op":"ui_document","path":"{{{Page}}}","rightToLeft":true}""", Add("Text", "Shalom", null, """{"Text":"\u05E9\u05DC\u05D5\u05DD 123"}"""));
+            _check((bool?)(await Get("asset_find", $$$"""{"path":"{{{Page}}}"}"""))["rightToLeft"] == true, "the document is mirrored");
+            _check((string?)(await Find("Shalom"))["values"]?["Text"] == "\u05E9\u05DC\u05D5\u05DD 123", "Hebrew reads back as it was written");
+            _check((await Call("view_capture", $$$"""{"ui":"{{{Page}}}"}""")).Image, "the mirrored document draws");
+            await Edit($$$"""{"op":"ui_document","path":"{{{Page}}}","rightToLeft":false}""", $$$"""{"op":"ui_element_remove","path":"{{{Page}}}","element":"Shalom"}""");
+        }
+        finally
+        {
+            JsonObject back = new() { ["fallbackFonts"] = before["fallbackFonts"]!.DeepClone(), ["reference"] = before["reference"]!.DeepClone() };
+            JsonNode after = await Get("ui_settings_edit", back.ToJsonString());
+            _check(after.ToJsonString() == before.ToJsonString(), "the settings are as they were");
+        }
+        await Settled();
+    }
+
     private async Task<JsonNode> Find(string name) => Element((await Get("asset_find", $$$"""{"path":"{{{Page}}}"}"""))["elements"], "name", name)
         ?? throw new InvalidOperationException("the document has no element " + name);
 
@@ -211,6 +276,68 @@ internal sealed class UILive
         await Until(async () => (string?)(await Get("ui_get", "{}"))["play"] == "Edit");
         _check((double?)(await Get("ui_get", "{}"))["timeScale"] == 1.0, "stop sets the time scale back");
     }
+
+    // Documents in the scene and in a render texture, rays that meet them, and the letters of a font.
+    private async Task Surfaces(List<string> actors)
+    {
+        const string sign = Folder + "/Sign.xui", screen = Folder + "/Screen.xrt", font = Folder + "/Letters.ttf";
+        File.WriteAllText(Path.Combine(_project, screen), """{"version":1,"width":512,"height":256,"format":"rgba8srgb","update":"whenRead"}""");
+        string? fonts = null;
+        for (DirectoryInfo? up = new(AppContext.BaseDirectory); up is not null && fonts is null; up = up.Parent)
+            if (File.Exists(Path.Combine(up.FullName, "gameroot/editor/fonts/NotoSans-Regular.ttf")))
+                fonts = Path.Combine(up.FullName, "gameroot/editor/fonts/NotoSans-Regular.ttf");
+        _check(fonts is not null, "there is a font to import");
+        File.Copy(fonts!, Path.Combine(_project, font));
+        _check(await Until(async () => !(await Call("asset_find", $$$"""{"path":"{{{font}}}"}""")).Error && !(await Call("asset_find", $$$"""{"path":"{{{screen}}}"}""")).Error, 10.0), "the font and the render texture were found");
+        await Settled();
+        await Edit($$$"""{"op":"font","path":"{{{font}}}","letters":"distanceField"}""");
+        _check((string?)(await Get("asset_find", $$$"""{"path":"{{{font}}}"}"""))["letters"] == "distanceField", "the letters of a font are set");
+        _check((await Call("asset_edit", $$$"""{"operations":[{"op":"font","path":"{{{font}}}","letters":"round"}]}""")).Error, "unknown letters are refused");
+        _check((await Call("asset_edit", $$$"""{"operations":[{"op":"font","path":"{{{font}}}","bold":"{{{font}}}"}]}""")).Error, "a font isn't its own bold font");
+
+        string Signs(string type, string name, string values) => $$$"""{"op":"ui_element_add","path":"{{{sign}}}","type":"{{{type}}}","name":"{{{name}}}","values":{{{values}}} }""";
+        await Edit($$$"""{"op":"create","path":"{{{sign}}}"}""",
+            Signs("Toggle", "Lamp", """{"Text":"Lamp","X":100,"Y":50,"WidthMode":"Fixed","Width":200,"HeightMode":"Fixed","Height":60}"""),
+            Signs("Text", "Title", $$$"""{"Text":"Sign","X":10,"Y":10,"Font":"{{{font}}}","FontSize":40,"TextOutline":"#000000","TextOutlineWidth":3,"TextShadow":"#00000080","TextShadowBlur":6}"""));
+        await Settled();
+        string read = (await Get("asset_find", $$$"""{"path":"{{{sign}}}"}""")).ToJsonString();
+        _check(read.Contains("\"TextOutlineWidth\":3") && read.Contains("TextShadowBlur"), "outline and shadow of a text read back");
+        await Scene("""{"op":"create","name":"UILive Sign","as":"sign","position":[0,900,0]}""",
+            $$$"""{"op":"component_add","actor":"$sign","component":"UIDocument","fields":{"Document":"{{{sign}}}","Space":"World","Size":[4,2],"PixelsPerMetre":100,"MaxDistance":8} }""",
+            """{"op":"create","name":"UILive Screen","as":"screen","position":[20,900,0]}""",
+            $$$"""{"op":"component_add","actor":"$screen","component":"UIDocument","fields":{"Document":"{{{sign}}}","Space":"Texture","Texture":"{{{screen}}}"} }""",
+            $$$"""{"op":"component_add","actor":"$screen","component":"UIInteractionArea","fields":{"Texture":"{{{screen}}}","Size":[5.12,2.56]} }""",
+            """{"op":"create","name":"UILive Wall","as":"wall","position":[0,900,-3]}""",
+            """{"op":"component_add","actor":"$wall","component":"ColliderShape"}""");
+        foreach (string name in new[] { "UILive Sign", "UILive Screen", "UILive Wall" })
+            actors.Add((await Get("scene_get", $$$"""{"name":"{{{name}}}"}"""))["actors"]!.AsArray().First()!["id"]!.ToString());
+
+        Task<JsonNode> Ray(double x, double y, double z) => Get("ui_get", new JsonObject { ["ray"] = new JsonObject { ["origin"] = new JsonArray(x, y, z), ["direction"] = new JsonArray(0, 0, 1) } }.ToJsonString());
+        // The middle of the toggle: 200, 80 of 400 x 200 pixels.
+        _check(await Until(async () => (string?)(await Ray(0, 900.2, -5))["path"] == "Lamp"), "a ray meets the sign in the scene: " + (await Ray(0, 900.2, -5)).ToJsonString());
+        JsonNode hit = await Ray(0, 900.2, -5);
+        _check(Near(hit["distance"], 5.0) && Near(hit["position"]?[0], 200.0) && Near(hit["position"]?[1], 80.0), "with its distance and place: " + hit.ToJsonString());
+        _check((await Ray(3, 900, -5))["document"] is null && (await Ray(0, 900.2, 5))["document"] is null, "beside it and behind it there is nothing");
+        _check((await Ray(0, 900.2, -20))["tooFar"] is not null, "too far for its Max Distance");
+        await Until(async () => (await Ray(20, 900, -5))["document"] is not null);
+        hit = await Ray(20, 900, -5);
+        double tall = (double)(await Get("ui_get", """{"settings":true}"""))["reference"]![1]!;
+        _check((string?)hit["asset"] == sign && Near(hit["position"]?[0], tall), "a ray meets the render texture through its area: " + hit.ToJsonString());
+        JsonNode[] open = (await Get("ui_get", "{}"))["open"]!.AsArray().Select(d => d!).ToArray();
+        _check(open.Any(d => (string?)d["space"] == "World") && open.Any(d => (string?)d["space"] == "Texture" && Near(d["width"], tall * 2.0)), "ui_get tells the space of each document");
+
+        await Get("play", """{"action":"play"}""");
+        const string press = """{"action":"press","ray":{"origin":[0,900.2,-5],"direction":[0,0,1]} }""";
+        _check(await Until(async () => (string?)(await Ray(0, 900.2, -5))["blockedBy"] == "UILive Wall"), "the wall is before the sign: " + (await Ray(0, 900.2, -5)).ToJsonString());
+        _check((await Call("ui_input", press)).Error, "nothing is pressed through a wall");
+        _check((await Ray(0, 900.2, -2))["blockedBy"] is null, "nothing is between the wall and the sign");
+        uint sent = (uint)(await Get("ui_input", press.Replace("-5]", "-2]")))["document"]!;
+        _check(await Until(async () => (double?)Element((await Get("ui_get", $$$"""{"document":"{{{sent}}}"}"""))["elements"], "path", "Lamp")!["value"] == 1.0), "a press through a ray turns the lamp on");
+        await Get("play", """{"action":"stop"}""");
+        await Until(async () => (string?)(await Get("ui_get", "{}"))["play"] == "Edit");
+    }
+
+    private static bool Near(JsonNode? value, double wanted) => value is not null && Math.Abs((double)value - wanted) < 0.1;
 
     // A component of the project behind a page: a long list, a two-way value, an event, a text, Follow, and assets that change
     // while the game runs.
@@ -283,6 +410,59 @@ internal sealed class UILive
         await Edit($$$"""{"op":"ui_element_set","path":"{{{bag}}}","element":"Press","values":{"Width":360} }""");
         _check(await Until(async () => (double)(await One("Press"))["rect"]![2]! == width + 60.0, 10.0), "a changed document shows in the running game");
         _check((string?)(await One("Press"))["text"] == "Pressed 1", "and keeps its values");
+        await Get("play", """{"action":"stop"}""");
+        await Until(async () => (string?)(await Get("ui_get", "{}"))["play"] == "Edit");
+    }
+
+    private async Task Graphs(List<string> actors)
+    {
+        const string doc = Folder + "/Flow.xui", flow = Folder + "/Flow.xcg";
+        string Step(string id, string step, string values, string rest = "") => $$$"""{"op":"node_add","path":"{{{flow}}}","kind":"step","id":"{{{id}}}","step":"{{{step}}}","title":"{{{id}}}","values":{{{values}}}{{{rest}}} }""";
+        string On(string id, string signal) => $$$"""{"op":"node_add","path":"{{{flow}}}","kind":"graphSignal","id":"{{{id}}}","signal":"{{{signal}}}"}""";
+        string Link(string from, string to) => $$$"""{"op":"graph_link","path":"{{{flow}}}","from":"{{{from}}}","to":"{{{to}}}"}""";
+        async Task Refused(string operation, string about, string what)
+        {
+            (bool error, JsonNode? data, _) = await Call("asset_edit", $$$"""{"operations":[{{{operation}}}]}""");
+            _check(error && data?.ToString().Contains(about) == true, $"{what}: {data?.ToJsonString()}");
+        }
+        await Edit($$$"""{"op":"create","path":"{{{doc}}}"}""", $$$"""{"op":"create","path":"{{{flow}}}"}""");
+        await Settled();
+        await Refused($$$"""{"op":"ui_element_add","path":"{{{doc}}}","type":"Button","name":"Go","events":{"Click":"signal:Confirmed"} }""", "Choreo Graph", "a signal needs a graph");
+        await Edit($$$"""{"op":"ui_document","path":"{{{doc}}}","graph":"{{{flow}}}"}""",
+            $$$"""{"op":"graph","path":"{{{flow}}}","signals":"MenuSignal","time":"unscaled","keepPlaying":true}""",
+            $$$"""{"op":"graph_slot","path":"{{{flow}}}","slot":"Self","type":"UIDocument"}""",
+            $$$"""{"op":"ui_element_add","path":"{{{doc}}}","type":"Text","name":"Said","values":{"X":100,"Y":100,"Text":"Nothing"} }""",
+            $$$"""{"op":"ui_element_add","path":"{{{doc}}}","type":"Button","name":"Go","values":{"X":100,"Y":200,"Width":200,"Height":50},"events":{"Click":"signal:Confirmed"} }""");
+        await Settled();
+        await Edit(Step("Move", "Animate", """{"Element":"Said","Properties":{"OffsetX":{"to":50}},"Seconds":0.05}"""), Step("Wait", "Wait for Input", """{"Control":"Never"}"""),
+            Step("Blink", "Animate", """{"Element":"Go","Properties":{"OffsetX":{"from":0,"to":400}},"Seconds":0.2,"Repeat":true}""", ""","livesWith":"Wait" """),
+            On("OnGo", "Confirmed"), Step("Say", "Set Text", """{"Element":"Said","Text":"Went"}"""),
+            On("OnBack", "Back"), Step("Shut", "Close UI", """{"Result":"Cancelled"}"""),
+            On("OnClosing", "Closing"), Step("Bye", "Animate", """{"Element":"Said","Properties":{"OffsetX":{"to":300}},"Seconds":0.4}"""),
+            Link("Start", "Move"), Link("Move", "Wait"), Link("OnGo", "Say"), Link("OnBack", "Shut"), Link("OnClosing", "Bye"));
+        JsonNode graph = await Get("asset_find", $$$"""{"path":"{{{flow}}}"}""");
+        JsonNode Node(string id) => graph["nodes"]!.AsArray().First(n => (string?)n!["id"] == id)!;
+        string said = (string)(await Get("asset_find", $$$"""{"path":"{{{doc}}}"}"""))["elements"]!.AsArray().First(e => (string?)e!["name"] == "Said")!["id"]!;
+        _check((string?)graph["time"] == "unscaled" && (bool?)graph["keepPlaying"] == true && (string?)graph["uiDocument"] == doc, "asset_find shows the graph's settings and its document");
+        _check((string?)Node("Blink")["livesWith"] == "Wait" && (string?)Node("Move")["values"]!["Element"] == said && (double?)Node("Move")["values"]!["Properties"]!["OffsetX"]!["to"] == 50.0, "and what its nodes live with, name and move: " + Node("Move").ToJsonString());
+        await Refused($$$"""{"op":"node_set","path":"{{{flow}}}","node":"Wait","livesWith":"Blink"}""", "live", "no circle of Lives With");
+        await Refused($$$"""{"op":"node_set","path":"{{{flow}}}","node":"Say","values":{"Element":"Nobody"} }""", "Nobody", "an element must exist");
+        await Refused($$$"""{"op":"node_set","path":"{{{flow}}}","node":"Move","values":{"Properties":{"Text":{"to":1} } } }""", "animated", "a property must be animatable");
+        await Scene("""{"op":"create","name":"UILive Flow","as":"f"}""", $$$"""{"op":"component_add","actor":"$f","component":"UIDocument","fields":{"Document":"{{{doc}}}","Order":960} }""");
+        actors.Add((await Get("scene_get", """{"name":"UILive Flow"}"""))["actors"]!.AsArray().First()!["id"]!.ToString());
+        await Settled();
+        await Get("play", """{"action":"play"}""");
+        async Task<JsonNode?> One(string name) => (await Call("ui_get", $$$"""{"document":"{{{doc}}}"}""")).Data is JsonObject found ? found["elements"]?.AsArray().FirstOrDefault(e => (string?)e!["path"] == name) : null;
+        async Task<double> At(string name) => (double?)(await One(name))?["rect"]?[0] ?? double.NaN;
+        _check(await Until(async () => await At("Said") == 150.0), $"Start runs when it opens, and Animate moves: {await At("Said")}");
+        HashSet<double> places = new();
+        await Until(async () => places.Add(await At("Go")) && places.Count > 3);
+        _check(places.Count > 3, "a node that lives with another plays beside it");
+        await Get("ui_input", $$$"""{"document":"{{{doc}}}","action":"press","element":"Go"}""");
+        _check(await Until(async () => (string?)(await One("Said"))?["text"] == "Went"), "a click sends its signal to the graph");
+        await Get("ui_input", $$$"""{"document":"{{{doc}}}","action":"back"}""");
+        _check(await Until(async () => await At("Said") is > 151.0 and < 399.0, 2.0), "closing plays the flow of its Closing signal first");
+        _check(await Until(async () => await One("Said") is null), "and then it is gone");
         await Get("play", """{"action":"stop"}""");
         await Until(async () => (string?)(await Get("ui_get", "{}"))["play"] == "Edit");
     }

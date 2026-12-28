@@ -16,12 +16,15 @@ namespace xg
         void SetGameBlocked(bool blocked) override { _blocked = blocked; }
         bool IsGameBlocked() const override { return _blocked; }
         void Consume(const InputConsume* consume) override;
+        const InputState* GetTopState() const override { return &_topState; }
 
     private:
         int SlotOf(int deviceId, bool add);
         void ReleaseAll();
+        void SetTopState(bool all);
 
         InputState _state = {};
+        InputState _topState = {};
         // The devices as they are, and what of them is held back until it is released.
         uint32_t _keys[InputKeyWords] = {};
         uint32_t _hiddenKeys[InputKeyWords] = {};

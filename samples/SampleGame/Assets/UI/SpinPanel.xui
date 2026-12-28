@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "21fe702aa08d48149321f1e5f57d008b",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "caa43fd426fd4955824154b48ae27194"
+      }
+    ]
+  },
+  "scaling": "FixedPixels",
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    },
+    {
+      "id": "be4573bc",
+      "name": "Cube",
+      "description": "What the slider turns",
+      "type": "SampleGame.Spinner, SampleGame.CoreCLR"
+    }
+  ],
+  "root": {
+    "id": "09ff398c",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "8eea99a4",
+        "name": "Back",
+        "type": "Canvas",
+        "values": {
+          "Width": 400,
+          "Height": 300,
+          "AnchorX": "Stretch",
+          "AnchorY": "Stretch",
+          "X": 0,
+          "Y": 0,
+          "EndX": 0,
+          "EndY": 0,
+          "Fill": "#101828f0",
+          "Corners": 28,
+          "OutlineWidth": 3,
+          "Outline": "#3a7bd5"
+        },
+        "children": [
+          {
+            "id": "a48f1413",
+            "name": "Rows",
+            "type": "Column",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 18,
+              "AnchorX": "Stretch",
+              "AnchorY": "Stretch",
+              "X": 40,
+              "Y": 30,
+              "EndX": 40,
+              "EndY": 30
+            },
+            "children": [
+              {
+                "id": "22d26287",
+                "name": "Title",
+                "type": "Text",
+                "style": "Text.Body",
+                "values": {
+                  "Text": "Turntable",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 64,
+                  "Bold": true,
+                  "Color": "#ffffff",
+                  "TextOutline": "#3a7bd5",
+                  "TextOutlineWidth": 3,
+                  "TextShadow": "#000000c0",
+                  "TextShadowY": 5,
+                  "TextShadowBlur": 8
+                }
+              },
+              {
+                "id": "ee7d6138",
+                "name": "Value",
+                "type": "Text",
+                "style": "Text.Body",
+                "values": {
+                  "Text": "{Cube > Spinner.Speed:0} degrees a second",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 30,
+                  "Color": "#c8d4e8"
+                }
+              },
+              {
+                "id": "89d259bd",
+                "name": "Speed",
+                "type": "Slider",
+                "style": "Control.Basic",
+                "values": {
+                  "Height": 44,
+                  "WidthMode": "Fill",
+                  "HeightMode": "Fixed",
+                  "Minimum": -360,
+                  "Maximum": 360
+                },
+                "bindings": {
+                  "Value": {
+                    "from": "Cube > Spinner.Speed",
+                    "twoWay": true
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -151,7 +151,7 @@ namespace xgEditor.CoreCLR
         {
             if (!_preview || UIView.NameOf(type) is not { Length: > 0 } name)
                 return;
-            string calls = element.Data.Events.TryGetValue(name, out string? target) ? $", calls {target}" : string.Empty;
+            string calls = element.Data.Events.TryGetValue(name, out string? target) ? UISignal.TryParse(target, out string? signal) ? $", sends {signal}" : $", calls {target}" : string.Empty;
             _lastEvent = $"{name}: {element.Data.Title}{(value is not null ? $" = {value}" : string.Empty)}{calls}";
         }
 

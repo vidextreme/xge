@@ -57,6 +57,17 @@ namespace xg
 
         public readonly bool GamepadConnected(int slot) => slot >= 0 && slot < MaxGamepads && Gamepad(slot).DeviceId != 0;
 
+        public readonly bool AnyKeyPressed
+        {
+            get
+            {
+                for (int i = 0; i < KeyWords; i++)
+                    if ((Keys[i] & ~PreviousKeys[i]) != 0)
+                        return true;
+                return false;
+            }
+        }
+
         // True when any button of that pad went down this frame.
         public readonly bool GamepadAnyPressed(int slot)
         {
@@ -64,6 +75,19 @@ namespace xg
                 return false;
             InputGamepadData pad = Gamepad(slot);
             return (pad.Buttons & ~pad.PreviousButtons) != 0;
+        }
+
+        public readonly bool AnyPressed
+        {
+            get
+            {
+                if (AnyKeyPressed || (MouseButtons & ~PreviousMouseButtons) != 0)
+                    return true;
+                for (int slot = 0; slot < MaxGamepads; slot++)
+                    if (GamepadAnyPressed(slot))
+                        return true;
+                return false;
+            }
         }
 
         // A copy that holds only what one player owns: the pad in gamepad (-1 = every pad) and, unless keyboardMouse is
@@ -216,6 +240,21 @@ namespace xg
         public static bool GamepadConnected(int slot) => State.GamepadConnected(slot);
         public static bool GamepadAnyPressed(int slot) => State.GamepadAnyPressed(slot);
 
+        // What the UI Document on top may read: also what a modal one holds back from the game below it.
+        internal static ref readonly InputStateData TopState
+        {
+            get
+            {
+                if (_hasTest || ScriptRuntime._enginePtr == 0)
+                    return ref _test;
+                InputStateData* state = XG_InputGetTopState(ScriptRuntime._enginePtr);
+                return ref state == null ? ref _test : ref *state;
+            }
+        }
+
+        // Any key, mouse or gamepad button went down this frame, for "press any key".
+        public static bool AnyPressed => State.AnyPressed;
+
         // For "press a button to join": the first pad slot that had a button go down this frame and isn't in taken,
         // else -1. Slots stay with a pad until it disconnects.
         public static int JoinPressed(ReadOnlySpan<int> taken = default)
@@ -227,6 +266,9 @@ namespace xg
             return -1;
         }
         public static int GamepadCount => State.GamepadCount;
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_InputGetTopState")]
+        private static partial InputStateData* XG_InputGetTopState(nint engine);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_InputGetState")]
         private static partial InputStateData* XG_InputGetState(nint engine);

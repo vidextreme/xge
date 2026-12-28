@@ -77,7 +77,7 @@ namespace xgEditor.CoreCLR
                 bool fits = slot.Type.Length == 0 || type is not null && ActorPicker.Qualifies(owner, type);
                 Gui.PropertyLabel(slot.Name, owner.Value == 0 ? "this actor" : $"{ActorTree.GetName(owner)} (this actor)");
                 if (!fits)
-                    ChoreoFields.Wrapped($"##self_{slot.Id}", $"The graph is made for actors with a {ChoreoCatalog.ShortName(slot.Type)}", ChoreoGraphEditorPanel.IssueColor, 8.0f);
+                    ChoreoFields.Wrapped($"##self_{slot.Id}", $"The graph is made for actors with a {ChoreoCatalog.ShortName(slot.Type)}", ChoreoGraphView.IssueColor, 8.0f);
                 return false;
             }
             if (slot.FilledBy != ChoreoSlotSource.ChoreoDriver)
@@ -115,7 +115,7 @@ namespace xgEditor.CoreCLR
                     if (DragPayload.Items is { } items && items.OfType<ActorID>().FirstOrDefault() is var dragged && dragged.Value != 0 && mouse.x >= rect.min.x && mouse.x <= rect.max.x && mouse.y >= rect.min.y && mouse.y <= rect.max.y)
                     {
                         bool valid = ActorPicker.Qualifies(dragged, type);
-                        Gui.Draw.Rect(rect, valid ? new Color32(92, 200, 120, 255) : ChoreoGraphEditorPanel.IssueColor, 3.0f);
+                        Gui.Draw.Rect(rect, valid ? new Color32(92, 200, 120, 255) : ChoreoGraphView.IssueColor, 3.0f);
                         if (DragPayload.IsDropping)
                         {
                             DragPayload.Take();

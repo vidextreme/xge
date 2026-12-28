@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "6553384445cf4c42848e83ad5412d508",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "481437967d0a41609a692d2ecba08ced"
+      }
+    ]
+  },
+  "scaling": "Scale",
+  "rightToLeft": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    }
+  ],
+  "root": {
+    "id": "f8cf065b",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "6213f5eb",
+        "name": "Panel",
+        "type": "Column",
+        "values": {
+          "WidthMode": "Fixed",
+          "HeightMode": "Fit",
+          "Gap": 18,
+          "X": 60,
+          "Y": 40,
+          "Width": 760,
+          "PaddingStart": 36,
+          "PaddingEnd": 36,
+          "PaddingTop": 30,
+          "PaddingBottom": 30,
+          "Fill": "#182818f0",
+          "Corners": 24
+        },
+        "children": [
+          {
+            "id": "b2032fd8",
+            "name": "Title",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "الإعدادات",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 52,
+              "Bold": true,
+              "Color": "#ffffff"
+            }
+          },
+          {
+            "id": "6af55158",
+            "name": "Music",
+            "type": "Toggle",
+            "style": "Control.Basic",
+            "values": {
+              "Text": "الموسيقى",
+              "HeightMode": "Fit",
+              "FontSize": 32,
+              "Value": 1
+            }
+          },
+          {
+            "id": "fe277203",
+            "name": "Volume Name",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "مستوى الصوت: 70%",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 32,
+              "Color": "#e8eef8"
+            }
+          },
+          {
+            "id": "6cbe3635",
+            "name": "Volume",
+            "type": "Slider",
+            "style": "Control.Basic",
+            "values": {
+              "Height": 40,
+              "WidthMode": "Fill",
+              "HeightMode": "Fixed",
+              "Value": 0.7
+            }
+          },
+          {
+            "id": "86c605a8",
+            "name": "Name",
+            "type": "Input",
+            "style": "Control.Basic",
+            "values": {
+              "Text": "سارة",
+              "FontSize": 28,
+              "WidthMode": "Fill",
+              "HeightMode": "Fixed",
+              "Height": 60
+            }
+          },
+          {
+            "id": "c439bc8c",
+            "name": "Buttons",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 16
+            },
+            "children": [
+              {
+                "id": "25de9e1b",
+                "name": "Save",
+                "type": "Button",
+                "style": "Button.Main",
+                "values": {
+                  "Text": "حفظ",
+                  "FontSize": 30,
+                  "WidthMode": "Fixed",
+                  "Width": 200,
+                  "HeightMode": "Fixed",
+                  "Height": 64
+                }
+              },
+              {
+                "id": "935bb834",
+                "name": "Cancel",
+                "type": "Button",
+                "style": "Button.Main",
+                "values": {
+                  "Text": "إلغاء",
+                  "FontSize": 30,
+                  "WidthMode": "Fixed",
+                  "Width": 200,
+                  "HeightMode": "Fixed",
+                  "Height": 64
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

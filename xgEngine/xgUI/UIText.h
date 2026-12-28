@@ -6,6 +6,7 @@
 
 struct FT_LibraryRec_;
 struct FT_FaceRec_;
+struct hb_font_t;
 
 namespace xg
 {
@@ -14,12 +15,13 @@ namespace xg
 
 namespace xg::ui
 {
-    // One letter as it is drawn: a glyph of a font, not a character, so later scripts can join, split and reorder them.
+    // One picture of a text: a glyph of a font, not a character, as scripts join, split and reorder those. They are kept in reading
+    // order; TextSystem::Place says where they show.
     struct ShapedGlyph
     {
         uint32_t Font;
         uint32_t Glyph;
-        // The first byte of the characters it stands for, and how many there are.
+        // The first byte of the characters it stands for, and how many there are. Glyphs of the same characters share them.
         uint32_t Cluster;
         uint32_t Length;
         // For a font size of 1.
@@ -29,6 +31,12 @@ namespace xg::ui
         bool Space;
         bool Break;
         bool NewLine;
+        // Letter spacing goes after it.
+        bool Loose;
+        // Odd: right to left.
+        uint8_t Level;
+        // Which way its paragraph runs.
+        bool RightToLeft;
     };
 
     struct TextLine
@@ -38,6 +46,27 @@ namespace xg::ui
         float Width;
         // The dots after a line that was cut.
         bool Ellipsis;
+        float Dots;
+        // The spaces at its end, which Width leaves out.
+        float Hang;
+        bool RightToLeft;
+    };
+
+    struct PlacedGlyph
+    {
+        uint32_t Index;
+        // From the left end of the line to the pen.
+        float X;
+    };
+
+    // Characters that show as one, from left to right.
+    struct TextCluster
+    {
+        uint32_t Start;
+        uint32_t End;
+        float Left;
+        float Right;
+        bool RightToLeft;
     };
 
     struct TextStyle
@@ -47,6 +76,8 @@ namespace xg::ui
         float Spacing = 0.0f;
         float LineHeight = 1.0f;
         bool Bold = false;
+        // The document is mirrored: text without a direction of its own runs from the right.
+        bool RightToLeft = false;
 
         bool operator==(const TextStyle& other) const = default;
     };
@@ -58,6 +89,16 @@ namespace xg::ui
         float Ascent = 0.0f;
         float Descent = 0.0f;
         float Height = 0.0f;
+    };
+
+    // How a font's letters are drawn (the font's asset settings).
+    enum class LetterMode : uint32_t
+    {
+        // Pictures at the size shown; distance fields in the world, for very big or growing letters and for effects.
+        Automatic = 0,
+        // Distance fields only for effects.
+        Bitmap = 1,
+        DistanceField = 2,
     };
 
     struct AtlasGlyph
@@ -72,6 +113,8 @@ namespace xg::ui
         float V0 = 0.0f;
         float U1 = 0.0f;
         float V1 = 0.0f;
+        // A distance field: how far it reaches from one end to the other, for a font size of 1.
+        float Span = 0.0f;
         // What the picture's pixels are to the size asked for: big letters are drawn from a smaller picture.
         float Scale = 1.0f;
     };
@@ -99,22 +142,38 @@ namespace xg::ui
         void Shape(std::string_view text, const TextStyle& style, ShapedText& result);
         // width < 0: only at line ends in the text. maxLines 0: any number.
         void BreakLines(const ShapedText& text, const TextStyle& style, float width, bool wrap, uint32_t maxLines, bool ellipsis, std::vector<TextLine>& lines);
-        static float GlyphWidth(const ShapedGlyph& glyph, const TextStyle& style) { return glyph.Advance * style.Size + style.Spacing; }
+        static float GlyphWidth(const ShapedGlyph& glyph, const TextStyle& style) { return glyph.Advance * style.Size + (glyph.Loose ? style.Spacing : 0.0f); }
+        // The glyphs of a line from left to right.
+        static void Place(const ShapedText& text, const TextLine& line, const TextStyle& style, std::vector<PlacedGlyph>& placed);
+        static void Clusters(const ShapedText& text, const TextLine& line, const TextStyle& style, std::vector<TextCluster>& clusters);
 
         // size in pixels, fraction of a pixel to the right in quarters. False for a glyph without a picture.
         bool GetGlyph(uint32_t font, uint32_t glyph, bool bold, float size, uint32_t quarter, AtlasGlyph& result);
+        // A distance field; the result's position, size and span are for a font size of 1.
+        bool GetDistanceGlyph(uint32_t font, uint32_t glyph, bool bold, AtlasGlyph& result);
+        LetterMode ModeOf(uint32_t font);
         // The renderer's id of a page.
         uint64_t PageTexture(uint32_t page) const { return page < _pages.size() ? _pages[page].Texture : 0; }
         void Upload();
 
     private:
+        static constexpr uint32_t RegularWeight = 400;
+        static constexpr uint32_t BoldWeight = 700;
+
         struct Font
         {
             ResourceGUID Asset = {};
             ResourceGUID BoldAsset = {};
+            // The weight asked of a variable font.
+            uint32_t Weight = RegularWeight;
+            // It has weights to choose from; its letters are bold as they are.
+            bool Variable = false;
+            bool Heavy = false;
             std::vector<uint8_t> Data;
             FT_FaceRec_* Face = nullptr;
+            hb_font_t* Shaper = nullptr;
             uint32_t PixelSize = 0;
+            LetterMode Mode = LetterMode::Automatic;
             bool Tried = false;
         };
 
@@ -156,8 +215,15 @@ namespace xg::ui
             bool Empty = false;
         };
 
-        uint32_t FontOf(const ResourceGUID& asset);
+        uint32_t FontOf(const ResourceGUID& asset, uint32_t weight = RegularWeight);
+        // The font for bold text: its bold file, or a variable font at that weight, or itself.
+        uint32_t BoldOf(uint32_t font);
         Font* Load(uint32_t font);
+        static void Free(Font& font);
+        void Miss(uint32_t character);
+        void ForgetMissing();
+        // Puts a picture of alphas into the atlas; false when there is no room left.
+        bool Store(const uint8_t* pixels, int32_t width, int32_t height, ptrdiff_t pitch, AtlasGlyph& glyph);
         bool Place(int32_t width, int32_t height, uint32_t& page, int32_t& x, int32_t& y);
         void Clear();
 
@@ -166,6 +232,10 @@ namespace xg::ui
         FT_LibraryRec_* _library = nullptr;
         std::vector<std::unique_ptr<Font>> _fonts;
         std::vector<uint32_t> _fallbacks;
+        // Characters no font has, one per script, and the frames until that is said: fallback fonts may still come.
+        std::vector<uint32_t> _missing;
+        size_t _missingSaid = 0;
+        uint32_t _missingWait = 0;
         std::vector<Page> _pages;
         std::unordered_map<GlyphKey, CachedGlyph, GlyphHash> _glyphs;
         uint32_t _version = 1;

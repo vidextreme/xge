@@ -557,6 +557,122 @@ internal static partial class Program
         Took();
     }
 
+    private static void TestChoreoLivesWith()
+    {
+        ChoreoBuilder g = new();
+        ChoreoNode owner = g.Log("owner", 0.5f), glow = g.Log("glow", -1.0f), after = g.Log("after");
+        glow.LivesWith = owner.Id;
+        ChoreoNode never = g.Log("never");
+        g.Wire(g.Start, owner);
+        g.Wire(owner, after);
+        g.Wire(glow, never);
+        ChoreoPlay play = g.Play();
+        Says("start owner, start glow");
+        Tick(0.1f, 6);
+        Says("end owner Finished, end glow Stopped, start after, end after Finished");
+        Check(!play.IsPlaying && play.Outcome == StepEnd.Finished, "ends with its owner, and the flow doesn't go on from it");
+
+        g = new ChoreoBuilder();
+        owner = g.Log("owner", 0.3f);
+        glow = g.Log("glow", -1.0f, ("Outro", 0.25f));
+        glow.LivesWith = owner.Id;
+        g.Wire(g.Start, owner);
+        play = g.Play();
+        Tick(0.1f, 4);
+        Says("start owner, start glow, end owner Finished");
+        Check(play.IsPlaying, "an outro of it still plays");
+        Tick(0.1f, 4);
+        Says("end glow Stopped");
+        Check(!play.IsPlaying, "then the play ends");
+
+        g = new ChoreoBuilder();
+        owner = g.Log("owner", 0.3f);
+        ChoreoNode wait = g.Log("wait", 1.0f), late = g.Log("late", -1.0f);
+        late.LivesWith = owner.Id;
+        g.Wire(g.Start, owner);
+        g.Wire(g.Start, wait);
+        g.Wire(wait, late);
+        g.Wire(late, after = g.Log("after"));
+        play = g.Play();
+        Tick(0.25f, 5);
+        Says("start owner, start wait, end owner Finished, end wait Finished");
+        Check(!play.IsPlaying, "a flow that reaches it while its owner isn't running ends there");
+
+        g = new ChoreoBuilder();
+        owner = g.Log("owner", 0.45f);
+        ChoreoNode loop = g.Add(ChoreoNodeKind.Repeat, 1), beat = g.Log("beat", 0.2f);
+        loop.Count = 0;
+        loop.LivesWith = owner.Id;
+        g.Branch(loop, 0, beat);
+        g.Wire(loop, g.Log("no"));
+        g.Wire(g.Start, owner);
+        play = g.Play();
+        Tick(0.1f, 6);
+        Says("start owner, start beat, end beat Finished, start beat, end beat Finished, start beat, end owner Finished, end beat Stopped");
+        Check(!play.IsPlaying, "a composition ends with all it holds");
+
+        g = new ChoreoBuilder();
+        ChoreoNode group = g.Add(ChoreoNodeKind.Sequence, 2);
+        g.Branch(group, 0, g.Log("one", 0.2f));
+        g.Branch(group, 1, g.Log("two", 0.2f));
+        glow = g.Log("glow", -1.0f);
+        glow.LivesWith = group.Id;
+        g.Wire(g.Start, group);
+        play = g.Play();
+        Tick(0.1f, 5);
+        Says("start glow, start one, end one Finished, start two, end two Finished, end glow Stopped");
+        Check(!play.IsPlaying, "a composition can be the owner");
+
+        ChoreoNode a = g.Log("a", 1.0f), b = g.Log("b", 1.0f);
+        a.LivesWith = b.Id;
+        b.LivesWith = a.Id;
+        Check(g.Data.WouldCircle(a, b) && g.Data.WouldCircle(a, a) && !g.Data.WouldCircle(owner, group), "circles are found");
+        ChoreoGraph circle = ChoreoGraph.Create(g.Data);
+        Check(circle.Nodes.Count(n => n.Owner is not null) <= 2, "and don't hang the graph");
+        ChoreoGraphData back = ChoreoGraphData.FromJSON(g.Data.ToJSON(true));
+        Check(back.FindNode(a.Id)!.LivesWith == b.Id, "saved for the game");
+    }
+
+    private static void TestChoreoKeepsPlaying()
+    {
+        ChoreoBuilder g = new();
+        g.Data.KeepPlaying = true;
+        ChoreoNode hit = g.Add(ChoreoNodeKind.GraphSignal), miss = g.Add(ChoreoNodeKind.GraphSignal);
+        hit.Signal = "Hit";
+        miss.Signal = "Miss";
+        g.Wire(hit, g.Log("hit"));
+        ChoreoNode bye = g.Log("bye", 0.25f);
+        g.Wire(miss, bye);
+        ChoreoPlay play = g.Play();
+        Tick(0.1f, 20);
+        Check(play.IsPlaying, "plays on with nothing to do");
+        bool done = false;
+        Check(play.SendGraphSignal("Hit", null) && !play.SendGraphSignal("Nothing", null, () => done = true) && !done, "by name, and it says when nobody waits");
+        Says("start hit, end hit Finished");
+        Check(play.SendGraphSignal("Miss", null, () => done = true) && !done, "a flow that takes time");
+        Tick(0.1f, 2);
+        Check(!done, "still running");
+        Tick(0.1f, 2);
+        Check(done && play.IsPlaying, "told when the flow is over");
+        play.Stop();
+        Check(!play.IsPlaying, "until it is stopped");
+
+        g = new ChoreoBuilder();
+        g.Data.Time = ChoreoTime.Unscaled;
+        g.Wire(g.Start, g.Log("real", 0.5f));
+        play = g.Play();
+        for (int i = 0; i < 6; i++)
+            ChoreoSystem.Update(0.0f, unscaled: 0.1f);
+        Check(!play.IsPlaying, "an Unscaled graph plays while the game's time stands still");
+        g.Data.Time = ChoreoTime.Game;
+        play = g.Play();
+        for (int i = 0; i < 6; i++)
+            ChoreoSystem.Update(0.0f, unscaled: 0.1f);
+        Check(play is { IsPlaying: true, Time: 0.0f }, "a Game one stands still");
+        play.StopNow();
+        Check(ChoreoGraphData.FromJSON(new ChoreoGraphData { Time = ChoreoTime.Unscaled, KeepPlaying = true }.ToJSON()) is { Time: ChoreoTime.Unscaled, KeepPlaying: true }, "both are saved");
+    }
+
     private static void TestChoreoSlots()
     {
         ChoreoHealth one = new(), two = new();

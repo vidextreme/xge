@@ -53,7 +53,17 @@ namespace
         ImFontAtlas* atlas = ImGui::GetIO().Fonts;
         const std::string path = directory + "/" + file;
         if (FileExists(path))
-            return atlas->AddFontFromFileTTF(path.c_str(), size, &config);
+        {
+            ImFont* font = atlas->AddFontFromFileTTF(path.c_str(), size, &config);
+            config.MergeMode = true;
+            for (const char* more : { "NotoSansArabic.ttf", "NotoSansHebrew.ttf", "NotoSansThai.ttf", "NotoSansDevanagari.ttf" })
+                if (const std::string other = directory + "/" + more; font && FileExists(other))
+                {
+                    config.RasterizerMultiply = std::string_view(more) == "NotoSansHebrew.ttf" ? 1.8f : 1.0f;
+                    atlas->AddFontFromFileTTF(other.c_str(), size, &config);
+                }
+            return font;
+        }
 
         const std::string fallbackPath = directory + "/" + fallback;
         if (FileExists(fallbackPath))

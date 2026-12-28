@@ -152,6 +152,18 @@ XG_MODULE_EXPORT void XG_UIAnimate(xg::ScriptEngine* engine, uint32_t moduleId, 
         ui->Animate(document, element, property, to, seconds, delay, ease, hold != 0);
 }
 
+XG_MODULE_EXPORT void XG_UIShowValue(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t document, uint32_t element, UIProperty property, const float* value)
+{
+    if (UISystem* ui = UIOf(engine, moduleId))
+        ui->ShowValue(document, element, property, value);
+}
+
+XG_MODULE_EXPORT int32_t XG_UIGetRestValue(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t document, uint32_t element, UIProperty property, float* value)
+{
+    UISystem* ui = UIOf(engine, moduleId);
+    return ui && ui->GetRestValue(document, element, property, value) ? 1 : 0;
+}
+
 XG_MODULE_EXPORT void XG_UIStopAnimation(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t document, uint32_t element, UIProperty property)
 {
     if (UISystem* ui = UIOf(engine, moduleId))
@@ -289,4 +301,28 @@ XG_MODULE_EXPORT void XG_UIInvalidateAsset(xg::ScriptEngine* engine, uint32_t mo
 {
     if (UISystem* ui = UIOf(engine, moduleId))
         ui->InvalidateAsset(asset);
+}
+
+XG_MODULE_EXPORT void XG_UISetSurface(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t document, const UISurfaceDesc* surface)
+{
+    if (UISystem* ui = UIOf(engine, moduleId))
+        ui->SetSurface(document, surface);
+}
+
+XG_MODULE_EXPORT uint32_t XG_UISetArea(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t area, const UIAreaDesc* desc)
+{
+    UISystem* ui = UIOf(engine, moduleId);
+    return ui ? ui->SetArea(moduleId, area, desc) : 0u;
+}
+
+XG_MODULE_EXPORT void XG_UISetPointerSource(xg::ScriptEngine* engine, uint32_t moduleId, UIPointerSource source, const float* origin, const float* direction, int32_t pressed)
+{
+    if (UISystem* ui = UIOf(engine, moduleId))
+        ui->SetPointerSource(source, origin, direction, pressed != 0);
+}
+
+XG_MODULE_EXPORT int32_t XG_UIRaycast(xg::ScriptEngine* engine, uint32_t moduleId, const float* origin, const float* direction, float maxDistance, UIRayHit* hit)
+{
+    UISystem* ui = UIOf(engine, moduleId);
+    return ui && origin && direction && ui->Raycast(origin, direction, maxDistance, hit) ? 1 : 0;
 }

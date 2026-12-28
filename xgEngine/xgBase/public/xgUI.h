@@ -101,6 +101,7 @@ namespace xg::ui
         Shape,
         Motion,
         Navigation,
+        Effects,
     };
 
     XG_ENUM(flags)
@@ -135,6 +136,8 @@ namespace xg::ui
     enum class UIOverflow : uint32_t { Visible = 0, Clip, Ellipsis };
     XG_ENUM()
     enum class UIImageFit : uint32_t { Stretch = 0, Contain, Cover };
+    XG_ENUM()
+    enum class UIGradient : uint32_t { None = 0, Linear, Radial };
     XG_ENUM()
     enum class UIDirection : uint32_t { Vertical = 0, Horizontal, Both };
 
@@ -216,6 +219,24 @@ namespace xg::ui
         NavigateEnd,
         ItemCount,
         ItemIndex,
+        Gradient,
+        FillEnd,
+        GradientAngle,
+        Shadow,
+        ShadowX,
+        ShadowY,
+        ShadowBlur,
+        ShadowSpread,
+        BackgroundBlur,
+        SoftEdge,
+        Mask,
+        MaskFit,
+        TextOutline,
+        TextOutlineWidth,
+        TextShadow,
+        TextShadowX,
+        TextShadowY,
+        TextShadowBlur,
         Count,
     };
 
@@ -257,6 +278,110 @@ namespace xg::ui
         CloseOnBack = 1u << 6,
         // Transitions and animations follow the game's time scale.
         GameTime = 1u << 7,
+        // On a flat surface in the scene, drawn by every view of it (UISurfaceDesc).
+        World = 1u << 8,
+        // Into a render texture (UISurfaceDesc::Texture).
+        Texture = 1u << 9,
+        // World: shows from behind too.
+        DoubleSided = 1u << 10,
+        // World: not hidden by what is in front of it.
+        AlwaysOnTop = 1u << 11,
+        // World: bloom, fog and tone mapping change it.
+        AffectedByPost = 1u << 12,
+        // World: turns to the camera.
+        FaceCamera = 1u << 13,
+    };
+
+    // What points at the UI in the scene.
+    XG_ENUM()
+    enum class UIPointerSource : uint32_t
+    {
+        // The mouse, or the middle of the screen while the cursor is locked.
+        Mouse = 0,
+        ScreenCenter = 1,
+        // A ray from code.
+        Ray = 2,
+    };
+
+    // Where a document with UIDocumentFlags::World or Texture is.
+    struct UISurfaceDesc
+    {
+        // Set by the caller (sizeof(UISurfaceDesc)).
+        uint32_t Size;
+        // The physics layers whose bodies stop the pointer; 0: none.
+        uint32_t BlockedBy;
+        // How far away the pointer reaches it, in metres; 0: any distance.
+        float MaxDistance;
+        // World: its size in metres, and how many UI pixels one of them has.
+        float PixelsPerMetre;
+        float Width;
+        float Height;
+        // Its own body doesn't stop the pointer.
+        uint64_t Actor;
+        // Texture: the render texture's asset.
+        ResourceGUID Texture;
+        // World: its middle, with x to the right and y up; row vectors.
+        float ToWorld[16];
+    };
+    static_assert(sizeof(UISurfaceDesc) == 112, "UISurfaceDesc is mirrored in managed code");
+
+    // A part of the scene that shows a render texture with UI: the pointer reaches the UI through it.
+    struct UIAreaDesc
+    {
+        // Set by the caller (sizeof(UIAreaDesc)).
+        uint32_t Size;
+        // The rectangle only; triangles are met from both sides.
+        uint32_t DoubleSided;
+        uint64_t Actor;
+        ResourceGUID Texture;
+        // A rectangle around its middle, in metres; or triangles when there are any. Vertices are x, y, z, u, v. null with
+        // the counts of before: they stay as they are.
+        float Width;
+        float Height;
+        uint32_t VertexCount;
+        uint32_t IndexCount;
+        const float* Vertices;
+        const uint32_t* Indices;
+        float ToWorld[16];
+    };
+    static_assert(sizeof(UIAreaDesc) == 128, "UIAreaDesc is mirrored in managed code");
+
+    struct UIRayHit
+    {
+        uint32_t Document;
+        // 0: a part of the document nothing is in.
+        uint32_t Element;
+        float Point[3];
+        float Distance;
+        // In UI pixels of the document.
+        float X;
+        float Y;
+    };
+    static_assert(sizeof(UIRayHit) == 32, "UIRayHit is mirrored in managed code");
+
+    struct UICamera
+    {
+        float Eye[3];
+        float Forward[3];
+        float Up[3];
+        // Radians, from top to bottom (FovAxis 0) or from side to side (1).
+        float FieldOfView;
+        uint32_t FovAxis;
+        // Half the view's height, 0 for a perspective camera.
+        float OrthographicSize;
+    };
+
+    // What the UI asks about the scene.
+    class UISceneQuery
+    {
+    public:
+        // The main camera; false without one.
+        virtual bool GetCamera(UICamera* camera) = 0;
+        // Whether a body of these layers is nearer along the ray. actor's own don't count.
+        virtual bool IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor) = 0;
+
+    protected:
+        ~UISceneQuery() = default;
     };
 
     struct UIDocumentDesc
@@ -495,5 +620,21 @@ namespace xg::ui
         // The project's theme, for the managed side: a player gets it from its GameSettings.xgs.
         virtual void SetDefaultTheme(const ResourceGUID* theme) = 0;
         virtual void GetDefaultTheme(ResourceGUID* theme) const = 0;
+
+        // Shows a value in place of its own until StopAnimation, SetValue or Animate: a motion that is worked out elsewhere.
+        virtual void ShowValue(uint32_t document, uint32_t element, UIProperty property, const float* value) = 0;
+        // What it is without animations.
+        virtual bool GetRestValue(uint32_t document, uint32_t element, UIProperty property, float* value) = 0;
+
+        // Where a World or Texture document is; it shows nothing before the first call.
+        virtual void SetSurface(uint32_t document, const UISurfaceDesc* surface) = 0;
+        // area 0: makes one. surface null: removes it. Returns its id.
+        virtual uint32_t SetArea(uint32_t moduleId, uint32_t area, const UIAreaDesc* desc) = 0;
+        // pressed counts as the left mouse button. origin and direction are for UIPointerSource::Ray.
+        virtual void SetPointerSource(UIPointerSource source, const float* origin, const float* direction, bool pressed) = 0;
+        // The nearest World or Texture document on a ray, whatever is solid before it.
+        virtual bool Raycast(const float* origin, const float* direction, float maxDistance, UIRayHit* hit) = 0;
+        // Valid until it is replaced or null.
+        virtual void SetSceneQuery(UISceneQuery* query) = 0;
     };
 }

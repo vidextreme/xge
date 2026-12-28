@@ -29,7 +29,12 @@ namespace xgEditor.CoreCLR
         private string? _pendingPath;
         private string _state = "Normal";
 
-        public UIDesignerPanel() => UndoCommands.Override = ChoreoUndoSource.InPlay;
+        public UIDesignerPanel()
+        {
+            UndoCommands.Override = ChoreoUndoSource.InPlay;
+            _graph = new ChoreoGraphView(this, this);
+            _graphCards = [new ChoreoHostCards("Elements of the UI Document. Drag one onto the page for the Steps that fit", Icon.Hierarchy, UILook.LayoutColor, () => DrawElements(0.0f))];
+        }
 
         public override string Title => "UI Designer";
         public override string? MenuPath => "General/UI Designer";
@@ -72,6 +77,8 @@ namespace xgEditor.CoreCLR
             };
             if (Driver is { } driver)
                 state["asset"] = driver.Path;
+            state["graph"] = _graph.SaveState();
+            state["showGraph"] = _showGraph;
             return state;
         }
 
@@ -87,6 +94,12 @@ namespace xgEditor.CoreCLR
             string asset = LayoutState.Text(state, "asset");
             if (asset.Length > 0 && ProjectService.Assets is { } assets && File.Exists(assets.FullPath(asset)))
                 Edit(asset);
+            if (state["graph"] is JsonObject graph)
+            {
+                graph.Remove("asset");
+                _graph.LoadState(graph);
+            }
+            _showGraph = state["showGraph"] is JsonValue shown && shown.TryGetValue(out bool graphOn) && graphOn;
         }
 
         public void Edit(string path)
@@ -132,6 +145,8 @@ namespace xgEditor.CoreCLR
         private void CloseDocument()
         {
             DropView();
+            DropGraphView();
+            _graph.Close();
             _preview = false;
             _selected.Clear();
             _hidden.Clear();
@@ -146,7 +161,15 @@ namespace xgEditor.CoreCLR
         }
 
         protected override void OnDestroy() => CloseDocument();
-        protected override void OnDisable() => DropView();
+        protected override void OnDisable()
+        {
+            DropView();
+            if (!GraphPreviewsNow)
+                DropGraphView();
+            ChoreoGraphView.Hide();
+        }
+
+        private bool GraphPreviewsNow => Driver is { Error: null } && GraphPreviews;
 
         // ------------------------------------------------------------
         // Selecting and editing
@@ -403,6 +426,14 @@ namespace xgEditor.CoreCLR
             ChoreoUndoSource.SampleInput();
             if (Driver is not null)
                 RunHookStep();
+            _showGraph = ChoreoGraphView.Tabs("##ui_modes", _showGraph ? 1 : 0, "Canvas", "Choreo Graph") == 1;
+            if (_showGraph)
+            {
+                DrawGraph();
+                _menu.OnGUI();
+                ReleaseDrag();
+                return;
+            }
             DrawToolbar();
             float bodyHeight = MathF.Max(Gui.AvailableSize.y - StatusHeight - 4.0f, 160.0f);
             float total = Gui.AvailableSize.x;
@@ -426,13 +457,17 @@ namespace xgEditor.CoreCLR
             }
             DrawStatus();
             _menu.OnGUI();
-            if (_draggingPalette && !Gui.MouseDown())
-            {
-                _draggingPalette = false;
-                DragPayload.Release();
-            }
+            ReleaseDrag();
             if (Driver is { Error: null } && ImUI.FocusedPanel == this)
                 Keys();
+        }
+
+        private void ReleaseDrag()
+        {
+            if (!_draggingPalette || Gui.MouseDown())
+                return;
+            _draggingPalette = false;
+            DragPayload.Release();
         }
 
         private void DrawToolbar()
@@ -445,22 +480,22 @@ namespace xgEditor.CoreCLR
             if (Driver is not { Error: null } driver)
                 return;
             EditorToolbar.File(draw, ref x, driver.HasPendingChanges, "the document", driver.Apply, driver.Revert, SaveAs);
-            ChoreoGraphEditorPanel.ToolbarGap(draw, ref x);
+            ChoreoGraphView.ToolbarGap(draw, ref x);
             (string name, int w, int h) = _resolutions[_resolution];
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##resolution", Icon.TwoD, $"{w} x {h}, {name}", "The screen it is shown on"))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##resolution", Icon.TwoD, $"{w} x {h}, {name}", "The screen it is shown on"))
                 OpenMenu("ui.resolution", new ContextMenuTarget(Icon.TwoD, "Resolution"), menu => menu.List("Screens", _resolutions.Select((r, i) =>
                     new ContextMenu.ListItem($"{r.Width} x {r.Height}", Icon.TwoD, () => (_resolution, _fit) = (i, true), Tooltip: i == _resolution ? "Shown now" : null, Hint: r.Name)).ToList(), 12));
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##backdrop", Icon.Image, _backdrops[_backdrop].Name, "What is behind the UI here. The game shows its scene"))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##backdrop", Icon.Image, _backdrops[_backdrop].Name, "What is behind the UI here. The game shows its scene"))
                 OpenMenu("ui.backdrop", new ContextMenuTarget(Icon.Image, "Backdrop"), menu => menu.List("Backdrops", _backdrops.Select((b, i) =>
                     new ContextMenu.ListItem(b.Name, Icon.Image, () => _backdrop = i, Tooltip: b.Tooltip)).ToList()));
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##safe", Icon.None, "Safe Area", "Shows a screen with a notch and rounded corners. Elements with Safe Area on keep clear of them", _safeArea, dot: ToggleDot.Check))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##safe", Icon.None, "Safe Area", "Shows a screen with a notch and rounded corners. Elements with Safe Area on keep clear of them", _safeArea, dot: ToggleDot.Check))
                 _safeArea = !_safeArea;
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##snap", Icon.Magnet, "Snap", "Dragged edges and centers stick to those of the neighbours. Hold Ctrl for the opposite", _snap, dot: ToggleDot.Check))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##snap", Icon.Magnet, "Snap", "Dragged edges and centers stick to those of the neighbours. Hold Ctrl for the opposite", _snap, dot: ToggleDot.Check))
                 _snap = !_snap;
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##fit", Icon.None, "Fit View", "Shows the whole screen (F)"))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##fit", Icon.None, "Fit View", "Shows the whole screen (F)"))
                 _fit = true;
             float right = width - MathF.Ceiling(Gui.MeasureText("Preview").x) - 42.0f;
-            if (right > x && ChoreoGraphEditorPanel.ToolbarButton(draw, ref right, "##preview", Icon.Play, "Preview", "Mouse and keys go to the UI, as in the game. Its events are only named below", _preview, dot: ToggleDot.Check))
+            if (right > x && ChoreoGraphView.ToolbarButton(draw, ref right, "##preview", Icon.Play, "Preview", "Mouse and keys go to the UI, as in the game. Its events are only named below", _preview, dot: ToggleDot.Check))
                 SetPreview(!_preview);
         }
 
@@ -598,19 +633,19 @@ namespace xgEditor.CoreCLR
 
         public static void File(Painter draw, ref float x, bool unsaved, string what, Action save, Action revert, Action saveAs)
         {
-            ChoreoGraphEditorPanel.ToolbarGap(draw, ref x);
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##save", Icon.Save, "Save", unsaved ? $"Write {what}" : "No unsaved changes", false, unsaved, dot: unsaved ? ToggleDot.Accent : ToggleDot.None))
+            ChoreoGraphView.ToolbarGap(draw, ref x);
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##save", Icon.Save, "Save", unsaved ? $"Write {what}" : "No unsaved changes", false, unsaved, dot: unsaved ? ToggleDot.Accent : ToggleDot.None))
                 save();
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##revert", Icon.None, "Revert", "Drop the unsaved changes. Undo brings them back", false, unsaved))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##revert", Icon.None, "Revert", "Drop the unsaved changes. Undo brings them back", false, unsaved))
                 using (ChoreoUndoSource.Current?.Group("Revert"))
                     revert();
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##save_as", Icon.None, "Save As...", "Save a copy and edit it"))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##save_as", Icon.None, "Save As...", "Save a copy and edit it"))
                 saveAs();
-            ChoreoGraphEditorPanel.ToolbarGap(draw, ref x);
+            ChoreoGraphView.ToolbarGap(draw, ref x);
             UndoSystem? undo = ChoreoUndoSource.Current;
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##undo", Icon.Undo, null, undo is { Cursor: > 0 } ? $"Undo {undo.Entries[undo.Cursor - 1].Label} (Ctrl+Z)" : "Nothing to undo", false, undo?.CanUndo == true))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##undo", Icon.Undo, null, undo is { Cursor: > 0 } ? $"Undo {undo.Entries[undo.Cursor - 1].Label} (Ctrl+Z)" : "Nothing to undo", false, undo?.CanUndo == true))
                 undo!.Undo();
-            if (ChoreoGraphEditorPanel.ToolbarButton(draw, ref x, "##redo", Icon.Redo, null, undo is { CanRedo: true } && undo.Cursor < undo.Entries.Count ? $"Redo {undo.Entries[undo.Cursor].Label} (Ctrl+Shift+Z)" : "Nothing to redo", false, undo?.CanRedo == true))
+            if (ChoreoGraphView.ToolbarButton(draw, ref x, "##redo", Icon.Redo, null, undo is { CanRedo: true } && undo.Cursor < undo.Entries.Count ? $"Redo {undo.Entries[undo.Cursor].Label} (Ctrl+Shift+Z)" : "Nothing to redo", false, undo?.CanRedo == true))
                 undo!.Redo();
         }
     }

@@ -31,7 +31,17 @@ namespace xg::ui
 
     uint32_t ColorSlotOf(UIProperty property)
     {
-        return property == UIProperty::Fill ? 0u : property == UIProperty::Color ? 1u : property == UIProperty::Outline ? 2u : UINoIndex;
+        switch (property)
+        {
+        case UIProperty::Fill: return 0;
+        case UIProperty::Color: return 1;
+        case UIProperty::Outline: return 2;
+        case UIProperty::FillEnd: return 3;
+        case UIProperty::Shadow: return 4;
+        case UIProperty::TextOutline: return 5;
+        case UIProperty::TextShadow: return 6;
+        default: return UINoIndex;
+        }
     }
 
     uint32_t TextSlotOf(UIProperty property)
@@ -44,6 +54,7 @@ namespace xg::ui
         case UIProperty::Font: return static_cast<uint32_t>(TextSlot::Font);
         case UIProperty::Image: return static_cast<uint32_t>(TextSlot::Image);
         case UIProperty::Control: return static_cast<uint32_t>(TextSlot::Control);
+        case UIProperty::Mask: return static_cast<uint32_t>(TextSlot::Mask);
         default: return UINoIndex;
         }
     }
@@ -268,6 +279,33 @@ namespace xg::ui
         element.Tweens.push_back(tween);
         ++_moving;
         _draw = true;
+    }
+
+    void Document::ShowValue(Element& element, UIProperty property, const float* value)
+    {
+        const UIPropertyInfo* info = GetUIPropertyInfo(static_cast<uint32_t>(property));
+        if (!info || !ui::Has(info->Flags, UIPropertyFlags::Animatable))
+            return;
+        if (element.First)
+        {
+            _values = true;
+            Refresh();
+        }
+        const auto shown = std::find_if(element.Tweens.begin(), element.Tweens.end(),
+            [&](const Tween& tween) { return tween.Property == property && tween.FromCode && tween.Done; });
+        if (shown == element.Tweens.end())
+        {
+            RemoveTween(element, property, true);
+            RemoveTween(element, property, false);
+            element.Tweens.push_back({ property, true, true, true, {}, {}, 0.0f, 0.0f, 0 });
+        }
+        float before[4];
+        element.Shown.Get(property, before);
+        const uint32_t count = ColorSlotOf(property) != UINoIndex ? 4u : 1u;
+        if (std::equal(value, value + count, before))
+            return;
+        element.Shown.Set(property, value);
+        Changed(property);
     }
 
     void Document::StopAnimation(Element& element, UIProperty property)

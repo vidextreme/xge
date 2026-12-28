@@ -7,7 +7,7 @@ using xg.math;
 namespace xg.ui
 {
     // One element of an open document. It stays the same object when the document is edited while the game runs.
-    public unsafe class UIElement
+    public unsafe class UIElement : IContextObject
     {
         internal uint Native;
         internal UIScope Scope = null!;
@@ -15,6 +15,10 @@ namespace xg.ui
         public UIView View { get; internal set; } = null!;
         public UIElementData Data { get; internal set; } = null!;
         public UIElement? Parent { get; internal set; }
+        // The elements in it, in order. A List has the items it shows now.
+        public IEnumerable<UIElement> Children => this is ListView list ? list.Items.OrderBy(i => i.Key).Select(i => i.Value.Root)
+            : Data.Type == UIElementType.Document ? Scope.InsideOf(this) is { } inside ? new[] { inside.Root } : Array.Empty<UIElement>()
+            : Data.Children.Select(c => Scope.Elements.GetValueOrDefault(c.Id)).OfType<UIElement>();
         public string Name => Data.Name;
         public string Id => Data.Id;
         public UIElementType Type => Data.Type;
@@ -133,6 +137,22 @@ namespace xg.ui
             else
                 operation.Finish(OperationStatus.Canceled, null);
             return operation;
+        }
+
+        // What it is without animations.
+        internal UIValue GetRest(UIProperty property)
+        {
+            UIValue value = default;
+            if (IsValid)
+                UINative.XG_UIGetRestValue(UINative.Engine, UINative.Module, View.Native, Native, property, &value.X);
+            return value;
+        }
+
+        // Shows a value until another animation, StopAnimation or Set takes over.
+        internal void Show(UIProperty property, UIValue value)
+        {
+            if (IsValid)
+                UINative.XG_UIShowValue(UINative.Engine, UINative.Module, View.Native, Native, property, &value.X);
         }
 
         public void StopAnimation(UIProperty property)

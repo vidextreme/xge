@@ -276,6 +276,7 @@ namespace xgEditor.CoreCLR
             Path = UIScripts.CheckPath,
             Type = UIScripts.HasType,
             Asset = Exists,
+            Signals = UIGraphs.SignalsOf,
         };
 
         public static bool Exists(string guid) => ProjectService.Assets?.PathOf(guid) is not null || guid.StartsWith("e0f0", StringComparison.Ordinal);

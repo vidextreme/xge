@@ -473,7 +473,7 @@ namespace xg.editor
             return null;
         }
 
-        // What an event calls; target empty removes it.
+        // What an event calls, or the signal it sends ("signal:Play"); target empty removes it.
         public static string? Call(UIDocumentData document, UIElementData element, string name, string target)
         {
             if (!UIView.EventsOf(element.Type).Contains(name))
@@ -483,8 +483,15 @@ namespace xg.editor
                 element.Events.Remove(name);
                 return null;
             }
+            if (UISignal.TryParse(target, out string? signal))
+            {
+                if (document.Graph.Length == 0)
+                    return "the document has no Choreo Graph to send a signal to";
+                element.Events[name] = UISignal.Write(signal);
+                return null;
+            }
             if (!UIPath.TryParse(target, out UIPath? path))
-                return $"\"{target}\" isn't \"Slot > Component.Method\"";
+                return $"\"{target}\" isn't \"Slot > Component.Method\" or \"signal:Name\"";
             if (document.Slot(path.Slot) is null)
                 return $"there is no slot \"{path.Slot}\"";
             element.Events[name] = path.ToString();

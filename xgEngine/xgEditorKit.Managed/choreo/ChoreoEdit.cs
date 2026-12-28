@@ -39,6 +39,21 @@ namespace xg.editor
 
         public static float Snap(float value) => MathF.Round(value / 10.0f) * 10.0f;
 
+        // The pin a Lives With link leaves from: the target ends with the node it comes from.
+        public const string LivesPin = "lives";
+
+        // Why a node can't live with another, or null.
+        public static string? CanLiveWith(ChoreoGraphData graph, ChoreoNode node, ChoreoNode owner)
+        {
+            if (node == owner || graph.WouldCircle(node, owner))
+                return "It would live with itself";
+            if (node.Page != owner.Page)
+                return "Lives With stays on one page";
+            if (!owner.TakesTime)
+                return $"{ChoreoScope.KindName(owner.Kind)} takes no time";
+            return node.TakesTime ? null : $"{ChoreoScope.KindName(node.Kind)} takes no time";
+        }
+
         // Why a wire can't go from a pin to a node, or null.
         public static string? CanLink(ChoreoGraphData graph, string from, string pin, string to)
         {
@@ -46,6 +61,8 @@ namespace xg.editor
                 return "The node no longer exists";
             if (source.Page != target.Page)
                 return "Wires stay on one page";
+            if (pin == LivesPin)
+                return target.LivesWith == from ? "This link is already there" : CanLiveWith(graph, target, source);
             if (!target.HasInput)
                 return $"{ChoreoScope.KindName(target.Kind)} has no input";
             if (from == to && pin == ChoreoWire.NextPin && target.Kind != ChoreoNodeKind.Step)
@@ -59,6 +76,11 @@ namespace xg.editor
         {
             if (CanLink(graph, from, pin, to) is not null)
                 return null;
+            if (pin == LivesPin)
+            {
+                graph.FindNode(to)!.LivesWith = from;
+                return null;
+            }
             ChoreoWire wire = new() { From = from, Pin = pin, To = to };
             graph.Wires.Add(wire);
             return wire;
@@ -70,6 +92,9 @@ namespace xg.editor
             HashSet<string> removed = ids.Where(id => graph.FindNode(id) is { } node && !IsFixed(node)).ToHashSet();
             graph.Nodes.RemoveAll(n => removed.Contains(n.Id));
             graph.Wires.RemoveAll(w => removed.Contains(w.From) || removed.Contains(w.To));
+            foreach (ChoreoNode node in graph.Nodes)
+                if (removed.Contains(node.LivesWith))
+                    node.LivesWith = string.Empty;
         }
 
         // Removes a branch and its wires; the later ones move up.
@@ -239,6 +264,9 @@ namespace xg.editor
                 if (node.Kind == ChoreoNodeKind.Terminus && graph.FindPage(node.Subpage) is { } moved)
                     moved.Parent = page.Id;
             }
+            foreach (ChoreoNode node in graph.Nodes)
+                if (node.LivesWith.Length > 0 && graph.FindNode(node.LivesWith)?.Page != node.Page)
+                    node.LivesWith = string.Empty;
             graph.Nodes.Add(terminus);
             graph.Wires.Add(new ChoreoWire { From = graph.EntryOf(page.Id)!.Id, To = firstId });
             return terminus;
@@ -304,6 +332,8 @@ namespace xg.editor
                 graph.Nodes.Add(node);
                 added.Add(id);
             }
+            foreach (ChoreoNode node in clip.Nodes)
+                node.LivesWith = ids.GetValueOrDefault(node.LivesWith, string.Empty);
             foreach (ChoreoWire wire in clip.Wires)
                 if (ids.TryGetValue(wire.From, out string? from) && ids.TryGetValue(wire.To, out string? to))
                 {

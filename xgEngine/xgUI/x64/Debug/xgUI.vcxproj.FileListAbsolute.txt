@@ -1,0 +1,4 @@
+D:\XFG\XFGames\XGE\xgEngine\lib\xgReflectGen.deps.json
+D:\XFG\XFGames\XGE\xgEngine\lib\xgReflectGen.runtimeconfig.json
+D:\XFG\XFGames\XGE\xgEngine\lib\xgReflectGen.runtimeconfig.dev.json
+D:\XFG\XFGames\XGE\xgEngine\lib\xgReflectGen.exe

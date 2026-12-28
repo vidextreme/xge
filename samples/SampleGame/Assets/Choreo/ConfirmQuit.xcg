@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "816a62a67959450988154b9fa799c538",
+    "tags": [],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "3adbb86913214b619554380220b6c043"
+      }
+    ]
+  },
+  "signals": "SampleGame.MenuSignalID, SampleGame.CoreCLR",
+  "time": "Unscaled",
+  "pages": [
+    {
+      "id": "1f50984924c7",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "1480a12e72e2",
+      "page": "1f50984924c7",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "pop",
+      "page": "1f50984924c7",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "title": "Pop In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "Scale": {
+              "from": 0.85
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.2
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "focus",
+      "page": "1f50984924c7",
+      "kind": "Step",
+      "x": 0,
+      "y": 140,
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000005"
+        }
+      }
+    },
+    {
+      "id": "yes",
+      "page": "1f50984924c7",
+      "kind": "GraphSignal",
+      "x": 270,
+      "y": 0,
+      "signal": "Confirmed"
+    },
+    {
+      "id": "confirm",
+      "page": "1f50984924c7",
+      "kind": "Step",
+      "x": 270,
+      "y": 80,
+      "title": "Confirm",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed",
+      "values": {
+        "Result": {
+          "type": "System.String",
+          "value": "Confirmed"
+        }
+      }
+    },
+    {
+      "id": "no",
+      "page": "1f50984924c7",
+      "kind": "GraphSignal",
+      "x": 540,
+      "y": 0,
+      "signal": "Cancelled"
+    },
+    {
+      "id": "back",
+      "page": "1f50984924c7",
+      "kind": "GraphSignal",
+      "x": 810,
+      "y": 0,
+      "signal": "Back"
+    },
+    {
+      "id": "cancel",
+      "page": "1f50984924c7",
+      "kind": "Step",
+      "x": 540,
+      "y": 80,
+      "title": "Cancel",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed",
+      "values": {
+        "Result": {
+          "type": "System.String",
+          "value": "Cancelled"
+        }
+      }
+    },
+    {
+      "id": "closing",
+      "page": "1f50984924c7",
+      "kind": "GraphSignal",
+      "x": 1080,
+      "y": 0,
+      "signal": "Closing"
+    },
+    {
+      "id": "out",
+      "page": "1f50984924c7",
+      "kind": "Step",
+      "x": 1080,
+      "y": 80,
+      "title": "Fade Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.12
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "3052bcda387d",
+      "from": "1480a12e72e2",
+      "pin": "next",
+      "to": "pop"
+    },
+    {
+      "id": "83fb27d66b4d",
+      "from": "pop",
+      "pin": "next",
+      "to": "focus"
+    },
+    {
+      "id": "dffbed3fa584",
+      "from": "yes",
+      "pin": "next",
+      "to": "confirm"
+    },
+    {
+      "id": "05dd944e3543",
+      "from": "no",
+      "pin": "next",
+      "to": "cancel"
+    },
+    {
+      "id": "2b9a05c31329",
+      "from": "back",
+      "pin": "next",
+      "to": "cancel"
+    },
+    {
+      "id": "51c3abd768b1",
+      "from": "closing",
+      "pin": "next",
+      "to": "out"
+    }
+  ],
+  "comments": []
+}

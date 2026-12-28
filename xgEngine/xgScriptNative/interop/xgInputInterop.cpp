@@ -20,6 +20,12 @@ XG_MODULE_EXPORT const xg::InputState* XG_InputGetState(xg::ScriptEngine* engine
     return input ? input->GetState() : nullptr;
 }
 
+XG_MODULE_EXPORT const xg::InputState* XG_InputGetTopState(xg::ScriptEngine* engine)
+{
+    xg::InputSystem* input = InputOf(engine);
+    return input ? input->GetTopState() : nullptr;
+}
+
 XG_MODULE_EXPORT void XG_InputSetGameBlocked(xg::ScriptEngine* engine, int32_t blocked)
 {
     if (xg::InputSystem* input = InputOf(engine))

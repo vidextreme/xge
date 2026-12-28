@@ -95,6 +95,9 @@
     <ClCompile Include="ArchetypePhysicsTests.cpp" />
     <ClCompile Include="PhysicsTests.cpp" />
     <ClCompile Include="SceneRig.cpp" />
+    <ClCompile Include="TextTests.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="UITests.cpp" />
   </ItemGroup>
   <ItemGroup>

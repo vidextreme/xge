@@ -35,6 +35,24 @@ namespace xg.ui
         public override string ToString() => $"{Slot} > {string.Join('.', Members)}";
     }
 
+    // "signal:Play": an event that sends a signal to the document's Choreo Graph instead of calling a method.
+    public static class UISignal
+    {
+        public const string Prefix = "signal:";
+        // Sent when the document is asked to close. It stays until the flows this starts are over.
+        public const string Closing = "Closing";
+        // Sent when Back is pressed.
+        public const string Back = "Back";
+
+        public static bool TryParse(string? target, [NotNullWhen(true)] out string? signal)
+        {
+            signal = target?.StartsWith(Prefix, StringComparison.Ordinal) == true ? target[Prefix.Length..].Trim() : null;
+            return signal is { Length: > 0 };
+        }
+
+        public static string Write(string signal) => Prefix + signal;
+    }
+
     // A text with values in it: "Gold: {Player > Wallet.Gold:0}". "{{" is a brace.
     public sealed class UITemplate
     {

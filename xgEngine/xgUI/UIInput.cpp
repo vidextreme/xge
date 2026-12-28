@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "UIDocument.h"
+#include "UILanguage.h"
 #include "xgEvent.h"
 
 namespace xg::ui
@@ -16,26 +17,6 @@ namespace xg::ui
             for (size_t at = 0; at < text.size(); ++count)
                 NextCharacter(text, at);
             return count;
-        }
-
-        bool IsWord(char c) { return (static_cast<uint8_t>(c) & 0x80) != 0 || std::isalnum(static_cast<uint8_t>(c)) || c == '_'; }
-
-        size_t WordBefore(std::string_view text, size_t at)
-        {
-            while (at > 0 && !IsWord(text[at - 1]))
-                --at;
-            while (at > 0 && IsWord(text[at - 1]))
-                --at;
-            return at;
-        }
-
-        size_t WordAfter(std::string_view text, size_t at)
-        {
-            while (at < text.size() && IsWord(text[at]))
-                ++at;
-            while (at < text.size() && !IsWord(text[at]))
-                ++at;
-            return at;
         }
     }
 
@@ -206,23 +187,24 @@ namespace xg::ui
 
     size_t Document::CaretAt(Element& element, float x)
     {
-        const Look& look = element.Shown;
-        const float left = look[UIProperty::PaddingStart] + look[UIProperty::OutlineWidth];
-        const float width = element.W - left - look[UIProperty::PaddingEnd] - look[UIProperty::OutlineWidth];
+        const TextLine line = InputLine(element);
+        std::vector<TextCluster> clusters;
+        TextSystem::Clusters(element.Shaped, line, element.ShapedStyle, clusters);
+        float left = 0.0f;
+        float room = 0.0f;
+        const float start = InputStart(element, line, left, room);
         const std::string& text = element.Text(TextSlot::Text);
-        const float length = CaretX(element, text.size());
-        const int32_t align = length < width ? look.Choice(UIProperty::TextAlign) : 0;
-        const float start = align == 1 ? left + (width - length) * 0.5f : align == 2 ? left + width - length : left - element.TextScroll;
+        const Characters characters = Decode(text);
         size_t best = 0;
-        float distance = std::abs(x - start);
-        for (size_t at = 0; at < text.size();)
+        float distance = std::abs(x - start - CaretX(element, line, clusters, 0));
+        for (size_t at = 0; at < characters.Codes.size();)
         {
-            NextCharacter(text, at);
-            const float away = std::abs(x - start - CaretX(element, at));
+            at = LetterEnd(characters.Codes.data(), characters.Codes.size(), at);
+            const float away = std::abs(x - start - CaretX(element, line, clusters, characters.Bytes[at]));
             if (away < distance)
             {
                 distance = away;
-                best = at;
+                best = characters.Bytes[at];
             }
         }
         return best;
@@ -513,16 +495,18 @@ namespace xg::ui
             if (clipboard && first != last && !secret)
                 *clipboard = text.substr(first, last - first);
         };
-        size_t next = element.Caret;
-        if (next < text.size())
-            NextCharacter(text, next);
+        const size_t next = NextLetter(text, element.Caret);
+        size_t erased = PreviousCharacter(text, element.Caret);
+        if (size_t at = erased; at < text.size() && NextCharacter(text, at) >= 0x2000)
+            erased = PreviousLetter(text, element.Caret);
         switch (static_cast<xgKey>(key))
         {
         case xgKey::Left:
-            move(!shift && first != last ? first : control ? WordBefore(text, element.Caret) : PreviousCharacter(text, element.Caret));
-            return true;
         case xgKey::Right:
-            move(!shift && first != last ? last : control ? WordAfter(text, element.Caret) : next);
+            if ((static_cast<xgKey>(key) == xgKey::Right) != InputLine(element).RightToLeft)
+                move(!shift && first != last ? last : control ? WordAfter(text, element.Caret) : next);
+            else
+                move(!shift && first != last ? first : control ? WordBefore(text, element.Caret) : PreviousLetter(text, element.Caret));
             return true;
         case xgKey::Home:
             move(0);
@@ -532,7 +516,7 @@ namespace xg::ui
             return true;
         case xgKey::Backspace:
             if (first == last)
-                element.Mark = control ? WordBefore(text, element.Caret) : PreviousCharacter(text, element.Caret);
+                element.Mark = control ? WordBefore(text, element.Caret) : erased;
             Replace(element, {});
             return true;
         case xgKey::Delete:

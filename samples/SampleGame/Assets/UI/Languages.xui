@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "f02400eb3fc0400bba154e0e301c0af2",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "b1357d7373c844b8b96d5777acb60fb7"
+      }
+    ]
+  },
+  "scaling": "Scale",
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    }
+  ],
+  "root": {
+    "id": "aec522d7",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "27bf7640",
+        "name": "Panel",
+        "type": "Column",
+        "values": {
+          "WidthMode": "Fixed",
+          "HeightMode": "Fit",
+          "Gap": 18,
+          "X": 60,
+          "Y": 40,
+          "Width": 820,
+          "PaddingStart": 36,
+          "PaddingEnd": 36,
+          "PaddingTop": 30,
+          "PaddingBottom": 30,
+          "Fill": "#101828f0",
+          "Corners": 24
+        },
+        "children": [
+          {
+            "id": "780bbf66",
+            "name": "Title",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Languages",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 52,
+              "Bold": true,
+              "Color": "#ffffff"
+            }
+          },
+          {
+            "id": "9a168895",
+            "name": "Arabic Name",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Arabic · العربية",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 24,
+              "Color": "#7fb2ff"
+            }
+          },
+          {
+            "id": "e4a9ab53",
+            "name": "Arabic",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "مرحبًا بك في اللعبة! لديك 3 رسائل جديدة.",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "FontSize": 32,
+              "WrapText": true,
+              "Color": "#e8eef8"
+            }
+          },
+          {
+            "id": "270c6f0a",
+            "name": "Hebrew Name",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Hebrew · עברית",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 24,
+              "Color": "#7fb2ff"
+            }
+          },
+          {
+            "id": "519e7352",
+            "name": "Hebrew",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "ברוכים הבאים למשחק! יש לך 3 הודעות חדשות.",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "FontSize": 32,
+              "WrapText": true,
+              "Color": "#e8eef8"
+            }
+          },
+          {
+            "id": "72dfd8d6",
+            "name": "Thai Name",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Thai · ไทย",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 24,
+              "Color": "#7fb2ff"
+            }
+          },
+          {
+            "id": "ae0fcb2a",
+            "name": "Thai",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "ยินดีต้อนรับสู่เกมของเรา คุณมีข้อความใหม่สามข้อความที่ยังไม่ได้อ่าน",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "FontSize": 32,
+              "WrapText": true,
+              "Color": "#e8eef8"
+            }
+          },
+          {
+            "id": "c33e1f66",
+            "name": "Hindi Name",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Hindi · हिन्दी",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 24,
+              "Color": "#7fb2ff"
+            }
+          },
+          {
+            "id": "46b21df3",
+            "name": "Hindi",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "खेल में आपका स्वागत है! आपके पास 3 नए संदेश हैं।",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "FontSize": 32,
+              "WrapText": true,
+              "Color": "#e8eef8"
+            }
+          },
+          {
+            "id": "f48816ef",
+            "name": "Type Here",
+            "type": "Input",
+            "style": "Control.Basic",
+            "values": {
+              "Placeholder": "Type in any of them",
+              "FontSize": 28,
+              "WidthMode": "Fill",
+              "HeightMode": "Fixed",
+              "Height": 60
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

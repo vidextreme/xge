@@ -2428,6 +2428,250 @@ namespace {
             }
     }
 
+    // The game's UI as the GPU draws it: gradients, shadows, masks, soft edges and what is blurred behind a box.
+    template <typename DeviceType, typename... Arguments>
+    void TestGameUI(const char* name, Arguments&&... arguments)
+    {
+        constexpr int Size = 256;
+        const int problems = _problems;
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        XG_CHECK(ready);
+        if (!ready)
+            return;
+        std::vector<uint8_t> texels(64 * 64 * 4, 255);
+        for (int i = 0; i < 64 * 64; ++i)
+            texels[static_cast<size_t>(i) * 4 + 3] = i % 64 < 32 ? 0 : 255;
+        const TextureMip mip = { texels.data(), texels.size(), 64 * 4 };
+        TextureDesc picture = {};
+        picture.Width = picture.Height = 64;
+        picture.Format = TextureFormat::RGBA8;
+        picture.MipCount = 1;
+        const uint64_t mask = renderer.CreateTexture(&picture, &mip);
+        XG_CHECK(mask != 0);
+
+        const uint64_t view = renderer.CreateRenderView(Size, Size);
+        std::vector<uint8_t> pixels(Size * Size * 4);
+        const auto at = [&](int x, int y, int channel = 0) { return static_cast<int>(pixels[static_cast<size_t>((y * Size + x) * 4 + channel)]); };
+        const auto about = [](int value, int wanted, int range) { return std::abs(value - wanted) <= range; };
+        const auto box = [](float x, float y, float w, float h, uint32_t fill) {
+            UIPrimitive primitive = {};
+            primitive.Rect[0] = x;
+            primitive.Rect[1] = y;
+            primitive.Rect[2] = w;
+            primitive.Rect[3] = h;
+            primitive.UV[2] = primitive.UV[3] = 1.0f;
+            primitive.Fill = fill;
+            primitive.Texture = primitive.Clip = UINoIndex;
+            return primitive;
+        };
+        const auto draw = [&](const std::vector<UIPrimitive>& primitives, const std::vector<UIClip>& clips = {}) {
+            const UITransform transform = { { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f }, 1.0f, 0.0f };
+            UIRenderList list = {};
+            list.Size = sizeof(list);
+            list.PrimitiveCount = static_cast<uint32_t>(primitives.size());
+            list.Primitives = primitives.data();
+            list.TransformCount = 1;
+            list.Transforms = &transform;
+            list.ClipCount = static_cast<uint32_t>(clips.size());
+            list.Clips = clips.data();
+            list.TextureCount = 1;
+            list.Textures = &mask;
+            list.ToClip[0] = 2.0f / Size;
+            list.ToClip[5] = -2.0f / Size;
+            list.ToClip[10] = list.ToClip[15] = 1.0f;
+            list.ToClip[12] = -1.0f;
+            list.ToClip[13] = 1.0f;
+            renderer.SetRenderViewUI(view, &list);
+            for (int frame = 0; frame < 3; ++frame)
+            {
+                renderer.SubmitUI(nullptr);
+                renderer.Render();
+            }
+            XG_CHECK(renderer.ReadRenderView(view, pixels.data(), pixels.size()));
+        };
+        constexpr uint32_t Black = 0xFF000000u;
+        constexpr uint32_t White = 0xFFFFFFFFu;
+        const UIPrimitive ground = box(0, 0, Size, Size, Black);
+
+        UIPrimitive linear = box(0, 0, Size, 128, Black);
+        linear.FillEnd = White;
+        linear.Gradient = 1;
+        linear.GradientX = 1.0f / Size;
+        UIPrimitive radial = box(0, 128, Size, 128, White);
+        radial.FillEnd = Black;
+        radial.Gradient = 2;
+        draw({ linear, radial });
+        bool even = true;
+        for (int x = 0; x < Size; ++x)
+            even &= about(at(x, 64), x, 2);
+        XG_CHECK(even);
+        XG_CHECK(at(128, 192) > 250 && at(2, 192) < 8 && about(at(64, 192), 128, 4) && about(at(128, 160), 128, 4));
+
+        UIPrimitive shadow = box(64, 64, 128, 128, White);
+        const float inside[4] = { 64.0f, 64.0f, 128.0f, 128.0f };
+        std::memcpy(shadow.UV, inside, sizeof(inside));
+        shadow.Kind = UIPrimitiveKind::Shadow;
+        shadow.Softness = 10.0f;
+        draw({ ground, shadow });
+        XG_CHECK(at(128, 128) == 0 && at(70, 128) == 0);
+        XG_CHECK(about(at(62, 128), 184, 8) && about(at(128, 62), 184, 8) && about(at(193, 128), 184, 8));
+        XG_CHECK(at(30, 128) < 12 && at(4, 4) == 0 && at(52, 128) > at(42, 128) && at(62, 62) < at(62, 128));
+
+        std::vector<UIClip> clips(2);
+        for (UIClip& clip : clips)
+        {
+            clip = {};
+            clip.Inverse[0] = clip.Inverse[3] = 1.0f;
+            clip.Parent = clip.Texture = UINoIndex;
+            clip.Rect[2] = clip.Rect[3] = clip.UV[2] = clip.UV[3] = 1.0f;
+            clip.Rect[2] = Size;
+        }
+        clips[0].Rect[3] = 128.0f;
+        clips[0].Texture = 0;
+        clips[1].Rect[1] = clips[1].Rect[3] = 128.0f;
+        clips[1].Softness = 40.0f;
+        UIPrimitive masked = box(0, 0, Size, Size, White);
+        masked.Clip = 0;
+        UIPrimitive soft = masked;
+        soft.Clip = 1;
+        draw({ ground, masked, soft }, clips);
+        XG_CHECK(at(60, 64) == 0 && at(200, 64) == 255 && at(100, 64) == 0);
+        XG_CHECK(at(128, 192) > 250 && at(2, 192) < 60 && at(20, 192) > at(5, 192) && at(253, 192) < 60 && at(128, 130) < 60);
+
+        UIPrimitive glass = box(0, 0, Size, 128, White);
+        glass.Kind = UIPrimitiveKind::Backdrop;
+        glass.Softness = 24.0f;
+        const UIPrimitive half = box(128, 0, 128, Size, White);
+        draw({ ground, half, glass });
+        XG_CHECK(at(126, 200) == 0 && at(129, 200) == 255);
+        XG_CHECK(about(at(128, 60), 188, 12) && at(40, 60) < 8 && at(216, 60) > 247);
+        bool rising = true;
+        for (int x = 1; x < Size; ++x)
+            rising &= at(x, 60) >= at(x - 1, 60) - 1;
+        XG_CHECK(rising);
+
+        // The second glass shows the first one's box blurred, not only what was there before both.
+        UIPrimitive second = box(64, 32, 128, 64, White);
+        second.Kind = UIPrimitiveKind::Backdrop;
+        second.Softness = 24.0f;
+        draw({ ground, glass, box(96, 0, 64, 128, White), second });
+        XG_CHECK(at(128, 64) > 200 && at(80, 64) > 40 && at(40, 64) == 0);
+
+        // A render texture without a camera holds the UI alone: nothing where there is none.
+        const auto send = [&](const std::vector<UIPrimitive>& primitives, auto&& to) {
+            const UITransform transform = { { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f }, 1.0f, 0.0f };
+            UIRenderList list = {};
+            list.Size = sizeof(list);
+            list.PrimitiveCount = static_cast<uint32_t>(primitives.size());
+            list.Primitives = primitives.data();
+            list.TransformCount = 1;
+            list.Transforms = &transform;
+            list.TextureCount = 1;
+            list.Textures = &mask;
+            list.ToClip[0] = 2.0f / Size;
+            list.ToClip[5] = -2.0f / Size;
+            list.ToClip[10] = list.ToClip[15] = 1.0f;
+            list.ToClip[12] = -1.0f;
+            list.ToClip[13] = 1.0f;
+            to(list);
+        };
+        const auto render = [&](uint64_t of) {
+            for (int frame = 0; frame < 3; ++frame)
+            {
+                renderer.SubmitUI(nullptr);
+                renderer.Render();
+            }
+            XG_CHECK(renderer.ReadRenderView(of, pixels.data(), pixels.size()));
+        };
+        RenderTargetDesc screen = {};
+        screen.Size = sizeof(screen);
+        screen.Width = screen.Height = Size;
+        screen.Update = RenderTextureUpdate::EveryFrame;
+        const uint64_t target = renderer.CreateRenderTarget(&screen);
+        XG_CHECK(target != 0);
+        const auto count = [&] {
+            RenderStats stats = {};
+            stats.Size = sizeof(stats);
+            renderer.GetRenderStats(&stats);
+            return stats.RenderTargets;
+        };
+        send({ box(64, 64, 128, 128, 0xFF0000FFu) }, [&](const UIRenderList& list) { renderer.SetRenderViewUI(target, &list); });
+        renderer.SubmitUI(nullptr);
+        renderer.Render();
+        XG_CHECK(count() == 1);
+        render(target);
+        XG_CHECK(at(128, 128) == 255 && at(128, 128, 1) == 0 && at(128, 128, 3) == 255 && at(10, 10) == 0 && at(10, 10, 3) == 0);
+        XG_CHECK(count() == 0);
+        renderer.SetRenderViewUI(target, nullptr);
+        render(target);
+        XG_CHECK(at(128, 128, 3) == 0);
+
+        // A surface 2 units before the eye covers the middle quarter of a view of 90 degrees.
+        renderer.SetRenderViewUI(view, nullptr);
+        RenderViewCamera camera = {};
+        camera.Target = Vec3(0.0f, 0.0f, 1.0f);
+        camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+        camera.FovY = 1.5707963f;
+        camera.NearZ = 0.1f;
+        camera.FarZ = 100.0f;
+        renderer.SetRenderViewCamera(view, &camera);
+        renderer.SetRenderViewFlags(view, RenderViewFlags::PlayerView);
+        UISurfacePlace place = {};
+        place.Size = sizeof(place);
+        place.Width = place.Height = Size;
+        place.ToWorld[0] = 2.0f / Size;
+        place.ToWorld[5] = -2.0f / Size;
+        place.ToWorld[10] = place.ToWorld[15] = 1.0f;
+        place.ToWorld[12] = -1.0f;
+        place.ToWorld[13] = 1.0f;
+        place.ToWorld[14] = 2.0f;
+        const auto surface = [&](UISurfaceFlags flags) {
+            place.Flags = flags;
+            send({ box(0, 0, 128, Size, 0xFF0000FFu), box(128, 0, 128, Size, 0xFF00FF00u) }, [&](const UIRenderList& list) { renderer.SetUISurface(5, &list, &place); });
+            render(view);
+        };
+        for (const UISurfaceFlags flags : { UISurfaceFlags::None, UISurfaceFlags::AffectedByPost })
+        {
+            surface(flags);
+            XG_CHECK(at(100, 128) > 200 && at(100, 128, 1) < 40 && at(156, 128, 1) > 200 && at(156, 128) < 40);
+            XG_CHECK(at(60, 128) < 40 && at(100, 60) < 40 && at(196, 128, 1) < 40);
+        }
+        std::vector<shaders::SceneLitVertex> corners;
+        for (int i = 0; i < 4; ++i)
+            corners.push_back({ i % 2 != 0 ? 4.0f : 0.0f, i / 2 != 0 ? 4.0f : -4.0f, 1.0f, 0.0f, 0.0f, -1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, Color32(0, 0, 0, 255) });
+        const uint16_t indices[6] = { 0, 2, 1, 1, 2, 3 };
+        const MeshDesc wall = { 4, static_cast<int32_t>(sizeof(shaders::SceneLitVertex)), corners.data(), 6, IndexFormat::UInt16, indices };
+        SceneDraw before = {};
+        before.Mesh = renderer.CreateMesh(&wall);
+        before.World[0] = before.World[5] = before.World[10] = before.World[15] = 1.0f;
+        renderer.SetSceneDraws(&before, 1);
+        surface(UISurfaceFlags::None);
+        XG_CHECK(at(100, 128) > 200 && at(156, 128, 1) < 60);
+        surface(UISurfaceFlags::AlwaysOnTop);
+        XG_CHECK(at(100, 128) > 200 && at(156, 128, 1) > 200);
+        renderer.SetSceneDraws(nullptr, 0);
+        const auto turned = [&](UISurfaceFlags flags) {
+            place.ToWorld[0] = -2.0f / Size;
+            place.ToWorld[12] = 1.0f;
+            surface(flags);
+        };
+        turned(UISurfaceFlags::None);
+        XG_CHECK(at(100, 128) < 40 && at(156, 128, 1) < 40);
+        turned(UISurfaceFlags::DoubleSided);
+        XG_CHECK(at(156, 128) > 200 && at(100, 128, 1) > 200);
+        turned(UISurfaceFlags::FaceCamera);
+        XG_CHECK(at(100, 128) > 200 && at(156, 128, 1) > 200);
+        renderer.SetUISurface(5, nullptr, nullptr);
+        render(view);
+        XG_CHECK(at(100, 128) < 40 && at(156, 128, 1) < 40);
+
+        XG_CHECK(_problems == problems);
+        renderer.DestroyTexture(mask);
+        std::printf("  game UI drawn on %s\n", name);
+    }
+
     // GPU time of 20,000 detailed boxes at 1920x1080 with and without occlusion culling: behind a wall, and seen from above
     // where nearly nothing hides anything (what the culling costs). Alternates the two so that both see the same clocks.
     template <typename DeviceType, typename... Arguments>
@@ -2788,6 +3032,8 @@ int main(int argc, char** argv)
             TestSunShadows<rhi::DX12Device>("RendererDX12", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1);
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::DX12Device>("RendererDX12");
+        if (!software && runs("ui"))
+            TestGameUI<rhi::DX12Device>("RendererDX12");
     }
     if (vulkan)
     {
@@ -2807,6 +3053,8 @@ int main(int argc, char** argv)
             TestSunShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1, window);
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && runs("ui"))
+            TestGameUI<rhi::VulkanDevice>("RendererVulkan", window);
     }
     SetLogger(nullptr);
     std::printf("xgRenderDeviceVerify: %d checks, %d failures\n", _checks, _failures);

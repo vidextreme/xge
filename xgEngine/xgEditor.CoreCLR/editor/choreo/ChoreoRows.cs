@@ -131,9 +131,9 @@ namespace xgEditor.CoreCLR
                     draw.Icon(row.Tail, new Vector2(width - 23.0f, RowHeight * 0.5f), 13.0f, Style.Color(onTail ? StyleColor.Text : StyleColor.TextDim));
                 right -= 20.0f;
             }
-            string detail = row.Detail.Length > 0 ? ChoreoGraphEditorPanel.Fit(row.Detail, (right - x) * detailRoom) : string.Empty;
+            string detail = row.Detail.Length > 0 ? ChoreoGraphView.Fit(row.Detail, (right - x) * detailRoom) : string.Empty;
             float detailWidth = detail.Length > 0 ? Gui.MeasureText(detail).x + 8.0f : 0.0f;
-            string text = ChoreoGraphEditorPanel.Fit(row.Text, right - x - detailWidth);
+            string text = ChoreoGraphView.Fit(row.Text, right - x - detailWidth);
             draw.Text(new Vector2(x, textY), Style.Color(row.Dim ? StyleColor.TextDim : row.Selected ? StyleColor.TextSelected : StyleColor.Text), text);
             if (detail.Length > 0)
                 draw.Text(new Vector2(right - detailWidth + 8.0f, textY), row.DetailColor ?? Style.Color(StyleColor.TextDim), detail);

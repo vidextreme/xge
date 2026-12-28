@@ -3,6 +3,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "xgSceneDriver.h"
 #include "SceneDrawList.h"
+#include "xgUI.h"
 
 namespace xg
 {
@@ -15,12 +16,7 @@ namespace xg
     class PhysicsSystemImpl;
     class AudioSystemImpl;
 
-    namespace ui
-    {
-        class UISystem;
-    }
-
-    class SceneDriverImpl : public SceneDriver
+    class SceneDriverImpl : public SceneDriver, public ui::UISceneQuery
     {
         XG_DECLARE_SUBSYSTEM(SceneDriverImpl, SceneDriver)
     public:
@@ -32,6 +28,9 @@ namespace xg
         void OnFrame(const FrameEvent* event) override;
         bool SetPhysicsBackend(const char* path) override;
         bool SetAudioBackend(const char* path) override;
+
+        bool GetCamera(ui::UICamera* camera) override;
+        bool IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor) override;
 
     private:
         void Bind();

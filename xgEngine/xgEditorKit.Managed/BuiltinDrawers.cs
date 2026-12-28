@@ -160,10 +160,7 @@ namespace xg.editor
     [CustomPropertyDrawer(typeof(Enum), true)]
     public sealed class EnumDrawer : PropertyDrawer
     {
-        private const float PopupWidth = 220.0f;
-        private const float RowHeight = 22.0f;
-        private bool _open;
-        private Vector2 _popupPosition;
+        private readonly FlagsField _flags = new();
 
         public override void OnGUI(SerializedProperty property, string label)
         {
@@ -191,13 +188,28 @@ namespace xg.editor
                 else if ((bit & (bit - 1)) == 0)
                     flags.Add((SerializedProperty.Nicify(name), bit));
             }
+            _flags.Draw(property.Name, label, flags, noneName, value, any, property.SetFlagBits);
+        }
+    }
+
+    // A field that lists the set flags and opens a popup that toggles each one.
+    internal sealed class FlagsField
+    {
+        private const float PopupWidth = 220.0f;
+        private const float RowHeight = 22.0f;
+        private bool _open;
+        private Vector2 _popupPosition;
+
+        // value: the bits set in every target, any: in at least one.
+        public void Draw(string id, string label, List<(string Name, ulong Bit)> flags, string? noneName, ulong value, ulong any, Action<ulong, bool> setBits, string? allName = null)
+        {
             List<string> set = flags.Where(f => (any & f.Bit) != 0).Select(f => (value & f.Bit) != 0 ? f.Name : $"{f.Name} (some)").ToList();
             ulong known = flags.Aggregate(0UL, (all, f) => all | f.Bit);
             if ((any & ~known) != 0)
                 set.Add($"0x{any & ~known:X}");
-            string text = set.Count == 0 ? noneName ?? "None" : string.Join(", ", set);
+            string text = set.Count == 0 ? noneName ?? "None" : allName is not null && (value & known) == known ? allName : string.Join(", ", set);
             string tooltip = set.Count == 0 ? "No flags set; click to pick" : string.Join("\n", set);
-            using (Gui.Id(property.Name))
+            using (Gui.Id(id))
             {
                 Result row = Gui.PickerField(label, text, Icon.None, Style.Color(StyleColor.Icon), null, null, _open);
                 Gui.Tooltip(tooltip);
@@ -218,7 +230,7 @@ namespace xg.editor
                     Painter draw = canvas.Draw;
                     if (ToggleButton.Draw(draw, "##none", Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), Icon.None, null, noneName ?? "None", null,
                             "Clear every flag", any == 0, any != 0, ToggleDot.Radio).Clicked())
-                        property.SetFlagBits(ulong.MaxValue, false);
+                        setBits(ulong.MaxValue, false);
                     for (int i = 0; i < flags.Count; i++)
                     {
                         (string name, ulong bit) = flags[i];
@@ -227,7 +239,7 @@ namespace xg.editor
                         if (ToggleButton.Draw(draw, "##flag" + i, Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight), Icon.None, null, name, null,
                                 on ? $"Clear {name}" : some ? $"Only some have {name}. Click to set it for all" : $"Set {name}", on, true,
                                 some ? ToggleDot.Mixed : ToggleDot.Check).Clicked())
-                            property.SetFlagBits(bit, !on);
+                            setBits(bit, !on);
                     }
                 }
             }
@@ -260,6 +272,24 @@ namespace xg.editor
             if (Gui.Combo(label, ref index, _names))
                 property.Value = System.Convert.ChangeType((uint)index, property.FieldType);
             Gui.Tooltip("The collision layer; Project Settings > Physics names the layers and says which collide");
+        }
+    }
+
+    // [PhysicsLayers] on a uint: one bit per collision layer, named ones and those that are set.
+    [CustomPropertyDrawer(typeof(PhysicsLayersAttribute))]
+    public sealed class PhysicsLayersDrawer : PropertyDrawer
+    {
+        private readonly FlagsField _flags = new();
+
+        public override void OnGUI(SerializedProperty property, string label)
+        {
+            PhysicsProjectSettings settings = PhysicsProjectSettings.Active;
+            uint value = property.Value is uint bits ? bits : 0;
+            List<(string, ulong)> layers = new();
+            for (int i = 0; i < PhysicsProjectSettings.LayerCount; i++)
+                if (i == 0 || settings.LayerName(i) != $"Layer {i}" || value != uint.MaxValue && (value & 1u << i) != 0)
+                    layers.Add(($"{i}: {settings.LayerName(i)}", 1ul << i));
+            _flags.Draw(property.Name, label, layers, "None", value, value, (bit, on) => property.Value = bit == ulong.MaxValue ? 0u : on ? value | (uint)bit : value & ~(uint)bit, "All");
         }
     }
 

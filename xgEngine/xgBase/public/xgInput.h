@@ -103,6 +103,8 @@ namespace xg
         Mouse = 1u << 2,
         Wheel = 1u << 3,
         LeftStick = 1u << 4,
+        // Only held back from what is below the UI: GetTopState still has it.
+        Below = 1u << 5,
     };
 
     constexpr InputConsumeFlags operator|(InputConsumeFlags a, InputConsumeFlags b)
@@ -135,5 +137,7 @@ namespace xg
         // Holds what is named here back from the state: keys and buttons that are down now read as up until they are
         // released, axes and movement as zero this frame.
         virtual void Consume(const InputConsume* consume) = 0;
+        // The state for the UI on top, which a modal document holds back from the game below it.
+        virtual const InputState* GetTopState() const = 0;
     };
 }

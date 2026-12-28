@@ -19,6 +19,14 @@ namespace xg.ui
         public bool Hidden;
         // Multiplies the scale; 0 = 1.
         public float Scale;
+        // World and Texture documents show nothing until Place says where they are.
+        public UISpace Space;
+        // World: turns to the camera; shows from behind; isn't hidden by what is before it; bloom, fog and tone mapping
+        // change it.
+        public bool FaceCamera;
+        public bool DoubleSided;
+        public bool AlwaysOnTop;
+        public bool AffectedByPost;
         // Reads the documents placed in this one, by GUID text; null for the built ones.
         public Func<string, UIDocumentData?>? Find;
     }
@@ -358,6 +366,7 @@ namespace xg.ui
         private readonly Dictionary<string, object?> _slots = new();
         private UIViewOptions _options;
         private UIScope _scope = null!;
+        private bool _inputOff;
 
         internal uint Native { get; private set; }
         internal string AssetGuid = string.Empty;
@@ -378,6 +387,8 @@ namespace xg.ui
         // Any event of any element: the element, its type and the new value.
         public event Action<UIElement, UIEventType, object?>? Event;
         internal event Action? CloseRequested;
+        // An element's event that is a signal: where the element is, the signal and the element.
+        internal event Action<UIScope, string, UIElement?>? Signaled;
 
         private UIView(UIDocumentData data, UITheme theme, in UIViewOptions options, object? self, string guid)
         {
@@ -406,7 +417,7 @@ namespace xg.ui
             UIDocumentFlags flags = UIDocumentFlags.None;
             if (_options.Hidden)
                 flags |= UIDocumentFlags.Hidden;
-            if (_options.Preview)
+            if (_options.Preview || _inputOff)
                 flags |= UIDocumentFlags.NoInput;
             if (Data.Modal)
                 flags |= UIDocumentFlags.Modal;
@@ -420,6 +431,11 @@ namespace xg.ui
                 flags |= UIDocumentFlags.RightToLeft;
             if (Data.Scaling == UIScaling.FixedPixels)
                 flags |= UIDocumentFlags.FixedPixels;
+            if (_options.Space == UISpace.Texture)
+                flags |= UIDocumentFlags.Texture;
+            if (_options.Space == UISpace.World)
+                flags |= UIDocumentFlags.World | (_options.FaceCamera ? UIDocumentFlags.FaceCamera : 0) | (_options.DoubleSided ? UIDocumentFlags.DoubleSided : 0)
+                    | (_options.AlwaysOnTop ? UIDocumentFlags.AlwaysOnTop : 0) | (_options.AffectedByPost ? UIDocumentFlags.AffectedByPost : 0);
             return new UIDocumentDescAbi
             {
                 Size = (uint)sizeof(UIDocumentDescAbi),
@@ -463,6 +479,25 @@ namespace xg.ui
                 UINative.XG_UISetDocument(UINative.Engine, UINative.Module, Native, &desc);
         }
 
+        // Where a World or Texture document is. Call it again when that changes.
+        public void Place(in UISurface surface)
+        {
+            UISurfaceDescAbi desc = new()
+            {
+                Size = (uint)sizeof(UISurfaceDescAbi),
+                BlockedBy = surface.BlockedBy,
+                MaxDistance = MathF.Max(surface.MaxDistance, 0.0f),
+                PixelsPerMetre = Math.Clamp(surface.PixelsPerMetre, 1.0f, 100000.0f),
+                Width = MathF.Max(surface.Size.x, 0.0f),
+                Height = MathF.Max(surface.Size.y, 0.0f),
+                Actor = surface.Actor.Value,
+                Texture = surface.Texture.Guid,
+                ToWorld = surface.ToWorld,
+            };
+            if (Native != 0)
+                UINative.XG_UISetSurface(UINative.Engine, UINative.Module, Native, &desc);
+        }
+
         public UIViewOptions Options
         {
             get => _options;
@@ -483,6 +518,30 @@ namespace xg.ui
                 _options.Hidden = value;
                 UpdateDesc();
             }
+        }
+
+        // It stays on the screen but takes no input, while it closes.
+        internal bool InputOff
+        {
+            get => _inputOff;
+            set
+            {
+                if (_inputOff == value)
+                    return;
+                _inputOff = value;
+                UpdateDesc();
+            }
+        }
+
+        // An event an element only has in the file: the Finished of a Document.
+        internal void Raise(UIElement element, string name, object? value)
+        {
+            if (!element.Data.Events.TryGetValue(name, out string? target))
+                return;
+            if (UISignal.TryParse(target, out string? signal))
+                Signaled?.Invoke(element.Scope, signal, element);
+            else if (UIPath.TryParse(target, out UIPath? path) && element.Scope.SlotValue(path.Slot) is { } filler && !UIMembers.TryCall(filler, path, element, value, out string? error))
+                Debug.LogError($"[UI] {element}: {name} can't call {target}: {error}");
         }
 
         public T? Find<T>(string name) where T : UIElement => _scope.Find(name) as T;
@@ -586,9 +645,8 @@ namespace xg.ui
             if (changed is not null && type != UIEventType.Submit)
                 element.Scope.WriteBack(element, changed);
             string name = NameOf(type);
-            if (name.Length > 0 && element.Data.Events.TryGetValue(name, out string? target) && UIPath.TryParse(target, out UIPath? path)
-                && element.Scope.SlotValue(path.Slot) is { } filler && !UIMembers.TryCall(filler, path, element, changed, out string? error))
-                Debug.LogError($"[UI] {element}: {name} can't call {target}: {error}");
+            if (name.Length > 0)
+                Raise(element, name, changed);
             Event?.Invoke(element, type, changed);
         }
 
@@ -603,11 +661,15 @@ namespace xg.ui
             _ => string.Empty,
         };
 
+        // A Document's own graph ended it with Close UI.
+        public const string Finished = "Finished";
+
         public static string[] EventsOf(UIElementType type) => type switch
         {
             UIElementType.Button => new[] { "Click", "Hover", "Focus" },
             UIElementType.Slider or UIElementType.Toggle => new[] { "Changed", "Hover", "Focus" },
             UIElementType.Input => new[] { "Changed", "Submit", "Hover", "Focus" },
+            UIElementType.Document => new[] { Finished },
             _ => Array.Empty<string>(),
         };
 
@@ -618,7 +680,7 @@ namespace xg.ui
         internal void UpdateFollow()
         {
             foreach (UIElement element in _scope.Elements.Values)
-                if (element.Data.Follow is { } follow && element.IsValid && !IsPreview)
+                if (_options.Space == UISpace.Screen && element.Data.Follow is { } follow && element.IsValid && !IsPreview)
                 {
                     Actor? actor = _scope.SlotValue(follow.Slot) switch { Actor a => a, Component c => c.Actor, _ => null };
                     bool shown = TryProject(actor, follow, out float x, out float y);

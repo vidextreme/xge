@@ -12,6 +12,7 @@ namespace xg.imui
     public sealed class NodeGraph
     {
         public const string NextPin = "next";
+        public const string LivesPin = "lives";
 
         private static readonly float[] _zooms = { 0.25f, 0.33f, 0.5f, 0.67f, 0.75f, 0.9f, 1.0f, 1.25f, 1.5f, 2.0f };
 
@@ -25,6 +26,7 @@ namespace xg.imui
         private static readonly Color32 WireNext = new(154, 163, 176);
         private static readonly Color32 WireBranch = new(109, 143, 189);
         private static readonly Color32 WireSignal = new(95, 179, 163);
+        private static readonly Color32 Life = new(168, 132, 232);
         private static readonly Color32 WireSelected = new(242, 245, 251);
         private static readonly Color32 SelectedRing = new(110, 154, 222);
         private static readonly Color32 SignalText = new(127, 208, 192);
@@ -212,6 +214,11 @@ namespace xg.imui
             _used.Clear();
             foreach (GraphWire wire in Wires)
             {
+                if (wire.IsLife)
+                {
+                    _used.Add((wire.From, LivesPin));
+                    continue;
+                }
                 _used.Add((wire.To, SideOf(wire) ? "in:left" : "in:top"));
                 _used.Add((wire.From, wire.Pin != NextPin ? wire.Pin : SideOf(wire) ? "next:right" : "next:bottom"));
             }
@@ -245,6 +252,11 @@ namespace xg.imui
             _path.Clear();
             if (!_byId.TryGetValue(wire.From, out GraphNode? from) || !_byId.TryGetValue(wire.To, out GraphNode? to))
                 return false;
+            if (wire.IsLife)
+            {
+                NodeGraphLayout.RouteLife(_path, from.Bounds, to.Bounds);
+                return true;
+            }
             bool side = SideOf(wire);
             int row = wire.Pin == NextPin ? -1 : from.Pins.FindIndex(p => p.Key == wire.Pin);
             if (wire.Pin != NextPin && row < 0)
@@ -299,6 +311,8 @@ namespace xg.imui
             for (int i = 0; i < node.Pins.Count; i++)
                 if (At(NodeGraphLayout.PinRight(bounds, i)))
                     return node.Pins[i].Key;
+            if (node.HasLives && At(NodeGraphLayout.LivesBottom(bounds)))
+                return LivesPin;
             if (node.HasNext && (At(NodeGraphLayout.NextBottom(bounds)) || At(NodeGraphLayout.NextRight(bounds))))
                 return NextPin;
             if (node.HasInput && (At(NodeGraphLayout.InputTop(bounds)) || At(NodeGraphLayout.InputLeft(bounds))))
@@ -460,6 +474,8 @@ namespace xg.imui
             {
                 Select(Array.Empty<string>(), wireId);
                 if (ReadOnly)
+                    return;
+                if (wire.IsLife)
                     return;
                 _dragId = wireId;
                 _dragIndex = PointAt(wire, p);
@@ -671,11 +687,11 @@ namespace xg.imui
             if (!PathOf(wire))
                 return;
             bool selected = wire.Id == SelectedWire;
-            Color32 color = selected ? WireSelected : wire.Lit ? Lit : wire.IsSignal ? WireSignal : wire.Pin == NextPin ? WireNext : WireBranch;
+            Color32 color = selected ? WireSelected : wire.Lit ? Lit : wire.IsLife ? Life : wire.IsSignal ? WireSignal : wire.Pin == NextPin ? WireNext : WireBranch;
             float width = (selected ? 3.5f : wire.Lit || wire.Id == HoveredWire ? 4.0f : 2.0f) * MathF.Max(Zoom, 0.5f);
             Vector2 end = _path[^1];
             bool side = SideOf(wire);
-            Stroke(draw, color, width, wire.IsSignal);
+            Stroke(draw, color, width, wire.IsSignal || wire.IsLife);
             foreach (int i in Enumerable.Range(0, wire.Points.Count / 2))
             {
                 Vector2 point = ToCanvas(new Vector2(wire.Points[i * 2], wire.Points[i * 2 + 1]));
@@ -980,6 +996,14 @@ namespace xg.imui
                         }
                 }
             }
+            bool lives = IsUsed(node, LivesPin);
+            if (node.HasLives && (lives || hovered || linking && _dragPin == LivesPin))
+            {
+                float size = 8.0f * z * (hovered && HoveredPin == LivesPin ? 1.35f : 1.0f);
+                Vector2 at = ToCanvas(NodeGraphLayout.LivesBottom(bounds));
+                draw.RectFilled(Rect.FromCenterSize(at, new Vector2(size + 4.0f * z, size + 4.0f * z)), Background);
+                draw.RectFilled(Rect.FromCenterSize(at, new Vector2(size, size)), Fade(lives || hovered && HoveredPin == LivesPin ? Life : PinIdle, outputs ? 1.0f : 0.25f), 1.0f * z);
+            }
             if (!node.HasInput)
                 return;
             bool top = IsUsed(node, "in:top"), side = IsUsed(node, "in:left");
@@ -1139,9 +1163,12 @@ namespace xg.imui
                 bool side = row >= 0 || NodeGraphLayout.LeavesRight(node.Bounds, target);
                 bool onNode = target.Width > 1.0f;
                 Vector2 start = row >= 0 ? NodeGraphLayout.PinRight(node.Bounds, row) : side ? NodeGraphLayout.NextRight(node.Bounds) : NodeGraphLayout.NextBottom(node.Bounds);
-                NodeGraphLayout.Route(_path, start, !onNode ? end : side ? NodeGraphLayout.InputLeft(target) : NodeGraphLayout.InputTop(target), side, Math.Max(row, 0), Array.Empty<float>());
+                if (pin == LivesPin)
+                    NodeGraphLayout.RouteLife(_path, node.Bounds, target);
+                else
+                    NodeGraphLayout.Route(_path, start, !onNode ? end : side ? NodeGraphLayout.InputLeft(target) : NodeGraphLayout.InputTop(target), side, Math.Max(row, 0), Array.Empty<float>());
             }
-            Stroke(draw, refused is null ? new Color32(238, 242, 248) : Issue, 2.0f, false);
+            Stroke(draw, refused is not null ? Issue : pin == LivesPin && _drag != Drag.LinkBack ? Life : new Color32(238, 242, 248), 2.0f, pin == LivesPin && _drag != Drag.LinkBack);
             if (refused is null)
                 return;
             Vector2 size = Gui.MeasureText(refused);

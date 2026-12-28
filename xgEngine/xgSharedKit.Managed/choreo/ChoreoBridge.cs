@@ -391,19 +391,26 @@ namespace xg
             return 0;
         }
 
+        // Opens a UI Document into a view and plays its graph there. Returns the play's id, 0 when it can't start.
+        public static int StartUIPreview(string document, ulong view, float scale) => xg.ui.UIRuntime.StartPreview(document, view, scale)?.Play?.Id ?? 0;
+        public static void UIPreviewInput(float x, float y, float wheel, bool down, bool inside, int command) => xg.ui.UIRuntime.PreviewInput(x, y, wheel, down, inside, command);
+
         // The actors with a Choreo Driver for the graph.
         public static ulong[] DriversOf(string graph) =>
             ChoreoSystem.Drivers.Where(p => p.IsAttached && p.Graph.Guid.ToString() == graph).Select(p => (ulong)p.ActorID).ToArray();
 
         public static void UpdatePreviews(float deltaTime)
         {
+            xg.ui.UIRuntime.BeginPreviews();
             ChoreoSystem.Update(deltaTime, true);
             ChoreoSystem.LateUpdate(deltaTime, true);
+            xg.ui.UIRuntime.EndPreviews();
         }
 
         public static bool StopPreviews()
         {
             bool any = false;
+            xg.ui.UIRuntime.StopPreviews();
             foreach (ChoreoPlay play in ChoreoSystem.Plays.ToArray())
                 if (play.IsPreview)
                 {

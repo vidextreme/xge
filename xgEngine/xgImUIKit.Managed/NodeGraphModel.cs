@@ -70,6 +70,8 @@ namespace xg.imui
         public readonly List<GraphPin> Pins = new();
         public bool HasInput = true;
         public bool HasNext = true;
+        // Shows a square at the lower right, NodeGraph.LivesPin: what is linked to it ends with this node.
+        public bool HasLives;
         // The next node starts as soon as this one started: a double line instead of a dot.
         public bool Concurrent;
         // Names the next output ("Done").
@@ -105,6 +107,8 @@ namespace xg.imui
         public bool IsSignal;
         // Reroute points as x, y pairs.
         public List<float> Points = new();
+        // From LivesPin: dashed violet, not part of the flow.
+        public bool IsLife => Pin == NodeGraph.LivesPin;
         // Its place among several wires of one pin, 0 when it is the only one.
         public int Order;
         public bool Lit;
@@ -171,6 +175,7 @@ namespace xg.imui
         public static Vector2 InputLeft(Rect node) => new(node.min.x, node.min.y + MathF.Min(Spine, node.Height * 0.5f));
         public static Vector2 NextBottom(Rect node) => new(node.min.x + Spine, node.max.y);
         public static Vector2 NextRight(Rect node) => new(node.max.x, node.min.y + MathF.Min(Spine, node.Height * 0.5f));
+        public static Vector2 LivesBottom(Rect node) => new(node.max.x - 14.0f, node.max.y);
         public static Vector2 PinRight(Rect node, int index) => new(node.max.x, node.min.y + PinTop + 10.0f + index * PinStep);
 
         // Whether the next wire leaves at the right side instead of the bottom. The closer angle wins where the target has
@@ -240,6 +245,21 @@ namespace xg.imui
                 path.Add(new Vector2(b.x, b.y - 15.0f));
             }
             path.Add(b);
+        }
+
+        // From the square of a node down to one below it: into its left side when there is room for that, else into its top.
+        public static void RouteLife(List<Vector2> path, Rect from, Rect to)
+        {
+            Vector2 a = LivesBottom(from), left = InputLeft(to);
+            if (left.x >= a.x + 16.0f && left.y >= a.y + 12.0f)
+            {
+                path.Clear();
+                path.Add(a);
+                path.Add(new Vector2(a.x, left.y));
+                path.Add(left);
+            }
+            else
+                Route(path, a, InputTop(to), false, 0, Array.Empty<float>());
         }
 
         // The path with its corners rounded.

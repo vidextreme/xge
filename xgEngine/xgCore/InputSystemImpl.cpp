@@ -188,6 +188,27 @@ namespace xg
             _state.Flags |= static_cast<uint32_t>(InputStateFlags::GameBlocked);
         else
             _state.Flags &= ~static_cast<uint32_t>(InputStateFlags::GameBlocked);
+
+        const InputState last = _topState;
+        _topState = _state;
+        std::memcpy(_topState.PreviousKeys, last.Keys, sizeof(last.Keys));
+        _topState.PreviousMouseButtons = last.MouseButtons;
+        for (int i = 0; i < InputMaxGamepads; ++i)
+            if (_topState.Gamepads[i].DeviceId == last.Gamepads[i].DeviceId)
+                _topState.Gamepads[i].PreviousButtons = last.Gamepads[i].Buttons;
+    }
+
+    void InputSystemImpl::SetTopState(bool all)
+    {
+        std::memcpy(_topState.Keys, all ? _keys : _state.Keys, sizeof(_topState.Keys));
+        _topState.MouseButtons = all ? _mouseButtons : _state.MouseButtons;
+        for (int i = 0; i < InputMaxGamepads; ++i)
+            _topState.Gamepads[i].Buttons = all ? _padButtons[i] : _state.Gamepads[i].Buttons;
+        if (all)
+            return;
+        std::memcpy(&_topState.MouseDeltaX, &_state.MouseDeltaX, sizeof(float) * 4);
+        for (int i = 0; i < InputMaxGamepads; ++i)
+            std::memcpy(_topState.Gamepads[i].Axes, _state.Gamepads[i].Axes, sizeof(_state.Gamepads[i].Axes));
     }
 
     void InputSystemImpl::Consume(const InputConsume* consume)
@@ -225,5 +246,6 @@ namespace xg
                 pad.Axes[static_cast<int>(GamepadAxis::LeftY)] = 0.0f;
             }
         }
+        SetTopState(has(InputConsumeFlags::Below));
     }
 }

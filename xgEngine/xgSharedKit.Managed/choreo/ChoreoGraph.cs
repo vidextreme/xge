@@ -112,6 +112,9 @@ namespace xg
             // The subpage's Entry (Terminus) and how many wires arrive (Join).
             public Node? Entry;
             public int WiresIn;
+            // The node it ends with, and the ones that end with it.
+            public Node? Owner;
+            public Node[] Linked = Array.Empty<Node>();
             // What a Set Value writes.
             public object? SetTo;
         }
@@ -161,6 +164,11 @@ namespace xg
             Wires = wires.ToArray();
             foreach (Node node in Nodes)
                 Resolve(node, wires, byId);
+            foreach (Node node in Nodes)
+                if (node.Data is { LivesWith.Length: > 0, TakesTime: true } && byId.TryGetValue(node.Data.LivesWith, out Node? owner) && owner.Data.TakesTime && !data.WouldCircle(node.Data, owner.Data))
+                    node.Owner = owner;
+            foreach (Node node in Nodes)
+                node.Linked = Nodes.Where(n => n.Owner == node).ToArray();
             Start = Array.Find(Nodes, n => n.Data.Kind == ChoreoNodeKind.Start);
             if (Start is null)
                 Problem ??= "it has no Start";

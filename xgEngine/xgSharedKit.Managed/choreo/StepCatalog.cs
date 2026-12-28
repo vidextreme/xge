@@ -231,7 +231,7 @@ namespace xg
                 Preview = step?.Preview ?? condition?.Preview ?? false,
                 Duration = step?.Duration ?? 0.0f,
                 GivesActor = step?.GivesActor ?? false,
-                SendsSignals = type.Assembly != typeof(StepCatalog).Assembly,
+                SendsSignals = type.Assembly != typeof(StepCatalog).Assembly || step?.Signals == true,
                 FormerKeys = type.GetCustomAttributes<FormerlyNamedAttribute>(false).Select(a => $"{a.FullName}, {type.Assembly.GetName().Name}").ToArray(),
             };
             for (Type? t = type; t is not null; t = t.BaseType)
@@ -240,7 +240,7 @@ namespace xg
             if (info.SlotType == typeof(Actor))
                 info.SlotType = null;
             if (type.Assembly == typeof(StepCatalog).Assembly)
-                info.UsesSlot = false;
+                info.UsesSlot = info.SlotType is not null || step?.OnSlot == true;
             object? defaults = null;
             try
             {

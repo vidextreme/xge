@@ -138,11 +138,13 @@ namespace xgEditor.CoreCLR
         }
 
         // A Choreo Graph with one page and Start. Returns its path.
-        public static string? CreateChoreoGraph(string folder, string name = "New Choreo Graph.xcg")
+        public static string? CreateChoreoGraph(string folder, string name = "New Choreo Graph.xcg") => CreateChoreoGraph(folder, name, ChoreoGraphData.Create());
+
+        public static string? CreateChoreoGraph(string folder, string name, ChoreoGraphData data)
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
-            ChoreoGraphAsset graph = new() { Meta = NewMeta(), Data = ChoreoGraphData.Create() };
+            ChoreoGraphAsset graph = new() { Meta = NewMeta(), Data = data };
             return assets.CreateAsset(folder, name, graph.ToJSON());
         }
 

@@ -95,13 +95,39 @@ namespace xg.editor
         }
     }
 
-    // Builds .ttf into Library/Data/Fonts/<guid>.xde: FNHD (layout version, reserved, the GUID of its bold font or zero) and
+    // Builds .ttf into Library/Data/Fonts/<guid>.xde: FNHD (layout version, FontLetters, the GUID of its bold font or zero) and
     // FNTF (the file), read by the game's UI.
+    // How a font's letters are kept on the graphics card.
+    public enum FontLetters
+    {
+        // Distance fields where they help: in the scene, with an outline or a shadow, and when letters grow.
+        Automatic,
+        // Pictures of each size: sharpest when small.
+        Bitmap,
+        // One distance field per letter for every size.
+        DistanceField,
+    }
+
+    // The settings of a font, in its meta's process settings.
+    public sealed record FontSettings(string Bold, FontLetters Letters)
+    {
+        public static FontSettings From(JsonObject process) => new(FontAssets.BoldOf(process),
+            process["font"]?[FontAssets.LettersKey] is JsonValue value && value.TryGetValue(out string? text) && Enum.TryParse(text, true, out FontLetters letters) && Enum.IsDefined(letters) ? letters : FontLetters.Automatic);
+
+        public void WriteTo(JsonObject process)
+        {
+            process["font"] ??= new JsonObject();
+            process["font"]![FontAssets.BoldKey] = Bold;
+            process["font"]![FontAssets.LettersKey] = JsonNamingPolicy.CamelCase.ConvertName(Letters.ToString());
+        }
+    }
+
     public static class FontAssets
     {
         public const string ItemKind = "font";
         public const string Extension = ".ttf";
         public const string BoldKey = "bold";
+        public const string LettersKey = "letters";
         public const int LayoutVersion = 1;
 
         public static readonly uint HeaderChunk = ChunkTag.Make("FNHD");
@@ -139,7 +165,7 @@ namespace xg.editor
             public string DataExtension => ".xde";
             public bool Accepts(string extension) => extension.Equals(Extension, StringComparison.OrdinalIgnoreCase);
 
-            public void WriteDefaultSettings(JsonObject import, JsonObject process) => process["font"] = new JsonObject { [BoldKey] = string.Empty };
+            public void WriteDefaultSettings(JsonObject import, JsonObject process) => new FontSettings(string.Empty, FontLetters.Automatic).WriteTo(process);
 
             public IReadOnlyList<AssetDataFile> Import(string sourcePath, JsonObject settings)
             {
@@ -153,13 +179,14 @@ namespace xg.editor
         private sealed class Processor : IAssetProcessor
         {
             public string Id => "font.pack";
-            public int Version => 1;
+            public int Version => 2;
             public bool Accepts(string rawExtension) => rawExtension.Equals(".xre", StringComparison.OrdinalIgnoreCase);
 
             public AssetDataFile Process(AssetDataFile raw, JsonObject settings)
             {
                 byte[] header = new byte[24];
                 BitConverter.TryWriteBytes(header.AsSpan(0), LayoutVersion);
+                BitConverter.TryWriteBytes(header.AsSpan(4), (uint)FontSettings.From(settings).Letters);
                 if (ResourceID.TryParse(BoldOf(settings), out ResourceID bold))
                 {
                     BitConverter.TryWriteBytes(header.AsSpan(8), bold.File.Hi);

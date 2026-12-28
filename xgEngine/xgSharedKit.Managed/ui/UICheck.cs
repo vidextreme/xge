@@ -23,6 +23,8 @@ namespace xg.ui
         public Func<string, bool>? Type;
         // Whether an image or font asset exists.
         public Func<string, bool>? Asset;
+        // The signals of a Choreo Graph by its GUID text; null when they aren't known.
+        public Func<string, IReadOnlyCollection<string>?>? Signals;
     }
 
     // The one list of what can be wrong, for the editors, the build and tools.
@@ -82,6 +84,10 @@ namespace xg.ui
                     }
                 }
             }
+            if (data.Graph.Length > 0 && context.Asset?.Invoke(data.Graph) == false)
+                issues.Add(new UIIssue(string.Empty, "its Choreo Graph is missing"));
+            if (data.Controls.Length > 0 && context.Asset?.Invoke(data.Controls) == false)
+                issues.Add(new UIIssue(string.Empty, "its Control Profile is missing"));
             void Path(string where, UIPath path, bool method)
             {
                 if (data.Slot(path.Slot) is not { } slot)
@@ -129,7 +135,14 @@ namespace xg.ui
                 {
                     if (!UIView.EventsOf(element.Type).Contains(name))
                         issues.Add(new UIIssue(where, $"a {element.Type} has no event {name}"));
-                    if (UIPath.TryParse(target, out UIPath? path))
+                    if (UISignal.TryParse(target, out string? signal))
+                    {
+                        if (data.Graph.Length == 0)
+                            issues.Add(new UIIssue(where, $"{name} sends {signal}, but the document has no Choreo Graph"));
+                        else if (context.Signals?.Invoke(data.Graph) is { } known && !known.Contains(signal))
+                            issues.Add(new UIIssue(where, $"{name} sends {signal}, which isn't a signal of its Choreo Graph"));
+                    }
+                    else if (UIPath.TryParse(target, out UIPath? path))
                         Path(where, path, true);
                     else
                         issues.Add(new UIIssue(where, $"{name} calls \"{target}\", which isn't \"Slot > Component.Method\""));

@@ -16,7 +16,7 @@ namespace xg::ui
 
     constexpr uint32_t StateBit(UIState state) { return 1u << static_cast<uint32_t>(state); }
 
-    enum class TextSlot : uint32_t { Text = 0, TextKey, Placeholder, Font, Image, Control, Count };
+    enum class TextSlot : uint32_t { Text = 0, TextKey, Placeholder, Font, Image, Control, Mask, Count };
 
     // Where a property's value is kept: UINoIndex when it isn't of that kind.
     uint32_t ColorSlotOf(UIProperty property);
@@ -68,7 +68,7 @@ namespace xg::ui
     struct Look
     {
         float Numbers[PropertyCount];
-        float Colors[3][4];
+        float Colors[7][4];
 
         float operator[](UIProperty property) const { return Numbers[static_cast<uint32_t>(property)]; }
         bool On(UIProperty property) const { return Numbers[static_cast<uint32_t>(property)] > 0.5f; }
@@ -191,6 +191,10 @@ namespace xg::ui
         uint32_t Id() const { return _id; }
         uint32_t Module() const { return _module; }
         UIDocumentDesc Desc = {};
+        // World and Texture documents: where they are, once Surface.Size is set.
+        UISurfaceDesc Surface = {};
+        std::string SurfaceTexture;
+        bool OnSurface() const { return Has(UIDocumentFlags::World) || Has(UIDocumentFlags::Texture); }
         bool Has(UIDocumentFlags flag) const { return ui::Has(Desc.Flags, flag); }
         bool Shown() const { return !Has(UIDocumentFlags::Hidden) && _root; }
 
@@ -207,6 +211,7 @@ namespace xg::ui
         void SetStyle(Element& element, uint32_t style);
         void StyleChanged(uint32_t style);
         void Animate(Element& element, UIProperty property, const float* to, float seconds, float delay, int32_t ease, bool hold);
+        void ShowValue(Element& element, UIProperty property, const float* value);
         void StopAnimation(Element& element, UIProperty property);
         void ImageChanged();
         bool Uses(const std::string& image) const;
@@ -306,11 +311,13 @@ namespace xg::ui
         void DrawElement(Element& element, DrawTarget& target, const DrawState& parent, float x, float y);
         void DrawContent(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform);
         void DrawBox(DrawTarget& target, const DrawState& state, uint32_t transform, float x, float y, float w, float h, const float* fill, float fillOpacity,
-            const float* line, float lineWidth, float corner, uint32_t texture, const float* uv);
+            const float* line, float lineWidth, float corner, uint32_t texture, const float* uv, const Look* gradient = nullptr);
+        void DrawBack(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform);
         void DrawLines(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform, float x, float y, float width, int32_t align,
             const float* color, float opacity, const std::vector<TextLine>& lines);
         void DrawInput(Element& element, DrawTarget& target, const DrawState& state, uint32_t transform);
-        uint32_t PushClip(DrawTarget& target, const DrawState& state, float x, float y, float w, float h, float corner);
+        uint32_t PushClip(DrawTarget& target, const DrawState& state, float x, float y, float w, float h, float corner, float soft = 0.0f);
+        uint32_t PushMask(DrawTarget& target, const Element& element, const DrawState& state);
         const Element* HitElement(const Element& element, float x, float y, bool blocking) const;
 
         // Input.
@@ -320,7 +327,11 @@ namespace xg::ui
         void Activate(Element& element);
         void Replace(Element& element, std::string_view text);
         size_t CaretAt(Element& element, float x);
-        float CaretX(const Element& element, size_t caret) const;
+        // An Input's text as one line, with the spaces at its end.
+        TextLine InputLine(const Element& element) const;
+        // From the element's left edge to the line's; room is what there is for it.
+        float InputStart(const Element& element, const TextLine& line, float& left, float& room) const;
+        float CaretX(const Element& element, const TextLine& line, const std::vector<TextCluster>& clusters, size_t caret) const;
         void Send(UIEventType type, const Element* element, float value = 0.0f);
 
         DocumentHost& _host;

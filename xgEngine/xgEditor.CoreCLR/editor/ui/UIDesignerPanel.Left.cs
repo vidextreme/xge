@@ -39,7 +39,7 @@ namespace xgEditor.CoreCLR
             {
                 if (area.IsOpen)
                 {
-                    ChoreoGraphEditorPanel.FillBackground();
+                    ChoreoGraphView.FillBackground();
                     if (Driver is { Error: null })
                     {
                         if (_leftTab is 0 or 1)
@@ -81,7 +81,7 @@ namespace xgEditor.CoreCLR
                 {
                     UIElementType type = types[i];
                     Rect rect = Rect.FromXYWH(i % 2 * cell, i / 2 * step, cell - 3.0f, RowHeight);
-                    Result hit = ToggleButton.Draw(canvas.Draw, $"##{type}", rect, UILook.IconOf(type), UILook.ColorOf(type), ChoreoGraphEditorPanel.Fit(UILook.NameOf(type), cell - 34.0f), null,
+                    Result hit = ToggleButton.Draw(canvas.Draw, $"##{type}", rect, UILook.IconOf(type), UILook.ColorOf(type), ChoreoGraphView.Fit(UILook.NameOf(type), cell - 34.0f), null,
                         $"{UICatalog.Describe(type)}\nClick to add it to {(Active is { } into ? into.Title : "the document")}, or drag it to a place", false, true, ToggleDot.None);
                     Vector2 mouse = Gui.MousePosition;
                     if ((hit & Result.Active) != 0 && _pressedType is null && !_draggingPalette)
@@ -155,7 +155,7 @@ namespace xgEditor.CoreCLR
                 bool hidden = _hidden.Contains(element.Id);
                 string detail = missing.Length > 0 ? "! " + missing[0] : slots.Count > 0 ? string.Join(", ", slots) : element.Name.Length > 0 && element.Name != UILook.NameOf(element.Type) ? UILook.NameOf(element.Type) : string.Empty;
                 return new Row(element.Title, UILook.IconOf(element.Type), UILook.ColorOf(element.Type), detail, _selected.Contains(element.Id), hidden,
-                    missing.Length > 0 ? ChoreoGraphEditorPanel.IssueColor : slots.Count > 0 ? UILook.Slot : null,
+                    missing.Length > 0 ? ChoreoGraphView.IssueColor : slots.Count > 0 ? UILook.Slot : null,
                     missing.Length > 0 ? $"There is no slot {missing[0]}" : slots.Count > 0 ? $"Uses {string.Join(", ", slots)}" : null,
                     e.Depth, element.Children.Count > 0, !_closed.Contains(element.Id), 0.0f, hidden ? Icon.EyeOff : Icon.Eye, hidden, hidden ? "Show it here again" : "Hide it here. The game still shows it");
             }).ToList(), 18, height);

@@ -73,7 +73,8 @@ namespace xg.ui
         public Dictionary<string, JsonObject> States = new();
         // By property name; "Items" fills a List, "State.<name>" turns a state on.
         public Dictionary<string, UIBindingData> Bindings = new();
-        // By event name (Click, Changed, Submit): "Self > MainMenu.StartGame".
+        // By event name (Click, Changed, Submit): "Self > MainMenu.StartGame", or "signal:Play" for a signal to the
+        // document's Choreo Graph.
         public Dictionary<string, string> Events = new();
         public UIFollowData? Follow;
         // Document: what it shows. List: what it shows per item. A .xui's GUID.
@@ -234,6 +235,10 @@ namespace xg.ui
         public JsonObject? Meta;
         // A .xut's GUID; empty for the project's theme.
         public string Theme = string.Empty;
+        // A .xcg's GUID: the Choreo Graph that runs while the document is open; empty for none.
+        public string Graph = string.Empty;
+        // A .xcc's GUID: its controls send the graph's signals of the same name; empty for none.
+        public string Controls = string.Empty;
         public UIScaling Scaling;
         // The size it was made for; 0 for the project's.
         public float ReferenceWidth;
@@ -286,6 +291,10 @@ namespace xg.ui
                 json[MetaKey] = Meta.DeepClone();
             if (Theme.Length > 0)
                 json["theme"] = Theme;
+            if (Graph.Length > 0)
+                json["graph"] = Graph;
+            if (Controls.Length > 0)
+                json["controls"] = Controls;
             json["scaling"] = Scaling.ToString();
             if (ReferenceWidth > 0.0f && ReferenceHeight > 0.0f)
                 json["reference"] = new JsonArray(JSONNumber.Write(ReferenceWidth), JSONNumber.Write(ReferenceHeight));
@@ -329,6 +338,8 @@ namespace xg.ui
                 Version = json["version"] is JsonValue version && version.TryGetValue(out int number) ? number : CurrentVersion,
                 Meta = json[MetaKey]?.DeepClone() as JsonObject,
                 Theme = Text(json, "theme"),
+                Graph = Text(json, "graph"),
+                Controls = Text(json, "controls"),
                 Scaling = Enum.TryParse(Text(json, "scaling"), true, out UIScaling scaling) ? scaling : UIScaling.Scale,
                 Modal = Flag(json, "modal"),
                 Pointer = Flag(json, "pointer"),
@@ -364,7 +375,7 @@ namespace xg.ui
                 if (!ids.Add(element.Id))
                     throw new InvalidDataException($"Two elements have the id {element.Id}");
             foreach ((string key, JsonNode? value) in json)
-                if (key is not ("version" or MetaKey or "name" or "theme" or "scaling" or "reference" or "modal" or "pointer" or "gameTime" or "closeOnBack" or "rightToLeft" or "slots" or "root"))
+                if (key is not ("version" or MetaKey or "name" or "theme" or "graph" or "controls" or "scaling" or "reference" or "modal" or "pointer" or "gameTime" or "closeOnBack" or "rightToLeft" or "slots" or "root"))
                     data.Extra[key] = value?.DeepClone();
             return data;
         }

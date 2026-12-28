@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "872baf2fa02b47eaaf1a107be3f6895a",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "25309dd3c1c04398bdbb47950a928418"
+      }
+    ]
+  },
+  "theme": "8ddb0f3bbef0432499f5c336d13cedd2",
+  "graph": "816a62a67959450988154b9fa799c538",
+  "controls": "ff525fb5e1084326977112c1b6d20238",
+  "scaling": "Scale",
+  "modal": true,
+  "pointer": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    }
+  ],
+  "root": {
+    "id": "bb3ca1a1",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "b0000001",
+        "name": "Shade",
+        "type": "Canvas",
+        "values": {
+          "Width": 400,
+          "Height": 300,
+          "AnchorX": "Stretch",
+          "AnchorY": "Stretch",
+          "X": 0,
+          "Y": 0,
+          "EndX": 0,
+          "EndY": 0,
+          "Fill": "#05080d",
+          "FillOpacity": 0.6
+        }
+      },
+      {
+        "id": "b0000002",
+        "name": "Box",
+        "type": "Column",
+        "style": "Panel.Glass",
+        "values": {
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "Gap": 20,
+          "AnchorX": "Center",
+          "AnchorY": "Center",
+          "X": 0,
+          "Y": 0,
+          "Width": 520,
+          "PaddingStart": 32,
+          "PaddingEnd": 32,
+          "PaddingTop": 28,
+          "PaddingBottom": 28
+        },
+        "children": [
+          {
+            "id": "b0000003",
+            "name": "Question",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Quit the game?",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center"
+            }
+          },
+          {
+            "id": "b0000004",
+            "name": "Answers",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 12,
+              "AlignSelf": "Stretch"
+            },
+            "children": [
+              {
+                "id": "b0000005",
+                "name": "No",
+                "type": "Button",
+                "style": "Button.Main",
+                "values": {
+                  "Text": "Stay",
+                  "Height": 64,
+                  "AlignSelf": "Stretch"
+                },
+                "events": {
+                  "Click": "signal:Cancelled"
+                }
+              },
+              {
+                "id": "b0000006",
+                "name": "Yes",
+                "type": "Button",
+                "style": "Button.Main",
+                "values": {
+                  "Text": "Quit",
+                  "Height": 64,
+                  "AlignSelf": "Stretch"
+                },
+                "events": {
+                  "Click": "signal:Confirmed"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

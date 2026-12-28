@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
 {
     // XG_UI_TEST_UI=<step>,... runs one step every 30 frames from frame 200: open:<path>, theme:<path>[=<style>], select:<name>,
     // add:<type>, state:<state>, left:<tab>, right:<tab>, slot:<name>=<actor>, drag:<x>;<y>, resize:<x>;<y>, menu, preview, safe,
-    // fit, resolution:<n>, backdrop:<n>, undo, redo, save, revert, styleleft:<tab>, styleright:<tab>.
+    // fit, resolution:<n>, backdrop:<n>, undo, redo, save, revert, graph (switches the tab), g:<step of XG_UI_TEST_CHOREO>, styleleft:<tab>, styleright:<tab>.
     public sealed partial class UIDesignerPanel
     {
         private static readonly string? _hook = Environment.GetEnvironmentVariable("XG_UI_TEST_UI");
@@ -97,6 +97,12 @@ namespace xgEditor.CoreCLR
                     EndDrag();
                     break;
                 }
+                case "graph":
+                    ShowGraph(!_showGraph);
+                    break;
+                case "g":
+                    _graph.RunStep(value.Split(':')[0], value.Contains(':') ? value[(value.IndexOf(':') + 1)..] : string.Empty);
+                    break;
                 case "menu":
                     OpenElementMenu();
                     break;

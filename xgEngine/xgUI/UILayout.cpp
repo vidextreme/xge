@@ -167,6 +167,7 @@ namespace xg::ui
         style.Spacing = look[UIProperty::LetterSpacing];
         style.LineHeight = look[UIProperty::LineHeight];
         style.Bold = look.On(UIProperty::Bold);
+        style.RightToLeft = Has(UIDocumentFlags::RightToLeft);
         return style;
     }
 
@@ -204,7 +205,8 @@ namespace xg::ui
         if (element.ShapedVersion == version && element.ShapedFrom == text && element.ShapedStyle == style)
             return;
         const bool same = element.ShapedVersion == version && element.ShapedFrom == text && element.ShapedStyle.Font == style.Font
-            && element.ShapedStyle.Bold == style.Bold;
+            && element.ShapedStyle.Bold == style.Bold && element.ShapedStyle.RightToLeft == style.RightToLeft
+            && (element.ShapedStyle.Spacing != 0.0f) == (style.Spacing != 0.0f);
         if (!same)
             _host.Fonts().Shape(text, style, element.Shaped);
         element.ShapedVersion = version;
@@ -739,7 +741,7 @@ namespace xg::ui
         const float referenceWidth = Desc.ReferenceWidth > 0.0f ? Desc.ReferenceWidth : reference[0];
         const float referenceHeight = Desc.ReferenceHeight > 0.0f ? Desc.ReferenceHeight : reference[1];
         float scale = own * userScale;
-        if (!Has(UIDocumentFlags::FixedPixels))
+        if (!Has(UIDocumentFlags::FixedPixels) && !Has(UIDocumentFlags::World))
             scale *= (std::min)(width / (std::max)(referenceWidth, 1.0f), height / (std::max)(referenceHeight, 1.0f));
         scale = (std::max)(scale, 0.01f);
         const float safe[4] = { insets[0] / scale, insets[1] / scale, insets[2] / scale, insets[3] / scale };
@@ -789,7 +791,7 @@ namespace xg::ui
 
     bool Document::Uses(const std::string& image) const
     {
-        return std::any_of(_elements.begin(), _elements.end(), [&](const auto& entry) { return entry.second->Text(TextSlot::Image) == image; });
+        return std::any_of(_elements.begin(), _elements.end(), [&](const auto& entry) { return entry.second->Text(TextSlot::Image) == image || entry.second->Text(TextSlot::Mask) == image; });
     }
 
     void Document::ImageChanged()

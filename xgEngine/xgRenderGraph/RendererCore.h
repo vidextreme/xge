@@ -123,6 +123,7 @@ namespace xg {
         void SetLightShadowAtlas(uint32_t size) override;
         void SetRenderViewUI(uint64_t viewId, const UIRenderList* list) override;
         uint32_t GetRenderViews(RenderViewSize* views, uint32_t capacity) const override;
+        void SetUISurface(uint64_t id, const UIRenderList* list, const UISurfacePlace* place) override;
         float GetRenderScale() const override;
 
         bool SupportsSurfaces() const override { return !_failed; }
@@ -265,6 +266,8 @@ namespace xg {
         // The base pipelines: the forward one also runs the frame-scoped features; each view kind runs _viewBases[kind].
         rg::RenderPipeline _pipeline{ "xg.Forward" };
         rg::RenderPipeline _deferred{ "xg.Deferred" };
+        // Render textures that show only UI.
+        rg::RenderPipeline _screens{ "xg.UI" };
         uint8_t _viewBases[4] = {};
         ExternalFeatures _external;
         xgUniquePtr<rg::GraphExecutor> _executor;

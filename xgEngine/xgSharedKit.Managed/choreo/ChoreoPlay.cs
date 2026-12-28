@@ -80,6 +80,8 @@ namespace xg
         public int Active;
         public bool Failed;
         public bool Closed;
+        // Called when nothing of it is left.
+        public Action? Ended;
         public float Carry;
         public long CarryFrame = -1;
     }
@@ -95,6 +97,8 @@ namespace xg
         public int Index;
         public int Open;
         public bool Failed;
+        // What it lived with is over: it starts nothing more and the flow doesn't go on from it.
+        public bool Ending;
         public float Started;
     }
 
@@ -132,6 +136,7 @@ namespace xg
             public Type Type;
             public string Name;
             public IContextObject? About;
+            public Action? Done;
         }
 
         private readonly List<Item> _queue = new();
@@ -155,6 +160,9 @@ namespace xg
         private bool _failed;
         private bool _stopped;
 
+        // The UI Document this play runs for, and where in it.
+        internal object? Host;
+
         internal readonly ChoreoGraph Source;
         internal readonly Operation<StepEnd> Done = new();
         internal readonly ChoreoTrace? Trace;
@@ -168,6 +176,7 @@ namespace xg
             Id = id;
             IsPreview = preview;
             Random = new Pcg32(seed, (ulong)id);
+            KeepsPlaying = graph.Data.KeepPlaying && !preview;
             Trace = record ? new ChoreoTrace(graph) : null;
             _slots = new List<Actor>[graph.Slots.Length];
             for (int i = 0; i < _slots.Length; i++)
@@ -193,10 +202,15 @@ namespace xg
         public bool IsMuted { get; private set; }
         // Stop was asked and the outros still play.
         public bool IsStopping { get; private set; }
+        // It goes on without anything to do, until it is stopped.
+        public bool KeepsPlaying { get; internal set; }
         public StepEnd Outcome { get; private set; }
 
         // Each decision as it is made. Used by tools, and later to keep other machines in step.
         public event Action<ChoreoRecord>? Decided;
+
+        // One of its Steps is being called, so it can't be thrown away yet.
+        internal bool IsBusy => _depth > 0 || _processing || _updating;
 
         internal IReadOnlyList<ChoreoNodeRun> Runs => _runs;
         internal IReadOnlyList<ChoreoGroup> Groups => _groups;
@@ -382,7 +396,7 @@ namespace xg
 
         private void FinishWhenEmpty()
         {
-            if (!IsPlaying || _processing || _depth > 0 || _head < _queue.Count || _signals.Count > 0)
+            if (!IsPlaying || _processing || _depth > 0 || _head < _queue.Count || _signals.Count > 0 || (KeepsPlaying && !IsStopping && !_failed))
                 return;
             for (int i = 0; i < _runs.Count; i++)
                 if (_runs[i].Open > 0)
@@ -536,6 +550,11 @@ namespace xg
             scope.Carry = scope.CarryFrame == _frame ? Math.Min(scope.Carry, carry) : carry;
             scope.CarryFrame = _frame;
             scope.Active--;
+            if (scope is { Active: 0, Ended: { } ended })
+            {
+                scope.Ended = null;
+                ended();
+            }
             if (scope is { Active: 0, Owner: not null, Closed: false })
                 _queue.Add(new Item { Kind = ItemKind.Drained, Scope = scope, Node = scope.Owner.Node });
         }
@@ -594,6 +613,12 @@ namespace xg
         private void Reach(in Item item)
         {
             ChoreoGraph.Node node = item.Node;
+            if (node.Owner is { } lives && !IsRunning(lives))
+            {
+                Decide(ChoreoRecordKind.Ignored, node, 0, Trace is null ? string.Empty : $"{lives.Title} isn't running");
+                Leave(item.Scope, true, item.Carry);
+                return;
+            }
             switch (node.Data.Kind)
             {
                 case ChoreoNodeKind.Step:
@@ -618,6 +643,68 @@ namespace xg
                     Leave(item.Scope, true, item.Carry);
                     break;
             }
+        }
+
+        private bool IsRunning(ChoreoGraph.Node node)
+        {
+            for (int i = 0; i < _runs.Count; i++)
+                if (_runs[i].Node == node && (_runs[i].Open > 0 || _runs[i].Starting))
+                    return true;
+            for (int i = 0; i < _groups.Count; i++)
+                if (_groups[i].Node == node)
+                    return true;
+            return false;
+        }
+
+        // What has no way in but its owner starts with it.
+        private void StartLinked(ChoreoGraph.Node owner, in Item item)
+        {
+            foreach (ChoreoGraph.Node node in owner.Linked)
+                if (node.WiresIn == 0 && !IsStopping)
+                {
+                    item.Scope.Active++;
+                    _queue.Add(new Item { Node = node, Scope = item.Scope, Carry = item.Carry, Signal = item.Signal });
+                }
+        }
+
+        // The owner is over: what lives with it is asked to finish, and no flow goes on from it.
+        private void EndLinked(ChoreoGraph.Node owner)
+        {
+            if (owner.Linked.Length == 0 || IsStopping || !IsPlaying || IsRunning(owner))
+                return;
+            foreach (ChoreoGraph.Node node in owner.Linked)
+            {
+                foreach (ChoreoNodeRun run in _runs.ToArray())
+                    if (run.Node == node && run.Open > 0)
+                        WindDown(run);
+                foreach (ChoreoGroup group in _groups.ToArray())
+                    if (group.Node == node && !group.Ending)
+                        WindDown(group);
+            }
+            Settle();
+        }
+
+        private void WindDown(ChoreoNodeRun run)
+        {
+            run.Released = true;
+            foreach (ChoreoStepRun part in run.Parts)
+                TryEnd(part);
+        }
+
+        private void WindDown(ChoreoGroup group)
+        {
+            foreach (ChoreoGroup inner in _groups)
+                if (inner == group || IsInside(inner.Outer, group))
+                    inner.Ending = true;
+            for (int i = _queue.Count - 1; i >= _head; i--)
+                if (_queue[i] is { Kind: ItemKind.Flow } waiting && IsInside(waiting.Scope, group))
+                {
+                    _queue.RemoveAt(i);
+                    Leave(waiting.Scope, true, 0.0f);
+                }
+            foreach (ChoreoNodeRun run in _runs.ToArray())
+                if (run.Open > 0 && IsInside(run.Scope, group))
+                    WindDown(run);
         }
 
         // What to do when a flow reaches something that still runs. False: the flow ends here.
@@ -704,6 +791,7 @@ namespace xg
             ChoreoGroup group = new() { Id = _nextRun++, Node = node, Outer = item.Scope, Signal = item.Signal, Started = Time };
             _groups.Add(group);
             Decide(ChoreoRecordKind.CompositionStart, node, group.Id);
+            StartLinked(node, item);
             if (Trace is { } trace)
                 trace.Nodes[node.Index].Starts++;
             switch (node.Data.Kind)
@@ -768,6 +856,11 @@ namespace xg
             scope.Closed = true;
             bool success = !scope.Failed;
             ChoreoGraph.Node node = group.Node;
+            if (group.Ending && node.Data.Kind != ChoreoNodeKind.Parallel)
+            {
+                EndGroup(group, true, scope.Carry);
+                return;
+            }
             switch (node.Data.Kind)
             {
                 case ChoreoNodeKind.Sequence:
@@ -824,9 +917,10 @@ namespace xg
             Decide(ChoreoRecordKind.CompositionEnd, group.Node, group.Id, success ? "Finished" : "Failed");
             if (Trace is { } trace)
                 trace.Nodes[group.Node.Index].Result = success ? "Finished" : "Failed";
-            if (success)
+            if (success && !group.Ending)
                 Send(group.Node.Next, group.Outer, carry, group.Signal);
-            Leave(group.Outer, success, carry);
+            Leave(group.Outer, success || group.Ending, carry);
+            EndLinked(group.Node);
         }
 
         // Wires that arrived at a Join from inside a composition don't count after it ended.
@@ -879,6 +973,7 @@ namespace xg
                 Decide(ChoreoRecordKind.CompositionEnd, node, group.Id, "Stopped");
                 Leave(group.Outer, true, 0.0f);
             }
+            EndLinked(node);
         }
 
         private int Choose(ChoreoGroup group)
@@ -1083,6 +1178,7 @@ namespace xg
             _runs.Add(run);
             Decide(ChoreoRecordKind.StepStart, node, run.Id, actsOut ? "acted out" : string.Empty);
             Trace?.Started(this, node, slot, actors);
+            StartLinked(node, item);
             foreach (Actor? actor in actors)
             {
                 if (!IsPlaying)
@@ -1112,7 +1208,10 @@ namespace xg
             if (node.Data.Play == StepPlayMode.Concurrent)
                 Release(run, 0.0f);
             if (run.Open == 0)
+            {
                 Complete(run);
+                EndLinked(node);
+            }
         }
 
         private void Launch(ChoreoStepRun part, float carry)
@@ -1254,7 +1353,10 @@ namespace xg
             Trace?.Ended(run.Node, end, part);
             Decide(ChoreoRecordKind.StepEnd, run.Node, run.Id, end switch { StepEnd.Finished => "Finished", StepEnd.Failed => "Failed", _ => "Stopped" });
             if (run.Open == 0 && !run.Starting && !IsStopping)
+            {
                 Complete(run);
+                EndLinked(run.Node);
+            }
         }
 
         private void Complete(ChoreoNodeRun run)
@@ -1297,6 +1399,7 @@ namespace xg
                 run.Starting = false;
                 Leave(run.Scope, true, 0.0f);
             }
+            EndLinked(node);
         }
 
         // ------------------------------------------------------------
@@ -1335,6 +1438,38 @@ namespace xg
                 Deliver(signal);
         }
 
+        // By name, for a signal from outside the scripts (a UI's button or control). done is called once every flow it
+        // started is over; false when no node waits for it, and then done isn't called.
+        internal bool SendGraphSignal(string name, IContextObject? about, Action? done = null)
+        {
+            if (IsStopping || !IsPlaying || !WaitsFor(name))
+                return false;
+            PendingSignal signal = new() { Type = Source.SignalType!, Name = name, About = about, Done = done };
+            if (IsSuspended)
+                _signals.Add(signal);
+            else
+                Deliver(signal);
+            return true;
+        }
+
+        internal bool WaitsFor(string name)
+        {
+            if (Source.SignalType is { } type)
+                foreach (ChoreoGraph.Node node in Source.Nodes)
+                    if (node.Data.Kind == ChoreoNodeKind.GraphSignal && node.Data.Signal.Length > 0 && (StepCatalog.FindSignal(type, node.Data.Signal) ?? node.Data.Signal) == name)
+                        return true;
+            return false;
+        }
+
+        // Fires the pin a Step shows for a name, whatever enum it is of; false when it shows none.
+        internal bool SendSignal(StepContext context, string name, IContextObject? about)
+        {
+            if (Source.SignalType is not { } type || context.Run is not { } run || !Array.Exists(run.Owner.Node.Pins, p => p.Signal == name))
+                return false;
+            SendSignal(context, type, name, about);
+            return true;
+        }
+
         private void Deliver(in PendingSignal signal)
         {
             if (Source.SignalType != signal.Type)
@@ -1360,6 +1495,7 @@ namespace xg
             }
             else
             {
+                ChoreoScope scope = signal.Done is null ? _root : new ChoreoScope { Active = 1, Ended = signal.Done };
                 foreach (ChoreoGraph.Node node in Source.Nodes)
                 {
                     if (node.Data.Kind != ChoreoNodeKind.GraphSignal || node.Data.Signal.Length == 0
@@ -1369,8 +1505,10 @@ namespace xg
                     PutAbout(node.PutContextIn, signal);
                     Trace?.Signalled(node, signal.Name, signal.About);
                     Decide(ChoreoRecordKind.GraphSignal, node, 0, signal.Name);
-                    Send(node.Next, _root, 0.0f, signal.About);
+                    Send(node.Next, scope, 0.0f, signal.About);
                 }
+                if (scope != _root)
+                    Leave(scope, true, 0.0f);
                 if (!used)
                     Decide(ChoreoRecordKind.GraphSignal, null, 0, Trace is null ? signal.Name : $"{signal.Name}: no node waits for it");
             }

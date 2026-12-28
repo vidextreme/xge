@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "4823ec84145542a79863b1d2cb90830b",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "ecb2e9847162442f86512b8e9a82162f"
+      }
+    ],
+    "names": {
+      "8879a5cf3c814dfa8376596a6a4a0481": "Assets/RenderTextures/Screen.xrt",
+      "8d18daaa0bbd4d6b8d9fcd4b6cee61a3": "Assets/Shaders/surface.screen.hlsl"
+    }
+  },
+  "shader": "8d18daaa0bbd4d6b8d9fcd4b6cee61a3",
+  "params": {
+    "Line_count": [
+      64,
+      0,
+      0,
+      0
+    ]
+  },
+  "textures": {
+    "Picture": "8879a5cf3c814dfa8376596a6a4a0481"
+  }
+}

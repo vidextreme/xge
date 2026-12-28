@@ -29,6 +29,7 @@ namespace xgMCP.CoreCLR
             ["build"] = ["path"],
             ["material"] = ["path", "shader", "params", "textures"],
             ["texture"] = ["path", "settings"],
+            ["font"] = ["path", "bold", "letters"],
             ["model"] = ["path", "scale", "upAxis", "normals", "meshes", "materials", "extract"],
             ["object_add"] = ["path", "name", "kind", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components", .. ArchetypePhysicsEdits.Keys],
             ["object_set"] = ["path", "object", "name", "parent", "expose", "position", "rotation", "scale", "model", "material", "materials", "submeshes", "components", .. ArchetypePhysicsEdits.Keys],
@@ -53,6 +54,7 @@ namespace xgMCP.CoreCLR
             "build {path} builds the asset again.\n" +
             "material {path, shader?, params?: {name: number or [numbers], null for the default}, textures?: {name: image}}\n" +
             "texture {path, settings: {format: standard|uncompressed, type: color|normal|luminance, alpha: auto|none|keep, quality: normal|high, mipFilter: none|box, scale: none|half|quarter, flipGreen: bool}}\n" +
+            "font {path, bold?: the .ttf for bold text, letters?: automatic|bitmap|distanceField} distance fields stay sharp at every size; automatic uses them in the scene, with an outline or a shadow, and when letters grow.\n" +
             "model {path, scale?, upAxis?: y|z, normals?: import|recalculate, meshes?: {name: imported?}, materials?: {submesh: material}, extract?: true writes the file's own materials and textures into the project}\n" +
             "object_add {path, name, kind: mesh|proxy, parent?: object, expose?: none|actor|proxy, position?, rotation?, scale?, model?, material? for every submesh, materials?: {submesh: material}, submeshes?: {submesh: drawn?}, components?: {type: {field: value}}, " + ArchetypePhysicsEdits.Help + "} adds an object to an archetype. Components need expose: actor.\n" +
             "object_set {path, object: name or id, ...as object_add} parent \"\" is the root and keeps the pose; a component of null is removed.\n" +
@@ -252,6 +254,8 @@ namespace xgMCP.CoreCLR
                     return Material(Driver<MaterialDriver>(path, batch, MaterialAsset.IsMaterial, "a material", p => new MaterialDriver(p)), operation, batch);
                 case "texture":
                     return Texture(Driver<TextureImportDriver>(path, batch, IsTexture, "an image", p => new TextureImportDriver(p)), operation);
+                case "font":
+                    return Font(FontOf(path, batch), operation, batch);
                 case "model":
                     return Model(Driver<ModelImportDriver>(path, batch, IsModel, "a model file", p => new ModelImportDriver(p)), operation, batch);
                 case "physics_material":
@@ -637,8 +641,8 @@ namespace xgMCP.CoreCLR
                 if (driver.Annotations?.FindTexture(name) is null && !unknown)
                     throw new MCPException($"the shader has no texture {name}. Textures: {string.Join(", ", driver.Annotations!.Textures.Select(t => t.Name))}.");
                 (string path, string guid) = Reference(value, batch, name);
-                if (guid.Length > 0 && AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.')) != AssetKind.Image)
-                    throw new MCPException($"{path} isn't an image.");
+                if (guid.Length > 0 && AssetIndex.KindOf(Path.GetExtension(path).TrimStart('.')) != AssetKind.Image && !RenderTextureAsset.IsRenderTexture(path))
+                    throw new MCPException($"{path} isn't an image or a render texture.");
                 driver.SetTexture(name, guid);
                 changes.Add($"{name} = {(guid.Length > 0 ? path : "none")}");
             }
@@ -740,6 +744,28 @@ namespace xgMCP.CoreCLR
             driver.Draft.Draft = settings;
             return Changes($"Texture {driver.Path}", changes);
         }
+
+        private static FontImportDriver FontOf(string path, Batch batch) => Driver<FontImportDriver>(path, batch, FontAssets.IsFont, "a font", p => new FontImportDriver(p));
+
+        private static string Font(FontImportDriver driver, JsonObject operation, Batch batch)
+        {
+            List<string> changes = new();
+            if (operation.ContainsKey("bold"))
+            {
+                (string path, string guid) = Reference(operation["bold"], batch, "bold");
+                driver.Draft = driver.Draft with { Bold = guid };
+                changes.Add($"bold = {(guid.Length > 0 ? path : "none")}");
+            }
+            if (operation.ContainsKey("letters"))
+            {
+                string[] names = Enum.GetValues<FontLetters>().Select(LettersName).ToArray();
+                driver.Draft = driver.Draft with { Letters = (FontLetters)Array.IndexOf(names, Choice(operation, "letters", names)) };
+                changes.Add($"letters = {LettersName(driver.Draft.Letters)}");
+            }
+            return driver.Problem(driver.Draft) is { } problem ? throw new MCPException(problem + ".") : Changes($"Font {driver.Path}", changes);
+        }
+
+        internal static string LettersName(FontLetters letters) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(letters.ToString());
 
         private static string Model(ModelImportDriver driver, JsonObject operation, Batch batch)
         {
@@ -971,6 +997,7 @@ namespace xgMCP.CoreCLR
                 ArchetypeToolDriver archetype => archetype.Error,
                 TextureImportDriver texture => texture.Error ?? (texture.Draft is null ? "It can't be read." : null),
                 ModelImportDriver model => model.Error,
+                FontImportDriver font => font.Error,
                 PhysicsMaterialDriver physics => physics.Error,
                 ControlProfileDriver controls => controls.Error,
                 ChoreoGraphDriver graph => graph.Error,
@@ -1060,6 +1087,8 @@ namespace xgMCP.CoreCLR
                 UITheme(path, batch).Restore(xg.ui.UIThemeData.Parse(content.ToJsonString()).Write(false).ToJsonString());
             else if (IsTexture(path))
                 Driver<TextureImportDriver>(path, batch, IsTexture, "an image", p => new TextureImportDriver(p)).Draft!.Draft = TextureSettings.From(content["importer"]?["process"] as JsonObject ?? new JsonObject());
+            else if (FontAssets.IsFont(path))
+                FontOf(path, batch).Draft = FontSettings.From(content["importer"]?["process"] as JsonObject ?? new JsonObject());
             else if (IsModel(path))
                 Driver<ModelImportDriver>(path, batch, IsModel, "a model file", p => new ModelImportDriver(p)).SetDraft(ModelImportSettings.FromJSON(content["importer"]?["import"] as JsonObject));
             else

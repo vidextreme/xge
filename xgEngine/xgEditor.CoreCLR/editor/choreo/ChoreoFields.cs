@@ -65,7 +65,7 @@ namespace xgEditor.CoreCLR
             Vector2 mouse = Gui.MousePosition;
             bool over = mouse.x >= row.min.x && mouse.x < row.max.x && mouse.y >= row.min.y && mouse.y < row.min.y + height;
             if (Own)
-                draw.RectFilled(Rect.FromXYWH(row.min.x, row.min.y + 1.0f, 2.0f, row.Height - 2.0f), ChoreoGraphEditorPanel.OverrideColor);
+                draw.RectFilled(Rect.FromXYWH(row.min.x, row.min.y + 1.0f, 2.0f, row.Height - 2.0f), ChoreoGraphView.OverrideColor);
             if (Own || Linkable && over)
             {
                 Result hit;
@@ -74,8 +74,8 @@ namespace xgEditor.CoreCLR
                 if (Own)
                 {
                     float r = hit.Hovered() ? 5.0f : 4.0f;
-                    draw.TriangleFilled(new Vector2(center.x, center.y - r), new Vector2(center.x + r, center.y), new Vector2(center.x - r, center.y), ChoreoGraphEditorPanel.OverrideColor);
-                    draw.TriangleFilled(new Vector2(center.x - r, center.y), new Vector2(center.x + r, center.y), new Vector2(center.x, center.y + r), ChoreoGraphEditorPanel.OverrideColor);
+                    draw.TriangleFilled(new Vector2(center.x, center.y - r), new Vector2(center.x + r, center.y), new Vector2(center.x - r, center.y), ChoreoGraphView.OverrideColor);
+                    draw.TriangleFilled(new Vector2(center.x - r, center.y), new Vector2(center.x + r, center.y), new Vector2(center.x, center.y + r), ChoreoGraphView.OverrideColor);
                     Gui.Tooltip($"{Tooltip}\nClick to revert, right-click for more");
                 }
                 else

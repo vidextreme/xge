@@ -70,7 +70,7 @@ namespace xgEditor.CoreCLR
                     desc = all[picked];
                 }
                 if (desc is null)
-                    ChoreoFields.Wrapped("##step_missing", data.Step.Length == 0 ? "Pick the Step this asset holds values for." : $"{data.Step.Split(',')[0]} no longer exists.", ChoreoGraphEditorPanel.IssueColor);
+                    ChoreoFields.Wrapped("##step_missing", data.Step.Length == 0 ? "Pick the Step this asset holds values for." : $"{data.Step.Split(',')[0]} no longer exists.", ChoreoGraphView.IssueColor);
                 else
                 {
                     if (desc.Tooltip.Length > 0)

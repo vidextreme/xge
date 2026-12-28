@@ -81,6 +81,7 @@ namespace xg {
             hash.Value(world.Environment);
         hash.List(resources.Cameras);
         hash.List(resources.DebugLines);
+        hash.Value(resources.UISurfaceVersion);
         hash.Value(resources.ClearColor);
         return hash.Result();
     }

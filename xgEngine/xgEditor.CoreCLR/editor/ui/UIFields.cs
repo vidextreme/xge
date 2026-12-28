@@ -191,7 +191,7 @@ namespace xgEditor.CoreCLR
                 float width = MathF.Max(Gui.AvailableSize.x, 120.0f), left = label.Length > 0 ? KitGui.LabelWidth(width + indent) - indent : 0.0f;
                 using CanvasScope canvas = Gui.Canvas("##radio", new Vector2(width, 22.0f));
                 Painter draw = canvas.Draw;
-                draw.Text(new Vector2(0.0f, MathF.Round(11.0f - Gui.MeasureText("A").y * 0.5f)), Style.Color(StyleColor.Text), ChoreoGraphEditorPanel.Fit(label, left - 6.0f));
+                draw.Text(new Vector2(0.0f, MathF.Round(11.0f - Gui.MeasureText("A").y * 0.5f)), Style.Color(StyleColor.Text), ChoreoGraphView.Fit(label, left - 6.0f));
                 picked = Radios(draw, Rect.FromXYWH(left, 0.0f, width - left, 22.0f), current, choices, tooltip);
             }
             return picked != current;
@@ -206,7 +206,7 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < choices.Count; i++)
             {
                 float width = MathF.Floor(MathF.Max(widths[i] + extra, 14.0f));
-                if (ToggleButton.Draw(draw, $"##{i}", Rect.FromXYWH(x, rect.min.y, width, rect.Height), Icon.None, null, ChoreoGraphEditorPanel.Fit(choices[i], width - 12.0f), null,
+                if (ToggleButton.Draw(draw, $"##{i}", Rect.FromXYWH(x, rect.min.y, width, rect.Height), Icon.None, null, ChoreoGraphView.Fit(choices[i], width - 12.0f), null,
                         string.IsNullOrEmpty(tooltip) ? choices[i] : $"{choices[i]}\n{tooltip}", i == current, true, ToggleDot.Radio).Clicked())
                     picked = i;
                 x += width + 2.0f;

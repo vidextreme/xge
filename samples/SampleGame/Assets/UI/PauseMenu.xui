@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "096d4e602e934cfea969dbbfaa05ae8a",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "850a4f62580a42129034f4f77bda60f3"
+      }
+    ]
+  },
+  "theme": "8ddb0f3bbef0432499f5c336d13cedd2",
+  "graph": "284a5b3fcd434c1baa781c5f694cf5e9",
+  "controls": "ff525fb5e1084326977112c1b6d20238",
+  "scaling": "Scale",
+  "modal": true,
+  "pointer": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    }
+  ],
+  "root": {
+    "id": "71ccaf5a",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "a0000001",
+        "name": "Shade",
+        "type": "Canvas",
+        "values": {
+          "Width": 400,
+          "Height": 300,
+          "AnchorX": "Stretch",
+          "AnchorY": "Stretch",
+          "X": 0,
+          "Y": 0,
+          "EndX": 0,
+          "EndY": 0,
+          "Fill": "#05080d",
+          "FillOpacity": 0.6
+        }
+      },
+      {
+        "id": "a0000002",
+        "name": "Panel",
+        "type": "Column",
+        "style": "Panel.Glass",
+        "values": {
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "Gap": 16,
+          "AnchorX": "Center",
+          "AnchorY": "Center",
+          "X": 0,
+          "Y": 0,
+          "Width": 460,
+          "PaddingStart": 32,
+          "PaddingEnd": 32,
+          "PaddingTop": 28,
+          "PaddingBottom": 28
+        },
+        "children": [
+          {
+            "id": "a0000003",
+            "name": "Title",
+            "type": "Text",
+            "style": "Text.Title",
+            "values": {
+              "Text": "Paused",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center"
+            }
+          },
+          {
+            "id": "a0000004",
+            "name": "Buttons",
+            "type": "Column",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 12,
+              "AlignSelf": "Stretch"
+            },
+            "children": [
+              {
+                "id": "a0000005",
+                "name": "Resume",
+                "type": "Button",
+                "style": "Button.Main",
+                "values": {
+                  "Text": "Resume",
+                  "Height": 64,
+                  "AlignSelf": "Stretch"
+                },
+                "events": {
+                  "Click": "signal:Resume"
+                }
+              },
+              {
+                "id": "a0000006",
+                "name": "Quit",
+                "type": "Button",
+                "style": "Button.Main",
+                "values": {
+                  "Text": "Quit",
+                  "Height": 64,
+                  "AlignSelf": "Stretch"
+                },
+                "events": {
+                  "Click": "signal:Quit"
+                }
+              }
+            ]
+          },
+          {
+            "id": "a0000007",
+            "name": "Hint",
+            "type": "Text",
+            "style": "Text.Body",
+            "values": {
+              "Text": "Press any button",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

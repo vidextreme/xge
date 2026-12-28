@@ -11,6 +11,26 @@ namespace xgEditor.CoreCLR
     // ProjectSettings/UI.json. Reference 0 = 1920 x 1080.
     public sealed record UIProjectSettings(string Theme, int ReferenceWidth, int ReferenceHeight, string[] FallbackFonts)
     {
+        public const int MaxFonts = 6;
+
+        public static UIProjectSettings Load(string projectRoot) => UISettingsPage.Load(projectRoot);
+
+        // Null leaves a value as it is; an empty theme is the engine's own look.
+        public static void Save(string projectRoot, string? theme, int? width, int? height, IReadOnlyList<string>? fonts)
+        {
+            SettingsFile file = new(UISettingsPage.PathOf(projectRoot));
+            if (theme is not null)
+                UISettingsPage.SetOrRemove(file, UISettingsPage.ThemeKey, theme);
+            if (width is { } wide)
+                file.Set(UISettingsPage.WidthKey, wide);
+            if (height is { } high)
+                file.Set(UISettingsPage.HeightKey, high);
+            if (fonts is not null)
+                UISettingsPage.SetOrRemove(file, UISettingsPage.FontsKey, string.Join(',', fonts));
+            file.Apply();
+            GameSettingsBuilder.Write();
+        }
+
         // For GameSettings.xgs; empty when nothing differs from the engine's own.
         public string ToJSON() => Theme.Length == 0 && FallbackFonts.Length == 0 && ReferenceWidth == 1920 && ReferenceHeight == 1080 ? string.Empty
             : new JsonObject { ["theme"] = Theme, ["referenceWidth"] = ReferenceWidth, ["referenceHeight"] = ReferenceHeight, ["fallbackFonts"] = string.Join(',', FallbackFonts) }.ToJsonString();
@@ -24,7 +44,6 @@ namespace xgEditor.CoreCLR
         public const string WidthKey = "referenceWidth";
         public const string HeightKey = "referenceHeight";
         public const string FontsKey = "fallbackFonts";
-        private const int MaxFonts = 4;
 
         private static (string Root, long Stamp, UIProjectSettings Settings)? _loaded;
 
@@ -34,7 +53,7 @@ namespace xgEditor.CoreCLR
 
             public string Label { get; }
             public readonly AssetPicker Theme = new();
-            public readonly AssetPicker[] Fonts = Enumerable.Range(0, MaxFonts).Select(_ => new AssetPicker()).ToArray();
+            public readonly AssetPicker[] Fonts = Enumerable.Range(0, UIProjectSettings.MaxFonts).Select(_ => new AssetPicker()).ToArray();
 
             public override void Apply()
             {
@@ -77,7 +96,7 @@ namespace xgEditor.CoreCLR
                         SetOrRemove(file, ThemeKey, guid);
                     Gui.Tooltip("None = the engine's own look");
                 }) { Tooltip = "The UI Theme (.xut) of documents that don't pick one", Keywords = "theme style look xut" });
-            for (int i = 0; i < MaxFonts; i++)
+            for (int i = 0; i < UIProjectSettings.MaxFonts; i++)
             {
                 int index = i;
                 look.Add(new Setting($"{FontsKey}{i}", $"Fallback Font {i + 1}", () =>
@@ -98,7 +117,7 @@ namespace xgEditor.CoreCLR
             return new[] { look, size };
         }
 
-        private static void SetOrRemove(SettingsFile file, string key, string value)
+        public static void SetOrRemove(SettingsFile file, string key, string value)
         {
             if (value.Length > 0)
                 file.Set(key, value);

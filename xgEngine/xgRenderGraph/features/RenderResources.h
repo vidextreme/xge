@@ -159,6 +159,14 @@ namespace xg {
         float ToClip[16] = {};
     };
 
+    // The game's UI on a surface in the scene (Renderer::SetUISurface).
+    struct UISurfaceInScene
+    {
+        uint64_t Id = 0;
+        UISurfacePlace Place = {};
+        GameUIList List;
+    };
+
     struct RenderViewState : DrawCounts
     {
         uint64_t Id = 0;
@@ -205,6 +213,9 @@ namespace xg {
         RenderTextureUpdate Update = RenderTextureUpdate::WhenRead;
         bool Active = true;
         bool EverRendered = false;
+        // A render texture without a camera that shows UI, and the version of it that is in the picture.
+        bool UIOnly = false;
+        uint64_t RenderedUI = 0;
         // RenderViewFlags::KeepUnchanged: what its picture was made from (ViewFingerprint), and the frames it still draws
         // after the last change.
         uint64_t Fingerprint = 0;
@@ -363,6 +374,8 @@ namespace xg {
         std::vector<RenderWorld> Worlds;
         std::vector<SceneCamera> Cameras;
         std::vector<DebugLine> DebugLines;
+        std::vector<UISurfaceInScene> UISurfaces;
+        uint64_t UISurfaceVersion = 0;
         float ClearColor[4] = { 0.1f, 0.2f, 0.4f, 1.0f };
 
         rhi::PipelineHandle LinePipeline;
@@ -665,5 +678,7 @@ namespace xg {
     // shaders with a G-buffer stage), View.DeferredLighting, then View.Materials and View.Scene for the draws the
     // G-buffer can't take, and the same gaps, output transform, overlays and UI as the forward pipeline.
     void AddDeferredFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
+    // What a render texture without a camera is drawn with: View.Clear and View.UI.
+    void AddScreenFeatures(rg::RenderPipeline& pipeline, RenderResources& resources);
 
 }

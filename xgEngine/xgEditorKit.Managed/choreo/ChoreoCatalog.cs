@@ -15,6 +15,8 @@ namespace xg.editor
         public string ValueType = string.Empty;
         public bool IsSlot;
         public string SlotType = string.Empty;
+        // It names an element of a UI Document.
+        public bool IsElement => Type.StartsWith("xg.ui.UIElementRef", StringComparison.Ordinal);
         // {type, value}
         public JsonNode? Default;
         public string[] Former = Array.Empty<string>();

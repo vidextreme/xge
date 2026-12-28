@@ -98,6 +98,7 @@ namespace verify
         float GetRenderScale() const override { return {}; }
         void SetLightShadowAtlas(uint32_t) override {}
         void SetRenderViewUI(uint64_t, const xg::UIRenderList*) override {}
+        void SetUISurface(uint64_t, const xg::UIRenderList*, const xg::UISurfacePlace*) override {}
         uint32_t GetRenderViews(xg::RenderViewSize*, uint32_t) const override { return 0; }
         void UpdateSceneDraws(const uint32_t*, const xg::SceneDraw*, uint32_t, uint32_t) override {}
     };

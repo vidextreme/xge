@@ -32,6 +32,8 @@ namespace xgEditor.CoreCLR
             public Func<bool> IsBroken = null!;
             public Action<bool> Continue = null!;
             public Func<ulong, string, int> StartPreview = null!;
+            public Func<string, ulong, float, int> StartUIPreview = null!;
+            public Action<float, float, float, bool, bool, int> UIPreviewInput = null!;
             public Func<string, ulong[]> DriversOf = null!;
             public Action<float> UpdatePreviews = null!;
             public Func<bool> StopPreviews = null!;
@@ -104,6 +106,8 @@ namespace xgEditor.CoreCLR
                 IsBroken = bridge.GetProperty(nameof(ChoreoBridge.IsBroken))!.GetMethod!.CreateDelegate<Func<bool>>(),
                 Continue = Get<Action<bool>>(nameof(ChoreoBridge.Continue)),
                 StartPreview = Get<Func<ulong, string, int>>(nameof(ChoreoBridge.StartPreview)),
+                StartUIPreview = Get<Func<string, ulong, float, int>>(nameof(ChoreoBridge.StartUIPreview)),
+                UIPreviewInput = Get<Action<float, float, float, bool, bool, int>>(nameof(ChoreoBridge.UIPreviewInput)),
                 DriversOf = Get<Func<string, ulong[]>>(nameof(ChoreoBridge.DriversOf)),
                 UpdatePreviews = Get<Action<float>>(nameof(ChoreoBridge.UpdatePreviews)),
                 StopPreviews = Get<Func<bool>>(nameof(ChoreoBridge.StopPreviews)),
@@ -131,6 +135,8 @@ namespace xgEditor.CoreCLR
         public static bool IsBroken => Open().IsBroken();
         public static void Continue(bool next) => Open().Continue(next);
         public static int StartPreview(ulong actor, string graph) => Open().StartPreview(actor, graph);
+        public static int StartUIPreview(string document, ulong view, float scale) => Open().StartUIPreview(document, view, scale);
+        public static void UIPreviewInput(float x, float y, float wheel, bool down, bool inside, int command) => Open().UIPreviewInput(x, y, wheel, down, inside, command);
         public static ulong[] DriversOf(string graph) => Open().DriversOf(graph);
         public static void UpdatePreviews(float deltaTime) => Open().UpdatePreviews(deltaTime);
         public static bool StopPreviews() => Open().StopPreviews();

@@ -133,6 +133,8 @@ internal static partial class Program
         Run(nameof(TestChoreoReentry), TestChoreoReentry);
         Run(nameof(TestChoreoControl), TestChoreoControl);
         Run(nameof(TestChoreoSignals), TestChoreoSignals);
+        Run(nameof(TestChoreoLivesWith), TestChoreoLivesWith);
+        Run(nameof(TestChoreoKeepsPlaying), TestChoreoKeepsPlaying);
         Run(nameof(TestChoreoSlots), TestChoreoSlots);
         Run(nameof(TestChoreoFunctions), TestChoreoFunctions);
         Run(nameof(TestChoreoValues), TestChoreoValues);

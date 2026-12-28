@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "8d18daaa0bbd4d6b8d9fcd4b6cee61a3",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "surface.screen",
+      "guid": "fec8bc8c9bd84a028cbd77e52a3a7018"
+    }
+  ]
+}

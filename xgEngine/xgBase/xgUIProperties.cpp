@@ -25,6 +25,8 @@ namespace xg::ui
         constexpr uint32_t TextTypes = Bit(UIElementType::Text) | Bit(UIElementType::Button) | Bit(UIElementType::Toggle) | Bit(UIElementType::Input)
             | Bit(UIElementType::InputIcon);
 
+        constexpr uint32_t ShadowTypes = AllTypes & ~(Bit(UIElementType::Text) | Bit(UIElementType::InputIcon));
+
         constexpr UIPropertyInfo _properties[] = {
             { UIProperty::Visible, UIValueKind::Bool, UIPropertyCard::Element, UIPropertyFlags::Layout, AllTypes,
               { 1.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f, "Visible", "Visible", "Hidden elements take no space and no input.", nullptr },
@@ -174,6 +176,42 @@ namespace xg::ui
               { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0e9f, "ItemCount", "Item Count", "How many items the list has.", nullptr },
             { UIProperty::ItemIndex, UIValueKind::Number, UIPropertyCard::Value, UIPropertyFlags::Layout | UIPropertyFlags::Internal, AllTypes,
               { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0e9f, "ItemIndex", "Item Index", "Which item of its list this is.", nullptr },
+            { UIProperty::Gradient, UIValueKind::Choice, UIPropertyCard::Effects, UIPropertyFlags::Styled, AllTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 2.0f, "Gradient", "Gradient", "The fill goes over into another color.", "None|Linear|Radial" },
+            { UIProperty::FillEnd, UIValueKind::Color, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, AllTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f, "FillEnd", "End Color", "What the fill ends with: at the far side, or at the edges with Radial.", nullptr },
+            { UIProperty::GradientAngle, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, AllTypes,
+              { 90.0f, 0.0f, 0.0f, 0.0f }, -36000.0f, 36000.0f, "GradientAngle", "Angle", "Degrees, clockwise: 0 goes from left to right, 90 from top to bottom.", nullptr },
+            { UIProperty::Shadow, UIValueKind::Color, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, ShadowTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f, "Shadow", "Shadow", "Falls behind the element. A bright one without a distance is a glow.", nullptr },
+            { UIProperty::ShadowX, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, ShadowTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, -10000.0f, 10000.0f, "ShadowX", "Shadow X", "How far it lies to the right, in UI pixels.", nullptr },
+            { UIProperty::ShadowY, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, ShadowTypes,
+              { 4.0f, 0.0f, 0.0f, 0.0f }, -10000.0f, 10000.0f, "ShadowY", "Shadow Y", "How far it lies below, in UI pixels.", nullptr },
+            { UIProperty::ShadowBlur, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, ShadowTypes,
+              { 12.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 500.0f, "ShadowBlur", "Shadow Blur", "How soft its edge is, in UI pixels.", nullptr },
+            { UIProperty::ShadowSpread, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, ShadowTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, -1000.0f, 1000.0f, "ShadowSpread", "Shadow Spread", "How much larger than the element it is, on each side.", nullptr },
+            { UIProperty::BackgroundBlur, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, BoxTypes | ScrollTypes | Bit(UIElementType::Image),
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 200.0f, "BackgroundBlur", "Background Blur", "Blurs the game and the UI behind it, in UI pixels. Shows through a fill that lets some light through.", nullptr },
+            { UIProperty::SoftEdge, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, BoxTypes | ScrollTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 10000.0f, "SoftEdge", "Soft Edge", "Its content fades out towards the edges it is cut off at, over so many UI pixels.", nullptr },
+            { UIProperty::Mask, UIValueKind::Image, UIPropertyCard::Effects, UIPropertyFlags::Styled, AllTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, "Mask", "Mask", "A picture whose alpha decides how much shows of the element and everything in it.", nullptr },
+            { UIProperty::MaskFit, UIValueKind::Choice, UIPropertyCard::Effects, UIPropertyFlags::Styled, AllTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 2.0f, "MaskFit", "Mask Fit", "Contain shows all of the picture, Cover fills the box.", "Stretch|Contain|Cover" },
+            { UIProperty::TextOutline, UIValueKind::Color, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, TextTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, "TextOutline", "Text Outline", "The colour of a line around its letters. None while it is clear.", nullptr },
+            { UIProperty::TextOutlineWidth, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, TextTypes,
+              { 2.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 100.0f, "TextOutlineWidth", "Text Outline Width", "In UI pixels, up to about a sixth of the text size.", nullptr },
+            { UIProperty::TextShadow, UIValueKind::Color, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, TextTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, "TextShadow", "Text Shadow", "A shadow under its letters, or a glow around them when it has no offset.", nullptr },
+            { UIProperty::TextShadowX, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, TextTypes,
+              { 0.0f, 0.0f, 0.0f, 0.0f }, -1000.0f, 1000.0f, "TextShadowX", "Text Shadow X", "How far to the right it lies.", nullptr },
+            { UIProperty::TextShadowY, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, TextTypes,
+              { 2.0f, 0.0f, 0.0f, 0.0f }, -1000.0f, 1000.0f, "TextShadowY", "Text Shadow Y", "How far down it lies.", nullptr },
+            { UIProperty::TextShadowBlur, UIValueKind::Number, UIPropertyCard::Effects, UIPropertyFlags::Styled | UIPropertyFlags::Animatable, TextTypes,
+              { 4.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 100.0f, "TextShadowBlur", "Text Shadow Blur", "How soft its edge is, in UI pixels.", nullptr },
         };
         static_assert(sizeof(_properties) / sizeof(_properties[0]) == static_cast<size_t>(UIProperty::Count), "Every UIProperty needs a row");
 

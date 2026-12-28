@@ -5,6 +5,12 @@
 
 namespace xg::ui
 {
+    // View ids of lists that aren't a render view's: a World document, and a render texture.
+    constexpr uint64_t WorldTarget = 1ull << 63;
+    constexpr uint64_t TextureTarget = 1ull << 62;
+
+    UIRenderList ListOf(const DrawTarget& target);
+
     class UISystemImpl final : public UISystem, public DocumentHost
     {
         XG_DECLARE_SUBSYSTEM(UISystemImpl, UISystem)
@@ -40,6 +46,8 @@ namespace xg::ui
         void SetElementStyle(uint32_t document, uint32_t element, uint32_t style) override;
 
         void Animate(uint32_t document, uint32_t element, UIProperty property, const float* to, float seconds, float delay, int32_t ease, bool hold) override;
+        void ShowValue(uint32_t document, uint32_t element, UIProperty property, const float* value) override;
+        bool GetRestValue(uint32_t document, uint32_t element, UIProperty property, float* value) override;
         void StopAnimation(uint32_t document, uint32_t element, UIProperty property) override;
 
         bool GetElementInfo(uint32_t document, uint32_t element, UIElementInfo* info) override;
@@ -72,6 +80,12 @@ namespace xg::ui
         void UpdateInput(InputSystem* input, Window* window, const xgEvent* events, int32_t eventCount, float dt) override;
         void Update(Renderer* renderer, float dt, float gameDt) override;
         void DetachRenderer() override;
+
+        void SetSurface(uint32_t document, const UISurfaceDesc* surface) override;
+        uint32_t SetArea(uint32_t moduleId, uint32_t area, const UIAreaDesc* desc) override;
+        void SetPointerSource(UIPointerSource source, const float* origin, const float* direction, bool pressed) override;
+        bool Raycast(const float* origin, const float* direction, float maxDistance, UIRayHit* hit) override;
+        void SetSceneQuery(UISceneQuery* query) override { _scene = query; }
 
         void InvalidateAsset(const ResourceGUID* asset) override;
 
@@ -117,6 +131,31 @@ namespace xg::ui
             float Height = 0.0f;
         };
 
+        struct Area
+        {
+            uint32_t Id = 0;
+            uint32_t Module = 0;
+            UIAreaDesc Desc = {};
+            std::vector<float> Vertices;
+            std::vector<uint32_t> Indices;
+        };
+
+        // Where a ray meets a document, in pixels of its view.
+        struct SurfaceHit
+        {
+            Document* On = nullptr;
+            float X = 0.0f;
+            float Y = 0.0f;
+            float Distance = 0.0f;
+            uint64_t Actor = 0;
+        };
+
+        struct Placed
+        {
+            uint32_t Document = 0;
+            UISurfacePlace Place = {};
+        };
+
         TextSystem& Fonts() override { return _text; }
         const Style* FindStyle(uint32_t id) const override;
         ImageRef FindImage(const std::string& asset) override;
@@ -128,7 +167,19 @@ namespace xg::ui
         Element* FindElement(uint32_t document, uint32_t element, Document** owner = nullptr) const;
         // From the top one down.
         std::vector<Document*> Sorted() const;
-        std::vector<Document*> InputDocuments() const;
+        // Those over the screen that take input, and after them those in the scene.
+        std::vector<Document*> InputDocuments(bool scene) const;
+        static UISurfacePlace PlaceOf(const Document& document);
+        // open: also where the document isn't, for a press that is held.
+        static bool MeetWorld(const Document& document, const float* origin, const float* direction, bool open, SurfaceHit& hit);
+        static bool MeetArea(const Area& area, const float* origin, const float* direction, bool open, float& u, float& v, float& distance);
+        // Nearest first.
+        std::vector<SurfaceHit> Meet(const float* origin, const float* direction, uint32_t only = 0) const;
+        bool PointerRay(float x, float y, float* origin, float* direction) const;
+        bool PointScene(float x, float y, float wheelX, float wheelY, uint32_t buttons, bool inside, bool extend);
+        // The list a document is drawn into; 0 is the Game view.
+        uint64_t TargetOf(const Document& document);
+        void SendSurfaces(Renderer& renderer);
         Document* FocusDocument(bool forBack) const;
         bool Point(PointerContext& context, const std::vector<Document*>& documents, float x, float y, float wheelX, float wheelY, uint32_t buttons, bool inside,
             bool extend);
@@ -165,6 +216,15 @@ namespace xg::ui
         UICursorMode _cursor = UICursorMode::Normal;
         UIDevice _device = UIDevice::Mouse;
         PointerContext _pointer;
+        PointerContext _scenePointer;
+        UISceneQuery* _scene = nullptr;
+        UIPointerSource _pointerSource = UIPointerSource::Mouse;
+        float _rayOrigin[3] = {};
+        float _rayDirection[3] = {};
+        bool _rayPressed = false;
+        std::vector<Area> _areas;
+        std::vector<Placed> _placed;
+        std::vector<uint64_t> _sentTextures;
         std::unordered_map<uint32_t, PointerContext> _sentPointers;
         float _mouse[2] = {};
         bool _hasMouse = false;

@@ -148,9 +148,19 @@ internal static partial class Program
             Check(menu.Down(TestControlID.Jump) && !controls.Down(TestControlID.Jump), "exclusive profile on top hides the one below");
         }
         Step();
-        Check(controls.Pressed(TestControlID.Jump) && !menu.IsActive, "popping gives input back");
+        Check(!controls.Down(TestControlID.Jump) && !menu.IsActive, "a button held while the profile above goes away doesn't count");
+        state.SetKey(InputKey.Space, false);
+        Step();
+        state.SetKey(InputKey.Space, true);
+        Step();
+        Check(controls.Pressed(TestControlID.Jump), "until it was released");
         using (menu.Push(ControlMode.Shared))
         {
+            Step();
+            Check(!menu.Down(TestControlID.Jump) && controls.Down(TestControlID.Jump), "nor one that was down before the profile came");
+            state.SetKey(InputKey.Space, false);
+            Step();
+            state.SetKey(InputKey.Space, true);
             Step();
             Check(menu.Down(TestControlID.Jump) && controls.Down(TestControlID.Jump), "shared profile lets the one below read");
         }
@@ -161,6 +171,21 @@ internal static partial class Program
         Check(!controls.Down(TestControlID.Jump), "blocked game input reads as released");
         state.Flags = InputStateFlags.None;
         Check(ControlProfile<TestControlID>.IndexOf(TestControlID.Charge) == 3, "enum index");
+
+        state.SetKey(InputKey.Space, false);
+        Step();
+        ControlProfile named = new(TestProfileData());
+        int presses = 0;
+        named.BindPressed("Jump", () => presses++);
+        using (named.Push(ControlMode.Exclusive))
+        {
+            Step();
+            state.SetKey(InputKey.Space, true);
+            Step();
+            Check(named.IsPressed("Jump") && ControlSystem.IsPressed("Jump") && !named.IsPressed("Nothing") && presses == 1, "a profile by names, without its enum");
+            Step();
+            Check(named.IsDown("Jump") && !ControlSystem.IsPressed("Jump") && presses == 1, "pressed for one frame");
+        }
 
         ControlSystem.Clear();
         Input.ClearTestState();

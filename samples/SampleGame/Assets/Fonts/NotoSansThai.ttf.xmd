@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "guid": "5f753b5a703e476a8d2eb40617c27c77",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {
+      "font": {
+        "bold": "",
+        "letters": "automatic"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "font",
+      "path": "",
+      "guid": "f33446716dbb4e5793fa7b6da84d799a"
+    }
+  ]
+}

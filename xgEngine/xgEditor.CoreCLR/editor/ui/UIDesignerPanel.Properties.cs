@@ -49,6 +49,7 @@ namespace xgEditor.CoreCLR
                 new SideTab("Layout: placement and how the children lie", Icon.UICanvas, UILook.BasicColor) { Enabled = active is not null },
                 new SideTab("Content: text, image and value", Icon.UIText, new Color32(110, 190, 120, 255)) { Enabled = content },
                 new SideTab("Style: colors and shape, per state", Icon.UITheme, AssetIndex.UIThemeColor) { Enabled = active is not null },
+                new SideTab("Effects: gradient, shadow, blur and mask", Icon.Effects, new Color32(230, 130, 180, 255)) { Enabled = active is not null },
                 new SideTab("Interaction: events and navigation", Icon.Cursor, new Color32(92, 200, 190, 255)) { Enabled = active is not null },
                 new SideTab("Motion: moved, scaled and turned after the layout", Icon.Wave, new Color32(170, 140, 230, 255)) { Enabled = active is not null },
             };
@@ -60,7 +61,7 @@ namespace xgEditor.CoreCLR
             using ScrollAreaScope area = Gui.ScrollArea("##ui_right", new Vector2(0.0f, height), ScrollAreaFlags.Padded);
             if (!area.IsOpen)
                 return;
-            ChoreoGraphEditorPanel.FillBackground();
+            ChoreoGraphView.FillBackground();
             if (active is null)
                 return;
             DrawHeader(active);
@@ -78,11 +79,13 @@ namespace xgEditor.CoreCLR
             if (On(4))
                 DrawStyle(active);
             if (On(5))
+                Rows(active, UIPropertyCard.Effects, "Effects", Icon.Effects);
+            if (On(6))
             {
                 DrawEvents(active);
                 Rows(active, UIPropertyCard.Navigation, "Navigation", Icon.Move);
             }
-            if (On(6))
+            if (On(7))
                 Rows(active, UIPropertyCard.Motion, "Motion", Icon.Wave);
             if (On(1) && root)
                 DrawIssuesAndTags();
@@ -113,7 +116,7 @@ namespace xgEditor.CoreCLR
                 foreach (UIPropertyDef def in Defs(active, UIPropertyCard.Element))
                     Row(active, def);
                 foreach (UIIssue issue in Issues.Where(i => i.Where.Length > 0 && (i.Where == active.Title || i.Where.Contains($"\"{active.Title}\"") || i.Where.StartsWith(active.Title + " ", StringComparison.Ordinal))).Take(4))
-                    ChoreoFields.Wrapped("##issue" + issue.Message, "! " + issue.Message, issue.Error ? ChoreoGraphEditorPanel.IssueColor : Style.Color(StyleColor.IconWarning));
+                    ChoreoFields.Wrapped("##issue" + issue.Message, "! " + issue.Message, issue.Error ? ChoreoGraphView.IssueColor : Style.Color(StyleColor.IconWarning));
             }
         }
 
@@ -143,6 +146,10 @@ namespace xgEditor.CoreCLR
                 UIProperty.HeightMode => !stretchY,
                 UIProperty.Width => !stretchX && width == (float)UISize.Fixed,
                 UIProperty.Height => !stretchY && high == (float)UISize.Fixed,
+                UIProperty.FillEnd => Number(element, UIProperty.Gradient) != 0.0f,
+                UIProperty.GradientAngle => Number(element, UIProperty.Gradient) == (float)UIGradient.Linear,
+                UIProperty.TextOutlineWidth => Read(element, UICatalog.Get(UIProperty.TextOutline), "Normal", out _, out _).W > 0.0f,
+                UIProperty.SoftEdge => element.Type is UIElementType.Scroll or UIElementType.List || Number(element, UIProperty.Clip) != 0.0f,
                 UIProperty.Grow => width == (float)UISize.Fill || high == (float)UISize.Fill,
                 _ => true,
             };
@@ -655,13 +662,22 @@ namespace xgEditor.CoreCLR
             foreach (string name in events)
             {
                 string? target = active.Events.GetValueOrDefault(name), wrong = null;
-                if (target is not null)
+                string? signal = null;
+                if (UISignal.TryParse(target, out signal))
+                    wrong = UIGraphs.SignalsOf(Document.Graph) is { } known && !known.Contains(signal) ? $"{signal} is not a signal of the Choreo Graph" : null;
+                else if (target is not null)
                     wrong = UIPath.TryParse(target, out UIPath? path) && Document.Slot(path.Slot) is { } slot ? UIScripts.CheckPath(slot, path, true) : "Its slot is missing";
-                if (UIFields.Pick("event_" + name, name, target ?? "None", wrong is not null ? Icon.Warning : target is null ? Icon.None : Icon.Signal, wrong is not null ? Style.Color(StyleColor.IconWarning) : UILook.Slot,
-                        wrong ?? "The method of an actor it calls. Scripts can listen to it too"))
+                if (UIFields.Pick("event_" + name, name, signal is not null ? $"Signal {signal}" : target ?? "None", wrong is not null ? Icon.Warning : target is null ? Icon.None : Icon.Signal, wrong is not null ? Style.Color(StyleColor.IconWarning) : UILook.Slot,
+                        wrong ?? "The method of an actor it calls, or the signal it sends to the Choreo Graph. Scripts can listen to it too"))
                     OpenMenu("ui.event", new ContextMenuTarget(Icon.Signal, name, active.Title), menu =>
                     {
                         menu.Item("None", Icon.None, () => Do($"Clear {name}", () => UIEdit.Call(Document, active, name, string.Empty)));
+                        if (UIGraphs.SignalsOf(Document.Graph) is { Count: > 0 } signals)
+                            menu.List("Send Signal", signals.Select(s => new ContextMenu.ListItem(s, Icon.Signal, () => Do($"Set {name}", () => UIEdit.Call(Document, active, name, UISignal.Write(s))))).ToList(), 12);
+                        else
+                            menu.Item("Send Signal", Icon.Signal, () => { }, enabled: false, tooltip: Document.Graph.Length == 0 ? "The document has no Choreo Graph" : "The Choreo Graph has no signals");
+                        if (signal is not null)
+                            menu.Item("Show in Choreo Graph", Icon.Graph, () => ShowGraph(true, signal), tooltip: "The Graph Signal node it starts");
                         menu.List("Call", Paths(true).Select(p => p with { Clicked = () => Do($"Set {name}", () => UIEdit.Call(Document, active, name, p.Keywords)) }).Select(Item).ToList(), 12);
                     });
             }
@@ -673,6 +689,14 @@ namespace xgEditor.CoreCLR
             if (_fields.Asset("ui.theme", "Theme", "uitheme", Document.Theme, out string theme))
                 Do("Set Theme", () => { Document.Theme = theme; });
             Gui.Tooltip("None = the theme of the project (Project Settings > UI)");
+            if (_fields.Asset("ui.graph", "Choreo Graph", "choreograph", Document.Graph, out string graph))
+                Do("Set Choreo Graph", () => { Document.Graph = graph; });
+            Gui.Tooltip("The flows of the document: what happens when it opens, closes and is used. It runs while the document is open");
+            if (Document.Graph.Length == 0 && ChoreoFields.Buttons("##create_graph", (Icon.Graph, "Create Choreo Graph...", "Makes a graph for this document, next to it", true)) == 0)
+                CreateGraph();
+            if (_fields.Asset("ui.controls", "Control Profile", "controls", Document.Controls, out string controls))
+                Do("Set Control Profile", () => { Document.Controls = controls; });
+            Gui.Tooltip("Active while the document is open. A pressed control sends the Choreo Graph the signal of its name");
             if (UIFields.Radio("Scaling", "Scaling", (int)Document.Scaling, new[] { "Scale", "Fixed Pixels" }, "Scale: grows with the screen. Fixed Pixels: as many pixels as it says on every screen", out int scaling))
                 Do("Set Scaling", () => Document.Scaling = (UIScaling)scaling);
             if (Document.Scaling == UIScaling.Scale)
@@ -687,6 +711,18 @@ namespace xgEditor.CoreCLR
             Flag("Show Mouse", Document.Pointer, on => Document.Pointer = on, "The mouse cursor is free while it is open, even when the game hides it");
             Flag("Game Time", Document.GameTime, on => Document.GameTime = on, "Its animations slow down and stop with the game. Off: they go on while the game is paused");
             Flag("Right to Left", Document.RightToLeft, on => Document.RightToLeft = on, "Mirrors Start and End, for languages written from right to left");
+        }
+
+        private void CreateGraph()
+        {
+            if (Driver is not { } driver)
+                return;
+            int slash = driver.Path.LastIndexOf('/');
+            AssetCreate.ChoreoGraphFor(slash > 0 ? driver.Path[..slash] : AssetIndex.RootFolder, driver.Name, UIGraphs.Create(Document), path =>
+            {
+                if (ProjectService.Assets?.GuidOf(path) is { } guid)
+                    Do("Create Choreo Graph", () => { Document.Graph = guid; });
+            });
         }
 
         private void Flag(string label, bool value, Action<bool> set, string tooltip)
@@ -705,7 +741,7 @@ namespace xgEditor.CoreCLR
                 if (issues.Count == 0)
                     ChoreoFields.Wrapped("##no_issues", "Nothing wrong found", Style.Color(StyleColor.TextDim));
                 foreach (UIIssue issue in issues.Take(20))
-                    ChoreoFields.Wrapped("##issue_" + issue, issue.ToString(), issue.Error ? ChoreoGraphEditorPanel.IssueColor : Style.Color(StyleColor.IconWarning));
+                    ChoreoFields.Wrapped("##issue_" + issue, issue.ToString(), issue.Error ? ChoreoGraphView.IssueColor : Style.Color(StyleColor.IconWarning));
             }
             if (ProjectService.Assets is { } assets)
                 using (RightCard("Tags", Icon.Tag))

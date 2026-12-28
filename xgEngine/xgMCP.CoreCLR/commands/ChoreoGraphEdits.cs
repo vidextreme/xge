@@ -22,7 +22,7 @@ namespace xgMCP.CoreCLR
 
         private static readonly string[] _nodeKeys =
         [
-            "title", "position", "note", "bookmark", "step", "asset", "slot", "slots", "values", "reads", "play", "ifRunning", "putResultIn", "signals",
+            "title", "position", "note", "bookmark", "step", "asset", "slot", "slots", "values", "reads", "play", "ifRunning", "putResultIn", "signals", "livesWith",
             "branches", "chooseBy", "dontRepeatLast", "count", "signal", "putContextIn", "subpage", "entry", "value",
         ];
         private static readonly string[] _placeKeys = ["title", "position", "note", "bookmark"];
@@ -30,7 +30,7 @@ namespace xgMCP.CoreCLR
 
         public static readonly Dictionary<string, string[]> Operations = new(StringComparer.Ordinal)
         {
-            ["graph"] = ["path", "signals", "whilePlaying"],
+            ["graph"] = ["path", "signals", "whilePlaying", "time", "keepPlaying"],
             ["graph_page"] = ["path", "page", "name", "remove"],
             ["graph_slot"] = ["path", "slot", "name", "type", "description", "many", "required", "filledBy", "remove"],
             ["graph_entry"] = ["path", "entry", "name", "type", "value", "tooltip", "remove"],
@@ -42,7 +42,7 @@ namespace xgMCP.CoreCLR
         };
 
         public const string Help =
-            "graph {path, signals?: enum whose values the graph uses as signals or null, whilePlaying?: ignore|restart|playAgain} settings of a Choreo Graph (.xcg). type_find with source choreo lists the Steps, conditions and signal enums.\n" +
+            "graph {path, signals?: enum whose values the graph uses as signals or null, whilePlaying?: ignore|restart|playAgain, time?: game|unscaled (unscaled goes on while the game is paused), keepPlaying?: plays until stopped, so graphSignal nodes can start flows at any time} settings of a Choreo Graph (.xcg). type_find with source choreo lists the Steps, conditions and signal enums.\n" +
             "graph_page {path, page, name?, remove?} adds, renames or removes a page. Subpages come with a terminus node.\n" +
             "graph_slot {path, slot, name?, type?: component or null for any actor, description?, many?, required?, filledBy?: choreoDriver|step|code, remove?} adds or changes a slot, an actor the graph acts on. The slot Self is always there.\n" +
             "graph_entry {path, entry, name?, type?: Number|Whole Number|Yes/No|Text|Color|Vector2|Vector3|Vector4|Asset|Prefab or an enum, value?, tooltip?, remove?} adds or changes a Blackboard entry.\n" +
@@ -50,12 +50,17 @@ namespace xgMCP.CoreCLR
             "step {step or asset (.xct), slot?, values?: {field: value, or null for the default}, reads?: {field: Blackboard entry or null}, slots?: {field: slot}, play?: sequential|concurrent, ifRunning?: ignore|restart|playAgain, putResultIn?: slot, signals?: {signal to show as a pin: slot that gets its context, or null}}; " +
             "graphSignal {signal, putContextIn?: slot} starts a flow; terminus {subpage: name of the new subpage}; setValue {entry, value}; " +
             "sequence, selector, parallel {branches?: how many}; pick {branches?: how many, or [{weight?, condition?, slot?, slots?, values?, reads?, invert?}], chooseBy?: random|weight|condition, dontRepeatLast?}; repeat {count?: rounds, 0 until stopped}; join.\n" +
+            "Every node that takes time also takes livesWith?: node of the same page or null; it ends when that node ends or is stopped, and without a wire into it starts with it too.\n" +
+            "In the graph of a UI Document (ui_document graph), the slot Self is the document, Steps of the category UI name elements by id or name, and the signals Closing and Back come from the document.\n" +
             "node_set {path, node: id or title, ...as node_add} changes only what is given.\n" +
             "node_remove {path, node} with its wires; a terminus also removes its subpage.\n" +
             "graph_link {path, from, to, branch?: number from 1, signal?: a signal pin, remove?} wires two nodes of a page. Without branch or signal it leaves when the node is done.\n" +
             "graph_arrange {path, page? (default all), style?: cueLine|leftToRight|compact|straighten} lays the nodes out.";
 
-        public static ChoreoScope ScopeOf(ChoreoGraphDriver driver) => new(driver.Graph, ChoreoScripts.Catalog, driver.StepAsset, ChoreoGraphDriver.StepName);
+        public static ChoreoScope ScopeOf(ChoreoGraphDriver driver) => new(driver.Graph, ChoreoScripts.Catalog, driver.StepAsset, ChoreoGraphDriver.StepName)
+        {
+            Element = id => UIGraphs.DocumentOf(driver.Guid) is { } document ? UIGraphs.Find(document, id)?.Title : id,
+        };
 
         public static void Fill(ChoreoGraphDriver driver, ChoreoGraphData content)
         {
@@ -96,6 +101,7 @@ namespace xgMCP.CoreCLR
         private sealed class Editing
         {
             private readonly ChoreoGraphData _graph;
+            private readonly string _guid;
             private readonly ChoreoScope _scope;
             private readonly JsonObject _operation;
             private readonly Func<JsonNode?, string, (string Path, string Guid)> _reference;
@@ -103,6 +109,7 @@ namespace xgMCP.CoreCLR
             public Editing(ChoreoGraphDriver driver, JsonObject operation, Func<JsonNode?, string, (string Path, string Guid)> reference)
             {
                 _graph = driver.Graph;
+                _guid = driver.Guid;
                 _scope = ScopeOf(driver);
                 _operation = operation;
                 _reference = reference;
@@ -124,6 +131,16 @@ namespace xgMCP.CoreCLR
                 {
                     _graph.WhilePlaying = Choice<ChoreoReentry>("whilePlaying");
                     changes.Add("while playing = " + NameOf(_graph.WhilePlaying));
+                }
+                if (_operation["time"] is not null)
+                {
+                    _graph.Time = Choice<ChoreoTime>("time");
+                    changes.Add("time = " + NameOf(_graph.Time));
+                }
+                if (_operation["keepPlaying"] is JsonNode keep)
+                {
+                    _graph.KeepPlaying = Flag(keep, "keepPlaying");
+                    changes.Add(_graph.KeepPlaying ? "keeps playing" : "ends when its flows do");
                 }
                 return Changes("graph", changes);
             }
@@ -396,6 +413,14 @@ namespace xgMCP.CoreCLR
                     node.Bookmark = Flag(bookmark, "bookmark");
                     changes.Add(node.Bookmark ? "bookmark" : "no bookmark");
                 }
+                if (_operation.ContainsKey("livesWith"))
+                {
+                    ChoreoNode? owner = SceneEditCommands.IsEmpty(_operation["livesWith"]) ? null : FindNode("livesWith");
+                    if (owner is not null && owner.Id != node.LivesWith && ChoreoEdit.CanLiveWith(_graph, node, owner) is string wrong)
+                        throw new MCPException(wrong + ".");
+                    node.LivesWith = owner?.Id ?? string.Empty;
+                    changes.Add(owner is null ? "lives with nothing" : "lives with " + Named(owner));
+                }
                 switch (node.Kind)
                 {
                     case ChoreoNodeKind.Step:
@@ -446,14 +471,14 @@ namespace xgMCP.CoreCLR
             private static string[] KeysOf(ChoreoNodeKind kind) => kind switch
             {
                 ChoreoNodeKind.Start or ChoreoNodeKind.Entry => ["position"],
-                ChoreoNodeKind.Step => [.. _placeKeys, "step", "asset", "slot", "slots", "values", "reads", "play", "ifRunning", "putResultIn", "signals"],
+                ChoreoNodeKind.Step => [.. _placeKeys, "step", "asset", "slot", "slots", "values", "reads", "play", "ifRunning", "putResultIn", "signals", "livesWith"],
                 ChoreoNodeKind.GraphSignal => [.. _placeKeys, "signal", "putContextIn"],
-                ChoreoNodeKind.Terminus => ["position", "note", "bookmark", "subpage"],
+                ChoreoNodeKind.Terminus => ["position", "note", "bookmark", "subpage", "livesWith"],
                 ChoreoNodeKind.SetValue => [.. _placeKeys, "entry", "value"],
-                ChoreoNodeKind.Pick => [.. _placeKeys, "branches", "chooseBy", "dontRepeatLast"],
-                ChoreoNodeKind.Repeat => [.. _placeKeys, "count"],
+                ChoreoNodeKind.Pick => [.. _placeKeys, "branches", "chooseBy", "dontRepeatLast", "livesWith"],
+                ChoreoNodeKind.Repeat => [.. _placeKeys, "count", "livesWith"],
                 ChoreoNodeKind.Join => _placeKeys,
-                _ => [.. _placeKeys, "branches"],
+                _ => [.. _placeKeys, "branches", "livesWith"],
             };
 
             private void SetStep(ChoreoNode node, bool added, List<string> changes)
@@ -772,12 +797,22 @@ namespace xgMCP.CoreCLR
             // A given value in the form graphs save it; null is the type's own default.
             private JsonNode? ToSaved(JsonNode? value, Type type, string path)
             {
+                if (type.FullName == typeof(xg.ui.UIElementRef).FullName)
+                {
+                    string element = value is null ? string.Empty : JSONRPC.Text(value) ?? throw SceneEditCommands.Wrong(path, "an element's id or name");
+                    if (element.Length == 0 || UIGraphs.DocumentOf(_guid) is not { } document)
+                        return element;
+                    return UIGraphs.Find(document, element)?.Id ?? throw Missing("element", element, document.Elements.Select(e => e.Title));
+                }
+                if (type.FullName == typeof(xg.ui.UIMoves).FullName)
+                    return Moves(value, path);
                 if (IsAsset(type))
                 {
                     (string at, string guid) = _reference(value, path);
-                    AssetKind? needed = type.Name switch { nameof(PrefabRef) => AssetKind.Prefab, nameof(ChoreoGraphRef) => AssetKind.ChoreoGraph, _ => null };
+                    AssetKind? needed = type.Name switch { nameof(PrefabRef) => AssetKind.Prefab, nameof(ChoreoGraphRef) => AssetKind.ChoreoGraph,
+                        nameof(xg.ui.UIDocumentRef) => AssetKind.UIDocument, nameof(xg.ui.UIThemeRef) => AssetKind.UITheme, _ => null };
                     if (guid.Length > 0 && needed is { } kind && AssetIndex.KindOf(Path.GetExtension(at).TrimStart('.')) != kind)
-                        throw new MCPException($"{at} isn't {(kind == AssetKind.Prefab ? "a prefab" : "a Choreo Graph")}.");
+                        throw new MCPException($"{at} isn't {kind switch { AssetKind.Prefab => "a prefab", AssetKind.UIDocument => "a UI Document", AssetKind.UITheme => "a UI Theme", _ => "a Choreo Graph" }}.");
                     return ChoreoValues.Write(AssetReference.FromText(guid));
                 }
                 if (value is null)
@@ -828,6 +863,28 @@ namespace xgMCP.CoreCLR
                 return shape;
             }
 
+            private static JsonNode Moves(JsonNode? value, string path)
+            {
+                const string form = "{property: {from?: value, to?: value}}";
+                JsonObject moves = new();
+                foreach ((string name, JsonNode? move) in value as JsonObject ?? throw SceneEditCommands.Wrong(path, form))
+                {
+                    if (xg.ui.UICatalog.Find(name) is not { } property || !property.Has(xg.ui.UIPropertyFlags.Animatable))
+                        throw new MCPException($"{path}: {SceneEditCommands.Plain(name, "a property")} can't be animated. These can: {string.Join(", ", xg.ui.UICatalog.Properties.Where(p => p.Has(xg.ui.UIPropertyFlags.Animatable)).Select(p => p.Name))}.");
+                    JsonObject saved = new();
+                    foreach ((string key, JsonNode? end) in move as JsonObject ?? throw SceneEditCommands.Wrong($"{path}.{name}", "{from?, to?}"))
+                    {
+                        if (key is not ("from" or "to") || end is null)
+                            throw SceneEditCommands.Wrong($"{path}.{name}", "{from?, to?}");
+                        if (xg.ui.UICatalog.TokenOf(property, end) is null && !xg.ui.UICatalog.TryRead(property, end, out _, out string? error))
+                            throw new MCPException($"{path}: {error}.");
+                        saved[key] = end.DeepClone();
+                    }
+                    moves[property.Name] = saved;
+                }
+                return moves;
+            }
+
             private static JsonNode? Saved(object? value, Type type) => ChoreoScripts.WriteValue(value, type) is { } json ? JsonNode.Parse(json) : null;
         }
 
@@ -845,6 +902,11 @@ namespace xgMCP.CoreCLR
             if (scope.Catalog.SignalEnum(graph.Signals) is { } signals)
                 result["signalValues"] = new JsonArray(signals.Values.Select(v => (JsonNode)v.Name).ToArray());
             result["whilePlaying"] = NameOf(graph.WhilePlaying);
+            result["time"] = NameOf(graph.Time);
+            if (graph.KeepPlaying)
+                result["keepPlaying"] = true;
+            if (UIGraphs.DocumentGuid(driver.Guid) is { } document)
+                result["uiDocument"] = ProjectService.Assets!.PathOf(document);
             result["pages"] = new JsonArray(graph.Pages.Select(page =>
             {
                 JsonObject row = new() { ["id"] = page.Id, ["name"] = page.Name };
@@ -894,6 +956,8 @@ namespace xgMCP.CoreCLR
                     row["note"] = note;
                 if (node.Bookmark)
                     row["bookmark"] = true;
+                if (node.LivesWith.Length > 0)
+                    row["livesWith"] = node.LivesWith;
                 switch (node.Kind)
                 {
                     case ChoreoNodeKind.Step:
@@ -1014,13 +1078,15 @@ namespace xgMCP.CoreCLR
         // ------------------------------------------------------------
         // Shared
         // ------------------------------------------------------------
-        private static bool IsAsset(Type type) => type.FullName is "xg.AssetReference" or "xg.PrefabRef" or "xg.ChoreoGraphRef";
+        private static bool IsAsset(Type type) => type.FullName is "xg.AssetReference" or "xg.PrefabRef" or "xg.ChoreoGraphRef" or "xg.ui.UIDocumentRef" or "xg.ui.UIThemeRef";
 
         // A saved value as it is given: numbers in a list, an asset by its path.
         private static JsonNode? Shown(JsonNode? value)
         {
             if (value is not JsonObject { Count: > 0 } fields)
                 return value?.DeepClone();
+            if (fields.All(f => f.Value is JsonObject && xg.ui.UICatalog.Find(f.Key) is not null))
+                return fields.DeepClone();
             if (fields.Count == 1 && fields["Guid"] is not null)
             {
                 string guid = ChoreoValues.Read(fields, typeof(AssetReference), default(AssetReference))?.ToString() ?? string.Empty;

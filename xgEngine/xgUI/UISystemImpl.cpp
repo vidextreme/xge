@@ -109,20 +109,22 @@ namespace xg::ui
         return sorted;
     }
 
-    std::vector<Document*> UISystemImpl::InputDocuments() const
+    std::vector<Document*> UISystemImpl::InputDocuments(bool scene) const
     {
         std::vector<Document*> documents = Sorted();
-        std::erase_if(documents, [](const Document* document) { return !document->Shown() || document->Desc.View != 0 || document->Has(UIDocumentFlags::NoInput); });
+        std::erase_if(documents, [scene](const Document* document)
+            { return !document->Shown() || document->Desc.View != 0 || document->Has(UIDocumentFlags::NoInput) || (document->OnSurface() && (!scene || document->Surface.Size == 0)); });
+        std::stable_partition(documents.begin(), documents.end(), [](const Document* document) { return !document->OnSurface(); });
         return documents;
     }
 
     Document* UISystemImpl::FocusDocument(bool forBack) const
     {
-        for (Document* document : InputDocuments())
+        for (Document* document : InputDocuments(true))
         {
-            if (document->Has(UIDocumentFlags::Modal) || document->Focus())
+            if (document->Focus() || (document->Has(UIDocumentFlags::Modal) && !document->OnSurface()))
                 return document;
-            if (forBack && document->Has(UIDocumentFlags::CloseOnBack))
+            if (forBack && !document->OnSurface() && document->Has(UIDocumentFlags::CloseOnBack))
                 return document;
         }
         return nullptr;
@@ -169,6 +171,7 @@ namespace xg::ui
     void UISystemImpl::ReleaseModule(uint32_t moduleId)
     {
         std::erase_if(_documents, [moduleId](const auto& entry) { return entry->Module() == moduleId; });
+        std::erase_if(_areas, [moduleId](const Area& entry) { return entry.Module == moduleId; });
         std::erase_if(_styles, [moduleId](const auto& entry) { return entry.second.Module == moduleId; });
         _events.erase(moduleId);
         _order = true;
@@ -338,6 +341,25 @@ namespace xg::ui
             owner->Animate(*found, property, to, seconds, delay, ease, hold);
     }
 
+    void UISystemImpl::ShowValue(uint32_t document, uint32_t element, UIProperty property, const float* value)
+    {
+        Document* owner = nullptr;
+        Element* found = FindElement(document, element, &owner);
+        if (found && value && ValidProperty(property))
+            owner->ShowValue(*found, property, value);
+    }
+
+    bool UISystemImpl::GetRestValue(uint32_t document, uint32_t element, UIProperty property, float* value)
+    {
+        Document* owner = nullptr;
+        Element* found = FindElement(document, element, &owner);
+        if (!found || !value || !ValidProperty(property))
+            return false;
+        owner->Refresh();
+        found->Target.Get(property, value);
+        return true;
+    }
+
     void UISystemImpl::StopAnimation(uint32_t document, uint32_t element, UIProperty property)
     {
         Document* owner = nullptr;
@@ -389,7 +411,7 @@ namespace xg::ui
             for (Document* document : documents)
             {
                 target = document->HitTest(x, y, true);
-                if (target || document->Has(UIDocumentFlags::Modal))
+                if (target || (document->Has(UIDocumentFlags::Modal) && !document->OnSurface()))
                 {
                     over = document;
                     break;
@@ -468,8 +490,12 @@ namespace xg::ui
             return;
         found->Refresh();
         Element* target = found->Find(element);
-        if (!target || found->Focusable(*target))
-            found->SetFocus(target, target && _device != UIDevice::Mouse);
+        if (target && !found->Focusable(*target))
+            return;
+        found->SetFocus(target, target && _device != UIDevice::Mouse);
+        for (const auto& other : _documents)
+            if (target && other.get() != found && other->Desc.View == found->Desc.View && (found->OnSurface() || other->OnSurface()) && other->Focus())
+                other->SetFocus(nullptr, false);
     }
 
     void UISystemImpl::ScrollTo(uint32_t document, uint32_t element, float x, float y)
@@ -513,7 +539,7 @@ namespace xg::ui
             result.FocusDocument = focus->Id();
             result.FocusElement = focus->Focus() ? focus->Focus()->Id : 0;
         }
-        if (const Document* hover = FindDocument(_pointer.HoverDocument))
+        if (const Document* hover = FindDocument(_pointer.HoverDocument != 0 ? _pointer.HoverDocument : _scenePointer.HoverDocument))
         {
             result.HoverDocument = hover->Id();
             result.HoverElement = hover->Hover() ? hover->Hover()->Id : 0;
@@ -604,7 +630,7 @@ namespace xg::ui
 
     void UISystemImpl::UpdateInput(InputSystem* input, Window* window, const xgEvent* events, int32_t eventCount, float dt)
     {
-        const std::vector<Document*> documents = InputDocuments();
+        const std::vector<Document*> documents = InputDocuments(false);
         const bool active = _inputActive && !(input && input->IsGameBlocked()) && (!window || window->IsFocused());
         const bool wantsPointer = std::any_of(documents.begin(), documents.end(), [](const Document* document) { return document->Has(UIDocumentFlags::Pointer); });
         const UICursorMode cursor = !active || wantsPointer ? UICursorMode::Normal : _cursorWish;
@@ -631,8 +657,25 @@ namespace xg::ui
         {
             float x = 0.0f;
             float y = 0.0f;
-            const bool inside = toView(x, y) && active;
-            _pointerOver = Point(_pointer, documents, x, y, wheelX, wheelY, _mouseButtons, inside, _shift);
+            const bool inView = toView(x, y);
+            const bool held = _scenePointer.PressDocument != 0;
+            const bool pressed = (_mouseButtons & LeftButton) != 0 && (_pointer.Buttons & LeftButton) == 0;
+            const bool over = Point(_pointer, documents, x, y, wheelX, wheelY, _mouseButtons, inView && active && !held, _shift);
+            bool free = active && _pointer.PressDocument == 0 && _pointerSource != UIPointerSource::Mouse;
+            if (_pointerSource == UIPointerSource::ScreenCenter || (_pointerSource == UIPointerSource::Mouse && _cursor == UICursorMode::Locked))
+            {
+                x = _primarySize[0] * 0.5f;
+                y = _primarySize[1] * 0.5f;
+                free = active && _pointer.PressDocument == 0;
+            }
+            else if (_pointerSource == UIPointerSource::Mouse)
+                free = active && inView && !over && _pointer.PressDocument == 0;
+            const bool scene = PointScene(x, y, wheelX, wheelY, _mouseButtons | (_rayPressed ? LeftButton : 0u), free, _shift);
+            if (pressed)
+                for (const auto& document : _documents)
+                    if (document->Desc.View == 0 && document->OnSurface() && document->Typing() && document->Id() != _scenePointer.PressDocument)
+                        document->SetFocus(nullptr, false);
+            _pointerOver = over || scene;
         };
 
         InputConsume consume = {};
@@ -785,9 +828,9 @@ namespace xg::ui
         }
 
         Document* focus = active ? FocusDocument(false) : nullptr;
-        if (focus && focus->Has(UIDocumentFlags::Modal) && !focus->Focus() && _device == UIDevice::Gamepad)
+        if (focus && focus->Has(UIDocumentFlags::Modal) && !focus->OnSurface() && !focus->Focus() && _device == UIDevice::Gamepad)
             focus->FocusFirst();
-        for (Document* document : documents)
+        for (Document* document : InputDocuments(true))
             document->SetFocusVisible(document == focus && _device != UIDevice::Mouse);
         const bool typing = focus && focus->Typing();
         if (typing != _typing)
@@ -802,8 +845,8 @@ namespace xg::ui
             return;
         consume.Size = sizeof(InputConsume);
         consume.MouseButtons = _takenButtons;
-        if (focus && focus->Has(UIDocumentFlags::Modal))
-            consume.Flags = InputConsumeFlags::AllKeys | InputConsumeFlags::AllGamepads | InputConsumeFlags::Mouse;
+        if (focus && focus->Has(UIDocumentFlags::Modal) && !focus->OnSurface())
+            consume.Flags = InputConsumeFlags::AllKeys | InputConsumeFlags::AllGamepads | InputConsumeFlags::Mouse | (typing ? InputConsumeFlags::None : InputConsumeFlags::Below);
         else
         {
             if (typing)
@@ -846,7 +889,7 @@ namespace xg::ui
             _imageSweep = 0;
             std::vector<std::string> unused;
             for (const auto& image : _images)
-                if (std::none_of(_documents.begin(), _documents.end(), [&](const auto& document) { return document->Uses(image.first); }))
+                if (std::none_of(_documents.begin(), _documents.end(), [&](const auto& document) { return document->SurfaceTexture == image.first || document->Uses(image.first); }))
                     unused.push_back(image.first);
             for (const std::string& name : unused)
             {
@@ -912,17 +955,7 @@ namespace xg::ui
 
     void UISystemImpl::SubmitTo(Renderer& renderer, const View& view, uint64_t id, float width, float height)
     {
-        const DrawTarget& target = view.Target;
-        UIRenderList list = {};
-        list.Size = sizeof(UIRenderList);
-        list.PrimitiveCount = static_cast<uint32_t>(target.Primitives.size());
-        list.TransformCount = static_cast<uint32_t>(target.Transforms.size());
-        list.ClipCount = static_cast<uint32_t>(target.Clips.size());
-        list.TextureCount = static_cast<uint32_t>(target.Textures.size());
-        list.Primitives = target.Primitives.data();
-        list.Transforms = target.Transforms.data();
-        list.Clips = target.Clips.data();
-        list.Textures = target.Textures.data();
+        UIRenderList list = ListOf(view.Target);
         const float fit = (std::min)(width / view.Width, height / view.Height);
         const float x = 2.0f * fit / width;
         const float y = 2.0f * fit / height;
@@ -945,6 +978,8 @@ namespace xg::ui
             _text.SetRenderer(renderer);
             _views.clear();
             _sent.clear();
+            _placed.clear();
+            _sentTextures.clear();
         }
         PollImages();
 
@@ -985,12 +1020,23 @@ namespace xg::ui
         std::vector<uint64_t> used = { 0 };
         for (Document* document : documents)
         {
-            const uint64_t id = document->Desc.View;
+            const uint64_t id = TargetOf(*document);
             if (std::find(used.begin(), used.end(), id) == used.end())
                 used.push_back(id);
             const RenderViewSize* size = id != 0 ? sizeOf(id) : nullptr;
-            const float width = id == 0 ? _primarySize[0] : size ? static_cast<float>(size->Width) : 0.0f;
-            const float height = id == 0 ? _primarySize[1] : size ? static_cast<float>(size->Height) : 0.0f;
+            float width = id == 0 ? _primarySize[0] : size ? static_cast<float>(size->Width) : 0.0f;
+            float height = id == 0 ? _primarySize[1] : size ? static_cast<float>(size->Height) : 0.0f;
+            if (document->Has(UIDocumentFlags::World))
+            {
+                width = document->Surface.Width * document->Surface.PixelsPerMetre;
+                height = document->Surface.Height * document->Surface.PixelsPerMetre;
+            }
+            else if ((id & TextureTarget) != 0)
+            {
+                const ImageRef image = FindImage(document->SurfaceTexture);
+                width = image.Width;
+                height = image.Height;
+            }
             if (width <= 0.0f || height <= 0.0f || !document->Shown())
                 continue;
             View& view = ViewOf(id);
@@ -1018,7 +1064,7 @@ namespace xg::ui
                 view->Drawn = true;
                 view->Target.Clear();
                 for (Document* document : documents)
-                    if (document->Desc.View == view->Id && document->Shown() && document->Width() > 0.0f)
+                    if (TargetOf(*document) == view->Id && document->Shown() && document->Width() > 0.0f)
                         document->Draw(view->Target);
             }
             _text.Upload();
@@ -1050,6 +1096,7 @@ namespace xg::ui
             sent.push_back({ size.Id, size.Width, size.Height });
         }
         _sent = std::move(sent);
+        SendSurfaces(*renderer);
         for (const auto& view : _views)
             view->Drawn = false;
     }
@@ -1058,6 +1105,11 @@ namespace xg::ui
     {
         ReleaseImages();
         _text.DropRenderer(true);
+        if (_renderer)
+            for (const Placed& placed : _placed)
+                _renderer->SetUISurface(placed.Document, nullptr, nullptr);
+        _placed.clear();
+        _sentTextures.clear();
         _renderer = nullptr;
         _views.clear();
         _sent.clear();

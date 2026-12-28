@@ -28,6 +28,8 @@ namespace xgEditor.CoreCLR
             public Func<uint, string?> Elements = null!;
             public Func<uint, float, float, string> ElementAt = null!;
             public Func<uint, string, string, string, string> Send = null!;
+            public Func<float[], float[], float, string?> Raycast = null!;
+            public Func<uint, float, float, string> Click = null!;
         }
 
         private static Door? _door;
@@ -64,6 +66,8 @@ namespace xgEditor.CoreCLR
                 Elements = Get<Func<uint, string?>>(nameof(UIBridge.Elements)),
                 ElementAt = Get<Func<uint, float, float, string>>(nameof(UIBridge.ElementAt)),
                 Send = Get<Func<uint, string, string, string, string>>(nameof(UIBridge.Send)),
+                Raycast = Get<Func<float[], float[], float, string?>>(nameof(UIBridge.Raycast)),
+                Click = Get<Func<uint, float, float, string>>(nameof(UIBridge.Click)),
             };
         }
 
@@ -79,6 +83,8 @@ namespace xgEditor.CoreCLR
         public static string? Elements(uint document) => Open().Elements(document);
         public static string ElementAt(uint document, float x, float y) => Open().ElementAt(document, x, y);
         public static string Send(uint document, string action, string element, string text) => Open().Send(document, action, element, text);
+        public static JsonObject? Raycast(float[] origin, float[] direction, float maxDistance) => Open().Raycast(origin, direction, maxDistance) is { } json ? JsonNode.Parse(json)!.AsObject() : null;
+        public static string Click(uint document, float x, float y) => Open().Click(document, x, y);
         public static JsonArray Documents() => JsonNode.Parse(Open().Documents())!.AsArray();
         public static JsonObject Status() => JsonNode.Parse(Open().Status())!.AsObject();
 

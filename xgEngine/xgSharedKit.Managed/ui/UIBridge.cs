@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json.Nodes;
+using xg.math;
 
 namespace xg.ui
 {
@@ -134,6 +135,7 @@ namespace xg.ui
                     ["asset"] = view.AssetGuid,
                     ["actor"] = component is { IsAttached: true } ? component.Actor.Name : string.Empty,
                     ["order"] = view.Options.Order,
+                    ["space"] = view.Options.Space.ToString(),
                     ["modal"] = view.Data.Modal,
                     ["hidden"] = view.Hidden,
                     ["preview"] = view.IsPreview,
@@ -214,6 +216,54 @@ namespace xg.ui
         // The element at a point in UI pixels: "path", or empty.
         public static string ElementAt(uint document, float x, float y) =>
             UIRuntime.Views.Find(v => v.Native == document)?.HitTest(x, y) is { } element ? $"{element.Data.Title} ({element.Id})" : string.Empty;
+
+        // The nearest World or Texture document on a ray: {document, element, path, position, point, distance, blockedBy?}.
+        // blockedBy is the actor before it that stops the pointer. direction all zero: the ray through a point of the Game
+        // view, x and y from 0 to 1. Null when it meets none.
+        public static string? Raycast(float[] origin, float[] direction, float maxDistance)
+        {
+            Ray ray = new(new Vector3(origin[0], origin[1], origin[2]), new Vector3(direction[0], direction[1], direction[2]));
+            if (direction.All(v => v == 0.0f) && !UI.TryScreenRay(origin[0], origin[1], out ray))
+                return null;
+            if (!UI.Raycast(ray, out UIHit hit, maxDistance))
+                return null;
+            JsonObject json = new()
+            {
+                ["document"] = hit.Document.Native,
+                ["element"] = hit.Element?.Id,
+                ["path"] = hit.Element?.Data.Title,
+                ["position"] = new JsonArray(JSONNumber.Write(hit.Position.x), JSONNumber.Write(hit.Position.y)),
+                ["point"] = new JsonArray(JSONNumber.Write(hit.Point.x), JSONNumber.Write(hit.Point.y), JSONNumber.Write(hit.Point.z)),
+                ["distance"] = JSONNumber.Write(hit.Distance),
+            };
+            if (UIRuntime.Documents.Find(d => ReferenceEquals(d.View, hit.Document)) is { } component)
+            {
+                if (component.MaxDistance > 0.0f && hit.Distance > component.MaxDistance)
+                    json["tooFar"] = true;
+                List<PhysicsHit> solids = new();
+                if (component.BlockedBySolids && Physics.RaycastAll(ray, solids, hit.Distance, component.BlockingLayers) > 0)
+                    foreach (PhysicsHit solid in solids)
+                        if (solid.Actor.Value != component.Actor.ID.Value && solid.Distance < hit.Distance - 0.001f
+                            && !UIRuntime.Areas.Exists(a => a.Actor.ID.Value == solid.Actor.Value && a.Texture.Equals(component.Texture)))
+                        {
+                            json["blockedBy"] = Actor.Known(solid.Actor)?.Name ?? solid.Actor.Value.ToString();
+                            break;
+                        }
+            }
+            return json.ToJsonString();
+        }
+
+        // Clicks at a point of a document, in UI pixels.
+        public static string Click(uint document, float x, float y)
+        {
+            if (UIRuntime.Views.Find(v => v.Native == document) is not { } view)
+                return "That document isn't open";
+            UIPointer pointer = new() { X = x, Y = y, Inside = 1 };
+            view.SendPointer(pointer);
+            view.SendPointer(pointer with { Buttons = 1 });
+            view.SendPointer(pointer);
+            return string.Empty;
+        }
 
         // Sends input to one document: press, focus, text, submit, back, up, down, left, right, next, previous.
         // Returns what is wrong, or empty.

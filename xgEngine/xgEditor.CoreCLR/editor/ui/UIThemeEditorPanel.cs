@@ -261,7 +261,7 @@ namespace xgEditor.CoreCLR
             {
                 if (area.IsOpen)
                 {
-                    ChoreoGraphEditorPanel.FillBackground();
+                    ChoreoGraphView.FillBackground();
                     if (Driver is { Error: null })
                     {
                         if (_leftTab is 0 or 1)
@@ -433,7 +433,7 @@ namespace xgEditor.CoreCLR
                 if (issues.Count == 0)
                     ChoreoFields.Wrapped("##no_issues", "Nothing wrong found", Style.Color(StyleColor.TextDim));
                 foreach (UIIssue issue in issues.Take(20))
-                    ChoreoFields.Wrapped("##issue_" + issue, issue.ToString(), issue.Error ? ChoreoGraphEditorPanel.IssueColor : Style.Color(StyleColor.IconWarning));
+                    ChoreoFields.Wrapped("##issue_" + issue, issue.ToString(), issue.Error ? ChoreoGraphView.IssueColor : Style.Color(StyleColor.IconWarning));
             }
             if (ProjectService.Assets is { } assets)
                 using (Card("Tags", Icon.Tag))
@@ -576,6 +576,7 @@ namespace xgEditor.CoreCLR
                 new SideTab("Colors", Icon.UITheme, AssetIndex.UIThemeColor) { DividerBefore = true, Enabled = ready },
                 new SideTab("Shape: corners, outline and padding", Icon.Rect, UILook.BasicColor) { Enabled = ready },
                 new SideTab("Text", Icon.UIText, new Color32(110, 190, 120, 255)) { Enabled = ready },
+                new SideTab("Effects: gradient, shadow, blur and mask", Icon.Effects, new Color32(230, 130, 180, 255)) { Enabled = ready },
                 new SideTab("Motion: how it gets from one state to another", Icon.Wave, new Color32(170, 140, 230, 255)) { Enabled = ready },
                 new SideTab("Used By: the elements with this style", Icon.Link, Style.Color(StyleColor.Icon)) { DividerBefore = true, Enabled = ready },
             };
@@ -584,7 +585,7 @@ namespace xgEditor.CoreCLR
             using ScrollAreaScope area = Gui.ScrollArea("##ut_right", new Vector2(0.0f, height), ScrollAreaFlags.Padded);
             if (!area.IsOpen)
                 return;
-            ChoreoGraphEditorPanel.FillBackground();
+            ChoreoGraphView.FillBackground();
             if (!ready)
                 return;
             UIStyleData style = Shown!;
@@ -596,11 +597,13 @@ namespace xgEditor.CoreCLR
             if (_rightTab is 0 or 3)
                 Rows(style, "Text", Icon.UIText, UIPropertyCard.Text);
             if (_rightTab is 0 or 4)
+                Rows(style, "Effects", Icon.Effects, UIPropertyCard.Effects);
+            if (_rightTab is 0 or 5)
             {
                 Rows(style, "Motion", Icon.Wave, UIPropertyCard.Motion);
                 DrawTransition(style);
             }
-            if (_rightTab is 0 or 5)
+            if (_rightTab is 0 or 6)
                 DrawUsedBy(style);
         }
 

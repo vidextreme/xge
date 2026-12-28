@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "284a5b3fcd434c1baa781c5f694cf5e9",
+    "tags": [],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "6fd7b576040c4bb9864b9b5a0cad9871"
+      }
+    ]
+  },
+  "signals": "SampleGame.MenuSignalID, SampleGame.CoreCLR",
+  "time": "Unscaled",
+  "pages": [
+    {
+      "id": "de38d1404492",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "5452ff0874fe",
+      "page": "de38d1404492",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "freeze",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "step": "SampleGame.PauseMenu.SetTimeScale, SampleGame.CoreCLR",
+      "values": {
+        "scale": {
+          "type": "System.Single",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "shade",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 190,
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000001"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.2
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "slide",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 270,
+      "title": "Slide In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "OffsetY": {
+              "from": 60
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.25
+        }
+      }
+    },
+    {
+      "id": "buttons",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 350,
+      "step": "xg.ui.StaggerStep, xgSharedKit.Managed",
+      "values": {
+        "Container": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000004"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "OffsetX": {
+              "from": -30
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.2
+        },
+        "Between": {
+          "type": "System.Single",
+          "value": 0.06
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "focus",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 430,
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000005"
+        }
+      }
+    },
+    {
+      "id": "wait",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 510,
+      "step": "xg.ui.WaitForInputStep, xgSharedKit.Managed"
+    },
+    {
+      "id": "pulse",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 270,
+      "y": 0,
+      "title": "Pulse",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000007"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0.3
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.6
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "InOutSine"
+        },
+        "Repeat": {
+          "type": "System.Boolean",
+          "value": true
+        }
+      },
+      "livesWith": "wait"
+    },
+    {
+      "id": "hide",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 0,
+      "y": 590,
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000007"
+        }
+      }
+    },
+    {
+      "id": "resume",
+      "page": "de38d1404492",
+      "kind": "GraphSignal",
+      "x": 540,
+      "y": 0,
+      "signal": "Resume"
+    },
+    {
+      "id": "back",
+      "page": "de38d1404492",
+      "kind": "GraphSignal",
+      "x": 810,
+      "y": 0,
+      "signal": "Back"
+    },
+    {
+      "id": "close",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 540,
+      "y": 80,
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed"
+    },
+    {
+      "id": "quit",
+      "page": "de38d1404492",
+      "kind": "GraphSignal",
+      "x": 1080,
+      "y": 0,
+      "signal": "Quit"
+    },
+    {
+      "id": "ask",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 1080,
+      "y": 80,
+      "title": "Ask to Quit",
+      "step": "xg.ui.OpenUIStep, xgSharedKit.Managed",
+      "values": {
+        "Document": {
+          "type": "xg.ui.UIDocumentRef",
+          "value": {
+            "Guid": {
+              "Hi": 9740071238204344298,
+              "Lo": 12617415430323472730
+            }
+          }
+        }
+      },
+      "signals": [
+        {
+          "name": "Confirmed"
+        }
+      ]
+    },
+    {
+      "id": "leave",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 1350,
+      "y": 200,
+      "title": "Leave",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed",
+      "values": {
+        "Result": {
+          "type": "System.String",
+          "value": "Quit"
+        }
+      }
+    },
+    {
+      "id": "said",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 1350,
+      "y": 120,
+      "step": "SampleGame.PauseMenu.Log, SampleGame.CoreCLR",
+      "values": {
+        "text": {
+          "type": "System.String",
+          "value": "Quit was chosen"
+        }
+      }
+    },
+    {
+      "id": "closing",
+      "page": "de38d1404492",
+      "kind": "GraphSignal",
+      "x": 1620,
+      "y": 0,
+      "signal": "Closing"
+    },
+    {
+      "id": "out",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 1620,
+      "y": 160,
+      "title": "Slide Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            },
+            "OffsetY": {
+              "to": 40
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.18
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "InCubic"
+        }
+      }
+    },
+    {
+      "id": "fade",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 1620,
+      "y": 80,
+      "title": "Fade Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "a0000001"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.18
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "go",
+      "page": "de38d1404492",
+      "kind": "Step",
+      "x": 1620,
+      "y": 240,
+      "title": "Resume Time",
+      "step": "SampleGame.PauseMenu.SetTimeScale, SampleGame.CoreCLR",
+      "values": {
+        "scale": {
+          "type": "System.Single",
+          "value": 1
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "cf1c6035f245",
+      "from": "5452ff0874fe",
+      "pin": "next",
+      "to": "freeze"
+    },
+    {
+      "id": "a6e86414b4ca",
+      "from": "freeze",
+      "pin": "next",
+      "to": "shade"
+    },
+    {
+      "id": "36f7834b040a",
+      "from": "shade",
+      "pin": "next",
+      "to": "slide"
+    },
+    {
+      "id": "a62fad8c6c4c",
+      "from": "slide",
+      "pin": "next",
+      "to": "buttons"
+    },
+    {
+      "id": "3b9c69af3505",
+      "from": "buttons",
+      "pin": "next",
+      "to": "focus"
+    },
+    {
+      "id": "74435cad2af3",
+      "from": "focus",
+      "pin": "next",
+      "to": "wait"
+    },
+    {
+      "id": "95e81def7e78",
+      "from": "wait",
+      "pin": "next",
+      "to": "hide"
+    },
+    {
+      "id": "dc01f8cf577c",
+      "from": "resume",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "24473403af4a",
+      "from": "back",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "15109cb3cf45",
+      "from": "quit",
+      "pin": "next",
+      "to": "ask"
+    },
+    {
+      "id": "30ecd6413158",
+      "from": "ask",
+      "pin": "signal:Confirmed",
+      "to": "said"
+    },
+    {
+      "id": "898db0f06e99",
+      "from": "said",
+      "pin": "next",
+      "to": "leave"
+    },
+    {
+      "id": "1200b85cc85d",
+      "from": "closing",
+      "pin": "next",
+      "to": "fade"
+    },
+    {
+      "id": "18abe17f34f5",
+      "from": "fade",
+      "pin": "next",
+      "to": "out"
+    },
+    {
+      "id": "c4eb3906ef47",
+      "from": "out",
+      "pin": "next",
+      "to": "go"
+    }
+  ],
+  "comments": []
+}

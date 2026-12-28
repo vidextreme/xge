@@ -90,6 +90,55 @@ namespace xg.ui
         public readonly bool Typing => TypingFlag != 0;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Vector3Abi(xg.math.Vector3 v)
+    {
+        public float X = v.x;
+        public float Y = v.y;
+        public float Z = v.z;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct UISurfaceDescAbi
+    {
+        public uint Size;
+        public uint BlockedBy;
+        public float MaxDistance;
+        public float PixelsPerMetre;
+        public float Width;
+        public float Height;
+        public ulong Actor;
+        public ResourceGUID Texture;
+        public xg.math.Matrix4x4 ToWorld;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe struct UIAreaDescAbi
+    {
+        public uint Size;
+        public uint DoubleSided;
+        public ulong Actor;
+        public ResourceGUID Texture;
+        public float Width;
+        public float Height;
+        public uint VertexCount;
+        public uint IndexCount;
+        public float* Vertices;
+        public uint* Indices;
+        public xg.math.Matrix4x4 ToWorld;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct UIRayHitAbi
+    {
+        public uint Document;
+        public uint Element;
+        public Vector3Abi Point;
+        public float Distance;
+        public float X;
+        public float Y;
+    }
+
     internal static unsafe partial class UINative
     {
         private const string DLL = "xgScriptNative";
@@ -137,6 +186,8 @@ namespace xg.ui
         [LibraryImport(DLL)] public static partial void XG_UISetStyleTransition(nint engine, uint module, uint style, UIState state, float seconds, float delay, int ease);
         [LibraryImport(DLL)] public static partial void XG_UISetElementStyle(nint engine, uint module, uint document, uint element, uint style);
         [LibraryImport(DLL)] public static partial void XG_UIAnimate(nint engine, uint module, uint document, uint element, UIProperty property, float* to, float seconds, float delay, int ease, int hold);
+        [LibraryImport(DLL)] public static partial void XG_UIShowValue(nint engine, uint module, uint document, uint element, UIProperty property, float* value);
+        [LibraryImport(DLL)] public static partial int XG_UIGetRestValue(nint engine, uint module, uint document, uint element, UIProperty property, float* value);
         [LibraryImport(DLL)] public static partial void XG_UIStopAnimation(nint engine, uint module, uint document, uint element, UIProperty property);
         [LibraryImport(DLL)] public static partial int XG_UIGetElementInfo(nint engine, uint module, uint document, uint element, UIElementInfo* info);
         [LibraryImport(DLL)] public static partial int XG_UIGetDocumentSize(nint engine, uint module, uint document, float* width, float* height, float* scale);
@@ -159,6 +210,10 @@ namespace xg.ui
         [LibraryImport(DLL)] public static partial void XG_UISetReduceMotion(nint engine, uint module, int on);
         [LibraryImport(DLL)] public static partial void XG_UISetGameViewRect(nint engine, uint module, ulong view, float x, float y, float width, float height);
         [LibraryImport(DLL)] public static partial void XG_UISetInputActive(nint engine, uint module, int active);
+        [LibraryImport(DLL)] public static partial void XG_UISetSurface(nint engine, uint module, uint document, UISurfaceDescAbi* surface);
+        [LibraryImport(DLL)] public static partial uint XG_UISetArea(nint engine, uint module, uint area, UIAreaDescAbi* desc);
+        [LibraryImport(DLL)] public static partial void XG_UISetPointerSource(nint engine, uint module, UIPointerSource source, Vector3Abi* origin, Vector3Abi* direction, int pressed);
+        [LibraryImport(DLL)] public static partial int XG_UIRaycast(nint engine, uint module, Vector3Abi* origin, Vector3Abi* direction, float maxDistance, UIRayHitAbi* hit);
         [LibraryImport(DLL)] public static partial void XG_UIInvalidateAsset(nint engine, uint module, ResourceGUID* asset);
     }
 }

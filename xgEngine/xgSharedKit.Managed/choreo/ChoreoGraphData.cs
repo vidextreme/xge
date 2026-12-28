@@ -41,6 +41,13 @@ namespace xg
         PlayAgain,
     }
 
+    // Which clock a graph runs on: the game's, which follows Time.Scale, or real time, for menus over a paused game.
+    public enum ChoreoTime : byte
+    {
+        Game,
+        Unscaled,
+    }
+
     public enum ChoreoPickBy : byte
     {
         Random,
@@ -160,11 +167,16 @@ namespace xg
         public string Entry = string.Empty;
         public JsonNode? Value;
 
+        // The Step or composition this one ends with; empty for none. Without a wire into it, it starts with that one too.
+        public string LivesWith = string.Empty;
+
         // Null follows the note in code; empty hides it.
         public string? Note;
         public bool Bookmark;
 
         public bool HasBranches => Kind is ChoreoNodeKind.Sequence or ChoreoNodeKind.Selector or ChoreoNodeKind.Pick or ChoreoNodeKind.Parallel or ChoreoNodeKind.Repeat;
+        // Nodes that take time, which others can live with.
+        public bool TakesTime => Kind is ChoreoNodeKind.Step or ChoreoNodeKind.Terminus || HasBranches;
         public bool HasInput => Kind is not (ChoreoNodeKind.Start or ChoreoNodeKind.Entry or ChoreoNodeKind.GraphSignal);
     }
 
@@ -211,6 +223,9 @@ namespace xg
         // The enum whose values Steps send as signals: "Full.Name, Assembly", empty for none.
         public string Signals = string.Empty;
         public ChoreoReentry WhilePlaying;
+        public ChoreoTime Time;
+        // Plays until it is stopped, so its Graph Signals can start flows at any time.
+        public bool KeepPlaying;
         public List<ChoreoPage> Pages = new();
         public List<ChoreoSlot> Slots = new();
         public List<ChoreoEntry> Blackboard = new();
@@ -241,6 +256,19 @@ namespace xg
         public ChoreoNode? EntryOf(string subpage) => Nodes.Find(n => n.Kind == ChoreoNodeKind.Entry && n.Page == subpage);
         public ChoreoNode? Start => Nodes.Find(n => n.Kind == ChoreoNodeKind.Start);
 
+        // Whether a node would end up living with itself.
+        public bool WouldCircle(ChoreoNode node, ChoreoNode owner)
+        {
+            ChoreoNode? at = owner;
+            for (int i = 0; at is not null && i <= Nodes.Count; i++)
+            {
+                if (at == node)
+                    return true;
+                at = at.LivesWith.Length > 0 ? FindNode(at.LivesWith) : null;
+            }
+            return at is not null;
+        }
+
         public static ChoreoGraphData Parse(string json) =>
             JsonNode.Parse(json) is JsonObject root ? FromJSON(root) : throw new InvalidDataException("A Choreo Graph is a JSON object");
 
@@ -252,6 +280,8 @@ namespace xg
             {
                 Signals = Text(json, "signals"),
                 WhilePlaying = Pick(json, "whilePlaying", ChoreoReentry.Ignore),
+                Time = Pick(json, "time", ChoreoTime.Game),
+                KeepPlaying = Flag(json, "keepPlaying"),
             };
             foreach (JsonObject page in Objects(json, "pages"))
                 graph.Pages.Add(new ChoreoPage { Id = Id(page), Name = Text(page, "name", "Page"), Parent = Text(page, "parent") });
@@ -311,6 +341,8 @@ namespace xg
             JsonObject json = new();
             Put(json, "signals", Signals);
             Put(json, "whilePlaying", WhilePlaying, ChoreoReentry.Ignore);
+            Put(json, "time", Time, ChoreoTime.Game);
+            Put(json, "keepPlaying", KeepPlaying);
             json["pages"] = new JsonArray(Pages.Select(page =>
             {
                 JsonObject saved = new() { ["id"] = page.Id, ["name"] = page.Name };
@@ -375,6 +407,7 @@ namespace xg
                 Play = Pick(json, "play", StepPlayMode.Sequential),
                 IfRunning = Pick(json, "ifRunning", ChoreoReentry.Ignore),
                 PutResultIn = Text(json, "putResultIn"),
+                LivesWith = Text(json, "livesWith"),
                 ChooseBy = Pick(json, "chooseBy", ChoreoPickBy.Random),
                 DontRepeatLast = Flag(json, "dontRepeatLast"),
                 Count = (int)Number(json, "count", 2.0f),
@@ -427,6 +460,7 @@ namespace xg
             Put(json, "play", node.Play, StepPlayMode.Sequential);
             Put(json, "ifRunning", node.IfRunning, ChoreoReentry.Ignore);
             Put(json, "putResultIn", node.PutResultIn);
+            Put(json, "livesWith", node.LivesWith);
             if (node.Signals.Count > 0)
                 json["signals"] = new JsonArray(node.Signals.Select(signal =>
                 {

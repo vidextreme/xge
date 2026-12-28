@@ -59,7 +59,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>ftconfig;.;..\xgBase\public;..\xgBase\math;..\xgCore\public;..\3rdparty\freetype\include;..\3rdparty\yoga</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>ftconfig;hbconfig;.;..\xgBase\public;..\xgBase\math;..\xgCore\public;..\3rdparty\freetype\include;..\3rdparty\yoga;..\3rdparty\harfbuzz\src;..\3rdparty\sheenbidi\Headers;..\3rdparty\sheenbidi\Source;..\3rdparty\icu-thai</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -80,7 +80,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>ftconfig;.;..\xgBase\public;..\xgBase\math;..\xgCore\public;..\3rdparty\freetype\include;..\3rdparty\yoga</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>ftconfig;hbconfig;.;..\xgBase\public;..\xgBase\math;..\xgCore\public;..\3rdparty\freetype\include;..\3rdparty\yoga;..\3rdparty\harfbuzz\src;..\3rdparty\sheenbidi\Headers;..\3rdparty\sheenbidi\Source;..\3rdparty\icu-thai</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -94,7 +94,9 @@
     <ClInclude Include="UIDocument.h" />
     <ClInclude Include="UISystemImpl.h" />
     <ClInclude Include="UISystemFactory.h" />
+    <ClInclude Include="UILanguage.h" />
     <ClInclude Include="UIText.h" />
+    <ClInclude Include="hbconfig\config-override.h" />
     <ClInclude Include="ftconfig\freetype\config\ftmodule.h" />
     <ClInclude Include="..\xgBase\public\xgUI.h" />
     <ClInclude Include="..\xgBase\public\xgUIRender.h" />
@@ -103,11 +105,13 @@
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="UILanguage.cpp" />
     <ClCompile Include="UIText.cpp" />
     <ClCompile Include="UIStyle.cpp" />
     <ClCompile Include="UILayout.cpp" />
     <ClCompile Include="UIDraw.cpp" />
     <ClCompile Include="UIInput.cpp" />
+    <ClCompile Include="UISurfaces.cpp" />
     <ClCompile Include="UISystemImpl.cpp" />
     <ClCompile Include="..\3rdparty\yoga\yoga\YGConfig.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -222,6 +226,22 @@
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
       <SDLCheck>false</SDLCheck>
       <ObjectFileName>$(IntDir)yoga.%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\3rdparty\harfbuzz\src\harfbuzz.cc">
+      <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <PreprocessorDefinitions>HB_LEAN;HAVE_CONFIG_OVERRIDE_H;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\3rdparty\sheenbidi\Source\SheenBidi.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <CompileAs>CompileAsC</CompileAs>
+      <PreprocessorDefinitions>SB_CONFIG_UNITY;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\3rdparty\freetype\src\base\ftbase.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

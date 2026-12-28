@@ -20,7 +20,7 @@ namespace xgMCP.CoreCLR
 
         public static readonly Dictionary<string, string[]> Operations = new(StringComparer.Ordinal)
         {
-            ["ui_document"] = ["path", "theme", "scaling", "reference", "modal", "pointer", "gameTime", "closeOnBack", "rightToLeft"],
+            ["ui_document"] = ["path", "theme", "graph", "controls", "scaling", "reference", "modal", "pointer", "gameTime", "closeOnBack", "rightToLeft"],
             ["ui_element_add"] = ["path", "type", "parent", "index", "id", .. _elementKeys],
             ["ui_element_set"] = ["path", "element", .. _elementKeys],
             ["ui_element_move"] = ["path", "element", "parent", "index"],
@@ -32,8 +32,8 @@ namespace xgMCP.CoreCLR
         };
 
         public const string Help =
-            "ui_document {path, theme?: .xut or null for the project's, scaling?: Scale|FixedPixels, reference?: [width, height] or null for the project's, modal?: blocks what is below, pointer?: needs the mouse cursor, gameTime?: animations follow Time.Scale, closeOnBack?, rightToLeft?} settings of a UI Document (.xui). type_find with source ui lists the element types and their properties.\n" +
-            "ui_element_add {path, type, parent?: element (default the root), index?, id?: 8 hex digits of your own for later operations, name?, style?, values?: {property: value}, states?: {Hover|Pressed|Focus|Checked|Disabled or a name of its own: {property: value}}, bindings?: {property, Items of a List or State.<name>: \"Slot > Component.Member\" or {from, fallback?, preview?, twoWay?}}, events?: {event: \"Slot > Component.Method\"}, follow?: {slot, offset?: [x,y,z], hideBehind?}, document?: the .xui a Document or a List's items show, overrides?: {id of an element in that document: {property: value}}, slots?: {slot of that document: slot of this one}} adds an element. A Canvas places its children by AnchorX/AnchorY, X, Y, EndX and EndY; Row, Column and Grid lay them out. null clears a value. Colors are \"#rrggbb\" or \"#rrggbbaa\"; \"$Accent\" is a token of the theme; Text can hold {Slot > Component.Member:format}.\n" +
+            "ui_document {path, theme?: .xut or null for the project's, graph?: the .xcg that runs while it is open or null, controls?: a .xcc active while it is open or null, scaling?: Scale|FixedPixels, reference?: [width, height] or null for the project's, modal?: blocks what is below, pointer?: needs the mouse cursor, gameTime?: animations follow Time.Scale, closeOnBack?, rightToLeft?} settings of a UI Document (.xui). type_find with source ui lists the element types and their properties.\n" +
+            "ui_element_add {path, type, parent?: element (default the root), index?, id?: 8 hex digits of your own for later operations, name?, style?, values?: {property: value}, states?: {Hover|Pressed|Focus|Checked|Disabled or a name of its own: {property: value}}, bindings?: {property, Items of a List or State.<name>: \"Slot > Component.Member\" or {from, fallback?, preview?, twoWay?}}, events?: {event: \"Slot > Component.Method\", or \"signal:Name\" to send a signal to the document's Choreo Graph}, follow?: {slot, offset?: [x,y,z], hideBehind?}, document?: the .xui a Document or a List's items show, overrides?: {id of an element in that document: {property: value}}, slots?: {slot of that document: slot of this one}} adds an element. A Canvas places its children by AnchorX/AnchorY, X, Y, EndX and EndY; Row, Column and Grid lay them out. null clears a value. Colors are \"#rrggbb\" or \"#rrggbbaa\"; \"$Accent\" is a token of the theme; Text can hold {Slot > Component.Member:format}.\n" +
             "ui_element_set {path, element: id or name, ...as ui_element_add} changes only what is given.\n" +
             "ui_element_move {path, element, parent?, index?}\n" +
             "ui_element_remove {path, element} with its children.\n" +
@@ -162,6 +162,16 @@ namespace xgMCP.CoreCLR
                 {
                     _document.Theme = AssetOf(operation, "theme", UIAssetFiles.IsTheme, "a UI Theme", reference);
                     _changes.Add("theme = " + (_document.Theme.Length > 0 ? NameOf(_document.Theme) : "the project's"));
+                }
+                if (operation.ContainsKey("graph"))
+                {
+                    _document.Graph = AssetOf(operation, "graph", ChoreoGraphAsset.IsChoreoGraph, "a Choreo Graph", reference);
+                    _changes.Add("Choreo Graph = " + (_document.Graph.Length > 0 ? NameOf(_document.Graph) : "none"));
+                }
+                if (operation.ContainsKey("controls"))
+                {
+                    _document.Controls = AssetOf(operation, "controls", ControlProfileAsset.IsControlProfile, "a Control Profile", reference);
+                    _changes.Add("Control Profile = " + (_document.Controls.Length > 0 ? NameOf(_document.Controls) : "none"));
                 }
                 if (operation["scaling"] is not null)
                 {
@@ -310,9 +320,9 @@ namespace xgMCP.CoreCLR
                 }
                 foreach ((string name, JsonNode? value) in Map(operation, "events"))
                 {
-                    string target = JSONRPC.Text(value) ?? (value is null ? string.Empty : throw SceneEditCommands.Wrong(name, "\"Slot > Component.Method\" or null"));
+                    string target = JSONRPC.Text(value) ?? (value is null ? string.Empty : throw SceneEditCommands.Wrong(name, "\"Slot > Component.Method\", \"signal:Name\" or null"));
                     Must(UIEdit.Call(_document, element, name, target));
-                    _changes.Add(target.Length > 0 ? $"{name} calls {target}" : $"{name} calls nothing");
+                    _changes.Add(xg.ui.UISignal.TryParse(target, out string? signal) ? $"{name} sends {signal}" : target.Length > 0 ? $"{name} calls {target}" : $"{name} calls nothing");
                 }
                 if (operation.ContainsKey("follow"))
                     Follow(element);
@@ -598,6 +608,8 @@ namespace xgMCP.CoreCLR
         {
             UIDocumentData document = driver.Data;
             result["theme"] = document.Theme.Length > 0 ? NameOf(document.Theme) : null;
+            result["graph"] = document.Graph.Length > 0 ? NameOf(document.Graph) : null;
+            result["controls"] = document.Controls.Length > 0 ? NameOf(document.Controls) : null;
             result["scaling"] = document.Scaling.ToString();
             result["reference"] = document.ReferenceWidth > 0.0f ? new JsonArray(document.ReferenceWidth, document.ReferenceHeight) : null;
             foreach ((string key, bool on) in new[] { ("modal", document.Modal), ("pointer", document.Pointer), ("gameTime", document.GameTime), ("closeOnBack", document.CloseOnBack), ("rightToLeft", document.RightToLeft) })

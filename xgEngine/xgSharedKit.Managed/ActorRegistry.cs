@@ -82,9 +82,9 @@ namespace xg
             }
             for (int i = 0; i < _groups.Count; i++)
                 _groups[i].FlushRemovals();
-            ChoreoSystem.Update(deltaTime);
+            ChoreoSystem.Update(deltaTime, unscaled: Time.UnscaledDeltaTime);
             DataUpdateGroup.UpdateAll(deltaTime);
-            ChoreoSystem.LateUpdate(deltaTime);
+            ChoreoSystem.LateUpdate(deltaTime, unscaled: Time.UnscaledDeltaTime);
             ui.UIRuntime.End();
             DestroyPending(deltaTime);
             FrameCount++;

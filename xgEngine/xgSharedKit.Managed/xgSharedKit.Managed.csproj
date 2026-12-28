@@ -70,10 +70,13 @@
     <Compile Include="ui\UICatalog.cs" />
     <Compile Include="ui\UICheck.cs" />
     <Compile Include="ui\UIDocument.cs" />
+    <Compile Include="ui\UISurface.cs" />
     <Compile Include="ui\UIDocumentData.cs" />
     <Compile Include="ui\UIElement.cs" />
     <Compile Include="ui\UINative.cs" />
     <Compile Include="ui\UIPaths.cs" />
+    <Compile Include="ui\UISteps.cs" />
+    <Compile Include="ui\UIStepValues.cs" />
     <Compile Include="ui\UITheme.cs" />
     <Compile Include="ui\UIThemeData.cs" />
     <Compile Include="ui\UIView.cs" />
@@ -184,6 +187,12 @@
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\JoltPhysics\LICENSE" Library="JoltPhysics" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\miniaudio\LICENSE" Library="miniaudio" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\freetype\LICENSE.TXT" Library="FreeType" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\yoga\LICENSE" Library="Yoga" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\harfbuzz\COPYING" Library="HarfBuzz" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\sheenbidi\LICENSE" Library="SheenBidi" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\sheenbidi\NOTICE" Library="SheenBidi-NOTICE" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\icu-thai\LICENSE" Library="ICU-Thai-Word-List" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\..\gameroot\engine\assets\fonts\OFL.txt" Library="NotoSans" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\imgui-docking\LICENSE.txt" Library="DearImGui" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\json\LICENSE.MIT" Library="nlohmann-json" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\D3D12MemoryAllocator\LICENSE.txt" Library="D3D12MemoryAllocator" />

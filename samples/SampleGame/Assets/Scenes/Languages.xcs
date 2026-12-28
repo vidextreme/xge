@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "9f3ec981b1e94063ba83f34008324f84",
+    "tags": [],
+    "names": {
+      "6553384445cf4c42848e83ad5412d508": "Assets/UI/ArabicMenu.xui",
+      "f02400eb3fc0400bba154e0e301c0af2": "Assets/UI/Languages.xui"
+    }
+  },
+  "actors": [
+    {
+      "id": "63756fa628474f10b539039c4ca6bbfc",
+      "name": "Languages Page",
+      "parent": null,
+      "components": [
+        {
+          "id": "49725eb4829649ce",
+          "type": "xg.ui.UIDocument, xgSharedKit.Managed",
+          "fields": {
+            "Document": {
+              "type": "xg.ui.UIDocumentRef",
+              "value": {
+                "Guid": {
+                  "Hi": 17303956678651166731,
+                  "Lo": 13408709288409172722
+                }
+              }
+            },
+            "Theme": {
+              "type": "xg.ui.UIThemeRef",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "Order": {
+              "type": "System.Int32",
+              "value": 0
+            },
+            "OpenOnStart": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "Slots": {
+              "type": "xg.ui.UISlotBindings",
+              "value": {}
+            },
+            "Space": {
+              "type": "xg.ui.UISpace",
+              "value": "Screen"
+            },
+            "Size": {
+              "type": "xg.math.Vector2",
+              "value": {
+                "x": 1.92,
+                "y": 1.08
+              }
+            },
+            "PixelsPerMetre": {
+              "type": "System.Single",
+              "value": 1000
+            },
+            "FaceCamera": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "DoubleSided": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AlwaysOnTop": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AffectedByPost": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Texture": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "MaxDistance": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "BlockedBySolids": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "BlockingLayers": {
+              "type": "System.UInt32",
+              "value": 4294967295
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "8e23874bd0bf41f48ff0f20b9980fc67",
+      "name": "Arabic Menu",
+      "parent": null,
+      "components": [
+        {
+          "id": "1d4cdba8bc634224",
+          "type": "xg.ui.UIDocument, xgSharedKit.Managed",
+          "fields": {
+            "Document": {
+              "type": "xg.ui.UIDocumentRef",
+              "value": {
+                "Guid": {
+                  "Hi": 7301241286777850946,
+                  "Lo": 9551716640162501896
+                }
+              }
+            },
+            "Theme": {
+              "type": "xg.ui.UIThemeRef",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "Order": {
+              "type": "System.Int32",
+              "value": 1
+            },
+            "OpenOnStart": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "Slots": {
+              "type": "xg.ui.UISlotBindings",
+              "value": {}
+            },
+            "Space": {
+              "type": "xg.ui.UISpace",
+              "value": "Screen"
+            },
+            "Size": {
+              "type": "xg.math.Vector2",
+              "value": {
+                "x": 1.92,
+                "y": 1.08
+              }
+            },
+            "PixelsPerMetre": {
+              "type": "System.Single",
+              "value": 1000
+            },
+            "FaceCamera": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "DoubleSided": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AlwaysOnTop": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AffectedByPost": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Texture": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "MaxDistance": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "BlockedBySolids": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "BlockingLayers": {
+              "type": "System.UInt32",
+              "value": 4294967295
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ba58f11b73ab4225972b14d16b8e3b13",
+      "name": "Main Camera",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          2,
+          -8
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "e24c463be82a4eb1",
+          "type": "xg.Camera, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "Main, ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Perspective"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 5
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.16,
+                  "g": 0.24,
+                  "b": 0.32,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "GameView"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

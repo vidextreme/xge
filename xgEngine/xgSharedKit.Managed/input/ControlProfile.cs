@@ -96,6 +96,11 @@ namespace xg
         private bool[] _wasDown = Array.Empty<bool>();
         private bool[] _axisActive = Array.Empty<bool>();
         private float[] _downSince = Array.Empty<float>();
+        // Buttons that were already down when the profile began to read. They count once they were released.
+        private bool[] _held = Array.Empty<bool>();
+        private bool _wasLive;
+        // Of a modal UI Document: it reads what that holds back from the game.
+        internal bool OfTop;
         private bool[] _warned = Array.Empty<bool>();
         private readonly List<Handler> _handlers = new();
         private bool _dispatching;
@@ -156,6 +161,7 @@ namespace xg
             _wasDown = new bool[names.Length];
             _axisActive = new bool[names.Length];
             _downSince = new float[names.Length];
+            _held = new bool[names.Length];
             _warned = new bool[names.Length];
         }
 
@@ -233,13 +239,28 @@ namespace xg
                 _handlers.Clear();
         }
 
-        internal void Evaluate(in InputStateData state, bool live, float time)
+        // before: the state of the last frame, when there was one.
+        internal void Evaluate(in InputStateData state, bool live, float time, in InputStateData? before = null)
         {
             InputStateData own = !live ? default : _gamepad >= 0 || !UseKeyboardMouse ? state.Filtered(_gamepad, UseKeyboardMouse) : state;
+            if (live && !_wasLive && before is { } last)
+            {
+                InputStateData old = _gamepad >= 0 || !UseKeyboardMouse ? last.Filtered(_gamepad, UseKeyboardMouse) : last;
+                for (int i = 0; i < _entries.Length; i++)
+                {
+                    _held[i] = IsButton(i, _entries[i].Evaluate(old, time));
+                    _entries[i].Reset();
+                }
+            }
+            _wasLive = live;
             for (int i = 0; i < _entries.Length; i++)
             {
                 _wasDown[i] = _down[i];
                 ControlValue value = _entries[i].Evaluate(own, time);
+                if (_held[i] && IsButton(i, value))
+                    value = new ControlValue { Binding = -1 };
+                else
+                    _held[i] = false;
                 _values[i] = value;
                 _down[i] = value.Pressed;
                 if (_down[i] && !_wasDown[i])
@@ -249,6 +270,19 @@ namespace xg
                 foreach (ControlEntryRuntime entry in _entries)
                     entry.Reset();
         }
+
+        private bool IsButton(int index, in ControlValue value) =>
+            value.Pressed && value.Binding >= 0 && value.Binding < _entries[index].Bindings.Count && _entries[index].Bindings[value.Binding].Binding.Type == ControlBindingType.Button;
+
+        // By the control's name, for what is set up without code.
+        public bool IsPressed(string control) => IndexOf(control) is >= 0 and int index && PressedAt(index);
+        public bool IsDown(string control) => IndexOf(control) is >= 0 and int index && IsDownAt(index);
+        public ControlSubscription BindPressed(string control, Action callback) => BindPressedAt(IndexOf(control), callback);
+        public ControlSubscription BindReleased(string control, Action callback) => BindReleasedAt(IndexOf(control), callback);
+        private int IndexOf(string control) => Array.IndexOf(ControlNames, control);
+        public IReadOnlyList<string> Controls => ControlNames;
+
+        internal void Popped() => _wasLive = false;
 
         internal void Dispatch(float time)
         {
@@ -319,6 +353,30 @@ namespace xg
             for (int i = 0; i < _axisActive.Length; i++)
                 _axisActive[i] = _values[i].Axis.x != 0.0f || _values[i].Axis.y != 0.0f;
         }
+    }
+
+    // The controls of a Control Profile (.xcc) by name, without its enum.
+    public sealed class ControlProfile : ControlProfileBase
+    {
+        private string[] _names = Array.Empty<string>();
+
+        protected override string[] ControlNames => _names;
+
+        public ControlProfile(ControlProfileData data)
+        {
+            _names = data.Controls.Select(c => c.Key).ToArray();
+            Load(data);
+        }
+
+        // The built profile, or null when it isn't built.
+        public static ControlProfile? Open(ResourceGUID profile) =>
+            ControlProfileFiles.Read(profile) is { } data ? new ControlProfile(data) { Name = ScriptNames.Last(data.EnumName) } : null;
+    }
+
+    internal static class ScriptNames
+    {
+        // "Game.UIControl" -> "UIControl".
+        public static string Last(string name) => name[(name.LastIndexOfAny(['.', '+']) + 1)..];
     }
 
     // A set of controls named by TEnum's members, read from a Control Profile (.xcc). Bind callbacks or poll, then
@@ -438,6 +496,9 @@ namespace xg
         private static readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
         private static ulong _frame = ulong.MaxValue;
         private static bool _ticking;
+        private static InputStateData _before;
+        private static InputStateData _topBefore;
+        private static bool _hasBefore;
 
         public static IReadOnlyList<ControlProfileBase> Stack => _stack;
 
@@ -453,8 +514,10 @@ namespace xg
 
         internal static void Remove(ControlProfileBase profile)
         {
-            if (_stack.Remove(profile))
-                profile.Active = false;
+            if (!_stack.Remove(profile))
+                return;
+            profile.Active = false;
+            profile.Popped();
         }
 
         // Evaluates once per engine frame; later calls in the same frame return at once.
@@ -464,11 +527,13 @@ namespace xg
             if (_ticking || state.Frame == _frame)
                 return;
             _frame = state.Frame;
-            Evaluate(state, Time);
+            Evaluate(state, Time, Input.TopState);
         }
 
         // Evaluates with a given state and time, whatever the frame (tests and tools).
-        public static void Evaluate(in InputStateData state, float time)
+        public static void Evaluate(in InputStateData state, float time) => Evaluate(state, time, state);
+
+        private static void Evaluate(in InputStateData state, float time, in InputStateData top)
         {
             _frame = state.Frame;
             _ticking = true;
@@ -478,10 +543,14 @@ namespace xg
                 ControlProfileBase[] profiles = _stack.ToArray();
                 for (int i = profiles.Length - 1; i >= 0; i--)
                 {
-                    profiles[i].Evaluate(state, live, time);
+                    bool ofTop = profiles[i].OfTop;
+                    profiles[i].Evaluate(ofTop ? top : state, live, time, _hasBefore ? ofTop ? _topBefore : _before : null);
                     if (profiles[i].Mode == ControlMode.Exclusive)
                         live = false;
                 }
+                _before = state;
+                _topBefore = top;
+                _hasBefore = true;
                 for (int i = profiles.Length - 1; i >= 0; i--)
                     profiles[i].Dispatch(time);
             }
@@ -491,11 +560,22 @@ namespace xg
             }
         }
 
+        // Whether a control of that name went down in one of the active profiles this frame.
+        public static bool IsPressed(string control)
+        {
+            for (int i = _stack.Count - 1; i >= 0; i--)
+                if (_stack[i].IsPressed(control))
+                    return true;
+            return false;
+        }
+
         public static void Clear()
         {
+            _hasBefore = false;
             foreach (ControlProfileBase profile in _stack)
             {
                 profile.Active = false;
+                profile.Popped();
                 profile.UnbindAll();
             }
             _stack.Clear();

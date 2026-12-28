@@ -81,6 +81,14 @@ namespace xg
         void Submit(Renderer* renderer, const LightSystemImpl* lights);
         // Reads the renderer's statistics of the frame it just rendered (after Render).
         void ReadStats(Renderer* renderer);
+        // As of the last Submit; null without one.
+        const SceneCamera* GetMainCamera() const
+        {
+            for (const SceneCamera& camera : _cameras)
+                if ((static_cast<uint32_t>(camera.Flags) & static_cast<uint32_t>(SceneCameraFlags::Main)) != 0)
+                    return &camera;
+            return nullptr;
+        }
 
     private:
         static constexpr uint32_t MaxDebugLines = 1u << 18;

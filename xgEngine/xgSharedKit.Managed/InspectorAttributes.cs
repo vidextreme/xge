@@ -47,6 +47,12 @@ namespace xg
     {
     }
 
+    // A uint of collision layers, one bit each, drawn as a list of the project's layer names to tick.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class PhysicsLayersAttribute : PropertyAttribute
+    {
+    }
+
     // A model AssetReference of a collider: the picker lists only models with the collision the struct's ModeField
     // (a ColliderMeshMode) needs.
     [AttributeUsage(AttributeTargets.Field)]

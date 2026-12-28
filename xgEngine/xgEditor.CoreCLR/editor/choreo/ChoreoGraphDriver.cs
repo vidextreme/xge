@@ -31,6 +31,30 @@ namespace xgEditor.CoreCLR
             AssetDrafts.Add(this);
         }
 
+        private static readonly List<ChoreoGraphDriver> _shared = new();
+        private int _users;
+
+        // The driver of a graph for a window: the one another window has, or a new one. Every Acquire needs a Release.
+        public static ChoreoGraphDriver Acquire(string path)
+        {
+            ChoreoGraphDriver? driver = _shared.Find(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase));
+            if (driver is null)
+                _shared.Add(driver = new ChoreoGraphDriver(path));
+            driver._users++;
+            return driver;
+        }
+
+        public void Release()
+        {
+            if (--_users > 0)
+                return;
+            _shared.Remove(this);
+            Dispose();
+        }
+
+        // Another window shows it too.
+        public bool IsShared => _users > 1;
+
         public string Path { get; private set; }
         public string? Error { get; private set; }
         public ChoreoGraphAsset Asset { get; private set; } = new();

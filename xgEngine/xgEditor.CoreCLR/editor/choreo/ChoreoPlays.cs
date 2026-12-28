@@ -104,7 +104,10 @@ namespace xgEditor.CoreCLR
         }
 
         // Previews the graph on the actor with its Choreo Driver. started gets the play's id, 0 when it can't start.
-        public static void StartPreview(ActorID actor, string graph, Action<int> started) => ScriptRuntime.RunBetweenFrames(() =>
+        public static void StartPreview(ActorID actor, string graph, Action<int> started) =>
+            StartPreview(graph, ActorTree.GetName(actor), () => ChoreoScripts.StartPreview((ulong)actor, graph), started);
+
+        public static void StartPreview(string graph, string where, Func<int> start, Action<int> started) => ScriptRuntime.RunBetweenFrames(() =>
         {
             EndNow();
             if (PlayMode.IsActive)
@@ -115,10 +118,10 @@ namespace xgEditor.CoreCLR
             ComponentData.Snapshot data = ComponentData.Snapshot.Capture();
             Watched = true;
             ChoreoScripts.SetRecording(true);
-            int play = ChoreoScripts.StartPreview((ulong)actor, graph);
+            int play = start();
             if (play != 0)
                 _preview = new Preview(graph, play, editor, scripts, transforms, data);
-            Debug.Log(play != 0 ? $"[Choreo] Preview started on {ActorTree.GetName(actor)}" : "[Choreo] The preview couldn't start");
+            Debug.Log(play != 0 ? $"[Choreo] Preview started on {where}" : "[Choreo] The preview couldn't start");
             started(play);
         });
 

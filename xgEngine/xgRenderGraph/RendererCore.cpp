@@ -329,6 +329,7 @@ namespace xg {
             _resources.CullThreshold = EnvironmentNumber("XG_RENDER_GPU_CULLING_MIN", GpuCullThreshold);
         AddForwardFeatures(_pipeline, _resources, _external);
         AddDeferredFeatures(_deferred, _resources, _external);
+        AddScreenFeatures(_screens, _resources);
 
         char recording[64];
         if (parallel.Forced > 0)
@@ -1256,6 +1257,7 @@ namespace xg {
         view.Camera = view.OwnCamera;
         view.OrthographicSize = view.OwnOrthographicSize;
         view.CameraNoClear = false;
+        view.UIOnly = false;
         if (!view.Target && !HasFlag(view.Flags, RenderViewFlags::UseMainCamera))
             return true;
         const SceneCamera* main = nullptr;
@@ -1270,7 +1272,10 @@ namespace xg {
             }
         }
         if (!main)
-            return !view.Target;
+        {
+            view.UIOnly = view.Target && view.UI.Version != 0;
+            return !view.Target || view.UIOnly;
+        }
         const float aspect = view.Height > 0 ? static_cast<float>(view.Width) / static_cast<float>(view.Height) : 1.0f;
         float fovY = main->FieldOfView;
         if (main->FovAxis == 1 && aspect > 0.0f)
@@ -1353,18 +1358,21 @@ namespace xg {
             }
             for (const SceneDraw& draw : view.MaterialDraws)
                 addReads(view, draw.Material);
+            if (view.World == 0 && !HasFlag(view.Flags, RenderViewFlags::HideSceneDraws))
+                for (const UISurfaceInScene& surface : _resources.UISurfaces)
+                    for (uint64_t texture : surface.List.Textures)
+                        if (texture != view.Id && isTarget(texture) && std::find(view.ReadTargets.begin(), view.ReadTargets.end(), texture) == view.ReadTargets.end())
+                            view.ReadTargets.push_back(texture);
             for (uint64_t texture : view.UI.Textures)
                 if (texture != view.Id && isTarget(texture) && std::find(view.ReadTargets.begin(), view.ReadTargets.end(), texture) == view.ReadTargets.end())
                     view.ReadTargets.push_back(texture);
         }
 
-        auto hasCamera = [this](const RenderViewState& view) {
-            if (view.CameraActor == 0)
-                return false;
+        auto draws = [&](const RenderViewState& view) {
             for (const SceneCamera& camera : _resources.Cameras)
-                if (camera.Actor == view.CameraActor)
+                if (view.CameraActor != 0 && camera.Actor == view.CameraActor)
                     return true;
-            return false;
+            return view.UI.Version != 0 && (view.UI.Version != view.RenderedUI || std::any_of(view.UI.Textures.begin(), view.UI.Textures.end(), isTarget));
         };
         auto shows = [](const UISurfaceState& surface, uint64_t id) {
             for (const UIDrawCommand& command : surface.Commands)
@@ -1374,7 +1382,7 @@ namespace xg {
         };
         for (RenderViewState& view : _resources.Views)
         {
-            if (!view.Target || !hasCamera(view))
+            if (!view.Target || !draws(view))
                 continue;
             bool shown = shows(_main, view.Id);
             for (const auto& surface : _surfaces)
@@ -1391,7 +1399,7 @@ namespace xg {
                 for (uint64_t id : reader.ReadTargets)
                 {
                     RenderViewState* target = _resources.FindView(id);
-                    if (target && !target->Active && hasCamera(*target))
+                    if (target && !target->Active && draws(*target))
                     {
                         target->Active = true;
                         changed = true;
@@ -1429,7 +1437,8 @@ namespace xg {
         std::snprintf(data.Group, sizeof(data.Group), view.Target ? "Render Texture %llu (%ux%u)" : "Render View %llu (%ux%u)",
             static_cast<unsigned long long>(view.Id), view.Width, view.Height);
         rg::ViewSetup viewSetup{ graph, _frameBoard, board, data.Kind };
-        (_viewBases[static_cast<size_t>(data.Kind)] == 1 ? _deferred : _pipeline).SetupView(viewSetup);
+        view.RenderedUI = view.UI.Version;
+        (view.UIOnly ? _screens : _viewBases[static_cast<size_t>(data.Kind)] == 1 ? _deferred : _pipeline).SetupView(viewSetup);
         if (const ViewResources* targets = board.Find<ViewResources>())
             frame.ViewColors.emplace_back(view.Id, targets->Color);
     }
@@ -2584,41 +2593,71 @@ namespace xg {
         xg::Log(xg::MessageType::Info, "[Render] 3D views draw at %.0f%% resolution%s", GetRenderScale() * 100.0f, next > 0.0f ? "" : " (automatic)");
     }
 
+    namespace
+    {
+        // Out of range indices are taken out, so the shader can trust the records.
+        void Copy(GameUIList& ui, const UIRenderList* list)
+        {
+            const bool valid = list && list->Size >= sizeof(UIRenderList) && list->PrimitiveCount != 0 && list->Primitives && list->TransformCount != 0 && list->Transforms;
+            if (!valid && ui.Primitives.empty())
+                return;
+            ++ui.Version;
+            ui.Primitives.clear();
+            ui.Transforms.clear();
+            ui.Clips.clear();
+            ui.Textures.clear();
+            if (!valid)
+                return;
+            ui.Primitives.assign(list->Primitives, list->Primitives + list->PrimitiveCount);
+            ui.Transforms.assign(list->Transforms, list->Transforms + list->TransformCount);
+            if (list->Clips)
+                ui.Clips.assign(list->Clips, list->Clips + list->ClipCount);
+            if (list->Textures)
+                ui.Textures.assign(list->Textures, list->Textures + list->TextureCount);
+            std::memcpy(ui.ToClip, list->ToClip, sizeof(ui.ToClip));
+            for (UIPrimitive& primitive : ui.Primitives)
+            {
+                if (primitive.Texture >= ui.Textures.size())
+                    primitive.Texture = UINoIndex;
+                if (primitive.Clip >= ui.Clips.size())
+                    primitive.Clip = UINoIndex;
+                if (primitive.Transform >= ui.Transforms.size())
+                    primitive.Transform = 0;
+            }
+            for (UIClip& clip : ui.Clips)
+            {
+                if (clip.Parent >= ui.Clips.size())
+                    clip.Parent = UINoIndex;
+                if (clip.Texture >= ui.Textures.size())
+                    clip.Texture = UINoIndex;
+            }
+        }
+    }
+
     void RendererCore::SetRenderViewUI(uint64_t viewId, const UIRenderList* list)
     {
-        RenderViewState* view = _resources.FindView(viewId);
-        if (!view)
-            return;
-        GameUIList& ui = view->UI;
-        const bool valid = list && list->Size >= sizeof(UIRenderList) && list->PrimitiveCount != 0 && list->Primitives && list->TransformCount != 0 && list->Transforms;
-        if (!valid && ui.Primitives.empty())
-            return;
-        ++ui.Version;
-        ui.Primitives.clear();
-        ui.Transforms.clear();
-        ui.Clips.clear();
-        ui.Textures.clear();
-        if (!valid)
-            return;
-        ui.Primitives.assign(list->Primitives, list->Primitives + list->PrimitiveCount);
-        ui.Transforms.assign(list->Transforms, list->Transforms + list->TransformCount);
-        if (list->Clips)
-            ui.Clips.assign(list->Clips, list->Clips + list->ClipCount);
-        if (list->Textures)
-            ui.Textures.assign(list->Textures, list->Textures + list->TextureCount);
-        std::memcpy(ui.ToClip, list->ToClip, sizeof(ui.ToClip));
-        for (UIPrimitive& primitive : ui.Primitives)
+        if (RenderViewState* view = _resources.FindView(viewId))
+            Copy(view->UI, list);
+    }
+
+    void RendererCore::SetUISurface(uint64_t id, const UIRenderList* list, const UISurfacePlace* place)
+    {
+        std::vector<UISurfaceInScene>& surfaces = _resources.UISurfaces;
+        const auto found = std::find_if(surfaces.begin(), surfaces.end(), [id](const UISurfaceInScene& surface) { return surface.Id == id; });
+        if (!place || place->Size < sizeof(UISurfacePlace))
         {
-            if (primitive.Texture >= ui.Textures.size())
-                primitive.Texture = UINoIndex;
-            if (primitive.Clip >= ui.Clips.size())
-                primitive.Clip = UINoIndex;
-            if (primitive.Transform >= ui.Transforms.size())
-                primitive.Transform = 0;
+            if (found == surfaces.end())
+                return;
+            surfaces.erase(found);
+            ++_resources.UISurfaceVersion;
+            return;
         }
-        for (UIClip& clip : ui.Clips)
-            if (clip.Parent >= ui.Clips.size())
-                clip.Parent = UINoIndex;
+        UISurfaceInScene& surface = found != surfaces.end() ? *found : surfaces.emplace_back();
+        surface.Id = id;
+        surface.Place = *place;
+        if (list)
+            Copy(surface.List, list);
+        ++_resources.UISurfaceVersion;
     }
 
     uint32_t RendererCore::GetRenderViews(RenderViewSize* views, uint32_t capacity) const

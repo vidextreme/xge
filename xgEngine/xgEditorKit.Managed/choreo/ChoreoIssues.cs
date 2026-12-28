@@ -19,6 +19,9 @@ namespace xg.editor
             _assetName = assetName;
         }
 
+        // What the UI Document that has this graph calls an element, by its id or name; null when it has none. Unset: not known.
+        public Func<string, string?>? Element;
+
         public ChoreoGraphData Graph { get; }
         public ChoreoCatalog Catalog { get; }
 
@@ -121,6 +124,21 @@ namespace xg.editor
                         NeedsSlot(LinkOf(slotLinks, param) ?? ChoreoSlot.SelfId, param.SlotType, param.Label);
             }
 
+            void Elements(JsonObject values, ChoreoStepDesc desc)
+            {
+                foreach (ChoreoParamDesc param in desc.Params)
+                    if (param.IsElement && Element is not null && ((Field(values, param) ?? param.Default) as JsonObject)?["value"] is JsonValue value
+                        && value.TryGetValue(out string? id) && id.Length > 0 && Element(id) is null)
+                        issues.Add($"{param.Label} was removed from the UI Document");
+            }
+
+            if (node.LivesWith.Length > 0)
+            {
+                if (Graph.FindNode(node.LivesWith) is not { } owner)
+                    issues.Add("The node it lives with no longer exists");
+                else if (ChoreoEdit.CanLiveWith(Graph, node, owner) is { } problem)
+                    issues.Add($"It can't live with {TitleOf(owner)}: {problem}");
+            }
             switch (node.Kind)
             {
                 case ChoreoNodeKind.Step:
@@ -140,6 +158,8 @@ namespace xg.editor
                         NeedsSlot(node.Slot, desc.SlotType, "This Step");
                     Slots(node.SlotLinks, desc);
                     Reads(node.Links, desc);
+                    if (node.Slot == ChoreoSlot.SelfId)
+                        Elements(node.Values, desc);
                     foreach (string orphan in Orphans(node))
                         issues.Add($"It keeps a value for {orphan}, which its Step no longer has");
                     break;
@@ -172,6 +192,7 @@ namespace xg.editor
                             NeedsSlot(condition.Slot, desc.SlotType, desc.Title);
                         Slots(condition.SlotLinks, desc);
                         Reads(condition.Links, desc);
+                        Elements(condition.Values, desc);
                     }
                     break;
             }

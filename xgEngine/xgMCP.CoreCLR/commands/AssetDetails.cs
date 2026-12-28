@@ -27,6 +27,8 @@ namespace xgMCP.CoreCLR
                 Shader(result, path);
             else if (AssetEditCommands.IsTexture(path) && !builtIn)
                 Texture(result, path);
+            else if (FontAssets.IsFont(path) && !builtIn)
+                Font(result, path);
             else if (AssetEditCommands.IsModel(path) && !builtIn)
                 Model(result, path);
             else if (PhysicsMaterialAsset.IsPhysicsMaterial(path) && !builtIn)
@@ -133,6 +135,15 @@ namespace xgMCP.CoreCLR
             result["width"] = driver.Width;
             result["height"] = driver.Height;
             result["settings"] = process["texture"]?.DeepClone();
+        }
+
+        private static void Font(JsonObject result, string path)
+        {
+            using FontImportDriver driver = new(path);
+            if (Failed(result, driver.Error))
+                return;
+            result["bold"] = driver.Saved.Bold.Length > 0 ? Name(driver.Saved.Bold) : null;
+            result["letters"] = AssetEditCommands.LettersName(driver.Saved.Letters);
         }
 
         private static void Model(JsonObject result, string path)

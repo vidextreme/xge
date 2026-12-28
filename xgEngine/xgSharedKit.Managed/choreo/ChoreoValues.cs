@@ -51,7 +51,7 @@ namespace xg
             return $"{type.FullName}, {type.Assembly.GetName().Name}";
         }
 
-        public static object? Default(Type type) => type == typeof(string) ? string.Empty : type.IsValueType ? Activator.CreateInstance(type) : null;
+        public static object? Default(Type type) => type == typeof(string) ? string.Empty : type.IsValueType || SerializedValues.Is(type) ? Activator.CreateInstance(type) : null;
 
         public static JsonNode? Write(object? value) => value is null ? null : ReloadState.WriteValue(value, value.GetType(), 0);
 
