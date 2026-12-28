@@ -15,7 +15,7 @@
     ],
     "names": {
       "3f07a05f8ea24328899d85e525f8f845": "Assets/Materials/Blue.xcm",
-      "8bf14d2e274d44d9a81e4533a613f5de": "Assets/Materials/Red.xcm",
+      "8bf14d2e274d44d9a81e4533a613f5de": "Kits/xg.SampleKits.DLCFun/Materials/Red.xcm",
       "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp"
     }
   },
