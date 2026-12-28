@@ -873,6 +873,9 @@ namespace xg {
         // The game's UI on a flat surface in the scene, shown by every view of it. id: the caller's own. list null: what it
         // shows stays the same (its ToClip isn't used). place null: removes it.
         virtual void SetUISurface(uint64_t id, const UIRenderList* list, const UISurfacePlace* place) = 0;
+
+        // How the shadows of lights with a size (SceneLight::Position[3]) are smoothed, a xg::SoftShadows. ByQualityTier until it is set.
+        virtual void SetSoftShadows(uint32_t way) = 0;
     };
 
     // The label when there is no renderer.

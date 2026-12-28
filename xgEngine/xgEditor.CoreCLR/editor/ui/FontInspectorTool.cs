@@ -141,9 +141,9 @@ namespace xgEditor.CoreCLR
         private static FontSettings Letters(FontSettings settings)
         {
             int index = (int)settings.Letters;
-            if (Gui.Combo("Letters", ref index, ["Automatic", "Bitmap", "Distance field"]))
+            if (Gui.Combo("Letters", ref index, ["Automatic", "Bitmap", "Distance field"], InfoCards.Letters))
                 settings = settings with { Letters = (FontLetters)index };
-            Gui.Tooltip("Automatic: distance fields in the scene, with an outline or a shadow, and when letters grow; pictures otherwise. Bitmap: sharpest when small. Distance field: sharp at every size");
+            Gui.Tooltip("How the letters are stored and drawn");
             return settings;
         }
     }

@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 64;
+        public const uint ApiVersion = 65;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -160,6 +160,15 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUICombo")]
         public static partial Result Combo(nint ctx, byte* label, int* index, byte** items, int count);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIComboDetail")]
+        public static partial Result ComboDetail(nint ctx, byte* label, int* index, byte** items, int count, delegate* unmanaged<nint, nint, int, Rect*, void> detail, nint user);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIItemDetail")]
+        public static partial byte ItemDetail(nint ctx, byte* id, Vector2* size, Vector2* outPosition);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIPlaceBeside")]
+        public static partial void PlaceBeside(nint ctx, Rect* anchor, Vector2* size, Vector2* outPosition);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIFoldout")]
         public static partial Result Foldout(nint ctx, byte* label, byte* open);

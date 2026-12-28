@@ -197,16 +197,16 @@ namespace xgEditor.CoreCLR
             return true;
         }
 
-        public static bool Combo(string label, int current, IReadOnlyList<string> items, out int picked)
+        public static bool Combo(string label, int current, IReadOnlyList<string> items, out int picked, Func<int, InfoCard?>? cards = null)
         {
             picked = current;
-            return Gui.Combo(label, ref picked, items) && picked != current;
+            return Gui.Combo(label, ref picked, items, cards) && picked != current;
         }
 
-        public static bool Pick<TEnum>(string label, TEnum value, string[] names, out TEnum picked) where TEnum : struct, Enum
+        public static bool Pick<TEnum>(string label, TEnum value, string[] names, out TEnum picked, Func<int, InfoCard?>? cards = null) where TEnum : struct, Enum
         {
             TEnum[] values = Enum.GetValues<TEnum>();
-            bool changed = Combo(label, Array.IndexOf(values, value), names, out int at);
+            bool changed = Combo(label, Array.IndexOf(values, value), names, out int at, cards);
             picked = at >= 0 && at < values.Length ? values[at] : value;
             return changed;
         }

@@ -149,6 +149,8 @@ namespace xg {
         {
             ViewShadow Sun;
             rg::TextureRef Atlas;
+            uint32_t AtlasSize = 0;
+            uint32_t AtlasBlocks = rhi::InvalidBindless;
             uint32_t TileBuffer = 0;
             uint32_t TileOffset = 0;
             int32_t Tiles[shaders::MaxPassLights] = {};
@@ -193,6 +195,8 @@ namespace xg {
             pass.CameraPosition[1] = view.Camera.Eye.y;
             pass.CameraPosition[2] = view.Camera.Eye.z;
             pass.ShadowInfo[1] = NoShadowLight;
+            pass.Soft[0] = resources.SoftShadows;
+            pass.Soft[1] = pass.Soft[2] = rhi::InvalidBindless;
             if (!ViewLit(resources, view))
                 return;
             const RenderWorld& world = resources.WorldOf(view);
@@ -222,6 +226,7 @@ namespace xg {
                 pass.LightColor[count][3] = static_cast<float>(static_cast<uint32_t>(light.Type));
                 pass.LightSpot[count][0] = light.SpotCosOuter;
                 pass.LightSpot[count][1] = 1.0f / (std::max)(light.SpotCosInner - light.SpotCosOuter, 1e-4f);
+                pass.LightSpot[count][2] = resources.SoftShadows != 0 ? light.Position[3] : 0.0f;
                 ++count;
             }
             pass.ShadowParams[0] = DefaultShadowBias;
@@ -259,7 +264,10 @@ namespace xg {
                 pass.ShadowInfo[0] = shadow.Sun;
                 pass.ShadowInfo[1] = sun.Light;
                 pass.ShadowInfo[2] = sun.Size;
+                pass.Soft[1] = sun.Blocks.Index;
             }
+            pass.Soft[2] = shadow.Shadows->AtlasBlocks;
+            pass.Soft[3] = shadow.Shadows->AtlasSize;
             pass.Debug[1] = shadow.Atlas;
             pass.Debug[2] = shadow.Shadows->TileBuffer;
             pass.Debug[3] = shadow.Shadows->TileOffset;
@@ -686,6 +694,8 @@ namespace xg {
             {
                 shadows.Sun = *sun;
                 pass.Read(sun->Map);
+                if (sun->Blocks.Buffer)
+                    pass.Read(sun->Blocks.Buffer, rg::BufferAccess::ShaderRead);
             }
             if (const FrameLightShadows* lights = setup.Frame.Find<FrameLightShadows>())
                 for (const LightShadowSet& set : lights->Sets)
@@ -693,10 +703,14 @@ namespace xg {
                     if (set.World != state.World || (!set.EveryView && set.SkipHidden != HasFlag(state.Flags, RenderViewFlags::HideEditorHidden)))
                         continue;
                     shadows.Atlas = lights->Atlas;
+                    shadows.AtlasSize = lights->Size;
+                    shadows.AtlasBlocks = lights->Blocks.Index;
                     shadows.TileBuffer = lights->Buffer;
                     shadows.TileOffset = lights->Offset;
                     std::memcpy(shadows.Tiles, set.Tiles, sizeof(shadows.Tiles));
                     pass.Read(shadows.Atlas);
+                    if (lights->Blocks.Buffer)
+                        pass.Read(lights->Blocks.Buffer, rg::BufferAccess::ShaderRead);
                     break;
                 }
             return shadows.Sun.Map || shadows.Atlas ? xgMakeShared<ViewShadows>(shadows) : nullptr;
@@ -711,6 +725,65 @@ namespace xg {
             binding.Sun = shadows->Sun.Map ? context.BindlessIndex(shadows->Sun.Map) : 0;
             binding.Atlas = shadows->Atlas ? context.BindlessIndex(shadows->Atlas) : 0;
             return binding;
+        }
+
+        // Whether soft shadows read blocks of the shadow maps, and can.
+        bool UsesShadowBlocks(const RenderResources& resources)
+        {
+            return resources.SoftShadows >= 3 && static_cast<bool>(resources.ShadowBlocksPipeline);
+        }
+
+        // The blocks of a shadow map, made again for the parts of it that were drawn (in texels), or for all of it when they weren't kept.
+        MapBlocks AddShadowBlocks(rg::RenderGraph& graph, RenderResources& resources, const char* name, const char* group, rg::TextureRef map, uint32_t width,
+            uint32_t height, rg::ShadowBlocks& blocks, std::vector<rg::SunRect> parts)
+        {
+            MapBlocks added;
+            bool created = false;
+            if (!blocks.Acquire(*resources.Device, width, height, created))
+                return added;
+            added.Index = resources.Device->BufferIndex(blocks.Buffer);
+            if (added.Index == rhi::InvalidBindless)
+                return added;
+            added.Buffer = graph.ImportBuffer(name, blocks.Buffer, blocks.Bytes, created ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
+            if (!blocks.Ready)
+                parts.assign(1, { 0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height) });
+            blocks.Ready = true;
+            if (parts.empty())
+                return added;
+            blocks.Planned = true;
+            rg::PassBuilder pass = graph.AddPass(name, rg::PassType::Compute);
+            pass.SetGroup(group);
+            pass.Read(map);
+            added.Buffer = pass.Write(added.Buffer, rg::BufferAccess::StorageWrite);
+            pass.SetExecute([pipeline = resources.ShadowBlocksPipeline, map, buffer = added.Buffer, index = added.Index, width, height, held = &blocks, parts = std::move(parts)](rg::PassContext& context) {
+                rhi::CommandList& commands = context.Commands();
+                commands.BindPipeline(pipeline);
+                shaders::ShadowBlocksConstants constants = {};
+                constants.Map = context.BindlessIndex(map);
+                constants.Blocks = index;
+                for (uint32_t level = 0; level < rg::ShadowBlockLevels; ++level)
+                {
+                    const uint32_t shift = rg::ShadowBlockShift(level);
+                    if (level > 0)
+                        commands.BufferBarrier(context.Buffer(buffer), rhi::BufferState::Storage, rhi::BufferState::Storage);
+                    constants.FromDepth = level == 0 ? 1u : 0u;
+                    constants.Source = constants.Target;
+                    constants.Target = static_cast<uint32_t>(rg::ShadowBlockOffset(width, height, level));
+                    constants.Row = width >> shift;
+                    for (const rg::SunRect& part : parts)
+                    {
+                        const uint32_t round = (1u << shift) - 1;
+                        constants.Origin[0] = static_cast<uint32_t>(part.X0) >> shift;
+                        constants.Origin[1] = static_cast<uint32_t>(part.Y0) >> shift;
+                        constants.Size[0] = ((static_cast<uint32_t>(part.X1) + round) >> shift) - constants.Origin[0];
+                        constants.Size[1] = ((static_cast<uint32_t>(part.Y1) + round) >> shift) - constants.Origin[1];
+                        commands.PushConstants(&constants, sizeof(constants));
+                        commands.Dispatch((constants.Size[0] + 7) / 8, (constants.Size[1] + 7) / 8, 1);
+                    }
+                }
+                held->Recorded = true;
+            });
+            return added;
         }
 
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
@@ -860,6 +933,8 @@ namespace xg {
             held->Size = shadow.Size;
             held->Axes = shadow.Axes;
 
+            const bool soft = resources.SoftShadows != 0 && world.Lights[static_cast<size_t>(environment.ShadowLight)].Position[3] > 0.0f;
+            plan.Blocks = soft && UsesShadowBlocks(resources);
             float ends[rg::MaxSunCascades];
             rg::SunCascadeEnds(shadow.Count, camera.Distance, environment.ShadowCascades ? environment.ShadowCascadeSplits : nullptr, ends);
             std::copy_n(camera.Eye, 3, shadow.Center);
@@ -879,7 +954,8 @@ namespace xg {
                     rg::SunSphere(camera.Eye, camera.Forward, camera.TangentX, camera.TangentY, ends[i], turned, center, radius);
                 rg::SunCascade& cascade = held->Cascades[i];
                 std::vector<rg::SunRect> parts;
-                rg::MoveSunCascade(cascade, shadow.Axes, center, radius, shadow.Size, !resources.SunShadows->Keep, parts);
+                rg::MoveSunCascade(cascade, shadow.Axes, center, radius, shadow.Size, !resources.SunShadows->Keep, parts, soft ? rg::SoftSunBorder : rg::SunBorder,
+                    soft ? rg::SoftSunReach : 0.0f);
                 rg::SunMatrix(cascade, shadow.Axes, shadow.Size, plan.Matrices[i]);
                 shadow.Cascades[i][0] = cascade.Texel;
                 shadow.Cascades[i][1] = ends[i];
@@ -1434,6 +1510,7 @@ namespace xg {
 
                 std::vector<Tile> tiles;
                 std::vector<shaders::LightShadowTile> records;
+                bool blocks = false;
                 for (const Caster& caster : casters)
                 {
                     LightShadowSet& set = shadows.Sets[caster.Set];
@@ -1452,15 +1529,20 @@ namespace xg {
                         tile.Place = places[drawn ? place++ : caster.Place];
                         tile.Key = TileKey(caster, face);
                         shaders::LightShadowTile& record = records.emplace_back();
-                        built = built && (caster.Kind == rg::ShadowProjectionKind::Flat ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3])
-                            : caster.Kind == rg::ShadowProjectionKind::Curved ? rg::BuildCurvedShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3])
-                            : rg::BuildCubeShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3]));
+                        const bool soft = _resources.SoftShadows != 0 && light.Position[3] > 0.0f;
+                        const uint32_t border = soft ? rg::SoftShadowReach(tile.Place.Size) + rg::SoftShadowMargin : rg::ShadowTileBorder;
+                        built = built && (caster.Kind == rg::ShadowProjectionKind::Flat ? rg::BuildSpotShadow(light, tile.Place.Size, tile.Matrix, record.Place[3], border)
+                            : caster.Kind == rg::ShadowProjectionKind::Curved ? rg::BuildCurvedShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3], border)
+                            : rg::BuildCubeShadow(light, face, tile.Place.Size, tile.Matrix, record.Place[3], border));
                         if (!built || !drawn)
                             continue;
                         std::memcpy(record.Matrix, tile.Matrix, sizeof(record.Matrix));
                         record.Place[0] = static_cast<float>(tile.Place.X);
                         record.Place[1] = static_cast<float>(tile.Place.Y);
                         record.Place[2] = static_cast<float>(tile.Place.Size);
+                        if (soft)
+                            rg::SoftenLightShadow(light, caster.Kind, tile.Place.Size, record.Place[3], record.Soft);
+                        blocks = blocks || (soft && caster.Kind != rg::ShadowProjectionKind::Curved);
                         const auto before = held.find(tile.Key);
                         tile.Drawn = !atlas.Keep || before == held.end() || before->second.Place.Size != tile.Place.Size || before->second.Place.X != tile.Place.X
                             || before->second.Place.Y != tile.Place.Y || std::memcmp(before->second.Matrix, tile.Matrix, sizeof(tile.Matrix)) != 0;
@@ -1507,8 +1589,19 @@ namespace xg {
                 _resources.LightShadowTilesDrawn = static_cast<uint32_t>(tiles.size());
                 shadows.Atlas = setup.Graph.ImportTexture("Light Shadows", texture, atlas.Size(), atlas.Size(), RenderResources::DepthFormat,
                     created ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
+                shadows.Size = atlas.Size();
                 if (!tiles.empty())
                     AddAtlasPass(setup.Graph, atlas, shadows.Atlas, tiles);
+                if (blocks && UsesShadowBlocks(_resources))
+                {
+                    std::vector<rg::SunRect> parts;
+                    for (const Tile& tile : tiles)
+                    {
+                        const int32_t x = static_cast<int32_t>(tile.Place.X), y = static_cast<int32_t>(tile.Place.Y), size = static_cast<int32_t>(tile.Place.Size);
+                        parts.push_back({ x, y, x + size, y + size });
+                    }
+                    shadows.Blocks = AddShadowBlocks(setup.Graph, _resources, "LightShadows.Blocks", Group, shadows.Atlas, atlas.Size(), atlas.Size(), atlas.Blocks, std::move(parts));
+                }
                 setup.Frame.Add<FrameLightShadows>() = std::move(shadows);
             }
 
@@ -1675,13 +1768,26 @@ namespace xg {
                 std::snprintf(name, sizeof(name), "View %llu Sun Shadow", static_cast<unsigned long long>(state.Id));
                 shadow.Map = setup.Graph.ImportTexture(name, plan.Held->Texture, plan.Held->Width, plan.Held->Height, RenderResources::DepthFormat,
                     plan.Created ? rhi::TextureState::Undefined : rhi::TextureState::ShaderRead, rhi::TextureState::ShaderRead);
-                if (plan.Parts.empty())
+                if (!plan.Parts.empty())
+                    AddPass(setup, plan, shadow.Map);
+                if (!plan.Blocks)
                     return;
+                std::vector<rg::SunRect> parts;
+                for (const SunPart& part : plan.Parts)
+                    parts.push_back({ part.Piece.X, part.Piece.Y, part.Piece.X + part.Piece.Part.X1 - part.Piece.Part.X0, part.Piece.Y + part.Piece.Part.Y1 - part.Piece.Part.Y0 });
+                shadow.Blocks = AddShadowBlocks(setup.Graph, _resources, "View.Shadow.Blocks", view.Group, shadow.Map, plan.Held->Width, plan.Held->Height, plan.Held->Blocks, std::move(parts));
+            }
+
+        private:
+            void AddPass(rg::ViewSetup& setup, const SunPlan& plan, rg::TextureRef& map)
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState& state = *view.View;
                 rg::PassBuilder pass = setup.Graph.AddPass("View.Shadow");
                 pass.SetGroup(view.Group);
                 for (const SunPart& part : plan.Parts)
                     ReadCulled(pass, part.Culled);
-                shadow.Map = pass.WriteDepth(shadow.Map, plan.All ? rhi::LoadOp::Clear : rhi::LoadOp::Load, 1.0f);
+                map = pass.WriteDepth(map, plan.All ? rhi::LoadOp::Clear : rhi::LoadOp::Load, 1.0f);
                 pass.SetExecute([resources = &_resources, target = &state, data = xgMakeShared<SunPlan>(plan)](rg::PassContext& context) {
                     rhi::CommandList& commands = context.Commands();
                     for (const SunPart& part : data->Parts)
@@ -1701,7 +1807,6 @@ namespace xg {
                 });
             }
 
-        private:
             RenderResources& _resources;
         };
 

@@ -121,6 +121,31 @@ A point or spot light with **Cast Shadows** in its Flags throws shadows, in forw
 - Changing a material's colours, selecting an actor or moving something out of reach of every light redraws nothing.
 - Only the first 8 lights of a scene light it, so at most 8 cast.
 
+### Soft shadows
+
+A real shadow is sharp where an object touches the ground and wider the farther the object is from it, because a lamp or the sun has a size. Give a light one in the Inspector:
+
+- **Source Angle** (directional lights, in degrees): how large the sun looks. The real sun is 0.53. New lights have 0.5.
+- **Source Radius** (point and spot lights, in meters): the size of the lamp. New lights have 0.05. The Scene view draws it as a small sphere while the light is selected.
+- 0 gives every edge the same narrow width. Lights saved before these fields existed have 0, so old scenes keep their look.
+
+In code: `Light.SourceAngle` and `Light.SourceRadius`.
+
+How well soft shadows are drawn is up to the project: Project Settings > Rendering > **Soft Shadows**. It applies at once and to built games. Pointing at an option in the open list shows a card with a picture.
+
+| Option | What it does |
+|---|---|
+| By Quality Tier | Off in the Low tier, Medium (O-PCF 8+8) in Medium, High (O-PCF 16+16) in High. Off without a graphics card |
+| Off (Weighted 3x3) | Every shadow edge is equally narrow |
+| Low (PCSS 8+8), Medium (PCSS 16+16) | Percentage-Closer Soft Shadows: looks for what casts the shadow, then filters as wide as its height calls for, with 8 or 16 taps each. Shadows of thin objects can get holes |
+| Medium (O-PCF 8+8), High (O-PCF 16+16) | Occasional Percentage-Closer Filtering: first asks a small map of nearest and farthest depths whether a shadow edge can be near, and only then does the same. Thin shadows stay whole |
+
+A game's own graphics menu can call `RenderFeatures.SetSoftShadows(SoftShadows.OPCF16)`.
+
+- Shadows are blurred up to a limit, so far below a tall object, or with a very large light, they are narrower than real ones.
+- Dual Paraboloid lights use PCSS also with the O-PCF options.
+- Kept shadow maps stay kept: a still scene draws none, soft or not.
+
 ### Sun shadows
 
 The scene's directional light casts through up to four shadow maps around the camera, called cascades: small and sharp up close, wide and coarser far away. The environment component sets them per scene:
@@ -526,6 +551,7 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_MESHLETS=0`, `XG_RENDER_MESHLETS_MIN=<n>`, `XG_RENDER_MESHLET_TRIANGLES=<n>` | Draws every mesh whole, or changes how detailed meshes and views must be to draw by meshlet |
 | `XG_RENDER_LIGHT_SHADOWS=<size>` | Size of the light shadow texture, 1024 to 8192, instead of the project's setting; 0 turns light shadows off |
 | `XG_RENDER_LIGHT_SHADOWS_KEEP=0` | Draws every light shadow again each frame instead of keeping those that didn't change |
+| `XG_RENDER_SOFT_SHADOWS=<n>` | How soft shadows are drawn, instead of the project's setting: 0 by quality tier, 1 Off, 2 PCSS 8, 3 PCSS 16, 4 O-PCF 8, 5 O-PCF 16 |
 | `XG_RENDER_SUN_SHADOWS_KEEP=0` | Draws the sun's whole shadow again each frame |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |

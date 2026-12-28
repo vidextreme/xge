@@ -158,6 +158,13 @@ namespace xg
                 XG_RenderSetLightShadowAtlas(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, size);
         }
 
+        // How the shadows of lights with a size (Light.SourceAngle, Light.SourceRadius) are smoothed.
+        public static void SetSoftShadows(SoftShadows way)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderSetSoftShadows(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)way);
+        }
+
         // A type's default value of a setting as floats (Int and Bool as one value), or null for none.
         public static float[]? GetTypeDefault(ulong type, RenderFeatureSettingInfo setting)
         {
@@ -240,6 +247,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetLightShadowAtlas")]
         private static partial void XG_RenderSetLightShadowAtlas(nint engine, uint moduleId, uint size);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetSoftShadows")]
+        private static partial void XG_RenderSetSoftShadows(nint engine, uint moduleId, uint way);
     }
 
     // Which views an assigned pipeline runs for (xg::RenderPipelineSlot): Default covers every view kind without its own

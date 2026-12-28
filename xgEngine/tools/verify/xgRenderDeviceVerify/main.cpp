@@ -70,6 +70,7 @@ using namespace xg;
 bool RunMeshletBench(rhi::Device& device, const char* name);
 bool RunShadowBench(rhi::Device& device, const char* name);
 bool RunSunBench(rhi::Device& device, const char* name);
+bool RunSoftBench(rhi::Device& device, const char* name);
 
 namespace {
 
@@ -1237,7 +1238,7 @@ namespace {
         light.SpotCosOuter = std::cos(degrees * 0.5f * 0.0174532925f);
         light.SpotCosInner = std::cos(degrees * 0.4f * 0.0174532925f);
         light.Color[0] = light.Color[1] = light.Color[2] = strength;
-        light.Color[3] = light.Position[3] = 1.0f;
+        light.Color[3] = 1.0f;
         light.Position[0] = place.x;
         light.Position[1] = place.y;
         light.Position[2] = place.z;
@@ -1674,6 +1675,10 @@ namespace {
         XG_CHECK(_problems == problems);
     }
 
+    // The sizes of the lights of DrawHeldShadows and DrawSunShadows (TestKeptSoftShadows).
+    float _lightRadius = 0.0f;
+    float _sunSize = 0.0f;
+
     // AlwaysSmall has an atlas of 2048 instead of 4096; Resized keeps tiles and changes the atlas while it runs (HeldAtlas).
     enum class ShadowMode { Kept, Always, Off, AlwaysSmall, Resized };
 
@@ -1741,7 +1746,10 @@ namespace {
         std::vector<SceneLight> lights = { MakePoint(Vec3(0.5f, 2.6f, -0.5f), 9.0f, 5.0f), MakeSpot(Vec3(-4.0f, 7.0f, 0.0f), Vec3(0.1f, -1.0f, 0.2f), 60.0f, 14.0f, 15.0f, true),
             MakeSpot(Vec3(4.0f, 5.0f, -3.0f), Vec3(0.3f, -1.0f, 0.4f), 150.0f, 8.0f, 8.0f, true), MakePoint(Vec3(-6.0f, 3.0f, 4.0f), 6.0f, 5.0f) };
         for (SceneLight& light : lights)
+        {
             light.Direction[3] = 1.0f;
+            light.Position[3] = _lightRadius;
+        }
         lights[3].Direction[3] = 2.0f;
         std::vector<uint8_t> pixels(static_cast<size_t>(Width) * Height * 4);
         std::mt19937 random(9);
@@ -1849,7 +1857,7 @@ namespace {
             XG_CHECK(stats.LightShadowSize == atlas);
             XG_CHECK(stats.LightShadowTilesDrawn <= stats.LightShadowTiles && stats.LightShadowLights <= stats.LightShadowTiles);
             XG_CHECK(stats.LightShadowTexels <= atlas * atlas && (stats.LightShadowTiles == 0) == (stats.LightShadowTexels == 0));
-            XG_CHECK(stats.LightShadowTiles == 0 || stats.LightShadowBytes == atlas * atlas * 4);
+            XG_CHECK(stats.LightShadowTiles == 0 || stats.LightShadowBytes == atlas * atlas * 4 + (_lightRadius > 0.0f ? rg::ShadowBlockOffset(static_cast<uint32_t>(atlas), static_cast<uint32_t>(atlas), rg::ShadowBlockLevels) : 0));
             if (atlas == 0)
                 XG_CHECK(stats.LightShadowTiles == 0 && stats.LightShadowBytes == 0);
             if (frame == 0 && atlas != 0)
@@ -2055,6 +2063,7 @@ namespace {
             light.Direction[0] = sun.x;
             light.Direction[1] = sun.y;
             light.Direction[2] = sun.z;
+            light.Position[3] = _sunSize;
             light.Color[0] = light.Color[1] = light.Color[2] = mode == SunMode::Dark ? 0.0f : 0.8f;
             renderer.SetSceneLights(&light, 1);
             SceneEnvironment environment = {};
@@ -2304,6 +2313,8 @@ namespace {
         }
         XG_CHECK(_problems == problems);
     }
+
+#include "SoftShadowTest.inl"
 
     // The shadow cascades debug view mode on an open plain: every pixel is the frame's own brightness times the tint of its cascade.
     template <typename DeviceType, typename... Arguments>
@@ -2949,6 +2960,7 @@ int main(int argc, char** argv)
     bool meshlets = false;
     bool shadows = false;
     bool sun = false;
+    bool soft = false;
     std::string only;
     for (int i = 1; i < argc; ++i)
     {
@@ -2966,15 +2978,17 @@ int main(int argc, char** argv)
             shadows = true;
         else if (std::strcmp(argv[i], "sun") == 0)
             sun = true;
+        else if (std::strcmp(argv[i], "soft") == 0)
+            soft = true;
         else if (std::strncmp(argv[i], "only=", 5) == 0)
             only = argv[i] + 5;
     }
     auto runs = [&only](const char* part) { return only.empty() || only == part; };
     CountingLogger logger;
     SetLogger(&logger);
-    if (meshlets || shadows || sun)
+    if (meshlets || shadows || sun || soft)
     {
-        const auto run = sun ? RunSunBench : shadows ? RunShadowBench : RunMeshletBench;
+        const auto run = soft ? RunSoftBench : sun ? RunSunBench : shadows ? RunShadowBench : RunMeshletBench;
         bool same = true;
         if (dx12)
         {
@@ -3032,6 +3046,10 @@ int main(int argc, char** argv)
             TestSunShadows<rhi::DX12Device>("RendererDX12", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1);
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::DX12Device>("RendererDX12");
+        if (!software && (only.empty() || only.rfind("soft", 0) == 0))
+            TestSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
+        if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
+            TestKeptSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 8 ? std::atoi(only.c_str() + 8) : -1);
         if (!software && runs("ui"))
             TestGameUI<rhi::DX12Device>("RendererDX12");
     }
@@ -3053,6 +3071,10 @@ int main(int argc, char** argv)
             TestSunShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1, window);
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && (only.empty() || only.rfind("soft", 0) == 0))
+            TestSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
+        if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
+            TestKeptSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 8 ? std::atoi(only.c_str() + 8) : -1, window);
         if (!software && runs("ui"))
             TestGameUI<rhi::VulkanDevice>("RendererVulkan", window);
     }

@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 64;
+    inline constexpr uint32_t ApiVersion = 65;
 
     struct Context;
     struct PanelEntry;
@@ -558,6 +558,11 @@ namespace xg
     XG_MODULE_EXPORT imui::Result XG_ImUICheckbox(imui::Context* ctx, const char* label, bool* value);
     // items holds count UTF-8 strings; index is the selected item (-1 shows an empty box).
     XG_MODULE_EXPORT imui::Result XG_ImUICombo(imui::Context* ctx, const char* label, int* index, const char* const* items, int count);
+    // A combo that explains its options (ApiVersion 65). While the list is open, detail is called inside it every frame with
+    // the highlighted option (the mouse, or the arrow keys; Enter picks) and the list's rect in the current draw space.
+    // An overlay begun in detail belongs to the list: it can be pointed at and clicked without closing it.
+    XG_MODULE_EXPORT imui::Result XG_ImUIComboDetail(imui::Context* ctx, const char* label, int* index, const char* const* items, int count,
+        void (*detail)(imui::Context* ctx, void* user, int item, const Rect* list), void* user);
     // Full-width collapsible header (inspector sections); *open is toggled by a click. Changed when it toggles.
     XG_MODULE_EXPORT imui::Result XG_ImUIFoldout(imui::Context* ctx, const char* label, bool* open);
     // A label in the property label column with value text (read only) next to it.
@@ -592,6 +597,12 @@ namespace xg
     XG_MODULE_EXPORT imui::Result XG_ImUIWindowDragArea(imui::Context* ctx, const char* id, const Rect* rect);
     // Tooltip shown while the previous item is hovered.
     XG_MODULE_EXPORT void XG_ImUIItemTooltip(imui::Context* ctx, const char* text);
+    // Whether the previous item's hover info of size shows this frame, and where (ApiVersion 65): after the tooltip delay,
+    // then for as long as the mouse is on the item or the info. Draw it with BeginOverlay at outPosition.
+    XG_MODULE_EXPORT bool XG_ImUIItemDetail(imui::Context* ctx, const char* id, const Vec2* size, Vec2* outPosition);
+    // Where a box of size goes beside anchor (ApiVersion 65): right of it, left without room, inside the screen. All in the
+    // current draw space.
+    XG_MODULE_EXPORT void XG_ImUIPlaceBeside(imui::Context* ctx, const Rect* anchor, const Vec2* size, Vec2* outPosition);
     // Keyboard (ApiVersion 12): whether key went down this frame (repeat: also auto-repeats while held).
     XG_MODULE_EXPORT bool XG_ImUIIsKeyPressed(imui::Context* ctx, imui::Key key, bool repeat);
     // Whether key is held down now (ApiVersion 42; Scene fly navigation).

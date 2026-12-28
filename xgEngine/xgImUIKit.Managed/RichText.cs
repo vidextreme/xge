@@ -20,6 +20,10 @@ namespace xg.imui
         private float _layoutWidth;
         private Vector2 _layoutFont;
 
+        // Colours of the plain and the bold text; the style's text colour when null.
+        public Color32? TextColor { get; init; }
+        public Color32? BoldColor { get; init; }
+
         public RichText(string text = "") => Text = text;
 
         public string Text
@@ -74,10 +78,10 @@ namespace xg.imui
             return result;
         }
 
-        private static void DrawRun(Painter draw, RichTextRun run, float line, bool hovered)
+        private void DrawRun(Painter draw, RichTextRun run, float line, bool hovered)
         {
             bool inline = run.Style == RichTextStyle.Code && run.Code < 0;
-            Color32 color = run.Link >= 0 ? _linkColor : inline ? _codeText : Style.Color(StyleColor.Text);
+            Color32 color = run.Link >= 0 ? _linkColor : inline ? _codeText : (run.Style == RichTextStyle.Bold ? BoldColor ?? TextColor : TextColor) ?? Style.Color(StyleColor.Text);
             if (inline)
                 draw.RectFilled(Rect.FromXYWH(run.X - 1.0f, run.Y, run.Width + 2.0f, line - 2.0f), _codeBack, 2.0f);
             using (Gui.Font(FontOf(run.Style)))

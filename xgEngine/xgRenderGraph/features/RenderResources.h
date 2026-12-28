@@ -355,6 +355,8 @@ namespace xg {
         // The shadow maps of point and spot lights, owned by the renderer (null: they cast none, XG_RENDER_LIGHT_SHADOWS=0),
         // and what drawing them took last frame.
         rg::ShadowAtlas* LightShadowAtlas = nullptr;
+        // How the shadows of lights with a size are read (XGSoft* in softshadow.common.hlsli; 0: like those of the others).
+        uint32_t SoftShadows = 0;
         DrawCounts LightShadowDraws;
         uint32_t LightShadowGpuLists = 0;
         // The lights that cast last frame, their tiles, those of them it had to draw, and the texels they all cover.
@@ -411,6 +413,8 @@ namespace xg {
         // (XG_RENDER_OCCLUSION=0).
         rhi::PipelineHandle OcclusionPipeline;
         rhi::PipelineHandle PyramidPipeline;
+        // shadow.blocks.hlsl; without it soft shadows never skip the search for casters.
+        rhi::PipelineHandle ShadowBlocksPipeline;
         // Culling meshlets: meshlet.test, .count, .plan and .emit.hlsl.
         rhi::PipelineHandle MeshletPipelines[4];
         // surface.meshlet.hlsl with scene.lit's pixel stage, and with its own (the Meshlets debug view).
@@ -547,10 +551,19 @@ namespace xg {
         int32_t Tiles[shaders::MaxPassLights] = {};
     };
 
+    // The blocks of a shadow map (rg::ShadowBlocks) in this frame's graph, and their bindless index (InvalidBindless: none).
+    struct MapBlocks
+    {
+        rg::BufferRef Buffer;
+        uint32_t Index = rhi::InvalidBindless;
+    };
+
     // Frame blackboard, with light shadows only (LightShadows): the atlas and where the tiles' LightShadowTile records are.
     struct FrameLightShadows
     {
         rg::TextureRef Atlas;
+        uint32_t Size = 0;
+        MapBlocks Blocks;
         uint32_t Buffer = 0;
         uint32_t Offset = 0;
         std::vector<LightShadowSet> Sets;
@@ -579,6 +592,7 @@ namespace xg {
     struct ViewShadow
     {
         rg::TextureRef Map;
+        MapBlocks Blocks;
         rg::SunAxes Axes;
         float Center[3] = {};
         uint32_t Count = 0;
@@ -617,6 +631,8 @@ namespace xg {
         bool Created = false;
         // Every tile is drawn whole.
         bool All = false;
+        // Soft shadows read blocks of its map.
+        bool Blocks = false;
         rg::SunView* Held = nullptr;
         ViewShadow Shadow;
         float Matrices[rg::MaxSunCascades][16] = {};

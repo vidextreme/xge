@@ -170,7 +170,7 @@ namespace xg.editor
                 return;
             }
             int index = property.EnumIndex;
-            if (Gui.Combo(label, ref index, property.EnumLabels))
+            if (Gui.Combo(label, ref index, property.EnumLabels, EnumCards.Of(property.FieldType)))
                 property.EnumIndex = index;
         }
 

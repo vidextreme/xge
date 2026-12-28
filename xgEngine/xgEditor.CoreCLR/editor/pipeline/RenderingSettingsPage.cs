@@ -114,6 +114,19 @@ namespace xgEditor.CoreCLR
                     }
                     Gui.Tooltip("The texture all point and spot light shadows share. A smaller one gives softer shadows when many lights cast; Off turns their shadows off. The memory is only used while a light casts");
                 }) { Tooltip = "The texture for the shadows of point and spot lights", Keywords = "light shadow shadows atlas point spot memory off" })
+                .Add(new Setting(PipelineRuntime.SoftShadowsKey, "Soft Shadows", () =>
+                {
+                    int index = (int)PipelineRuntime.ParseSoftShadows(file.GetString(PipelineRuntime.SoftShadowsKey));
+                    RenderQualityTier tier = PipelineRuntime.ParseTier(file.GetString(PipelineRuntime.TierKey, "high"));
+                    if (Gui.Combo("Soft Shadows", ref index, SoftShadowCards.Names, option => SoftShadowCards.For(option, tier)))
+                    {
+                        if (index == 0)
+                            file.Remove(PipelineRuntime.SoftShadowsKey);
+                        else
+                            file.Set(PipelineRuntime.SoftShadowsKey, ((SoftShadows)index).ToString().ToLowerInvariant());
+                    }
+                    Gui.Tooltip("How the shadows of lights with a size are smoothed: a Directional light's Source Angle, a Point or Spot light's Source Radius");
+                }) { Tooltip = "How the shadows of lights with a size are smoothed", Keywords = "soft shadow shadows penumbra pcf pcss o-pcf filter blur sun light size taps" })
                 .Add(Setting.Int(PipelineRuntime.BudgetKey, "Pipeline Budget",
                     () => file.GetInt(PipelineRuntime.BudgetKey, PipelineRuntime.DefaultBudget),
                     value => file.Set(PipelineRuntime.BudgetKey, value),

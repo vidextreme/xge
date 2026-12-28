@@ -21,6 +21,7 @@
 #include "dxil.surface.meshlet.h"
 #include "spv.surface.meshlet.h"
 #include "dxil.cull.pyramid.h"
+#include "dxil.shadow.blocks.h"
 #include "dxil.cull.test.h"
 #include "dxil.pass.blur.h"
 #include "dxil.pass.copy.h"
@@ -39,6 +40,7 @@
 #include "spv.cull.count.h"
 #include "spv.cull.occlusion.h"
 #include "spv.cull.pyramid.h"
+#include "spv.shadow.blocks.h"
 #include "spv.cull.test.h"
 #include "spv.pass.blur.h"
 #include "spv.pass.copy.h"
@@ -306,6 +308,8 @@ namespace xg {
         _resources.CullBuffers = _cullBuffers.get();
         SetLightShadowAtlas(EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", LightShadowSize));
         _lightShadowsFixed = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", UINT32_MAX) != UINT32_MAX;
+        SetSoftShadows(EnvironmentNumber("XG_RENDER_SOFT_SHADOWS", static_cast<uint32_t>(SoftShadows::ByQualityTier)));
+        _softShadowsFixed = EnvironmentNumber("XG_RENDER_SOFT_SHADOWS", UINT32_MAX) != UINT32_MAX;
         _sunShadows = xgMakeUnique<rg::SunShadows>(*_device);
         _sunShadows->Keep = EnvironmentNumber("XG_RENDER_SUN_SHADOWS_KEEP", 1) != 0;
         _resources.SunShadows = _sunShadows.get();
@@ -506,6 +510,11 @@ namespace xg {
                     xg::Log(xg::MessageType::Warning, "%s: an occlusion culling pipeline failed to create; hidden draws aren't culled", _name);
             }
         }
+
+        _resources.ShadowBlocksPipeline = _device->CreateComputePipeline({ Bytecode(shaders::dxil::_shadowBlocksCS, sizeof(shaders::dxil::_shadowBlocksCS),
+            shaders::spirv::_shadowBlocksCS, sizeof(shaders::spirv::_shadowBlocksCS)), "Shadow Blocks" });
+        if (_resources.ShadowBlocksPipeline)
+            _resources.Variants.Add(rg::PipelineSource::BuiltIn);
 
         std::vector<SceneVertex> lineVertices;
         BuildTestLines(lineVertices);
@@ -2692,6 +2701,29 @@ namespace xg {
         _resources.LightShadowAtlas = _lightShadows.get();
     }
 
+    void RendererCore::SetSoftShadows(uint32_t way)
+    {
+        if (_softShadowsFixed)
+            return;
+        _softShadows = way <= static_cast<uint32_t>(SoftShadows::OPCF16) ? static_cast<SoftShadows>(way) : SoftShadows::ByQualityTier;
+        ResolveSoftShadows();
+    }
+
+    void RendererCore::ResolveSoftShadows()
+    {
+        SoftShadows way = _softShadows;
+        if (way == SoftShadows::ByQualityTier)
+        {
+            const rg::QualityTier tier = _pipeline.Tier();
+            way = _device->GetCapabilities().Software || tier == rg::QualityTier::Low ? SoftShadows::Off : tier == rg::QualityTier::Medium ? SoftShadows::OPCF8 : SoftShadows::OPCF16;
+        }
+        const uint32_t next = static_cast<uint32_t>(way) - static_cast<uint32_t>(SoftShadows::Off);
+        if (next == _resources.SoftShadows)
+            return;
+        ++_resourceVersion;
+        _resources.SoftShadows = next;
+    }
+
     uint64_t RendererCore::CreateRenderView(int32_t width, int32_t height)
     {
         const auto views = std::count_if(_resources.Views.begin(), _resources.Views.end(), [](const RenderViewState& view) { return !view.Target; });
@@ -2976,6 +3008,7 @@ namespace xg {
         ++_resourceVersion;
         _pipeline.SetTier(next);
         _deferred.SetTier(next);
+        ResolveSoftShadows();
         xg::Log(xg::MessageType::Info, "[Render] quality tier %u", static_cast<uint32_t>(next));
     }
 

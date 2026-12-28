@@ -176,6 +176,7 @@ internal static partial class Program
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
         Run(nameof(TestRenderFeatureSettings), TestRenderFeatureSettings);
         Run(nameof(TestSunCascadeSettings), TestSunCascadeSettings);
+        Run(nameof(TestLightSizes), TestLightSizes);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
         return _failures == 0 ? 0 : 1;
@@ -2441,6 +2442,26 @@ internal static partial class Program
         protected internal override void Setup(RenderFeatureBuilder builder) { }
     }
 
+    // Lights saved before they had a size stay as they were; new ones, and overrides of only some fields, keep the default size.
+    private static void TestLightSizes()
+    {
+        Check(Unsafe.SizeOf<LightData>() == 64 && LightData.Default.SourceAngle == 0.5f && LightData.Default.SourceRadius == 0.05f, "new lights have a size");
+        LightData sun = LightData.Default;
+        (sun.Type, sun.SourceAngle, sun.SourceRadius) = (LightType.Directional, 3.0f, 0.2f);
+        JsonObject saved = ReloadState.CaptureFields(sun);
+        object read = LightData.Default;
+        Check(ReloadState.ApplyFields(read, saved).Count == 0 && ((LightData)read).SourceAngle == 3.0f && ((LightData)read).SourceRadius == 0.2f, "sizes are saved");
+        foreach (string name in new[] { "SourceAngle", "SourceRadius", "ShadowProjection" })
+            saved.Remove(name);
+        read = LightData.Default;
+        Check(ReloadState.ApplyFields(read, saved).Count == 0 && ((LightData)read).Type == LightType.Directional && ((LightData)read).SourceAngle == 0.0f
+            && ((LightData)read).SourceRadius == 0.0f, "a light saved without a size has none");
+        saved.Remove("Range");
+        read = LightData.Default;
+        ReloadState.ApplyFields(read, saved);
+        Check(((LightData)read).SourceAngle == 0.5f && ((LightData)read).SourceRadius == 0.05f, "changing only some fields keeps the size");
+    }
+
     private static void TestSunCascadeSettings()
     {
         EnvironmentData data = EnvironmentData.Default;
@@ -3090,6 +3111,11 @@ internal static partial class Program
         {
             GameSettingsData sized = settings with { LightShadowAtlas = atlas };
             Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(sized)) == sized, $"round trip with a light shadow atlas of {atlas}");
+        }
+        foreach (SoftShadows way in Enum.GetValues<SoftShadows>())
+        {
+            GameSettingsData soft = settings with { SoftShadows = way };
+            Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(soft)) == soft, $"round trip with soft shadows {way}");
         }
         ChunkFile file = ChunkFile.Parse(bytes);
         Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 5 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,

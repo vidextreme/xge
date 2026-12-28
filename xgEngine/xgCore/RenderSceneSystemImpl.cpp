@@ -219,7 +219,10 @@ namespace xg
         if (changed && renderer && _renderScale > 0.0f)
             renderer->SetRenderScale(_renderScale);
         if (changed && renderer)
+        {
             renderer->SetLightShadowAtlas(_lightShadowAtlas);
+            renderer->SetSoftShadows(_softShadows);
+        }
     }
 
     void RenderSceneSystemImpl::SetLightShadowAtlas(uint32_t size)
@@ -227,6 +230,13 @@ namespace xg
         _lightShadowAtlas = size;
         if (_renderer)
             _renderer->SetLightShadowAtlas(size);
+    }
+
+    void RenderSceneSystemImpl::SetSoftShadows(uint32_t way)
+    {
+        _softShadows = way;
+        if (_renderer)
+            _renderer->SetSoftShadows(way);
     }
 
     void RenderSceneSystemImpl::SetRenderScale(float scale)

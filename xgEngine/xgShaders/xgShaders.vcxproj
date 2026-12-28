@@ -48,6 +48,8 @@
     <None Include="src\cull.test.hlsl" />
     <None Include="src\cull.occlusion.hlsl" />
     <None Include="src\cull.pyramid.hlsl" />
+    <None Include="src\shadow.blocks.hlsl" />
+    <None Include="include\softshadow.common.hlsli" />
     <None Include="src\cull.count.hlsl" />
     <None Include="src\cull.compact.hlsl" />
     <None Include="src\meshlet.test.hlsl" />

@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "scene/ShadowBlocks.h"
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
 #include "scene/GpuScene.h"
@@ -74,11 +75,18 @@ namespace xg::rg {
 
     // The view-projection of a spot light's tile (row vectors, depth 0..1), and how far a surface has to be moved along its
     // normal per metre from the light so that it doesn't shadow itself. False for a light without a direction or range.
-    bool BuildSpotShadow(const SceneLight& light, uint32_t size, float matrix[16], float& offset);
+    bool BuildSpotShadow(const SceneLight& light, uint32_t size, float matrix[16], float& offset, uint32_t border = ShadowTileBorder);
     // The same for one cube tile.
-    bool BuildCubeShadow(const SceneLight& light, uint32_t face, uint32_t size, float matrix[16], float& offset);
+    bool BuildCubeShadow(const SceneLight& light, uint32_t face, uint32_t size, float matrix[16], float& offset, uint32_t border = ShadowTileBorder);
     // The same for one curved tile (half 0: up, 1: down); the matrix is the one shadow.common.hlsli reads.
-    bool BuildCurvedShadow(const SceneLight& light, uint32_t half, uint32_t size, float matrix[16], float& offset);
+    bool BuildCurvedShadow(const SceneLight& light, uint32_t half, uint32_t size, float matrix[16], float& offset, uint32_t border = ShadowTileBorder);
+
+    // The most texels the shadow of a light with a size is smoothed over to every side of a tile that large; its border is
+    // SoftShadowMargin more.
+    uint32_t SoftShadowReach(uint32_t size);
+    inline constexpr uint32_t SoftShadowMargin = 3;
+    // LightShadowTile::Soft of a tile, from the offset its Build function gave. The light's Position[3] is its radius.
+    void SoftenLightShadow(const SceneLight& light, ShadowProjectionKind kind, uint32_t size, float offset, float soft[4]);
 
     // Whether a changed caster can show in a tile with these planes (BuildCullPlanes), which leaves out the casters hidden in the
     // editor or doesn't.
@@ -107,8 +115,11 @@ namespace xg::rg {
         // once (created then too).
         rhi::TextureHandle Acquire(bool& created);
         uint32_t Size() const { return _size; }
-        uint64_t Bytes() const { return _texture ? static_cast<uint64_t>(_size) * _size * sizeof(float) : 0; }
+        uint64_t Bytes() const { return (_texture ? static_cast<uint64_t>(_size) * _size * sizeof(float) : 0) + Blocks.Bytes; }
         void EndFrame();
+
+        // Only made while a light with a size casts through a flat view.
+        ShadowBlocks Blocks;
 
         // By a key of the light, for ShadowTileSize.
         std::map<uint64_t, uint32_t> LastSizes;

@@ -70,6 +70,11 @@ namespace xg
         XG_FIELD()
         int LightShadowAtlas = 4096;
 
+        // How the shadows of lights with a size are smoothed (xg::SoftShadows): 0 by quality tier, 1 off, 2 and 3 PCSS with 8 and 16
+        // taps, 4 and 5 O-PCF with 8 and 16 taps.
+        XG_FIELD()
+        int SoftShadows = 0;
+
         // Draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU
         // driver for Vulkan. Without it the renderer, and so xge, doesn't start there.
         XG_FIELD()

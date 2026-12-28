@@ -931,12 +931,12 @@ namespace xgEditor.CoreCLR
             {
                 ModelImportSettings draft = driver.Draft;
                 int mode = Math.Max(Array.IndexOf(CollisionAssets.Modes, draft.Collision), 0);
-                if (Gui.Combo("Mode", ref mode, _collisionModes))
+                if (Gui.Combo("Mode", ref mode, _collisionModes, InfoCards.Collision))
                 {
                     draft.Collision = CollisionAssets.Modes[mode];
                     driver.Changed();
                 }
-                Gui.Tooltip("Convex Hull: a hull any body can use. Convex Hull and Triangle Mesh: also the exact triangles, for static and kinematic bodies (dynamic ones use the hull).");
+                Gui.Tooltip("The collision meshes made from the model");
                 if (mode != 0)
                 {
                     int hull = draft.MaxHullVertices;

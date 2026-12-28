@@ -36,6 +36,7 @@
     <Compile Include="SceneGizmos.cs" />
     <Compile Include="Selection.cs" />
     <Compile Include="EnumDescriptions.cs" />
+    <Compile Include="EnumCards.cs" />
     <Compile Include="AssetRef.cs" />
     <Compile Include="AssetNames.cs" />
     <Compile Include="EditorLayoutFile.cs" />

@@ -109,6 +109,7 @@
     <ClInclude Include="scene\GpuScene.h" />
     <ClInclude Include="scene\GpuCulling.h" />
     <ClInclude Include="scene\ShadowAtlas.h" />
+    <ClInclude Include="scene\ShadowBlocks.h" />
     <ClInclude Include="scene\SunShadows.h" />
   </ItemGroup>
   <ItemGroup>

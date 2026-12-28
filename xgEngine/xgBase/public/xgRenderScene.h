@@ -422,5 +422,7 @@ namespace xg
         // The edge in texels of the texture that holds the shadow maps of point and spot lights (1024 to 8192, a power of
         // two; 0 = these lights cast none), kept across renderer changes.
         virtual void SetLightShadowAtlas(uint32_t size) = 0;
+        // How the shadows of lights with a size are smoothed (a xg::SoftShadows), kept across renderer changes.
+        virtual void SetSoftShadows(uint32_t way) = 0;
     };
 }

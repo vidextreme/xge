@@ -66,9 +66,9 @@ namespace xgEditor.CoreCLR
         {
             using (Section("##cg_graph", Driver!.Name, Icon.Graph, AssetIndex.ChoreoGraphColor))
             {
-                if (ChoreoFields.Pick("While Playing", Graph.WhilePlaying, _reentryNames, out ChoreoReentry picked))
+                if (ChoreoFields.Pick("While Playing", Graph.WhilePlaying, _reentryNames, out ChoreoReentry picked, InfoCards.WhilePlaying))
                     Do("Change While Playing", graph => graph.WhilePlaying = picked);
-                Gui.Tooltip("What Play does while the graph is still playing on that actor: Ignore keeps the running play, Restart starts over, Play Again adds another play");
+                Gui.Tooltip("What Play does while the graph is still playing on that actor");
                 if (UIFields.Radio("time", "Time", (int)Graph.Time, _timeNames, "Game: follows the game's time and stands still while it is paused. Unscaled: real time, for menus over a paused game", out int time))
                     Do("Change Time", graph => graph.Time = (ChoreoTime)time);
                 bool keep = Graph.KeepPlaying;
@@ -149,7 +149,7 @@ namespace xgEditor.CoreCLR
                 bool samePlay = steps.All(n => n.Play == steps[0].Play), sameReentry = steps.All(n => n.IfRunning == steps[0].IfRunning), sameSlot = steps.All(n => n.Slot == steps[0].Slot);
                 if (ChoreoFields.Combo("Play", samePlay ? (int)steps[0].Play : -1, _playNames, out int play))
                     Do("Change Play", _ => steps.ForEach(n => n.Play = (StepPlayMode)play));
-                if (ChoreoFields.Combo("If Running", sameReentry ? (int)steps[0].IfRunning : -1, _reentryNames, out int reentry))
+                if (ChoreoFields.Combo("If Running", sameReentry ? (int)steps[0].IfRunning : -1, _reentryNames, out int reentry, InfoCards.WhilePlaying))
                     Do("Change If Running", _ => steps.ForEach(n => n.IfRunning = (ChoreoReentry)reentry));
                 if (ChoreoFields.Combo("Slot", sameSlot ? Graph.Slots.FindIndex(s => s.Id == steps[0].Slot) : -1, Graph.Slots.Select(s => s.Name).ToList(), out int slot))
                     Do("Change Slot", graph => steps.ForEach(n => n.Slot = graph.Slots[slot].Id));
@@ -563,7 +563,7 @@ namespace xgEditor.CoreCLR
                 if (ChoreoFields.Pick("Play", node.Play, _playNames, out StepPlayMode play))
                     Do("Change Play", _ => node.Play = play);
                 Gui.Tooltip("Sequential: the flow goes on when the Step has finished. Concurrent: it goes on at once");
-                if (ChoreoFields.Pick("If Running", node.IfRunning, _reentryNames, out ChoreoReentry reentry))
+                if (ChoreoFields.Pick("If Running", node.IfRunning, _reentryNames, out ChoreoReentry reentry, InfoCards.WhilePlaying))
                     Do("Change If Running", _ => node.IfRunning = reentry);
                 Gui.Tooltip("What happens when a flow reaches the Step while it is still running");
                 LivesWithRow(node);

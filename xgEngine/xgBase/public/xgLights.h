@@ -42,6 +42,20 @@ namespace xg
         DualParaboloid = 1,
     };
 
+    // How the shadows of lights with a size (SourceAngle, SourceRadius) are smoothed. Lights without one, and every light when Off, use
+    // 3x3 weighted comparisons. Each name has its method and the taps that look for casters and smooth.
+    XG_ENUM()
+    enum class SoftShadows : uint32_t
+    {
+        // Low: Off, medium: OPCF8, high: OPCF16.
+        ByQualityTier = 0,
+        Off = 1,
+        PCSS8 = 2,
+        PCSS16 = 3,
+        OPCF8 = 4,
+        OPCF16 = 5,
+    };
+
     // A light placed by its actor's transform. Color is linear; angles are full cone angles in degrees. A zero Range or
     // SpotAngle uses the engine default (10 units, 45). Lives in the "xg.Light" pool, so lights can be added from any
     // module (CoreCLR, NativeAOT, native).
@@ -59,12 +73,17 @@ namespace xg
         XG_FIELD(min = 0, max = 179, notch = "°")
         float InnerSpotAngle;
         // Point lights that cast shadows only.
-        XG_FIELD(attr = "ShowIf(nameof(Type), LightType.Point)", tooltip = "Cube Map is right for every scene. Dual Paraboloid draws fewer shadow maps, but needs finely split meshes: large floors and walls get wrong shadows.")
+        XG_FIELD(attr = "ShowIf(nameof(Type), LightType.Point), AddedLater", tooltip = "How the light's shadow maps look at the scene; Cube Map is right for every scene")
         xg::ShadowProjection ShadowProjection;
+        // How large the light looks from the scene, for soft shadows (0: every edge is equally sharp).
+        XG_FIELD(min = 0, max = 20, notch = "°", attr = "ShowIf(nameof(Type), LightType.Directional), AddedLater", tooltip = "How large the sun looks. Larger gives softer shadows; the real sun is 0.53. Quality: Project Settings > Rendering > Soft Shadows")
+        float SourceAngle;
+        XG_FIELD(min = 0, max = 100, notch = "m", attr = "ShowIf(nameof(Type), LightType.Point, LightType.Spot), AddedLater", tooltip = "Size of the lamp. Larger gives softer shadows away from what casts them. Quality: Project Settings > Rendering > Soft Shadows")
+        float SourceRadius;
         XG_FIELD(hide)
-        uint32_t Reserved;
+        uint32_t Reserved[3];
     };
-    static_assert(sizeof(LightData) == 48, "LightData is mirrored in managed code");
+    static_assert(sizeof(LightData) == 64, "LightData is mirrored in managed code");
 
     inline constexpr const char* LightDataKey = "xg.Light";
 

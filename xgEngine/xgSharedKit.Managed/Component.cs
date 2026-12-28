@@ -82,6 +82,13 @@ namespace xg
         public FormerlyNamedAttribute(string fullName) => FullName = fullName;
     }
 
+    // A field its struct got after projects were saved with it. A saved value that has every field without this attribute, but not
+    // this one, is from before: the field then reads as zero instead of keeping the default for new ones.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class AddedLaterAttribute : Attribute
+    {
+    }
+
     // Component type keys ("Full.Name, Assembly") across renames.
     public static class ComponentTypeKeys
     {

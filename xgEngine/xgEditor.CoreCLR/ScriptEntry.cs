@@ -2172,6 +2172,7 @@ namespace xgEditor.CoreCLR
             ProjectService.Open();
             if (!ModulesPanel.Standalone)
                 EditorLayout.Load();
+            InfoCards.Register();
             InterfaceSettingsPage.Load();
             ShortcutsSettingsPage.Load();
             SceneCommands.RegisterMenus();

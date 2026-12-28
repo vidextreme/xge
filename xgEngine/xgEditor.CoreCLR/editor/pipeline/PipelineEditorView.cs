@@ -611,12 +611,12 @@ namespace xgEditor.CoreCLR
             if (!bases.Contains(driver.Draft.Base))
                 bases.Add(driver.Draft.Base);
             int index = bases.IndexOf(driver.Draft.Base);
-            if (Gui.Combo("Base", ref index, bases) && bases[index] != driver.Draft.Base)
+            if (Gui.Combo("Base", ref index, bases, i => i < bases.Count ? InfoCards.Pipeline(bases[i]) : null) && bases[index] != driver.Draft.Base)
             {
                 driver.SetBase(bases[index]);
                 Debug.Log($"[Debug] Pipeline base {bases[index]}");
             }
-            Gui.Tooltip($"The engine pipeline the features fill ({driver.Draft.Base}): Forward lights each surface as it draws it; Deferred writes a G-buffer, then lights it once per pixel.");
+            Gui.Tooltip("The engine pipeline the features fill");
         }
 
         private void DrawTree(PipelineToolDriver? driver, float treeWidth)

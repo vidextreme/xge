@@ -133,6 +133,20 @@ namespace xg::shaders {
     };
     static_assert(sizeof(PyramidConstants) == 32, "PyramidConstants must match cull.pyramid.hlsl");
 
+    // shadow.blocks.hlsl: one level of a part of a shadow map's blocks.
+    struct ShadowBlocksConstants
+    {
+        uint32_t Map;
+        uint32_t Blocks;
+        uint32_t Source;
+        uint32_t Target;
+        uint32_t Origin[2];
+        uint32_t Size[2];
+        uint32_t Row;
+        uint32_t FromDepth;
+    };
+    static_assert(sizeof(ShadowBlocksConstants) == 40, "ShadowBlocksConstants must match shadow.blocks.hlsl");
+
     // include/surface.common.hlsli XGPass (b2, set 1 binding 1): the lights and camera of the view being drawn. Ambient.w
     // is the light count (ambient lights excluded); CameraPosition.w is 1 when the view is lit by scene lights, 0 when
     // surfaces use the fixed editor light.
@@ -151,7 +165,8 @@ namespace xg::shaders {
         // first of six tiles along the world axes (+X, -X, +Y, -Y, +Z, -Z); CurvedShadowTiles more for the first of two
         // curved tiles (+Y, -Y).
         float LightDirection[MaxPassLights][4];
-        // x cosine of the outer cone half-angle, y 1 / (cos inner - cos outer) (spot).
+        // x cosine of the outer cone half-angle, y 1 / (cos inner - cos outer) (spot), z the size that softens its shadow: the
+        // tangent of half the angle it is seen at (directional) or its radius (point, spot), 0 without soft shadows.
         float LightSpot[MaxPassLights][4];
         // The axes the sun's cascades lie on (xyz, unit) and the point they surround, w the number of cascades.
         float ShadowRight[4];
@@ -171,8 +186,11 @@ namespace xg::shaders {
         uint32_t Debug[4];
         // Per cascade: the size of a texel, how far from ShadowCenter it reaches, where its depths start and one over their range.
         float ShadowCascades[MaxPassCascades][4];
+        // Soft shadows: x how they are read (softshadow.common.hlsli), y the buffer with the blocks of the sun's shadow map and z of the
+        // light shadow atlas (~0: none), w the atlas' edge in texels.
+        uint32_t Soft[4];
     };
-    static_assert(sizeof(PassConstants) == 752, "PassConstants must match lighting.common.hlsli");
+    static_assert(sizeof(PassConstants) == 768, "PassConstants must match lighting.common.hlsli");
 
     // One tile of the light shadow atlas, as lighting.common.hlsli reads it.
     struct LightShadowTile
@@ -181,7 +199,9 @@ namespace xg::shaders {
         float Matrix[16];
         // x, y its corner and z its edge in the atlas, in texels (0: not drawn, everything is lit); w the offset along the normal per metre from the light.
         float Place[4];
-        float Reserved[4];
+        // Soft shadows: x the penumbra's radius in texels per unit of depth (0: not soft), y the widest it is drawn, z where a curved
+        // tile starts as a share of the range (0: flat), w how much the depth changes with one over the distance (flat).
+        float Soft[4];
     };
     static_assert(sizeof(LightShadowTile) == 96, "LightShadowTile must match lighting.common.hlsli");
 

@@ -121,6 +121,7 @@ namespace xg {
         const char* GetLabel() const override { return _label.c_str(); }
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
+        void SetSoftShadows(uint32_t way) override;
         void SetRenderViewUI(uint64_t viewId, const UIRenderList* list) override;
         uint32_t GetRenderViews(RenderViewSize* views, uint32_t capacity) const override;
         void SetUISurface(uint64_t id, const UIRenderList* list, const UISurfacePlace* place) override;
@@ -277,6 +278,10 @@ namespace xg {
         xgUniquePtr<rg::SunShadows> _sunShadows;
         // XG_RENDER_LIGHT_SHADOWS is set: SetLightShadowAtlas does nothing.
         bool _lightShadowsFixed = false;
+        // What ByQualityTier comes to depends on the tier. Fixed: XG_RENDER_SOFT_SHADOWS (a SoftShadows number) is set.
+        void ResolveSoftShadows();
+        SoftShadows _softShadows = SoftShadows::ByQualityTier;
+        bool _softShadowsFixed = false;
         xgUniquePtr<rg::ReadbackStore> _readbacks;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;

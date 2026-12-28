@@ -14,6 +14,7 @@
 #include "xgPointers.h"
 #include "rhi/xgRHI.h"
 #include "scene/GpuScene.h"
+#include "scene/ShadowBlocks.h"
 
 namespace xg::rg {
 
@@ -23,6 +24,10 @@ namespace xg::rg {
     inline constexpr float MinSunStep = 0.02f;
     // The texels a cascade covers beyond its sphere, for filtering and the offset along the normal.
     inline constexpr int32_t SunBorder = 5;
+    // The same for a sun with a size, whose shadows are smoothed over up to 16 texels to every side, and how much farther towards
+    // the sun its cascades keep the height of casters.
+    inline constexpr int32_t SoftSunBorder = 20;
+    inline constexpr float SoftSunReach = 100.0f;
     // The most parts of a cascade that are drawn again on their own because casters changed; more are merged.
     inline constexpr size_t MaxSunChanges = 8;
 
@@ -92,8 +97,9 @@ namespace xg::rg {
     void AddSunRect(std::vector<SunRect>& rects, SunRect rect, size_t most = MaxSunChanges);
 
     // Moves the cascade to a sphere and adds the parts of it that have to be drawn: strips that came into range, changes, or all
-    // of it when it held nothing for this sphere (or all is set).
-    void MoveSunCascade(SunCascade& cascade, const SunAxes& axes, const float center[3], float radius, uint32_t size, bool all, std::vector<SunRect>& parts);
+    // of it when it held nothing for this sphere (or all is set). border: SunBorder or more; reach: metres of depth added towards the sun.
+    void MoveSunCascade(SunCascade& cascade, const SunAxes& axes, const float center[3], float radius, uint32_t size, bool all, std::vector<SunRect>& parts,
+        int32_t border = SunBorder, float reach = 0.0f);
 
     // Notes where a changed caster shows. False when that can't be told and all has to be drawn.
     bool NoteSunChange(SunCascade& cascade, const SunAxes& axes, uint32_t size, const CasterChange& change, size_t most = MaxSunChanges);
@@ -124,6 +130,7 @@ namespace xg::rg {
         std::atomic<bool> Recorded = false;
         uint64_t Unused = 0;
         bool Failed = false;
+        ShadowBlocks Blocks;
 
         void Forget();
     };

@@ -292,6 +292,7 @@ The Inspector draws a component's visible fields (public, or `[SerializeField]`;
 | `[HideInInspector]` / `[SerializeField]` | field | Hide a public field / show a non-public one. |
 | `[ShowIf(nameof(Mode), Mode.Orbit)]` | field | Shows the field only while another field of the same object has one of the given values. A hidden field keeps its value. With several actors selected, all of them need the same value. |
 | `[FormerlyNamed("Old")]` | field, component class, struct, enum | Values saved under the old name (or a class's old full name) still load after a rename. |
+| `[AddedLater]` | field of a data struct | The struct got this field after projects were saved with it. Values saved before read as zero instead of the default for new ones. |
 | `[InspectorButton("Label", Tooltip = ...)]` | parameterless method | A button under the component's fields that calls it on the live component, in edit and play mode. `[Conditional("XGE_EDITOR")]`, so player builds drop it. |
 | `[ComponentIcon("Physics", Color = "#RRGGBB")]` | component class | Icon of its tabs and cards and in Add Component; also lists the class in Add Component. A built-in icon name or a PNG/BMP/TGA path. |
 | `[ComponentDescription("...")]` | component class | What the component is for, in a sentence or two. Metadata for tools that list components; the Inspector doesn't show it yet. |
@@ -302,6 +303,27 @@ The Inspector draws a component's visible fields (public, or `[SerializeField]`;
 | Your own `PropertyAttribute` subclass | field | A marker that picks a custom drawer. |
 
 Enum and flags fields show their choices as words: `CastShadows` is "Cast Shadows".
+
+### Info Cards
+
+An **Info Card** explains one choice: a title, a subtitle, some text, facts and, if it helps, a picture with a zoom. In an open list it shows beside the highlighted option, by mouse or arrow keys. It stays while the mouse moves to it, and its links can be clicked without closing the list.
+
+```csharp
+private static readonly InfoCard _hull = new("Convex Hull")
+{
+    Body = "One closed shape stretched around the mesh.",
+    Facts = [new("Good for", "Everything that moves"), new("Weak at", "Rooms and arches")],
+};
+
+Gui.Combo("Shape", ref index, _names, i => _cards[i]);   // one card per option
+Gui.InfoCard(_hull);                                     // after any other control, instead of Gui.Tooltip
+EnumCards.Set(new Dictionary<Shape, InfoCard> { [Shape.Hull] = _hull });   // every field of an enum type
+```
+
+- **Tooltip or card:** a tooltip says in a sentence what a control does. Use a card where someone has to choose between options and needs to know how they differ.
+- Nothing may depend on a card: it only explains.
+- `Subtitle` shows `**bold**` letters in blue, for spelling out an acronym. `Body` and facts take bold, lists and links.
+- `Picture` is asked for only while the card shows, so load it there. `Zoom` adds an enlarged part beside it, which follows the mouse and starts at `ZoomStart`.
 
 Native structs mirrored to C# get the same attributes from their `XG_FIELD` markers (`min`/`max` become `[Range]`, `hide` becomes `[HideInInspector]`, `former` becomes `[FormerlyNamed]`), so engine components such as `Light` and `Camera` are drawn by the same code as a project's.
 

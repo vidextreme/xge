@@ -2624,38 +2624,157 @@ namespace xg
         });
     }
 
+    namespace
+    {
+        using ComboDetail = void (*)(imui::Context*, void*, int, const Rect*);
+
+        // The highlighted option of the open combo that explains its options.
+        ImGuiID _comboId = 0;
+        int _comboItem = -1;
+
+        // The mouse on its way from the highlighted option to that option's card, often across other options. They don't take
+        // the highlight while it gets nearer to the card.
+        struct ComboAim
+        {
+            static constexpr double Patience = 0.25;
+
+            ImRect Card;
+            ImVec2 From;
+            float Nearest = FLT_MAX;
+            double Since = 0.0;
+            bool Waiting = false;
+
+            void Start(const ImVec2& mouse)
+            {
+                From = mouse;
+                Nearest = FLT_MAX;
+                Since = ImGui::GetTime();
+                Waiting = false;
+            }
+
+            bool Heads(const ImVec2& mouse)
+            {
+                if (Card.GetWidth() <= 0.0f)
+                    return false;
+                const float edge = Card.Max.x <= From.x ? Card.Max.x : Card.Min.x;
+                if (!ImTriangleContainsPoint(From, ImVec2(edge, Card.Min.y), ImVec2(edge, Card.Max.y), mouse))
+                    return false;
+                const float distance = std::fabs(mouse.x - edge);
+                if (distance < Nearest)
+                {
+                    Nearest = distance;
+                    Since = ImGui::GetTime();
+                }
+                return ImGui::GetTime() - Since < Patience;
+            }
+        };
+        ComboAim _comboAim;
+
+        void HoverComboItem(int item)
+        {
+            const ImGuiIO& io = ImGui::GetIO();
+            if (item == _comboItem)
+                _comboAim.Start(io.MousePos);
+            else if (_comboAim.Waiting || io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)
+            {
+                _comboAim.Waiting = _comboAim.Heads(io.MousePos);
+                if (!_comboAim.Waiting)
+                    _comboItem = item;
+            }
+        }
+
+        int ComboHighlight(int count)
+        {
+            const int step = (ImGui::IsKeyPressed(ImGuiKey_DownArrow) ? 1 : 0) - (ImGui::IsKeyPressed(ImGuiKey_UpArrow) ? 1 : 0);
+            if (step != 0 && count > 0)
+                _comboItem = _comboItem < 0 ? (step > 0 ? 0 : count - 1) : (_comboItem + step + count) % count;
+            if (step != 0)
+                _comboAim.Waiting = false;
+            return step;
+        }
+
+        void DrawComboDetail(imui::Context* ctx, ComboDetail detail, void* user)
+        {
+            ImGuiWindow* list = ImGui::GetCurrentWindow();
+            const ImVec2 origin = ctx->Origin();
+            const Rect rect(Vec2(list->Pos.x - origin.x, list->Pos.y - origin.y),
+                Vec2(list->Pos.x + list->Size.x - origin.x, list->Pos.y + list->Size.y - origin.y));
+            _comboAim.Card = ImRect();
+            detail(ctx, user, _comboItem, &rect);
+            const ImGuiContext& g = *ImGui::GetCurrentContext();
+            if (g.NavWindow && g.NavWindow != list && g.ActiveId == 0 && !ImGui::IsAnyMouseDown()
+                && ImGui::IsWindowWithinBeginStackOf(g.NavWindow, list))
+                ImGui::FocusWindow(list);
+        }
+
+        imui::Result Combo(imui::Context* ctx, const char* label, int* index, const char* const* items, int count, ComboDetail detail, void* user)
+        {
+            return PropertyRow(ctx, label, [&]
+            {
+                const char* preview = imui::detail::_mixedMask != 0 ? "\xE2\x80\x94" : *index >= 0 && *index < count && items[*index] ? items[*index] : "";
+                bool changed = false;
+                const ImGuiID id = ImGui::GetID("##value");
+                ImGui::PushStyleColor(ImGuiCol_Button, imui::detail::NotchTagBg);
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, imui::detail::NotchTagHover);
+                const bool open = ImGui::BeginCombo("##value", preview);
+                ImGui::PopStyleColor(2);
+                imui::detail::DrawFieldFrame(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::IsItemHovered(), open);
+                if (open)
+                {
+                    int step = 0;
+                    if (detail)
+                    {
+                        if (_comboId != id || ImGui::IsWindowAppearing())
+                            _comboItem = *index;
+                        _comboId = id;
+                        step = ComboHighlight(count);
+                    }
+                    for (int i = 0; i < count; ++i)
+                    {
+                        const bool selected = i == *index;
+                        const bool highlighted = detail && i == _comboItem;
+                        ImGui::PushID(i);
+                        bool picked = ImGui::Selectable(items[i] ? items[i] : "", selected, highlighted ? ImGuiSelectableFlags_Highlight : 0);
+                        if (highlighted && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
+                        {
+                            picked = true;
+                            ImGui::CloseCurrentPopup();
+                        }
+                        if (picked)
+                        {
+                            changed = *index != i;
+                            *index = i;
+                        }
+                        if (detail && step == 0 && ImGui::IsItemHovered())
+                            HoverComboItem(i);
+                        if (highlighted && step != 0)
+                            ImGui::SetScrollHereY();
+                        if (selected)
+                            ImGui::SetItemDefaultFocus();
+                        ImGui::PopID();
+                    }
+                    if (detail && _comboItem >= 0 && _comboItem < count)
+                        DrawComboDetail(ctx, detail, user);
+                    ImGui::EndCombo();
+                }
+                return changed;
+            });
+        }
+    }
+
     XG_MODULE_EXPORT imui::Result XG_ImUICombo(imui::Context* ctx, const char* label, int* index, const char* const* items, int count)
     {
         if (!ctx || !index || (!items && count > 0))
             return imui::Result::None;
-        return PropertyRow(ctx, label, [&]
-        {
-            const char* preview = imui::detail::_mixedMask != 0 ? "\xE2\x80\x94" : *index >= 0 && *index < count && items[*index] ? items[*index] : "";
-            bool changed = false;
-            ImGui::PushStyleColor(ImGuiCol_Button, imui::detail::NotchTagBg);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, imui::detail::NotchTagHover);
-            const bool open = ImGui::BeginCombo("##value", preview);
-            ImGui::PopStyleColor(2);
-            imui::detail::DrawFieldFrame(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::IsItemHovered(), open);
-            if (open)
-            {
-                for (int i = 0; i < count; ++i)
-                {
-                    const bool selected = i == *index;
-                    ImGui::PushID(i);
-                    if (ImGui::Selectable(items[i] ? items[i] : "", selected))
-                    {
-                        changed = *index != i;
-                        *index = i;
-                    }
-                    if (selected)
-                        ImGui::SetItemDefaultFocus();
-                    ImGui::PopID();
-                }
-                ImGui::EndCombo();
-            }
-            return changed;
-        });
+        return Combo(ctx, label, index, items, count, nullptr, nullptr);
+    }
+
+    XG_MODULE_EXPORT imui::Result XG_ImUIComboDetail(imui::Context* ctx, const char* label, int* index, const char* const* items, int count,
+        void (*detail)(imui::Context* ctx, void* user, int item, const Rect* list), void* user)
+    {
+        if (!ctx || !index || (!items && count > 0))
+            return imui::Result::None;
+        return Combo(ctx, label, index, items, count, detail, user);
     }
 
     XG_MODULE_EXPORT imui::Result XG_ImUIFoldout(imui::Context* ctx, const char* label, bool* open)
@@ -3205,6 +3324,96 @@ namespace xg
     {
         if (ctx && text && *text)
             ImGui::SetItemTooltip("%s", text);
+    }
+
+    namespace
+    {
+        // The item whose hover info shows, or that was clicked and stays quiet until the mouse leaves it.
+        struct ItemDetailState
+        {
+            ImGuiID Id = 0;
+            ImGuiID Quiet = 0;
+            ImRect Info;
+            double Seen = 0.0;
+            int Frame = -1;
+        };
+        ItemDetailState _itemDetail;
+        constexpr double ItemDetailGrace = 0.25;
+        constexpr float BesideGap = 6.0f;
+
+        ImVec2 PlaceBeside(const ImRect& anchor, const ImVec2& size)
+        {
+            const ImGuiViewport* viewport = ImGui::GetWindowViewport();
+            const ImGuiPlatformMonitor* monitor = (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0
+                ? ImGui::GetViewportPlatformMonitor(const_cast<ImGuiViewport*>(viewport)) : nullptr;
+            ImRect area(viewport->WorkPos, ImVec2(viewport->WorkPos.x + viewport->WorkSize.x, viewport->WorkPos.y + viewport->WorkSize.y));
+            if (monitor && monitor->WorkSize.x > 0.0f)
+                area = ImRect(monitor->WorkPos, ImVec2(monitor->WorkPos.x + monitor->WorkSize.x, monitor->WorkPos.y + monitor->WorkSize.y));
+            area.Expand(-4.0f);
+            const float right = anchor.Max.x + BesideGap;
+            const float left = anchor.Min.x - BesideGap - size.x;
+            const float x = right + size.x <= area.Max.x || left < area.Min.x ? right : left;
+            return ImVec2(ImFloor((std::max)((std::min)(x, area.Max.x - size.x), area.Min.x)),
+                ImFloor((std::max)((std::min)(anchor.Min.y, area.Max.y - size.y), area.Min.y)));
+        }
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIPlaceBeside(imui::Context* ctx, const Rect* anchor, const Vec2* size, Vec2* outPosition)
+    {
+        if (!ctx || !anchor || !size || !outPosition)
+            return;
+        const Rect r = interop::Load(anchor);
+        const Vec2 s = LoadVec2(size);
+        const ImVec2 origin = ctx->Origin();
+        const ImVec2 at = PlaceBeside(ImRect(ctx->ToScreen(r.min), ctx->ToScreen(r.max)), ImVec2(s.x, s.y));
+        _comboAim.Card = ImRect(at, ImVec2(at.x + s.x, at.y + s.y));
+        interop::Store(outPosition, Vec2(at.x - origin.x, at.y - origin.y));
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIItemDetail(imui::Context* ctx, const char* id, const Vec2* size, Vec2* outPosition)
+    {
+        if (!ctx || !id || !size || !outPosition)
+            return false;
+        const ImGuiID key = ImGui::GetID(id);
+        const ImRect item(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        const bool over = ImGui::IsItemHovered();
+        const double now = ImGui::GetTime();
+        const int frame = ImGui::GetFrameCount();
+        const bool shown = _itemDetail.Id == key && _itemDetail.Frame >= frame - 1;
+        if (_itemDetail.Quiet == key && !over)
+            _itemDetail.Quiet = 0;
+        if (over && ImGui::IsAnyMouseDown())
+        {
+            _itemDetail.Quiet = key;
+            if (shown)
+                _itemDetail.Id = 0;
+            return false;
+        }
+        const bool onInfo = shown && ImGui::IsMouseHoveringRect(_itemDetail.Info.Min, _itemDetail.Info.Max, false);
+        if (shown)
+        {
+            if (over || onInfo)
+                _itemDetail.Seen = now;
+            else if (now - _itemDetail.Seen > ItemDetailGrace || ImGui::IsAnyMouseDown())
+            {
+                _itemDetail.Id = 0;
+                return false;
+            }
+        }
+        else
+        {
+            if (_itemDetail.Quiet == key || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                return false;
+            _itemDetail.Id = key;
+            _itemDetail.Seen = now;
+        }
+        const Vec2 s = LoadVec2(size);
+        const ImVec2 at = PlaceBeside(item, ImVec2(s.x, s.y));
+        _itemDetail.Info = ImRect(at, ImVec2(at.x + s.x, at.y + s.y));
+        _itemDetail.Frame = frame;
+        const ImVec2 origin = ctx->Origin();
+        interop::Store(outPosition, Vec2(at.x - origin.x, at.y - origin.y));
+        return true;
     }
 
     // ------------------------------------------------------------

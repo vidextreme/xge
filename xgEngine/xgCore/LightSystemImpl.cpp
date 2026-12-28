@@ -9,7 +9,7 @@ namespace xg
 {
     namespace
     {
-        constexpr uint64_t LightLayoutHash = 0x6c74'0001'0030ull;
+        constexpr uint64_t LightLayoutHash = 0x6c74'0002'0040ull;
         constexpr float DefaultRange = 10.0f;
         constexpr float DefaultSpotAngle = 45.0f;
         constexpr float DegreesToRadians = 3.14159265358979f / 180.0f;
@@ -67,7 +67,8 @@ namespace xg
                 light.Position[0] = world[12];
                 light.Position[1] = world[13];
                 light.Position[2] = world[14];
-                light.Position[3] = 1.0f;
+                light.Position[3] = data.Type == LightType::Directional ? std::tan(std::fmin(std::fmax(data.SourceAngle, 0.0f), 90.0f) * 0.5f * DegreesToRadians)
+                    : std::fmax(data.SourceRadius, 0.0f);
                 const float length = std::sqrt(world[8] * world[8] + world[9] * world[9] + world[10] * world[10]);
                 const float scale = length > 1e-6f ? 1.0f / length : 0.0f;
                 light.Direction[0] = world[8] * scale;

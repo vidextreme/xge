@@ -181,10 +181,14 @@ namespace xg.imui
             return (result & Result.Changed) != 0;
         }
 
-        public static bool Combo(string label, ref int index, IReadOnlyList<string> items)
+        public static bool Combo(string label, ref int index, IReadOnlyList<string> items) => Combo(label, ref index, items, null);
+
+        // cards explains the options: the Info Card of the highlighted one shows beside the open list (null = none).
+        public static bool Combo(string label, ref int index, IReadOnlyList<string> items, Func<int, xg.imui.InfoCard?>? cards)
         {
             byte[][] encoded = new byte[items.Count][];
             GCHandle[] pins = new GCHandle[items.Count];
+            GCHandle user = default;
             nint* pointers = stackalloc nint[Math.Max(items.Count, 1)];
             try
             {
@@ -196,10 +200,17 @@ namespace xg.imui
                 }
                 fixed (byte* p = Utf8.Encode(label.AsSpan()))
                 fixed (int* v = &index)
-                    return (Native.Combo(Context, p, v, (byte**)pointers, items.Count) & Result.Changed) != 0;
+                {
+                    if (cards is null)
+                        return (Native.Combo(Context, p, v, (byte**)pointers, items.Count) & Result.Changed) != 0;
+                    user = GCHandle.Alloc(cards);
+                    return (Native.ComboDetail(Context, p, v, (byte**)pointers, items.Count, &xg.imui.InfoCard.ComboTrampoline, GCHandle.ToIntPtr(user)) & Result.Changed) != 0;
+                }
             }
             finally
             {
+                if (user.IsAllocated)
+                    user.Free();
                 for (int i = 0; i < pins.Length; i++)
                     if (pins[i].IsAllocated)
                         pins[i].Free();
@@ -489,6 +500,26 @@ namespace xg.imui
         {
             fixed (byte* p = Utf8.Encode(text.AsSpan()))
                 Native.ItemTooltip(Context, p);
+        }
+
+        // An Info Card for the previous item, in place of a tooltip: it stays while the mouse is on it.
+        public static void InfoCard(xg.imui.InfoCard card)
+        {
+            Vector2 size = card.Measure();
+            Vector2 position;
+            byte shown;
+            fixed (byte* p = Utf8.Encode(card.Title.AsSpan()))
+                shown = Native.ItemDetail(Context, p, &size, &position);
+            if (shown != 0)
+                card.Draw(position, size);
+        }
+
+        // Where a box of size goes beside anchor: right of it, left without room, inside the screen.
+        public static Vector2 PlaceBeside(Rect anchor, Vector2 size)
+        {
+            Vector2 position;
+            Native.PlaceBeside(Context, &anchor, &size, &position);
+            return position;
         }
 
         // Modals: Gui.OpenPopup(id) once, then every frame: using (var m = Gui.Modal(id, title)) { if (m.IsOpen) { ... } }.

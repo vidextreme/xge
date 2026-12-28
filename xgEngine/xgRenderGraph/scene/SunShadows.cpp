@@ -175,9 +175,10 @@ namespace xg::rg {
         }
     }
 
-    void MoveSunCascade(SunCascade& cascade, const SunAxes& axes, const float center[3], float radius, uint32_t size, bool all, std::vector<SunRect>& parts)
+    void MoveSunCascade(SunCascade& cascade, const SunAxes& axes, const float center[3], float radius, uint32_t size, bool all, std::vector<SunRect>& parts,
+        int32_t border, float reach)
     {
-        const float texel = radius / static_cast<float>(static_cast<int32_t>(size / 2) - SunBorder);
+        const float texel = radius / static_cast<float>(static_cast<int32_t>(size / 2) - border);
         const float depth = Dot(center, axes.Direction);
         const int32_t x = GridTexel(Dot(center, axes.Right), texel);
         const int32_t y = GridTexel(-static_cast<double>(Dot(center, axes.Up)), texel);
@@ -188,8 +189,8 @@ namespace xg::rg {
             cascade.Valid = true;
             cascade.Texel = texel;
             cascade.Placed = depth;
-            cascade.DepthStart = depth - radius * (1.0f + DepthSlack);
-            cascade.DepthRange = 2.0f * radius * (1.0f + DepthSlack);
+            cascade.DepthStart = depth - radius * (1.0f + DepthSlack) - reach;
+            cascade.DepthRange = 2.0f * radius * (1.0f + DepthSlack) + reach;
         }
         cascade.X = x;
         cascade.Y = y;
@@ -296,8 +297,11 @@ namespace xg::rg {
     SunShadows::~SunShadows()
     {
         for (const auto& entry : _views)
+        {
+            entry.second->Blocks.Release(_device);
             if (entry.second->Texture)
                 _device.DestroyTexture(entry.second->Texture);
+        }
     }
 
     SunView* SunShadows::Acquire(uint64_t id, uint32_t width, uint32_t height, bool& created)
@@ -361,11 +365,13 @@ namespace xg::rg {
     {
         for (auto entry = _views.begin(); entry != _views.end();)
         {
+            entry->second->Blocks.EndFrame(_device);
             if (++entry->second->Unused <= KeepFrames)
             {
                 ++entry;
                 continue;
             }
+            entry->second->Blocks.Release(_device);
             if (entry->second->Texture)
                 _device.DestroyTexture(entry->second->Texture);
             entry = _views.erase(entry);
@@ -376,7 +382,7 @@ namespace xg::rg {
     {
         uint64_t bytes = 0;
         for (const auto& entry : _views)
-            bytes += entry.second->Texture ? static_cast<uint64_t>(entry.second->Width) * entry.second->Height * sizeof(float) : 0;
+            bytes += (entry.second->Texture ? static_cast<uint64_t>(entry.second->Width) * entry.second->Height * sizeof(float) : 0) + entry.second->Blocks.Bytes;
         return bytes;
     }
 

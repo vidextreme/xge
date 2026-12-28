@@ -89,6 +89,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MeshletBench.cpp" />
     <ClCompile Include="ShadowBench.cpp" />
+    <ClCompile Include="SoftBench.cpp" />
     <ClCompile Include="SunBench.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\RendererCore.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ForwardFeatures.cpp" />
@@ -161,7 +162,22 @@
     <VerifyShader Include="PSSunSplits" Profile="ps_6_0" Entry="PSMain" Source="device.sun.hlsl" />
     <VerifyShader Include="PSSunFaded" Profile="ps_6_0" Entry="PSMain" Source="device.sun.hlsl" />
     <VerifyShader Include="PSSunEven" Profile="ps_6_0" Entry="PSMain" Source="device.sun.hlsl" />
+    <VerifyShader Include="PSSoftNone" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftToday" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftWeighted" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftPcss8" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftPcss16" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftPcss16Turned" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftGate8" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftGate16" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftCoarse8" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftCoarse16" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftCoarse16Turned" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="PSSoftTruth" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
+    <VerifyShader Include="CSSoftBlocks" Profile="cs_6_0" Entry="CSMain" Source="device.blocks.hlsl" />
+    <None Include="device.blocks.hlsl" />
     <None Include="device.shadow.hlsl" />
+    <None Include="device.soft.hlsl" />
     <None Include="device.sun.hlsl" />
   </ItemGroup>
   <ItemGroup>

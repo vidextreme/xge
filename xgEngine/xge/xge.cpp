@@ -425,6 +425,7 @@ struct PlayerSettings
     int BuildNumber = 0;
     // Missing: the engine's own.
     std::optional<int> LightShadowAtlas;
+    std::optional<int> SoftShadows;
 };
 
 static PlayerSettings ReadPlayerSettings(std::string text)
@@ -444,6 +445,8 @@ static PlayerSettings ReadPlayerSettings(std::string text)
     settings.BuildNumber = table.GetInt("buildNumber");
     if (const int size = table.GetInt("lightShadowAtlas", -1); size >= 0)
         settings.LightShadowAtlas = size;
+    if (const int way = table.GetInt("softShadows", -1); way >= 0)
+        settings.SoftShadows = way;
     return settings;
 }
 
@@ -572,6 +575,8 @@ static int RunEngine(int argc, char** argv)
             config.RenderTier = tier;
         if (player.LightShadowAtlas)
             config.LightShadowAtlas = *player.LightShadowAtlas;
+        if (player.SoftShadows)
+            config.SoftShadows = *player.SoftShadows;
         renderPipeline = xg::IsZero(header.RenderPipeline) ? std::string() : FormatGUID(header.RenderPipeline);
         config.RenderPipeline = renderPipeline.empty() ? nullptr : renderPipeline.c_str();
         startScene = xg::IsZero(header.StartScene) ? std::string() : FormatGUID(header.StartScene);

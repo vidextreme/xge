@@ -231,6 +231,13 @@ XG_MODULE_EXPORT void XG_RenderSetLightShadowAtlas(xg::ScriptEngine* engine, uin
         scene->SetLightShadowAtlas(size);
 }
 
+// How the shadows of lights with a size are smoothed (a xg::SoftShadows).
+XG_MODULE_EXPORT void XG_RenderSetSoftShadows(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t way)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetSoftShadows(way);
+}
+
 // Copies up to size bytes of a type's default settings into data; returns the block's size.
 XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeDefaults(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t type, void* data, uint32_t size)
 {

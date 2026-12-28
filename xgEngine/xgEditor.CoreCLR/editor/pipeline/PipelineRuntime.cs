@@ -21,6 +21,8 @@ namespace xgEditor.CoreCLR
         public const string ResolutionKey = "resolution";
         public const string BudgetKey = "pipelineBudget";
         public const string LightShadowAtlasKey = "lightShadowAtlas";
+        // The SoftShadows name in lowercase; missing = by quality tier.
+        public const string SoftShadowsKey = "softShadows";
         public const int DefaultBudget = 512;
 
         private sealed class DraftState
@@ -43,6 +45,8 @@ namespace xgEditor.CoreCLR
         private static float _sentRenderScale;
         private static int _lightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
         private static int _sentLightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
+        private static SoftShadows _softShadows;
+        private static SoftShadows _sentSoftShadows;
         private static uint _budget = DefaultBudget;
         private static uint? _sentBudget;
 
@@ -53,6 +57,7 @@ namespace xgEditor.CoreCLR
         public static float ProjectRenderScale => _renderScale;
         // The edge of the project's texture for point and spot light shadows; 0 = off.
         public static int ProjectLightShadowAtlas => _lightShadowAtlas;
+        public static SoftShadows ProjectSoftShadows => _softShadows;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
         public static string DefaultPipeline => _default;
         // The pipeline the Scene view and the editor's previews run (empty: the engine's forward.xrp).
@@ -131,6 +136,7 @@ namespace xgEditor.CoreCLR
                 RenderFeatures.QualityTier = tier;
             SendRenderScale(_renderScale);
             SendLightShadowAtlas(_lightShadowAtlas);
+            SendSoftShadows(_softShadows);
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, _default);
             Assign(RenderPipelineSlot.Scene, _scene);
@@ -172,6 +178,8 @@ namespace xgEditor.CoreCLR
             SendRenderScale(_renderScale);
             _lightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
             SendLightShadowAtlas(_lightShadowAtlas);
+            _softShadows = SoftShadows.ByQualityTier;
+            SendSoftShadows(_softShadows);
             _budget = DefaultBudget;
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, string.Empty);
@@ -198,6 +206,17 @@ namespace xgEditor.CoreCLR
             RenderFeatures.SetLightShadowAtlas((uint)size);
             _sentLightShadowAtlas = size;
         }
+
+        private static void SendSoftShadows(SoftShadows way)
+        {
+            if (way == _sentSoftShadows)
+                return;
+            RenderFeatures.SetSoftShadows(way);
+            _sentSoftShadows = way;
+        }
+
+        public static SoftShadows ParseSoftShadows(string text) =>
+            Enum.TryParse(text, true, out SoftShadows way) && Enum.IsDefined(way) ? way : SoftShadows.ByQualityTier;
 
         private static void SendBudget(uint budget)
         {
@@ -256,6 +275,7 @@ namespace xgEditor.CoreCLR
             _tier = ParseTier(file.GetString(TierKey, "high"));
             _renderScale = ParseResolution(file.GetString(ResolutionKey));
             _lightShadowAtlas = Math.Max(file.GetInt(LightShadowAtlasKey, GameSettingsFile.DefaultLightShadowAtlas), 0);
+            _softShadows = ParseSoftShadows(file.GetString(SoftShadowsKey));
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
         }
     }

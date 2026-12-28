@@ -17,6 +17,8 @@ namespace xg
             Color = new Color(1.0f, 1.0f, 1.0f, 1.0f),
             SpotAngle = 45.0f,
             InnerSpotAngle = 30.0f,
+            SourceAngle = 0.5f,
+            SourceRadius = 0.05f,
         };
     }
 
@@ -102,6 +104,20 @@ namespace xg
             set => Data1.InnerSpotAngle = Math.Clamp(value, 0.0f, 179.0f);
         }
 
+        // How large a directional light looks, in degrees; larger gives softer shadows (0 = every edge equally sharp).
+        public float SourceAngle
+        {
+            get => Data1.SourceAngle;
+            set => Data1.SourceAngle = Math.Clamp(value, 0.0f, 20.0f);
+        }
+
+        // The radius of a point or spot light's lamp; larger gives softer shadows (0 = every edge equally sharp).
+        public float SourceRadius
+        {
+            get => Data1.SourceRadius;
+            set => Data1.SourceRadius = MathF.Max(value, 0.0f);
+        }
+
         // Lights the engine handed to the renderer last frame, from every module (ambient lights included).
         public static int Count => ScriptRuntime._enginePtr != 0 ? Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) : 0;
 
@@ -144,8 +160,12 @@ namespace xg
                     Gizmos.DrawWireSphere(position, size, 24);
                     break;
             }
-            if (full)
-                DrawRange(data, pose, size, range, faint);
+            if (!full)
+                return;
+            DrawRange(data, pose, size, range, faint);
+            Gizmos.Color = range;
+            if (data.Type is LightType.Point or LightType.Spot && data.SourceRadius > 0.0f)
+                Gizmos.DrawWireSphere(position, data.SourceRadius, 24);
         }
 
         // What a light reaches: the sphere of a point light, the cones of a spot light, the long rays of a directional one. The

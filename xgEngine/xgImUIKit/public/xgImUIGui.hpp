@@ -145,6 +145,10 @@ namespace xg::imui
         bool Slider(const char* label, int& value, int min, int max) const { return Changed(XG_ImUISliderInt(_ctx, label, &value, min, max)); }
         bool Checkbox(const char* label, bool& value) const { return Changed(XG_ImUICheckbox(_ctx, label, &value)); }
         bool Combo(const char* label, int& index, const char* const* items, int count) const { return Changed(XG_ImUICombo(_ctx, label, &index, items, count)); }
+        bool ComboDetail(const char* label, int& index, const char* const* items, int count, void (*detail)(Context*, void*, int, const Rect*), void* user) const
+        {
+            return Changed(XG_ImUIComboDetail(_ctx, label, &index, items, count, detail, user));
+        }
         Result PropertyLabel(const char* label, const char* value) const { return XG_ImUIPropertyLabel(_ctx, label, value); }
         Result PickerField(const char* label, const char* text, Icon icon, Color32 iconColor, TextureHandle thumbnail = nullptr, const char* chip = nullptr,
             bool open = false, float thumbnailSize = 14.0f) const
@@ -221,6 +225,8 @@ namespace xg::imui
         Result HitArea(const char* id, const xg::Rect& rect) const { return XG_ImUIHitArea(_ctx, id, &rect); }
         Result WindowDragArea(const char* id, const xg::Rect& rect) const { return XG_ImUIWindowDragArea(_ctx, id, &rect); }
         void Tooltip(const char* text) const { XG_ImUIItemTooltip(_ctx, text); }
+        bool ItemDetail(const char* id, const Vec2& size, Vec2& position) const { return XG_ImUIItemDetail(_ctx, id, &size, &position); }
+        Vec2 PlaceBeside(const Rect& anchor, const Vec2& size) const { Vec2 at; XG_ImUIPlaceBeside(_ctx, &anchor, &size, &at); return at; }
 
         class ModalScope
         {

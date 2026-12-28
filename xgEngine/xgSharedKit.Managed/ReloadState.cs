@@ -308,6 +308,18 @@ namespace xg
                     skipped.Add($"{type.Name}.{name} ({e.Message})");
                 }
             }
+            if (type.IsValueType)
+                ZeroAddedFields(target, fields, saved);
+        }
+
+        private static void ZeroAddedFields(object target, Dictionary<string, FieldInfo> fields, JsonObject saved)
+        {
+            List<FieldInfo> added = fields.Values.Where(f => HasAttribute(f, typeof(AddedLaterAttribute))).Distinct().ToList();
+            if (added.Count == 0 || fields.Values.Distinct().Any(f => !added.Contains(f) && !saved.ContainsKey(f.Name)))
+                return;
+            foreach (FieldInfo field in added)
+                if (!saved.ContainsKey(field.Name))
+                    field.SetValue(target, Activator.CreateInstance(field.FieldType));
         }
 
         internal static object? ReadValue(JsonNode? node, Type type, object? current, int depth)
