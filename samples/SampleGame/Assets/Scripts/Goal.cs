@@ -14,7 +14,12 @@ namespace SampleGame
 
         public AudioEvent Sound;
 
+        private static Goal? _current;
+
         private bool _reached;
+
+        // The goal of the level in play.
+        public static Goal? Current => _current is { IsAttached: true } goal ? goal : null;
 
         public void OnTriggerEnter(in PhysicsContact contact, ActorID other)
         {
@@ -25,6 +30,14 @@ namespace SampleGame
                 ActorTree.SetActive(lamps, true);
             Sound.Play(Actor);
             GameRunner.FinishLevel(Level);
+        }
+
+        protected override void OnAttached() => _current = this;
+
+        protected override void OnDetached()
+        {
+            if (_current == this)
+                _current = null;
         }
     }
 }

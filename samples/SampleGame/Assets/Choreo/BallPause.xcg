@@ -1,0 +1,567 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "dd40b899a5324fe6886aa93a548481bd",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "829312a953884c17ac6c5e3906690037"
+      }
+    ]
+  },
+  "signals": "SampleGame.BallSignalID, SampleGame.CoreCLR",
+  "time": "Unscaled",
+  "pages": [
+    {
+      "id": "8f3ca99bb24d",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "1852f7df5af0",
+      "page": "8f3ca99bb24d",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "freeze",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "title": "Freeze",
+      "step": "SampleGame.PauseMenu.SetTimeScale, SampleGame.CoreCLR",
+      "values": {
+        "scale": {
+          "type": "System.Single",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "hush",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 190,
+      "title": "Hold Sounds",
+      "step": "SampleGame.BallMenus.PauseSounds, SampleGame.CoreCLR",
+      "values": {
+        "paused": {
+          "type": "System.Boolean",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "shade",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 580,
+      "title": "Shade In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "c0000001"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.2
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "letters",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 660,
+      "title": "Letters Pop",
+      "step": "xg.ui.StaggerStep, xgSharedKit.Managed",
+      "values": {
+        "Container": {
+          "type": "xg.ui.UIElementRef",
+          "value": "c0000010"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Scale": {
+              "from": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.35
+        },
+        "Between": {
+          "type": "System.Single",
+          "value": 0.05
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "focus",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 820,
+      "title": "Focus",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "c0000004"
+        }
+      }
+    },
+    {
+      "id": "cardin",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 740,
+      "title": "Card In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "c0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "OffsetY": {
+              "from": 80
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.3
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "sResume",
+      "page": "8f3ca99bb24d",
+      "kind": "GraphSignal",
+      "x": 270,
+      "y": 0,
+      "signal": "Resume"
+    },
+    {
+      "id": "sBack",
+      "page": "8f3ca99bb24d",
+      "kind": "GraphSignal",
+      "x": 540,
+      "y": 0,
+      "signal": "Back"
+    },
+    {
+      "id": "sCheck",
+      "page": "8f3ca99bb24d",
+      "kind": "GraphSignal",
+      "x": 810,
+      "y": 0,
+      "signal": "Checkpoint"
+    },
+    {
+      "id": "sRestart",
+      "page": "8f3ca99bb24d",
+      "kind": "GraphSignal",
+      "x": 1080,
+      "y": 0,
+      "signal": "Restart"
+    },
+    {
+      "id": "sLeave",
+      "page": "8f3ca99bb24d",
+      "kind": "GraphSignal",
+      "x": 1350,
+      "y": 0,
+      "signal": "Leave"
+    },
+    {
+      "id": "sClosing",
+      "page": "8f3ca99bb24d",
+      "kind": "GraphSignal",
+      "x": 1890,
+      "y": 0,
+      "signal": "Closing"
+    },
+    {
+      "id": "close",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 270,
+      "y": 80,
+      "title": "Close",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed"
+    },
+    {
+      "id": "check",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 810,
+      "y": 80,
+      "title": "Last Checkpoint",
+      "step": "SampleGame.BallMenus.LastCheckpoint, SampleGame.CoreCLR"
+    },
+    {
+      "id": "restart",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1080,
+      "y": 80,
+      "title": "Restart Level",
+      "step": "SampleGame.BallMenus.RestartLevel, SampleGame.CoreCLR"
+    },
+    {
+      "id": "ask",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1350,
+      "y": 80,
+      "title": "Ask to Leave",
+      "step": "xg.ui.OpenUIStep, xgSharedKit.Managed",
+      "values": {
+        "Document": {
+          "type": "xg.ui.UIDocumentRef",
+          "value": {
+            "Guid": {
+              "Hi": 7961707802288803749,
+              "Lo": 11856909863588616467
+            }
+          }
+        }
+      },
+      "signals": [
+        {
+          "name": "Confirmed"
+        }
+      ]
+    },
+    {
+      "id": "menu",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1620,
+      "y": 120,
+      "title": "Go to Main Menu",
+      "step": "SampleGame.BallMenus.GoToLevel, SampleGame.CoreCLR",
+      "values": {
+        "level": {
+          "type": "System.Int32",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "shadeout",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1890,
+      "y": 210,
+      "title": "Shade Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "c0000001"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.18
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "cardout",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1890,
+      "y": 290,
+      "title": "Card Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "c0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            },
+            "OffsetY": {
+              "to": 60
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.18
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "InCubic"
+        }
+      }
+    },
+    {
+      "id": "sound",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1890,
+      "y": 370,
+      "title": "Sounds Go On",
+      "step": "SampleGame.BallMenus.PauseSounds, SampleGame.CoreCLR",
+      "values": {
+        "paused": {
+          "type": "System.Boolean",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "thaw",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1890,
+      "y": 500,
+      "title": "Time Goes On",
+      "step": "SampleGame.PauseMenu.SetTimeScale, SampleGame.CoreCLR",
+      "values": {
+        "scale": {
+          "type": "System.Single",
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "btnsnd",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 320,
+      "title": "Button Sounds",
+      "step": "SampleGame.BallMenus.ButtonSounds, SampleGame.CoreCLR"
+    },
+    {
+      "id": "opensnd",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 0,
+      "y": 450,
+      "title": "Open Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UIOpen"
+        }
+      }
+    },
+    {
+      "id": "closesnd",
+      "page": "8f3ca99bb24d",
+      "kind": "Step",
+      "x": 1890,
+      "y": 80,
+      "title": "Close Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UIClose"
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "fe4eeaaa1410",
+      "from": "1852f7df5af0",
+      "pin": "next",
+      "to": "freeze"
+    },
+    {
+      "id": "0e1905581d5a",
+      "from": "freeze",
+      "pin": "next",
+      "to": "hush"
+    },
+    {
+      "id": "b501aa2b74f5",
+      "from": "shade",
+      "pin": "next",
+      "to": "letters"
+    },
+    {
+      "id": "6d0a3be97d39",
+      "from": "sResume",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "aaaff858a04b",
+      "from": "sBack",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "3ef294a371fb",
+      "from": "sCheck",
+      "pin": "next",
+      "to": "check"
+    },
+    {
+      "id": "8a556371dfb2",
+      "from": "check",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "f8c1707b418e",
+      "from": "sRestart",
+      "pin": "next",
+      "to": "restart"
+    },
+    {
+      "id": "d1f29c796692",
+      "from": "restart",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "be574bd22d5d",
+      "from": "sLeave",
+      "pin": "next",
+      "to": "ask"
+    },
+    {
+      "id": "365b089d16e4",
+      "from": "ask",
+      "pin": "signal:Confirmed",
+      "to": "menu"
+    },
+    {
+      "id": "67d2225858ad",
+      "from": "menu",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "79a8c8624a94",
+      "from": "shadeout",
+      "pin": "next",
+      "to": "cardout"
+    },
+    {
+      "id": "5b3225565d53",
+      "from": "cardout",
+      "pin": "next",
+      "to": "sound"
+    },
+    {
+      "id": "7d6e3ce8ab61",
+      "from": "sound",
+      "pin": "next",
+      "to": "thaw"
+    },
+    {
+      "id": "57f7c8296f3d",
+      "from": "letters",
+      "pin": "next",
+      "to": "cardin"
+    },
+    {
+      "id": "c1178c010c1a",
+      "from": "cardin",
+      "pin": "next",
+      "to": "focus"
+    },
+    {
+      "id": "fb156181b797",
+      "from": "hush",
+      "pin": "next",
+      "to": "btnsnd"
+    },
+    {
+      "id": "467727498a3a",
+      "from": "btnsnd",
+      "pin": "next",
+      "to": "opensnd"
+    },
+    {
+      "id": "1c51352ca159",
+      "from": "opensnd",
+      "pin": "next",
+      "to": "shade"
+    },
+    {
+      "id": "ad5b2897f487",
+      "from": "sClosing",
+      "pin": "next",
+      "to": "closesnd"
+    },
+    {
+      "id": "daad96243243",
+      "from": "closesnd",
+      "pin": "next",
+      "to": "shadeout"
+    }
+  ],
+  "comments": []
+}

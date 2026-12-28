@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "guid": "c445da5c67a04c418ed84351e905efec",
+  "tags": [
+    "katamari",
+    "look"
+  ],
+  "importer": {
+    "import": {},
+    "process": {
+      "texture": {
+        "format": "uncompressed",
+        "type": "color",
+        "alpha": "auto",
+        "quality": "normal",
+        "mipFilter": "box",
+        "scale": "none",
+        "flipGreen": false
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "texture",
+      "path": "",
+      "guid": "b0fa08f833de4880b89662bbd45657ba"
+    }
+  ]
+}

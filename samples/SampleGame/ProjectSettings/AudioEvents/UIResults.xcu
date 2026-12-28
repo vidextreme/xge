@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "a46178e74eb14421b235172b6d112d72",
+  "id": "UIResults",
+  "tags": [],
+  "volume": [
+    0.6,
+    0.6
+  ],
+  "pitch": [
+    1,
+    1
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 1,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "f46e37a2d2934f06a32420235e769f4f",
+      "name": "Results",
+      "weight": 1
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "25216528f767439cb8798083d2cf038e",
+  "id": "UIMove",
+  "tags": [],
+  "volume": [
+    0.35,
+    0.4
+  ],
+  "pitch": [
+    0.96,
+    1.06
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 3,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "ea964fec04594c398b663c3cb5b21b5e",
+      "name": "Move",
+      "weight": 1
+    }
+  ]
+}

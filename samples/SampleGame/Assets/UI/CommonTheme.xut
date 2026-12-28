@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "8ddb0f3bbef0432499f5c336d13cedd2",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uitheme",
+        "path": "",
+        "guid": "b5e78988e4944410b6fbd3f5df9cfd5c"
+      }
+    ]
+  },
+  "tokens": [
+    {
+      "name": "Accent",
+      "type": "Color",
+      "value": "#2f6fc4"
+    },
+    {
+      "name": "Danger",
+      "type": "Color",
+      "value": "#d9483b"
+    },
+    {
+      "name": "Success",
+      "type": "Color",
+      "value": "#4fb477"
+    },
+    {
+      "name": "Panel",
+      "type": "Color",
+      "value": "#101a28"
+    },
+    {
+      "name": "Text",
+      "type": "Color",
+      "value": "#ffffff"
+    },
+    {
+      "name": "Soft Text",
+      "type": "Color",
+      "value": "#dfe8f3"
+    },
+    {
+      "name": "Outline",
+      "type": "Color",
+      "value": "#5c7ea8"
+    },
+    {
+      "name": "Highlight",
+      "type": "Color",
+      "value": "#ffd37d"
+    },
+    {
+      "name": "Body Font",
+      "type": "Font",
+      "value": ""
+    },
+    {
+      "name": "Corner",
+      "type": "Number",
+      "value": 10
+    },
+    {
+      "name": "Body Size",
+      "type": "Number",
+      "value": 24
+    }
+  ],
+  "styles": [
+    {
+      "id": "9203f9ac",
+      "name": "Panel.Glass",
+      "preview": "Canvas",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.8,
+        "Outline": "$Outline",
+        "OutlineWidth": 2,
+        "Corners": "$Corner"
+      }
+    },
+    {
+      "id": "0d12fa00",
+      "name": "Panel.Slot",
+      "basedOn": "Panel.Glass",
+      "preview": "Canvas",
+      "values": {
+        "FillOpacity": 0.55,
+        "OutlineWidth": 1
+      }
+    },
+    {
+      "id": "1dc1782d",
+      "name": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "Color": "$Text",
+        "Font": "$Body Font",
+        "FontSize": "$Body Size"
+      }
+    },
+    {
+      "id": "5fca67b2",
+      "name": "Text.Title",
+      "basedOn": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "FontSize": 48,
+        "Bold": true
+      }
+    },
+    {
+      "id": "97a73069",
+      "name": "Text.Accent",
+      "basedOn": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "Color": "$Highlight"
+      }
+    },
+    {
+      "id": "40c622a9",
+      "name": "Button.Main",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Accent",
+        "Color": "$Text",
+        "Font": "$Body Font",
+        "FontSize": "$Body Size",
+        "Corners": "$Corner",
+        "Outline": "$Highlight",
+        "OutlineWidth": 0,
+        "PaddingStart": 16,
+        "PaddingEnd": 16
+      },
+      "transition": {
+        "seconds": 0.12,
+        "delay": 0,
+        "ease": "OutCubic"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "#4585da",
+            "Scale": 1.03
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Fill": "#245799",
+            "Scale": 0.97
+          }
+        },
+        "Focus": {
+          "values": {
+            "OutlineWidth": 3
+          }
+        },
+        "Disabled": {
+          "values": {
+            "Opacity": 0.4
+          }
+        }
+      }
+    },
+    {
+      "id": "9415d170",
+      "name": "Button.Quiet",
+      "basedOn": "Button.Main",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.6,
+        "Color": "$Soft Text"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "$Outline"
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Fill": "$Panel"
+          }
+        }
+      }
+    },
+    {
+      "id": "16ad9b3c",
+      "name": "Button.Danger",
+      "basedOn": "Button.Main",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Danger"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "#ec6456"
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Fill": "#ad3126"
+          }
+        }
+      }
+    },
+    {
+      "id": "d0cb9b14",
+      "name": "Bar.Main",
+      "preview": "Progress",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.8,
+        "Color": "$Accent",
+        "Corners": 6
+      }
+    },
+    {
+      "id": "3aee573c",
+      "name": "Bar.Health",
+      "basedOn": "Bar.Main",
+      "preview": "Progress",
+      "values": {
+        "Color": "$Danger"
+      }
+    },
+    {
+      "id": "698725e7",
+      "name": "Bar.Stamina",
+      "basedOn": "Bar.Main",
+      "preview": "Progress",
+      "values": {
+        "Color": "$Success"
+      }
+    },
+    {
+      "id": "ead3d823",
+      "name": "Control.Basic",
+      "preview": "Input",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.8,
+        "Color": "$Text",
+        "Outline": "$Outline",
+        "OutlineWidth": 1,
+        "Corners": 6,
+        "Font": "$Body Font",
+        "FontSize": "$Body Size"
+      },
+      "transition": {
+        "seconds": 0.12,
+        "delay": 0,
+        "ease": "OutCubic"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Outline": "$Soft Text"
+          }
+        },
+        "Focus": {
+          "values": {
+            "Outline": "$Highlight",
+            "OutlineWidth": 3
+          }
+        },
+        "Disabled": {
+          "values": {
+            "Opacity": 0.4
+          }
+        }
+      }
+    },
+    {
+      "id": "8544c8a7",
+      "name": "Control.Key",
+      "preview": "InputIcon",
+      "values": {
+        "Fill": "$Soft Text",
+        "Color": "$Panel",
+        "Corners": 6,
+        "Bold": true,
+        "FontSize": 20
+      }
+    }
+  ]
+}

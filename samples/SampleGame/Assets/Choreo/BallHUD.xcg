@@ -1,0 +1,324 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "0acbd2b9802a4f0f867a8a7d727aff29",
+    "tags": [],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "391fc68ff570497bb517858d129497cc"
+      }
+    ]
+  },
+  "signals": "SampleGame.BallSignalID, SampleGame.CoreCLR",
+  "pages": [
+    {
+      "id": "f186706e2b99",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "8f4ff0e6932c",
+      "page": "f186706e2b99",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "titlein",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "title": "Title In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000020"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "Scale": {
+              "from": 0.6
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.35
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "read",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 0,
+      "y": 140,
+      "title": "Time to Read",
+      "step": "xg.WaitStep, xgSharedKit.Managed",
+      "values": {
+        "Seconds": {
+          "type": "System.Single",
+          "value": 3
+        }
+      }
+    },
+    {
+      "id": "titleout",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 0,
+      "y": 220,
+      "title": "Title Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000020"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.4
+        }
+      }
+    },
+    {
+      "id": "keysread",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 0,
+      "y": 300,
+      "title": "Keys Stay",
+      "step": "xg.WaitStep, xgSharedKit.Managed",
+      "values": {
+        "Seconds": {
+          "type": "System.Single",
+          "value": 4
+        }
+      }
+    },
+    {
+      "id": "keysout",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 0,
+      "y": 380,
+      "title": "Keys Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000040"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            },
+            "OffsetY": {
+              "to": 120
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.4
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "InCubic"
+        }
+      }
+    },
+    {
+      "id": "keyshide",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 0,
+      "y": 460,
+      "title": "Hide Keys",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000040"
+        }
+      }
+    },
+    {
+      "id": "message",
+      "page": "f186706e2b99",
+      "kind": "GraphSignal",
+      "x": 270,
+      "y": 0,
+      "signal": "Message"
+    },
+    {
+      "id": "msgin",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 270,
+      "y": 80,
+      "title": "Message In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000021"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0,
+              "to": 1
+            },
+            "Scale": {
+              "from": 0.6
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.25
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      },
+      "ifRunning": "Restart"
+    },
+    {
+      "id": "msgwait",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 270,
+      "y": 160,
+      "title": "Message Stays",
+      "step": "xg.WaitStep, xgSharedKit.Managed",
+      "values": {
+        "Seconds": {
+          "type": "System.Single",
+          "value": 1.8
+        }
+      },
+      "ifRunning": "Restart"
+    },
+    {
+      "id": "msgout",
+      "page": "f186706e2b99",
+      "kind": "Step",
+      "x": 270,
+      "y": 240,
+      "title": "Message Out",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "b0000021"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "to": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.3
+        }
+      },
+      "ifRunning": "Restart"
+    }
+  ],
+  "wires": [
+    {
+      "id": "2fe81e0d244d",
+      "from": "8f4ff0e6932c",
+      "pin": "next",
+      "to": "titlein"
+    },
+    {
+      "id": "5b5c473e7532",
+      "from": "titlein",
+      "pin": "next",
+      "to": "read"
+    },
+    {
+      "id": "3fc9e76b1d09",
+      "from": "read",
+      "pin": "next",
+      "to": "titleout"
+    },
+    {
+      "id": "de79c0fdc2a1",
+      "from": "titleout",
+      "pin": "next",
+      "to": "keysread"
+    },
+    {
+      "id": "23b1513fe4c5",
+      "from": "keysread",
+      "pin": "next",
+      "to": "keysout"
+    },
+    {
+      "id": "1c010feb82d5",
+      "from": "keysout",
+      "pin": "next",
+      "to": "keyshide"
+    },
+    {
+      "id": "985d363c326b",
+      "from": "message",
+      "pin": "next",
+      "to": "msgin"
+    },
+    {
+      "id": "07fe191238fa",
+      "from": "msgin",
+      "pin": "next",
+      "to": "msgwait"
+    },
+    {
+      "id": "2024863c9292",
+      "from": "msgwait",
+      "pin": "next",
+      "to": "msgout"
+    }
+  ],
+  "comments": []
+}

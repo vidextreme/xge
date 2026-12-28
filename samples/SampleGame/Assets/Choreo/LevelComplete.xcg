@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "bb1e1d67370a4b2cb6dd0c4f18611820",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "67e63054a69e47b1931f22cf599a1c46"
+      }
+    ]
+  },
+  "signals": "SampleGame.BallSignalID, SampleGame.CoreCLR",
+  "time": "Unscaled",
+  "pages": [
+    {
+      "id": "09926f5f9250",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "1de5dcd317a2",
+      "page": "09926f5f9250",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "shade",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 0,
+      "y": 320,
+      "title": "Shade In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "e0000001"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.3
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "burst",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 0,
+      "y": 400,
+      "title": "Sunburst Turns",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "e0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Rotation": {
+              "from": 0,
+              "to": 3600
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 600
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "Linear"
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "letters",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 0,
+      "y": 480,
+      "title": "Letters Pop",
+      "step": "xg.ui.StaggerStep, xgSharedKit.Managed",
+      "values": {
+        "Container": {
+          "type": "xg.ui.UIElementRef",
+          "value": "e0000040"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Scale": {
+              "from": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.35
+        },
+        "Between": {
+          "type": "System.Single",
+          "value": 0.05
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "focus1",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 270,
+      "y": 680,
+      "title": "Focus Next Level",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "e0000005"
+        }
+      }
+    },
+    {
+      "id": "cardin",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 0,
+      "y": 560,
+      "title": "Card In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "e0000003"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "OffsetY": {
+              "from": 80
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.35
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "sNext",
+      "page": "09926f5f9250",
+      "kind": "GraphSignal",
+      "x": 540,
+      "y": 0,
+      "signal": "Next"
+    },
+    {
+      "id": "sLeave",
+      "page": "09926f5f9250",
+      "kind": "GraphSignal",
+      "x": 810,
+      "y": 0,
+      "signal": "Leave"
+    },
+    {
+      "id": "sAgain",
+      "page": "09926f5f9250",
+      "kind": "GraphSignal",
+      "x": 1080,
+      "y": 0,
+      "signal": "Restart"
+    },
+    {
+      "id": "next",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 540,
+      "y": 80,
+      "title": "Next Level Step",
+      "step": "SampleGame.BallMenus.NextLevel, SampleGame.CoreCLR"
+    },
+    {
+      "id": "menu",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 810,
+      "y": 80,
+      "title": "Go to Main Menu",
+      "step": "SampleGame.BallMenus.GoToLevel, SampleGame.CoreCLR",
+      "values": {
+        "level": {
+          "type": "System.Int32",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "again",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 1080,
+      "y": 80,
+      "title": "Restart Level",
+      "step": "SampleGame.BallMenus.RestartLevel, SampleGame.CoreCLR"
+    },
+    {
+      "id": "close",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 540,
+      "y": 160,
+      "title": "Close",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed"
+    },
+    {
+      "id": "which",
+      "page": "09926f5f9250",
+      "kind": "Pick",
+      "x": 0,
+      "y": 640,
+      "title": "Is There a Next Level",
+      "branches": [
+        {
+          "condition": {
+            "key": "xg.ui.UISteps.IsVisible, xgSharedKit.Managed",
+            "values": {
+              "element": {
+                "type": "xg.ui.UIElementRef",
+                "value": "e0000005"
+              }
+            }
+          }
+        },
+        {}
+      ],
+      "chooseBy": "Condition"
+    },
+    {
+      "id": "focus2",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 270,
+      "y": 750,
+      "title": "Focus Main Menu",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "e0000006"
+        }
+      }
+    },
+    {
+      "id": "btnsnd",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "title": "Button Sounds",
+      "step": "SampleGame.BallMenus.ButtonSounds, SampleGame.CoreCLR"
+    },
+    {
+      "id": "resultsnd",
+      "page": "09926f5f9250",
+      "kind": "Step",
+      "x": 0,
+      "y": 190,
+      "title": "Results Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UIResults"
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "bd85229954e1",
+      "from": "shade",
+      "pin": "next",
+      "to": "burst"
+    },
+    {
+      "id": "378bf0a2c327",
+      "from": "burst",
+      "pin": "next",
+      "to": "letters"
+    },
+    {
+      "id": "39b2bce405ef",
+      "from": "sNext",
+      "pin": "next",
+      "to": "next"
+    },
+    {
+      "id": "c18055328b91",
+      "from": "sLeave",
+      "pin": "next",
+      "to": "menu"
+    },
+    {
+      "id": "c1e18da8a931",
+      "from": "sAgain",
+      "pin": "next",
+      "to": "again"
+    },
+    {
+      "id": "62b023bed0e2",
+      "from": "next",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "90fca9dc08ea",
+      "from": "menu",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "7fdc6580287e",
+      "from": "again",
+      "pin": "next",
+      "to": "close"
+    },
+    {
+      "id": "a0088aff701c",
+      "from": "which",
+      "pin": "branch:0",
+      "to": "focus1"
+    },
+    {
+      "id": "17ab64500434",
+      "from": "which",
+      "pin": "branch:1",
+      "to": "focus2"
+    },
+    {
+      "id": "4962e23349ca",
+      "from": "letters",
+      "pin": "next",
+      "to": "cardin"
+    },
+    {
+      "id": "05a3cf77ffbc",
+      "from": "cardin",
+      "pin": "next",
+      "to": "which"
+    },
+    {
+      "id": "4f8294e3fc7d",
+      "from": "1de5dcd317a2",
+      "pin": "next",
+      "to": "btnsnd"
+    },
+    {
+      "id": "10ab650b19c2",
+      "from": "btnsnd",
+      "pin": "next",
+      "to": "resultsnd"
+    },
+    {
+      "id": "c559987db1c8",
+      "from": "resultsnd",
+      "pin": "next",
+      "to": "shade"
+    }
+  ],
+  "comments": []
+}

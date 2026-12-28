@@ -1,0 +1,482 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "e2900b3236d240ff8d6cd8fb4c694e4d",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "016b50e4579041289476f417708c4a8e"
+      }
+    ]
+  },
+  "theme": "cf8b66cf25c344318de4f398c12d3a26",
+  "graph": "cb02a310e3de49e6ba00c856359cbc94",
+  "controls": "ff525fb5e1084326977112c1b6d20238",
+  "scaling": "Scale",
+  "modal": true,
+  "pointer": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component",
+      "type": "SampleGame.MainMenu, SampleGame.CoreCLR"
+    }
+  ],
+  "root": {
+    "id": "1a8f533b",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "f0000001",
+        "name": "Logo",
+        "type": "Column",
+        "values": {
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "Gap": 8,
+          "AnchorX": "Center",
+          "Y": 90,
+          "Align": "Center",
+          "PivotY": 0
+        },
+        "children": [
+          {
+            "id": "f0000002",
+            "name": "Katamari",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 8,
+              "Height": 220,
+              "Align": "Center"
+            },
+            "children": [
+              {
+                "id": "f0000011",
+                "name": "K",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "K",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Red",
+                  "Rotation": -7,
+                  "OffsetY": 6
+                }
+              },
+              {
+                "id": "f0000012",
+                "name": "A1",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "A",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Orange",
+                  "Rotation": 5,
+                  "OffsetY": -10
+                }
+              },
+              {
+                "id": "f0000013",
+                "name": "T",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "T",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Yellow",
+                  "Rotation": -3,
+                  "OffsetY": 8
+                }
+              },
+              {
+                "id": "f0000014",
+                "name": "A2",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "A",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Green",
+                  "Rotation": 8,
+                  "OffsetY": -6
+                }
+              },
+              {
+                "id": "f0000015",
+                "name": "M1",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "M",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Blue",
+                  "Rotation": -5,
+                  "OffsetY": 10
+                }
+              },
+              {
+                "id": "f0000016",
+                "name": "A3",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "A",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Violet",
+                  "Rotation": 4,
+                  "OffsetY": -8
+                }
+              },
+              {
+                "id": "f0000017",
+                "name": "R",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "R",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Red",
+                  "Rotation": -8,
+                  "OffsetY": 4
+                }
+              },
+              {
+                "id": "f0000018",
+                "name": "I",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "I",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Orange",
+                  "Rotation": 6,
+                  "OffsetY": -12
+                }
+              }
+            ]
+          },
+          {
+            "id": "f0000003",
+            "name": "Demosy",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 8,
+              "Height": 220,
+              "Align": "Center"
+            },
+            "children": [
+              {
+                "id": "f0000021",
+                "name": "D",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "D",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Yellow",
+                  "Rotation": -7,
+                  "OffsetY": 6
+                }
+              },
+              {
+                "id": "f0000022",
+                "name": "E",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "E",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Green",
+                  "Rotation": 5,
+                  "OffsetY": -10
+                }
+              },
+              {
+                "id": "f0000023",
+                "name": "M2",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "M",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Blue",
+                  "Rotation": -3,
+                  "OffsetY": 8
+                }
+              },
+              {
+                "id": "f0000024",
+                "name": "Ball",
+                "type": "Image",
+                "values": {
+                  "Width": 206,
+                  "Height": 206,
+                  "Image": "f4b9a961dbc14a1980612f7624ec8b9c",
+                  "Outline": "#ffffff",
+                  "OutlineWidth": 13,
+                  "Corners": 103,
+                  "Shadow": "$Purple",
+                  "ShadowY": 13,
+                  "ShadowBlur": 0
+                }
+              },
+              {
+                "id": "f0000025",
+                "name": "S",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "S",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Violet",
+                  "Rotation": 8,
+                  "OffsetY": -6
+                }
+              },
+              {
+                "id": "f0000026",
+                "name": "Y",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "Y",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Red",
+                  "Rotation": -5,
+                  "OffsetY": 10
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "f0000004",
+        "name": "Press Any Button",
+        "type": "Text",
+        "style": "Text.Message",
+        "values": {
+          "Text": "Press Any Button",
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "AnchorX": "Center",
+          "AnchorY": "End",
+          "Y": 130,
+          "FontSize": 56,
+          "Rotation": 0
+        }
+      },
+      {
+        "id": "f0000005",
+        "name": "Menu",
+        "type": "Column",
+        "values": {
+          "WidthMode": "Fixed",
+          "HeightMode": "Fit",
+          "Gap": 22,
+          "AnchorX": "Center",
+          "Y": 580,
+          "Width": 460,
+          "Visible": false
+        },
+        "children": [
+          {
+            "id": "f0000031",
+            "name": "Play",
+            "type": "Button",
+            "style": "Button.Title",
+            "values": {
+              "Text": "Play",
+              "WidthMode": "Fill",
+              "Height": 100
+            },
+            "events": {
+              "Click": "signal:Play"
+            }
+          },
+          {
+            "id": "f0000032",
+            "name": "Levels",
+            "type": "Button",
+            "style": "Button.Title",
+            "values": {
+              "Text": "Levels",
+              "WidthMode": "Fill",
+              "Height": 100
+            },
+            "events": {
+              "Click": "signal:Levels"
+            }
+          },
+          {
+            "id": "f0000033",
+            "name": "Quit",
+            "type": "Button",
+            "style": "Button.Title",
+            "values": {
+              "Text": "Quit",
+              "WidthMode": "Fill",
+              "Height": 100
+            },
+            "events": {
+              "Click": "signal:Quit"
+            }
+          }
+        ]
+      },
+      {
+        "id": "f0000006",
+        "name": "Level Page",
+        "type": "Column",
+        "values": {
+          "WidthMode": "Fixed",
+          "HeightMode": "Fit",
+          "Gap": 22,
+          "AnchorX": "Center",
+          "Y": 580,
+          "Width": 460,
+          "Visible": false
+        },
+        "children": [
+          {
+            "id": "f0000041",
+            "name": "Level 1",
+            "type": "Button",
+            "style": "Button.Title",
+            "values": {
+              "Text": "{Self > MainMenu.Level1Name}",
+              "WidthMode": "Fill",
+              "Height": 100
+            },
+            "events": {
+              "Click": "signal:Level1"
+            }
+          },
+          {
+            "id": "f0000042",
+            "name": "Level 2",
+            "type": "Button",
+            "style": "Button.Title",
+            "values": {
+              "Text": "{Self > MainMenu.Level2Name}",
+              "WidthMode": "Fill",
+              "Height": 100
+            },
+            "bindings": {
+              "Visible": {
+                "from": "Self > MainMenu.HasLevel2",
+                "fallback": false,
+                "preview": true
+              }
+            },
+            "events": {
+              "Click": "signal:Level2"
+            }
+          },
+          {
+            "id": "f0000043",
+            "name": "Back",
+            "type": "Button",
+            "style": "Button.Title",
+            "values": {
+              "Text": "Back",
+              "WidthMode": "Fill",
+              "Height": 100
+            },
+            "events": {
+              "Click": "signal:Back"
+            }
+          }
+        ]
+      },
+      {
+        "id": "f0000007",
+        "name": "Powered By",
+        "type": "Button",
+        "style": "Button.Credit",
+        "values": {
+          "Text": "",
+          "AnchorX": "Center",
+          "AnchorY": "End",
+          "Y": 34,
+          "WidthMode": "Fit",
+          "Height": 64
+        },
+        "events": {
+          "Click": "Self > MainMenu.OpenEngineLink"
+        },
+        "children": [
+          {
+            "id": "f0000050",
+            "name": "Credit",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fixed",
+              "Gap": 20,
+              "Height": 64,
+              "Align": "Center",
+              "PaddingStart": 32,
+              "PaddingEnd": 32
+            },
+            "children": [
+              {
+                "id": "f0000051",
+                "name": "Engine",
+                "type": "Text",
+                "style": "Text.Small",
+                "values": {
+                  "Text": "Powered by XGE: Cross-Game Engine",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit"
+                }
+              },
+              {
+                "id": "f0000052",
+                "name": "Link",
+                "type": "Text",
+                "style": "Text.Small",
+                "values": {
+                  "Text": "[{Self > MainMenu.EngineLink}]",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Number"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

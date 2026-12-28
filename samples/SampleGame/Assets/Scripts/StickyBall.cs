@@ -243,6 +243,7 @@ namespace SampleGame
             }
             Resize();
             KnockSound.Play(Actor);
+            BallHUD.Say(count == 1 ? "1 thing lost" : $"{count} things lost");
             Debug.Log($"[Project] Ball lost {count} thing(s): {_pieces.Count} left, {Diameter:0.00} m");
         }
 

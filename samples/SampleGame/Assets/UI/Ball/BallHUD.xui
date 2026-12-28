@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "ddb373c3513f4147a6beab9c25ed7369",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "663e7f8960a540e2ab9ad3739b539fdd"
+      }
+    ]
+  },
+  "theme": "cf8b66cf25c344318de4f398c12d3a26",
+  "graph": "0acbd2b9802a4f0f867a8a7d727aff29",
+  "scaling": "Scale",
+  "gameTime": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component",
+      "type": "SampleGame.BallHUD, SampleGame.CoreCLR"
+    },
+    {
+      "id": "0dac1e46",
+      "name": "Gate",
+      "description": "The next gate, set by BallHUD",
+      "type": "SampleGame.SizeGate, SampleGame.CoreCLR",
+      "required": false
+    }
+  ],
+  "root": {
+    "id": "fefeb552",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "b0000030",
+        "name": "Gate Tag",
+        "type": "Text",
+        "style": "Tag.Gate",
+        "values": {
+          "Text": "{Self > BallHUD.GateLabel}",
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "PaddingStart": 22,
+          "PaddingEnd": 22,
+          "PaddingTop": 6,
+          "PaddingBottom": 6
+        },
+        "bindings": {
+          "Visible": {
+            "from": "Self > BallHUD.ShowsGate",
+            "fallback": false
+          },
+          "State.Ready": {
+            "from": "Self > BallHUD.IsBigEnough"
+          }
+        },
+        "follow": {
+          "slot": "Gate",
+          "offset": [
+            0,
+            3,
+            0
+          ],
+          "hideBehind": true
+        }
+      },
+      {
+        "id": "b0000001",
+        "name": "Size Panel",
+        "type": "Canvas",
+        "style": "Panel.Toy",
+        "values": {
+          "Width": 440,
+          "Height": 152,
+          "X": 88,
+          "Y": 40,
+          "SafeArea": true
+        },
+        "children": [
+          {
+            "id": "b0000002",
+            "name": "Badge",
+            "type": "Image",
+            "values": {
+              "Width": 156,
+              "Height": 156,
+              "X": -62,
+              "Y": -2,
+              "Image": "f4b9a961dbc14a1980612f7624ec8b9c",
+              "Outline": "#ffffff",
+              "OutlineWidth": 8,
+              "Corners": 78,
+              "Rotation": -12
+            }
+          },
+          {
+            "id": "b0000003",
+            "name": "Size",
+            "type": "Text",
+            "style": "Text.Fun",
+            "values": {
+              "Text": "{Self > BallHUD.Size}",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "X": 112,
+              "Y": 8,
+              "Width": 190,
+              "Height": 62,
+              "FontSize": 50,
+              "TextVertical": "Center"
+            }
+          },
+          {
+            "id": "b0000004",
+            "name": "Things",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "{Self > BallHUD.Things}",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "AnchorX": "End",
+              "X": 30,
+              "Y": 26,
+              "Width": 130,
+              "Height": 32,
+              "TextAlign": "End",
+              "TextVertical": "Center"
+            }
+          },
+          {
+            "id": "b0000005",
+            "name": "Bar",
+            "type": "Progress",
+            "style": "Bar.Size",
+            "values": {
+              "Value": 0.5,
+              "Height": 28,
+              "AnchorX": "Stretch",
+              "X": 112,
+              "EndX": 30,
+              "Y": 72
+            },
+            "bindings": {
+              "Value": {
+                "from": "Self > BallHUD.Share",
+                "preview": 0.85
+              },
+              "State.Ready": {
+                "from": "Self > BallHUD.IsBigEnough"
+              }
+            }
+          },
+          {
+            "id": "b0000006",
+            "name": "Next",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "{Self > BallHUD.Next}",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "X": 112,
+              "Y": 104,
+              "Width": 170,
+              "Height": 32,
+              "TextVertical": "Center"
+            }
+          },
+          {
+            "id": "b0000007",
+            "name": "Needed",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "{Self > BallHUD.Needed}",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "AnchorX": "End",
+              "X": 30,
+              "Y": 104,
+              "Width": 120,
+              "Height": 32,
+              "TextAlign": "End",
+              "TextVertical": "Center"
+            }
+          }
+        ]
+      },
+      {
+        "id": "b0000010",
+        "name": "Clock Panel",
+        "type": "Column",
+        "style": "Panel.Toy",
+        "values": {
+          "WidthMode": "Fixed",
+          "HeightMode": "Fit",
+          "Gap": 0,
+          "AnchorX": "Center",
+          "Y": 40,
+          "Width": 250,
+          "PaddingTop": 14,
+          "PaddingBottom": 14,
+          "Align": "Stretch",
+          "SafeArea": true,
+          "PaddingStart": 28,
+          "PaddingEnd": 28
+        },
+        "children": [
+          {
+            "id": "b0000011",
+            "name": "Level",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "{Self > BallHUD.Level}",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center"
+            }
+          },
+          {
+            "id": "b0000012",
+            "name": "Clock",
+            "type": "Text",
+            "style": "Text.Number",
+            "values": {
+              "Text": "{Self > BallHUD.Clock}",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center",
+              "FontSize": 54,
+              "OffsetY": -4
+            }
+          }
+        ]
+      },
+      {
+        "id": "b0000020",
+        "name": "Level Title",
+        "type": "Text",
+        "style": "Text.Message",
+        "values": {
+          "Text": "{Self > BallHUD.LevelTitle}",
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "AnchorX": "Center",
+          "Y": 210,
+          "Width": 1500,
+          "Height": 100,
+          "TextAlign": "Center",
+          "TextVertical": "Center"
+        }
+      },
+      {
+        "id": "b0000021",
+        "name": "Message",
+        "type": "Text",
+        "style": "Text.Message",
+        "values": {
+          "Text": "{Self > BallHUD.Message}",
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "AnchorX": "Center",
+          "Y": 300,
+          "Width": 1500,
+          "Height": 100,
+          "TextAlign": "Center",
+          "TextVertical": "Center",
+          "Opacity": 0
+        }
+      },
+      {
+        "id": "b0000040",
+        "name": "Keys",
+        "type": "Row",
+        "style": "Panel.Toy",
+        "values": {
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "Gap": 12,
+          "AnchorX": "Center",
+          "AnchorY": "End",
+          "Y": 40,
+          "PaddingStart": 36,
+          "PaddingEnd": 36,
+          "PaddingTop": 16,
+          "PaddingBottom": 16,
+          "Align": "Center",
+          "SafeArea": true
+        },
+        "children": [
+          {
+            "id": "b0000041",
+            "name": "Move Key",
+            "type": "InputIcon",
+            "style": "Control.Key",
+            "values": {
+              "Control": "Move",
+              "WidthMode": "Fit",
+              "Height": 36
+            }
+          },
+          {
+            "id": "b0000042",
+            "name": "Roll",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "Roll",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "PaddingEnd": 24
+            }
+          },
+          {
+            "id": "b0000043",
+            "name": "Turn Key",
+            "type": "InputIcon",
+            "style": "Control.Key",
+            "values": {
+              "Control": "Turn",
+              "WidthMode": "Fit",
+              "Height": 36
+            }
+          },
+          {
+            "id": "b0000044",
+            "name": "Look",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "Look",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "PaddingEnd": 24
+            }
+          },
+          {
+            "id": "b0000045",
+            "name": "Respawn Key",
+            "type": "InputIcon",
+            "style": "Control.Key",
+            "values": {
+              "Control": "Respawn",
+              "WidthMode": "Fit",
+              "Height": 36
+            }
+          },
+          {
+            "id": "b0000046",
+            "name": "Last Checkpoint",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "Last Checkpoint",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "PaddingEnd": 24
+            }
+          },
+          {
+            "id": "b0000047",
+            "name": "Pause Key",
+            "type": "InputIcon",
+            "style": "Control.Key",
+            "values": {
+              "Control": "Back",
+              "WidthMode": "Fit",
+              "Height": 36
+            }
+          },
+          {
+            "id": "b0000048",
+            "name": "Pause",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "Pause",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "5557c6d4aa1f4a5595c6cac3e170b9cf",
+  "id": "UIClick",
+  "tags": [],
+  "volume": [
+    0.6,
+    0.65
+  ],
+  "pitch": [
+    0.97,
+    1.05
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 3,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "37a365c730564801a52b24cbc5b444f2",
+      "name": "Click",
+      "weight": 1
+    }
+  ]
+}

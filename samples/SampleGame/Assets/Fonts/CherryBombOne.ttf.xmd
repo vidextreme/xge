@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "guid": "6cc1e6e97aa94fc9a2fbe973b22b6cb5",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {
+      "font": {
+        "bold": "",
+        "letters": "distanceField"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "font",
+      "path": "",
+      "guid": "448eb3c319444271ae768b03a9b3fc93"
+    }
+  ]
+}

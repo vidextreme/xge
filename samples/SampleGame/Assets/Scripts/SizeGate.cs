@@ -29,11 +29,23 @@ namespace SampleGame
 
         private static readonly string[] _lamps = { "Red", "Amber", "Green" };
 
+        private static readonly List<SizeGate> _all = new();
+
         private int _lit = -1;
         private bool _isOpen;
         private float _moved;
         private Vector3? _closedAt;
         private ActorID? _ball;
+
+        // The smallest gate that is still closed, or null.
+        public static SizeGate? Next()
+        {
+            SizeGate? next = null;
+            foreach (SizeGate gate in _all)
+                if (!gate._isOpen && gate.Actor.ActiveInHierarchy && (next is null || gate.Needed < next.Needed))
+                    next = gate;
+            return next;
+        }
 
         public static void OnUpdate(SizeGate self, float deltaTime)
         {
@@ -77,6 +89,7 @@ namespace SampleGame
             if (_isOpen || size >= Needed)
                 return;
             LockedSound.Play(Actor);
+            BallHUD.Say($"Too small: {MathF.Max(Needed - size, 0.01f):0.00} m to go");
             Debug.Log($"[Project] Gate {Actor.Name} needs {Needed:0.00} m, the ball has {size:0.00} m");
         }
 
@@ -85,5 +98,9 @@ namespace SampleGame
             if (_ball == other)
                 _ball = null;
         }
+
+        protected override void OnAttached() => _all.Add(this);
+
+        protected override void OnDetached() => _all.Remove(this);
     }
 }

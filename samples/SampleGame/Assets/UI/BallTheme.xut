@@ -1,0 +1,579 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "cf8b66cf25c344318de4f398c12d3a26",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "uitheme",
+        "path": "",
+        "guid": "64a3afd73d074c2883a2a29c4e174090"
+      }
+    ]
+  },
+  "basedOn": "8ddb0f3bbef0432499f5c336d13cedd2",
+  "tokens": [
+    {
+      "name": "Accent",
+      "type": "Color",
+      "value": "#2f6fc4"
+    },
+    {
+      "name": "Danger",
+      "type": "Color",
+      "value": "#d9483b"
+    },
+    {
+      "name": "Success",
+      "type": "Color",
+      "value": "#4fb477"
+    },
+    {
+      "name": "Panel",
+      "type": "Color",
+      "value": "#101a28"
+    },
+    {
+      "name": "Text",
+      "type": "Color",
+      "value": "#ffffff"
+    },
+    {
+      "name": "Soft Text",
+      "type": "Color",
+      "value": "#dfe8f3"
+    },
+    {
+      "name": "Outline",
+      "type": "Color",
+      "value": "#5c7ea8"
+    },
+    {
+      "name": "Highlight",
+      "type": "Color",
+      "value": "#ffd37d"
+    },
+    {
+      "name": "Body Font",
+      "type": "Font",
+      "value": ""
+    },
+    {
+      "name": "Corner",
+      "type": "Number",
+      "value": 10
+    },
+    {
+      "name": "Body Size",
+      "type": "Number",
+      "value": 24
+    },
+    {
+      "name": "Fun Font",
+      "type": "Font",
+      "value": "6cc1e6e97aa94fc9a2fbe973b22b6cb5"
+    },
+    {
+      "name": "Purple",
+      "type": "Color",
+      "value": "#3b1a78"
+    },
+    {
+      "name": "Night",
+      "type": "Color",
+      "value": "#24104d"
+    },
+    {
+      "name": "Red",
+      "type": "Color",
+      "value": "#e8503f"
+    },
+    {
+      "name": "Orange",
+      "type": "Color",
+      "value": "#f7941e"
+    },
+    {
+      "name": "Yellow",
+      "type": "Color",
+      "value": "#f5c518"
+    },
+    {
+      "name": "Green",
+      "type": "Color",
+      "value": "#35b98a"
+    },
+    {
+      "name": "Blue",
+      "type": "Color",
+      "value": "#2f8fe0"
+    },
+    {
+      "name": "Violet",
+      "type": "Color",
+      "value": "#8a4fd0"
+    },
+    {
+      "name": "Number",
+      "type": "Color",
+      "value": "#ffd84d"
+    }
+  ],
+  "styles": [
+    {
+      "id": "624c2cb9",
+      "name": "Panel.Glass",
+      "preview": "Canvas",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.8,
+        "Outline": "$Outline",
+        "OutlineWidth": 2,
+        "Corners": "$Corner"
+      }
+    },
+    {
+      "id": "4434528c",
+      "name": "Panel.Slot",
+      "basedOn": "Panel.Glass",
+      "preview": "Canvas",
+      "values": {
+        "FillOpacity": 0.55,
+        "OutlineWidth": 1
+      }
+    },
+    {
+      "id": "f7fa7de3",
+      "name": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "Color": "$Text",
+        "Font": "$Body Font",
+        "FontSize": "$Body Size"
+      }
+    },
+    {
+      "id": "13139a34",
+      "name": "Text.Title",
+      "basedOn": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "FontSize": 48,
+        "Bold": true
+      }
+    },
+    {
+      "id": "1ffc60a7",
+      "name": "Text.Accent",
+      "basedOn": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "Color": "$Highlight"
+      }
+    },
+    {
+      "id": "2005f9e3",
+      "name": "Button.Main",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Accent",
+        "Color": "$Text",
+        "Font": "$Body Font",
+        "FontSize": "$Body Size",
+        "Corners": "$Corner",
+        "Outline": "$Highlight",
+        "OutlineWidth": 0,
+        "PaddingStart": 16,
+        "PaddingEnd": 16
+      },
+      "transition": {
+        "seconds": 0.12,
+        "delay": 0,
+        "ease": "OutCubic"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "#4585da",
+            "Scale": 1.03
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Fill": "#245799",
+            "Scale": 0.97
+          }
+        },
+        "Focus": {
+          "values": {
+            "OutlineWidth": 3
+          }
+        },
+        "Disabled": {
+          "values": {
+            "Opacity": 0.4
+          }
+        }
+      }
+    },
+    {
+      "id": "76068d97",
+      "name": "Button.Quiet",
+      "basedOn": "Button.Main",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.6,
+        "Color": "$Soft Text"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "$Outline"
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Fill": "$Panel"
+          }
+        }
+      }
+    },
+    {
+      "id": "67385ff4",
+      "name": "Button.Danger",
+      "basedOn": "Button.Main",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Danger"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "#ec6456"
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Fill": "#ad3126"
+          }
+        }
+      }
+    },
+    {
+      "id": "50e50e45",
+      "name": "Bar.Main",
+      "preview": "Progress",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.8,
+        "Color": "$Accent",
+        "Corners": 6
+      }
+    },
+    {
+      "id": "a2f553c6",
+      "name": "Bar.Health",
+      "basedOn": "Bar.Main",
+      "preview": "Progress",
+      "values": {
+        "Color": "$Danger"
+      }
+    },
+    {
+      "id": "30c87d5c",
+      "name": "Bar.Stamina",
+      "basedOn": "Bar.Main",
+      "preview": "Progress",
+      "values": {
+        "Color": "$Success"
+      }
+    },
+    {
+      "id": "33ad4060",
+      "name": "Control.Basic",
+      "preview": "Input",
+      "values": {
+        "Fill": "$Panel",
+        "FillOpacity": 0.8,
+        "Color": "$Text",
+        "Outline": "$Outline",
+        "OutlineWidth": 1,
+        "Corners": 6,
+        "Font": "$Body Font",
+        "FontSize": "$Body Size"
+      },
+      "transition": {
+        "seconds": 0.12,
+        "delay": 0,
+        "ease": "OutCubic"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Outline": "$Soft Text"
+          }
+        },
+        "Focus": {
+          "values": {
+            "Outline": "$Highlight",
+            "OutlineWidth": 3
+          }
+        },
+        "Disabled": {
+          "values": {
+            "Opacity": 0.4
+          }
+        }
+      }
+    },
+    {
+      "id": "c784be25",
+      "name": "Control.Key",
+      "preview": "InputIcon",
+      "values": {
+        "Fill": "#ffffff",
+        "Color": "$Purple",
+        "Corners": 10,
+        "Bold": true,
+        "FontSize": 20
+      }
+    },
+    {
+      "id": "f729b87b",
+      "name": "Panel.Toy",
+      "preview": "Canvas",
+      "values": {
+        "Fill": "$Purple",
+        "Outline": "#ffffff",
+        "OutlineWidth": 6,
+        "Corners": 36,
+        "Shadow": "#3b1a7866",
+        "ShadowX": 0,
+        "ShadowY": 8,
+        "ShadowBlur": 0
+      }
+    },
+    {
+      "id": "0b957c69",
+      "name": "Text.Small",
+      "basedOn": "Text.Body",
+      "preview": "Text",
+      "values": {
+        "Color": "#e9defc",
+        "FontSize": 24
+      }
+    },
+    {
+      "id": "be973d28",
+      "name": "Text.Fun",
+      "preview": "Text",
+      "values": {
+        "Color": "#ffffff",
+        "Font": "$Fun Font",
+        "FontSize": 56
+      }
+    },
+    {
+      "id": "811256e0",
+      "name": "Text.Number",
+      "basedOn": "Text.Fun",
+      "preview": "Text",
+      "values": {
+        "Color": "$Number"
+      }
+    },
+    {
+      "id": "d0b5cfa9",
+      "name": "Text.Message",
+      "basedOn": "Text.Fun",
+      "preview": "Text",
+      "values": {
+        "FontSize": 64,
+        "TextOutline": "$Purple",
+        "TextOutlineWidth": 8,
+        "Rotation": -2
+      }
+    },
+    {
+      "id": "3eb93173",
+      "name": "Text.Letter",
+      "basedOn": "Text.Fun",
+      "preview": "Text",
+      "values": {
+        "FontSize": 130,
+        "TextOutline": "#ffffff",
+        "TextOutlineWidth": 12,
+        "TextShadow": "$Night",
+        "TextShadowX": 0,
+        "TextShadowY": 8,
+        "TextShadowBlur": 0
+      }
+    },
+    {
+      "id": "53252b29",
+      "name": "Bar.Size",
+      "preview": "Progress",
+      "values": {
+        "Fill": "$Night",
+        "Color": "$Orange",
+        "Outline": "#ffffff",
+        "OutlineWidth": 4,
+        "Corners": 14
+      },
+      "transition": {
+        "seconds": 0.25,
+        "delay": 0,
+        "ease": "OutCubic"
+      },
+      "states": {
+        "Ready": {
+          "values": {
+            "Color": "$Green"
+          }
+        }
+      }
+    },
+    {
+      "id": "a3fb3b8e",
+      "name": "Tag.Gate",
+      "preview": "Text",
+      "values": {
+        "Fill": "#ffffff",
+        "Color": "$Purple",
+        "Font": "$Fun Font",
+        "FontSize": 36,
+        "Outline": "$Orange",
+        "OutlineWidth": 5,
+        "Corners": 30,
+        "Rotation": 3
+      },
+      "states": {
+        "Ready": {
+          "values": {
+            "Fill": "$Green",
+            "Color": "#ffffff",
+            "Outline": "#ffffff"
+          }
+        }
+      }
+    },
+    {
+      "id": "f7b48215",
+      "name": "Button.Toy",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Blue",
+        "Color": "#ffffff",
+        "Font": "$Fun Font",
+        "FontSize": 42,
+        "Outline": "#ffffff",
+        "OutlineWidth": 5,
+        "Corners": 48,
+        "PaddingStart": 24,
+        "PaddingEnd": 24
+      },
+      "transition": {
+        "seconds": 0.14,
+        "delay": 0,
+        "ease": "OutBack"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Scale": 1.04
+          }
+        },
+        "Focus": {
+          "values": {
+            "Fill": "$Red",
+            "Scale": 1.06,
+            "Rotation": -1.5
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Scale": 0.96
+          }
+        },
+        "Disabled": {
+          "values": {
+            "Opacity": 0.4
+          }
+        }
+      }
+    },
+    {
+      "id": "90c1461f",
+      "name": "Button.Toy Last",
+      "basedOn": "Button.Toy",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Violet"
+      }
+    },
+    {
+      "id": "7252cdb0",
+      "name": "Button.Title",
+      "basedOn": "Button.Toy",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Purple",
+        "FontSize": 48
+      }
+    },
+    {
+      "id": "22d8b2f6",
+      "name": "Text.Title Letter",
+      "basedOn": "Text.Letter",
+      "preview": "Text",
+      "values": {
+        "FontSize": 230,
+        "TextOutlineWidth": 17,
+        "TextShadow": "$Purple",
+        "TextShadowY": 13
+      }
+    },
+    {
+      "id": "4663ab40",
+      "name": "Button.Credit",
+      "preview": "Button",
+      "values": {
+        "Fill": "$Purple",
+        "Outline": "#ffffff",
+        "OutlineWidth": 4,
+        "Corners": 32,
+        "Shadow": "#3b1a7866",
+        "ShadowY": 6,
+        "ShadowBlur": 0
+      },
+      "transition": {
+        "seconds": 0.12,
+        "delay": 0,
+        "ease": "OutCubic"
+      },
+      "states": {
+        "Hover": {
+          "values": {
+            "Fill": "$Red",
+            "Scale": 1.04
+          }
+        },
+        "Focus": {
+          "values": {
+            "Fill": "$Red",
+            "Scale": 1.04
+          }
+        },
+        "Pressed": {
+          "values": {
+            "Scale": 0.97
+          }
+        }
+      }
+    }
+  ]
+}

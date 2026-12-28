@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "f5d7a21937c844d88cb5beda4768e546",
+  "id": "UIStart",
+  "tags": [],
+  "volume": [
+    0.6,
+    0.6
+  ],
+  "pitch": [
+    1,
+    1
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 1,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "45902f7224ba454591f2c6ca084a87b5",
+      "name": "Start",
+      "weight": 1
+    }
+  ]
+}

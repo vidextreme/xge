@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "70dc42d00e0a4bcea9b0152aa1024f11",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "4c951dec1d864a71926cb3cce68d78c3"
+      }
+    ]
+  },
+  "signals": "SampleGame.BallSignalID, SampleGame.CoreCLR",
+  "time": "Unscaled",
+  "pages": [
+    {
+      "id": "36467529b466",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "2127e817cf30",
+      "page": "36467529b466",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "focus",
+      "page": "36467529b466",
+      "kind": "Step",
+      "x": 0,
+      "y": 270,
+      "title": "Focus",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "d0000006"
+        }
+      }
+    },
+    {
+      "id": "cardin",
+      "page": "36467529b466",
+      "kind": "Step",
+      "x": 0,
+      "y": 190,
+      "title": "Card In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "d0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "Scale": {
+              "from": 0.8
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.25
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "yes",
+      "page": "36467529b466",
+      "kind": "GraphSignal",
+      "x": 270,
+      "y": 0,
+      "signal": "Confirmed"
+    },
+    {
+      "id": "no",
+      "page": "36467529b466",
+      "kind": "GraphSignal",
+      "x": 540,
+      "y": 0,
+      "signal": "Cancelled"
+    },
+    {
+      "id": "back",
+      "page": "36467529b466",
+      "kind": "GraphSignal",
+      "x": 810,
+      "y": 0,
+      "signal": "Back"
+    },
+    {
+      "id": "leave",
+      "page": "36467529b466",
+      "kind": "Step",
+      "x": 270,
+      "y": 80,
+      "title": "Close with Confirmed",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed",
+      "values": {
+        "Result": {
+          "type": "System.String",
+          "value": "Confirmed"
+        }
+      }
+    },
+    {
+      "id": "stay",
+      "page": "36467529b466",
+      "kind": "Step",
+      "x": 540,
+      "y": 80,
+      "title": "Close with Cancelled",
+      "step": "xg.ui.CloseUIStep, xgSharedKit.Managed",
+      "values": {
+        "Result": {
+          "type": "System.String",
+          "value": "Cancelled"
+        }
+      }
+    },
+    {
+      "id": "btnsnd",
+      "page": "36467529b466",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "title": "Button Sounds",
+      "step": "SampleGame.BallMenus.ButtonSounds, SampleGame.CoreCLR"
+    },
+    {
+      "id": "backsnd",
+      "page": "36467529b466",
+      "kind": "Step",
+      "x": 810,
+      "y": 80,
+      "title": "Back Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UIClose"
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "a651dfcea1a0",
+      "from": "yes",
+      "pin": "next",
+      "to": "leave"
+    },
+    {
+      "id": "8ab9c73037ad",
+      "from": "no",
+      "pin": "next",
+      "to": "stay"
+    },
+    {
+      "id": "5977312aefc5",
+      "from": "cardin",
+      "pin": "next",
+      "to": "focus"
+    },
+    {
+      "id": "bf51819b28c5",
+      "from": "2127e817cf30",
+      "pin": "next",
+      "to": "btnsnd"
+    },
+    {
+      "id": "3275adf523bd",
+      "from": "btnsnd",
+      "pin": "next",
+      "to": "cardin"
+    },
+    {
+      "id": "e15ee6ec6b3c",
+      "from": "back",
+      "pin": "next",
+      "to": "backsnd"
+    },
+    {
+      "id": "c36c05dc91c5",
+      "from": "backsnd",
+      "pin": "next",
+      "to": "stay"
+    }
+  ],
+  "comments": []
+}

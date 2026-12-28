@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "89b67fc3586746e59dd8e75a0f81943a",
+    "tags": [],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "174767e954394a82b8f3f8a9c538eebf"
+      }
+    ]
+  },
+  "theme": "cf8b66cf25c344318de4f398c12d3a26",
+  "graph": "dd40b899a5324fe6886aa93a548481bd",
+  "controls": "ff525fb5e1084326977112c1b6d20238",
+  "scaling": "Scale",
+  "modal": true,
+  "pointer": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    }
+  ],
+  "root": {
+    "id": "9cb75ee0",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "c0000001",
+        "name": "Shade",
+        "type": "Canvas",
+        "values": {
+          "Width": 400,
+          "Height": 300,
+          "AnchorX": "Stretch",
+          "AnchorY": "Stretch",
+          "X": 0,
+          "Y": 0,
+          "EndX": 0,
+          "EndY": 0,
+          "Fill": "$Night",
+          "FillOpacity": 0.7
+        }
+      },
+      {
+        "id": "c0000002",
+        "name": "Card",
+        "type": "Canvas",
+        "values": {
+          "Width": 620,
+          "Height": 560,
+          "AnchorX": "Center",
+          "AnchorY": "Center",
+          "X": 0,
+          "Y": 30
+        },
+        "children": [
+          {
+            "id": "c0000003",
+            "name": "Buttons",
+            "type": "Column",
+            "style": "Panel.Toy",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 20,
+              "AnchorX": "Stretch",
+              "AnchorY": "Stretch",
+              "X": 0,
+              "Y": 0,
+              "EndX": 0,
+              "EndY": 0,
+              "Corners": 56,
+              "OutlineWidth": 8,
+              "PaddingStart": 60,
+              "PaddingEnd": 60,
+              "PaddingTop": 92,
+              "PaddingBottom": 44,
+              "Align": "Stretch"
+            },
+            "children": [
+              {
+                "id": "c0000004",
+                "name": "Resume",
+                "type": "Button",
+                "style": "Button.Toy",
+                "values": {
+                  "Text": "Resume",
+                  "Height": 88,
+                  "AlignSelf": "Stretch",
+                  "WidthMode": "Fill"
+                },
+                "events": {
+                  "Click": "signal:Resume"
+                }
+              },
+              {
+                "id": "c0000005",
+                "name": "Last Checkpoint",
+                "type": "Button",
+                "style": "Button.Toy",
+                "values": {
+                  "Text": "Last Checkpoint",
+                  "Height": 88,
+                  "AlignSelf": "Stretch",
+                  "WidthMode": "Fill"
+                },
+                "events": {
+                  "Click": "signal:Checkpoint"
+                }
+              },
+              {
+                "id": "c0000006",
+                "name": "Restart Level",
+                "type": "Button",
+                "style": "Button.Toy",
+                "values": {
+                  "Text": "Restart Level",
+                  "Height": 88,
+                  "AlignSelf": "Stretch",
+                  "WidthMode": "Fill"
+                },
+                "events": {
+                  "Click": "signal:Restart"
+                }
+              },
+              {
+                "id": "c0000007",
+                "name": "Main Menu",
+                "type": "Button",
+                "style": "Button.Toy Last",
+                "values": {
+                  "Text": "Main Menu",
+                  "Height": 88,
+                  "AlignSelf": "Stretch",
+                  "WidthMode": "Fill"
+                },
+                "events": {
+                  "Click": "signal:Leave"
+                }
+              }
+            ]
+          },
+          {
+            "id": "c0000010",
+            "name": "Heading",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 8,
+              "AnchorX": "Center",
+              "Y": -90,
+              "Height": 150,
+              "Align": "Center"
+            },
+            "children": [
+              {
+                "id": "c0000011",
+                "name": "P",
+                "type": "Text",
+                "style": "Text.Letter",
+                "values": {
+                  "Text": "P",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Red",
+                  "Rotation": -7,
+                  "OffsetY": 4
+                }
+              },
+              {
+                "id": "c0000012",
+                "name": "a",
+                "type": "Text",
+                "style": "Text.Letter",
+                "values": {
+                  "Text": "a",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Orange",
+                  "Rotation": 5,
+                  "OffsetY": -6
+                }
+              },
+              {
+                "id": "c0000013",
+                "name": "u",
+                "type": "Text",
+                "style": "Text.Letter",
+                "values": {
+                  "Text": "u",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Yellow",
+                  "Rotation": -3,
+                  "OffsetY": 5
+                }
+              },
+              {
+                "id": "c0000014",
+                "name": "s",
+                "type": "Text",
+                "style": "Text.Letter",
+                "values": {
+                  "Text": "s",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Green",
+                  "Rotation": 8,
+                  "OffsetY": -4
+                }
+              },
+              {
+                "id": "c0000015",
+                "name": "e",
+                "type": "Text",
+                "style": "Text.Letter",
+                "values": {
+                  "Text": "e",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Blue",
+                  "Rotation": -5,
+                  "OffsetY": 6
+                }
+              },
+              {
+                "id": "c0000016",
+                "name": "d",
+                "type": "Text",
+                "style": "Text.Letter",
+                "values": {
+                  "Text": "d",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "Color": "$Violet",
+                  "Rotation": 4,
+                  "OffsetY": -5
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

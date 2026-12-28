@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "6e7dab1030e14fa5a48c34b349065913",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "877272a7fd93456aaa18c869f030ebbe"
+      }
+    ]
+  },
+  "theme": "cf8b66cf25c344318de4f398c12d3a26",
+  "graph": "70dc42d00e0a4bcea9b0152aa1024f11",
+  "controls": "ff525fb5e1084326977112c1b6d20238",
+  "scaling": "Scale",
+  "modal": true,
+  "pointer": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    }
+  ],
+  "root": {
+    "id": "7e7d3ee5",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "d0000001",
+        "name": "Shade",
+        "type": "Canvas",
+        "values": {
+          "Width": 400,
+          "Height": 300,
+          "AnchorX": "Stretch",
+          "AnchorY": "Stretch",
+          "X": 0,
+          "Y": 0,
+          "EndX": 0,
+          "EndY": 0,
+          "Fill": "$Night",
+          "FillOpacity": 0.6
+        }
+      },
+      {
+        "id": "d0000002",
+        "name": "Card",
+        "type": "Column",
+        "style": "Panel.Toy",
+        "values": {
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "Gap": 16,
+          "AnchorX": "Center",
+          "AnchorY": "Center",
+          "X": 0,
+          "Y": 0,
+          "Width": 760,
+          "Corners": 56,
+          "OutlineWidth": 8,
+          "PaddingStart": 48,
+          "PaddingEnd": 48,
+          "PaddingTop": 36,
+          "PaddingBottom": 44,
+          "Align": "Stretch"
+        },
+        "children": [
+          {
+            "id": "d0000003",
+            "name": "Question",
+            "type": "Text",
+            "style": "Text.Fun",
+            "values": {
+              "Text": "Leave the level?",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center"
+            }
+          },
+          {
+            "id": "d0000004",
+            "name": "Note",
+            "type": "Text",
+            "style": "Text.Small",
+            "values": {
+              "Text": "You will start it from the beginning next time.",
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "AlignSelf": "Stretch",
+              "TextAlign": "Center",
+              "PaddingBottom": 12
+            }
+          },
+          {
+            "id": "d0000005",
+            "name": "Buttons",
+            "type": "Row",
+            "values": {
+              "WidthMode": "Fill",
+              "HeightMode": "Fit",
+              "Gap": 24,
+              "AlignSelf": "Stretch"
+            },
+            "children": [
+              {
+                "id": "d0000006",
+                "name": "Stay",
+                "type": "Button",
+                "style": "Button.Toy",
+                "values": {
+                  "Text": "Stay",
+                  "WidthMode": "Fill",
+                  "Height": 88
+                },
+                "events": {
+                  "Click": "signal:Cancelled"
+                }
+              },
+              {
+                "id": "d0000007",
+                "name": "Leave",
+                "type": "Button",
+                "style": "Button.Toy Last",
+                "values": {
+                  "Text": "Leave",
+                  "WidthMode": "Fill",
+                  "Height": 88
+                },
+                "events": {
+                  "Click": "signal:Confirmed"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -8,5 +8,11 @@
         {
             "638224054a525276a2c32ae28b681188", // Scenes/Level2.xcs
         };
+
+        // What the menus call them.
+        public static readonly string[] Names =
+        {
+            "Sky Factory",
+        };
     }
 }

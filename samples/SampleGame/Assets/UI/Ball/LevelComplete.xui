@@ -1,0 +1,502 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "b655da1964744bb68f035afe02034130",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "uidocument",
+        "path": "",
+        "guid": "98beab461863425396ea052c9ab3ce4f"
+      }
+    ]
+  },
+  "theme": "cf8b66cf25c344318de4f398c12d3a26",
+  "graph": "bb1e1d67370a4b2cb6dd0c4f18611820",
+  "controls": "ff525fb5e1084326977112c1b6d20238",
+  "scaling": "Scale",
+  "modal": true,
+  "pointer": true,
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "description": "The actor of the UI Document component"
+    },
+    {
+      "id": "19179886",
+      "name": "HUD",
+      "description": "Where the results come from",
+      "type": "SampleGame.BallHUD, SampleGame.CoreCLR"
+    }
+  ],
+  "root": {
+    "id": "85726bfb",
+    "name": "Root",
+    "type": "Canvas",
+    "children": [
+      {
+        "id": "e0000001",
+        "name": "Shade",
+        "type": "Canvas",
+        "values": {
+          "Width": 400,
+          "Height": 300,
+          "AnchorX": "Stretch",
+          "AnchorY": "Stretch",
+          "X": 0,
+          "Y": 0,
+          "EndX": 0,
+          "EndY": 0,
+          "Fill": "$Night",
+          "FillOpacity": 0.7
+        },
+        "children": [
+          {
+            "id": "e0000002",
+            "name": "Sunburst",
+            "type": "Image",
+            "values": {
+              "Width": 2400,
+              "Height": 2400,
+              "AnchorX": "Center",
+              "AnchorY": "Center",
+              "X": 0,
+              "Y": 0,
+              "Image": "c445da5c67a04c418ed84351e905efec",
+              "Color": "$Number",
+              "Opacity": 0.35
+            }
+          }
+        ]
+      },
+      {
+        "id": "e0000003",
+        "name": "Card",
+        "type": "Canvas",
+        "values": {
+          "Width": 620,
+          "Height": 580,
+          "AnchorX": "Center",
+          "AnchorY": "Center",
+          "X": 0,
+          "Y": 40
+        },
+        "children": [
+          {
+            "id": "e0000004",
+            "name": "Results",
+            "type": "Column",
+            "style": "Panel.Toy",
+            "values": {
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "Gap": 16,
+              "AnchorX": "Stretch",
+              "AnchorY": "Stretch",
+              "X": 0,
+              "Y": 0,
+              "EndX": 0,
+              "EndY": 0,
+              "Corners": 56,
+              "OutlineWidth": 8,
+              "PaddingStart": 60,
+              "PaddingEnd": 60,
+              "PaddingTop": 88,
+              "PaddingBottom": 44
+            },
+            "children": [
+              {
+                "id": "e0000010",
+                "name": "Time Row",
+                "type": "Row",
+                "values": {
+                  "WidthMode": "Fill",
+                  "HeightMode": "Fit",
+                  "Gap": 8,
+                  "Height": 64,
+                  "Align": "Center"
+                },
+                "children": [
+                  {
+                    "id": "e0000011",
+                    "name": "Time Name",
+                    "type": "Text",
+                    "style": "Text.Small",
+                    "values": {
+                      "Text": "Time",
+                      "WidthMode": "Fill",
+                      "HeightMode": "Fit",
+                      "FontSize": 32
+                    }
+                  },
+                  {
+                    "id": "e0000012",
+                    "name": "Time",
+                    "type": "Text",
+                    "style": "Text.Number",
+                    "values": {
+                      "Text": "{HUD > BallHUD.Clock}",
+                      "WidthMode": "Fit",
+                      "HeightMode": "Fit",
+                      "FontSize": 48
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e0000020",
+                "name": "Ball Row",
+                "type": "Row",
+                "values": {
+                  "WidthMode": "Fill",
+                  "HeightMode": "Fit",
+                  "Gap": 8,
+                  "Height": 64,
+                  "Align": "Center"
+                },
+                "children": [
+                  {
+                    "id": "e0000021",
+                    "name": "Ball Name",
+                    "type": "Text",
+                    "style": "Text.Small",
+                    "values": {
+                      "Text": "Ball",
+                      "WidthMode": "Fill",
+                      "HeightMode": "Fit",
+                      "FontSize": 32
+                    }
+                  },
+                  {
+                    "id": "e0000022",
+                    "name": "Ball",
+                    "type": "Text",
+                    "style": "Text.Number",
+                    "values": {
+                      "Text": "{HUD > BallHUD.Size}",
+                      "WidthMode": "Fit",
+                      "HeightMode": "Fit",
+                      "FontSize": 48
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e0000030",
+                "name": "Things Row",
+                "type": "Row",
+                "values": {
+                  "WidthMode": "Fill",
+                  "HeightMode": "Fit",
+                  "Gap": 8,
+                  "Height": 64,
+                  "Align": "Center"
+                },
+                "children": [
+                  {
+                    "id": "e0000031",
+                    "name": "Things Name",
+                    "type": "Text",
+                    "style": "Text.Small",
+                    "values": {
+                      "Text": "Things",
+                      "WidthMode": "Fill",
+                      "HeightMode": "Fit",
+                      "FontSize": 32
+                    }
+                  },
+                  {
+                    "id": "e0000032",
+                    "name": "Things",
+                    "type": "Text",
+                    "style": "Text.Number",
+                    "values": {
+                      "Text": "{HUD > BallHUD.Count}",
+                      "WidthMode": "Fit",
+                      "HeightMode": "Fit",
+                      "FontSize": 48
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e0000005",
+                "name": "Next Level",
+                "type": "Button",
+                "style": "Button.Toy",
+                "values": {
+                  "Text": "Next Level",
+                  "WidthMode": "Fill",
+                  "Height": 88
+                },
+                "bindings": {
+                  "Visible": {
+                    "from": "HUD > BallHUD.HasNextLevel",
+                    "fallback": false,
+                    "preview": true
+                  }
+                },
+                "events": {
+                  "Click": "signal:Next"
+                }
+              },
+              {
+                "id": "e0000006",
+                "name": "Main Menu",
+                "type": "Button",
+                "style": "Button.Toy",
+                "values": {
+                  "Text": "Main Menu",
+                  "WidthMode": "Fill",
+                  "Height": 88
+                },
+                "bindings": {
+                  "Visible": {
+                    "from": "HUD > BallHUD.IsLastLevel",
+                    "fallback": false,
+                    "preview": false
+                  }
+                },
+                "events": {
+                  "Click": "signal:Leave"
+                }
+              },
+              {
+                "id": "e0000007",
+                "name": "Play Again",
+                "type": "Button",
+                "style": "Button.Toy Last",
+                "values": {
+                  "Text": "Play Again",
+                  "WidthMode": "Fill",
+                  "Height": 88
+                },
+                "events": {
+                  "Click": "signal:Restart"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e0000040",
+        "name": "Heading",
+        "type": "Row",
+        "values": {
+          "WidthMode": "Fit",
+          "HeightMode": "Fit",
+          "Gap": 8,
+          "AnchorX": "Center",
+          "Y": -264,
+          "Height": 140,
+          "Align": "Center",
+          "AnchorY": "Center",
+          "X": 0
+        },
+        "children": [
+          {
+            "id": "e0000041",
+            "name": "L",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "L",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Red",
+              "Rotation": -7,
+              "OffsetY": 4
+            }
+          },
+          {
+            "id": "e0000042",
+            "name": "e1",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "e",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Orange",
+              "Rotation": 5,
+              "OffsetY": -6
+            }
+          },
+          {
+            "id": "e0000043",
+            "name": "v",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "v",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Yellow",
+              "Rotation": -3,
+              "OffsetY": 5
+            }
+          },
+          {
+            "id": "e0000044",
+            "name": "e2",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "e",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Green",
+              "Rotation": 8,
+              "OffsetY": -4
+            }
+          },
+          {
+            "id": "e0000045",
+            "name": "l1",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "l",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Blue",
+              "Rotation": -5,
+              "OffsetY": 6,
+              "PaddingEnd": 28
+            }
+          },
+          {
+            "id": "e0000046",
+            "name": "C",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "C",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Violet",
+              "Rotation": 4,
+              "OffsetY": -5
+            }
+          },
+          {
+            "id": "e0000047",
+            "name": "o",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "o",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Red",
+              "Rotation": -8,
+              "OffsetY": 3
+            }
+          },
+          {
+            "id": "e0000048",
+            "name": "m",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "m",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Orange",
+              "Rotation": 6,
+              "OffsetY": -6
+            }
+          },
+          {
+            "id": "e0000049",
+            "name": "p",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "p",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Yellow",
+              "Rotation": -7,
+              "OffsetY": 4
+            }
+          },
+          {
+            "id": "e000004a",
+            "name": "l2",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "l",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Green",
+              "Rotation": 5,
+              "OffsetY": -6
+            }
+          },
+          {
+            "id": "e000004b",
+            "name": "e3",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "e",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Blue",
+              "Rotation": -3,
+              "OffsetY": 5
+            }
+          },
+          {
+            "id": "e000004c",
+            "name": "t",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "t",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Violet",
+              "Rotation": 8,
+              "OffsetY": -4
+            }
+          },
+          {
+            "id": "e000004d",
+            "name": "e4",
+            "type": "Text",
+            "style": "Text.Letter",
+            "values": {
+              "Text": "e",
+              "WidthMode": "Fit",
+              "HeightMode": "Fit",
+              "FontSize": 112,
+              "Color": "$Red",
+              "Rotation": -5,
+              "OffsetY": 6
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

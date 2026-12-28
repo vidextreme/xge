@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "b44de8c063c541b4b8eae89d90ec8519",
+  "id": "UIClose",
+  "tags": [],
+  "volume": [
+    0.45,
+    0.45
+  ],
+  "pitch": [
+    1,
+    1
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 1,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "5666f1d0d69e44fb84c15cdc1ec646d5",
+      "name": "Close",
+      "weight": 1
+    }
+  ]
+}

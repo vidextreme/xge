@@ -1,0 +1,896 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "cb02a310e3de49e6ba00c856359cbc94",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "choreograph",
+        "path": "",
+        "guid": "f649919227794dc797a84b63f14d28df"
+      }
+    ]
+  },
+  "signals": "SampleGame.BallSignalID, SampleGame.CoreCLR",
+  "time": "Unscaled",
+  "pages": [
+    {
+      "id": "559153c37fb1",
+      "name": "Main"
+    }
+  ],
+  "slots": [
+    {
+      "id": "self",
+      "name": "Self",
+      "kind": "actor",
+      "type": "xg.ui.UIDocument, xgSharedKit.Managed"
+    }
+  ],
+  "blackboard": [],
+  "nodes": [
+    {
+      "id": "85e4eb5f230d",
+      "page": "559153c37fb1",
+      "kind": "Start",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "which",
+      "page": "559153c37fb1",
+      "kind": "Pick",
+      "x": 0,
+      "y": 190,
+      "title": "Came from a Level?",
+      "branches": [
+        {
+          "condition": {
+            "key": "SampleGame.MainMenu.CameFromLevel, SampleGame.CoreCLR"
+          }
+        },
+        {}
+      ],
+      "chooseBy": "Condition"
+    },
+    {
+      "id": "hidepress1",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 230,
+      "title": "No Title",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000004"
+        }
+      }
+    },
+    {
+      "id": "hidepress0",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 700,
+      "title": "Prompt Waits",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000004"
+        }
+      }
+    },
+    {
+      "id": "row1",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 990,
+      "title": "Katamari Pops",
+      "step": "xg.ui.StaggerStep, xgSharedKit.Managed",
+      "values": {
+        "Container": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000002"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Scale": {
+              "from": 0
+            },
+            "Opacity": {
+              "from": 0
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.4
+        },
+        "Between": {
+          "type": "System.Single",
+          "value": 0.06
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "roll",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1070,
+      "title": "Ball Rolls In",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000024"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "OffsetX": {
+              "from": -1400
+            },
+            "Rotation": {
+              "from": -720
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 1.5
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutCubic"
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "wait0",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1150,
+      "title": "Until It Stops",
+      "step": "xg.WaitStep, xgSharedKit.Managed",
+      "values": {
+        "Seconds": {
+          "type": "System.Single",
+          "value": 1.6
+        }
+      }
+    },
+    {
+      "id": "showpress",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1230,
+      "title": "Show Prompt",
+      "step": "xg.ui.ShowElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000004"
+        }
+      }
+    },
+    {
+      "id": "any",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1390,
+      "title": "Any Button",
+      "step": "xg.ui.WaitForInputStep, xgSharedKit.Managed"
+    },
+    {
+      "id": "pulse",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 540,
+      "y": 0,
+      "title": "Prompt Pulses",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000004"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Scale": {
+              "from": 1,
+              "to": 1.1
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.7
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "InOutSine"
+        },
+        "Repeat": {
+          "type": "System.Boolean",
+          "value": true
+        }
+      },
+      "play": "Concurrent",
+      "livesWith": "any"
+    },
+    {
+      "id": "hidepress2",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1600,
+      "title": "Hide Prompt",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000004"
+        }
+      }
+    },
+    {
+      "id": "showmenu",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 310,
+      "title": "Show Menu",
+      "step": "xg.ui.ShowElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000005"
+        }
+      }
+    },
+    {
+      "id": "focusplay",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 630,
+      "title": "Focus Play",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000031"
+        }
+      }
+    },
+    {
+      "id": "menuin",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 550,
+      "title": "Buttons Pop",
+      "step": "xg.ui.StaggerStep, xgSharedKit.Managed",
+      "values": {
+        "Container": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000005"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "OffsetY": {
+              "from": 60
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.3
+        },
+        "Between": {
+          "type": "System.Single",
+          "value": 0.07
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "sPlay",
+      "page": "559153c37fb1",
+      "kind": "GraphSignal",
+      "x": 810,
+      "y": 0,
+      "signal": "Play"
+    },
+    {
+      "id": "sLevel1",
+      "page": "559153c37fb1",
+      "kind": "GraphSignal",
+      "x": 1080,
+      "y": 0,
+      "signal": "Level1"
+    },
+    {
+      "id": "sLevel2",
+      "page": "559153c37fb1",
+      "kind": "GraphSignal",
+      "x": 1350,
+      "y": 0,
+      "signal": "Level2"
+    },
+    {
+      "id": "sQuit",
+      "page": "559153c37fb1",
+      "kind": "GraphSignal",
+      "x": 1620,
+      "y": 0,
+      "signal": "Quit"
+    },
+    {
+      "id": "sLevels",
+      "page": "559153c37fb1",
+      "kind": "GraphSignal",
+      "x": 1890,
+      "y": 0,
+      "signal": "Levels"
+    },
+    {
+      "id": "sBack",
+      "page": "559153c37fb1",
+      "kind": "GraphSignal",
+      "x": 2160,
+      "y": 0,
+      "signal": "Back"
+    },
+    {
+      "id": "go1",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 810,
+      "y": 80,
+      "title": "Go to Level 1",
+      "step": "SampleGame.BallMenus.GoToLevel, SampleGame.CoreCLR",
+      "values": {
+        "level": {
+          "type": "System.Int32",
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "go2",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 1350,
+      "y": 80,
+      "title": "Go to Level 2",
+      "step": "SampleGame.BallMenus.GoToLevel, SampleGame.CoreCLR",
+      "values": {
+        "level": {
+          "type": "System.Int32",
+          "value": 2
+        }
+      }
+    },
+    {
+      "id": "quit",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 1620,
+      "y": 80,
+      "title": "Quit Game",
+      "step": "SampleGame.BallMenus.QuitGame, SampleGame.CoreCLR"
+    },
+    {
+      "id": "hidemenu",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 1890,
+      "y": 80,
+      "title": "Hide Menu",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000005"
+        }
+      }
+    },
+    {
+      "id": "showpage",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 1890,
+      "y": 160,
+      "title": "Show Levels",
+      "step": "xg.ui.ShowElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000006"
+        }
+      }
+    },
+    {
+      "id": "focuslevel",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 1890,
+      "y": 240,
+      "title": "Focus Level 1",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000041"
+        }
+      }
+    },
+    {
+      "id": "pagein",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 1890,
+      "y": 320,
+      "title": "Levels Pop",
+      "step": "xg.ui.StaggerStep, xgSharedKit.Managed",
+      "values": {
+        "Container": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000006"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Opacity": {
+              "from": 0
+            },
+            "OffsetY": {
+              "from": 60
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.3
+        },
+        "Between": {
+          "type": "System.Single",
+          "value": 0.07
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutBack"
+        }
+      }
+    },
+    {
+      "id": "onpage",
+      "page": "559153c37fb1",
+      "kind": "Pick",
+      "x": 2160,
+      "y": 80,
+      "title": "On the Levels Page?",
+      "branches": [
+        {
+          "condition": {
+            "key": "xg.ui.UISteps.IsVisible, xgSharedKit.Managed",
+            "values": {
+              "element": {
+                "type": "xg.ui.UIElementRef",
+                "value": "f0000006"
+              }
+            }
+          }
+        }
+      ],
+      "chooseBy": "Condition"
+    },
+    {
+      "id": "hidepage",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 2430,
+      "y": 250,
+      "title": "Hide Levels",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000006"
+        }
+      }
+    },
+    {
+      "id": "menuback",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 2430,
+      "y": 330,
+      "title": "Menu Again",
+      "step": "xg.ui.ShowElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000005"
+        }
+      }
+    },
+    {
+      "id": "focuslevels",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 2430,
+      "y": 410,
+      "title": "Focus Levels",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000032"
+        }
+      }
+    },
+    {
+      "id": "logoup",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 390,
+      "title": "Logo Makes Room",
+      "step": "xg.ui.AnimateStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000001"
+        },
+        "Properties": {
+          "type": "xg.ui.UIMoves",
+          "value": {
+            "Scale": {
+              "to": 0.74
+            },
+            "OffsetY": {
+              "to": -50
+            }
+          }
+        },
+        "Seconds": {
+          "type": "System.Single",
+          "value": 0.35
+        },
+        "Ease": {
+          "type": "xg.EaseType",
+          "value": "OutCubic"
+        }
+      },
+      "play": "Concurrent"
+    },
+    {
+      "id": "hidecredit",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 780,
+      "title": "Credit Waits",
+      "step": "xg.ui.HideElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000007"
+        }
+      }
+    },
+    {
+      "id": "showcredit",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1310,
+      "title": "Show Credit",
+      "step": "xg.ui.ShowElementStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000007"
+        }
+      }
+    },
+    {
+      "id": "focusnow",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 470,
+      "title": "Focus Play at Once",
+      "step": "xg.ui.FocusStep, xgSharedKit.Managed",
+      "values": {
+        "Element": {
+          "type": "xg.ui.UIElementRef",
+          "value": "f0000031"
+        }
+      }
+    },
+    {
+      "id": "btnsnd",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 0,
+      "y": 60,
+      "title": "Button Sounds",
+      "step": "SampleGame.BallMenus.ButtonSounds, SampleGame.CoreCLR"
+    },
+    {
+      "id": "titlesnd",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 860,
+      "title": "Title Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UITitle"
+        }
+      }
+    },
+    {
+      "id": "startsnd",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 270,
+      "y": 1470,
+      "title": "Start Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UIStart"
+        }
+      }
+    },
+    {
+      "id": "backsnd",
+      "page": "559153c37fb1",
+      "kind": "Step",
+      "x": 2430,
+      "y": 120,
+      "title": "Back Sound",
+      "step": "SampleGame.BallMenus.PlaySound, SampleGame.CoreCLR",
+      "values": {
+        "sound": {
+          "type": "System.String",
+          "value": "UIClose"
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "c43ae96c2c28",
+      "from": "which",
+      "pin": "branch:0",
+      "to": "hidepress1"
+    },
+    {
+      "id": "9af8fab9b995",
+      "from": "hidepress1",
+      "pin": "next",
+      "to": "showmenu"
+    },
+    {
+      "id": "181ebaa6638b",
+      "from": "which",
+      "pin": "branch:1",
+      "to": "hidepress0"
+    },
+    {
+      "id": "8292b4558a40",
+      "from": "row1",
+      "pin": "next",
+      "to": "roll"
+    },
+    {
+      "id": "69fc891195ae",
+      "from": "roll",
+      "pin": "next",
+      "to": "wait0"
+    },
+    {
+      "id": "825087e3b46c",
+      "from": "wait0",
+      "pin": "next",
+      "to": "showpress"
+    },
+    {
+      "id": "5d55301ae8ff",
+      "from": "hidepress2",
+      "pin": "next",
+      "to": "showmenu"
+    },
+    {
+      "id": "4824177aa30c",
+      "from": "sPlay",
+      "pin": "next",
+      "to": "go1"
+    },
+    {
+      "id": "21240e46380a",
+      "from": "sLevel1",
+      "pin": "next",
+      "to": "go1"
+    },
+    {
+      "id": "271db420afc0",
+      "from": "sLevel2",
+      "pin": "next",
+      "to": "go2"
+    },
+    {
+      "id": "493cb298f9b7",
+      "from": "sQuit",
+      "pin": "next",
+      "to": "quit"
+    },
+    {
+      "id": "7fa359481cda",
+      "from": "sLevels",
+      "pin": "next",
+      "to": "hidemenu"
+    },
+    {
+      "id": "af7c2bfe3104",
+      "from": "hidemenu",
+      "pin": "next",
+      "to": "showpage"
+    },
+    {
+      "id": "13bc5338f40d",
+      "from": "showpage",
+      "pin": "next",
+      "to": "focuslevel"
+    },
+    {
+      "id": "00544945b9e9",
+      "from": "focuslevel",
+      "pin": "next",
+      "to": "pagein"
+    },
+    {
+      "id": "e26119d85053",
+      "from": "sBack",
+      "pin": "next",
+      "to": "onpage"
+    },
+    {
+      "id": "cfe0fdec53e7",
+      "from": "hidepage",
+      "pin": "next",
+      "to": "menuback"
+    },
+    {
+      "id": "295e488d01f6",
+      "from": "menuback",
+      "pin": "next",
+      "to": "focuslevels"
+    },
+    {
+      "id": "cbc26a44484a",
+      "from": "showmenu",
+      "pin": "next",
+      "to": "logoup"
+    },
+    {
+      "id": "7bcd083365ae",
+      "from": "menuin",
+      "pin": "next",
+      "to": "focusplay"
+    },
+    {
+      "id": "f2eaace061a1",
+      "from": "hidepress0",
+      "pin": "next",
+      "to": "hidecredit"
+    },
+    {
+      "id": "f6322235b6bf",
+      "from": "showpress",
+      "pin": "next",
+      "to": "showcredit"
+    },
+    {
+      "id": "9a951416bfd1",
+      "from": "showcredit",
+      "pin": "next",
+      "to": "any"
+    },
+    {
+      "id": "594f9f6b60db",
+      "from": "logoup",
+      "pin": "next",
+      "to": "focusnow"
+    },
+    {
+      "id": "27c26a60b3d0",
+      "from": "focusnow",
+      "pin": "next",
+      "to": "menuin"
+    },
+    {
+      "id": "830358d83b5f",
+      "from": "85e4eb5f230d",
+      "pin": "next",
+      "to": "btnsnd"
+    },
+    {
+      "id": "de2f01b20459",
+      "from": "btnsnd",
+      "pin": "next",
+      "to": "which"
+    },
+    {
+      "id": "088e1f72023f",
+      "from": "hidecredit",
+      "pin": "next",
+      "to": "titlesnd"
+    },
+    {
+      "id": "1ebb3a846b09",
+      "from": "titlesnd",
+      "pin": "next",
+      "to": "row1"
+    },
+    {
+      "id": "fc8ed3c856e6",
+      "from": "any",
+      "pin": "next",
+      "to": "startsnd"
+    },
+    {
+      "id": "181ed801df20",
+      "from": "startsnd",
+      "pin": "next",
+      "to": "hidepress2"
+    },
+    {
+      "id": "aa67a1b45cad",
+      "from": "onpage",
+      "pin": "branch:0",
+      "to": "backsnd"
+    },
+    {
+      "id": "edd124f85f37",
+      "from": "backsnd",
+      "pin": "next",
+      "to": "hidepage"
+    }
+  ],
+  "comments": []
+}

@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "guid": "5d19659d4e424e199d4b266b576d55df",
+  "tags": [
+    "katamari",
+    "look"
+  ],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "shader",
+      "path": "surface.sunburst",
+      "guid": "6a2eb100f5ac44e88240f63ac08f49e4"
+    }
+  ]
+}

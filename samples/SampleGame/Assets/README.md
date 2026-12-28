@@ -19,12 +19,14 @@ A tour of the engine's features. Open [Scenes/Circus](Scenes/Circus.xcs), press 
 
 ## KatamariDemosy
 
-Open [Scenes/KatamariDemosy](Scenes/KatamariDemosy.xcs) (the project's Start Scene) and press **Play**: roll the ball over things smaller than it. They stick, the ball grows, and the gates open for a bigger ball.
+Open [Scenes/MainMenu](Scenes/MainMenu.xcs) (the project's Start Scene) and press **Play** for the whole game, or [Scenes/KatamariDemosy](Scenes/KatamariDemosy.xcs) to start in level 1. Roll the ball over things smaller than it. They stick, the ball grows, and the gates open for a bigger ball.
 
-- **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls, the mouse or the right stick looks around, R or North goes back to the last checkpoint.
+- **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls, the mouse or the right stick looks around, R or North goes back to the last checkpoint. Esc, P or Start pauses.
 - **Course**: Play Mat, Climb, Gate A (1.6 m), Bumper Yard, Dark Hall, Gate B (2.4 m), Goal. The lamps on a gate turn green when the ball is large enough.
 - Hitting a wall hard knocks the last things off the ball. Falling puts it back at the checkpoint.
-- **Level 2**, Sky Factory, comes from the DLCFun kit and starts after the goal. Without the kit the game ends after level 1.
+- **Game UI**: [Mainmenu](UI/Mainmenu.xui) is the title and the menu. The size, clock, messages, pause menu and results are in `UI/Ball`, on the actors of [Scenes/BallUI](Scenes/BallUI.xcs), which GameRunner loads next to every level. The look comes from [BallTheme](UI/BallTheme.xut), the animations and buttons from the Choreo Graphs in `Choreo`.
+- **UI sounds** are audio events on the UI bus (`UIMove`, `UIClick`, `UIOpen` and so on, clips in `Sounds/UI`). The graphs play them with the Steps Button Sounds and Play UI Sound. The pause menu holds the level's Audio Sources, so its own sounds are still heard.
+- **Level 2**, Sky Factory, comes from the DLCFun kit and starts with Next Level. Without the kit the game ends after level 1.
 - **Music**: each level has a Music actor (group Player), an Audio Source that plays a looping, streamed 2D event on the Music bus. Turn it down in the Audio Mixer.
 
 ## Physics
@@ -77,9 +79,9 @@ All three are added by [PostEffects.cs](Scripts/Rendering/PostEffects.cs) when t
 
 ## Scripts
 
-Runtime scripts are everything under Assets except Editor folders. Gameplay scripts are in `Scripts`, the others in a folder for what they are about: Audio, Common, Motion, Physics and Rendering. The folders are only for order: every script keeps the namespace `SampleGame`.
+Runtime scripts are everything under Assets except Editor folders. Gameplay scripts are in `Scripts`, the others in a folder for what they are about: Audio, Common, Motion, Physics, Rendering and UI. The folders are only for order: every script keeps the namespace `SampleGame`.
 
-- [GameRunner.cs](Scripts/GameRunner.cs): `[GameInit]`, `[GameUpdate]` and `[GameShutdown]` static hooks. Times the ball game and loads the next level.
+- [GameRunner.cs](Scripts/GameRunner.cs): `[GameInit]`, `[GameUpdate]` and `[GameShutdown]` static hooks. Takes the ball game from the main menu to its levels and back, and opens its UI.
 - [Spinner.cs](Scripts/Motion/Spinner.cs): `IComponentUpdate<T>`, a per-object `OnUpdate`, and a `FloatCurve` field (curve editor in the Inspector). See Spinning Cube and Sun.
 - [RingSpinner.cs](Scripts/Motion/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
 - [Orbiter.cs](Scripts/Motion/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
@@ -90,6 +92,8 @@ Runtime scripts are everything under Assets except Editor folders. Gameplay scri
   - [BallCamera.cs](Scripts/BallCamera.cs): the 3rd person camera. It reads the look input every frame and follows in `OnFixedUpdate`, at the rate the ball moves.
   - [Checkpoint.cs](Scripts/Checkpoint.cs), [FallZone.cs](Scripts/FallZone.cs), [SizeGate.cs](Scripts/SizeGate.cs) and [Goal.cs](Scripts/Goal.cs): triggers.
   - [MovingObstacle.cs](Scripts/MovingObstacle.cs): kinematic walls and bars.
+  - [BallHUD.cs](Scripts/UI/BallHUD.cs) and [MainMenu.cs](Scripts/UI/MainMenu.cs): the values the UI Documents show.
+  - [BallMenus.cs](Scripts/UI/BallMenus.cs): the Steps and signals of their Choreo Graphs.
   - [NearestLights.cs](Scripts/Rendering/NearestLights.cs): keeps only the lights near the ball on, because a view uses at most 8 lights besides ambient ones.
 - [PlayerMover.cs](Scripts/PlayerMover.cs): game input. A `[Controls]` enum with `[Bind]` defaults and a component that reads [Controls/Player](Controls/Player.xcc) through `ControlProfile<T>` (polling plus a Jump callback). In play, WASD, the left stick or the D-pad move Player, Space or South jumps, Shift or Right Trigger sprints. Double-click the profile to open the Control Profile Editor. For local multiplayer, load the profile once per player and set `Gamepad` (0-3) on each, with `UseKeyboardMouse = false` for players without the keyboard; `Input.JoinPressed()` finds the pad that pressed a button.
 - [AngleAttribute.cs](Scripts/Common/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
@@ -151,7 +155,8 @@ The project links two folder kits from `samples/SampleKits` (the Kits panel, Too
 
 ## Credits
 
-Both tracks are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), so credit is optional.
+Both music tracks are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), so credit is optional.
 
 - Level 1: *Children's March Theme* by Cleyton Kauffman, from [OpenGameArt](https://opengameart.org/content/childrens-march-theme).
 - Level 2: *Up in the Sky* by Memoraphile @ You're Perfect Studio, from [OpenGameArt](https://opengameart.org/content/up-in-the-sky).
+- Font of the ball game: *Cherry Bomb One*, from [Google Fonts](https://fonts.google.com/specimen/Cherry+Bomb+One), under the [SIL Open Font License](Fonts/CherryBombOne.OFL.txt).

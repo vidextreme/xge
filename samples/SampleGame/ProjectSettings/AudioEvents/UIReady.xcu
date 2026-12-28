@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "99584e79599149e09f7f8834fcb2ee89",
+  "id": "UIReady",
+  "tags": [],
+  "volume": [
+    0.6,
+    0.6
+  ],
+  "pitch": [
+    1,
+    1
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 1,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "636d0118e76e4235b91433673acf3031",
+      "name": "Ready",
+      "weight": 1
+    }
+  ]
+}

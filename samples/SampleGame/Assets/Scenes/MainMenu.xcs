@@ -1,0 +1,1121 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "6af41b592c734edd81e73c1202617837",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "4043e5fb811748f4a841ae78403ec9f2"
+      }
+    ],
+    "names": {
+      "60d8d846d4b449e091c42efdac304e2d": "Assets/Materials/Toy Room/Sunburst.xcm",
+      "68af8e69df214755a615683604cae430": "engine/meshes/plane.xcp",
+      "6a3838e0c7ed5cb186e120ff82331fca": "Assets/Materials/Toy Room/Sunny.xcm",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
+      "e2900b3236d240ff8d6cd8fb4c694e4d": "Assets/UI/Mainmenu.xui"
+    }
+  },
+  "groups": [
+    {
+      "id": "6aae0e85372643519de1f454cc680c1e",
+      "name": "Toys",
+      "parent": null
+    },
+    {
+      "id": "4abc25db9e3440a0bde4d3d1c394c6a9",
+      "name": "Scenery",
+      "parent": null
+    }
+  ],
+  "actors": [
+    {
+      "id": "d7a166ec1f25467aaf761ce8b008dc4e",
+      "name": "Main Camera",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          2.6,
+          -11
+        ],
+        "rotation": [
+          -0.052336,
+          0,
+          0,
+          0.99863
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "afa8fdaa2c8c4404",
+          "type": "xg.Camera, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "Main, ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Perspective"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 5
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.16,
+                  "g": 0.24,
+                  "b": 0.32,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "GameView"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "db2415180c13457a",
+          "type": "xg.AudioListener, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a5be3af1a0d943fa9fac097da306b504",
+      "name": "Sunlight",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          30,
+          0
+        ],
+        "rotation": [
+          0.403058,
+          -0.272532,
+          0.127084,
+          0.864361
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "07af85ddb6734408",
+          "type": "xg.Light, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Type": {
+                "type": "xg.LightType",
+                "value": "Directional"
+              },
+              "Flags": {
+                "type": "xg.LightFlags",
+                "value": "CastShadows"
+              },
+              "Intensity": {
+                "type": "System.Single",
+                "value": 1.25
+              },
+              "Range": {
+                "type": "System.Single",
+                "value": 10
+              },
+              "Color": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 1,
+                  "g": 0.94,
+                  "b": 0.82,
+                  "a": 1
+                }
+              },
+              "SpotAngle": {
+                "type": "System.Single",
+                "value": 45
+              },
+              "InnerSpotAngle": {
+                "type": "System.Single",
+                "value": 30
+              },
+              "ShadowProjection": {
+                "type": "xg.ShadowProjection",
+                "value": "CubeMap"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d2f19486718c4ff987eb94712b893b21",
+      "name": "Environment",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "45760161c63d4c39",
+          "type": "xg.SceneEnvironment, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.EnvironmentFlags",
+                "value": "SunShadows"
+              },
+              "Exposure": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "Ambient": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.55,
+                  "g": 0.62,
+                  "b": 0.75,
+                  "a": 1
+                }
+              },
+              "AmbientIntensity": {
+                "type": "System.Single",
+                "value": 0.6
+              },
+              "FogStart": {
+                "type": "System.Single",
+                "value": 10
+              },
+              "FogDensity": {
+                "type": "System.Single",
+                "value": 0.02
+              },
+              "FogColor": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.62,
+                  "g": 0.7,
+                  "b": 0.8,
+                  "a": 1
+                }
+              },
+              "SkyColor": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.15,
+                  "g": 0.45,
+                  "b": 0.87,
+                  "a": 1
+                }
+              },
+              "ShadowDistance": {
+                "type": "System.Single",
+                "value": 50
+              },
+              "ShadowResolution": {
+                "type": "System.UInt32",
+                "value": 2048
+              },
+              "ShadowCascades": {
+                "type": "System.UInt32",
+                "value": 4
+              },
+              "ShadowCascadeSplits": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0.1297287,
+                  "y": 0.27236068,
+                  "z": 0.48073712
+                }
+              },
+              "ShadowBias": {
+                "type": "System.Single",
+                "value": 0.0005
+              },
+              "ShadowNormalBias": {
+                "type": "System.Single",
+                "value": 0.02
+              },
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "Tonemap": {
+                "type": "xg.TonemapCurve",
+                "value": "Neutral"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fbe42ef6aa4f43adb4534f462e4e1394",
+      "name": "Music",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "7df8af4525cf4327",
+          "type": "xg.AudioSource, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Event": {
+                "type": "xg.AudioEvent",
+                "value": {
+                  "Guid": {
+                    "Hi": 17137204776894744554,
+                    "Lo": 11092421433371892625
+                  }
+                }
+              },
+              "Volume": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "Pitch": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "SpatialBlend": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Priority": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "MinDistance": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "MaxDistance": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "SourceRadius": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.AudioSourceFlags",
+                "value": "PlayOnStart"
+              },
+              "ConeInnerAngle": {
+                "type": "System.Single",
+                "value": 360
+              },
+              "ConeOuterAngle": {
+                "type": "System.Single",
+                "value": 360
+              },
+              "ConeOuterVolume": {
+                "type": "System.Single",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8fd7236cc7854943a70aac6a6333e1ea",
+      "name": "Sunny Block",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -7.7,
+          -0.48,
+          3
+        ],
+        "rotation": [
+          0.016643,
+          0.172849,
+          0.09439,
+          0.980274
+        ],
+        "scale": [
+          1.2,
+          1.2,
+          1.2
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "4db8b2a2f1d05e8099af4db3c00239cb",
+        "overrides": []
+      }
+    },
+    {
+      "id": "9363e3d9b8574cf383cf603951228e0f",
+      "name": "Coral Block",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -6.1,
+          -0.06,
+          4
+        ],
+        "rotation": [
+          -0.010127,
+          -0.130133,
+          0.076925,
+          0.988456
+        ],
+        "scale": [
+          1.3,
+          1.3,
+          1.3
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "7dbf61d532bd5c64a1745b91b3ce5d0d",
+        "overrides": []
+      }
+    },
+    {
+      "id": "d188ea1c29594e4cb671d991b4349b8b",
+      "name": "Duck",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -4.68,
+          -0.64,
+          -1
+        ],
+        "rotation": [
+          0.055603,
+          0.964324,
+          0.014899,
+          0.25839
+        ],
+        "scale": [
+          1.5,
+          1.5,
+          1.5
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "bf3e8c0a94865fdcb6e1b17a27a50246",
+        "overrides": []
+      }
+    },
+    {
+      "id": "c5a2dbd6d628458d830118b740708483",
+      "name": "Die",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -8.94,
+          -1.2,
+          0
+        ],
+        "rotation": [
+          0.023939,
+          0.215112,
+          0.10798,
+          0.970306
+        ],
+        "scale": [
+          1.3,
+          1.3,
+          1.3
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "13e37ba4fb7554e492446a38cfc76383",
+        "overrides": []
+      }
+    },
+    {
+      "id": "32faf1fb7fc34e27978cb2918833ed93",
+      "name": "Tangerine Mushroom",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -3.46,
+          0.34,
+          4
+        ],
+        "rotation": [
+          0,
+          0,
+          0.042748,
+          0.999086
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "e1db9322a84d57678e18365a7172a36c",
+        "overrides": []
+      }
+    },
+    {
+      "id": "b0984f12ef49457196308ca0a06c3b44",
+      "name": "Coral Pencil",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -10.54,
+          -1.47,
+          4
+        ],
+        "rotation": [
+          0.045234,
+          0.339016,
+          0.12428,
+          0.931438
+        ],
+        "scale": [
+          1.5,
+          1.5,
+          1.5
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "c0c2781806ca593b9db049e4b688d8ad",
+        "overrides": []
+      }
+    },
+    {
+      "id": "c15f5d927fe74b91a4f9801330c7735d",
+      "name": "Mint Car",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          4.24,
+          -1,
+          -1.5
+        ],
+        "rotation": [
+          -0.049914,
+          0.95241,
+          0.015738,
+          -0.300294
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "b41e4c8ded2c5a318dbbb09c90ef74fc",
+        "overrides": []
+      }
+    },
+    {
+      "id": "8004febad023476bbc45c14c3d2a488b",
+      "name": "Coral Robot",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          6.33,
+          -0.14,
+          2
+        ],
+        "rotation": [
+          -0.076925,
+          0.988456,
+          0.010127,
+          -0.130133
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "7b4b785b067351c5b24283ed2a4d0698",
+        "overrides": []
+      }
+    },
+    {
+      "id": "ae5a4a8c4df04d97b9db9a580b52c9ff",
+      "name": "Grape Block",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          8.14,
+          -0.4,
+          3.5
+        ],
+        "rotation": [
+          -0.021685,
+          0.215351,
+          -0.097813,
+          0.971384
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "8f41f4d455005231a1a8899b58fcb9a5",
+        "overrides": []
+      }
+    },
+    {
+      "id": "5f0ef6f83ea5448cbb4474a1005bd9ce",
+      "name": "Coral Mushroom",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          10,
+          -1.14,
+          1
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.123601,
+          0.992332
+        ],
+        "scale": [
+          1.7,
+          1.7,
+          1.7
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "7448492889eb5eb38d300970d1bbb6d2",
+        "overrides": []
+      }
+    },
+    {
+      "id": "2f2d11d80d72420188e0882a047f6a30",
+      "name": "Duck",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          7.7,
+          -1.41,
+          -1.5
+        ],
+        "rotation": [
+          -0.09439,
+          0.980274,
+          0.016643,
+          -0.172849
+        ],
+        "scale": [
+          1.1,
+          1.1,
+          1.1
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "bf3e8c0a94865fdcb6e1b17a27a50246",
+        "overrides": []
+      }
+    },
+    {
+      "id": "634399d584a943c0a7c32241705e215f",
+      "name": "Die",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          3.25,
+          0.3,
+          4.5
+        ],
+        "rotation": [
+          -0.01696,
+          0.422278,
+          -0.036372,
+          0.905578
+        ],
+        "scale": [
+          1.2,
+          1.2,
+          1.2
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "13e37ba4fb7554e492446a38cfc76383",
+        "overrides": []
+      }
+    },
+    {
+      "id": "1a4fc27f3c0d41e6ac198de5349e0690",
+      "name": "Grape Beach Ball",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          11.2,
+          -1,
+          4
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.139173,
+          0.990268
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "28d65b30e3995f348be889fca163982b",
+        "overrides": []
+      }
+    },
+    {
+      "id": "8174a4018a1043dc828fe17b249fba3a",
+      "name": "Tangerine Car",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          -2,
+          -1.33,
+          -3
+        ],
+        "rotation": [
+          0.021914,
+          0.865748,
+          0.012652,
+          0.49984
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "11b8fcba9a5c5668be001b8c1ac12773",
+        "overrides": []
+      }
+    },
+    {
+      "id": "b436ecd72c884511b0f9755c95ca3c4b",
+      "name": "Sky Block",
+      "parent": null,
+      "group": "6aae0e85372643519de1f454cc680c1e",
+      "transform": {
+        "position": [
+          5.07,
+          0.15,
+          5
+        ],
+        "rotation": [
+          -0.005473,
+          0.086984,
+          -0.062552,
+          0.994229
+        ],
+        "scale": [
+          1.2,
+          1.2,
+          1.2
+        ]
+      },
+      "components": [],
+      "prefab": {
+        "guid": "93350cab6e095a67b6f5aed716952b02",
+        "overrides": []
+      }
+    },
+    {
+      "id": "610436df455a4ca8a020342169ec502d",
+      "name": "Title Screen",
+      "parent": null,
+      "components": [
+        {
+          "id": "b5742171e10747ee",
+          "type": "xg.ui.UIDocument, xgSharedKit.Managed",
+          "fields": {
+            "Document": {
+              "type": "xg.ui.UIDocumentRef",
+              "value": {
+                "Guid": {
+                  "Hi": 16325560959514067199,
+                  "Lo": 10190758630662950477
+                }
+              }
+            },
+            "Theme": {
+              "type": "xg.ui.UIThemeRef",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "Order": {
+              "type": "System.Int32",
+              "value": 0
+            },
+            "OpenOnStart": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "Slots": {
+              "type": "xg.ui.UISlotBindings",
+              "value": {}
+            },
+            "Space": {
+              "type": "xg.ui.UISpace",
+              "value": "Screen"
+            },
+            "Size": {
+              "type": "xg.math.Vector2",
+              "value": {
+                "x": 1.92,
+                "y": 1.08
+              }
+            },
+            "PixelsPerMetre": {
+              "type": "System.Single",
+              "value": 1000
+            },
+            "FaceCamera": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "DoubleSided": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AlwaysOnTop": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AffectedByPost": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Texture": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "MaxDistance": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "BlockedBySolids": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "BlockingLayers": {
+              "type": "System.UInt32",
+              "value": 4294967295
+            }
+          }
+        },
+        {
+          "id": "9550be4e05434ac3",
+          "type": "SampleGame.MainMenu, SampleGame.CoreCLR",
+          "fields": {}
+        }
+      ]
+    },
+    {
+      "id": "322c1c3bdb8c4ae9b52527978733afa5",
+      "name": "Hill",
+      "parent": null,
+      "group": "4abc25db9e3440a0bde4d3d1c394c6a9",
+      "transform": {
+        "position": [
+          0,
+          -40,
+          8
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          80,
+          80,
+          80
+        ]
+      },
+      "components": [
+        {
+          "id": "be2e712c986842af",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "76c7613a72f147e798493d799167871c",
+      "name": "Sunburst",
+      "parent": null,
+      "group": "4abc25db9e3440a0bde4d3d1c394c6a9",
+      "transform": {
+        "position": [
+          0,
+          4,
+          70
+        ],
+        "rotation": [
+          -0.707107,
+          0,
+          0,
+          0.707107
+        ],
+        "scale": [
+          24,
+          1,
+          24
+        ]
+      },
+      "components": [
+        {
+          "id": "12327b537b104f34",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7543404486235080533,
+                    "Lo": 11967586166024889392
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6978565421338479072,
+                    "Lo": 10503571897985289773
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "3e6e0c37e0e040a5",
+          "type": "SampleGame.Spinner, SampleGame.CoreCLR",
+          "fields": {
+            "Speed": {
+              "type": "System.Single",
+              "value": 3
+            },
+            "SpeedCurve": {
+              "type": "xg.math.FloatCurve",
+              "value": {
+                "preWrap": "Clamp",
+                "postWrap": "Loop",
+                "keys": [
+                  [
+                    0,
+                    1,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2,
+                    0,
+                    0
+                  ],
+                  [
+                    2,
+                    1,
+                    -1,
+                    -1
+                  ]
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "guid": "37a365c730564801a52b24cbc5b444f2",
+  "tags": [],
+  "importer": {
+    "import": {
+      "loadType": "decompressed",
+      "forceMono": false,
+      "sampleRate": 0
+    },
+    "process": {
+      "event": {
+        "id": "Click",
+        "useAs": "variation",
+        "volume": 1,
+        "pitch": 1,
+        "loop": false,
+        "spatial": true,
+        "minDistance": 1,
+        "maxDistance": 50,
+        "maxPlaying": 0,
+        "oldUsesPlay": "5557c6d4aa1f4a5595c6cac3e170b9cf"
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "audioclip",
+      "path": "",
+      "guid": "fb77ac1d191c42338184618fdcef1225"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "guid": "994568bb531645c58016b170d952114a",
+  "id": "UIOpen",
+  "tags": [],
+  "volume": [
+    0.55,
+    0.55
+  ],
+  "pitch": [
+    1,
+    1
+  ],
+  "loop": false,
+  "spatial": false,
+  "minDistance": 1,
+  "maxDistance": 50,
+  "maxPlaying": 1,
+  "bus": "UI",
+  "middleware": "",
+  "excludeFromBuild": false,
+  "variations": [
+    {
+      "clip": "9d162a2657ac4a0ea763950f67a8d1b4",
+      "name": "Open",
+      "weight": 1
+    }
+  ]
+}

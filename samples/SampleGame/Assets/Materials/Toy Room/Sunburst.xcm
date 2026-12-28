@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "60d8d846d4b449e091c42efdac304e2d",
+    "tags": [
+      "katamari",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "393d013e5cd84cb1a45c48c4f0e81260"
+      }
+    ],
+    "names": {
+      "5d19659d4e424e199d4b266b576d55df": "Assets/Shaders/surface.sunburst.hlsl"
+    }
+  },
+  "shader": "5d19659d4e424e199d4b266b576d55df",
+  "params": {},
+  "textures": {}
+}

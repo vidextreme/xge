@@ -27,6 +27,7 @@ namespace SampleGame
             if (Actor.FindID("On") is { } lamp)
                 ActorTree.SetActive(lamp, true);
             Sound.Play(Actor);
+            BallHUD.Say("Checkpoint!");
             Debug.Log($"[Project] Checkpoint {Actor.Name}");
         }
 

@@ -1,0 +1,345 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "6bbb25dfad6e45aa9b7f0adf062e8e33",
+    "tags": [
+      "gameplay",
+      "katamari"
+    ],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "00d5617ae6b54ae48e4c83271afbd345"
+      }
+    ],
+    "names": {
+      "89b67fc3586746e59dd8e75a0f81943a": "Assets/UI/Ball/BallPause.xui",
+      "b655da1964744bb68f035afe02034130": "Assets/UI/Ball/LevelComplete.xui",
+      "ddb373c3513f4147a6beab9c25ed7369": "Assets/UI/Ball/BallHUD.xui",
+      "ff525fb5e1084326977112c1b6d20238": "Assets/Controls/Menu.xcc"
+    }
+  },
+  "actors": [
+    {
+      "id": "3a541ee2db3741e59ac3f5b77b259f4c",
+      "name": "Ball HUD",
+      "parent": null,
+      "components": [
+        {
+          "id": "52bd7c7915e0439c",
+          "type": "xg.ui.UIDocument, xgSharedKit.Managed",
+          "fields": {
+            "Document": {
+              "type": "xg.ui.UIDocumentRef",
+              "value": {
+                "Guid": {
+                  "Hi": 15975239585932198215,
+                  "Lo": 12015229543010628457
+                }
+              }
+            },
+            "Theme": {
+              "type": "xg.ui.UIThemeRef",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "Order": {
+              "type": "System.Int32",
+              "value": 0
+            },
+            "OpenOnStart": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "Slots": {
+              "type": "xg.ui.UISlotBindings",
+              "value": {}
+            },
+            "Space": {
+              "type": "xg.ui.UISpace",
+              "value": "Screen"
+            },
+            "Size": {
+              "type": "xg.math.Vector2",
+              "value": {
+                "x": 1.92,
+                "y": 1.08
+              }
+            },
+            "PixelsPerMetre": {
+              "type": "System.Single",
+              "value": 1000
+            },
+            "FaceCamera": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "DoubleSided": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AlwaysOnTop": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AffectedByPost": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Texture": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "MaxDistance": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "BlockedBySolids": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "BlockingLayers": {
+              "type": "System.UInt32",
+              "value": 4294967295
+            }
+          }
+        },
+        {
+          "id": "05303fcce7e8427b",
+          "type": "SampleGame.BallHUD, SampleGame.CoreCLR",
+          "fields": {
+            "Results": {
+              "type": "xg.ComponentRef`1[[xg.ui.UIDocument, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "c095d9d535a34fcb9ebfc1f6031b10e2"
+              }
+            },
+            "ResultsDelay": {
+              "type": "System.Single",
+              "value": 1.2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "faa1d814398642eb9e104cc8a00c86d2",
+      "name": "Pause Menu",
+      "parent": null,
+      "components": [
+        {
+          "id": "48148149a8d64b9a",
+          "type": "xg.ui.UIDocument, xgSharedKit.Managed",
+          "fields": {
+            "Document": {
+              "type": "xg.ui.UIDocumentRef",
+              "value": {
+                "Guid": {
+                  "Hi": 9923259305935980261,
+                  "Lo": 11374095232917410874
+                }
+              }
+            },
+            "Theme": {
+              "type": "xg.ui.UIThemeRef",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "Order": {
+              "type": "System.Int32",
+              "value": 20
+            },
+            "OpenOnStart": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Slots": {
+              "type": "xg.ui.UISlotBindings",
+              "value": {}
+            },
+            "Space": {
+              "type": "xg.ui.UISpace",
+              "value": "Screen"
+            },
+            "Size": {
+              "type": "xg.math.Vector2",
+              "value": {
+                "x": 1.92,
+                "y": 1.08
+              }
+            },
+            "PixelsPerMetre": {
+              "type": "System.Single",
+              "value": 1000
+            },
+            "FaceCamera": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "DoubleSided": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AlwaysOnTop": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AffectedByPost": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Texture": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "MaxDistance": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "BlockedBySolids": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "BlockingLayers": {
+              "type": "System.UInt32",
+              "value": 4294967295
+            }
+          }
+        },
+        {
+          "id": "9092a8ab077d44ea",
+          "type": "SampleGame.PauseMenu, SampleGame.CoreCLR",
+          "fields": {
+            "Controls": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 18397872662531031846,
+                  "Lo": 10912523995300627000
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "c095d9d535a34fcb9ebfc1f6031b10e2",
+      "name": "Level Complete",
+      "parent": null,
+      "components": [
+        {
+          "id": "94b5610dc76e4b9d",
+          "type": "xg.ui.UIDocument, xgSharedKit.Managed",
+          "fields": {
+            "Document": {
+              "type": "xg.ui.UIDocumentRef",
+              "value": {
+                "Guid": {
+                  "Hi": 13138647290517670838,
+                  "Lo": 10305180419355787568
+                }
+              }
+            },
+            "Theme": {
+              "type": "xg.ui.UIThemeRef",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "Order": {
+              "type": "System.Int32",
+              "value": 10
+            },
+            "OpenOnStart": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Slots": {
+              "type": "xg.ui.UISlotBindings",
+              "value": {
+                "HUD": {
+                  "$actorRef": "3a541ee2db3741e59ac3f5b77b259f4c"
+                }
+              }
+            },
+            "Space": {
+              "type": "xg.ui.UISpace",
+              "value": "Screen"
+            },
+            "Size": {
+              "type": "xg.math.Vector2",
+              "value": {
+                "x": 1.92,
+                "y": 1.08
+              }
+            },
+            "PixelsPerMetre": {
+              "type": "System.Single",
+              "value": 1000
+            },
+            "FaceCamera": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "DoubleSided": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AlwaysOnTop": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "AffectedByPost": {
+              "type": "System.Boolean",
+              "value": false
+            },
+            "Texture": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 0,
+                  "Lo": 0
+                }
+              }
+            },
+            "MaxDistance": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "BlockedBySolids": {
+              "type": "System.Boolean",
+              "value": true
+            },
+            "BlockingLayers": {
+              "type": "System.UInt32",
+              "value": 4294967295
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
