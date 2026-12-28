@@ -29,6 +29,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 - **Physics:** a backend-neutral `PhysicsSystem` with a Jolt backend DLL, rigid bodies and colliders (primitives, convex hulls and triangle meshes cooked from models) as data components, a fixed update clock, contacts, triggers and queries. See [Physics](docs/xge-physics.md).
 - **Audio:** a backend-neutral `AudioSystem` with a miniaudio backend DLL, audio events with variations, a mixer, 3D sources, walls that muffle sound by physics material, reverb zones and portals. See [Audio](docs/xge-audio.md).
 - **Choreo Graph:** a node graph that directs actors: which Steps run and when, with the Steps written in C#, named slots, a Blackboard, signals, a preview in edit mode and breakpoints. See [Choreo Graph](docs/xge-choreo-graph.md).
+- **Game UI:** UI Documents for layout and values, UI Themes for the look, and Choreo Graphs for what happens on screen. With a UI Designer, a UI Theme Editor, bindings to C# components, keyboard and gamepad focus, UI in the world and on textures, and text in Arabic, Hebrew, Thai and Hindi. See [Making game UI](docs/xge-ui.md).
 - **Render graph:** one graph per frame on DX12 and Vulkan, with culling, barrier planning, aliased transient memory and parallel recording. Native modules and C# scripts add their own passes as render features with slots and settings, and pipeline assets arrange them without code. See [Render graph](docs/xge-rendergraph.md).
 - **Reflection codegen:** a Tree-sitter tool (`xgReflectGen`) generates type schemas from `XG_SERIALIZABLE` / `XG_FIELD` / `XG_ENUM` markers, used for JSON, message codecs and C# enums.
 - **Config-driven module tree:** `gameconfig.json` (or any file passed with `--config`) describes the engine settings and the whole module tree, so the editor, the Project Hub and a game runtime are just different configs.
@@ -58,8 +59,9 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 | Physics | 🟡 Working, early | `PhysicsSystem` with the `xgPhysicsJolt` backend (Jolt 5.7.0): `RigidBody`, `ColliderShape` (box, sphere, capsule, cylinder), `ColliderMesh` (convex hull or triangle mesh per model, mesh or submesh, set up in the Model Editor's Collision tab), physics materials, zones, layers, contacts and triggers, ray casts and overlaps, play mode reset, gizmos. Bodies, colliders and joints on archetype elements. A character controller is planned. See [Physics](docs/xge-physics.md). |
 | Audio | 🟡 Working, early | `AudioSystem` with the `xgAudioMiniaudio` backend: clips and streaming, audio events with variations (Audio Events editor), `AudioSource` and `AudioListener`, buses and voice limits (Audio Mixer), occlusion and transmission through physics materials, `ReverbZone`, `AudioPortal`, the Audio panel and a level meter in the status bar. FMOD and Wwise backends and HRTF are planned. See [Audio](docs/xge-audio.md). |
 | Choreo Graph | 🟡 Working, early | Choreo Graph Editor, `ChoreoDriver`, Steps as classes or `[Step]` functions, Step assets, compositions, slots, Blackboard, signals, subpages, preview, live values and breakpoints. More Steps, graphs in graphs and network play are planned. See [Choreo Graph](docs/xge-choreo-graph.md). |
+| Game UI | 🟡 Working, early | `UIDocument` with `.xui` documents (rows, columns, grids, lists, scroll areas, nested documents), `.xut` themes with tokens, styles and states, bindings and events, a Choreo Graph per document, gradients, shadows, masks and background blur, screen, world and render texture UI, right to left layout and fallback fonts. UI Designer and UI Theme Editor. A timeline and sprite atlases are planned. See [Making game UI](docs/xge-ui.md). |
 | Immediate UI kit (`xgImUIKit`) | 🟢 Working | Panels, menus, widgets, virtualized lists, modals, layout groups (`Gui.Horizontal`/`Vertical`/`FlexibleSpace`), FreeType fonts (Noto), per-monitor DPI. Multi-viewport on DX12 and SDL GPU. |
-| Editor UI | 🟡 Partial | Editor shell (`EditorUI: true`: main menu, toolbar, status bar, dock layout) with real panels: Scene and Game (render views drawing the scene's meshes and objects; the Game view renders through the main `Camera` component), Hierarchy (grouped by scene, with create, rename and delete), Inspector (drawn by Unity-style property drawers; read-only previews of scripts, shaders and Markdown documents), Console, Navigator, Tools, Modules, Material Editor, Archetype Editor, Model Editor, Pipeline Editor and the Frame panel. Right-click context menus open at the cursor; tools add entries by implementing `IContextMenuTool` (the Navigator's asset and create menus use it). Asset names are shown without their file extensions; Rename is a shared dialog ("Rename Texture", with the item's thumbnail) that keeps the extension. |
+| Editor UI | 🟡 Partial | Editor shell (`EditorUI: true`: main menu, toolbar, status bar, dock layout) with real panels: Scene and Game (render views drawing the scene's meshes and objects; the Game view renders through the main `Camera` component), Hierarchy (grouped by scene, with create, rename and delete), Inspector (drawn by Unity-style property drawers; read-only previews of scripts, shaders and Markdown documents), Console, Navigator, Tools, Modules, Material Editor, Archetype Editor, Model Editor, Pipeline Editor, UI Designer, UI Theme Editor and the Frame panel. Right-click context menus open at the cursor; tools add entries by implementing `IContextMenuTool` (the Navigator's asset and create menus use it). Asset names are shown without their file extensions; Rename is a shared dialog ("Rename Texture", with the item's thumbnail) that keeps the extension. |
 | Game projects | 🟡 Working, early | Create and open project folders (`--project`, `--new-project`), auto-build the C# scripts, and load them into the editor as `game.project`. Scripts under `Editor` folders build into a separate editor-only assembly (property drawers, tools). Create Script generates a script from engine or project base types; double-clicking a script opens it in Visual Studio, VS Code, Rider or the system default. Project Settings > Game sets the start scene and window. Next: player packaging and a NativeAOT player build. |
 | Project Hub | 🟢 Working | Double-click `gameroot\bin\xgHub.lnk` (written by the build) or run `xge.exe --config hub.config`: add, create, open and remove projects, with a preview image per project. Projects open without a console window; each row has an "Open with console" button. Empty Tree opens the Modules panel on its own, and Run Config... runs any config file with overrides and remembers recent ones. |
 | Renderers (DX12, Vulkan) | 🟢 Working | One codebase (`xgRenderGraph`) over an internal bindless RHI: both backends have the same features and matching captures. Swap chains for every UI window, offscreen render views, BC/RGBA textures with mips, meshes, project surface shaders and materials, lights with sun shadows, HDR with an output transform, forward and deferred base pipelines, instanced draws over a bindless GPU scene, render textures, readback (thumbnails). |
@@ -169,6 +171,7 @@ xgRenderGraph  → Internal RHI, render graph, base pipelines and render feature
 Renderers      → DX12 (D3D12MA) and Vulkan (VMA, volk) devices over xgRenderGraph; xgShaders holds the built-in HLSL
 Physics        → xgPhysicsJolt (Jolt Physics backend DLL)
 Script hosts   → CoreCLR (hostfxr), Native + NativeAOT (xgScriptNative, also the C exports for managed code)
+Game UI        → xgUI (retained game UI: layout, text, input, styles, animation; static lib)
 Kernels        → xgEditorKernel (editor UI wiring), xgGameKernel (scene graphs, actor exports)
 UI kit         → xgImUIKit (immediate-mode UI, the only Dear ImGui user), xgImUIKit.Managed (C#)
 Kits           → xgSharedKit, xgEditorKit (UIHostSession), xgSharedKit.Managed (C# runtime, actors, Debug),
@@ -322,6 +325,30 @@ Walls muffle 3D sounds by their physics material, reverb zones give rooms an ech
 
 ![The AudioRooms sample in play mode](docs/images/audio-rooms.png)
 
+### Game UI
+
+```csharp
+[RequireComponent(typeof(UIDocument))]
+public sealed class RewardWindow : Component
+{
+    public int Reward = 250;                     // a text of the document shows "+{Self > RewardWindow.Reward}"
+    public bool IsBig => Reward >= 500;          // turns on the state "Big" of its style
+
+    public void Show() => GetComponent<UIDocument>()?.Open();
+
+    [Step("Give Reward")]                        // a node in the document's Choreo Graph, after the Collect button
+    public static void Give(SlotRef<UIDocument> document) =>
+        Debug.Log($"+{document.Object.Actor.GetComponent<RewardWindow>()!.Reward} coins");
+}
+```
+
+The document says what is on the screen, the theme how it looks, and the graph what happens when it opens, is used and closes. [Making game UI](docs/xge-ui.md) builds this window step by step.
+
+| | |
+|---|---|
+| ![The main menu of Katamari Demosy](docs/images/ui-katamari-menu.png) | ![The size, the clock and the keys during a level](docs/images/ui-katamari-hud.png) |
+| ![The pause menu](docs/images/ui-katamari-pause.png) | ![The results of a level](docs/images/ui-katamari-complete.png) |
+
 ---
 
 ## Repository structure
@@ -336,7 +363,7 @@ XGE/
 │   └── sdk/                  # Game project SDK and template, installed by the build (generated)
 ├── samples/                  # Sample projects (SampleGame)
 └── xgEngine/                 # Engine source (XGE.slnx)
-    ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, ufbx, D3D12MA, VMA, volk, DXC
+    ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, ufbx, D3D12MA, VMA, volk, DXC, Yoga, HarfBuzz, SheenBidi, ICU (Thai word list), miniaudio
     ├── templates/            # Game project template (GameProject/) and SDK props/targets (sdk/)
     ├── tools/xgReflectGen/   # Reflection code generator
     ├── tools/verify/         # Math test suites (native + managed), ImUIParity.ps1
@@ -349,6 +376,7 @@ XGE/
     ├── xgRendererVulkan/     # Vulkan renderer module (device over xgRenderGraph)
     ├── xgShaders/            # Built-in HLSL shaders, compiled by DXC to DXIL and SPIR-V
     ├── xgPhysicsJolt/        # Jolt Physics backend module
+    ├── xgUI/                 # Game UI: layout, text shaping, input, styles, animation (static lib)
     ├── xgScriptCoreCLR/      # CoreCLR script host
     ├── xgScriptNative/       # Native / NativeAOT script host + C exports (projects, UI host, dialogs)
     ├── xgImUIKit/            # Immediate-mode UI kit (Dear ImGui + FreeType, C ABI, C++ wrapper)
@@ -380,6 +408,7 @@ XGE/
 - [Data and assets](docs/xge-data.md) — asset GUIDs and metas, the Library pipeline, chunk files, runtime resources, textures, meshes, shaders, materials, archetypes, collision data, game settings
 - [Physics](docs/xge-physics.md) — the PhysicsSystem and Jolt backend, configuration, frame order, rigid bodies and colliders, fixed updates, contacts, queries
 - [Choreo Graph](docs/xge-choreo-graph.md) — the editor panel, compositions, writing Steps and conditions, signals, playing from code, preview and debugging
+- [Making game UI](docs/xge-ui.md) — a reward window from start to finish, themes, layout, bindings and events, graphs for UI, world and texture UI, with Katamari Demosy as the larger example and screenshots
 - [Audio](docs/xge-audio.md) — audio events, sources and the listener, the mixer, walls, reverb zones, portals, the panels and overlays, with screenshots and code samples
 - [Render graph](docs/xge-rendergraph.md) — why a graph, layers, views and base pipelines, render features in C# and C++, pass shaders, pipeline assets and the Pipeline Editor, profiles and volumes, render textures, the Frame panel
 - [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md) — what archetypes are for, Objects, Jointers and Composition Actors, a tour of the editor with screenshots, placing and scripting archetypes

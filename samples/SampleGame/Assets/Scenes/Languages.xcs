@@ -3,6 +3,13 @@
   "meta": {
     "guid": "9f3ec981b1e94063ba83f34008324f84",
     "tags": [],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "7cfb83a33d484437becff26a1145bcb3"
+      }
+    ],
     "names": {
       "6553384445cf4c42848e83ad5412d508": "Assets/UI/ArabicMenu.xui",
       "f02400eb3fc0400bba154e0e301c0af2": "Assets/UI/Languages.xui"
