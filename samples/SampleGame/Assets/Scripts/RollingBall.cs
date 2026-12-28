@@ -17,7 +17,7 @@ namespace SampleGame
 
     // Rolls its rigid body with the Move control, relative to the main camera. The push is a torque, so the grip of the
     // floor's physics material matters: Ice is slippery. A smaller direct push keeps some control in the air. See Ball in
-    // Scenes/KatamariDemosy.
+    // Scenes/KatamariDemoSee.
     [ComponentIcon("Game")]
     [ComponentDescription("Rolls its Rigid Body with a Control Profile (.xcc) for BallControlID, and puts it back at the last checkpoint.")]
     [RequireComponent(typeof(RigidBody))]

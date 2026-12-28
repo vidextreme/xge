@@ -60,8 +60,8 @@
             "name": "Sunburst",
             "type": "Image",
             "values": {
-              "Width": 2400,
-              "Height": 2400,
+              "Width": 4800,
+              "Height": 4800,
               "AnchorX": "Center",
               "AnchorY": "Center",
               "X": 0,

@@ -12,7 +12,7 @@ Game UI is made of three assets, each with one job:
 
 The **UIDocument** component on an actor shows a document in the game. C# does the game's part: it holds the values and does the work the graph asks for.
 
-Try it: open `samples/SampleGame`, load `Assets/Scenes/MainMenu.xcs` and press **Play**. That is the title of Katamari Demosy, and all of its UI is made as described here.
+Try it: open `samples/SampleGame`, load `Assets/Scenes/MainMenu.xcs` and press **Play**. That is the title of Katamari Demo-see, and all of its UI is made as described here.
 
 | | |
 | --- | --- |
@@ -26,7 +26,7 @@ Try it: open `samples/SampleGame`, load `Assets/Scenes/MainMenu.xcs` and press *
 | [Layout](#layout) | Making it fit every screen |
 | [Values and events](#values-and-events) | Showing what scripts know, and calling them |
 | [Graphs for UI](#graphs-for-ui) | Opening, closing, questions and pages |
-| [A whole game: Katamari Demosy](#a-whole-game-katamari-demosy) | How the parts work together |
+| [A whole game: Katamari Demo-see](#a-whole-game-katamari-demo-see) | How the parts work together |
 | [In the world and on textures](#in-the-world-and-on-textures) | Screens that are part of the level |
 | [Rules of thumb](#rules-of-thumb) | What to put where |
 | [When something doesn't happen](#when-something-doesnt-happen) | Common causes |
@@ -185,7 +185,7 @@ Press **Play**. The button has the focus, so Enter works as well as the mouse. S
 
 A state only holds what differs. When several are on, the lower one in this table wins.
 
-![Button.Toy of Katamari Demosy in all its states: the focused one is red, larger and tilted](images/ui-theme-katamari.png)
+![Button.Toy of Katamari Demo-see in all its states: the focused one is red, larger and tilted](images/ui-theme-katamari.png)
 
 - Name styles `Type.Role`: `Button.Main`, `Text.Title`, `Panel.Card`.
 - **Based On** makes a variant. It holds only its differences. A theme can be based on another theme as well.
@@ -239,7 +239,7 @@ A **binding** reads a public field or property once a frame: `Slot > Component.M
 - **Fallback** is shown while the slot is empty.
 - Sliders, toggles and text inputs can write back, for an options menu.
 
-Make one small component per screen that holds its values, ready to show. This is a part of the one behind the Katamari Demosy HUD:
+Make one small component per screen that holds its values, ready to show. This is a part of the one behind the Katamari Demo-see HUD:
 
 ```csharp
 public string Size { get; private set; } = "1.00 m";
@@ -285,7 +285,7 @@ Two signals work by their name:
 - **Back** is sent by Esc, or B on a gamepad.
 - **Closing** is sent when the document is asked to close, by a Step or from code. Put everything that has to happen at the end there: the animation, a sound, `Time.Scale` back to 1. Then no way of closing can skip it. The document closes when these flows are over, after 5 seconds at the latest.
 
-This is the pause menu of Katamari Demosy:
+This is the pause menu of Katamari Demo-see:
 
 ![The graph of the pause menu: the opening flow on the left, one flow per button, and Closing on the right](images/ui-pause-graph.png)
 
@@ -305,7 +305,7 @@ Good to know:
 
 ---
 
-## A whole game: Katamari Demosy
+## A whole game: Katamari Demo-see
 
 | Screen | Document | Shows |
 | --- | --- | --- |

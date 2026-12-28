@@ -175,7 +175,7 @@
           },
           {
             "id": "f0000003",
-            "name": "Demosy",
+            "name": "Demo-see",
             "type": "Row",
             "values": {
               "WidthMode": "Fit",
@@ -247,6 +247,21 @@
                 }
               },
               {
+                "id": "f0000027",
+                "name": "Dash",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "-",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Orange",
+                  "Rotation": -4,
+                  "OffsetY": 4
+                }
+              },
+              {
                 "id": "f0000025",
                 "name": "S",
                 "type": "Text",
@@ -263,17 +278,32 @@
               },
               {
                 "id": "f0000026",
-                "name": "Y",
+                "name": "E2",
                 "type": "Text",
                 "style": "Text.Title Letter",
                 "values": {
-                  "Text": "Y",
+                  "Text": "E",
                   "WidthMode": "Fit",
                   "HeightMode": "Fit",
                   "FontSize": 200,
                   "Color": "$Red",
                   "Rotation": -5,
                   "OffsetY": 10
+                }
+              },
+              {
+                "id": "f0000028",
+                "name": "E3",
+                "type": "Text",
+                "style": "Text.Title Letter",
+                "values": {
+                  "Text": "E",
+                  "WidthMode": "Fit",
+                  "HeightMode": "Fit",
+                  "FontSize": 200,
+                  "Color": "$Yellow",
+                  "Rotation": 6,
+                  "OffsetY": -8
                 }
               }
             ]

@@ -14,6 +14,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 - [Getting started](#getting-started)
 - [Architecture](#architecture)
 - [A taste of the API](#a-taste-of-the-api)
+- [SampleGame](#samplegame)
 - [Repository structure](#repository-structure)
 - [Documentation](#documentation)
 - [Roadmap](#roadmap)
@@ -346,8 +347,30 @@ The document says what is on the screen, the theme how it looks, and the graph w
 
 | | |
 |---|---|
-| ![The main menu of Katamari Demosy](docs/images/ui-katamari-menu.png) | ![The size, the clock and the keys during a level](docs/images/ui-katamari-hud.png) |
+| ![The main menu of Katamari Demo-see](docs/images/ui-katamari-menu.png) | ![The size, the clock and the keys during a level](docs/images/ui-katamari-hud.png) |
 | ![The pause menu](docs/images/ui-katamari-pause.png) | ![The results of a level](docs/images/ui-katamari-complete.png) |
+
+---
+
+## SampleGame
+
+`samples/SampleGame` has a scene for each feature (archetypes, physics, lights, audio, Choreo Graph, game UI) and a small game that uses them together: **Katamari Demo-see**. Roll a ball through an obstacle course, and it grows by everything that sticks to it.
+
+![The ball in level 1, on its way to the first gate](samples/SampleGame/ProjectSettings/project-thumb.png)
+
+```powershell
+cd gameroot\bin
+.\xge.exe --project ..\..\samples\SampleGame
+```
+
+Open `Assets/Scenes/MainMenu` and press **Play**.
+
+The project also links two kits from `samples/SampleKits`:
+
+- **DLCFun** adds a second level with boost pads, magnets, crumbling tiles and moving platforms, the way a DLC would. The game runs without it too.
+- **EditorTools** adds level building tools to the editor, such as the Track Builder.
+
+[SampleGame and the Sample Kits](docs/xge-samplegame.md) explains the scenes, the game's scripts and the kits, with tutorials for adding a toy, a mechanic, a track, a level and a kit of your own.
 
 ---
 
@@ -361,7 +384,7 @@ XGE/
 │   ├── editor/               # Editor assets (Noto/DejaVu fonts, icon)
 │   ├── coreclr/              # Bundled .NET runtime for the CoreCLR host
 │   └── sdk/                  # Game project SDK and template, installed by the build (generated)
-├── samples/                  # Sample projects (SampleGame)
+├── samples/                  # SampleGame, and the kits it links (SampleKits)
 └── xgEngine/                 # Engine source (XGE.slnx)
     ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, ufbx, D3D12MA, VMA, volk, DXC, Yoga, HarfBuzz, SheenBidi, ICU (Thai word list), miniaudio
     ├── templates/            # Game project template (GameProject/) and SDK props/targets (sdk/)
@@ -397,6 +420,7 @@ XGE/
 
 ## Documentation
 
+- [SampleGame and the Sample Kits](docs/xge-samplegame.md) — the sample scenes, how Katamari Demo-see works, the DLCFun and EditorTools kits, and tutorials
 - [Building on Linux and WSL](docs/xge-build-linux.md) — packages, copying the source into WSL, the CMake build, running the editor through WSLg, troubleshooting
 - [Building a game](docs/xge-player.md) — a folder that runs without .NET or the editor: how to build it, what's in it, what differs
 - [Command line and config files](docs/xge-command-line.md) — xge options, startup order, `EngineConfig` and `ScriptModules`, shipped configs, game settings, examples
@@ -408,7 +432,7 @@ XGE/
 - [Data and assets](docs/xge-data.md) — asset GUIDs and metas, the Library pipeline, chunk files, runtime resources, textures, meshes, shaders, materials, archetypes, collision data, game settings
 - [Physics](docs/xge-physics.md) — the PhysicsSystem and Jolt backend, configuration, frame order, rigid bodies and colliders, fixed updates, contacts, queries
 - [Choreo Graph](docs/xge-choreo-graph.md) — the editor panel, compositions, writing Steps and conditions, signals, playing from code, preview and debugging
-- [Making game UI](docs/xge-ui.md) — a reward window from start to finish, themes, layout, bindings and events, graphs for UI, world and texture UI, with Katamari Demosy as the larger example and screenshots
+- [Making game UI](docs/xge-ui.md) — a reward window from start to finish, themes, layout, bindings and events, graphs for UI, world and texture UI, with Katamari Demo-see as the larger example and screenshots
 - [Audio](docs/xge-audio.md) — audio events, sources and the listener, the mixer, walls, reverb zones, portals, the panels and overlays, with screenshots and code samples
 - [Render graph](docs/xge-rendergraph.md) — why a graph, layers, views and base pipelines, render features in C# and C++, pass shaders, pipeline assets and the Pipeline Editor, profiles and volumes, render textures, the Frame panel
 - [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md) — what archetypes are for, Objects, Jointers and Composition Actors, a tour of the editor with screenshots, placing and scripting archetypes

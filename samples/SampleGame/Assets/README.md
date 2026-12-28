@@ -17,11 +17,11 @@ A tour of the engine's features. Open [Scenes/Circus](Scenes/Circus.xcs), press 
 - **Lights**: one of each type. Sunlight is Directional and Warm Light is a Point light, both with shadows; Cool Light is a Point light without. Tent Spot is a Spot light with shadows on Blocky, and Fill is Ambient. Environment sets the sky, the ambient light and the fog.
 - **Main Camera**: the Game panel and Standalone play render through it.
 
-## KatamariDemosy
+## Katamari Demo-see
 
-Open [Scenes/MainMenu](Scenes/MainMenu.xcs) (the project's Start Scene) and press **Play** for the whole game, or [Scenes/KatamariDemosy](Scenes/KatamariDemosy.xcs) to start in level 1. Roll the ball over things smaller than it. They stick, the ball grows, and the gates open for a bigger ball.
+Open [Scenes/MainMenu](Scenes/MainMenu.xcs) (the project's Start Scene) and press **Play** for the whole game, or [Scenes/KatamariDemoSee](Scenes/KatamariDemoSee.xcs) to start in level 1. Roll the ball over things smaller than it. They stick, the ball grows, and the gates open for a bigger ball.
 
-- **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls, the mouse or the right stick looks around, R or North goes back to the last checkpoint. Esc, P or Start pauses.
+- **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls. Hold the right mouse button and move the mouse to look around, or use the arrow keys or the right stick. R or North goes back to the last checkpoint. Esc, P or Start pauses.
 - **Course**: Play Mat, Climb, Gate A (1.6 m), Bumper Yard, Dark Hall, Gate B (2.4 m), Goal. The lamps on a gate turn green when the ball is large enough.
 - Hitting a wall hard knocks the last things off the ball. Falling puts it back at the checkpoint.
 - **Game UI**: [Mainmenu](UI/Mainmenu.xui) is the title and the menu. The size, clock, messages, pause menu and results are in `UI/Ball`, on the actors of [Scenes/BallUI](Scenes/BallUI.xcs), which GameRunner loads next to every level. The look comes from [BallTheme](UI/BallTheme.xut), the animations and buttons from the Choreo Graphs in `Choreo`.
@@ -41,7 +41,7 @@ Open [Scenes/LightsAndShadows](Scenes/LightsAndShadows.xcs) and press **Play**: 
 - **Indoors**: sunlight falls through the door and the windows. Pendant (Spot) swings over the table, and Wandering Lantern (Point) circles inside a ring of columns. Gallery Spot stays still, but the statue in front of it turns.
 - **Bulbs** use [surface.glow.hlsl](Shaders/surface.glow.hlsl), which casts no shadow, so a light can shine from inside its bulb.
 - **Main Camera** has [ViewTour](Scripts/Motion/ViewTour.cs), which moves between the children of Viewpoints. Move one to change the tour, or disable the component to stay in the yard.
-- A view uses the first 8 lights that aren't Ambient. To add more, turn others off, as `NearestLights` does in KatamariDemosy.
+- A view uses the first 8 lights that aren't Ambient. To add more, turn others off, as `NearestLights` does in Katamari Demo-see.
 
 ## Audio
 
@@ -86,7 +86,7 @@ Runtime scripts are everything under Assets except Editor folders. Gameplay scri
 - [RingSpinner.cs](Scripts/Motion/RingSpinner.cs): `OnUpdate` over the actor's children (`ActorTree.GetChildren`). See Tower Ring.
 - [Orbiter.cs](Scripts/Motion/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
 - [Bobber.cs](Scripts/Motion/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.
-- The ball game (see KatamariDemosy):
+- The ball game (see Katamari Demo-see):
   - [RollingBall.cs](Scripts/RollingBall.cs): reads [Controls/Ball](Controls/Ball.xcc) and pushes the ball in `OnFixedUpdate`.
   - [StickyBall.cs](Scripts/StickyBall.cs) and [Sticky.cs](Scripts/Sticky.cs): picking things up, growing, and losing things in a crash.
   - [BallCamera.cs](Scripts/BallCamera.cs): the 3rd person camera. It reads the look input every frame and follows in `OnFixedUpdate`, at the rate the ball moves.
@@ -150,8 +150,8 @@ The star in the Navigator's toolbar has a few saved searches:
 
 The project links two folder kits from `samples/SampleKits` (the Kits panel, Tools > View > Tool Windows > Kits, lists them; `ProjectSettings/Kits.json` records them). Each kit folder holds one `.xam`, which builds that folder into a DLL named after it.
 
-- `xg.SampleKits.EditorTools` (Editor): adds the Track Builder (builds a course piece by piece), Drop to Ground, Randomize and Count Selected to Tools > Sample Kits > Editor Kit.
-- `xg.SampleKits.DLCFun` (Runtime): extras for the game, as a DLC would add them. Level 2 of KatamariDemosy (`Scenes/Level2` in the kit), its components (`BoostPad`, `Magnet`, `CrumblingTile`, `Shuttle`, `Pulse`) with their sounds, and the Red material, which Circus and Physics use. To build the game without it, turn the kit off in the build profile: the game then ends after level 1.
+- `xg.SampleKits.EditorTools` (Editor): adds the Track Builder (builds a course piece by piece), Drop to Ground and Randomize to Tools > Sample Kits > Level, and Count Selected to Tools > Sample Kits > Editor Kit.
+- `xg.SampleKits.DLCFun` (Runtime): extras for the game, as a DLC would add them. Level 2 of Katamari Demo-see (`Scenes/Level2` in the kit), its components (`BoostPad`, `Magnet`, `CrumblingTile`, `Shuttle`, `Pulse`) with their sounds, and the Red material, which Circus and Physics use. To build the game without it, turn the kit off in the build profile: the game then ends after level 1.
 
 ## Credits
 
