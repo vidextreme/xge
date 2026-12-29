@@ -1,8 +1,8 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// Measures the engine's FXAA and SMAA (pass.fxaa.hlsl, pass.smaa.*.hlsl: ultra), SMAA with less searching (high,
-// device.smaa.hlsl) and a temporal resolve (device.aa.hlsl) on a scene of thin and
+// Measures the engine's FXAA, SMAA and TAA (pass.fxaa.hlsl, pass.smaa.*.hlsl: ultra, pass.velocity.hlsl and pass.temporal.hlsl) and SMAA
+// with less searching (high, device.smaa.hlsl) on a scene of thin and
 // slanted things, with a still camera and in a slow pan. Every frame is compared with the mean of 64 pictures, each moved by a
 // part of a pixel: how far the edges are from it, how far the patterned ground is (blur), and how differently the edges change
 // from one frame to the next (flicker). The times are those of the filters alone.
@@ -23,18 +23,20 @@
 #include "dxil.pass.smaa.blend.h"
 #include "dxil.pass.smaa.edges.h"
 #include "dxil.pass.smaa.weights.h"
+#include "dxil.pass.temporal.h"
+#include "dxil.pass.velocity.h"
 #include "spv.pass.fxaa.h"
 #include "spv.pass.smaa.blend.h"
 #include "spv.pass.smaa.edges.h"
 #include "spv.pass.smaa.weights.h"
+#include "spv.pass.temporal.h"
+#include "spv.pass.velocity.h"
 #include "dxil.VSAaScene.h"
 #include "dxil.VSAaScreen.h"
 #include "dxil.PSAaScene.h"
 #include "dxil.PSAaAdd.h"
 #include "dxil.PSAaMean.h"
 #include "dxil.PSAaShow.h"
-#include "dxil.PSAaVelocity.h"
-#include "dxil.PSAaTemporal.h"
 #include "dxil.VSSmaaEdgesHigh.h"
 #include "dxil.PSSmaaEdgesHigh.h"
 #include "dxil.VSSmaaWeightsHigh.h"
@@ -45,8 +47,6 @@
 #include "spv.PSAaAdd.h"
 #include "spv.PSAaMean.h"
 #include "spv.PSAaShow.h"
-#include "spv.PSAaVelocity.h"
-#include "spv.PSAaTemporal.h"
 #include "spv.VSSmaaEdgesHigh.h"
 #include "spv.PSSmaaEdgesHigh.h"
 #include "spv.VSSmaaWeightsHigh.h"
@@ -73,7 +73,7 @@ namespace {
         uint32_t Instances;
         uint32_t List;
         uint32_t ListOffset;
-        uint32_t Pad;
+        uint32_t Opaque;
     };
 
     struct ScreenConstants
@@ -81,7 +81,6 @@ namespace {
         uint32_t Inputs[4];
         float Metrics[4];
         float Params[4];
-        float ToLast[16];
     };
 
     struct Vertex
@@ -199,8 +198,13 @@ namespace {
             _mean = pass(screen, code(_dxilPSAaMean, _spvPSAaMean), rhi::Format::RGBA8Srgb, "AA Mean");
             _show = pass(screen, code(_dxilPSAaShow, _spvPSAaShow), rhi::Format::RGBA8Srgb, "AA Show");
             _fxaa = pass(code(shaders::dxil::_passFxaaVS, shaders::spirv::_passFxaaVS), code(shaders::dxil::_passFxaaPS, shaders::spirv::_passFxaaPS), rhi::Format::RGBA8Srgb, "FXAA");
-            _velocity = pass(screen, code(_dxilPSAaVelocity, _spvPSAaVelocity), rhi::Format::RG16Float, "AA Velocity");
-            _temporal = pass(screen, code(_dxilPSAaTemporal, _spvPSAaTemporal), rhi::Format::RGBA16Float, "TAA");
+            _velocity = pass(code(shaders::dxil::_passVelocityVS, shaders::spirv::_passVelocityVS), code(shaders::dxil::_passVelocityPS, shaders::spirv::_passVelocityPS), rhi::Format::RG16Float, "AA Velocity");
+            rhi::GraphicsPipelineDesc temporal;
+            temporal.VS = code(shaders::dxil::_passTemporalVS, shaders::spirv::_passTemporalVS);
+            temporal.PS = code(shaders::dxil::_passTemporalPS, shaders::spirv::_passTemporalPS);
+            temporal.ColorFormat = temporal.ExtraColorFormats[0] = rhi::Format::RGBA16Float;
+            temporal.DebugName = "TAA";
+            _temporal = _device.CreateGraphicsPipeline(temporal);
             _edges[0] = pass(code(_dxilVSSmaaEdgesHigh, _spvVSSmaaEdgesHigh), code(_dxilPSSmaaEdgesHigh, _spvPSSmaaEdgesHigh), rhi::Format::RG8Unorm, "SMAA Edges");
             _edges[1] = pass(code(shaders::dxil::_passSmaaEdgesVS, shaders::spirv::_passSmaaEdgesVS), code(shaders::dxil::_passSmaaEdgesPS, shaders::spirv::_passSmaaEdgesPS), rhi::Format::RG8Unorm, "SMAA Edges Ultra");
             _weights[0] = pass(code(_dxilVSSmaaWeightsHigh, _spvVSSmaaWeightsHigh), code(_dxilPSSmaaWeightsHigh, _spvPSSmaaWeightsHigh), rhi::Format::RGBA8Unorm, "SMAA Weights");
@@ -217,6 +221,7 @@ namespace {
             _motion = Target(rhi::Format::RG16Float, target, "AA Motion");
             _history[0] = Target(rhi::Format::RGBA16Float, target, "AA History 0");
             _history[1] = Target(rhi::Format::RGBA16Float, target, "AA History 1");
+            _smoothed = Target(rhi::Format::RGBA16Float, target, "AA Smoothed");
             _shown = Target(rhi::Format::RGBA8Unorm, target | rhi::TextureUsage::CopySrc, "AA Shown", rhi::Format::RGBA8Srgb);
             _output = Target(rhi::Format::RGBA8Unorm, target | rhi::TextureUsage::CopySrc, "AA Output", rhi::Format::RGBA8Srgb);
             _edgeMap = Target(rhi::Format::RG8Unorm, target, "SMAA Edge Map");
@@ -377,7 +382,7 @@ namespace {
 
         std::vector<const Texture*> Textures() const
         {
-            return { &_color, &_depth, &_sum, &_motion, &_history[0], &_history[1], &_shown, &_output, &_edgeMap, &_weightMap };
+            return { &_color, &_depth, &_sum, &_motion, &_history[0], &_history[1], &_smoothed, &_shown, &_output, &_edgeMap, &_weightMap };
         }
 
         int At(const std::vector<uint8_t>& pixels, uint32_t picture, uint32_t x, uint32_t y, int channel) const
@@ -437,30 +442,61 @@ namespace {
                     Keep(commands, _output, SmaaHigh + preset);
             }
 
-            const float jitter[2] = { (Halton(_frame % 8 + 1, 2) - 0.5f) * 2.0f / Width, (Halton(_frame % 8 + 1, 3) - 0.5f) * 2.0f / Height };
-            DrawScene(commands, now, jitter[0], jitter[1]);
+            constexpr uint32_t Places = 16;
+            constexpr uint32_t Settling = 8;
+            const bool holds = !moving && _frame >= Settling * 2;
+            const bool keeps = !moving && _frame >= Settling;
+            float jitter[2] = {};
+            for (int axis = 0; axis < 2 && !holds; ++axis)
+            {
+                float mean = 0.0f;
+                for (uint32_t i = 1; i <= Places; ++i)
+                    mean += Halton(i, axis + 2) / Places;
+                jitter[axis] = (Halton(_frame % Places + 1, axis + 2) - mean) * 2.0f / static_cast<float>(axis == 0 ? Width : Height);
+            }
+            DrawScene(commands, now, jitter[0], jitter[1], true);
             Prepare(commands, _color);
             Prepare(commands, _depth);
             Texture& result = _history[_frame % 2];
             Texture& previous = _history[(_frame + 1) % 2];
-            if (previous.State == rhi::TextureState::Undefined)
-                Screen(commands, _temporal, previous, { &_color, &_depth, &_color, &_color }, [] { ScreenConstants first = {}; first.Params[0] = 1.0f; return first; }());
             stamp();
-            ScreenConstants motion = {};
-            motion.Params[0] = jitter[0];
-            motion.Params[1] = jitter[1];
-            ToLastFrame(now, last, motion.ToLast);
-            Screen(commands, _velocity, _motion, { &_depth }, motion);
+            struct
+            {
+                uint32_t Inputs[4];
+                float ToLast[16];
+                float Metrics[4];
+            } motion = { { _device.BindlessIndex(_depth.Handle) }, {}, { 1.0f / Width, 1.0f / Height, jitter[0] * 0.5f, jitter[1] * -0.5f } };
+            Camera shifted = now;
+            for (int row = 0; row < 4; ++row)
+                for (int axis = 0; axis < 2; ++axis)
+                    shifted.Matrix[row * 4 + axis] += jitter[axis] * now.Matrix[row * 4 + 3];
+            ToLastFrame(shifted, last, motion.ToLast);
+            Begin(commands, _motion, rhi::LoadOp::DontCare);
+            commands->BindPipeline(_velocity);
+            commands->PushConstants(&motion, sizeof(motion));
+            commands->Draw(3);
+            commands->EndRenderPass();
             stamp();
-            ScreenConstants resolve = {};
-            resolve.Params[0] = _frame == 0 ? 1.0f : 0.0f;
-            resolve.Params[1] = 0.1f;
-            resolve.Params[2] = 1.25f;
-            Screen(commands, _temporal, result, { &_color, &_depth, &_motion, &previous }, resolve);
+            if (previous.State != rhi::TextureState::Undefined)
+                Prepare(commands, previous);
+            Prepare(commands, _motion);
+            struct
+            {
+                uint32_t Inputs[4];
+                float Metrics[4];
+                float Values[4];
+            } resolve = { { _device.BindlessIndex(_color.Handle), _device.BindlessIndex(previous.Handle), _device.BindlessIndex(_motion.Handle), _device.BindlessIndex(_depth.Handle) },
+                { 1.0f / Width, 1.0f / Height, static_cast<float>(Width), static_cast<float>(Height) },
+                { holds ? 0.0f : keeps ? 1.0f / static_cast<float>(_frame + 1) : (std::max)(0.1f, 1.0f / static_cast<float>(_frame + 1)), 1.0f, keeps ? 1.0f : 0.0f, _frame == 0 ? 0.0f : 1.0f } };
+            Begin(commands, result, rhi::LoadOp::DontCare, &_smoothed);
+            commands->BindPipeline(_temporal);
+            commands->PushConstants(&resolve, sizeof(resolve));
+            commands->Draw(3);
+            commands->EndRenderPass();
             stamp();
             if (compared)
             {
-                Screen(commands, _show, _output, { &result }, values);
+                Screen(commands, _show, _output, { &_smoothed }, values);
                 Keep(commands, _output, Taa);
                 for (uint32_t i = 0; i < GridSize * GridSize; ++i)
                 {
@@ -502,12 +538,19 @@ namespace {
             Filter(commands, _blend, _output, { _device.BindlessIndex(_shown.Handle), _device.BindlessIndex(_weightMap.Handle) }, rhi::LoadOp::DontCare);
         }
 
-        void Begin(rhi::CommandList* commands, Texture& target, rhi::LoadOp load)
+        void Begin(rhi::CommandList* commands, Texture& target, rhi::LoadOp load, Texture* extra = nullptr)
         {
             MoveTo(commands, target, rhi::TextureState::ColorTarget, load != rhi::LoadOp::Load);
             rhi::RenderPassDesc pass;
             pass.Color.Texture = target.Handle;
             pass.Color.Load = load;
+            if (extra)
+            {
+                MoveTo(commands, *extra, rhi::TextureState::ColorTarget, true);
+                pass.Extra[0].Texture = extra->Handle;
+                pass.Extra[0].Load = load;
+                pass.ExtraCount = 1;
+            }
             pass.Width = Width;
             pass.Height = Height;
             commands->BeginRenderPass(pass);
@@ -541,13 +584,13 @@ namespace {
             commands->EndRenderPass();
         }
 
-        void DrawScene(rhi::CommandList* commands, const Camera& camera, float jitterX, float jitterY)
+        void DrawScene(rhi::CommandList* commands, const Camera& camera, float jitterX, float jitterY, bool opaque = false)
         {
             MoveTo(commands, _color, rhi::TextureState::ColorTarget, true);
             MoveTo(commands, _depth, rhi::TextureState::DepthTarget, true);
             rhi::RenderPassDesc pass;
             pass.Color.Texture = _color.Handle;
-            const float sky[4] = { 0.5f, 0.66f, 0.9f, 0.0f };
+            const float sky[4] = { 0.5f, 0.66f, 0.9f, opaque ? 1.0f : 0.0f };
             std::memcpy(pass.Color.Clear, sky, sizeof(sky));
             pass.Depth.Texture = _depth.Handle;
             pass.Depth.Store = rhi::StoreOp::Store;
@@ -560,6 +603,7 @@ namespace {
             commands->BindVertexBuffer(_vertexBuffer, 0);
             commands->BindIndexBuffer(_indexBuffer, 0, IndexFormat::UInt32);
             Constants constants = {};
+            constants.Opaque = opaque ? 1 : 0;
             for (int row = 0; row < 4; ++row)
             {
                 const float* from = camera.Matrix + row * 4;
@@ -766,6 +810,7 @@ namespace {
         Texture _sum;
         Texture _motion;
         Texture _history[2];
+        Texture _smoothed;
         // The frame as it would be shown without a filter, and the filtered one.
         Texture _shown;
         Texture _output;

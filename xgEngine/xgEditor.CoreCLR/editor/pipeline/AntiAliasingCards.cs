@@ -18,9 +18,10 @@ namespace xgEditor.CoreCLR
             "Off",
             "Low (FXAA)",
             "Medium (SMAA)",
+            "High (TAA)",
         ];
 
-        private static readonly AntiAliasing[] _byTier = [AntiAliasing.FXAA, AntiAliasing.SMAA, AntiAliasing.SMAA];
+        private static readonly AntiAliasing[] _byTier = [AntiAliasing.FXAA, AntiAliasing.SMAA, AntiAliasing.TAA];
         private static readonly InfoCard[] _tierCards = [TierCard(0), TierCard(1), TierCard(2)];
         private static readonly Dictionary<string, Texture?> _pictures = new();
 
@@ -34,6 +35,9 @@ namespace xgEditor.CoreCLR
             Card(AntiAliasing.SMAA, "**S**ubpixel **M**orphological **A**nti-**A**liasing",
                 "1. Find the edges in the finished picture.\n2. Look up the shape each edge has.\n3. Blend the pixels by how much of them it covers.",
                 "smaa", "0.2 ms", "Clean edges and sharp corners", "Things thinner than a pixel still flicker"),
+            Card(AntiAliasing.TAA, "**T**emporal **A**nti-**A**liasing",
+                "1. Draw every frame shifted by a part of a pixel.\n2. Follow what moved since the last frame.\n3. Mix the frame into the ones before it.",
+                "taa", "0.2 ms", "Thin things, fine patterns and slow cameras", "Softer in motion; thin things can flicker when the camera is fast. Only the game's own view: the Scene view, previews and render textures get SMAA"),
         ];
 
         public static InfoCard? For(int option, RenderQualityTier tier) =>

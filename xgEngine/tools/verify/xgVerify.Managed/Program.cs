@@ -1599,8 +1599,14 @@ internal static partial class Program
         reader.Bindings["Depth"] = "new:game.Depth";
         Check(slots.SlotProblem(reader, depthSlot, slotTypes) is string notWrite && notWrite.Contains("only write slots"), "only write slots make new entries");
         reader.Bindings.Remove("Depth");
-        Check(slots.SlotProblem(reader, readSlot, slotTypes) is null && slots.EntriesFor(reader, readSlot, slotTypes).SequenceEqual(new[] { "xg.View.Color", "xg.View.Exposure", "game.Mask" }),
-            "a read slot lists the view colour, the exposure and what earlier features publish");
+        Check(slots.SlotProblem(reader, readSlot, slotTypes) is null && slots.EntriesFor(reader, readSlot, slotTypes).SequenceEqual(new[] { "xg.View.Color", "xg.View.Exposure", "xg.View.Velocity", "game.Mask" }),
+            "a read slot lists the view colour, the exposure, the motion and what earlier features publish");
+        reader.Bindings["Depth"] = "xg.View.Velocity";
+        Check(slots.SlotProblem(reader, depthSlot, slotTypes) is string notMotion && notMotion.Contains("takes depth"), "the motion isn't depth");
+        reader.Bindings.Remove("Depth");
+        writer.Bindings[maskSlot.Name] = "xg.View.Velocity";
+        Check(slots.SlotProblem(writer, maskSlot, slotTypes) is string readOnlyMotion && readOnlyMotion.Contains("only be read"), "features don't write the motion");
+        writer.Bindings.Remove(maskSlot.Name);
         Check(!slots.EntriesFor(reader, depthSlot, slotTypes).Contains("game.Mask"), "a depth slot doesn't list colour entries");
         writer.Enabled = false;
         Check(slots.SlotProblem(reader, readSlot, slotTypes) is not null, "a disabled feature publishes nothing");

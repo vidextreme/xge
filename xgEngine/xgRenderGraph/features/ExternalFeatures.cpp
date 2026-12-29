@@ -206,10 +206,13 @@ namespace xg {
                 binding.Creates = true;
                 entry += NewPrefixLength;
             }
-            if (!HasText(entry) || (StartsWith(entry, "xg.") && std::strcmp(entry, ExposureEntry) != 0 && std::strcmp(entry, AmbientOcclusionEntry) != 0))
+            if (!HasText(entry) || (StartsWith(entry, "xg.") && std::strcmp(entry, ExposureEntry) != 0 && std::strcmp(entry, AmbientOcclusionEntry) != 0
+                && std::strcmp(entry, VelocityEntry) != 0))
                 return Misuse(error,
-                    "slot \"%s\": \"%s\" isn't an entry a feature can use (xg.View.Color, xg.View.Depth, xg.View.Exposure, xg.View.AmbientOcclusion, new:<name> or <name>)",
+                    "slot \"%s\": \"%s\" isn't an entry a feature can use (xg.View.Color, xg.View.Depth, xg.View.Exposure, xg.View.AmbientOcclusion, xg.View.Velocity, new:<name> or <name>)",
                     slot.Name.c_str(), entry ? entry : "");
+            if (std::strcmp(entry, VelocityEntry) == 0 && slot.Access != XG_RenderSlotRead)
+                return Misuse(error, "slot \"%s\" is %s; %s can only be read", slot.Name.c_str(), AccessName(slot.Access), VelocityEntry);
             binding.Entry = entry;
             return true;
         }
@@ -1726,6 +1729,31 @@ namespace xg {
             if (block.size() == sizeof(settings))
                 std::memcpy(&settings, block.data(), sizeof(settings));
             return settings.Intensity > 0.0f;
+        });
+    }
+
+    bool ExternalFeatures::RunsModules(uint32_t gap, const rg::ViewSetup& setup) const
+    {
+        const ViewData* view = setup.View.Find<ViewData>();
+        if (_features.empty() || _allDisabled || !view || !view->View || DebugSkipsGap(view->View->DebugMode, gap))
+            return false;
+        bool missing = false;
+        const std::vector<uint64_t> ids = InstancesOf(gap, rg::ViewKindBit(setup.Kind), *view->View, missing);
+        return std::any_of(_features.begin(), _features.end(), [&](const ExternalFeature& feature) {
+            const ExternalFeatureType* type = FindTypeOf(feature.Type);
+            return type && type->Owner != XG_RenderBuiltinOwner && std::find(ids.begin(), ids.end(), feature.Id) != ids.end();
+        });
+    }
+
+    bool ExternalFeatures::Reads(const char* entry, const rg::ViewSetup& setup) const
+    {
+        const ViewData* view = setup.View.Find<ViewData>();
+        if (!view || !view->View)
+            return false;
+        return std::any_of(_features.begin(), _features.end(), [&](const ExternalFeature& feature) {
+            return feature.Enabled && !feature.Failed && std::any_of(feature.Bindings.begin(), feature.Bindings.end(), [&](const ExternalBinding& binding) {
+                return binding.Target == ExternalBinding::Kind::Entry && binding.Entry == entry;
+            });
         });
     }
 

@@ -132,7 +132,7 @@ namespace xg
         public uint Height;
         public ulong ViewId;
         public ulong Frame;
-        // Row-major for row vectors (v * M), left-handed, depth 0..1.
+        // Row-major for row vectors (v * M), left-handed, depth 0..1. With TAA shifted by a part of a pixel, as the depth is.
         public Matrix4x4 ViewProjection;
     }
 
@@ -176,7 +176,7 @@ namespace xg
     // A slot of a feature type, on a public RenderSlot field or a public RenderSlot property with any setter
     // ({ get; private set; } keeps the compiler from warning that nothing assigns it). Slot indices follow declaration
     // order, fields first, then properties. Default is the entry it binds to unless the instance binds it elsewhere:
-    // "xg.View.Color", "xg.View.Depth", an entry another feature publishes, or "new:<name>" (write slots).
+    // "xg.View.Color", "xg.View.Depth", "xg.View.Velocity" (read slots), an entry another feature publishes, or "new:<name>" (write slots).
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
     public sealed class SlotAttribute : Attribute
     {

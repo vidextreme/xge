@@ -115,9 +115,10 @@ namespace xg::rg {
 
         // Brings the instances up to date with draws, uploads the changed ones and grows the buffer when needed. changed:
         // the slots that may differ from the last call (any order, duplicates allowed), besides added or dropped ones at the
-        // end; null compares every draw. meshlets: bins whose mesh has meshlets may be drawn by meshlet (MeshletBins).
+        // end; null compares every draw. meshlets: bins whose mesh has meshlets may be drawn by meshlet (MeshletBins). emptied: slots (sorted)
+        // whose draw went away since the last call, so what is there now didn't move from where that one was.
         void Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed = nullptr,
-            bool meshlets = false);
+            bool meshlets = false, const std::vector<uint32_t>* emptied = nullptr);
         // Destroys the buffer (deferred) and forgets the instances.
         void Release(RenderResources& resources);
 
@@ -129,6 +130,8 @@ namespace xg::rg {
         // How many draws the last Update looked at.
         uint32_t LastVisited() const { return _lastVisited; }
         uint32_t LastUploads() const { return _lastUploads; }
+        // The slots whose draw isn't where it was at the Update before the last one (PrevWorld differs from World).
+        const std::vector<uint32_t>& Moved() const { return _moved; }
         rhi::BufferHandle Buffer() const { return _buffer; }
         // The buffer's bindless index, InvalidBindless until the first Update with draws.
         uint32_t BufferIndex() const { return _bufferIndex; }
@@ -162,7 +165,7 @@ namespace xg::rg {
         };
 
         // Compares one slot with its draw and remembers it when it needs an upload.
-        void Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added);
+        void Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added, bool emptied);
         void SetBinning(bool on);
         void NoteCaster(const GpuInstance& instance, bool onlyHides);
         void CompareCaster(const RenderResources& resources, uint32_t slot, const GpuInstance& before, const GpuInstance& next);

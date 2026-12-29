@@ -96,6 +96,9 @@ namespace xg {
     // The entry the lighting reads: how much ambient light reaches each pixel (red, linear), as large as the view.
     inline constexpr const char* AmbientOcclusionEntry = "xg.View.AmbientOcclusion";
 
+    // How far each pixel moved since the last frame, in uv (red and green; Velocity.h). Features only read it.
+    inline constexpr const char* VelocityEntry = "xg.View.Velocity";
+
     struct ExternalSlots
     {
         std::vector<std::pair<std::string, rg::TextureRef>> Entries;
@@ -169,6 +172,10 @@ namespace xg {
 
         // Whether anything would run in a gap of the view; Ambient Occlusion that darkens nothing doesn't count.
         bool Wants(uint32_t gap, const rg::ViewSetup& setup) const;
+        // Whether features of modules run in a gap of the view, which may draw something else every frame.
+        bool RunsModules(uint32_t gap, const rg::ViewSetup& setup) const;
+        // Whether a feature that can run in the view reads the entry.
+        bool Reads(const char* entry, const rg::ViewSetup& setup) const;
         // Runs the instances of a gap for one view (called by the gap features).
         void Run(uint32_t gap, rg::ViewSetup& setup, RenderResources& resources);
 

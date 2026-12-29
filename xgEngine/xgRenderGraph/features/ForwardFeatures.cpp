@@ -3,6 +3,8 @@
 #include "features/RenderResources.h"
 #include "features/AmbientOcclusion.h"
 #include "features/AntiAliasing.h"
+#include "features/TemporalAntiAliasing.h"
+#include "features/Velocity.h"
 #include "features/ExternalFeatures.h"
 #include "graph/DrawSource.h"
 #include "xgLog.h"
@@ -2580,7 +2582,7 @@ namespace xg {
                 const ViewData* data = &view;
                 pass.SetExecute([resources, state, data](rg::PassContext& context) {
                     const RenderWorld& world = resources->WorldOf(*state);
-                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, {} }, data->ViewProjection,
+                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, {} }, data->SteadyViewProjection,
                         HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, {}, DrawMode::Forward, resources->DensityMeasurePipeline);
                 });
                 _resources.Readbacks->Request(setup.Graph, DensityReadbackKey(state->Id), samples, RenderResources::DensityFormat, info.Width, info.Height,
@@ -2641,7 +2643,7 @@ namespace xg {
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
                 AddViewPass(setup, "View.Grid", [resources, data](rg::PassContext& context) {
-                    RecordLines(*resources, context, data->ViewProjection, resources->LinePipeline, resources->GridLines, 0, resources->GridLineCount);
+                    RecordLines(*resources, context, data->SteadyViewProjection, resources->LinePipeline, resources->GridLines, 0, resources->GridLineCount);
                 });
             }
 
@@ -2694,8 +2696,8 @@ namespace xg {
                 const ViewData* data = &view;
                 const bool sceneView = view.Kind == rg::ViewKind::Scene;
                 AddViewPass(setup, "View.DebugLines", [resources, data, sceneView](rg::PassContext& context) {
-                    RecordDebugLines(*resources, context, data->ViewProjection, false, sceneView);
-                    RecordDebugLines(*resources, context, data->ViewProjection, true, sceneView);
+                    RecordDebugLines(*resources, context, data->SteadyViewProjection, false, sceneView);
+                    RecordDebugLines(*resources, context, data->SteadyViewProjection, true, sceneView);
                 });
             }
 
@@ -2964,7 +2966,7 @@ namespace xg {
                 xgSharedPtr<std::vector<Shown>> shown = xgMakeShared<std::vector<Shown>>();
                 for (const UISurfaceInScene& surface : _resources.UISurfaces)
                     if (!surface.List.Primitives.empty() && Has(surface, UISurfaceFlags::AffectedByPost) == _post)
-                        Add(*shown, surface, eye, forward, state.OrthographicSize > 0.0f, view.ViewProjection);
+                        Add(*shown, surface, eye, forward, state.OrthographicSize > 0.0f, view.SteadyViewProjection);
                 if (shown->empty())
                     return;
                 std::stable_sort(shown->begin(), shown->end(), [](const Shown& a, const Shown& b) { return a.OnTop != b.OnTop ? b.OnTop : a.Away > b.Away; });
@@ -3216,9 +3218,38 @@ namespace xg {
 
     namespace
     {
+        class VelocityFeature final : public rg::RenderFeature
+        {
+        public:
+            VelocityFeature(RenderResources& resources, ExternalFeatures& external)
+                : RenderFeature("View.Velocity", rg::FeatureScope::View), _resources(resources), _external(external) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                if (setup.View.Find<ViewData>()->View->Temporal || _external.Reads(VelocityEntry, setup))
+                    AddVelocity(setup, _resources);
+            }
+
+        private:
+            RenderResources& _resources;
+            ExternalFeatures& _external;
+        };
+
+        class TemporalAntiAliasingFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit TemporalAntiAliasingFeature(RenderResources& resources) : RenderFeature("View.TemporalAA", rg::FeatureScope::View), _resources(resources) {}
+            void SetupView(rg::ViewSetup& setup) override { AddTemporalAntiAliasing(setup, _resources); }
+
+        private:
+            RenderResources& _resources;
+        };
+
         void AddPostFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external)
         {
+            pipeline.Add(xgMakeUnique<VelocityFeature>(resources, external));
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterOpaque);
+            pipeline.Add(xgMakeUnique<TemporalAntiAliasingFeature>(resources));
             pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, true));
             AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
             pipeline.Add(xgMakeUnique<OutputTransformFeature>(resources));
@@ -3304,24 +3335,24 @@ namespace xg {
         depth = pass.WriteDepth(depth, clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load);
         RenderResources* shared = &resources;
         const RenderViewState* state = view.View;
-        const ViewData* data = &view;
         const ShaderPassTags filter = tags != 0 ? static_cast<ShaderPassTags>(tags) : ShaderPassTags::Forward;
-        pass.SetExecute([shared, state, data, shadow, culls, filter, material, selectedOnly](rg::PassContext& context) {
+        const float* viewProjection = clear && view.Smoothed ? view.SteadyViewProjection : view.ViewProjection;
+        pass.SetExecute([shared, state, viewProjection, shadow, culls, filter, material, selectedOnly](rg::PassContext& context) {
             const ShadowBinding binding = BindShadows(context, shadow);
             Event event(context.Commands(), "Draw Objects");
             PassSet passSet = PassSet::None;
             rhi::PipelineHandle bound;
             if (!selectedOnly)
                 RecordObjectDraws(*shared, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culls.Materials) },
-                    data->ViewProjection, false, *state, binding, filter, material, passSet, bound);
+                    viewProjection, false, *state, binding, filter, material, passSet, bound);
             if (ShowsSceneDraws(*shared, *state))
             {
                 const RenderWorld& world = shared->WorldOf(*state);
-                RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, data->ViewProjection,
+                RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, viewProjection,
                     HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound, selectedOnly);
                 if (culls.SceneLate)
                     RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.SceneLate) },
-                        data->ViewProjection, HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound);
+                        viewProjection, HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound);
             }
         });
     }

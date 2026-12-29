@@ -59,13 +59,16 @@ namespace xg
     XG_ENUM()
     enum class AntiAliasing : uint32_t
     {
-        // Low: FXAA, medium and high: SMAA.
+        // Low: FXAA, medium: SMAA, high: TAA.
         ByQualityTier = 0,
         Off = 1,
         // Fast Approximate Anti-Aliasing: one pass that blurs along the edges it finds.
         FXAA = 2,
         // Subpixel Morphological Anti-Aliasing (1x, highest preset): three passes that work out the shape of every edge.
         SMAA = 3,
+        // Temporal Anti-Aliasing: the scene is drawn at another part of a pixel every frame and mixed into the frames before.
+        // For the game's own view; others, which aren't drawn every frame or show no motion, get SMAA.
+        TAA = 4,
     };
 
     // A light placed by its actor's transform. Color is linear; angles are full cone angles in degrees. A zero Range or

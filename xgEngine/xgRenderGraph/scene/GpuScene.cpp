@@ -300,13 +300,13 @@ namespace xg::rg {
         }
     }
 
-    void GpuScene::Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added)
+    void GpuScene::Visit(const RenderResources& resources, const std::vector<SceneDraw>& draws, uint32_t slot, bool added, bool emptied)
     {
         const SceneDraw& draw = draws[slot];
         GpuInstance& instance = _mirror[slot];
         const GpuInstance before = instance;
         GpuInstance next;
-        BuildInstance(draw, resources.FindMesh(draw.Mesh), before.Mesh != 0 ? &before : nullptr, next);
+        BuildInstance(draw, resources.FindMesh(draw.Mesh), before.Mesh != 0 && !emptied ? &before : nullptr, next);
         next.Bin = before.Bin;
         if (std::memcmp(next.PrevWorld, next.World, sizeof(next.World)) != 0)
             _nextMoved.push_back(slot);
@@ -439,7 +439,7 @@ namespace xg::rg {
     }
 
     void GpuScene::Update(RenderResources& resources, const std::vector<SceneDraw>& draws, const std::vector<uint32_t>* changed,
-        bool meshlets)
+        bool meshlets, const std::vector<uint32_t>* emptied)
     {
         _lastUploads = 0;
         _lastVisited = 0;
@@ -475,6 +475,7 @@ namespace xg::rg {
         _meshVersion = resources.MeshVersion;
         _casterVersion = resources.CasterVersion;
         _compareCasters = false;
+        const auto wasEmptied = [emptied](uint32_t slot) { return emptied && !emptied->empty() && std::binary_search(emptied->begin(), emptied->end(), slot); };
         _visits.clear();
         if (!all)
         {
@@ -484,10 +485,10 @@ namespace xg::rg {
             _visits.erase(std::unique(_visits.begin(), _visits.end()), _visits.end());
             _visits.erase(std::lower_bound(_visits.begin(), _visits.end(), kept), _visits.end());
             for (uint32_t slot : _visits)
-                Visit(resources, draws, slot, false);
+                Visit(resources, draws, slot, false, wasEmptied(slot));
         }
         for (uint32_t slot = all ? 0 : kept; slot < count; ++slot)
-            Visit(resources, draws, slot, slot >= kept);
+            Visit(resources, draws, slot, slot >= kept, wasEmptied(slot));
         _lastVisited = all ? count : static_cast<uint32_t>(_visits.size()) + count - kept;
         _moved.swap(_nextMoved);
 

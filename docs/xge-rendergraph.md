@@ -92,10 +92,12 @@ xg.Forward                                xg.Deferred
   View.Scene.Late   what came into sight    View.BounceLight      only with bounce light
   View.Surfaces     only with bounce light  View.Materials        forward-only shaders
   View.BounceLight  only with bounce light  View.Scene            forward-only shaders
-  ── gap AfterOpaque ──                     (same gaps and tail)
+  View.Velocity     only when something reads it   (same gaps and tail)
+  ── gap AfterOpaque ──
+  View.TemporalAA   only with TAA
   ── gap BeforePost ──
   View.OutputTransform  HDR → sRGB (exposure, tonemap)
-  View.AntiAliasing     smooths the edges (FXAA or SMAA)
+  View.AntiAliasing     smooths the edges (FXAA or SMAA), not after TAA
   ── gap AfterPost ──
   View.Grid
   View.DebugLines   DebugDraw and Gizmos lines
@@ -133,12 +135,22 @@ Project Settings > Rendering > **Anti-Aliasing** smooths the edges of objects in
 
 | Option | What it does |
 |---|---|
-| By Quality Tier | FXAA in the Low tier, SMAA in Medium and High. Off without a graphics card |
+| By Quality Tier | FXAA in the Low tier, SMAA in Medium, TAA in High. Off without a graphics card |
 | Off | Every pixel shows what lies at its middle |
 | Low (FXAA) | Fast Approximate Anti-Aliasing: one pass that finds edges and blends along them. 0.08 ms, softens fine textures a little |
 | Medium (SMAA) | Subpixel Morphological Anti-Aliasing: three passes that work out the shape of every edge. 0.2 ms, cleaner edges |
+| High (TAA) | Temporal Anti-Aliasing: the scene is drawn shifted by another part of a pixel every frame and mixed into the frames before. 0.2 ms, also gets wires, fences and fine patterns right; a little softer in motion |
 
 The times are for 1920 x 1080 on an RTX 3070 Ti. A game's own graphics menu can call `RenderFeatures.SetAntiAliasing(AntiAliasing.FXAA)`.
+
+About TAA:
+
+- Only the game's own view uses it: the Game view and built games. The Scene view, previews, thumbnails, render textures and views that keep their contents get SMAA.
+- While nothing changes, the picture settles within 16 frames and then stays exactly the same.
+- It follows objects by their transforms. What moves without one (a shader that moves vertices, an animated texture, a mesh changed by a script) and see-through surfaces have no motion of their own and look softer while they move.
+- When the camera turns or moves quickly, thin things can flicker more than with SMAA.
+- After a camera cut it starts over with the new picture.
+- World UI, debug lines and the grid are drawn after it and don't tremble.
 
 - Features in the gap `AfterPost`, world UI drawn after post effects, the game's UI, the grid and gizmos come later and stay sharp.
 - Both work on one picture at a time, so things thinner than a pixel still flicker when the camera moves.
@@ -197,6 +209,7 @@ A slot is a texture the feature reads or writes, bound by name to an entry of th
 | `xg.View.Color` | The view's colour at that point (the default) |
 | `xg.View.Depth` | The view's depth |
 | `xg.View.AmbientOcclusion` | How much ambient light reaches each pixel (red, 1 = all). A feature publishes it as `new:xg.View.AmbientOcclusion`, as large as the view |
+| `xg.View.Velocity` | How far each pixel moved in the view since the last frame, in UV (now minus then; red across, green down). Read only, from After Opaque on. It is drawn only while a feature reads it or TAA is on |
 | `<entry>` | An entry a feature earlier in the frame published |
 | `new:<entry>` | Publish a new entry that later features can bind |
 
@@ -644,7 +657,7 @@ Only what is in view counts, and only the material's first texture. Tiling insid
 | `XG_RENDER_LIGHT_SHADOWS=<size>` | Size of the light shadow texture, 1024 to 8192, instead of the project's setting; 0 turns light shadows off |
 | `XG_RENDER_LIGHT_SHADOWS_KEEP=0` | Draws every light shadow again each frame instead of keeping those that didn't change |
 | `XG_RENDER_SOFT_SHADOWS=<n>` | How soft shadows are drawn, instead of the project's setting: 0 by quality tier, 1 Off, 2 PCSS 8, 3 PCSS 16, 4 O-PCF 8, 5 O-PCF 16 |
-| `XG_RENDER_ANTI_ALIASING=<n>` | How edges are smoothed, instead of the project's setting: 0 by quality tier, 1 Off, 2 FXAA, 3 SMAA |
+| `XG_RENDER_ANTI_ALIASING=<n>` | How edges are smoothed, instead of the project's setting: 0 by quality tier, 1 Off, 2 FXAA, 3 SMAA, 4 TAA |
 | `XG_RENDER_SUN_SHADOWS_KEEP=0` | Draws the sun's whole shadow again each frame |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |

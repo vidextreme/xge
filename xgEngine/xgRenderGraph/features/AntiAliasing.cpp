@@ -105,7 +105,7 @@ namespace xg {
 
     bool WantsAntiAliasing(RenderResources& resources, const RenderViewState& state)
     {
-        if (resources.AntiAliasing == AntiAliasing::Off || HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear || state.Width == 0 || state.Height == 0)
+        if (resources.AntiAliasing == AntiAliasing::Off || state.Temporal || HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear || state.Width == 0 || state.Height == 0)
             return false;
         switch (state.DebugMode)
         {
@@ -117,7 +117,7 @@ namespace xg {
         default:
             return false;
         }
-        return resources.AntiAliasing == AntiAliasing::SMAA ? SmaaReady(resources) : FxaaReady(resources);
+        return resources.AntiAliasing == AntiAliasing::FXAA ? FxaaReady(resources) : SmaaReady(resources);
     }
 
     void AddAntiAliasing(rg::ViewSetup& setup, RenderResources& resources)
@@ -128,7 +128,7 @@ namespace xg {
             return;
         const RenderResources::AntiAliasingPipelines& pipelines = resources.EdgeFilters;
         const rg::TextureRef picture = targets->Color;
-        if (resources.AntiAliasing == AntiAliasing::SMAA)
+        if (resources.AntiAliasing != AntiAliasing::FXAA)
         {
             rg::TextureInfo info;
             info.Name = "SMAA Edges";

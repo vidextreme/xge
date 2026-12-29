@@ -98,6 +98,8 @@
     <ClCompile Include="..\..\..\xgRenderGraph\features\ExternalFeatures.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\AmbientOcclusion.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\AntiAliasing.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\TemporalAntiAliasing.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\Velocity.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\MoodZones.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderPipeline.cpp" />
@@ -196,13 +198,14 @@
     <VerifyShader Include="PSAaAdd" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
     <VerifyShader Include="PSAaMean" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
     <VerifyShader Include="PSAaShow" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
-    <VerifyShader Include="PSAaVelocity" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
-    <VerifyShader Include="PSAaTemporal" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
     <VerifyShader Include="VSSmaaEdgesHigh" Profile="vs_6_0" Entry="VSMain" Source="device.smaa.hlsl" />
     <VerifyShader Include="PSSmaaEdgesHigh" Profile="ps_6_0" Entry="PSMain" Source="device.smaa.hlsl" />
     <VerifyShader Include="VSSmaaWeightsHigh" Profile="vs_6_0" Entry="VSMain" Source="device.smaa.hlsl" />
     <VerifyShader Include="PSSmaaWeightsHigh" Profile="ps_6_0" Entry="PSMain" Source="device.smaa.hlsl" />
+    <VerifyShader Include="VSMotion" Profile="vs_6_0" Entry="VSMain" Source="device.motion.hlsl" />
+    <VerifyShader Include="PSMotion" Profile="ps_6_0" Entry="PSMain" Source="device.motion.hlsl" />
     <None Include="device.aa.hlsl" />
+    <None Include="device.motion.hlsl" />
     <None Include="device.smaa.hlsl" />
     <None Include="device.ao.hlsl" />
     <None Include="device.blocks.hlsl" />

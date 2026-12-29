@@ -103,6 +103,8 @@
     <ClInclude Include="features\ExternalFeatures.h" />
     <ClInclude Include="features\AmbientOcclusion.h" />
     <ClInclude Include="features\AntiAliasing.h" />
+    <ClInclude Include="features\TemporalAntiAliasing.h" />
+    <ClInclude Include="features\Velocity.h" />
     <ClInclude Include="features\MoodZones.h" />
     <ClInclude Include="features\StageCut.h" />
     <ClInclude Include="features\ViewFingerprint.h" />
@@ -127,6 +129,8 @@
     <ClCompile Include="features\ExternalFeatures.cpp" />
     <ClCompile Include="features\AmbientOcclusion.cpp" />
     <ClCompile Include="features\AntiAliasing.cpp" />
+    <ClCompile Include="features\TemporalAntiAliasing.cpp" />
+    <ClCompile Include="features\Velocity.cpp" />
     <ClCompile Include="features\MoodZones.cpp" />
     <ClCompile Include="features\ViewFingerprint.cpp" />
     <ClCompile Include="graph\DrawSource.cpp" />

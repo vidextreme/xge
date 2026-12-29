@@ -389,7 +389,9 @@ View.Scene       (Forward)         View.BounceLight.*
 View.Surfaces    (for the bounce)  View.Materials   (ForwardOnly)
 View.BounceLight.*                 View.Scene       (ForwardOnly)
 --- AddPostFeatures (both) ---
+View.Velocity, .Moved              motion since the last frame (only when read)
 Gap.AfterOpaque                    HDR colour
+View.TemporalAA                    TAA, before world UI and the next gap
 Gap.BeforePost                     HDR colour
 View.OutputTransform               HDR -> view's sRGB texture
 View.AntiAliasing.*                edge filter, into the view's own texture
@@ -465,7 +467,7 @@ For view *i*: reset drawn/culled counts; skip if not `Active` or `ResolveViewCam
 
 ### 9.5 View history invalidation
 
-`UpdateHistory` keeps a per-view `ViewHistory` (separate from `HistoryStore`): it is invalidated on creation, resize, orthographic size change, or a camera cut (eye or target moving more than 5 units in one frame, or an FOV change). Temporal features check it before trusting their history.
+`UpdateHistory` keeps a per-view `ViewHistory` (separate from `HistoryStore`): it is invalidated on creation, resize, orthographic size change, or a camera cut (eye or target moving more than 5 units in one frame, or an FOV or orthographic size more than 1.25 times larger or smaller). Temporal features check it before trusting their history.
 
 ### 9.6 Render textures (`PlanRenderTargets`)
 
@@ -585,6 +587,17 @@ The Ambient Occlusion debug mode (`RenderViewDebugMode::AmbientOcclusion`, `XGDe
 - FXAA: `pass.fxaa.hlsl`, one pass.
 - SMAA 1x at its highest preset: `View.AntiAliasing.Edges` (`RG8Unorm`, cleared), `.Weights` (`RGBA8Unorm`) and the blend. The first two are the reference shader in `3rdparty/smaa` (`smaa.common.hlsli`), the blend is our own. `RendererCore::CreateSmaaTables` uploads its two lookup textures.
 - The pipelines are made when a view first needs them.
+- Views on TAA skip it. Views that asked for TAA and can't have it get SMAA.
+
+**View.Velocity** (`features/Velocity.*`). How far each pixel moved since the last frame, in UV (now minus then, `RG16Float`), without the jitter. `View.Velocity` works it out from the depth and the camera of the last frame for every pixel (`pass.velocity.hlsl`); `View.Velocity.Moved` then draws the objects whose transform changed over it (`scene.velocity.hlsl`), only when there are any. `GpuScene::Moved` lists them, with the frame after an object stopped. A new object, or one in a slot that was emptied, has no motion of its own in its first frame. The passes are added only when TAA is on or a feature binds `xg.View.Velocity` (`ExternalFeatures::Reads`).
+
+**View.TemporalAA** (`features/TemporalAntiAliasing.*`, `pass.temporal.hlsl`). `RendererCore::SetupView` decides for a view: the Game kind, not a render texture, contents not kept, a debug mode that shows the lit frame.
+
+- The projection is shifted by one of 16 positions in the pixel (Halton 2, 3 around their mean). `ViewData::SteadyViewProjection` is the camera without the shift: overlays, world UI and measuring use it.
+- The history is read with a Catmull-Rom filter where the nearest surface around the pixel was a frame ago. It is clipped to the colours around the pixel: their smallest and largest, and their mean plus or minus one standard deviation, with 0.5% room for the rounding of 16-bit colours.
+- A frame's share is `1 / (frames + 1)`, at least 0.1. Colours above white count less, so one bright sample doesn't flicker, and colours are weighted by alpha.
+- While the scene and camera are the same as a frame ago (`ViewFingerprint` with `sceneOnly`), 8 frames are clipped, 8 more are averaged without clipping, and then the picture is held without a shift.
+- A cut, a resize or a jump of the field of view by more than 1.25 times starts over. A slow zoom doesn't.
 
 **View.Density.** Only with `RenderViewDebugFlags::Density`, in every debug mode. Draws the view's scene list again into its own quarter-size `R32G32B32A32Float` target and depth with `scene.density.measure.hlsl`: draw slot + 1, texels per metre, depth, clip w. It is culled on the CPU, apart from the view, so it changes nothing in the picture. The result is read back and summed per draw slot: `Renderer::GetRenderViewDensity`, with one `RenderViewDensityItem` per draw. `SceneDriver::GetDrawOwners` turns slots into actors and `ResourceSystem::FindLoaded` turns textures into assets. What counts as too dense is decided in C# (`DensityAnalysis`).
 
@@ -602,7 +615,7 @@ The Ambient Occlusion debug mode (`RenderViewDebugMode::AmbientOcclusion`, `XGDe
 
 **Instances** (`Add(owner, type, XG_RenderFeatureDesc*)`): gap (or the type's default), view kinds narrowed to the type's, order, optional name, slot bindings, user pointer (or one from `Create`), initial settings. The key is `"<type id>"` or `"<type id>/<name>"`. `_features` is kept **sorted by (the gap's `XG_RenderGapRunOrder`, order, sequence)** with `upper_bound`, so run order is stable and equal orders keep insertion order. `GetFeatures` lists in that order; it's also the order stage cuts index.
 
-**Bindings** (`ParseBinding`): `xg.View.Color`, `xg.View.Depth`, `xg.View.Exposure`, `xg.View.AmbientOcclusion`, an entry name, or `new:<entry>` (a write slot creating the entry).
+**Bindings** (`ParseBinding`): `xg.View.Color`, `xg.View.Depth`, `xg.View.Exposure`, `xg.View.AmbientOcclusion`, `xg.View.Velocity` (read only, not in `BeforeLighting`), an entry name, or `new:<entry>` (a write slot creating the entry).
 
 **Ownership.** The renderer never calls into a module that's gone: `UnregisterOwner(owner)` drops the module's types (with all their instances) and its instances without calling it; instances it added of other modules' types are freed through those types' `Destroy`. The destructor only frees instances of built-in types.
 
@@ -856,5 +869,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.
 
 `TestHeldShadows` (`only=held0` to `held2`) draws a scene whose lights, draws, meshes, materials and cameras change, once keeping shadow tiles and once drawing them all. Every frame has to be the same, and still frames may draw no caster. A third time the atlas is switched off, on and to other sizes while running (`Renderer::SetLightShadowAtlas`), and the frames with the full size have to be the same again. `XG_RENDER_STATS=1` logs how many tiles are in use and were drawn. `TestLightShadows` in `tools/verify/xgRenderDeviceVerify` (`only=lights0` to `lights18`) compares point and spot light shadows with rays traced on the CPU, for every second pixel that isn't next to a shadow edge or on an object's outline, and counts how many of them lie in each cube tile and next to a seam. Runs 14 to 18 have Dual Paraboloid lights and boxes split 8 times a side: with 4 splits a few pixels at shadow edges are wrong, with none 3%. It prints a hash of each picture without shadows, to compare with other builds. `TestSunShadows` (`only=sun0` to `sun5`) does both for the sun with one to four cascades: a moving camera, casters and sun, kept against drawn whole (an edge exactly on a texel's middle may round differently, at most 4 pixels in a frame), and five frames against rays. `TestSoftShadows` (`only=soft0` to `soft3`: sun, spot, point, Dual Paraboloid) compares every option with rays traced to lights with a size. `only=keptsoft0` and `keptsoft1` are `TestHeldShadows` and `TestSunShadows` with such lights.
+
+`TestTemporal` and `TestMotion` (`TemporalTest.inl`, `only=motion0` to `motion5` and `only=taa0` to `taa2`) check the motion against the motion worked out on the CPU, within 0.1 pixel, and TAA: when a still view settles, its error and flicker against SMAA, trails behind a moving ball, see-through backgrounds, cuts and the views that get SMAA instead.
 
 `tools/verify/xgRenderDeviceVerify` runs the DX12 and Vulkan devices without the engine (`bin/Debug/xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|sun]`; needs a GPU, or Windows' software renderer for DX12). Compute shaders write a list and draw arguments, an indirect draw uses both, and the picture, the arguments and the list are read back: in one command list, in three submitted together, and through the graph. `TestCulling` runs the culling shaders over random scenes of 1 to 100,000 draws and compares every list and argument with the CPU's; `TestOcclusion` does the same for the pyramid, the remembered visibility and the late lists. `TestPictures` (graphics cards only) runs the whole `RendererCore` over a town of 6,000 boxes with a turning and jumping camera, forward, deferred and orthographic, and compares every frame with and without occlusion culling. `TestMeshletPictures` adds 220 detailed meshes and compares drawing them by meshlet and whole, also with an index list that is too small. `only=device|pictures|meshlets[0-5]` runs a part. `bench` measures the GPU time with and without occlusion culling and meshlets, `meshlets` that of the prototype that compared ways to cull them, `sun` that of ways to split and keep the sun's shadow. Debug builds turn on the D3D12 debug layer with GPU-based validation, and any warning fails the run. It can't prove that every barrier is there: a GPU that happens to run the passes in order gives the right picture without them. `TestStorageBuffers` checks that the graph asks for them.

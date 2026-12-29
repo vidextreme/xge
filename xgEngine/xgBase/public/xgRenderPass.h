@@ -13,7 +13,9 @@
 // view's textures only through its slots: Get(slot) returns the latest version of the entry the slot is bound to
 // ("xg.View.Color", "xg.View.Depth" or an entry an earlier feature published), and Set(slot, texture) publishes a new
 // version for the features after it (write slots only). Two entries are read by the base pipeline: "xg.View.Exposure" by
-// the output transform and "xg.View.AmbientOcclusion" (red: how much ambient light arrives, the view's size) by lighting. It creates transient textures and adds raster passes (one
+// the output transform and "xg.View.AmbientOcclusion" (red: how much ambient light arrives, the view's size) by lighting.
+// "xg.View.Velocity" can only be read, after the opaque surfaces: how far each pixel moved since the last frame, in uv
+// (now - then). It creates transient textures and adds raster passes (one
 // colour write, a //@pass fullscreen shader) and compute passes (storage writes of transient textures, a //@pass compute
 // shader, Dispatch). A pass's
 // execute callback runs when the graph executes it (never for a culled pass) and records through the command table.

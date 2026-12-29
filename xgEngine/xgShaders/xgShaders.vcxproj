@@ -40,6 +40,7 @@
     <None Include="src\pass.inspect.hlsl" />
     <None Include="src\pass.luminance.hlsl" />
     <None Include="src\scene.density.hlsl" />
+    <None Include="src\scene.velocity.hlsl" />
     <None Include="src\scene.density.measure.hlsl" />
     <None Include="src\scene.overdraw.hlsl" />
     <None Include="src\scene.wireframe.hlsl" />
@@ -49,6 +50,8 @@
     <None Include="src\pass.downsample.hlsl" />
     <None Include="src\pass.upsample.hlsl" />
     <None Include="src\pass.fxaa.hlsl" />
+    <None Include="src\pass.temporal.hlsl" />
+    <None Include="src\pass.velocity.hlsl" />
     <None Include="src\pass.smaa.edges.hlsl" />
     <None Include="src\pass.smaa.weights.hlsl" />
     <None Include="src\pass.smaa.blend.hlsl" />

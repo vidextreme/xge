@@ -109,6 +109,8 @@ namespace xg {
         uint64_t Version = 0;
         std::vector<uint32_t> Slots;
         bool All = true;
+        // Slots that lost their draw since then: what they hold now, if anything, is another draw that has no past.
+        std::vector<uint32_t> Emptied;
     };
 
     // What a view draws and how it is lit: world 0 is the scene, the others belong to previews.
@@ -137,7 +139,8 @@ namespace xg {
         float Params[MaterialParamFloats] = {};
     };
 
-    // One invalidation signal per view that every history read checks (TAA, auto-exposure, accumulation).
+    // What a view keeps from the last frame it drew, and whether that still fits: Generation goes up when it doesn't (a new
+    // size, a camera cut, frames left out).
     struct ViewHistory
     {
         uint64_t Generation = 0;
@@ -146,6 +149,15 @@ namespace xg {
         uint32_t LastWidth = 0;
         uint32_t LastHeight = 0;
         float LastOrthographicSize = 0.0f;
+        // Its view-projection, without the shift of temporal anti-aliasing, and the renderer's frame.
+        float LastViewProjection[16] = {};
+        uint64_t LastFrame = 0;
+        // Frames since the last invalidation, those of them that temporal anti-aliasing mixed together, and how many of these in a
+        // row nothing in the picture changed in, with the ViewFingerprint of that picture.
+        uint32_t Frames = 0;
+        uint32_t TemporalFrames = 0;
+        uint32_t StillFrames = 0;
+        uint64_t Picture = 0;
         bool Valid = false;
 
         void Invalidate(const char* reason)
@@ -212,6 +224,8 @@ namespace xg {
         // The environment it is drawn with this frame: its world's, with the moods at its camera over it.
         ViewEnvironment Environment;
         ViewHistory History;
+        // Smoothed over time this frame (View.TemporalAA), so View.AntiAliasing leaves it alone.
+        bool Temporal = false;
         // Scene and material draws of the last frame, after culling against the view.
         uint32_t Drawn = 0;
         uint32_t Culled = 0;
@@ -471,10 +485,17 @@ namespace xg {
             rhi::PipelineHandle Edges;
             rhi::PipelineHandle Weights;
             rhi::PipelineHandle Blend;
+            // pass.temporal.hlsl.
+            rhi::PipelineHandle Temporal;
+            bool AskedTemporal = false;
             bool AskedFxaa = false;
             bool AskedSmaa = false;
         };
         AntiAliasingPipelines EdgeFilters;
+        // View.Velocity: pass.velocity.hlsl and scene.velocity.hlsl (Velocity.cpp).
+        static constexpr rhi::Format VelocityFormat = rhi::Format::RG16Float;
+        rhi::PipelineHandle CameraVelocityPipeline;
+        rhi::PipelineHandle SceneVelocityPipeline;
         // pass.deferred.hlsl: lights the G-buffer into the HDR scene colour (View.DeferredLighting).
         rhi::PipelineHandle DeferredLightingPipeline;
         // pass.sdao.hlsl, pass.sdao.blur.hlsl and pass.sdao.grow.hlsl, made when a view first needs them (AmbientOcclusion.cpp).
@@ -661,12 +682,22 @@ namespace xg {
         std::vector<LightShadowSet> Sets;
     };
 
-    // View blackboard: the view being drawn, its camera matrices and its targets (latest versions).
+    // View blackboard: the view being drawn and its camera matrices. ViewProjection draws the scene: with temporal anti-aliasing it is
+    // shifted by Shift (clip space, a part of a pixel, another one every frame), and so is the depth. SteadyViewProjection isn't: what
+    // is drawn over the smoothed picture uses it. LastViewProjection: the steady one of the last frame.
     struct ViewData
     {
         RenderViewState* View = nullptr;
         rg::ViewKind Kind = rg::ViewKind::Scene;
         float ViewProjection[16] = {};
+        float SteadyViewProjection[16] = {};
+        float LastViewProjection[16] = {};
+        float Shift[2] = {};
+        // The new frame's share in View.TemporalAA, and whether it takes the past as it is.
+        float TemporalShare = 1.0f;
+        bool TemporalKeepsPast = false;
+        // View.TemporalAA ran.
+        bool Smoothed = false;
         char Group[64] = {};
     };
 
@@ -802,7 +833,7 @@ namespace xg {
 
     // The built-in pipeline: frame-scoped LightShadows (the shadow atlas of point and spot lights, before all views), view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Depth (only for a feature in the next gap),
     // the gap BeforeLighting, View.Lit, View.Materials, View.Scene,
-    // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, View.AntiAliasing, the
+    // View.Velocity, the gap AfterOpaque, View.TemporalAA, the gap BeforePost (render features of modules, on the HDR colour), View.OutputTransform, View.AntiAliasing, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay, View.UI (the game's) and the frame-scoped UI (the editor's).
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 

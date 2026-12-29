@@ -55,7 +55,7 @@ namespace xg {
     }
 
     // Every camera counts: render textures the view's materials sample are drawn through them.
-    uint64_t ViewFingerprint(const RenderViewState& view, RenderResources& resources, uint64_t resourceVersion)
+    uint64_t ViewFingerprint(const RenderViewState& view, RenderResources& resources, uint64_t resourceVersion, bool sceneOnly)
     {
         Hasher hash;
         hash.Value(resourceVersion);
@@ -71,7 +71,7 @@ namespace xg {
         hash.Value(view.StageMode);
         hash.List(view.Draws);
         hash.Value(view.MaterialChanges.Version);
-        hash.Value(view.UI.Version);
+        hash.Value(sceneOnly ? uint64_t{ 0 } : view.UI.Version);
 
         const RenderWorld& world = resources.WorldOf(view);
         hash.Value(world.Changes.Version);
@@ -80,8 +80,11 @@ namespace xg {
         if (world.HasEnvironment)
             hash.Value(world.Environment);
         hash.List(resources.Cameras);
-        hash.List(resources.DebugLines);
-        hash.Value(resources.UISurfaceVersion);
+        if (!sceneOnly)
+        {
+            hash.List(resources.DebugLines);
+            hash.Value(resources.UISurfaceVersion);
+        }
         hash.Value(resources.ClearColor);
         return hash.Result();
     }

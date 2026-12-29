@@ -276,6 +276,8 @@ namespace xg.editor
         public const string ViewDepthEntry = "xg.View.Depth";
         public const string ExposureEntry = "xg.View.Exposure";
         public const string AmbientOcclusionEntry = "xg.View.AmbientOcclusion";
+        // How far each pixel moved since the last frame: read only, from After Opaque on.
+        public const string VelocityEntry = "xg.View.Velocity";
         public const string NewPrefix = "new:";
 
         // What an entry holds where a feature reads or writes it.
@@ -298,7 +300,7 @@ namespace xg.editor
         };
 
         // The entries a slot of the feature can bind at its position, in this order: the view's colour and depth (and
-        // xg.View.Exposure for reads), then the entries enabled features before it publish (bound to "new:<entry>"),
+        // xg.View.Exposure and xg.View.Velocity for reads), then the entries enabled features before it publish (bound to "new:<entry>"),
         // each only when its format suits the slot. Write slots also get NewEntryFor.
         public List<string> EntriesFor(PipelineFeatureAsset feature, RenderFeatureSlotInfo slot, IReadOnlyList<RenderFeatureTypeInfo>? types)
         {
@@ -309,6 +311,8 @@ namespace xg.editor
                 entries.Add(ViewDepthEntry);
             if (slot.Access == RenderSlotAccess.Read && slot.Format != RenderFormatClass.Depth)
                 entries.Add(ExposureEntry);
+            if (slot.Access == RenderSlotAccess.Read && feature.Gap != RenderGap.BeforeLighting && Accepts(slot.Format, EntryFormat.HDR))
+                entries.Add(VelocityEntry);
             foreach ((string entry, EntryFormat format) in PublishedBefore(feature, types))
                 if (Accepts(slot.Format, format) && !entries.Contains(entry))
                     entries.Add(entry);
@@ -363,11 +367,16 @@ namespace xg.editor
                     return $"slot \"{slot.Name}\": {entry} isn't a name a feature can publish";
                 return null;
             }
+            if (entry == VelocityEntry && slot.Access != RenderSlotAccess.Read)
+                return $"slot \"{slot.Name}\" is {AccessLabel(slot.Access)}; {entry} can only be read";
+            if (entry == VelocityEntry && feature.Gap == RenderGap.BeforeLighting)
+                return $"slot \"{slot.Name}\": {entry} isn't there yet at {GapLabel(feature.Gap)}";
             EntryFormat? format = entry switch
             {
                 ViewColorEntry => ColorFormatAt(feature.Gap),
                 ViewDepthEntry => EntryFormat.Depth,
                 ExposureEntry => ColorFormatAt(feature.Gap),
+                VelocityEntry => EntryFormat.HDR,
                 _ => null,
             };
             if (format is null)

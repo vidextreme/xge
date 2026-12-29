@@ -6,7 +6,12 @@
 #include "xgEnv.h"
 #include "xgMat4x4.h"
 #include "xgShaderTypes.h"
+#include "features/TemporalAntiAliasing.h"
 #include "features/ViewFingerprint.h"
+#include "dxil.pass.velocity.h"
+#include "dxil.scene.velocity.h"
+#include "spv.pass.velocity.h"
+#include "spv.scene.velocity.h"
 #include "dxil.cull.compact.h"
 #include "dxil.cull.count.h"
 #include "dxil.cull.occlusion.h"
@@ -500,6 +505,23 @@ namespace xg {
         _resources.CopyPipelineHdr = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS, copyPS, "Feature Copy (HDR)", true));
         if (!_resources.CopyPipeline || !_resources.CopyPipelineHdr)
             xg::Log(xg::MessageType::Warning, "%s: the copy pipeline failed to create; render features can't copy", _name);
+        rhi::GraphicsPipelineDesc velocity = FullscreenPipeline(
+            Bytecode(shaders::dxil::_passVelocityVS, sizeof(shaders::dxil::_passVelocityVS), shaders::spirv::_passVelocityVS, sizeof(shaders::spirv::_passVelocityVS)),
+            Bytecode(shaders::dxil::_passVelocityPS, sizeof(shaders::dxil::_passVelocityPS), shaders::spirv::_passVelocityPS, sizeof(shaders::spirv::_passVelocityPS)),
+            "Camera Velocity");
+        velocity.ColorFormat = RenderResources::VelocityFormat;
+        _resources.CameraVelocityPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, velocity);
+        rhi::GraphicsPipelineDesc moved = lit;
+        moved.VS = Bytecode(shaders::dxil::_sceneVelocityVS, sizeof(shaders::dxil::_sceneVelocityVS), shaders::spirv::_sceneVelocityVS, sizeof(shaders::spirv::_sceneVelocityVS));
+        moved.PS = Bytecode(shaders::dxil::_sceneVelocityPS, sizeof(shaders::dxil::_sceneVelocityPS), shaders::spirv::_sceneVelocityPS, sizeof(shaders::spirv::_sceneVelocityPS));
+        moved.ColorFormat = RenderResources::VelocityFormat;
+        moved.DepthFormat = rhi::Format::Unknown;
+        moved.DepthTest = false;
+        moved.DepthWrite = false;
+        moved.DebugName = "Scene Velocity";
+        _resources.SceneVelocityPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, moved);
+        if (!_resources.CameraVelocityPipeline || !_resources.SceneVelocityPipeline)
+            xg::Log(xg::MessageType::Warning, "%s: the motion pipelines failed to create; there is no temporal anti-aliasing and no xg.View.Velocity", _name);
         _resources.InspectPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, FullscreenPipeline(copyVS,
             Bytecode(shaders::dxil::_passInspectPS, sizeof(shaders::dxil::_passInspectPS), shaders::spirv::_passInspectPS, sizeof(shaders::spirv::_passInspectPS)),
             "Frame Inspect"));
@@ -694,8 +716,10 @@ namespace xg {
     void RendererCore::UpdateInstances()
     {
         auto update = [this](rg::GpuScene& instances, const std::vector<SceneDraw>& draws, DrawChanges& changes, bool meshlets) {
-            instances.Update(_resources, draws, changes.All ? nullptr : &changes.Slots, meshlets);
+            std::sort(changes.Emptied.begin(), changes.Emptied.end());
+            instances.Update(_resources, draws, changes.All ? nullptr : &changes.Slots, meshlets, &changes.Emptied);
             changes.Slots.clear();
+            changes.Emptied.clear();
             changes.All = false;
         };
         for (RenderWorld& world : _resources.Worlds)
@@ -1521,10 +1545,25 @@ namespace xg {
         data.View = &view;
         data.Kind = KindOf(view);
         ViewProjectionLH(view.Camera, static_cast<float>(view.Width) / static_cast<float>(view.Height), view.OrthographicSize, data.ViewProjection);
+        std::memcpy(data.SteadyViewProjection, data.ViewProjection, sizeof(data.ViewProjection));
+        ViewHistory& history = view.History;
+        std::memcpy(data.LastViewProjection, history.Frames > 0 ? history.LastViewProjection : data.ViewProjection, sizeof(data.ViewProjection));
+        std::memcpy(history.LastViewProjection, data.ViewProjection, sizeof(data.ViewProjection));
         std::snprintf(data.Group, sizeof(data.Group), view.Target ? "Render Texture %llu (%ux%u)" : "Render View %llu (%ux%u)",
             static_cast<unsigned long long>(view.Id), view.Width, view.Height);
         rg::ViewSetup viewSetup{ graph, _frameBoard, board, data.Kind };
         view.RenderedUI = view.UI.Version;
+        const bool goesOn = view.Temporal && history.Frames > 0;
+        view.Temporal = !view.UIOnly && WantsTemporalAntiAliasing(_resources, view, data.Kind);
+        if (view.Temporal)
+        {
+            const uint64_t picture = ViewFingerprint(view, _resources, _resourceVersion + _external.Version(), true);
+            history.TemporalFrames = goesOn ? history.TemporalFrames + 1 : 0;
+            history.StillFrames = goesOn && picture == history.Picture ? history.StillFrames + 1 : 0;
+            history.Picture = picture;
+            PlanTemporalAntiAliasing(data, view.ReadTargets.empty() && !_external.RunsModules(XG_RenderGapBeforeLighting, viewSetup)
+                && !_external.RunsModules(XG_RenderGapAfterOpaque, viewSetup));
+        }
         (view.UIOnly ? _screens : _viewBases[static_cast<size_t>(data.Kind)] == 1 ? _deferred : _pipeline).SetupView(viewSetup);
         if (const ViewResources* targets = board.Find<ViewResources>())
             frame.ViewColors.emplace_back(view.Id, targets->Color);
@@ -1534,14 +1573,18 @@ namespace xg {
     {
         ViewHistory& history = view.History;
         const char* reason = nullptr;
+        // Zooming changes these a little every frame; the last frame's matrix covers that.
+        const auto jumped = [](float last, float now) { return (last > 0.0f) != (now > 0.0f) || (std::max)(last, now) > 1.25f * (std::min)(last, now); };
         if (!history.Valid)
             reason = "created";
+        else if (history.LastFrame + 1 != _renderedFrames)
+            reason = "frames left out";
         else if (history.LastWidth != view.Width || history.LastHeight != view.Height)
             reason = "resize";
-        else if (history.LastOrthographicSize != view.OrthographicSize)
+        else if (jumped(history.LastOrthographicSize, view.OrthographicSize))
             reason = "projection change";
         else if (Distance(history.LastCamera.Eye, view.Camera.Eye) > 5.0f || Distance(history.LastCamera.Target, view.Camera.Target) > 5.0f
-            || history.LastCamera.FovY != view.Camera.FovY)
+            || jumped(history.LastCamera.FovY, view.Camera.FovY))
             reason = "camera cut";
         if (reason)
         {
@@ -1549,7 +1592,9 @@ namespace xg {
             if (_dumpGraphs && history.Valid)
                 xg::Log(xg::MessageType::Info, "[RenderGraph] view %llu history reset (%s)", static_cast<unsigned long long>(view.Id), reason);
         }
+        history.Frames = reason ? 0 : history.Frames + 1;
         history.Valid = true;
+        history.LastFrame = _renderedFrames;
         history.LastCamera = view.Camera;
         history.LastWidth = view.Width;
         history.LastHeight = view.Height;
@@ -2461,6 +2506,8 @@ namespace xg {
                 continue;
             world.Draws[slots[i]] = draws[i];
             world.Changes.Slots.push_back(slots[i]);
+            if (draws[i].Mesh == 0)
+                world.Changes.Emptied.push_back(slots[i]);
             changed = true;
         }
         if (changed)
@@ -2914,7 +2961,7 @@ namespace xg {
     {
         if (_antiAliasingFixed)
             return;
-        _antiAliasing = way <= static_cast<uint32_t>(AntiAliasing::SMAA) ? static_cast<AntiAliasing>(way) : AntiAliasing::ByQualityTier;
+        _antiAliasing = way <= static_cast<uint32_t>(AntiAliasing::TAA) ? static_cast<AntiAliasing>(way) : AntiAliasing::ByQualityTier;
         ResolveAntiAliasing();
     }
 
@@ -2933,7 +2980,11 @@ namespace xg {
     {
         AntiAliasing way = _antiAliasing;
         if (way == AntiAliasing::ByQualityTier)
-            way = _device->GetCapabilities().Software ? AntiAliasing::Off : _pipeline.Tier() == rg::QualityTier::Low ? AntiAliasing::FXAA : AntiAliasing::SMAA;
+        {
+            const rg::QualityTier tier = _pipeline.Tier();
+            way = _device->GetCapabilities().Software ? AntiAliasing::Off : tier == rg::QualityTier::Low ? AntiAliasing::FXAA
+                : tier == rg::QualityTier::Medium ? AntiAliasing::SMAA : AntiAliasing::TAA;
+        }
         if (way == _resources.AntiAliasing)
             return;
         ++_resourceVersion;
