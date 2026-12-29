@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -447,6 +448,27 @@ namespace xg.editor
             }
         }
 
+        private const uint SpirvMagic = 0x07230203;
+        private const int SpirvHeaderWords = 5;
+
+        // True when a SPIR-V pixel stage can leave a pixel out (discard, clip): OpKill, OpTerminateInvocation or OpDemoteToHelperInvocation.
+        public static bool CutsPixels(ReadOnlySpan<byte> spirv)
+        {
+            ReadOnlySpan<uint> words = MemoryMarshal.Cast<byte, uint>(spirv);
+            if (words.Length < SpirvHeaderWords || words[0] != SpirvMagic)
+                return false;
+            for (int i = SpirvHeaderWords; i < words.Length;)
+            {
+                if ((words[i] & 0xFFFF) is 252 or 4416 or 5380)
+                    return true;
+                int length = (int)(words[i] >> 16);
+                if (length == 0)
+                    return false;
+                i += length;
+            }
+            return false;
+        }
+
         private sealed class Processor : IAssetProcessor
         {
             private readonly IShaderCompiler _compiler;
@@ -454,7 +476,7 @@ namespace xg.editor
             public Processor(IShaderCompiler compiler) => _compiler = compiler;
 
             public string Id => "shader.compile;" + _compiler.Key;
-            public int Version => 13;
+            public int Version => 14;
 
             public bool Accepts(string rawExtension) => rawExtension.Equals(RawExtension, StringComparison.OrdinalIgnoreCase);
 
@@ -479,6 +501,7 @@ namespace xg.editor
                     bool fullscreen = annotations.Kind == SurfaceShaderKind.Fullscreen;
                     bool generated = !fullscreen && !compute && ShaderAnnotations.UsesEvaluateSurface(text);
                     ShaderEntry entry = compute ? ShaderEntry.Compute : fullscreen ? ShaderEntry.Fullscreen : generated ? ShaderEntry.Surface : ShaderEntry.Source;
+                    bool cuts = false;
                     int[] stages = compute ? new[] { StageCompute } : fullscreen ? new[] { StageVertex, StagePixel }
                         : generated ? new[] { StageVertex, StagePixel, StageShadowVertex, StageGBufferPixel } : new[] { StageVertex, StagePixel, StageShadowVertex };
                     foreach (int backend in _compiler.Problem is null ? new[] { BackendDXIL, BackendSPIRV } : Array.Empty<int>())
@@ -486,12 +509,13 @@ namespace xg.editor
                         foreach (int stage in stages)
                         {
                             byte[] code = _compiler.Compile(source, location[0], location[1], stage, backend, entry);
+                            cuts |= backend == BackendSPIRV && stage == StagePixel && generated && CutsPixels(code);
                             chunks.Add(new ChunkData(BytecodeChunk, code, 0, (ulong)(stage | (backend << 8))));
                         }
                     }
                     chunks.Add(new ChunkData(ParamsChunk, PackParams(annotations.Params)));
                     chunks.Add(new ChunkData(TexturesChunk, PackTextures(annotations.Textures)));
-                    chunks.Add(new ChunkData(TagsChunk, Ints((int)(fullscreen || compute ? ShaderPassTags.None : annotations.Tags))));
+                    chunks.Add(new ChunkData(TagsChunk, Ints((int)(fullscreen || compute ? ShaderPassTags.None : cuts ? annotations.Tags & ~ShaderPassTags.DepthOnly : annotations.Tags))));
                     chunks.Add(new ChunkData(KindChunk, Ints((int)annotations.Kind)));
                     if (generated)
                         tags.Add("@shader:surface");

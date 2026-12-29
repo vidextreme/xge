@@ -449,6 +449,14 @@ namespace xg {
         overdraw.Blend = rhi::BlendMode::Additive;
         overdraw.DebugName = "Scene Overdraw";
         _resources.OverdrawPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, overdraw);
+        rhi::GraphicsPipelineDesc depth = lit;
+        depth.VS = overdraw.VS;
+        depth.PS = {};
+        depth.ColorFormat = rhi::Format::Unknown;
+        depth.DebugName = "Scene Depth";
+        _resources.DepthPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, depth);
+        if (!_resources.DepthPipeline)
+            xg::Log(xg::MessageType::Warning, "%s: the depth pipeline failed to create; there is no ambient occlusion in forward views", _name);
 
         const rhi::ShaderBytecode copyVS = Bytecode(shaders::dxil::_passCopyVS, sizeof(shaders::dxil::_passCopyVS), shaders::spirv::_passCopyVS, sizeof(shaders::spirv::_passCopyVS));
         const rhi::ShaderBytecode copyPS = Bytecode(shaders::dxil::_passCopyPS, sizeof(shaders::dxil::_passCopyPS), shaders::spirv::_passCopyPS, sizeof(shaders::spirv::_passCopyPS));
@@ -566,7 +574,12 @@ namespace xg {
         draw.PS = Bytecode(shaders::dxil::_surfaceMeshletPS, sizeof(shaders::dxil::_surfaceMeshletPS), shaders::spirv::_surfaceMeshletPS, sizeof(shaders::spirv::_surfaceMeshletPS));
         draw.DebugName = "Meshlet View";
         _resources.MeshletViewPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, draw);
-        if (!ready || !_resources.LitMeshletPipeline || !_resources.MeshletViewPipeline)
+        rhi::GraphicsPipelineDesc depth = draw;
+        depth.PS = {};
+        depth.ColorFormat = rhi::Format::Unknown;
+        depth.DebugName = "Scene Depth (Meshlets)";
+        _resources.DepthMeshletPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, depth);
+        if (!ready || !_resources.LitMeshletPipeline || !_resources.MeshletViewPipeline || !_resources.DepthMeshletPipeline)
         {
             xg::Log(xg::MessageType::Warning, "%s: a meshlet pipeline failed to create; detailed meshes are drawn whole", _name);
             return;

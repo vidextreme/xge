@@ -153,14 +153,18 @@ namespace xg {
             uint32_t TileBuffer = 0;
             uint32_t TileOffset = 0;
             int32_t Tiles[shaders::MaxPassLights] = {};
+            // The view's ambient occlusion, for passes that take it, and how much it also darkens lights.
+            rg::TextureRef Occlusion;
+            float OccludedLight = 0.0f;
         };
 
-        // The same inside a pass (null: none), with the bindless indices of the two maps.
+        // The same inside a pass (null: none), with the bindless indices of its textures.
         struct ShadowBinding
         {
             const ViewShadows* Shadows = nullptr;
             uint32_t Sun = 0;
             uint32_t Atlas = 0;
+            uint32_t Occlusion = rhi::InvalidBindless;
         };
 
         // True when surfaces in the view are lit by its world: the scene's world lights every view that shows the scene
@@ -196,6 +200,9 @@ namespace xg {
             pass.ShadowInfo[1] = NoShadowLight;
             pass.Soft[0] = resources.SoftShadows;
             pass.Soft[1] = pass.Soft[2] = rhi::InvalidBindless;
+            pass.Occlusion[0] = shadow.Occlusion;
+            if (shadow.Shadows)
+                std::memcpy(&pass.Occlusion[1], &shadow.Shadows->OccludedLight, sizeof(float));
             if (!ViewLit(resources, view))
                 return;
             const RenderWorld& world = resources.WorldOf(view);
@@ -297,8 +304,8 @@ namespace xg {
         }
 
         // Which scene draws a pass records: all of them (forward), only those a G-buffer can't take (the forward draws
-        // of a deferred view: no shader, or one without a G-buffer stage), or only the G-buffer ones.
-        enum class DrawMode : uint8_t { Forward = 0, ForwardOnly, GBuffer };
+        // of a deferred view: no shader, or one without a G-buffer stage), only the G-buffer ones, or those of View.Depth.
+        enum class DrawMode : uint8_t { Forward = 0, ForwardOnly, GBuffer, Depth };
 
         const RenderShader* ShaderOf(RenderResources& resources, const SceneDraw& draw)
         {
@@ -306,11 +313,20 @@ namespace xg {
             return material ? resources.FindShader(material->Shader) : nullptr;
         }
 
+        // Whether View.Depth draws a shader's surfaces: those with the engine's vertex stage (they have a G-buffer stage) that cut
+        // nothing out. The others have no ambient occlusion in a forward view.
+        bool InDepthPass(const RenderShader* shader)
+        {
+            return shader && shader->GBuffer && HasFlag(shader->Tags, ShaderPassTags::Forward) && HasFlag(shader->Tags, ShaderPassTags::DepthOnly);
+        }
+
         bool InMode(RenderResources& resources, const SceneDraw& draw, DrawMode mode)
         {
             if (mode == DrawMode::Forward)
                 return true;
             const RenderShader* shader = ShaderOf(resources, draw);
+            if (mode == DrawMode::Depth)
+                return InDepthPass(shader);
             const bool gbuffer = shader && shader->GBuffer && HasFlag(shader->Tags, ShaderPassTags::Forward);
             return (mode == DrawMode::GBuffer) == gbuffer;
         }
@@ -566,11 +582,14 @@ namespace xg {
             RecordBatches(resources, commands, list, items, viewProjection, counts, same, begin);
         }
 
+        // Which pass constants a pass set last: none yet, its own, or those without ambient occlusion.
+        enum class PassSet : uint8_t { None = 0, Own, Unoccluded };
+
         // Binds a draw's material for a forward or G-buffer pass: its surface shader with the material constants, or
         // the built-in lit pipeline with the material's first texture.
         // meshlet: with the pipelines that draw by meshlet.
         bool BeginMaterial(RenderResources& resources, rhi::CommandList& commands, const RenderMaterial* material, const RenderViewState& view,
-            const ShadowBinding& shadow, bool gbuffer, bool meshlet, bool& passSet, rhi::PipelineHandle& bound, uint32_t& texture)
+            const ShadowBinding& shadow, bool gbuffer, bool meshlet, PassSet& passSet, rhi::PipelineHandle& bound, uint32_t& texture)
         {
             if (meshlet && view.DebugMode == RenderViewDebugMode::Meshlets)
             {
@@ -584,11 +603,14 @@ namespace xg {
             const RenderShader* shader = material ? resources.FindShader(material->Shader) : nullptr;
             if (shader)
             {
-                if (!passSet)
+                const PassSet wanted = shadow.Occlusion != rhi::InvalidBindless && !InDepthPass(shader) ? PassSet::Unoccluded : PassSet::Own;
+                if (passSet != wanted)
                 {
                     shaders::PassConstants pass;
                     BuildPassConstants(resources, view, shadow, pass);
-                    passSet = commands.SetPassConstants(&pass, sizeof(pass));
+                    if (wanted == PassSet::Unoccluded)
+                        pass.Occlusion[0] = rhi::InvalidBindless;
+                    passSet = commands.SetPassConstants(&pass, sizeof(pass)) ? wanted : PassSet::None;
                 }
                 const rhi::PipelineHandle pipeline = meshlet ? (gbuffer ? shader->MeshletGBuffer : shader->MeshletForward) : gbuffer ? shader->GBuffer : shader->Forward;
                 if (bound != pipeline)
@@ -621,7 +643,7 @@ namespace xg {
             uint32_t drawn = 0;
             uint32_t culled = 0;
             rhi::PipelineHandle bound;
-            bool passSet = false;
+            PassSet passSet = PassSet::None;
             const char* event = mode == DrawMode::GBuffer ? "G-Buffer Draws" : "Scene Draws";
             RecordList(resources, commands, list, viewProjection, skipEditorHidden, counts, event, [&](const SceneDraw& draw) {
                 DrawClass sort;
@@ -688,8 +710,9 @@ namespace xg {
             return draws;
         }
 
-        // Declares the shadow maps the view's lit passes read, and returns what their execute binds (null: none).
-        xgSharedPtr<ViewShadows> ReadShadows(rg::ViewSetup& setup, rg::PassBuilder& pass)
+        // Declares the shadow maps the view's lit passes read (and its ambient occlusion, for those that take it), and returns what
+        // their execute binds (null: none).
+        xgSharedPtr<ViewShadows> ReadShadows(rg::ViewSetup& setup, rg::PassBuilder& pass, bool occlusion = false)
         {
             const RenderViewState& state = *setup.View.Find<ViewData>()->View;
             ViewShadows shadows;
@@ -716,7 +739,17 @@ namespace xg {
                         pass.Read(lights->Blocks.Buffer, rg::BufferAccess::ShaderRead);
                     break;
                 }
-            return shadows.Sun.Map || shadows.Atlas ? xgMakeShared<ViewShadows>(shadows) : nullptr;
+            if (const ExternalSlots* slots = occlusion ? setup.View.Find<ExternalSlots>() : nullptr)
+                for (const auto& entry : slots->Entries)
+                    if (entry.first == AmbientOcclusionEntry)
+                        shadows.Occlusion = entry.second;
+            if (shadows.Occlusion)
+            {
+                pass.Read(shadows.Occlusion);
+                if (const ViewAmbientOcclusion* made = setup.View.Find<ViewAmbientOcclusion>(); made && made->Texture == shadows.Occlusion.Index)
+                    shadows.OccludedLight = made->DirectLight;
+            }
+            return shadows.Sun.Map || shadows.Atlas || shadows.Occlusion ? xgMakeShared<ViewShadows>(shadows) : nullptr;
         }
 
         ShadowBinding BindShadows(rg::PassContext& context, const xgSharedPtr<ViewShadows>& shadows)
@@ -727,6 +760,8 @@ namespace xg {
             binding.Shadows = shadows.get();
             binding.Sun = shadows->Sun.Map ? context.BindlessIndex(shadows->Sun.Map) : 0;
             binding.Atlas = shadows->Atlas ? context.BindlessIndex(shadows->Atlas) : 0;
+            if (shadows->Occlusion)
+                binding.Occlusion = context.BindlessIndex(shadows->Occlusion);
             return binding;
         }
 
@@ -790,7 +825,7 @@ namespace xg {
         }
 
         // A view pass that draws on top of the view's colour and depth (loaded), advancing both versions. Surface passes
-        // (lit) also read the view's shadow maps and the render textures its materials sample that were rendered earlier in
+        // (lit) also read the view's shadow maps, its ambient occlusion and the render textures its materials sample that were rendered earlier in
         // this graph; record gets the shadows to bind.
         template <typename Record>
         void AddViewPass(rg::ViewSetup& setup, const char* name, Record&& record, bool lit = false, const CulledList& culled = {},
@@ -802,7 +837,7 @@ namespace xg {
             pass.SetGroup(view.Group);
             ReadCulled(pass, culled);
             ReadCulled(pass, late);
-            const xgSharedPtr<ViewShadows> shadows = lit ? ReadShadows(setup, pass) : nullptr;
+            const xgSharedPtr<ViewShadows> shadows = lit ? ReadShadows(setup, pass, true) : nullptr;
             if (const FrameData* frame = lit ? setup.Frame.Find<FrameData>() : nullptr)
                 for (uint64_t target : view.View->ReadTargets)
                     for (const auto& entry : frame->ViewColors)
@@ -2118,6 +2153,89 @@ namespace xg {
             DrawMode _mode;
         };
 
+        // View.Depth (xg.Forward): the depth of the scene and material draws that InDepthPass takes, before the view is lit, for
+        // the features in the gap Before Lighting. Only there when one of them runs.
+        class DepthFeature final : public rg::RenderFeature
+        {
+        public:
+            DepthFeature(RenderResources& resources, const ExternalFeatures& external)
+                : RenderFeature("View.Depth", rg::FeatureScope::View), _resources(resources), _external(external) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                if (!_resources.DepthPipeline || !_resources.LitPipeline || !setup.View.Find<ViewResources>() || !_external.Wants(XG_RenderGapBeforeLighting, setup))
+                    return;
+                const ViewData& view = *setup.View.Find<ViewData>();
+                const RenderViewState& state = *view.View;
+                const RenderWorld& shown = _resources.WorldOf(state);
+                const bool scene = ShowsSceneDraws(_resources, state) && AnyInMode(_resources, shown.Draws, shown.Instances, DrawMode::Depth);
+                const bool materials = AnyInMode(_resources, state.MaterialDraws, state.Instances, DrawMode::Depth);
+                if (!scene && !materials)
+                    return;
+                setup.View.Add<ViewDepthDrawn>();
+                const ViewCulls culls = CullsOf(setup);
+                AddPass(setup, view, "View.Depth", materials ? &culls.Materials : nullptr, scene ? &culls.Scene : nullptr);
+                if (scene && AddOcclusion(setup, _resources))
+                {
+                    const CulledList late = CullsOf(setup).SceneLate;
+                    AddPass(setup, view, "View.Depth.Late", nullptr, &late);
+                }
+            }
+
+        private:
+            // The material and scene draws, each unless its culled list is null.
+            void AddPass(rg::ViewSetup& setup, const ViewData& view, const char* name, const CulledList* materials, const CulledList* scene)
+            {
+                ViewResources& targets = *setup.View.Find<ViewResources>();
+                rg::PassBuilder pass = setup.Graph.AddPass(name);
+                pass.SetGroup(view.Group);
+                for (const CulledList* list : { materials, scene })
+                    if (list)
+                        ReadCulled(pass, *list);
+                targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                const bool drawsMaterials = materials != nullptr;
+                const bool drawsScene = scene != nullptr;
+                const CulledList materialList = materials ? *materials : CulledList{};
+                const CulledList sceneList = scene ? *scene : CulledList{};
+                pass.SetExecute([resources, data, drawsMaterials, drawsScene, materialList, sceneList](rg::PassContext& context) {
+                    const RenderViewState& state = *data->View;
+                    if (drawsMaterials)
+                        Record(*resources, context.Commands(), DrawList{ state.MaterialDraws, state.Instances, BindCulled(context, materialList) }, *data, false);
+                    if (drawsScene)
+                    {
+                        const RenderWorld& world = resources->WorldOf(state);
+                        Record(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, sceneList) }, *data,
+                            HasFlag(state.Flags, RenderViewFlags::HideEditorHidden));
+                    }
+                });
+            }
+
+            static void Record(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const ViewData& view, bool skipEditorHidden)
+            {
+                uint32_t drawn = 0;
+                uint32_t culled = 0;
+                rhi::PipelineHandle bound;
+                RecordList(resources, commands, list, view.ViewProjection, skipEditorHidden, *view.View, "Depth Draws", [&](const SceneDraw& draw) {
+                    DrawClass sort;
+                    sort.Take = InMode(resources, draw, DrawMode::Depth);
+                    return sort;
+                }, [](const SceneDraw&, const SceneDraw&) { return true; }, [&](const SceneDraw&, uint32_t&, bool meshlet) {
+                    const rhi::PipelineHandle pipeline = meshlet ? resources.DepthMeshletPipeline : resources.DepthPipeline;
+                    if (bound != pipeline)
+                    {
+                        commands.BindPipeline(pipeline);
+                        bound = pipeline;
+                    }
+                    return true;
+                }, drawn, culled);
+            }
+
+            RenderResources& _resources;
+            const ExternalFeatures& _external;
+        };
+
         bool Invert4x4(const float* m, float* out)
         {
             float inv[16];
@@ -2144,14 +2262,6 @@ namespace xg {
                 out[i] = inv[i] / determinant;
             return true;
         }
-
-        // The deferred G-buffer of a view (View.GBuffer), read by View.DeferredLighting.
-        struct ViewGBuffer
-        {
-            rg::TextureRef Albedo;
-            rg::TextureRef Normal;
-            rg::TextureRef Material;
-        };
 
         rg::TextureRef CreateViewTexture(rg::PassBuilder& pass, const RenderViewState& state, const char* name, rhi::Format format,
             rhi::Format target = rhi::Format::Unknown)
@@ -2273,7 +2383,7 @@ namespace xg {
                 const rg::TextureRef inputs[4] = { roughness ? gbuffer->Material : targets->Color, gbuffer->Albedo, gbuffer->Normal, targets->Depth };
                 for (const rg::TextureRef& input : inputs)
                     pass.Read(input);
-                const xgSharedPtr<ViewShadows> shadow = ReadShadows(setup, pass);
+                const xgSharedPtr<ViewShadows> shadow = ReadShadows(setup, pass, true);
                 targets->Color = pass.WriteColor(CreateViewTexture(pass, *state, "View Lit Color", RenderResources::SceneColorFormat), rhi::LoadOp::DontCare);
                 RenderResources* resources = &_resources;
                 const rg::TextureRef color = inputs[0], albedo = inputs[1], normal = inputs[2], depth = inputs[3];
@@ -2919,7 +3029,7 @@ namespace xg {
 
         // The draws of one list that carry any of tags, drawn with material in place of their own when it isn't 0.
         void RecordObjectDraws(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection,
-            bool skipEditorHidden, const RenderViewState& view, const ShadowBinding& shadow, ShaderPassTags tags, uint64_t material, bool& passSet,
+            bool skipEditorHidden, const RenderViewState& view, const ShadowBinding& shadow, ShaderPassTags tags, uint64_t material, PassSet& passSet,
             rhi::PipelineHandle& bound, bool selectedOnly = false)
         {
             uint32_t drawn = 0;
@@ -2986,7 +3096,7 @@ namespace xg {
         pass.SetExecute([shared, state, data, shadow, culls, filter, material, selectedOnly](rg::PassContext& context) {
             const ShadowBinding binding = BindShadows(context, shadow);
             Event event(context.Commands(), "Draw Objects");
-            bool passSet = false;
+            PassSet passSet = PassSet::None;
             rhi::PipelineHandle bound;
             if (!selectedOnly)
                 RecordObjectDraws(*shared, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culls.Materials) },
@@ -3009,6 +3119,8 @@ namespace xg {
         pipeline.Add(xgMakeUnique<CullFeature>(resources));
         pipeline.Add(xgMakeUnique<ShadowFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
+        pipeline.Add(xgMakeUnique<DepthFeature>(resources, external));
+        AddGapFeature(pipeline, resources, external, XG_RenderGapBeforeLighting);
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
         pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::Forward));
         pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::Forward));
@@ -3023,6 +3135,7 @@ namespace xg {
         pipeline.Add(xgMakeUnique<ViewClearFeature>(resources));
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
         pipeline.Add(xgMakeUnique<GBufferFeature>(resources));
+        AddGapFeature(pipeline, resources, external, XG_RenderGapBeforeLighting);
         pipeline.Add(xgMakeUnique<DeferredLightingFeature>(resources));
         pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::ForwardOnly));
         pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::ForwardOnly));

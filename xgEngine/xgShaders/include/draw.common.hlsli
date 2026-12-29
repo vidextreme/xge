@@ -33,6 +33,7 @@ struct XGDrawTransform
     float4 Rows[3];
 };
 
+// A point in the world and its place in the view are precise: every pass that draws a mesh gets the same depth for it.
 XGDrawTransform XGLoadTransform(uint instanceId)
 {
     XGDrawTransform transform;
@@ -53,8 +54,9 @@ XGDrawTransform XGLoadTransform(uint instanceId)
 
 float3 XGTransformPoint(XGDrawTransform transform, float3 position)
 {
-    return position.x * transform.Rows[0].xyz + position.y * transform.Rows[1].xyz + position.z * transform.Rows[2].xyz
+    precise float3 world = position.x * transform.Rows[0].xyz + position.y * transform.Rows[1].xyz + position.z * transform.Rows[2].xyz
         + float3(transform.Rows[0].w, transform.Rows[1].w, transform.Rows[2].w);
+    return world;
 }
 
 float3 XGTransformVector(XGDrawTransform transform, float3 direction)

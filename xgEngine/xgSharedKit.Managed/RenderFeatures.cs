@@ -17,9 +17,11 @@ namespace xg
         BeforePost = 1,
         AfterPost = 2,
         Overlay = 3,
+        // Before the scene is lit; runs before all others (RenderGapOrder).
+        BeforeLighting = 4,
     }
 
-    // A set of gaps (a feature type's allowed gaps); None means any.
+    // A set of gaps (a feature type's allowed gaps); None means All: the gaps where the view colour holds the lit scene.
     [Flags]
     public enum RenderGaps : uint
     {
@@ -29,6 +31,20 @@ namespace xg
         AfterPost = 1u << 2,
         Overlay = 1u << 3,
         All = 0xFu,
+        BeforeLighting = 1u << 4,
+    }
+
+    public static class RenderGapOrder
+    {
+        // Every gap in the order they run, which isn't the order of their values.
+        public static IReadOnlyList<RenderGap> Gaps { get; } = Enum.GetValues<RenderGap>().OrderBy(gap => gap.RunOrder()).ToArray();
+
+        // Lower runs first (XG_RenderGapRunOrder).
+        public static int RunOrder(this RenderGap gap) => gap == RenderGap.BeforeLighting ? 0 : (int)gap + 1;
+
+        // Whether a type with these allowed gaps may go in a gap.
+        public static bool Allows(this RenderGaps allowed, RenderGap gap) =>
+            ((allowed == RenderGaps.None ? RenderGaps.All : allowed) & (RenderGaps)(1u << (int)gap)) != 0;
     }
 
     [Flags]
@@ -590,7 +606,7 @@ namespace xg
                 ?? throw new ArgumentException($"{type.FullName} has no [RenderFeature]", nameof(type));
             if (string.IsNullOrWhiteSpace(attribute.Id))
                 throw new ArgumentException($"{type.FullName}: [RenderFeature] needs an id", nameof(type));
-            if (attribute.Allowed != RenderGaps.None && (attribute.Allowed & (RenderGaps)(1u << (int)attribute.Default)) == 0)
+            if (!attribute.Allowed.Allows(attribute.Default))
                 throw new ArgumentException($"{type.FullName}: the allowed gaps don't include the default gap {attribute.Default}", nameof(type));
 
             List<(RenderFeatureSlotInfo, MemberInfo)> slots = new();

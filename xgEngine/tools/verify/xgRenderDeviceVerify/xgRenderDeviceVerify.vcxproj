@@ -87,6 +87,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="AoBench.cpp" />
     <ClCompile Include="MeshletBench.cpp" />
     <ClCompile Include="ShadowBench.cpp" />
     <ClCompile Include="SoftBench.cpp" />
@@ -94,6 +95,7 @@
     <ClCompile Include="..\..\..\xgRenderGraph\RendererCore.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ForwardFeatures.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ExternalFeatures.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\AmbientOcclusion.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\MoodZones.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderPipeline.cpp" />
@@ -175,6 +177,18 @@
     <VerifyShader Include="PSSoftCoarse16Turned" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
     <VerifyShader Include="PSSoftTruth" Profile="ps_6_0" Entry="PSMain" Source="device.soft.hlsl" />
     <VerifyShader Include="CSSoftBlocks" Profile="cs_6_0" Entry="CSMain" Source="device.blocks.hlsl" />
+    <VerifyShader Include="PSAoSdao8" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoSdao16" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoRebuilt16" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoSsao8" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoSsao16" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoBlur" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoGrow" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoTruth" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="PSAoNormal" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="VSAoScene" Profile="vs_6_0" Entry="VSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="VSAoScreen" Profile="vs_6_0" Entry="VSMain" Source="device.ao.hlsl" />
+    <None Include="device.ao.hlsl" />
     <None Include="device.blocks.hlsl" />
     <None Include="device.shadow.hlsl" />
     <None Include="device.soft.hlsl" />

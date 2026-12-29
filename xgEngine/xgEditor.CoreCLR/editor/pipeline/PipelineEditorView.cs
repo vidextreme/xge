@@ -34,7 +34,7 @@ namespace xgEditor.CoreCLR
         private static readonly string[] _tabNames = { "All", "General", "Slots", "Settings", "Tiers" };
         private static readonly Icon[] _tabIcons = { Icon.Cards, Icon.Info, Icon.Link, Icon.Settings, Icon.Stats };
         private static readonly string[] _tierNames = { "Low", "Medium", "High" };
-        private static readonly string[] _gapNames = { "After Opaque", "Before Post", "After Post", "Overlay" };
+        private static readonly string[] _gapNames = { "After Opaque", "Before Post", "After Post", "Overlay", "Before Lighting" };
         private static readonly RenderViewKinds[] _kinds = { RenderViewKinds.Scene, RenderViewKinds.Game, RenderViewKinds.Preview, RenderViewKinds.Thumbnail };
         private static readonly Color32 _running = new(120, 200, 130, 255);
         private static readonly Color32 _failed = new(230, 96, 90, 255);
@@ -542,7 +542,7 @@ namespace xgEditor.CoreCLR
                 _layouts[basePipeline] = layout = RenderFeatures.GetPipelineLayout(basePipeline);
             if (layout.Count > 0)
                 return layout;
-            return Enum.GetValues<RenderGap>().Select(g => new RenderPipelineEntry("Gap." + g, RenderPipelineEntryKind.Gap, g, RenderPipelineScope.View,
+            return RenderGapOrder.Gaps.Select(g => new RenderPipelineEntry("Gap." + g, RenderPipelineEntryKind.Gap, g, RenderPipelineScope.View,
                 RenderViewKinds.All, RenderQualityTier.Low, true)).ToList();
         }
 
@@ -1405,6 +1405,7 @@ namespace xgEditor.CoreCLR
                     RenderGap.AfterOpaque => "After the opaque scene, before the post stack.",
                     RenderGap.BeforePost => "Right before the post stack.",
                     RenderGap.AfterPost => "After the post stack, before the editor grid.",
+                    RenderGap.BeforeLighting => "Before the scene is lit. Its colour isn't finished here.",
                     _ => "Over everything the view draws (after the grid and debug lines).",
                 });
                 Gui.PropertyLabel("Features", driver.Draft.InGap(gap).Count().ToString());
@@ -1562,7 +1563,7 @@ namespace xgEditor.CoreCLR
             bool enabled = feature.Enabled;
             if (Gui.Checkbox("Enabled", ref enabled))
                 driver.Edit(feature.Id, f => f.Enabled = enabled);
-            List<RenderGap> allowed = Enum.GetValues<RenderGap>().Where(g => PipelineTypes.Allows(type, g)).ToList();
+            List<RenderGap> allowed = RenderGapOrder.Gaps.Where(g => PipelineTypes.Allows(type, g)).ToList();
             int gapIndex = Math.Max(allowed.IndexOf(feature.Gap), 0);
             if (Gui.Combo("Gap", ref gapIndex, allowed.Select(g => _gapNames[(int)g]).ToList()) && allowed[gapIndex] != feature.Gap)
                 driver.MoveTo(feature.Id, allowed[gapIndex]);

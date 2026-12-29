@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "features/ExternalFeatures.h"
+#include "features/AmbientOcclusion.h"
 #include "xgLog.h"
 #include "xgEnv.h"
 #include <algorithm>
@@ -27,8 +28,9 @@ struct XG_RenderSetupContext
         XG_RenderExecuteFn Execute = nullptr;
         void* User = nullptr;
         uint64_t Data = 0;
-        // Without Execute: the built-in pass that runs, with its parameters (XGParams[0]).
-        enum class Builtin : uint8_t { Copy, Downsample, Blur, Upsample, Objects } Kind = Builtin::Copy;
+        // Without Execute: the built-in pass that runs, with its parameters (XGParams[0]). Objects and Own passes got what they run
+        // when they were added.
+        enum class Builtin : uint8_t { Copy, Downsample, Blur, Upsample, Objects, Own } Kind = Builtin::Copy;
         float Params[4] = {};
     };
 
@@ -204,8 +206,9 @@ namespace xg {
                 binding.Creates = true;
                 entry += NewPrefixLength;
             }
-            if (!HasText(entry) || (StartsWith(entry, "xg.") && std::strcmp(entry, ExposureEntry) != 0))
-                return Misuse(error, "slot \"%s\": \"%s\" isn't an entry a feature can use (xg.View.Color, xg.View.Depth, xg.View.Exposure, new:<name> or <name>)",
+            if (!HasText(entry) || (StartsWith(entry, "xg.") && std::strcmp(entry, ExposureEntry) != 0 && std::strcmp(entry, AmbientOcclusionEntry) != 0))
+                return Misuse(error,
+                    "slot \"%s\": \"%s\" isn't an entry a feature can use (xg.View.Color, xg.View.Depth, xg.View.Exposure, xg.View.AmbientOcclusion, new:<name> or <name>)",
                     slot.Name.c_str(), entry ? entry : "");
             binding.Entry = entry;
             return true;
@@ -349,7 +352,15 @@ namespace xg {
                     return Misuse(context->Error, "Set: slot \"%s\" (%s) takes newer versions of the view's own texture only", desc->Name.c_str(),
                         binding.Target == ExternalBinding::Kind::ViewColor ? ColorEntry : DepthEntry);
             }
-            else if (!ref)
+            else if (binding.Entry == AmbientOcclusionEntry)
+            {
+                const rg::TextureResource& resource = context->Setup->Graph.TextureResources()[texture.Index];
+                uint32_t width = 0, height = 0;
+                SizeOf(resource, width, height);
+                if (IsDepth(resource.Info.Format) || width != context->View->View->Width || height != context->View->View->Height)
+                    return Misuse(context->Error, "Set: slot \"%s\" (%s) takes a colour texture of the view's size", desc->Name.c_str(), AmbientOcclusionEntry);
+            }
+            if (binding.Target == ExternalBinding::Kind::Entry && !ref)
             {
                 if (!binding.Creates)
                     return Misuse(context->Error, "Set: slot \"%s\" writes \"%s\", which nothing published before it", desc->Name.c_str(), binding.Entry.c_str());
@@ -894,6 +905,37 @@ namespace xg {
             &CommandBindShader, &CommandPushConstants, &CommandDraw, &CommandTextureIndex, &CommandGetTargetSize, &CommandDispatch, &CommandStorageIndex,
         };
 
+        void* CreateAmbientOcclusion(void* user)
+        {
+            return user;
+        }
+
+        int32_t SetupAmbientOcclusion(void*, const XG_RenderSetupApi* api, XG_RenderSetupContext* context)
+        {
+            uint32_t size = 0;
+            const void* block = api->GetSettings(context, &size);
+            AmbientOcclusionSettings settings;
+            if (block && size == sizeof(settings))
+                std::memcpy(&settings, block, sizeof(settings));
+            const rg::TextureRef result = AddAmbientOcclusion(*context->Setup, *context->Resources, settings, [context](const char* name) {
+                XG_RenderSetupContext::PassState& pass = context->Passes[SetupAddPass(context, name)];
+                pass.HasColor = true;
+                pass.HasExecute = true;
+                pass.Kind = XG_RenderSetupContext::PassState::Builtin::Own;
+                return context->Setup->Graph.EditPass(pass.Index);
+            });
+            if (!result)
+                return 0;
+            context->Setup->View.Get<ViewAmbientOcclusion>() = { result.Index, settings.DirectLight };
+            return api->Set(context, 0, { result.Index, result.Version }) != 0 ? 0 : 1;
+        }
+
+        // Whether passes read a texture's values as they are (float colour, plain RGBA8), not as sRGB.
+        bool HoldsLinear(const rg::TextureResource& texture)
+        {
+            return texture.Info.Format == RenderResources::SceneColorFormat || (!texture.Imported && texture.Info.TargetFormat == rhi::Format::Unknown);
+        }
+
         class GapFeature final : public rg::RenderFeature
         {
         public:
@@ -920,6 +962,7 @@ namespace xg {
         case XG_RenderGapBeforePost: return "Gap.BeforePost";
         case XG_RenderGapAfterPost: return "Gap.AfterPost";
         case XG_RenderGapOverlay: return "Gap.Overlay";
+        case XG_RenderGapBeforeLighting: return "Gap.BeforeLighting";
         }
         return "Gap.?";
     }
@@ -934,6 +977,27 @@ namespace xg {
         const OutputSection output = {};
         RegisterSection(EnvironmentSectionId, "Environment", "Globe", EnvironmentSectionSettings(), &environment, sizeof(environment));
         RegisterSection(OutputSectionId, "Output Transform", "Lighting", OutputSectionSettings(), &output, sizeof(output));
+
+        const AmbientOcclusionSettings defaults;
+        const std::vector<XG_RenderSettingDesc>& settings = AmbientOcclusionSettingDescs();
+        const XG_RenderSlotDesc slot = { sizeof(XG_RenderSlotDesc), XG_RenderSlotWrite, XG_RenderFormatAny, 0, "Occlusion", "new:xg.View.AmbientOcclusion" };
+        XG_RenderFeatureTypeDesc occlusion = {};
+        occlusion.Size = sizeof(occlusion);
+        occlusion.DefaultGap = XG_RenderGapBeforeLighting;
+        occlusion.AllowedGaps = 1u << XG_RenderGapBeforeLighting;
+        occlusion.Id = AmbientOcclusionTypeId;
+        occlusion.DisplayName = "Ambient Occlusion";
+        occlusion.Slots = &slot;
+        occlusion.SlotCount = 1;
+        occlusion.Setup = &SetupAmbientOcclusion;
+        occlusion.Create = &CreateAmbientOcclusion;
+        occlusion.User = this;
+        occlusion.Settings = settings.data();
+        occlusion.SettingCount = static_cast<uint32_t>(settings.size());
+        occlusion.SettingsSize = sizeof(defaults);
+        occlusion.SettingDefaults = &defaults;
+        occlusion.Icon = "Lighting";
+        RegisterType(XG_RenderBuiltinOwner, &occlusion);
     }
 
     void ExternalFeatures::RegisterSection(const char* id, const char* name, const char* icon, const std::vector<XG_RenderSettingDesc>& settings, const void* defaults, uint32_t size)
@@ -994,7 +1058,7 @@ namespace xg {
             Misuse(error, "no setup callback");
         else if (desc->DefaultGap >= XG_RenderGapCount)
             Misuse(error, "default gap %u doesn't exist", desc->DefaultGap);
-        else if ((desc->AllowedGaps & ~AllGaps) != 0 || (desc->AllowedGaps != 0 && (desc->AllowedGaps & (1u << desc->DefaultGap)) == 0))
+        else if ((desc->AllowedGaps & ~AllGaps) != 0 || ((desc->AllowedGaps != 0 ? desc->AllowedGaps : XG_RenderGapsLit) & (1u << desc->DefaultGap)) == 0)
             Misuse(error, "allowed gaps 0x%x don't include the default gap", desc->AllowedGaps);
         else if (desc->SlotCount > MaxSlots || (desc->SlotCount != 0 && !desc->Slots))
             Misuse(error, "%u slots (at most %u)", desc->SlotCount, MaxSlots);
@@ -1092,7 +1156,7 @@ namespace xg {
             type.IconColor = HasText(desc->IconColor) ? desc->IconColor : "";
         }
         type.DefaultGap = desc->DefaultGap;
-        type.AllowedGaps = desc->AllowedGaps != 0 ? desc->AllowedGaps : AllGaps;
+        type.AllowedGaps = desc->AllowedGaps != 0 ? desc->AllowedGaps : XG_RenderGapsLit;
         type.ViewKinds = desc->ViewKinds != 0 ? desc->ViewKinds & rg::AllViewKinds : rg::AllViewKinds;
         type.Flags = (desc->Create ? XG_RenderFeatureTypeCreatable : 0u) | (owner == XG_RenderBuiltinOwner ? XG_RenderFeatureTypeBuiltin : 0u);
         type.Setup = desc->Setup;
@@ -1264,7 +1328,7 @@ namespace xg {
         const auto position = std::upper_bound(_features.begin(), _features.end(), feature, [](const ExternalFeature& a, const ExternalFeature& b)
             {
                 if (a.Gap != b.Gap)
-                    return a.Gap < b.Gap;
+                    return XG_RenderGapRunOrder(a.Gap) < XG_RenderGapRunOrder(b.Gap);
                 if (a.Order != b.Order)
                     return a.Order < b.Order;
                 return a.Sequence < b.Sequence;
@@ -1617,6 +1681,52 @@ namespace xg {
             reason && reason[0] ? reason : "the callback returned an error");
     }
 
+    std::vector<uint64_t> ExternalFeatures::InstancesOf(uint32_t gap, uint32_t kind, const RenderViewState& state, bool& missing) const
+    {
+        std::vector<uint64_t> ids;
+        const size_t cut = rg::StageCutIndex(_features.size(), [this](size_t i) { return _features[i].Id; }, state.StageFeature, state.StageMode, missing);
+        for (size_t i = 0; i < _features.size(); ++i)
+        {
+            const ExternalFeature& feature = _features[i];
+            if (rg::StageCutRuns(i, cut, _features.size(), state.StageMode) && feature.Gap == gap && feature.Enabled && !feature.Failed && (feature.ViewKinds & kind) != 0)
+                ids.push_back(feature.Id);
+        }
+        return ids;
+    }
+
+    void ExternalFeatures::BlendFor(const ExternalFeature& feature, const ViewData& view, std::vector<uint8_t>& out) const
+    {
+        out.clear();
+        if (view.View->World != 0 || (view.Kind != rg::ViewKind::Scene && view.Kind != rg::ViewKind::Game))
+            return;
+        const RenderViewCamera& camera = view.View->Camera;
+        const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
+        BlendAt(feature, HasFlag(view.View->Flags, RenderViewFlags::NoMoodZones) ? NoMoodZonesPosition : eye, out);
+    }
+
+    bool ExternalFeatures::Wants(uint32_t gap, const rg::ViewSetup& setup) const
+    {
+        const ViewData* view = setup.View.Find<ViewData>();
+        if (_features.empty() || !view || !view->View || DebugSkipsFeatures(view->View->DebugMode))
+            return false;
+        bool missing = false;
+        const std::vector<uint64_t> ids = InstancesOf(gap, rg::ViewKindBit(setup.Kind), *view->View, missing);
+        return std::any_of(_features.begin(), _features.end(), [&](const ExternalFeature& feature) {
+            const ExternalFeatureType* type = FindTypeOf(feature.Type);
+            if (!type || (_allDisabled && type->Owner != XG_RenderBuiltinOwner) || std::find(ids.begin(), ids.end(), feature.Id) == ids.end())
+                return false;
+            if (type->Id != AmbientOcclusionTypeId)
+                return true;
+            std::vector<uint8_t> blended;
+            BlendFor(feature, *view, blended);
+            const std::vector<uint8_t>& block = blended.empty() ? feature.Settings : blended;
+            AmbientOcclusionSettings settings;
+            if (block.size() == sizeof(settings))
+                std::memcpy(&settings, block.data(), sizeof(settings));
+            return settings.Intensity > 0.0f;
+        });
+    }
+
     void ExternalFeatures::Run(uint32_t gap, rg::ViewSetup& setup, RenderResources& resources)
     {
         if (_features.empty())
@@ -1632,20 +1742,12 @@ namespace xg {
         if (DebugSkipsFeatures(state.DebugMode))
             return;
         bool missing = false;
-        const size_t cut = rg::StageCutIndex(_features.size(), [this](size_t i) { return _features[i].Id; }, state.StageFeature, state.StageMode, missing);
+        const std::vector<uint64_t> ids = InstancesOf(gap, kind, state, missing);
         if (missing && !state.StageMissing)
         {
             state.StageMissing = true;
             xg::Log(xg::MessageType::Info, "[Render] view %llu: the stage preview feature %llu isn't running; showing the full frame",
                 static_cast<unsigned long long>(state.Id), static_cast<unsigned long long>(state.StageFeature));
-        }
-
-        std::vector<uint64_t> ids;
-        for (size_t i = 0; i < _features.size(); ++i)
-        {
-            const ExternalFeature& feature = _features[i];
-            if (rg::StageCutRuns(i, cut, _features.size(), state.StageMode) && feature.Gap == gap && feature.Enabled && !feature.Failed && (feature.ViewKinds & kind) != 0)
-                ids.push_back(feature.Id);
         }
 
         for (uint64_t id : ids)
@@ -1690,12 +1792,7 @@ namespace xg {
             context->View = view;
             context->Targets = targets;
             context->Slots = &slots;
-            if (view->View->World == 0 && (view->Kind == rg::ViewKind::Scene || view->Kind == rg::ViewKind::Game))
-            {
-                const RenderViewCamera& camera = view->View->Camera;
-                const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
-                BlendAt(*feature, HasFlag(view->View->Flags, RenderViewFlags::NoMoodZones) ? NoMoodZonesPosition : eye, context->ViewSettings);
-            }
+            BlendFor(*feature, *view, context->ViewSettings);
             const XG_RenderSetupFn setupFn = type->Setup;
             void* user = feature->User;
             const int32_t result = setupFn(user, &_setupApi, context.get());
@@ -1734,13 +1831,13 @@ namespace xg {
             const auto& resourcesOfGraph = setup.Graph.TextureResources();
             for (const XG_RenderSetupContext::PassState& state : context->Passes)
             {
-                if (state.Kind == XG_RenderSetupContext::PassState::Builtin::Objects)
+                if (state.Kind == XG_RenderSetupContext::PassState::Builtin::Objects || state.Kind == XG_RenderSetupContext::PassState::Builtin::Own)
                     continue;
                 rg::PassBuilder builder = setup.Graph.EditPass(state.Index);
                 const bool hdr = state.Written && resourcesOfGraph[state.Written.Index].Info.Format == RenderResources::SceneColorFormat;
                 std::vector<bool> linear;
                 for (const rg::TextureRef& read : state.Reads)
-                    linear.push_back(resourcesOfGraph[read.Index].Info.Format == RenderResources::SceneColorFormat);
+                    linear.push_back(HoldsLinear(resourcesOfGraph[read.Index]));
                 std::vector<bool> linearStorage;
                 for (const rg::TextureRef& written : state.Storage)
                     linearStorage.push_back(resourcesOfGraph[written.Index].Info.Format == RenderResources::SceneColorFormat);

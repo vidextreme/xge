@@ -189,8 +189,10 @@ namespace xg::shaders {
         // Soft shadows: x how they are read (softshadow.common.hlsli), y the buffer with the blocks of the sun's shadow map and z of the
         // light shadow atlas (~0: none), w the atlas' edge in texels.
         uint32_t Soft[4];
+        // x the bindless index of the view's ambient occlusion (~0: none), y how much it also darkens lights (a float's bits).
+        uint32_t Occlusion[4];
     };
-    static_assert(sizeof(PassConstants) == 768, "PassConstants must match lighting.common.hlsli");
+    static_assert(sizeof(PassConstants) == 784, "PassConstants must match lighting.common.hlsli");
 
     // One tile of the light shadow atlas, as lighting.common.hlsli reads it.
     struct LightShadowTile

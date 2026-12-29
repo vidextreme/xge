@@ -379,12 +379,13 @@ xg.Forward                         xg.Deferred
 View.Cull                          View.Cull
 View.Shadow                        View.Shadow
 View.Clear                         View.Clear
-View.Lit                           View.Lit
-View.Materials   (Forward)         View.GBuffer
-View.Scene       (Forward)         View.Occlusion.*
-View.Occlusion.*                   View.GBuffer.Late
-View.Scene.Late  (Forward)         View.DeferredLighting
-                                   View.Materials   (ForwardOnly)
+View.Depth       (for the gap)     View.Lit
+View.Occlusion.*                   View.GBuffer
+View.Depth.Late                    View.Occlusion.*
+Gap.BeforeLighting                 View.GBuffer.Late
+View.Lit                           Gap.BeforeLighting
+View.Materials   (Forward)         View.DeferredLighting
+View.Scene       (Forward)         View.Materials   (ForwardOnly)
                                    View.Scene       (ForwardOnly)
 --- AddPostFeatures (both) ---
 Gap.AfterOpaque                    HDR colour
@@ -563,7 +564,11 @@ Shadow casters and `DrawObjects` use the same path through `RecordList` (selecte
 
 `DrawMode`: `Forward` (all), `ForwardOnly` (in deferred views: draws without a shader or without a G-buffer stage), `GBuffer`. `AnyInMode` skips adding a pass that would draw nothing.
 
-**View.GBuffer / View.DeferredLighting.** G-buffer: the view colour (emissive) plus albedo (RGBA8 through an sRGB target view), normal (RGBA16F) and material (RGBA8) in one MRT pass, testing and writing depth. Lighting: a fullscreen `pass.deferred.hlsl` into a new HDR colour with the inverse view-projection; that colour becomes `ViewResources::Color`.
+**View.GBuffer / View.DeferredLighting.** G-buffer: the view colour (emissive) plus albedo (RGBA8 through an sRGB target view), normal (RGBA16F) and material (RGBA8) in one MRT pass, testing and writing depth. Lighting: a fullscreen `pass.deferred.hlsl` into a new HDR colour with the inverse view-projection; that colour becomes `ViewResources::Color`. When a feature published `xg.View.AmbientOcclusion`, `PassConstants::Occlusion` holds its bindless index, and the red channel scales the ambient light (and other lights by the feature's Direct Light).
+
+**xg.AmbientOcclusion** (`features/AmbientOcclusion.*`, gap BeforeLighting). SDAO, the author's shifted disc of 2009: points spread through the sphere that touches the surface from outside, projected once, each asking whether something is in front of it. The touching sphere is also that of "Volumetric Ambient Occlusion" (Szirmay-Kalos et al., 2010). Passes: `Occlusion` (`pass.sdao.hlsl`: light in red, the pixel's four sides in green), `Blur 1` and `Blur 2` (`pass.sdao.blur.hlsl`, 3x3 that stops at the sides) and, at half resolution, `Grow` (`pass.sdao.grow.hlsl`). The view's axes, angles and depth range come from its view-projection. Points outside the picture don't count, and a surface seen from its back counts as facing the view. Without a G-buffer the normals come from the depth: per axis, the neighbour on the side where the surface goes on in a straight line.
+
+**View.Depth (xg.Forward).** Draws the depth before the view is lit, only when `ExternalFeatures::Wants(BeforeLighting)`: something runs in that gap (Ambient Occlusion with Intensity 0 doesn't count). Without it, `View.Scene`, `View.Occlusion.*` and `View.Scene.Late` run as usual after the gap. `InDepthPass` decides what it takes: shaders with a G-buffer stage and the tags `Forward` and `DepthOnly`. One pipeline draws them all (`scene.overdraw.hlsl`'s vertex stage, or the meshlet one), so batches only split by mesh. The occlusion culling then happens here (`View.Depth.Late` draws what it adds), and `View.Scene` draws both lists in one pass. World and clip positions are `precise` in `draw.common.hlsli`, so the scene's draws pass the depth test (less or equal) with the same depth. Draws it leaves out are lit with pass constants without occlusion (`PassSet::Unoccluded`). The shader build takes `DepthOnly` off a surface shader whose SPIR-V discards (`ShaderAssets.CutsPixels`, processor 14).
 
 **View.OutputTransform.** Reads `Color` (HDR) and optionally the `xg.View.Exposure` entry published by a feature; writes `Output` with `DontCare` (or `Load` plus the blend pipeline for views that keep their contents). Constants: exposure and tonemap curve resolved for the view (`ResolveView`; previews use their world's environment), debug output mode. From here `Color = Output`, so later gaps see the sRGB texture. With the histogram debug flag it also adds `View.Histogram` (quarter-size luminance, read back through `ReadbackStore`).
 
@@ -579,9 +584,9 @@ Shadow casters and `DrawObjects` use the same path through `RecordList` (selecte
 
 **Types** (`RegisterType(owner, XG_RenderFeatureTypeDesc*)`): a stable id, display name, icon, default gap, allowed gaps, view kinds, flags, up to 16 slots, up to 32 settings in a block of at most 256 bytes with defaults, and Setup/Create/Destroy callbacks. Type handles have bit 63 set (`TypeHandleBit`) so they can't be confused with instance ids. Descs are size-versioned: the registry checks `Size` against offsets (`TypeDescWithoutSettings`, `TypeDescWithoutIcon`, ...) so older callers keep working.
 
-**Instances** (`Add(owner, type, XG_RenderFeatureDesc*)`): gap (or the type's default), view kinds narrowed to the type's, order, optional name, slot bindings, user pointer (or one from `Create`), initial settings. The key is `"<type id>"` or `"<type id>/<name>"`. `_features` is kept **sorted by (gap, order, sequence)** with `upper_bound`, so run order is stable and equal orders keep insertion order. `GetFeatures` lists in that order; it's also the order stage cuts index.
+**Instances** (`Add(owner, type, XG_RenderFeatureDesc*)`): gap (or the type's default), view kinds narrowed to the type's, order, optional name, slot bindings, user pointer (or one from `Create`), initial settings. The key is `"<type id>"` or `"<type id>/<name>"`. `_features` is kept **sorted by (the gap's `XG_RenderGapRunOrder`, order, sequence)** with `upper_bound`, so run order is stable and equal orders keep insertion order. `GetFeatures` lists in that order; it's also the order stage cuts index.
 
-**Bindings** (`ParseBinding`): `xg.View.Color`, `xg.View.Depth`, an entry name, or `new:<entry>` (a write slot creating the entry).
+**Bindings** (`ParseBinding`): `xg.View.Color`, `xg.View.Depth`, `xg.View.Exposure`, `xg.View.AmbientOcclusion`, an entry name, or `new:<entry>` (a write slot creating the entry).
 
 **Ownership.** The renderer never calls into a module that's gone: `UnregisterOwner(owner)` drops the module's types (with all their instances) and its instances without calling it; instances it added of other modules' types are freed through those types' `Destroy`. The destructor only frees instances of built-in types.
 

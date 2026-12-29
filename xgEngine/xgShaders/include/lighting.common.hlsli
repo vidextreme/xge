@@ -37,6 +37,8 @@
     uint4 XGDebug;
     float4 XGShadowCascades[XG_MAX_CASCADES];
     uint4 XGSoft;
+    // x the view's ambient occlusion (~0: none), y how much it also darkens lights (a float's bits).
+    uint4 XGOcclusion;
 };
 
 static const uint XGDebugShadowCascades = 8;
@@ -60,12 +62,21 @@ float3 XGDebugColor(uint mode, float3 albedo, float3 normal, float roughness, fl
     return saturate(roughness).xxx;
 }
 
+// How much ambient light (x) and other light (y) reaches the surface at a pixel past what is close to it.
+float2 XGOcclusionAt(int2 pixel)
+{
+    if (XGOcclusion.x == ~0u)
+        return float2(1.0f, 1.0f);
+    float light = XGTextures[XGOcclusion.x].Load(int3(pixel, 0)).r;
+    return float2(light, lerp(1.0f, light, asfloat(XGOcclusion.y)));
+}
+
 // The editor's light: a fixed directional light plus ambient, as in the built-in lit shader.
-float XGEditorLighting(float3 normal)
+float XGEditorLighting(float3 normal, float2 occlusion = float2(1.0f, 1.0f))
 {
     float3 n = normalize(normal);
     float3 l = normalize(float3(-0.4f, 0.8f, -0.45f));
-    return 0.3f + 0.7f * saturate(dot(n, l));
+    return 0.3f * occlusion.x + 0.7f * saturate(dot(n, l)) * occlusion.y;
 }
 
 bool XGSceneLit()
@@ -306,13 +317,14 @@ float XGLightShadow(uint i, int tiles, float3 worldPosition, float3 n)
     return lerp(1.0f, lit, XGShadowParams.w);
 }
 
-float3 XGLightingAt(float3 normal, float3 worldPosition)
+// occlusion: XGOcclusionAt of the pixel.
+float3 XGLightingAt(float3 normal, float3 worldPosition, float2 occlusion = float2(1.0f, 1.0f))
 {
     if (!XGSceneLit())
-        return XGEditorLighting(normal).xxx;
+        return XGEditorLighting(normal, occlusion).xxx;
     uint count = XGLightCount();
     float3 n = normalize(normal);
-    float3 result = XGAmbient.rgb;
+    float3 result = XGAmbient.rgb * occlusion.x;
     [loop] for (uint i = 0; i < count; ++i)
     {
         float3 light = XGLightColor[i].rgb * XGLightFactor(i, n, worldPosition, false);
@@ -321,7 +333,7 @@ float3 XGLightingAt(float3 normal, float3 worldPosition)
         int tiles = (int)XGLightDirection[i].w;
         if (tiles != 0 && any(light != 0.0f))
             light *= XGLightShadow(i, tiles, worldPosition, n);
-        result += light;
+        result += light * occlusion.y;
     }
     return result;
 }

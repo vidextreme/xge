@@ -228,7 +228,7 @@ namespace xg.editor
         {
             int index = 0;
             for (int i = 0; i < Features.Count; i++)
-                if (Features[i].Gap < gap)
+                if (Features[i].Gap.RunOrder() < gap.RunOrder())
                     index = i + 1;
             return index;
         }
@@ -258,7 +258,7 @@ namespace xg.editor
                     problems.Add($"{label}: no such feature type is registered");
                 else if (!type.Creatable)
                     problems.Add($"{label}: the type can only be added from code");
-                else if (type.AllowedGaps != RenderGaps.None && (type.AllowedGaps & (RenderGaps)(1u << (int)feature.Gap)) == 0)
+                else if (!type.AllowedGaps.Allows(feature.Gap))
                     problems.Add($"{label}: {GapLabel(feature.Gap)} isn't allowed for this type");
                 if (type is null)
                     continue;
@@ -275,6 +275,7 @@ namespace xg.editor
         public const string ViewColorEntry = "xg.View.Color";
         public const string ViewDepthEntry = "xg.View.Depth";
         public const string ExposureEntry = "xg.View.Exposure";
+        public const string AmbientOcclusionEntry = "xg.View.AmbientOcclusion";
         public const string NewPrefix = "new:";
 
         // What an entry holds where a feature reads or writes it.
@@ -284,8 +285,8 @@ namespace xg.editor
         public static string BindingOf(PipelineFeatureAsset feature, RenderFeatureSlotInfo slot) =>
             feature.Bindings.TryGetValue(slot.Name, out string? entry) && entry.Length > 0 ? entry : slot.Default;
 
-        // The view colour is HDR before the output transform (After Opaque, Before Post) and sRGB after it.
-        public static EntryFormat ColorFormatAt(RenderGap gap) => gap <= RenderGap.BeforePost ? EntryFormat.HDR : EntryFormat.LDR;
+        // The view colour is HDR before the output transform (up to Before Post) and sRGB after it.
+        public static EntryFormat ColorFormatAt(RenderGap gap) => gap.RunOrder() <= RenderGap.BeforePost.RunOrder() ? EntryFormat.HDR : EntryFormat.LDR;
 
         public static bool Accepts(RenderFormatClass slot, EntryFormat entry) => slot switch
         {
@@ -358,7 +359,7 @@ namespace xg.editor
                 string name = entry[NewPrefix.Length..];
                 if (slot.Access != RenderSlotAccess.Write)
                     return $"slot \"{slot.Name}\" is {AccessLabel(slot.Access)}; only write slots make new entries ({entry})";
-                if (name.Length == 0 || name.StartsWith("xg.", StringComparison.Ordinal))
+                if (name.Length == 0 || (name.StartsWith("xg.", StringComparison.Ordinal) && name is not (ExposureEntry or AmbientOcclusionEntry)))
                     return $"slot \"{slot.Name}\": {entry} isn't a name a feature can publish";
                 return null;
             }
@@ -371,7 +372,7 @@ namespace xg.editor
             };
             if (format is null)
             {
-                if (entry.StartsWith("xg.", StringComparison.Ordinal))
+                if (entry.StartsWith("xg.", StringComparison.Ordinal) && entry != AmbientOcclusionEntry)
                     return $"slot \"{slot.Name}\": {entry} isn't an entry features can use";
                 foreach ((string published, EntryFormat publishedFormat) in PublishedBefore(feature, types))
                     if (published == entry)
@@ -403,6 +404,7 @@ namespace xg.editor
             RenderGap.AfterOpaque => "After Opaque",
             RenderGap.BeforePost => "Before Post",
             RenderGap.AfterPost => "After Post",
+            RenderGap.BeforeLighting => "Before Lighting",
             _ => "Overlay",
         };
 
@@ -525,6 +527,7 @@ namespace xg.editor
             "beforepost" => RenderGap.BeforePost,
             "afterpost" => RenderGap.AfterPost,
             "overlay" => RenderGap.Overlay,
+            "beforelighting" => RenderGap.BeforeLighting,
             _ => RenderGap.AfterOpaque,
         };
 
@@ -557,6 +560,7 @@ namespace xg.editor
             RenderGap.BeforePost => "beforePost",
             RenderGap.AfterPost => "afterPost",
             RenderGap.Overlay => "overlay",
+            RenderGap.BeforeLighting => "beforeLighting",
             _ => "afterOpaque",
         };
 

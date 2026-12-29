@@ -45,6 +45,9 @@
     <None Include="src\pass.downsample.hlsl" />
     <None Include="src\pass.upsample.hlsl" />
     <None Include="src\pass.deferred.hlsl" />
+    <None Include="src\pass.sdao.hlsl" />
+    <None Include="src\pass.sdao.blur.hlsl" />
+    <None Include="src\pass.sdao.grow.hlsl" />
     <None Include="src\cull.test.hlsl" />
     <None Include="src\cull.occlusion.hlsl" />
     <None Include="src\cull.pyramid.hlsl" />
@@ -66,6 +69,7 @@
     <None Include="include\surface.entry.hlsli" />
     <None Include="include\pass.common.hlsli" />
     <None Include="include\lighting.common.hlsli" />
+    <None Include="include\sdao.common.hlsli" />
     <None Include="include\compute.common.hlsli" />
     <None Include="CompileShaders.ps1" />
     <None Include="xgShaders.targets" />

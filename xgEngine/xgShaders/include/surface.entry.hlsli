@@ -3,7 +3,8 @@
 //
 // The entry points the engine generates around a surface shader's EvaluateSurface (see surface.common.hlsli). The
 // shader build compiles a small wrapper that includes the asset, then this file, with these entry points:
-//   XGForwardVS / XGForwardPS   the forward pass: EvaluateSurface lit by the scene, then fog and exposure (or the
+//   XGForwardVS / XGForwardPS   the forward pass: EvaluateSurface lit by the scene, its ambient light darkened by
+//                               the view's ambient occlusion, then fog and exposure (or the
 //                               debug view mode's colour, XGDebug.x)
 //   XGGBufferPS                 the deferred G-buffer: EvaluateSurface written for View.DeferredLighting
 //   XGShadowVS                  the shadow caster (position only), defined in surface.common.hlsli
@@ -20,10 +21,11 @@ PSInput XGForwardVS(VSInput input)
 float4 XGForwardPS(PSInput input) : SV_Target
 {
     XGSurface surface = EvaluateSurface(XGMakeSurfaceInput(input));
+    float2 occlusion = XGOcclusionAt(int2(input.pos.xy));
     if (XGDebugReplaces())
         return float4(XGDebugColor(XGDebug.x, surface.Albedo, surface.Normal, surface.Roughness,
-            surface.Unlit ? float3(1.0f, 1.0f, 1.0f) : XGLightingAt(surface.Normal, input.worldPos) * surface.Diffuse), surface.Opacity);
-    float3 color = surface.Unlit ? surface.Albedo : surface.Albedo * (XGLightingAt(surface.Normal, input.worldPos) * surface.Diffuse);
+            surface.Unlit ? float3(1.0f, 1.0f, 1.0f) : XGLightingAt(surface.Normal, input.worldPos, occlusion) * surface.Diffuse), surface.Opacity);
+    float3 color = surface.Unlit ? surface.Albedo : surface.Albedo * (XGLightingAt(surface.Normal, input.worldPos, occlusion) * surface.Diffuse);
     color += surface.Emissive;
     return float4(XGApplyEnvironment(color, input.worldPos), surface.Opacity);
 }

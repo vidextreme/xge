@@ -12,7 +12,8 @@
 // Setup runs for every view the renderer draws whose kind the instance accepts, at the instance's gap. It reaches the
 // view's textures only through its slots: Get(slot) returns the latest version of the entry the slot is bound to
 // ("xg.View.Color", "xg.View.Depth" or an entry an earlier feature published), and Set(slot, texture) publishes a new
-// version for the features after it (write slots only). It creates transient textures and adds raster passes (one
+// version for the features after it (write slots only). Two entries are read by the base pipeline: "xg.View.Exposure" by
+// the output transform and "xg.View.AmbientOcclusion" (red: how much ambient light arrives, the view's size) by lighting. It creates transient textures and adds raster passes (one
 // colour write, a //@pass fullscreen shader) and compute passes (storage writes of transient textures, a //@pass compute
 // shader, Dispatch). A pass's
 // execute callback runs when the graph executes it (never for a culled pass) and records through the command table.
@@ -27,7 +28,8 @@
 // 256 bytes, with defaults. Each instance has its own copy, which the renderer owns: assets and code change it with
 // SetRenderFeatureSettings, and setup reads the current values with GetSettings (copying what its execute needs into the
 // pass data). The engine's own types (ids starting with "xg.", owner XG_RenderBuiltinOwner) run on this ABI too: the
-// no-code xg.FullscreenPass and xg.DrawObjects, which pipeline assets configure through their settings.
+// no-code xg.FullscreenPass and xg.DrawObjects, which pipeline assets configure through their settings. The renderer
+// registers xg.AmbientOcclusion itself.
 //
 // Colour textures (the view colour and RGBA8 transients) hold sRGB-encoded colour and are written through an sRGB
 // target: pass shaders (pass.common.hlsli) read with XGSampleInput, which decodes, and return linear colour.
@@ -36,19 +38,30 @@
 
 extern "C" {
 
-    // Where a feature's passes go in the base pipeline (xg.Forward): after the opaque scene, before and after the post
-    // stack (which is empty until phase 5b, so the three run back to back, before the editor grid), and over everything
-    // the view draws (after the grid and debug lines).
+    // Where a feature's passes go in the base pipeline: before the scene is lit, after the opaque scene, before and after the
+    // post stack (which is empty until phase 5b, so the three run back to back, before the editor grid), and over everything
+    // the view draws (after the grid and debug lines). BeforeLighting runs first although its number is the last
+    // (XG_RenderGapRunOrder); the view colour isn't finished there.
     enum XG_RenderGap : uint32_t
     {
         XG_RenderGapAfterOpaque = 0,
         XG_RenderGapBeforePost = 1,
         XG_RenderGapAfterPost = 2,
         XG_RenderGapOverlay = 3,
-        XG_RenderGapCount = 4,
+        XG_RenderGapBeforeLighting = 4,
+        XG_RenderGapCount = 5,
         // XG_RenderFeatureDesc::Gap: the type's default gap.
         XG_RenderGapDefault = 0xFFFFFFFFu,
     };
+
+    // The gaps of a type that names none: those where the view colour holds the lit scene.
+    enum : uint32_t { XG_RenderGapsLit = 0xFu };
+
+    // Lower runs first.
+    constexpr uint32_t XG_RenderGapRunOrder(uint32_t gap)
+    {
+        return gap == XG_RenderGapBeforeLighting ? 0u : gap + 1u;
+    }
 
     enum XG_RenderViewKindBits : uint32_t
     {
@@ -320,7 +333,7 @@ extern "C" {
         uint32_t Size;
         // XG_RenderGap.
         uint32_t DefaultGap;
-        // One bit per XG_RenderGap the instances may go in (0 = any); must include DefaultGap.
+        // One bit per XG_RenderGap the instances may go in (0 = XG_RenderGapsLit); must include DefaultGap.
         uint32_t AllowedGaps;
         // XG_RenderViewKindBits the type runs for (0 = every kind).
         uint32_t ViewKinds;

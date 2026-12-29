@@ -27,6 +27,7 @@ The goal: **bring rendering configuration into the editor**, while keeping the f
 
 The Pipeline Editor exposes rendering features at distinct points in the frame:
 
+- **Before Lighting**
 - **After Opaque**
 - **Before Post**
 - **After Post**

@@ -834,7 +834,7 @@ namespace xg {
         virtual uint32_t GetRenderBasePipelineLayout(const char* base, XG_RenderPipelineEntry* entries, uint32_t capacity) const = 0;
         virtual const char* GetRenderBasePipelineOf(uint32_t viewKind) const = 0;
 
-        // Stage preview: the view runs its render features (in run order: gap, then order within the gap) only up to
+        // Stage preview: the view runs its render features (in run order: XG_RenderGapRunOrder, then order within the gap) only up to
         // feature, without it (mode 1, before) or with it (mode 2, after), only that feature (mode 3, solo) or every
         // feature but it (mode 4, without); mode 0 or feature 0 clears the cut. The base pipeline's own features always
         // run. A feature that isn't running leaves the full frame.

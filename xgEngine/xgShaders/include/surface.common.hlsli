@@ -13,10 +13,11 @@
 //
 // The engine generates the entry points around it (surface.entry.hlsli): the forward pass (lighting, shadows, fog and
 // exposure) and the shadow caster. Older shaders that write VSMain/PSMain themselves (VSMain returning
-// XGSurfaceVS(input)) still compile; they light themselves and get no fog or exposure.
+// XGSurfaceVS(input)) still compile; they light themselves and get no fog, exposure or ambient occlusion.
 //
 // Passes: //@tags lists the passes a shader takes part in (default "Forward DepthOnly ShadowCaster"; also DepthNormal,
-// Outline, Picking).
+// Outline, Picking). A shader that cuts pixels out (discard, clip) is taken out of DepthOnly by the shader build. In the
+// forward pipeline, surfaces outside DepthOnly get no ambient occlusion and cause none.
 //
 // Bindings:
 //   b0 (push constants)  draw constants: view-projection, then the world transform, directly or through the instance

@@ -414,6 +414,15 @@ namespace xg {
         rhi::PipelineHandle OutputBlendPipeline;
         // pass.deferred.hlsl: lights the G-buffer into the HDR scene colour (View.DeferredLighting).
         rhi::PipelineHandle DeferredLightingPipeline;
+        // pass.sdao.hlsl, pass.sdao.blur.hlsl and pass.sdao.grow.hlsl, made when a view first needs them (AmbientOcclusion.cpp).
+        struct OcclusionPipelines
+        {
+            rhi::PipelineHandle Occlusion;
+            rhi::PipelineHandle Blur;
+            rhi::PipelineHandle Grow;
+            bool Asked = false;
+        };
+        OcclusionPipelines AmbientOcclusion;
         // GPU culling: cull.test, cull.count and cull.compact.hlsl.
         rhi::PipelineHandle CullPipelines[3];
         // Occlusion culling: cull.occlusion.hlsl (in place of cull.test) and cull.pyramid.hlsl; both or neither
@@ -422,6 +431,9 @@ namespace xg {
         rhi::PipelineHandle PyramidPipeline;
         // shadow.blocks.hlsl; without it soft shadows never skip the search for casters.
         rhi::PipelineHandle ShadowBlocksPipeline;
+        // View.Depth: only depth, with the position alone (scene.overdraw.hlsl) and by meshlet.
+        rhi::PipelineHandle DepthPipeline;
+        rhi::PipelineHandle DepthMeshletPipeline;
         // Culling meshlets: meshlet.test, .count, .plan and .emit.hlsl.
         rhi::PipelineHandle MeshletPipelines[4];
         // surface.meshlet.hlsl with scene.lit's pixel stage, and with its own (the Meshlets debug view).
@@ -594,6 +606,19 @@ namespace xg {
         rg::TextureRef Output;
     };
 
+    // The deferred G-buffer of a view (View.GBuffer), read by View.DeferredLighting and xg.AmbientOcclusion.
+    struct ViewGBuffer
+    {
+        rg::TextureRef Albedo;
+        rg::TextureRef Normal;
+        rg::TextureRef Material;
+    };
+
+    // On the blackboard of a forward view whose depth View.Depth drew before its lighting.
+    struct ViewDepthDrawn
+    {
+    };
+
     // The view's sun shadow (View.Shadow): the texture with its cascades, the axes and the point they lie around, which light
     // casts it, and per cascade what PassConstants::ShadowCascades holds.
     struct ViewShadow
@@ -692,7 +717,8 @@ namespace xg {
     void DeclareObjectDraws(rg::ViewSetup& setup, rg::PassBuilder& pass, RenderResources& resources, rg::TextureRef& color, rg::TextureRef& depth,
         uint32_t tags, uint64_t material, uint32_t flags = 0);
 
-    // The built-in pipeline: frame-scoped LightShadows (the shadow atlas of point and spot lights, before all views), view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Lit, View.Materials, View.Scene,
+    // The built-in pipeline: frame-scoped LightShadows (the shadow atlas of point and spot lights, before all views), view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Depth (only for a feature in the next gap),
+    // the gap BeforeLighting, View.Lit, View.Materials, View.Scene,
     // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay, View.UI (the game's) and the frame-scoped UI (the editor's).
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);

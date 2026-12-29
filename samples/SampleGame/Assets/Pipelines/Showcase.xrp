@@ -14,8 +14,13 @@
     ]
   },
   "version": 1,
-  "base": "xg.Forward",
+  "base": "xg.Deferred",
   "features": [
+    {
+      "id": "fb009406b86540b5",
+      "type": "xg.AmbientOcclusion",
+      "gap": "beforeLighting"
+    },
     {
       "id": "b5091fbc65f94111",
       "type": "sample.ColorAdjust",

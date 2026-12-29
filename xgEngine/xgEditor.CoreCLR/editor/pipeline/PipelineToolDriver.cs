@@ -47,7 +47,7 @@ namespace xgEditor.CoreCLR
         public static IEnumerable<RenderFeatureTypeInfo> Creatable => All.Where(t => t.Creatable).OrderBy(t => t.DisplayName, StringComparer.OrdinalIgnoreCase);
 
         public static bool Allows(RenderFeatureTypeInfo? type, RenderGap gap) =>
-            type is null || type.AllowedGaps == RenderGaps.None || (type.AllowedGaps & (RenderGaps)(1u << (int)gap)) != 0;
+            type is null || type.AllowedGaps.Allows(gap);
 
         public static void Invalidate() => _read = -1_000_000;
     }
@@ -168,9 +168,9 @@ namespace xgEditor.CoreCLR
             if (Step(id, step))
                 return true;
             RenderFeatureTypeInfo? type = PipelineTypes.Find(feature.Type);
-            for (int gap = (int)feature.Gap + step; gap >= 0 && gap <= (int)RenderGap.Overlay; gap += step)
+            for (int at = feature.Gap.RunOrder() + step; at >= 0 && at < RenderGapOrder.Gaps.Count; at += step)
             {
-                RenderGap target = (RenderGap)gap;
+                RenderGap target = RenderGapOrder.Gaps[at];
                 if (!PipelineTypes.Allows(type, target))
                     continue;
                 string? first = step > 0 ? Draft.InGap(target).FirstOrDefault()?.Id : null;

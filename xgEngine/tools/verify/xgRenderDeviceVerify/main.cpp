@@ -8,7 +8,7 @@
 // occlusion culling on and off, and every frame has to look the same. Shadows of lights and the sun are compared with
 // rays cast on the CPU. Needs a GPU (or WARP for DX12).
 //
-//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows|sun]
+//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows|sun|soft|ao|ao=tune]
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -72,6 +72,7 @@ bool RunMeshletBench(rhi::Device& device, const char* name);
 bool RunShadowBench(rhi::Device& device, const char* name);
 bool RunSunBench(rhi::Device& device, const char* name);
 bool RunSoftBench(rhi::Device& device, const char* name);
+bool RunAoBench(rhi::Device& device, const char* name, bool tune);
 
 namespace {
 
@@ -740,6 +741,9 @@ namespace {
         uint32_t MeshletFrames = 0;
     };
 
+    // The town's light: the fixed editor light, only sunlight, or mostly ambient light.
+    enum class PictureLights : uint8_t { Editor = 0, Sun, Ambient };
+
     // Which pictures DrawPictures makes. Balls: detailed meshes with meshlets among the boxes; Boxes: the town itself.
     struct PictureOptions
     {
@@ -753,6 +757,8 @@ namespace {
         const char* IndexMB = "128";
         bool Keep = false;
         RenderViewDebugMode Debug = RenderViewDebugMode::None;
+        PictureLights Lights = PictureLights::Editor;
+        bool AmbientOcclusion = false;
     };
 
     // A bumpy closed ball of around x down patches, each a meshlet of 7 x 7 quads.
@@ -834,7 +840,7 @@ namespace {
     }
 
     // device.surface.hlsl: the first parameters times the vertex colour.
-    uint64_t CreateSurface(RendererCore& renderer)
+    uint64_t CreateSurface(RendererCore& renderer, ShaderPassTags tags = ShaderPassTags::Default, bool withGBuffer = true)
     {
         const bool dxil = renderer.GetShaderFormat() == ShaderFormat::DXIL;
         const Shader vertex = dxil ? Shader(_dxilXGForwardVS) : Shader(_spvXGForwardVS);
@@ -843,15 +849,18 @@ namespace {
         const Shader gbuffer = dxil ? Shader(_dxilXGGBufferPS) : Shader(_spvXGGBufferPS);
         SurfaceShaderDesc surface = {};
         surface.Size = sizeof(surface);
-        surface.Tags = ShaderPassTags::Default;
+        surface.Tags = tags;
         surface.VS = vertex.Code().Code;
         surface.VSSize = vertex.Code().Size;
         surface.PS = pixel.Code().Code;
         surface.PSSize = pixel.Code().Size;
         surface.ShadowVS = shadow.Code().Code;
         surface.ShadowVSSize = shadow.Code().Size;
-        surface.GBufferPS = gbuffer.Code().Code;
-        surface.GBufferPSSize = gbuffer.Code().Size;
+        if (withGBuffer)
+        {
+            surface.GBufferPS = gbuffer.Code().Code;
+            surface.GBufferPSSize = gbuffer.Code().Size;
+        }
         return renderer.CreateSurfaceShader(&surface);
     }
 
@@ -962,6 +971,26 @@ namespace {
         }
         if (options.Orthographic)
             renderer.SetRenderViewProjection(view, 9.0f);
+        if (options.Lights != PictureLights::Editor)
+        {
+            const bool sun = options.Lights == PictureLights::Sun;
+            SceneLight lights[2] = {};
+            lights[0].Type = LightType::Ambient;
+            lights[0].Color[0] = lights[0].Color[1] = lights[0].Color[2] = sun ? 0.0f : 0.7f;
+            lights[1].Type = LightType::Directional;
+            lights[1].Direction[0] = 0.4f;
+            lights[1].Direction[1] = -0.8f;
+            lights[1].Direction[2] = 0.45f;
+            lights[1].Color[0] = lights[1].Color[1] = lights[1].Color[2] = sun ? 0.9f : 0.2f;
+            renderer.SetSceneLights(lights, 2);
+        }
+        if (options.AmbientOcclusion)
+        {
+            XG_RenderFeatureDesc feature = {};
+            feature.Size = sizeof(feature);
+            feature.Gap = XG_RenderGapDefault;
+            XG_CHECK(renderer.AddRenderFeature(XG_RenderBuiltinOwner, renderer.FindRenderFeatureType("xg.AmbientOcclusion"), &feature) != 0);
+        }
 
         std::mt19937 random(5);
         std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
@@ -1067,12 +1096,15 @@ namespace {
             uint32_t different = 0;
             for (size_t i = 0; i < (std::min)(off.Hashes.size(), on.Hashes.size()); ++i)
                 different += off.Hashes[i] == on.Hashes[i] ? 0 : 1;
+            uint64_t pictureHash = 14695981039346656037ull;
+            for (uint64_t hash : off.Hashes)
+                pictureHash = (pictureHash ^ hash) * 1099511628211ull;
             std::vector<uint64_t> unique = off.Hashes;
             std::sort(unique.begin(), unique.end());
             unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
-            std::printf("  %s%s: %u of %zu frames differ with occlusion culling; meshes drawn per frame %llu, without %llu\n", options.Base,
+            std::printf("  %s%s: %u of %zu frames differ with occlusion culling; meshes drawn per frame %llu, without %llu; pictures %016llx\n", options.Base,
                 variant == 2 ? " orthographic" : "", different, on.Hashes.size(), static_cast<unsigned long long>(on.Drawn / PictureFrames),
-                static_cast<unsigned long long>(off.Drawn / PictureFrames));
+                static_cast<unsigned long long>(off.Drawn / PictureFrames), static_cast<unsigned long long>(pictureHash));
             XG_CHECK(on.Hashes.size() == PictureFrames && off.Hashes.size() == PictureFrames);
             XG_CHECK(different == 0);
             XG_CHECK(unique.size() > 50 && unique.size() <= 61);
@@ -2316,6 +2348,7 @@ namespace {
     }
 
 #include "SoftShadowTest.inl"
+#include "OcclusionTest.inl"
 
     // What moods change in the picture of an open plain: exposure, sky, fog and tonemap, for the project's, a scene's, a
     // zone's and a script's mood, and for two cameras of which only one is in a zone.
@@ -3110,6 +3143,8 @@ int main(int argc, char** argv)
     bool shadows = false;
     bool sun = false;
     bool soft = false;
+    bool ao = false;
+    bool tune = false;
     std::string only;
     for (int i = 1; i < argc; ++i)
     {
@@ -3129,15 +3164,22 @@ int main(int argc, char** argv)
             sun = true;
         else if (std::strcmp(argv[i], "soft") == 0)
             soft = true;
+        else if (std::strcmp(argv[i], "ao") == 0 || std::strcmp(argv[i], "ao=tune") == 0)
+        {
+            ao = true;
+            tune = argv[i][2] == '=';
+        }
         else if (std::strncmp(argv[i], "only=", 5) == 0)
             only = argv[i] + 5;
     }
     auto runs = [&only](const char* part) { return only.empty() || only == part; };
     CountingLogger logger;
     SetLogger(&logger);
-    if (meshlets || shadows || sun || soft)
+    if (meshlets || shadows || sun || soft || ao)
     {
-        const auto run = soft ? RunSoftBench : sun ? RunSunBench : shadows ? RunShadowBench : RunMeshletBench;
+        const auto run = [&](rhi::Device& device, const char* name) {
+            return ao ? RunAoBench(device, name, tune) : soft ? RunSoftBench(device, name) : sun ? RunSunBench(device, name) : shadows ? RunShadowBench(device, name) : RunMeshletBench(device, name);
+        };
         bool same = true;
         if (dx12)
         {
@@ -3201,6 +3243,8 @@ int main(int argc, char** argv)
             TestSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
         if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
             TestKeptSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 8 ? std::atoi(only.c_str() + 8) : -1);
+        if (!software && (only.empty() || (only.rfind("ao", 0) == 0 && only.size() < 4)))
+            TestAmbientOcclusion<rhi::DX12Device>("RendererDX12", only.size() > 2 ? std::atoi(only.c_str() + 2) : -1);
         if (!software && runs("ui"))
             TestGameUI<rhi::DX12Device>("RendererDX12");
     }
@@ -3228,6 +3272,8 @@ int main(int argc, char** argv)
             TestSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
         if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
             TestKeptSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 8 ? std::atoi(only.c_str() + 8) : -1, window);
+        if (!software && (only.empty() || (only.rfind("ao", 0) == 0 && only.size() < 4)))
+            TestAmbientOcclusion<rhi::VulkanDevice>("RendererVulkan", only.size() > 2 ? std::atoi(only.c_str() + 2) : -1, window);
         if (!software && runs("ui"))
             TestGameUI<rhi::VulkanDevice>("RendererVulkan", window);
     }

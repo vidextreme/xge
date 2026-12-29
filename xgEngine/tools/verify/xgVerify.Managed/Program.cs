@@ -1157,6 +1157,12 @@ internal static partial class Program
         Check(ShaderAnnotations.Parse(string.Join("\n", Enumerable.Range(0, 5).Select(i => $"//@param P{i} float"))).Errors.Count == 1, "at most four params");
         Check(ShaderAnnotations.Parse("//@unknown x").Errors.Count == 1, "an unknown annotation is an error");
         Check(ShaderAnnotations.Parse("//@param A float").Tags == ShaderPassTags.Default, "pass tags default to Forward, DepthOnly and ShadowCaster");
+        uint[] header = [0x07230203, 0x00010600, 0, 10, 0];
+        static byte[] Words(IEnumerable<uint> words) => words.SelectMany(BitConverter.GetBytes).ToArray();
+        Check(new uint[] { 0x000100FC, 0x00011140, 0x00011504 }.All(cut => ShaderAssets.CutsPixels(Words(header.Append(0x00020011u).Append(1u).Append(cut)))),
+            "a pixel stage that discards is seen as cutting pixels out");
+        Check(!ShaderAssets.CutsPixels(Words(header.Append(0x00020011u).Append(0x000100FCu).Append(0x000100FDu))) && !ShaderAssets.CutsPixels([1, 2, 0, 0]),
+            "operands and other bytes aren't taken for a discard");
         Check(ShaderAnnotations.Parse("//@tags Forward\n//@tags Outline").Tags == (ShaderPassTags.Forward | ShaderPassTags.Outline), "//@tags lines replace the default and add up");
         Check(ShaderAnnotations.Parse("//@tags Forward Shiny").Errors.Count == 1, "an unknown pass tag is an error");
         Check(ShaderAnnotations.Parse("//@param A float").Kind == SurfaceShaderKind.Surface && ShaderAnnotations.Parse("//@pass fullscreen").Kind == SurfaceShaderKind.Fullscreen, "//@pass fullscreen makes a pass shader");
@@ -1561,6 +1567,32 @@ internal static partial class Program
         writer.Enabled = false;
         Check(slots.SlotProblem(reader, readSlot, slotTypes) is not null, "a disabled feature publishes nothing");
         writer.Enabled = true;
+
+        Check(RenderGapOrder.Gaps.SequenceEqual(new[] { RenderGap.BeforeLighting, RenderGap.AfterOpaque, RenderGap.BeforePost, RenderGap.AfterPost, RenderGap.Overlay }),
+            "gaps in the order they run, Before Lighting first");
+        Check(!RenderGaps.None.Allows(RenderGap.BeforeLighting) && !RenderGaps.All.Allows(RenderGap.BeforeLighting) && RenderGaps.None.Allows(RenderGap.Overlay)
+            && RenderGaps.BeforeLighting.Allows(RenderGap.BeforeLighting) && !RenderGaps.BeforeLighting.Allows(RenderGap.AfterOpaque), "only types that name Before Lighting go there");
+        RenderFeatureSlotInfo occlusionSlot = new("Occlusion", RenderSlotAccess.Write, RenderFormatClass.Any, "new:xg.View.AmbientOcclusion", false);
+        RenderFeatureSlotInfo occlusionRead = new("Light", RenderSlotAccess.Read, RenderFormatClass.Any, "xg.View.AmbientOcclusion", false);
+        RenderFeatureTypeInfo occlusionType = new(0, "xg.AmbientOcclusion", "Ambient Occlusion", 1, RenderGap.BeforeLighting, RenderGaps.BeforeLighting, RenderViewKinds.All, true, 0,
+            new[] { occlusionSlot }, false, Array.Empty<RenderFeatureSettingInfo>(), 0);
+        List<RenderFeatureTypeInfo> occlusionTypes = new() { occlusionType, SlotType("game.LightReader", occlusionRead) };
+        PipelineFeatureAsset occlusion = new() { Id = PipelineAsset.NewId(), Type = "xg.AmbientOcclusion", Gap = RenderGap.BeforeLighting };
+        PipelineFeatureAsset lightReader = new() { Id = PipelineAsset.NewId(), Type = "game.LightReader", Gap = RenderGap.AfterOpaque };
+        PipelineAsset occluded = new();
+        occluded.Features.AddRange(new[] { lightReader, occlusion });
+        Check(occluded.Move(occlusion.Id, RenderGap.BeforeLighting) && occluded.Features[0] == occlusion, "a Before Lighting feature goes before the other gaps");
+        Check(occluded.Problems(occlusionTypes).Count == 0 && occluded.EntriesFor(lightReader, occlusionRead, occlusionTypes).Contains("xg.View.AmbientOcclusion"),
+            "a feature may publish the ambient occlusion, and later ones read it");
+        PipelineAsset occludedParsed = PipelineAsset.Parse(occluded.ToJSON());
+        Check(occludedParsed.SameAs(occluded) && occluded.ToJSON().Contains("\"beforeLighting\"") && occludedParsed.Features[0].Gap == RenderGap.BeforeLighting, "saved as beforeLighting");
+        occlusion.Enabled = false;
+        Check(occluded.SlotProblem(lightReader, occlusionRead, occlusionTypes) is not null, "without it there is no ambient occlusion to read");
+        occlusion.Enabled = true;
+        occluded.Move(occlusion.Id, RenderGap.AfterPost);
+        Check(occluded.Problems(occlusionTypes).Count > 0, "ambient occlusion can't run after the lighting");
+        occlusion.Bindings["Occlusion"] = "new:xg.View.Color";
+        Check(occluded.SlotProblem(occlusion, occlusionSlot, occlusionTypes) is not null, "other engine entries can't be published");
         PipelineFeatureAsset named = new() { Id = PipelineAsset.NewId(), Type = "game.Writer", Name = "Glow Pass" };
         Check(PipelineAsset.NewEntryFor(named, plainWrite) == "new:GlowPass.Out" && PipelineAsset.NewEntryFor(writer, maskSlot) == "new:game.Mask"
             && PipelineAsset.NewEntryFor(new PipelineFeatureAsset { Type = "game.Writer" }, plainWrite) == "new:Writer.Out",

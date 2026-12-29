@@ -51,6 +51,8 @@ namespace xg::render {
         BeforePost = XG_RenderGapBeforePost,
         AfterPost = XG_RenderGapAfterPost,
         Overlay = XG_RenderGapOverlay,
+        // Runs before all others, before the scene is lit.
+        BeforeLighting = XG_RenderGapBeforeLighting,
         // Options::Position: the type's default gap.
         Default = XG_RenderGapDefault,
     };
@@ -392,7 +394,7 @@ namespace xg::render {
         const char* Id;
         const char* DisplayName = nullptr;
         Gap Default = Gap::AfterOpaque;
-        // GapBit()s of the gaps instances may go in (0 = any).
+        // GapBit()s of the gaps instances may go in (0 = any but BeforeLighting).
         uint32_t AllowedGaps = 0;
         // ViewKind bits (0 = every kind).
         uint32_t Views = 0;

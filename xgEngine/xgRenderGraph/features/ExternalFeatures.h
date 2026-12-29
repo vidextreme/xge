@@ -93,10 +93,19 @@ namespace xg {
     // Entries features publish for the ones after them, besides xg.View.Color and xg.View.Depth (view blackboard).
     // The entry a feature publishes to scale the output transform's exposure (red channel of its first texel, linear).
     inline constexpr const char* ExposureEntry = "xg.View.Exposure";
+    // The entry the lighting reads: how much ambient light reaches each pixel (red, linear), as large as the view.
+    inline constexpr const char* AmbientOcclusionEntry = "xg.View.AmbientOcclusion";
 
     struct ExternalSlots
     {
         std::vector<std::pair<std::string, rg::TextureRef>> Entries;
+    };
+
+    // What xg.AmbientOcclusion adds to the texture it published: how much it also darkens lights. Another feature's texture has none.
+    struct ViewAmbientOcclusion
+    {
+        uint32_t Texture = UINT32_MAX;
+        float DirectLight = 0.0f;
     };
 
     class ExternalFeatures
@@ -158,6 +167,8 @@ namespace xg {
         // The renderer's frame counter, given to features (XG_RenderViewInfo::Frame).
         void BeginFrame(uint64_t frame) { _frame = frame; }
 
+        // Whether anything would run in a gap of the view; Ambient Occlusion that darkens nothing doesn't count.
+        bool Wants(uint32_t gap, const rg::ViewSetup& setup) const;
         // Runs the instances of a gap for one view (called by the gap features).
         void Run(uint32_t gap, rg::ViewSetup& setup, RenderResources& resources);
 
@@ -171,6 +182,10 @@ namespace xg {
     private:
         void DestroyInstance(const ExternalFeature& feature);
         void RegisterSection(const char* id, const char* name, const char* icon, const std::vector<XG_RenderSettingDesc>& settings, const void* defaults, uint32_t size);
+        // The enabled instances of a gap that a view runs, in order. missing: its stage preview feature isn't there.
+        std::vector<uint64_t> InstancesOf(uint32_t gap, uint32_t kind, const RenderViewState& state, bool& missing) const;
+        // An instance's settings blended at the camera of a view of the scene (out is left empty when nothing changes them).
+        void BlendFor(const ExternalFeature& feature, const ViewData& view, std::vector<uint8_t>& out) const;
         // Warns once about each override of a setting that isn't marked for moods.
         void ReportUnmarked(const MoodOverrides& mood, const ExternalFeatureType& type);
 
@@ -191,7 +206,7 @@ namespace xg {
     // The name of a gap ("Gap.AfterOpaque").
     const char* ExternalGapName(uint32_t gap);
 
-    // Adds Gap.AfterOpaque, Gap.BeforePost and Gap.AfterPost (after View.Scene) or Gap.Overlay (after View.DebugLines).
+    // Adds Gap.BeforeLighting (before the scene is lit), Gap.AfterOpaque, Gap.BeforePost and Gap.AfterPost (after View.Scene) or Gap.Overlay (after View.DebugLines).
     void AddGapFeature(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& features, uint32_t gap);
 
 }

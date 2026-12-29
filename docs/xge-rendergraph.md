@@ -83,12 +83,13 @@ xg.Forward                                xg.Deferred
   View.Cull         GPU culling (compute)   View.Cull
   View.Shadow       sun shadow cascades     View.Shadow
   View.Clear                                View.Clear
-  View.Lit                                  View.Lit
-  View.Materials                            View.GBuffer          up to 4 targets
-  View.Scene        lit surface draws       View.Occlusion        what the first draws hide
-  View.Occlusion    what those draws hide   View.GBuffer.Late     what came into sight
-  View.Scene.Late   what came into sight    View.DeferredLighting
-                                            View.Materials        forward-only shaders
+  View.Depth        only for that gap       View.Lit
+  ── gap BeforeLighting ──                  View.GBuffer          up to 4 targets
+  View.Lit                                  View.Occlusion        what the first draws hide
+  View.Materials                            View.GBuffer.Late     what came into sight
+  View.Scene        lit surface draws       ── gap BeforeLighting ──
+  View.Occlusion    what those draws hide   View.DeferredLighting
+  View.Scene.Late   what came into sight    View.Materials        forward-only shaders
                                             View.Scene            forward-only shaders
   ── gap AfterOpaque ──                     (same gaps and tail)
   ── gap BeforePost ──
@@ -102,7 +103,8 @@ xg.Forward                                xg.Deferred
 
 - Before the views, `LightShadows.Atlas` draws the shadow maps of point and spot lights (see [Light shadows](#light-shadows)).
 - The view colour is a transient `RGBA16F` (HDR) until `View.OutputTransform`, which applies the exposure of the [moods](#moods-and-mood-zones) at the camera and the tonemap curve of the mood or pipeline (Neutral, ACES, Reinhard or None) and encodes into the view's persistent sRGB output.
-- A **gap** is a named place where module features run. Each gap has a format class: `AfterOpaque` and `BeforePost` see the HDR colour, `AfterPost` and `Overlay` see the sRGB colour.
+- A **gap** is a named place where module features run. Each gap has a format class: `AfterOpaque` and `BeforePost` see the HDR colour, `AfterPost` and `Overlay` see the sRGB colour. `BeforeLighting` has no finished colour yet: only feature types that name it can go there.
+- The built-in **Ambient Occlusion** (`xg.AmbientOcclusion`, gap `BeforeLighting`) darkens the ambient light where surfaces are close together. It works in both pipelines. In `xg.Forward` the depth is drawn first (`View.Depth`), only while something runs in this gap; surfaces whose shader has its own vertex stage, cuts pixels out (`discard`, `clip`) or leaves `DepthOnly` out of its `//@tags` get no ambient occlusion there and cause none. It publishes `xg.View.AmbientOcclusion`, which the lighting reads.
 - Base features are locked: a pipeline asset can't move, remove or turn them off, because later passes read what they write.
 - The engine puts no look effects in a base. Bloom, colour grading and vignettes are user content (SampleGame has its own), added in gaps.
 
@@ -172,6 +174,7 @@ A slot is a texture the feature reads or writes, bound by name to an entry of th
 |---|---|
 | `xg.View.Color` | The view's colour at that point (the default) |
 | `xg.View.Depth` | The view's depth |
+| `xg.View.AmbientOcclusion` | How much ambient light reaches each pixel (red, 1 = all). A feature publishes it as `new:xg.View.AmbientOcclusion`, as large as the view |
 | `<entry>` | An entry a feature earlier in the frame published |
 | `new:<entry>` | Publish a new entry that later features can bind |
 

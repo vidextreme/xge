@@ -50,12 +50,12 @@ namespace xgEditor.CoreCLR
             menu.Separator();
             List<PipelineFeatureAsset> inGap = driver.Draft.InGap(feature.Gap).ToList();
             RenderFeatureTypeInfo? type = PipelineTypes.Find(feature.Type);
-            bool canUp = inGap.IndexOf(feature) > 0 || Enum.GetValues<RenderGap>().Any(g => g < feature.Gap && PipelineTypes.Allows(type, g));
-            bool canDown = inGap.IndexOf(feature) < inGap.Count - 1 || Enum.GetValues<RenderGap>().Any(g => g > feature.Gap && PipelineTypes.Allows(type, g));
+            bool canUp = inGap.IndexOf(feature) > 0 || RenderGapOrder.Gaps.Any(g => g.RunOrder() < feature.Gap.RunOrder() && PipelineTypes.Allows(type, g));
+            bool canDown = inGap.IndexOf(feature) < inGap.Count - 1 || RenderGapOrder.Gaps.Any(g => g.RunOrder() > feature.Gap.RunOrder() && PipelineTypes.Allows(type, g));
             menu.Item("Move Up", Icon.None, () => driver.StepAcross(id, -1), enabled: canUp, tooltip: "Run it earlier");
             menu.Item("Move Down", Icon.None, () => driver.StepAcross(id, 1), enabled: canDown, tooltip: "Run it later");
             List<ContextMenu.ListItem> gaps = new();
-            foreach (RenderGap gap in Enum.GetValues<RenderGap>())
+            foreach (RenderGap gap in RenderGapOrder.Gaps)
             {
                 bool allowed = PipelineTypes.Allows(type, gap);
                 gaps.Add(new ContextMenu.ListItem(PipelineEditorView.GapName(gap), Icon.Stack, () => driver.MoveTo(id, gap),
