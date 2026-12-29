@@ -218,6 +218,10 @@
                 "type": "xg.ShadowProjection",
                 "value": "CubeMap"
               },
+              "SourceAngle": {
+                "type": "System.Single",
+                "value": 0.5
+              },
               "ShadowDistance": {
                 "type": "System.Single",
                 "value": 50

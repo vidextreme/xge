@@ -136,6 +136,10 @@
                 "type": "System.Single",
                 "value": 30
               },
+              "SourceAngle": {
+                "type": "System.Single",
+                "value": 0.5
+              },
               "ShadowDistance": {
                 "type": "System.Single",
                 "value": 60

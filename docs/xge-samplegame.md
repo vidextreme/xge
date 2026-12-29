@@ -4,7 +4,7 @@
 
 `samples/SampleGame` is a project with one scene per engine feature, and a small game that uses them together: **Katamari Demo-see**, where a ball rolls through an obstacle course and grows by everything that sticks to it. `samples/SampleKits` holds two kits that the project links: one adds a second level to the game, the other adds level building tools to the editor.
 
-![The ball in level 1, covered in dice, ducks and blocks, on its way to the first gate](../samples/SampleGame/ProjectSettings/project-thumb.png)
+![The ball in level 1, covered in dice, mushrooms and blocks, on its way to the first gate](../samples/SampleGame/ProjectSettings/project-thumb.png)
 
 | Section | For |
 | --- | --- |
