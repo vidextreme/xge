@@ -1761,6 +1761,11 @@ namespace xg
             const ImRect& content = ImGui::GetCurrentWindow()->ContentRegionRect;
             const float column = content.Min.x + (std::max)(imui::detail::PropertyLabelWidth, content.GetWidth() * 0.4f);
             const float startX = ImGui::GetCursorScreenPos().x;
+            if (ImGui::FindRenderedTextEnd(text) == text)
+            {
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                return;
+            }
             if (labelOffset > 0.0f)
                 ImGui::SetCursorScreenPos(ImVec2(startX, startY + labelOffset));
             ImGui::AlignTextToFramePadding();

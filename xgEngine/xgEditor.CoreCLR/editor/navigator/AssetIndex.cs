@@ -33,6 +33,7 @@ namespace xgEditor.CoreCLR
         UIDocument,
         UITheme,
         Font,
+        Navmesh,
     }
 
     public sealed class AssetEntry
@@ -102,6 +103,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 MoodColor = new(127, 209, 168, 255);
         // The icon colour of physics materials (.xpm), the collider components' colour.
         public static readonly Color32 PhysicsMaterialColor = new(124, 196, 127, 255);
+        // The icon colour of navmeshes (.xnm), the Nav Surface component's colour.
+        public static readonly Color32 NavmeshColor = new(90, 169, 230, 255);
         // The icon colour of audio clips, also used by the clip Inspector and the Audio Events editor.
         public static readonly Color32 AudioColor = new(118, 196, 126, 255);
         // The icon colour of control profiles (.xcc), also used by the Control Profile Editor.
@@ -132,6 +135,7 @@ namespace xgEditor.CoreCLR
             ["xrt"] = AssetKind.RenderTexture,
             ["xpp"] = AssetKind.Mood,
             ["xpm"] = AssetKind.PhysicsMaterial,
+            ["xnm"] = AssetKind.Navmesh,
             ["xcc"] = AssetKind.ControlProfile,
             ["xcg"] = AssetKind.ChoreoGraph, ["xct"] = AssetKind.Step,
             ["xui"] = AssetKind.UIDocument, ["xut"] = AssetKind.UITheme, ["ttf"] = AssetKind.Font,
@@ -241,6 +245,7 @@ namespace xgEditor.CoreCLR
             AssetKind.RenderTexture => Icon.Camera,
             AssetKind.Mood => Icon.Lighting,
             AssetKind.PhysicsMaterial => Icon.Physics,
+            AssetKind.Navmesh => Icon.SceneGrid,
             AssetKind.ControlProfile => Icon.Game,
             AssetKind.ChoreoGraph => Icon.Graph,
             AssetKind.Step => Icon.StepAsset,
@@ -268,6 +273,7 @@ namespace xgEditor.CoreCLR
             AssetKind.RenderTexture => RenderTextureColor,
             AssetKind.Mood => MoodColor,
             AssetKind.PhysicsMaterial => PhysicsMaterialColor,
+            AssetKind.Navmesh => NavmeshColor,
             AssetKind.ControlProfile => ControlProfileColor,
             AssetKind.ChoreoGraph => ChoreoGraphColor,
             AssetKind.Step => StepColor,
@@ -296,6 +302,7 @@ namespace xgEditor.CoreCLR
             AssetKind.RenderTexture => "Render Texture",
             AssetKind.Mood => "Mood",
             AssetKind.PhysicsMaterial => "Physics Material",
+            AssetKind.Navmesh => "Navmesh",
             AssetKind.ControlProfile => "Control Profile",
             AssetKind.ChoreoGraph => "Choreo Graph",
             AssetKind.Step => "Step",
@@ -324,6 +331,7 @@ namespace xgEditor.CoreCLR
             AssetKind.RenderTexture => "Render Textures",
             AssetKind.Mood => "Moods",
             AssetKind.PhysicsMaterial => "Physics Materials",
+            AssetKind.Navmesh => "Navmeshes",
             AssetKind.ControlProfile => "Control Profiles",
             AssetKind.ChoreoGraph => "Choreo Graphs",
             AssetKind.Step => "Steps",

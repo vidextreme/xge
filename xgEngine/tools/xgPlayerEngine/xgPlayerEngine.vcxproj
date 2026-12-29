@@ -38,7 +38,7 @@
   <ItemGroup>
     <PlayerStep1 Include="xgBase;xgShaders" />
     <PlayerStep1b Include="xgUI" />
-    <PlayerStep2 Include="xgCore;xgPlatform;xgImUIKit;xgRenderGraph;xgPhysicsJolt;xgAudioMiniaudio" />
+    <PlayerStep2 Include="xgCore;xgPlatform;xgImUIKit;xgRenderGraph;xgPhysicsJolt;xgNavigationRecast;xgAudioMiniaudio" />
     <PlayerStep3 Include="xgEditorKit;xgSharedKit" />
     <PlayerStep4 Include="xgScriptNative;xgGameKernel;xgRendererDX12;xgRendererVulkan;xgGameMain;xgGameLauncher" />
   </ItemGroup>

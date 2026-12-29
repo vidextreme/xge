@@ -28,6 +28,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 - **Scoped subsystems:** services are registered per module and resolved by walking up the tree, so children inherit or override them.
 - **Dual C# scripting:** CoreCLR for the editor, NativeAOT for the runtime, both behind the same `ScriptModule` interface.
 - **Physics:** a backend-neutral `PhysicsSystem` with a Jolt backend DLL, rigid bodies and colliders (primitives, convex hulls and triangle meshes cooked from models) as data components, a fixed update clock, contacts, triggers and queries. See [Physics](docs/xge-physics.md).
+- **Navigation:** pathfinding in 3D and 2D over navmeshes baked from colliders, with agents that avoid each other, links for jumps, area costs, moving obstacles, and grid paths for tile games. See [Navigation](docs/xge-navigation.md).
 - **Audio:** a backend-neutral `AudioSystem` with a miniaudio backend DLL, audio events with variations, a mixer, 3D sources, walls that muffle sound by physics material, reverb zones and portals. See [Audio](docs/xge-audio.md).
 - **Choreo Graph:** a node graph that directs actors: which Steps run and when, with the Steps written in C#, named slots, a Blackboard, signals, a preview in edit mode and breakpoints. See [Choreo Graph](docs/xge-choreo-graph.md).
 - **Game UI:** UI Documents for layout and values, UI Themes for the look, and Choreo Graphs for what happens on screen. With a UI Designer, a UI Theme Editor, bindings to C# components, keyboard and gamepad focus, UI in the world and on textures, and text in Arabic, Hebrew, Thai and Hindi. See [Making game UI](docs/xge-ui.md).
@@ -58,6 +59,7 @@ A work-in-progress, modular C++20 engine focused on **foundational architecture*
 | Logging | 🟢 Working | Engine-owned logger shared by every module; Unity-style C# `Debug` (`Log`, `LogWarning`, `LogError`, …). |
 | Math | 🟢 Working | Native (`xgBase/math`) and pure C# managed math with parity tests: vectors (incl. `Vec3d`, `Vec4Int`), quaternions, dual quaternions, 2x2/3x3/4x4 matrices, curves and splines (Bezier, Hermite, Catmull-Rom, B-spline, arc length), noise, polygons and convex hulls, camera math, AABB/sphere/ray shapes with ray casts (hit point and normal), easing, random, statistics, packing, colour. Test suites in `tools/verify/`. |
 | Physics | 🟡 Working, early | `PhysicsSystem` with the `xgPhysicsJolt` backend (Jolt 5.7.0): `RigidBody`, `ColliderShape` (box, sphere, capsule, cylinder), `ColliderMesh` (convex hull or triangle mesh per model, mesh or submesh, set up in the Model Editor's Collision tab), physics materials, zones, layers, contacts and triggers, ray casts and overlaps, play mode reset, gizmos. Bodies, colliders and joints on archetype elements. A character controller is planned. See [Physics](docs/xge-physics.md). |
+| Navigation | 🟡 Working, early | `NavigationSystem` with the `xgNavigationRecast` backend (Recast and Detour): `NavSurface` with Bake, `NavAgent`, `NavLink`, `NavObstacle`, `NavArea`, agent types and area costs in Project Settings, the XZ and XY planes, tile rebuilds during play, `NavGrid`. Flying agents and automatic jump links are planned. See [Navigation](docs/xge-navigation.md). |
 | Audio | 🟡 Working, early | `AudioSystem` with the `xgAudioMiniaudio` backend: clips and streaming, audio events with variations (Audio Events editor), `AudioSource` and `AudioListener`, buses and voice limits (Audio Mixer), occlusion and transmission through physics materials, `ReverbZone`, `AudioPortal`, the Audio panel and a level meter in the status bar. FMOD and Wwise backends and HRTF are planned. See [Audio](docs/xge-audio.md). |
 | Choreo Graph | 🟡 Working, early | Choreo Graph Editor, `ChoreoDriver`, Steps as classes or `[Step]` functions, Step assets, compositions, slots, Blackboard, signals, subpages, preview, live values and breakpoints. More Steps, graphs in graphs and network play are planned. See [Choreo Graph](docs/xge-choreo-graph.md). |
 | Game UI | 🟡 Working, early | `UIDocument` with `.xui` documents (rows, columns, grids, lists, scroll areas, nested documents), `.xut` themes with tokens, styles and states, bindings and events, a Choreo Graph per document, gradients, shadows, masks and background blur, screen, world and render texture UI, right to left layout and fallback fonts. UI Designer and UI Theme Editor. A timeline and sprite atlases are planned. See [Making game UI](docs/xge-ui.md). |
@@ -145,6 +147,7 @@ By default xge reads `gameconfig.json` next to `xge.exe`, wherever it's started 
 | `RendererModule` | Renderer DLL, `xgRendererDX12` or `xgRendererVulkan`. Empty uses the SDL GPU fallback (no 3D views). |
 | `PhysicsModule` | Physics backend DLL, `xgPhysicsJolt`. Empty runs without simulation. |
 | `AudioModule` | Audio backend DLL, `xgAudioMiniaudio`. Empty runs without sound. |
+| `NavigationModule` | Navigation backend DLL, `xgNavigationRecast`. Empty runs without navmeshes. |
 | `FixedUpdateHz`, `MaxFixedSteps` | Fixed update rate (default 60) and the most fixed steps per frame (default 4). |
 | `EditorUI` | `true` shows the editor shell (title bar, main menu, toolbar, status bar and the dock layout); `false` shows an empty dockspace, where the panels still dock. |
 | `EditorMultiViewport` | Panels dragged outside the main window become OS windows. |
@@ -171,6 +174,7 @@ xgCore         → Engine runtime: ScriptTree, subsystems, Messenger, codecs, Ac
 xgRenderGraph  → Internal RHI, render graph, base pipelines and render features, shared by both renderers (static lib)
 Renderers      → DX12 (D3D12MA) and Vulkan (VMA, volk) devices over xgRenderGraph; xgShaders holds the built-in HLSL
 Physics        → xgPhysicsJolt (Jolt Physics backend DLL)
+Navigation     → xgNavigationRecast (Recast and Detour backend DLL)
 Script hosts   → CoreCLR (hostfxr), Native + NativeAOT (xgScriptNative, also the C exports for managed code)
 Game UI        → xgUI (retained game UI: layout, text, input, styles, animation; static lib)
 Kernels        → xgEditorKernel (editor UI wiring), xgGameKernel (scene graphs, actor exports)
@@ -386,7 +390,7 @@ XGE/
 │   └── sdk/                  # Game project SDK and template, installed by the build (generated)
 ├── samples/                  # SampleGame, and the kits it links (SampleKits)
 └── xgEngine/                 # Engine source (XGE.slnx)
-    ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, ufbx, D3D12MA, VMA, volk, DXC, Yoga, HarfBuzz, SheenBidi, ICU (Thai word list), miniaudio
+    ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, Recast Navigation, ufbx, D3D12MA, VMA, volk, DXC, Yoga, HarfBuzz, SheenBidi, ICU (Thai word list), miniaudio
     ├── templates/            # Game project template (GameProject/) and SDK props/targets (sdk/)
     ├── tools/xgReflectGen/   # Reflection code generator
     ├── tools/verify/         # Math test suites (native + managed), ImUIParity.ps1
@@ -399,6 +403,7 @@ XGE/
     ├── xgRendererVulkan/     # Vulkan renderer module (device over xgRenderGraph)
     ├── xgShaders/            # Built-in HLSL shaders, compiled by DXC to DXIL and SPIR-V
     ├── xgPhysicsJolt/        # Jolt Physics backend module
+    ├── xgNavigationRecast/   # Recast navigation backend module
     ├── xgUI/                 # Game UI: layout, text shaping, input, styles, animation (static lib)
     ├── xgScriptCoreCLR/      # CoreCLR script host
     ├── xgScriptNative/       # Native / NativeAOT script host + C exports (projects, UI host, dialogs)
@@ -431,6 +436,7 @@ XGE/
 - [Hybrid component sample](docs/xge-component-sample.md)
 - [Data and assets](docs/xge-data.md) — asset GUIDs and metas, the Library pipeline, chunk files, runtime resources, textures, meshes, shaders, materials, archetypes, collision data, game settings
 - [Physics](docs/xge-physics.md) — the PhysicsSystem and Jolt backend, configuration, frame order, rigid bodies and colliders, fixed updates, contacts, queries
+- [Navigation](docs/xge-navigation.md) — baking navmeshes, agents, links, obstacles, areas, path queries, 2D, grids
 - [Choreo Graph](docs/xge-choreo-graph.md) — the editor panel, compositions, writing Steps and conditions, signals, playing from code, preview and debugging
 - [Making game UI](docs/xge-ui.md) — a reward window from start to finish, themes, layout, bindings and events, graphs for UI, world and texture UI, with Katamari Demo-see as the larger example and screenshots
 - [Audio](docs/xge-audio.md) — audio events, sources and the listener, the mixer, walls, reverb zones, portals, the panels and overlays, with screenshots and code samples

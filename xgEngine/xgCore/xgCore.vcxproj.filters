@@ -156,6 +156,18 @@
     <ClInclude Include="PhysicsSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="NavigationBake.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="NavigationSystemImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="NavigationSpace.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="NavmeshResources.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
     <ClInclude Include="AudioSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
@@ -300,6 +312,18 @@
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="PhysicsSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="NavigationBake.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="NavigationSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="NavigationScene.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="NavmeshResources.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="AudioSystemImpl.cpp">

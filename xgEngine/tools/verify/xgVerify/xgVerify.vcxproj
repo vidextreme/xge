@@ -93,6 +93,7 @@
     <ClCompile Include="DrawTests.cpp" />
     <ClCompile Include="MathTests.cpp" />
     <ClCompile Include="ArchetypePhysicsTests.cpp" />
+    <ClCompile Include="NavigationTests.cpp" />
     <ClCompile Include="PhysicsTests.cpp" />
     <ClCompile Include="SceneRig.cpp" />
     <ClCompile Include="TextTests.cpp">
@@ -114,7 +115,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyEngineModules" AfterTargets="Build">
     <ItemGroup>
-      <EngineModule Include="..\..\..\..\gameroot\bin\xgCore.dll;..\..\..\..\gameroot\bin\xgAudioMiniaudio.dll;..\..\..\..\gameroot\bin\xgPhysicsJolt.dll" />
+      <EngineModule Include="..\..\..\..\gameroot\bin\xgCore.dll;..\..\..\..\gameroot\bin\xgAudioMiniaudio.dll;..\..\..\..\gameroot\bin\xgPhysicsJolt.dll;..\..\..\..\gameroot\bin\xgNavigationRecast.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(EngineModule)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>

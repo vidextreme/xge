@@ -11,6 +11,7 @@
 #include "ArchetypeDriveSystemImpl.h"
 #include "PhysicsSystemImpl.h"
 #include "AudioSystemImpl.h"
+#include "NavigationSystemImpl.h"
 #include "xgEventQueue.h"
 #include "xgInput.h"
 #include "xgUI.h"
@@ -37,6 +38,7 @@ namespace xg
         _archetypes = static_cast<ArchetypeDriveSystemImpl*>(_engine->GetSubsystem<ArchetypeDriveSystem>(_moduleId));
         _physics = static_cast<PhysicsSystemImpl*>(_engine->GetSubsystem<PhysicsSystem>(_moduleId));
         _audio = static_cast<AudioSystemImpl*>(_engine->GetSubsystem<AudioSystem>(_moduleId));
+        _navigation = static_cast<NavigationSystemImpl*>(_engine->GetSubsystem<NavigationSystem>(_moduleId));
         _ui = _engine->GetSubsystem<ui::UISystem>(_moduleId);
         if (_ui)
             _ui->SetSceneQuery(this);
@@ -154,6 +156,8 @@ namespace xg
             }
             break;
         case FramePhase::PreRender:
+            if (_navigation)
+                _navigation->Update(_engine->GetTime()->DeltaTime);
             if (_physics)
             {
                 _physics->Smooth(_engine->GetTime()->FixedAlpha);
@@ -220,6 +224,12 @@ namespace xg
         return _audio && _audio->SetBackendModule(path);
     }
 
+    bool SceneDriverImpl::SetNavigationBackend(const char* path)
+    {
+        Bind();
+        return _navigation && _navigation->SetBackendModule(path);
+    }
+
     bool SceneDriverImpl::GetCamera(ui::UICamera* camera)
     {
         const SceneCamera* main = _renderScene ? _renderScene->GetMainCamera() : nullptr;
@@ -270,6 +280,7 @@ namespace xg
         _archetypes = nullptr;
         _physics = nullptr;
         _audio = nullptr;
+        _navigation = nullptr;
         if (_ui)
         {
             _ui->DetachRenderer();

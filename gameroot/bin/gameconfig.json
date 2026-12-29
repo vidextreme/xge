@@ -3,6 +3,7 @@
         "RendererModule": "xgRendererDX12",
         "PhysicsModule": "xgPhysicsJolt",
         "AudioModule": "xgAudioMiniaudio",
+        "NavigationModule": "xgNavigationRecast",
         "EditorUI": true,
         "EditorMultiViewport": true
     },

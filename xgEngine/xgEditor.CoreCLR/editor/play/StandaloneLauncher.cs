@@ -117,6 +117,7 @@ namespace xgEditor.CoreCLR
                 ["RenderScale"] = BuildProfiles.RenderScale(profile),
                 ["PhysicsModule"] = PlayerData.EngineDefault("PhysicsModule"),
                 ["AudioModule"] = PlayerData.EngineDefault("AudioModule"),
+                ["NavigationModule"] = PlayerData.EngineDefault("NavigationModule"),
                 ["EditorUI"] = false,
                 ["EditorMultiViewport"] = false,
                 ["Splash"] = false,

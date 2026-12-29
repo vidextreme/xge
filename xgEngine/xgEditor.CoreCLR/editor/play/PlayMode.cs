@@ -176,6 +176,7 @@ namespace xgEditor.CoreCLR
                 }
                 RenderPipelines.Restore();
                 Physics.ResetWorld();
+                Navigation.ResetPlay();
                 Debug.Log($"[Play] Stopped after {_frames} frame(s), {_time:F2} s");
             });
         }

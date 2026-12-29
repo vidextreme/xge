@@ -19,6 +19,7 @@
       <BuildDependency Project="xgCore/xgCore.vcxproj" />
       <BuildDependency Project="xgEditorKernel/xgEditorKernel.vcxproj" />
       <BuildDependency Project="xgPhysicsJolt/xgPhysicsJolt.vcxproj" />
+      <BuildDependency Project="xgNavigationRecast/xgNavigationRecast.vcxproj" />
       <BuildDependency Project="xgAudioMiniaudio/xgAudioMiniaudio.vcxproj" />
       <BuildDependency Project="xgPlatform/xgPlatform.vcxproj" />
       <BuildDependency Project="xgRendererDX12/xgRendererDX12.vcxproj" />
@@ -27,6 +28,9 @@
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />
     </Project>
     <Project Path="xgPhysicsJolt/xgPhysicsJolt.vcxproj" Id="7dd0b826-065d-49be-acde-8568f7905004">
+      <BuildDependency Project="xgBase/xgBase.vcxproj" />
+    </Project>
+    <Project Path="xgNavigationRecast/xgNavigationRecast.vcxproj" Id="b24a2d3e-f763-4084-8c6d-5ccf2e6e7f73">
       <BuildDependency Project="xgBase/xgBase.vcxproj" />
     </Project>
     <Project Path="xgAudioMiniaudio/xgAudioMiniaudio.vcxproj" Id="2d32128d-b46c-4fa3-9761-efbb861c4d6f">
@@ -126,6 +130,7 @@
       <BuildDependency Project="xgAudioMiniaudio/xgAudioMiniaudio.vcxproj" />
       <BuildDependency Project="xgCore/xgCore.vcxproj" />
       <BuildDependency Project="xgPhysicsJolt/xgPhysicsJolt.vcxproj" />
+      <BuildDependency Project="xgNavigationRecast/xgNavigationRecast.vcxproj" />
     </Project>
     <Project Path="tools/verify/xgRenderGraphVerify/xgRenderGraphVerify.vcxproj" Id="f5d3e88c-009a-417c-9174-d6b7b305194d" />
     <Project Path="tools/verify/xgRenderDeviceVerify/xgRenderDeviceVerify.vcxproj" Id="a3b41c7e-62d8-4f0b-9c15-7e8d2f64b0a9" />

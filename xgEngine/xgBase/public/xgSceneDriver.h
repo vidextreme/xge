@@ -27,5 +27,8 @@ namespace xg
 
         // Loads the audio backend module (empty or null unloads it).
         virtual bool SetAudioBackend(const char* path) = 0;
+
+        // Loads the navigation backend module (empty or null unloads it).
+        virtual bool SetNavigationBackend(const char* path) = 0;
     };
 }

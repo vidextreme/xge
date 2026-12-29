@@ -1,0 +1,38 @@
+{
+  "agentTypes": [
+    {
+      "id": 0,
+      "name": "Humanoid",
+      "radius": 0.4,
+      "height": 1.8,
+      "stepHeight": 0.35,
+      "maxSlope": 45
+    }
+  ],
+  "areas": [
+    {
+      "id": 0,
+      "name": "Walkable",
+      "color": "#4c9be8",
+      "cost": 1
+    },
+    {
+      "id": 1,
+      "name": "Not Walkable",
+      "color": "#6a6a6a",
+      "cost": 1
+    },
+    {
+      "id": 2,
+      "name": "Jump",
+      "color": "#e8a24c",
+      "cost": 2
+    },
+    {
+      "id": 3,
+      "name": "Mud",
+      "color": "#b07a3c",
+      "cost": 4
+    }
+  ]
+}

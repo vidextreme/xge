@@ -34,6 +34,16 @@ Open [Scenes/MainMenu](Scenes/MainMenu.xcs) (the project's Start Scene) and pres
 
 Open [Scenes/Physics](Scenes/Physics.xcs) and press **Play**: Ball rolls into a pyramid of crates and logs what it hits. Stop puts everything back. It needs `"PhysicsModule": "xgPhysicsJolt"` in the engine config, which is the default.
 
+## Navigation
+
+Open [Scenes/Navigation](Scenes/Navigation.xcs) and press **Play**: Guard, Lookout and Runner walk their routes with [Patrol](Scripts/Navigation/Patrol.cs). They go round the walls and Cart, up the ramp, and down Ledge Drop, which is a Nav Link.
+
+- **Nav Surface** holds the baked navmesh. Move a wall, look at its Navmesh card, and press **Bake**.
+- **Mud Patch** is a Nav Area that costs 4, so Runner goes round it. The cost is in Project Settings > Navigation.
+- **Cart** has a Nav Obstacle: it cuts a hole in the navmesh wherever it is.
+- Select Guard and drag the green target to test a path without playing.
+- [Scenes/NavigationTopDown](Scenes/NavigationTopDown.xcs) does the same on the XY plane, for 2D from above. [Scenes/NavigationSideView](Scenes/NavigationSideView.xcs) jumps between ledges, for 2D from the side.
+
 ## Lights and Shadows
 
 Open [Scenes/LightsAndShadows](Scenes/LightsAndShadows.xcs) and press **Play**: the camera tours a yard at sunset and the house in it. All eight lights cast shadows.
@@ -100,6 +110,7 @@ Runtime scripts are everything under Assets except Editor folders. Gameplay scri
 - [AngleAttribute.cs](Scripts/Common/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
 - [Wave.cs](Scripts/Motion/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
 - [Launcher.cs](Scripts/Physics/Launcher.cs): physics from code: pushes its body in `OnFixedUpdate` and logs its contacts. See Ball in Physics.
+- [Patrol.cs](Scripts/Navigation/Patrol.cs): sends a `NavAgent` from point to point with `MoveTo`. See Guard in Navigation.
 - [SoundWalk.cs](Scripts/Audio/SoundWalk.cs): plays an audio event from code at every step. See Walker in AudioRooms.
 - [SoundDoor.cs](Scripts/Audio/SoundDoor.cs): a door that opens for a visitor. It knows nothing about sound. See Door in AudioRooms.
 - [MoveBy.cs](Scripts/MoveBy.cs): a Step of a Choreo Graph as a class, with a live value and a signal. See GateShow.

@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "guid": "ce0b66045bf24890937501c2abd1c1a5",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {}
+  },
+  "items": [
+    {
+      "kind": "navmesh",
+      "path": "",
+      "guid": "446b8892a9b44d06b3f3551a454932e1"
+    }
+  ]
+}

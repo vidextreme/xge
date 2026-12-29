@@ -43,6 +43,9 @@ In the Navigator, open `Assets/Scenes`, double-click a scene and press **Play**.
 | **BallUI** | The HUD, pause menu and results, opened by the game next to every level | [A whole game](xge-ui.md#a-whole-game-katamari-demo-see) |
 | **Circus** | Parents and children, archetypes, materials, scripts, a mirror, Mood Zones, and every type of light | [Components](xge-components.md), [Archetypes](xge-archetype-editor.md), [Render textures](xge-rendergraph.md#render-textures) |
 | **Physics** | A ball rolls into a pyramid of crates, and a chest with a hinged lid | [Physics](xge-physics.md) |
+| **Navigation** | Guards walk their routes: around walls and a moving cart, up a ramp, down a ledge and past mud | [Navigation](xge-navigation.md) |
+| **NavigationTopDown** | The same from above, on the XY plane | [Navigation](xge-navigation.md) |
+| **NavigationSideView** | A runner jumps between ledges over Nav Links | [Navigation](xge-navigation.md) |
 | **LightsAndShadows** | A camera tour of a yard and a house: eight still and moving lights, all with shadows | [Light shadows](xge-rendergraph.md#light-shadows) |
 | **AudioRooms** | Echo, a door that lets sound through, and walls that muffle it | [Audio](xge-audio.md) |
 | **ChoreoGraph** | A short scene directed by a graph: lanterns, a gate and a performer | [Choreo Graph](xge-choreo-graph.md) |

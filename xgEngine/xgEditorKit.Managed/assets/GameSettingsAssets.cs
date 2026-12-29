@@ -10,8 +10,8 @@ using System.Text.Json.Nodes;
 namespace xg.editor
 {
     // The player-facing settings of a project, as the player reads them: the scene it opens, its window, the render tier
-    // and pipeline, the physics and audio settings (the JSON tables xge reads, PhysicsProjectSettings and
-    // AudioProjectSettings.ToConfigTable), how the window starts and the game's version.
+    // and pipeline, the physics, audio and navigation settings (the JSON tables xge reads, ToConfigTable of their
+    // ProjectSettings classes), how the window starts and the game's version.
     public sealed record GameSettingsData
     {
         public string StartScene { get; init; } = string.Empty;
@@ -24,6 +24,7 @@ namespace xg.editor
         public string RenderPipeline { get; init; } = string.Empty;
         public string PhysicsJSON { get; init; } = string.Empty;
         public string AudioJSON { get; init; } = string.Empty;
+        public string NavigationJSON { get; init; } = string.Empty;
         // Empty = the engine's look, made for 1920 x 1080.
         public string UIJSON { get; init; } = string.Empty;
         // window, maximised or fullscreen.
@@ -46,6 +47,7 @@ namespace xg.editor
     //   GSTX  the window title (UTF-8)
     //   GSPH  the physics settings table (JSON text)
     //   GSAU  the audio settings table (JSON text; optional)
+    //   GSNV  the navigation settings table (JSON text; optional)
     //   GSUI  the UI settings: theme, reference size, fallback fonts (JSON text; optional)
     //   GSPL  how the window starts, the version, the build number, the light shadow atlas, the shadow
     //         resolution, the soft shadows and the default mood (JSON text; optional)
@@ -67,6 +69,7 @@ namespace xg.editor
         public static readonly uint TitleChunk = ChunkTag.Make("GSTX");
         public static readonly uint PhysicsChunk = ChunkTag.Make("GSPH");
         public static readonly uint AudioChunk = ChunkTag.Make("GSAU");
+        public static readonly uint NavigationChunk = ChunkTag.Make("GSNV");
         public static readonly uint UIChunk = ChunkTag.Make("GSUI");
         public static readonly uint PlayerChunk = ChunkTag.Make("GSPL");
 
@@ -95,6 +98,8 @@ namespace xg.editor
             };
             if (settings.AudioJSON.Length > 0)
                 file.Chunks.Add(new ChunkData(AudioChunk, Encoding.UTF8.GetBytes(settings.AudioJSON)));
+            if (settings.NavigationJSON.Length > 0)
+                file.Chunks.Add(new ChunkData(NavigationChunk, Encoding.UTF8.GetBytes(settings.NavigationJSON)));
             if (settings.UIJSON.Length > 0)
                 file.Chunks.Add(new ChunkData(UIChunk, Encoding.UTF8.GetBytes(settings.UIJSON)));
             bool ownAtlas = settings.LightShadowAtlas != DefaultLightShadowAtlas;
@@ -141,6 +146,7 @@ namespace xg.editor
                 WindowTitle = Text(file, TitleChunk),
                 PhysicsJSON = Text(file, PhysicsChunk),
                 AudioJSON = Text(file, AudioChunk),
+                NavigationJSON = Text(file, NavigationChunk),
                 UIJSON = Text(file, UIChunk),
                 StartsAs = player["startsAs"]?.GetValue<string>() ?? StartsAsWindow,
                 Version = player["version"]?.GetValue<string>() ?? string.Empty,

@@ -110,6 +110,10 @@ namespace xg
         XG_FIELD()
         const char* AudioModule = nullptr;
 
+        // Navigation backend module (e.g. "xgNavigationRecast"); empty runs without navmeshes.
+        XG_FIELD()
+        const char* NavigationModule = nullptr;
+
         // Fixed steps per second for OnFixedUpdate and physics, and the most run in one frame (time beyond is dropped).
         XG_FIELD()
         int FixedUpdateHz = 60;

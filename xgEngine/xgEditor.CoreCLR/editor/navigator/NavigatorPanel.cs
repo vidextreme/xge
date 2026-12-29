@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Mood, AssetKind.PhysicsMaterial, AssetKind.ControlProfile, AssetKind.ChoreoGraph, AssetKind.Step, AssetKind.UIDocument, AssetKind.UITheme, AssetKind.Font, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Mood, AssetKind.PhysicsMaterial, AssetKind.Navmesh, AssetKind.ControlProfile, AssetKind.ChoreoGraph, AssetKind.Step, AssetKind.UIDocument, AssetKind.UITheme, AssetKind.Font, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -773,6 +773,7 @@ namespace xgEditor.CoreCLR
                 case "rendertextures": case "rt": case "xrt": kind = AssetKind.RenderTexture; return true;
                 case "moods": case "profile": case "profiles": case "xpp": kind = AssetKind.Mood; return true;
                 case "physics": case "physicsmaterials": case "xpm": kind = AssetKind.PhysicsMaterial; return true;
+                case "navigation": case "navmesh": case "navmeshes": case "xnm": kind = AssetKind.Navmesh; return true;
                 case "controls": case "controlprofile": case "controlprofiles": case "xcc": kind = AssetKind.ControlProfile; return true;
                 case "ui": case "uidocument": case "uidocuments": case "xui": kind = AssetKind.UIDocument; return true;
                 case "uitheme": case "uithemes": case "xut": kind = AssetKind.UITheme; return true;

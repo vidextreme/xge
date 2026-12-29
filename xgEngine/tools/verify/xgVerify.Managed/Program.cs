@@ -171,6 +171,9 @@ internal static partial class Program
         Run(nameof(TestRichText), TestRichText);
         Run(nameof(TestSettingsModel), TestSettingsModel);
         Run(nameof(TestPhysicsSettings), TestPhysicsSettings);
+        Run(nameof(TestNavigationSettings), TestNavigationSettings);
+        Run(nameof(TestNavmeshAsset), TestNavmeshAsset);
+        Run(nameof(TestNavGrid), TestNavGrid);
         Run(nameof(TestPhysicsMaterialAsset), TestPhysicsMaterialAsset);
         Run(nameof(TestConvexHull3D), TestConvexHull3D);
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);

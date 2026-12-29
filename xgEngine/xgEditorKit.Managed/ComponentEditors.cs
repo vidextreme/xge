@@ -27,6 +27,13 @@ namespace xg.editor
         void Release() { }
     }
 
+    // Chips at the right end of a card's header. A data editor adds them to its component's card, a preview to its own.
+    public interface ICardBadges
+    {
+        // Calls Gui.CardBadge for each.
+        void AddBadges(ActorID actor);
+    }
+
     // The registered data editors and previews, matched by type full name so copies of a type in other load contexts
     // find them too. The editor registers its own at startup. A project's Editor scripts get theirs registered
     // automatically: any class with a parameterless constructor that implements IComponentDataEditor or

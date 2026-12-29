@@ -57,6 +57,7 @@ namespace xgEditor.CoreCLR
             new(".NET Runtime", "10.0.8", "MIT", "dotnet/runtime"),
             new("nlohmann/json", "3.12.0", "MIT", "nlohmann/json"),
             new("Noto Fonts", "", "OFL 1.1", "notofonts"),
+            new("Recast Navigation", "b4acaf0", "zlib", "recastnavigation/recastnavigation"),
             new("SDL", "3.5.0", "zlib", "libsdl-org/SDL"),
             new("SheenBidi", "3.1.0", "Apache-2.0", "Tehreer/SheenBidi"),
             new("stb (dxt, vorbis)", "1.13, 1.25", "MIT or Public Domain", "nothings/stb"),

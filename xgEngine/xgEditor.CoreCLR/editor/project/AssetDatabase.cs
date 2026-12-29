@@ -203,6 +203,7 @@ namespace xgEditor.CoreCLR
             RenderTextureAssets.Register(Pipeline);
             MoodAssets.Register(Pipeline);
             PhysicsMaterialAssets.Register(Pipeline);
+            NavmeshAssets.Register(Pipeline);
             AudioClipAssets.Register(Pipeline, DecodeAudio);
             ControlProfileAssets.Register(Pipeline);
             ChoreoAssets.Register(Pipeline);
@@ -1042,6 +1043,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.RenderTexture => Icon.Camera,
                     AssetKind.Mood => Icon.Lighting,
                     AssetKind.PhysicsMaterial => Icon.Physics,
+                    AssetKind.Navmesh => Icon.SceneGrid,
                     AssetKind.ControlProfile => Icon.Game,
                     AssetKind.ChoreoGraph => Icon.Graph,
                     AssetKind.Step => Icon.StepAsset,

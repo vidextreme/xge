@@ -16,6 +16,7 @@
 #include "xgAudio.h"
 #include "xgGameSettings.h"
 #include "xgImage.h"
+#include "xgNavigation.h"
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
@@ -189,6 +190,77 @@ static bool ApplyPhysicsJSON(xg::Engine& engine, std::string text, const char* s
         return false;
     }
     ApplyPhysicsTable(engine, table, source);
+    return true;
+}
+
+// A navigation settings table (the editor writes it from ProjectSettings/Navigation.json into GameSettings.xgs, or a
+// config's "NavigationSettings" table): the agent types and what each area costs.
+static void ApplyNavigationTable(xg::Engine& engine, const xg::JSON& table, const char* source)
+{
+    xg::NavigationSettings settings = xg::DefaultNavigationSettings();
+    const xg::NavigationAgentType standard = settings.AgentTypes[0];
+    const int typeCount = (std::min)((std::max)(table.GetArraySize("agentTypes"), 0), static_cast<int>(xg::MaxNavigationAgentTypes));
+    if (typeCount > 0)
+        settings.AgentTypeCount = 0;
+    for (int i = 0; i < typeCount; ++i)
+    {
+        xg::JSON type;
+        if (!table.GetArrayItem("agentTypes", i, type))
+            continue;
+        xg::NavigationAgentType& target = settings.AgentTypes[settings.AgentTypeCount++];
+        target.ID = static_cast<uint32_t>((std::max)(type.GetInt("id", i), 0));
+        target.Radius = type.GetFloat("radius", standard.Radius);
+        target.Height = type.GetFloat("height", standard.Height);
+        target.StepHeight = type.GetFloat("stepHeight", standard.StepHeight);
+        target.MaxSlope = type.GetFloat("maxSlope", standard.MaxSlope);
+    }
+    for (int i = 0; i < table.GetArraySize("areas"); ++i)
+    {
+        xg::JSON area;
+        if (!table.GetArrayItem("areas", i, area))
+            continue;
+        const int id = area.GetInt("id", -1);
+        if (id >= 0 && id < static_cast<int>(xg::NavigationAreaCount))
+            settings.AreaCosts[id] = (std::max)(area.GetFloat("cost", 1.0f), 1.0f);
+    }
+    struct NavigationTargets
+    {
+        xg::Engine* Engine;
+        std::vector<xg::NavigationSystem*> Systems;
+    } targets = { &engine, {} };
+    engine.VisitScriptModules([](void* user, const xg::ScriptModuleInfo* info)
+        {
+            auto* targets = static_cast<NavigationTargets*>(user);
+            if (!info || info->ModuleId == 0)
+                return;
+            xg::NavigationSystem* navigation = targets->Engine->GetSubsystem<xg::NavigationSystem>(info->ModuleId);
+            if (navigation && std::find(targets->Systems.begin(), targets->Systems.end(), navigation) == targets->Systems.end())
+                targets->Systems.push_back(navigation);
+        }, &targets);
+    for (xg::NavigationSystem* navigation : targets.Systems)
+        navigation->SetSettings(&settings);
+    xg::Log(xg::MessageType::Info, "%s: navigation settings: %u agent type(s)", source, settings.AgentTypeCount);
+}
+
+static void ApplyNavigationSettings(xg::Engine& engine, const xg::JSON& json)
+{
+    xg::JSON table;
+    if (json.GetTable("NavigationSettings", table))
+        ApplyNavigationTable(engine, table, _configName.c_str());
+}
+
+static bool ApplyNavigationJSON(xg::Engine& engine, std::string text, const char* source)
+{
+    if (text.empty())
+        return false;
+    xg::MemoryStreamUnique stream = xg::CreateMemoryStream(text.data(), text.size());
+    xg::JSON table;
+    if (!stream || !table.Load(*stream))
+    {
+        xg::Log(xg::MessageType::Warning, "%s: the navigation settings can't be read", source);
+        return false;
+    }
+    ApplyNavigationTable(engine, table, source);
     return true;
 }
 
@@ -680,6 +752,8 @@ static int RunEngine(int argc, char** argv)
         ApplyPhysicsSettings(engine, gameConfig);
     if (!hasGameSettings || !ApplyAudioJSON(engine, gameSettings.AudioJSON, xg::GameSettingsFileName))
         ApplyAudioSettings(engine, gameConfig);
+    if (!hasGameSettings || !ApplyNavigationJSON(engine, gameSettings.NavigationJSON, xg::GameSettingsFileName))
+        ApplyNavigationSettings(engine, gameConfig);
     ApplyUIJSON(engine, gameSettings.UIJSON, xg::GameSettingsFileName);
 
 	xg::Log(xg::MessageType::Info, "Initialization complete. Entering main loop.");

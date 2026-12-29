@@ -1,0 +1,1694 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "06b82fd5f27250d594d29df69876a1cb",
+    "tags": [
+      "navigation"
+    ],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "2768373afe655e999359d93dd1e6914b"
+      }
+    ],
+    "names": {
+      "48963df515185b2eb80f7854cc4aab6b": "Assets/Materials/Toy Room/Wood.xcm",
+      "5f01602b487f5c588f98a8fb9870da17": "Assets/Materials/Toy Room/Mint.xcm",
+      "6819e9cd7182585f8177c77206c61c4a": "Assets/Materials/Toy Room/Grape.xcm",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
+      "93402cdf4dbc5838b22bb94675a0b0c4": "Assets/Materials/Toy Room/Coral.xcm",
+      "97328d7ebc56521ea6429255b68d8416": "Assets/Materials/Toy Room/Charcoal.xcm",
+      "b8bcbcf1a87f538e8b9cdbcb2f5576ca": "Assets/Materials/Toy Room/White.xcm",
+      "c8315eb64e7d549e81044e3e48014ddd": "Assets/Materials/Toy Room/Cream.xcm",
+      "cd4312f050a9448db19c0e61fcfa9369": "Assets/Scenes/NavigationTopDown/NavigationTopDown Navmesh.xnm",
+      "f0332ba7dc3c4d4ca77ecf51b9836528": "Assets/Moods/Physics.xpp"
+    }
+  },
+  "settings": {
+    "mood": "f0332ba7dc3c4d4ca77ecf51b9836528"
+  },
+  "groups": [
+    {
+      "id": "633c6cd6445943c48d493fa2e04fb3fc",
+      "name": "Level",
+      "parent": null
+    },
+    {
+      "id": "0df7e3a3c9114dd381795ab3e0bc20c4",
+      "name": "Navigation",
+      "parent": null
+    },
+    {
+      "id": "5aa496739eb84f5c9b5fb3ca7e9a8ecd",
+      "name": "Guards",
+      "parent": null
+    }
+  ],
+  "actors": [
+    {
+      "id": "c8edc2c8f5f347789c9ef87b5196f17f",
+      "name": "Main Camera",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          -20
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "767cce9f324c4797",
+          "type": "xg.Camera, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "Main, ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Orthographic"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 8
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.16,
+                  "g": 0.24,
+                  "b": 0.32,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "GameView"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "22a028bbd3df4f7083abdeca7156b094",
+      "name": "Floor",
+      "parent": null,
+      "group": "633c6cd6445943c48d493fa2e04fb3fc",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          26,
+          15,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "b6e6c5dfc3b64b46",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14425415218538304670,
+                    "Lo": 9296641560202530269
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "4ebabc5043284866",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60f431b03a1a46e38f05602c7d275144",
+      "name": "Wall 1",
+      "parent": null,
+      "group": "633c6cd6445943c48d493fa2e04fb3fc",
+      "transform": {
+        "position": [
+          -6,
+          2,
+          -0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.6,
+          11,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "bae5ab4400ac4282",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "8dd82680740c4843",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "690534e8a9f145bfbdffe1f6fe329ca7",
+      "name": "Wall 2",
+      "parent": null,
+      "group": "633c6cd6445943c48d493fa2e04fb3fc",
+      "transform": {
+        "position": [
+          0,
+          -2.5,
+          -0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.6,
+          10,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "13008d61ad444689",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "c51078297d064d30",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "86626a2a7c7e47668b6fc1ca0dca278c",
+      "name": "Wall 3",
+      "parent": null,
+      "group": "633c6cd6445943c48d493fa2e04fb3fc",
+      "transform": {
+        "position": [
+          6,
+          2.5,
+          -0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.6,
+          10,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "26bcc1fbecaf4f7a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "e3807b764e3e4991",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "032794247fdf4e4186c73ac37bd6b7af",
+      "name": "Crate",
+      "parent": null,
+      "group": "633c6cd6445943c48d493fa2e04fb3fc",
+      "transform": {
+        "position": [
+          -3,
+          -5,
+          -0.6
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.2
+        ]
+      },
+      "components": [
+        {
+          "id": "05fb38b12b7648ff",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "452854abb6394c4e",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        },
+        {
+          "id": "819e9b06fc1f4cd7",
+          "type": "xg.RigidBody, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "MotionType": {
+                "type": "xg.PhysicsMotionType",
+                "value": "Kinematic"
+              },
+              "Flags": {
+                "type": "xg.RigidBodyFlags",
+                "value": "None"
+              },
+              "Mass": {
+                "type": "System.Single",
+                "value": 4
+              },
+              "LinearDamping": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "AngularDamping": {
+                "type": "System.Single",
+                "value": 0.05
+              },
+              "GravityFactor": {
+                "type": "System.Single",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "074a9e6a051a4f89",
+          "type": "SampleGame.MovingObstacle, SampleGame.CoreCLR",
+          "fields": {
+            "Travel": {
+              "type": "xg.math.Vector3",
+              "value": {
+                "x": 0,
+                "y": 9,
+                "z": 0
+              }
+            },
+            "Period": {
+              "type": "System.Single",
+              "value": 7
+            },
+            "Phase": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "Spin": {
+              "type": "System.Single",
+              "value": 0
+            }
+          }
+        },
+        {
+          "id": "5c4a3a0cd0e24352",
+          "type": "xg.NavObstacle, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.NavObstacleShape",
+                "value": "Box"
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "25b4897dd7b447f1b920f68676d70a29",
+      "name": "Mud",
+      "parent": null,
+      "group": "633c6cd6445943c48d493fa2e04fb3fc",
+      "transform": {
+        "position": [
+          9.5,
+          -3,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          5,
+          3,
+          0.02
+        ]
+      },
+      "components": [
+        {
+          "id": "d81abd3e9f8f409d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "907940c3f3bd4569acd6908b1cf6449d",
+      "name": "Nav Surface",
+      "parent": null,
+      "group": "0df7e3a3c9114dd381795ab3e0bc20c4",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "dafb6cec70f24d37",
+          "type": "xg.NavSurface, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Plane": {
+                "type": "xg.NavigationPlane",
+                "value": "XY"
+              },
+              "AgentType": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Bounds": {
+                "type": "xg.NavSurfaceBounds",
+                "value": "AllColliders"
+              },
+              "IgnoredLayers": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 20,
+                  "y": 10,
+                  "z": 20
+                }
+              },
+              "CellSize": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Navmesh": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14790686424569562253,
+                    "Lo": 12798120055099003753
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4ac98d937d9f4dfd9f984e09384a02dd",
+      "name": "Mud Patch",
+      "parent": null,
+      "group": "0df7e3a3c9114dd381795ab3e0bc20c4",
+      "transform": {
+        "position": [
+          9.5,
+          -3,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "73e2ebafa27c4e8b",
+          "type": "xg.NavArea, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Area": {
+                "type": "System.UInt32",
+                "value": 3
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 5,
+                  "y": 3,
+                  "z": 2
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c606b0bbdc074abc94f8153d0b63c6aa",
+      "name": "Route A",
+      "parent": null,
+      "group": "5aa496739eb84f5c9b5fb3ca7e9a8ecd",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "0bdba42d497942a78bb329b1b6068b5c",
+      "name": "Route A 1",
+      "parent": "c606b0bbdc074abc94f8153d0b63c6aa",
+      "transform": {
+        "position": [
+          -11,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "7485136cf9a5490b867139aba3144577",
+      "name": "Route A 2",
+      "parent": "c606b0bbdc074abc94f8153d0b63c6aa",
+      "transform": {
+        "position": [
+          11,
+          5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "c7a9fb92b1b84951a44f41cbd697f8ad",
+      "name": "Route B",
+      "parent": null,
+      "group": "5aa496739eb84f5c9b5fb3ca7e9a8ecd",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "13fe1a6c143c4483a04bc3f1050d6ae5",
+      "name": "Route B 1",
+      "parent": "c7a9fb92b1b84951a44f41cbd697f8ad",
+      "transform": {
+        "position": [
+          10,
+          -6,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "6b575d4dd1bc454598b764d0a66371ed",
+      "name": "Route B 2",
+      "parent": "c7a9fb92b1b84951a44f41cbd697f8ad",
+      "transform": {
+        "position": [
+          -10,
+          -5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "3472f9f8d9b0476e9a911e66b9ab347d",
+      "name": "Scout",
+      "parent": null,
+      "group": "5aa496739eb84f5c9b5fb3ca7e9a8ecd",
+      "transform": {
+        "position": [
+          -11,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "d20fcbb73eb6444c",
+          "type": "xg.NavAgent, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "AgentType": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Speed": {
+                "type": "System.Single",
+                "value": 4
+              },
+              "Acceleration": {
+                "type": "System.Single",
+                "value": 12
+              },
+              "TurnSpeed": {
+                "type": "System.Single",
+                "value": 360
+              },
+              "StoppingDistance": {
+                "type": "System.Single",
+                "value": 0.2
+              },
+              "Flags": {
+                "type": "xg.NavAgentFlags",
+                "value": "Avoidance"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 50
+              },
+              "IgnoredAreas": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "552c8348e9fd4eae",
+          "type": "SampleGame.Patrol, SampleGame.CoreCLR",
+          "fields": {
+            "Route": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "c606b0bbdc074abc94f8153d0b63c6aa"
+              }
+            },
+            "Rest": {
+              "type": "System.Single",
+              "value": 0.5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "acc3f73cfe0c4afdbecb512ccd854ff9",
+      "name": "Scout Body",
+      "parent": "3472f9f8d9b0476e9a911e66b9ab347d",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -0.35
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.7,
+          0.7,
+          0.7
+        ]
+      },
+      "components": [
+        {
+          "id": "6c9d5e9b93e249de",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "724382141cd7487cbd1150e1221180cf",
+      "name": "Scout Nose",
+      "parent": "3472f9f8d9b0476e9a911e66b9ab347d",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.22,
+          0.3,
+          0.22
+        ]
+      },
+      "components": [
+        {
+          "id": "292e1d19568a478e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "85110e1af6fe4374869504392e5782ee",
+      "name": "Hunter",
+      "parent": null,
+      "group": "5aa496739eb84f5c9b5fb3ca7e9a8ecd",
+      "transform": {
+        "position": [
+          10,
+          -6,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "277271d62bd74d7e",
+          "type": "xg.NavAgent, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "AgentType": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Speed": {
+                "type": "System.Single",
+                "value": 3
+              },
+              "Acceleration": {
+                "type": "System.Single",
+                "value": 12
+              },
+              "TurnSpeed": {
+                "type": "System.Single",
+                "value": 360
+              },
+              "StoppingDistance": {
+                "type": "System.Single",
+                "value": 0.2
+              },
+              "Flags": {
+                "type": "xg.NavAgentFlags",
+                "value": "Avoidance"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 50
+              },
+              "IgnoredAreas": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "f66470b77d534036",
+          "type": "SampleGame.Patrol, SampleGame.CoreCLR",
+          "fields": {
+            "Route": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "c7a9fb92b1b84951a44f41cbd697f8ad"
+              }
+            },
+            "Rest": {
+              "type": "System.Single",
+              "value": 0.5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fc0d6976f6cd4aaf82b57eae10e08022",
+      "name": "Hunter Body",
+      "parent": "85110e1af6fe4374869504392e5782ee",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -0.35
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.7,
+          0.7,
+          0.7
+        ]
+      },
+      "components": [
+        {
+          "id": "79fa0c847c9f427b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "66df8925db7b45c7a10139611b77bac3",
+      "name": "Hunter Nose",
+      "parent": "85110e1af6fe4374869504392e5782ee",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.22,
+          0.3,
+          0.22
+        ]
+      },
+      "components": [
+        {
+          "id": "f190613492c54888",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fa9b1b327033453db72f56767e1032f9",
+      "name": "Sunlight",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          10,
+          0
+        ],
+        "rotation": [
+          0.173648,
+          0,
+          0,
+          0.984808
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "24fb249a6ac442d2",
+          "type": "xg.Light, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Type": {
+                "type": "xg.LightType",
+                "value": "Directional"
+              },
+              "Flags": {
+                "type": "xg.LightFlags",
+                "value": "CastShadows"
+              },
+              "Intensity": {
+                "type": "System.Single",
+                "value": 1.1
+              },
+              "Range": {
+                "type": "System.Single",
+                "value": 10
+              },
+              "Color": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 1,
+                  "g": 0.94,
+                  "b": 0.82,
+                  "a": 1
+                }
+              },
+              "SpotAngle": {
+                "type": "System.Single",
+                "value": 45
+              },
+              "InnerSpotAngle": {
+                "type": "System.Single",
+                "value": 30
+              },
+              "ShadowProjection": {
+                "type": "xg.ShadowProjection",
+                "value": "CubeMap"
+              },
+              "SourceAngle": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "SourceRadius": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "ShadowDistance": {
+                "type": "System.Single",
+                "value": 50
+              },
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "ShadowCascades": {
+                "type": "System.UInt32",
+                "value": 4
+              },
+              "ShadowCascadeSplits": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0.1297287,
+                  "y": 0.27236068,
+                  "z": 0.48073712
+                }
+              },
+              "ShadowBias": {
+                "type": "System.Single",
+                "value": 0.0005
+              },
+              "ShadowNormalBias": {
+                "type": "System.Single",
+                "value": 0.02
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

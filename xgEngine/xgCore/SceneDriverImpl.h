@@ -15,6 +15,7 @@ namespace xg
     class ArchetypeDriveSystemImpl;
     class PhysicsSystemImpl;
     class AudioSystemImpl;
+    class NavigationSystemImpl;
 
     class SceneDriverImpl : public SceneDriver, public ui::UISceneQuery
     {
@@ -28,6 +29,7 @@ namespace xg
         void OnFrame(const FrameEvent* event) override;
         bool SetPhysicsBackend(const char* path) override;
         bool SetAudioBackend(const char* path) override;
+        bool SetNavigationBackend(const char* path) override;
 
         bool GetCamera(ui::UICamera* camera) override;
         bool IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor) override;
@@ -52,6 +54,7 @@ namespace xg
         ArchetypeDriveSystemImpl* _archetypes = nullptr;
         PhysicsSystemImpl* _physics = nullptr;
         AudioSystemImpl* _audio = nullptr;
+        NavigationSystemImpl* _navigation = nullptr;
         ui::UISystem* _ui = nullptr;
 
         std::vector<ActorID> _movedObjects;

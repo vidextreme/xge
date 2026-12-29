@@ -36,6 +36,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\EditorLayoutFile.cs" Link="EditorLayoutFile.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\settings\SettingsModel.cs" Link="settings\SettingsModel.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\settings\PhysicsProjectSettings.cs" Link="settings\PhysicsProjectSettings.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\settings\NavigationProjectSettings.cs" Link="settings\NavigationProjectSettings.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\settings\AudioProjectSettings.cs" Link="settings\AudioProjectSettings.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMeta.cs" Link="assets\AssetMeta.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMetaStore.cs" Link="assets\AssetMetaStore.cs" />
@@ -60,6 +61,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\MoodAssets.cs" Link="assets\MoodAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneUpgrade.cs" Link="assets\SceneUpgrade.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\NavmeshAssets.cs" Link="assets\NavmeshAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioClipAssets.cs" Link="assets\AudioClipAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioEventFiles.cs" Link="assets\AudioEventFiles.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ControlProfileAssets.cs" Link="assets\ControlProfileAssets.cs" />

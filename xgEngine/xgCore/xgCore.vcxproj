@@ -128,6 +128,10 @@
     <ClInclude Include="SceneDrawList.h" />
     <ClInclude Include="LightSystemImpl.h" />
     <ClInclude Include="PhysicsSystemImpl.h" />
+    <ClInclude Include="NavigationBake.h" />
+    <ClInclude Include="NavigationSystemImpl.h" />
+    <ClInclude Include="NavigationSpace.h" />
+    <ClInclude Include="NavmeshResources.h" />
     <ClInclude Include="AcousticSolver.h" />
     <ClInclude Include="AudioSystemImpl.h" />
     <ClInclude Include="AudioClipResources.h" />
@@ -185,6 +189,10 @@
     <ClCompile Include="MeshRenderSystemImpl.cpp" />
     <ClCompile Include="LightSystemImpl.cpp" />
     <ClCompile Include="PhysicsSystemImpl.cpp" />
+    <ClCompile Include="NavigationBake.cpp" />
+    <ClCompile Include="NavigationSystemImpl.cpp" />
+    <ClCompile Include="NavigationScene.cpp" />
+    <ClCompile Include="NavmeshResources.cpp" />
     <ClCompile Include="AudioSystemImpl.cpp" />
     <ClCompile Include="AcousticSolver.cpp" />
     <ClCompile Include="AudioMixing.cpp" />

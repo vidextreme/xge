@@ -441,6 +441,7 @@ namespace xgEditor.CoreCLR
                         Gui.CardDrag(reorder && drag is null && !(pinned && i == 0));
                         Gui.CardMenu("Component options");
                         PrefabCards.Badges(driver.Actor, component);
+                        DataBadges(driver.Actor, component);
                         using (var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color, ref open))
                         {
                             TakeScriptAction(component);
@@ -462,6 +463,7 @@ namespace xgEditor.CoreCLR
                         SetScriptAction(component);
                         Gui.CardMenu("Component options");
                         PrefabCards.Badges(driver.Actor, component);
+                        DataBadges(driver.Actor, component);
                         using var card = Gui.Card("##card", title, icon.Icon, icon.Texture, icon.Color);
                         TakeScriptAction(component);
                         if (Gui.TakeCardRightClick() || Gui.TakeCardMenu())
@@ -564,6 +566,14 @@ namespace xgEditor.CoreCLR
                 ScriptEditor.Open(script.FullPath, script.Line);
         }
 
+        private static void DataBadges(ActorID actor, object component)
+        {
+            if (DataSetAccess.Of(component) is not DataSetAccess set)
+                return;
+            for (int i = 0; i < set.Count; i++)
+                (ComponentEditors.DataEditor(set.DataType(i)) as ICardBadges)?.AddBadges(actor);
+        }
+
         // The optional preview card under a component's card (ComponentEditors.Preview). The component may come from
         // another load context (a project's), so the actor comes from the driver rather than a cast to Component.
         private static void DrawPreview(Type type, object component, ActorID actor)
@@ -572,6 +582,7 @@ namespace xgEditor.CoreCLR
             if (preview is null || actor == ActorID.InvalidID)
                 return;
             Gui.Space(2.0f);
+            (preview as ICardBadges)?.AddBadges(actor);
             using var card = Gui.Card("##preview", preview.Title, preview.Icon, null, Style.Color(StyleColor.TextDim));
             preview.OnGUI(actor, component);
         }

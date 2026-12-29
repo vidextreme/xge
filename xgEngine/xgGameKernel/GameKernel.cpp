@@ -87,6 +87,7 @@ namespace xg
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.scene");
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.archetype");
 		CreateSubsystem(subsystemFactory, actorRegistry, "sim.physics");
+		CreateSubsystem(subsystemFactory, actorRegistry, "sim.navigation");
 		CreateSubsystem(subsystemFactory, actorRegistry, "sim.audio");
 		CreateSubsystem(subsystemFactory, actorRegistry, "ui.system");
 
@@ -105,6 +106,8 @@ namespace xg
 				_sceneDriver->SetPhysicsBackend(config->PhysicsModule);
 			if (config && config->AudioModule && *config->AudioModule)
 				_sceneDriver->SetAudioBackend(config->AudioModule);
+			if (config && config->NavigationModule && *config->NavigationModule)
+				_sceneDriver->SetNavigationBackend(config->NavigationModule);
 			if (config && config->DataPath && *config->DataPath)
 				LoadAudioEvents(engine, GetModuleId(), config->DataPath);
 		}

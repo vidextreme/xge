@@ -66,6 +66,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 |---|---|---|---|
 | `RendererModule` | string | empty | Renderer DLL to load, for example `xgRendererDX12` or `xgRendererVulkan`. When it's empty, the UI draws through xgPlatform's SDL GPU fallback (D3D12 on Windows, Vulkan on Linux; no 3D views). Outside Windows, xge uses `xgRendererVulkan` when the renderer isn't there, and the same fallback when there's no Vulkan renderer either. |
 | `PhysicsModule` | string | empty | Physics backend DLL, for example `xgPhysicsJolt`. Empty runs without simulation. See [Physics](xge-physics.md). |
+| `NavigationModule` | string | empty | Navigation backend DLL, for example `xgNavigationRecast`. Empty finds no paths. See [Navigation](xge-navigation.md). |
 | `FixedUpdateHz` | int | `60` | Fixed steps per second (`OnFixedUpdate`, `[GameFixedUpdate]`, physics). |
 | `MaxFixedSteps` | int | `4` | The most fixed steps one frame runs; time beyond that is dropped. |
 | `EditorUI` | bool | `true` | `true` shows the editor shell (title bar, main menu, toolbar, status bar and the dock layout). `false` leaves an empty dockspace with the OS frame, where the registered panels (Console, Hierarchy, ...) still dock. |

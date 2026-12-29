@@ -66,6 +66,7 @@ namespace xg
             ControlSystem.Tick();
             Physics.DispatchContacts();
             Prefab.PumpSpawns();
+            Navigation.PumpPaths();
             ui.UIRuntime.Begin();
             int groupCount = _groups.Count;
             for (int i = 0; i < groupCount; i++)

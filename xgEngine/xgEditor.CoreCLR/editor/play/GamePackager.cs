@@ -84,6 +84,8 @@ namespace xgEditor.CoreCLR
                 modules.Add(plan.Physics);
             if (plan.Audio.Length > 0)
                 modules.Add(plan.Audio);
+            if (plan.Navigation.Length > 0)
+                modules.Add(plan.Navigation);
             if (plan.Renderer.Length > 0)
                 modules.Add(plan.Renderer);
             foreach (string module in modules)
@@ -204,6 +206,7 @@ namespace xgEditor.CoreCLR
                 ["RenderScale"] = plan.RenderScale,
                 ["PhysicsModule"] = plan.Physics,
                 ["AudioModule"] = plan.Audio,
+                ["NavigationModule"] = plan.Navigation,
                 ["EditorUI"] = false,
                 ["EditorMultiViewport"] = false,
                 ["Splash"] = false,

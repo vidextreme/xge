@@ -29,9 +29,11 @@
 #include "RenderSceneSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
 #include "PhysicsSystemImpl.h"
+#include "NavigationSystemImpl.h"
 #include "AudioSystemImpl.h"
 #include "AudioClipResources.h"
 #include "PhysicsMaterialResources.h"
+#include "NavmeshResources.h"
 #include "CollisionResources.h"
 #include "ArchetypeResources.h"
 #include "JobSystemImpl.h"
@@ -514,6 +516,17 @@ namespace xg
                 physicsSystem->SetResources(resources, RegisterPhysicsMaterialResources(*resources, moduleID),
                                                 RegisterCollisionResources(*resources, moduleID));
                 return physicsSystem;
+            });
+
+        subsystemFactory->Register<NavigationSystem>("sim.navigation",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = reg.GetEngine();
+                auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
+                auto* navigation = new NavigationSystemImpl(engine->GetSubsystem<ComponentDataRegistry>(moduleID), engine->GetSubsystem<TransformSystem>(moduleID),
+                    engine->GetSubsystem<PhysicsSystem>(moduleID), engine->GetSubsystem<JobSystem>(moduleID), moduleID);
+                navigation->SetResources(resources, RegisterNavmeshResources(*resources, moduleID));
+                return navigation;
             });
 
         subsystemFactory->Register<AudioSystem>("sim.audio",

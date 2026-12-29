@@ -103,6 +103,9 @@
     <Compile Include="Gizmos.cs" />
     <Compile Include="Light.cs" />
     <Compile Include="Physics.cs" />
+    <Compile Include="Navigation.cs" />
+    <Compile Include="NavigationComponents.cs" />
+    <Compile Include="NavGrid.cs" />
     <Compile Include="Audio.cs" />
     <Compile Include="AudioComponents.cs" />
     <Compile Include="AudioMixer.cs" />

@@ -2161,6 +2161,13 @@ namespace xgEditor.CoreCLR
             xg.editor.ComponentEditors.Register(new AudioListenerPreview());
             xg.editor.ComponentEditors.Register(_meshRendererEditor);
             xg.editor.ComponentEditors.Register(new ArchetypeDriverDataEditor());
+            xg.editor.ComponentEditors.Register(new NavSurfaceEditor());
+            xg.editor.ComponentEditors.Register(new NavSurfacePreview());
+            xg.editor.ComponentEditors.Register(new NavAgentEditor());
+            xg.editor.ComponentEditors.Register(new NavAgentPreview());
+            xg.editor.ComponentEditors.Register(new NavLinkEditor());
+            xg.editor.ComponentEditors.Register(new NavObstacleEditor());
+            xg.editor.ComponentEditors.Register(new NavAreaEditor());
             PlayMode.Initialize();
             StandaloneDebug.Initialize();
             ProjectService.Open();
@@ -2828,6 +2835,9 @@ namespace xgEditor.CoreCLR
             MoodDraft.UpdateLive();
             MoodPreviewer.Update();
             PhysicsRuntime.Update();
+            NavigationRuntime.Update();
+            NavigationBaker.Update();
+            NavigationSmoke.Update();
             AudioMixerDriver.Shared.Update();
             AudioMixerPanel.UpdateHook();
             ChoreoGraphEditorPanel.UpdateHook();
@@ -2858,6 +2868,7 @@ namespace xgEditor.CoreCLR
             PrefabRuntimeSmoke.Update();
             PrefabBenchmark.Update();
             ComponentGizmos.Update();
+            NavigationOverlay.Update();
             SelectionOutlines.Update();
             SceneSmoke.Update();
             TransformSmoke.Update();

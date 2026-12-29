@@ -1,0 +1,4 @@
+Recast Navigation, commit b4acaf060c of main (2026-12-28, https://github.com/recastnavigation/recastnavigation): Recast, Detour, DetourCrowd and DetourTileCache sources only.
+Local changes, marked [XGE]:
+- dtCrowdAgentParams::priority (DetourCrowd.h, DetourCrowd.cpp), so agents give way only to agents of their own or a higher priority.
+- DetourCrowd.cpp: an agent with no others near it doesn't plan around walls, which made it slow down before every edge. Its path keeps it off them.
