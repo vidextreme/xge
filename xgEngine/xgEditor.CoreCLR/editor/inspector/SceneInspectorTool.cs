@@ -35,20 +35,11 @@ namespace xgEditor.CoreCLR
             using (Gui.Horizontal(0.0f))
             {
                 if (!stripRight)
-                    DrawTabs(view, mood, TabEdge.Left);
+                    view.Part = MoodCards.Tabs("##scene_tabs", mood, view.Part, TabEdge.Left);
                 DrawContent(context, view, scene, mood);
                 if (stripRight)
-                    DrawTabs(view, mood, TabEdge.Right);
+                    view.Part = MoodCards.Tabs("##scene_tabs", mood, view.Part, TabEdge.Right);
             }
-        }
-
-        private static void DrawTabs(SceneSettingsViewState view, MoodDraft? mood, TabEdge edge)
-        {
-            SideTab visuals = MoodCards.VisualsTab(mood);
-            visuals.DividerBefore = true;
-            int selected = (int)view.Part;
-            SideTabs.Draw("##scene_tabs", 0.0f, edge, new[] { SideTab.All("All"), visuals }, ref selected);
-            view.Part = (MoodPart)selected;
         }
 
         private static void DrawContent(InspectorToolContext context, SceneSettingsViewState view, EditorScene scene, MoodDraft? mood)
@@ -78,7 +69,7 @@ namespace xgEditor.CoreCLR
             }
             MoodCards.Header(mood, scene.Name, readOnly ? null : guid => SceneManager.EditSettings(scene, s => s.Mood = guid));
             if (mood is not null)
-                MoodCards.Draw(mood, view.Cards);
+                MoodCards.Draw(mood, view.Cards, view.Part);
         }
 
         private static void DrawRendering(SceneSettingsViewState view, EditorScene scene, bool readOnly)

@@ -1787,7 +1787,7 @@ namespace xgEditor.CoreCLR
         // the light and draw counts at 180 (the renderer's drawn vs culled counts come with XG_RENDER_STATS=1). From frame 60
         // it draws debug lines every frame: a yellow box around the sphere, a red wire sphere at the point light's range, a
         // ray along the spot and a white overlay cross at the origin; RenderStats is logged at 180. The sun casts the
-        // shadow of "Render Test Environment", and "Render Test Grid" adds 300 small cubes (most outside the Scene view);
+        // shadow, and "Render Test Grid" adds 300 small cubes (most outside the Scene view);
         // at 180 and 240 it logs drawn and culled draws, GPU scene instances and how many were uploaded that frame (0 on a
         // static frame).
         private static void RenderTest(int frame)
@@ -1808,12 +1808,6 @@ namespace xgEditor.CoreCLR
                 Light? sun = AddLight("Render Test Sun", LightType.Directional, new Color(1.0f, 0.95f, 0.85f), 1.0f, 0.0f, new Vector3(0.0f, 4.0f, 0.0f), new Vector3(50.0f, -30.0f, 0.0f));
                 if (sun is not null)
                     sun.CastShadows = true;
-                if (SceneManager.CreateActor("Render Test Environment") is { } environmentActor)
-                {
-                    SceneEnvironment environment = environmentActor.AddComponent<SceneEnvironment>();
-                    environment.Sun = sun;
-                    environment.AmbientIntensity = 0.0f;
-                }
                 if (SceneManager.CreateActor("Render Test Grid") is { } grid)
                 {
                     grid.AddTransform();
@@ -2177,6 +2171,7 @@ namespace xgEditor.CoreCLR
             ShortcutsSettingsPage.Load();
             SceneCommands.RegisterMenus();
             SceneManager.Initialize();
+            SceneUpgradePrompt.Check();
 
             // Example: register a managed log callback
             ScriptRuntime.AddLogCallback(OnLog);
@@ -2738,6 +2733,7 @@ namespace xgEditor.CoreCLR
             if (frame == 60 && Environment.GetEnvironmentVariable("XG_UI_TEST_ABOUT") is { Length: > 0 } aboutTest)
                 AboutDialog.Open(aboutTest == "end");
             MoodTest.Update();
+            MoodMapTest.Update();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_CREATE") is { Length: > 0 } createTest)
                 AssetCreate.Hook(createTest, frame);
             if (Environment.GetEnvironmentVariable("XG_CAMERA_TEST") is { Length: > 0 } cameraTest)
@@ -2829,6 +2825,8 @@ namespace xgEditor.CoreCLR
             BuildProfileCommands.UpdateMenu();
             BuildProfilesPanel.UpdateHook();
             PipelineRuntime.Update();
+            MoodDraft.UpdateLive();
+            MoodPreviewer.Update();
             PhysicsRuntime.Update();
             AudioMixerDriver.Shared.Update();
             AudioMixerPanel.UpdateHook();

@@ -10,13 +10,13 @@
 | `xg.AudioSource` and `xg.AudioListener`: distance, cones, Doppler | Working |
 | Buses, priorities, voice limits, the Audio Mixer | Working |
 | Walls: occlusion and transmission through physics materials | Working |
-| Reverb zones and portals | Working |
+| Reverb and portals | Working |
 | Audio panel, level meter in the status bar | Working |
 | FMOD and Wwise backends, HRTF, reflections | Planned |
 
 ![The AudioRooms sample in play mode: rays from the radio to the listener, and the Audio panel](images/audio-rooms.png)
 
-**Contents:** [Quick start](#quick-start) · [Configuration](#configuration) · [Clips and events](#clips-and-events) · [Sources and the listener](#sources-and-the-listener) · [Mixer](#mixer) · [Walls](#walls) · [Reverb zones](#reverb-zones) · [Portals](#portals) · [Code samples](#code-samples) · [Seeing what is heard](#seeing-what-is-heard) · [How it works](#how-it-works)
+**Contents:** [Quick start](#quick-start) · [Configuration](#configuration) · [Clips and events](#clips-and-events) · [Sources and the listener](#sources-and-the-listener) · [Mixer](#mixer) · [Walls](#walls) · [Reverb](#reverb) · [Portals](#portals) · [Code samples](#code-samples) · [Seeing what is heard](#seeing-what-is-heard) · [How it works](#how-it-works)
 
 ---
 
@@ -104,19 +104,20 @@ Rays from the listener find the colliders in front of each 3D sound. What gets t
 
 Project Settings > Audio has **Rays Per Frame** (how much work walls may cost; sounds take turns) and **Occlusion Layers** (leave out layers such as foliage). A listener's own body never counts as a wall.
 
-## Reverb zones
+## Reverb
 
-A `ReverbZone` is a box or sphere that gives the listener an echo.
+The echo of a place is part of its [mood](xge-rendergraph.md#moods-and-mood-zones). Select a mood, a Mood Zone or a scene, open the **Audio** tab and set Reverb to **Override**:
 
-| Field | Meaning |
+| Value | Meaning |
 |---|---|
-| Size | Box: full extent in metres. Sphere: x is the diameter |
-| Blend Distance | How far outside the zone its echo fades to nothing |
+| Wet | How much echo. 0 is dry |
 | Decay | Seconds for the echo to die away: about 0.3 in a closet, 2 to 4 in a hall |
-| Wet | How much echo |
-| Priority | Where zones overlap, the highest wins |
 
-The zone around the **listener** decides, so everything heard in the hall echoes like the hall. Walking from one zone to another blends their values. Only 3D sounds echo; music and UI in 2D stay dry.
+Set to **None**, the mood leaves the echo to what is below it. A mood can hold only an echo, only a look, or both.
+
+Tools > Audio > Create > **Create Mood Zone** adds a box to put around a room. Its Size, Blend Distance and Priority say where the mood applies. The zone around the **listener** decides, so everything heard in the hall echoes like the hall, and walking into another zone blends the two. (The zone's look goes by the camera instead.) Only 3D sounds echo; music and UI in 2D stay dry.
+
+The Audio panel shows what the listener gets now, and the [Mood Map](xge-rendergraph.md#mood-map) where it comes from.
 
 ## Portals
 
@@ -225,14 +226,15 @@ For levels built at runtime. The walls also need colliders, or there is nothing 
 ```csharp
 public static class RoomBuilder
 {
-    public static void AddRoomSound(Vector3 centre, Vector3 size, Vector3 doorway)
+    // mood: a .xpp with its Audio part on.
+    public static void AddRoomSound(AssetReference mood, Vector3 centre, Vector3 size, Vector3 doorway)
     {
         Actor room = Actor.Create("Room Reverb");
         room.AddTransform().LocalPosition = centre;
-        ReverbZone zone = room.AddComponent<ReverbZone>();
+        MoodZone zone = room.AddComponent<MoodZone>();
+        zone.Mood = mood;
+        zone.Shape = MoodZoneShape.Box;
         zone.Size = size;
-        zone.Decay = 1.2f;
-        zone.Wet = 0.3f;
 
         Actor opening = Actor.Create("Doorway");
         opening.AddTransform().LocalPosition = doorway;
@@ -267,7 +269,7 @@ AudioPlay alarm = Audio.Play("Alarm", AudioPlayOptions.At(position) with { Loop 
 
 - **Audio panel** (Tools > Audio > Panels): every sound now playing with its bus, level and echo; bus meters; voices, rays and the time the audio thread takes.
 - **At the Listener**, under an Audio Listener during play: each 3D sound's path (clear, through a wall or through a portal), distance, volume and low-pass.
-- **Tools > Audio > Overlays** turns distances, rays, reverb zones and portals on and off in the Scene view. During play a selected source draws its rays: green clear, amber muffled, red blocked, cyan through a portal.
+- **Tools > Audio > Overlays** turns distances, rays and portals on and off in the Scene view. During play a selected source draws its rays: green clear, amber muffled, red blocked, cyan through a portal.
 - **Level meter** in the status bar: the Master bus, left channel to the left and right channel to the right. The ends light up red for two seconds when the mix goes over 0 dB, which can crackle: turn something down. Click it for the Audio Mixer.
 
 ![The level meter in the status bar](images/audio-level-meter.png)
@@ -281,7 +283,7 @@ AudioPlay alarm = Audio.Play("Alarm", AudioPlayOptions.At(position) with { Loop 
 - `AudioSystemImpl.cpp` keeps sounds, plays, streams and events. `AudioMixing.cpp` keeps the listener, buses, limits, reverb and the values each voice eases towards. `AcousticSolver.cpp` casts the rays.
 - The system runs at the end of the frame, after transforms are final, on the main thread. The backend mixes on its own audio thread.
 - A miniaudio voice is: sound > two-pole low-pass > pan and Doppler > bus. A second output of the low-pass feeds one shared echo, an eight-line feedback delay network that ends in Master.
-- `AudioBackend` and `AudioSystem` are append-only C++ interfaces. The components are native pools: `xg.AudioSource`, `xg.AudioListener`, `xg.ReverbZone` and `xg.AudioPortal`.
+- `AudioBackend` and `AudioSystem` are append-only C++ interfaces. The components are native pools: `xg.AudioSource`, `xg.AudioListener` and `xg.AudioPortal`. The reverb comes from the mood stack (`xgCore/MoodReverb.h`), resolved at the listener, also without a renderer.
 - Checks: `tools/verify/xgVerify` (`xgVerify audio`) renders to files and measures them.
 
 ## Future design

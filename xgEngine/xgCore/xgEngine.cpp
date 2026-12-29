@@ -227,6 +227,8 @@ namespace xg
         _softwareRendering = config.SoftwareRendering;
         if (config.RendererModule && !SetRendererModule(config.RendererModule))
             return false;
+        if (ResourceSystem* resources = GetSubsystem<ResourceSystem>(); resources && _moodType == 0)
+            _moodType = RegisterMoodResources(*resources, _rootModule->GetModuleId(), nullptr);
 
         if (xg::EnvEquals("XG_JOB_TEST", "1"))
             RunJobTest();

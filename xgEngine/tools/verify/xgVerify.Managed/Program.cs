@@ -176,6 +176,7 @@ internal static partial class Program
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
         Run(nameof(TestRenderFeatureSettings), TestRenderFeatureSettings);
         Run(nameof(TestSunCascadeSettings), TestSunCascadeSettings);
+        Run(nameof(TestSceneUpgrade), TestSceneUpgrade);
         Run(nameof(TestLightSizes), TestLightSizes);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
@@ -1641,6 +1642,17 @@ internal static partial class Program
             && BitConverter.ToSingle(records, 8) == 0.5f && BitConverter.ToSingle(records, 12) == 0.0f, "PFOV records point into PFST");
         Check(BitConverter.ToInt32(records, MoodAssets.RecordSize) == BitConverter.ToInt32(records, 0) && BitConverter.ToSingle(records, MoodAssets.RecordSize + 16) == 0.6f,
             "strings are shared and vectors keep every component");
+
+        int Records(MoodAsset mood) => BitConverter.ToInt32(MoodAssets.Chunks(mood)[0].Data, 4);
+        Check(!parsed.Audio && !parsed.ToJSON().Contains("\"audio\""), "moods start without an audio part");
+        parsed.Wet = 0.7f;
+        Check(parsed.OverrideCount == 3 && Records(parsed) == 3, "reverb values of an audio part that is off change nothing");
+        parsed.Audio = true;
+        MoodAsset heard = MoodAsset.Parse(parsed.ToJSON());
+        Check(heard.Audio && heard.Wet == 0.7f && heard.Decay == MoodAsset.DefaultDecay && heard.SameAs(parsed) && !heard.SameAs(asset), "the audio part round trips");
+        Check(Records(heard) == 5, "Wet and Decay are built together");
+        heard.Visuals = false;
+        Check(Records(heard) == 2 && MoodAsset.Parse(heard.ToJSON()).OverrideCount == 3, "an echo without a look keeps the look's values");
     }
 
     private static void TestArchetypeAsset()
@@ -2469,7 +2481,7 @@ internal static partial class Program
     // Lights saved before they had a size stay as they were; new ones, and overrides of only some fields, keep the default size.
     private static void TestLightSizes()
     {
-        Check(Unsafe.SizeOf<LightData>() == 64 && LightData.Default.SourceAngle == 0.5f && LightData.Default.SourceRadius == 0.05f, "new lights have a size");
+        Check(Unsafe.SizeOf<LightData>() == 96 && LightData.Default.SourceAngle == 0.5f && LightData.Default.SourceRadius == 0.05f, "new lights have a size");
         LightData sun = LightData.Default;
         (sun.Type, sun.SourceAngle, sun.SourceRadius) = (LightType.Directional, 3.0f, 0.2f);
         JsonObject saved = ReloadState.CaptureFields(sun);
@@ -2480,6 +2492,12 @@ internal static partial class Program
         read = LightData.Default;
         Check(ReloadState.ApplyFields(read, saved).Count == 0 && ((LightData)read).Type == LightType.Directional && ((LightData)read).SourceAngle == 0.0f
             && ((LightData)read).SourceRadius == 0.0f, "a light saved without a size has none");
+        foreach (string name in new[] { "ShadowDistance", "ShadowStrength", "ShadowCascades", "ShadowCascadeSplits", "ShadowBias", "ShadowNormalBias" })
+            Check(saved.Remove(name), $"{name} is saved");
+        read = LightData.Default;
+        ReloadState.ApplyFields(read, saved);
+        Check(((LightData)read).SourceAngle == 0.0f && ((LightData)read).SourceRadius == 0.0f && ((LightData)read).ShadowDistance == 50.0f && ((LightData)read).ShadowCascades == 4,
+            "one from before the sun's shadow settings has none either, and gets their defaults");
         saved.Remove("Range");
         read = LightData.Default;
         ReloadState.ApplyFields(read, saved);
@@ -2488,30 +2506,114 @@ internal static partial class Program
 
     private static void TestSunCascadeSettings()
     {
-        EnvironmentData data = EnvironmentData.Default;
-        Vector3 balanced = EnvironmentData.CascadeSplits(4);
-        Check(data.ShadowCascades == 4 && data.ShadowCascadeSplits == balanced, "a new environment has four balanced cascades");
+        LightData data = LightData.Default;
+        Vector3 balanced = SunShadows.Splits(4);
+        Check(data.ShadowCascades == 4 && data.ShadowCascadeSplits == balanced, "a new light has four balanced cascades");
         Check(MathF.Abs(balanced.x * 50.0f - 6.4864f) < 1e-3f && MathF.Abs(balanced.y * 50.0f - 13.6180f) < 1e-3f && MathF.Abs(balanced.z * 50.0f - 24.0369f) < 1e-3f,
             "the balanced splits are the ones the renderer uses");
-        Check(EnvironmentData.CascadeSplits(4, EnvironmentData.EvenCascades) == new Vector3(0.25f, 0.5f, 0.75f), "even splits");
-        Check(EnvironmentData.CascadeSplits(2).y == 1.0f && EnvironmentData.CascadeSplits(1) == new Vector3(1.0f, 1.0f, 1.0f), "splits after the last cascade are 1");
-        Check(EnvironmentData.CascadeSplits(4, default(Vector3)) == balanced, "splits of 0 are the balanced ones");
+        Check(SunShadows.Splits(4, SunShadows.Even) == new Vector3(0.25f, 0.5f, 0.75f), "even splits");
+        Check(SunShadows.Splits(2).y == 1.0f && SunShadows.Splits(1) == new Vector3(1.0f, 1.0f, 1.0f), "splits after the last cascade are 1");
+        Check(SunShadows.Splits(4, default(Vector3)) == balanced, "splits of 0 are the balanced ones");
         bool rising = true;
         float[] odd = [0.001f, 0.3f, 0.99f, 5.0f, -1.0f, float.NaN];
-        for (int count = 1; count <= EnvironmentData.MaxShadowCascades; count++)
+        for (int count = 1; count <= SunShadows.MaxCascades; count++)
             foreach (float x in odd)
                 foreach (float y in odd)
                     foreach (float z in odd)
                     {
-                        Vector3 kept = EnvironmentData.CascadeSplits(count, new Vector3(x, y, z));
+                        Vector3 kept = SunShadows.Splits(count, new Vector3(x, y, z));
                         float[] ends = [0.0f, kept.x, kept.y, kept.z, 1.0f];
                         for (int i = 1; i < count; i++)
-                            rising &= ends[i] - ends[i - 1] >= EnvironmentData.MinCascadeStep - 1e-5f && 1.0f - ends[i] >= EnvironmentData.MinCascadeStep - 1e-5f;
+                            rising &= ends[i] - ends[i - 1] >= SunShadows.MinCascadeStep - 1e-5f && 1.0f - ends[i] >= SunShadows.MinCascadeStep - 1e-5f;
                     }
         Check(rising, "used splits always rise");
-        Check(System.Runtime.CompilerServices.Unsafe.SizeOf<EnvironmentData>() == 120, "EnvironmentData has the native size");
-        System.Reflection.FieldInfo field = typeof(EnvironmentData).GetField(nameof(EnvironmentData.ShadowCascades))!;
+        System.Reflection.FieldInfo field = typeof(LightData).GetField(nameof(LightData.ShadowCascades))!;
         Check(Attribute.IsDefined(field, typeof(ShadowCascadesAttribute)) && !Attribute.IsDefined(field, typeof(RangeAttribute)), "the Inspector draws the number of cascades as buttons");
+    }
+
+    // A scene from before moods held the environment: two lights, an Environment actor and three Reverb Zones.
+    private static void TestSceneUpgrade()
+    {
+        const string scene = """
+            {
+              "version": 1,
+              "meta": { "guid": "5c0e0cb82d9d4f0f9a68461829bddb19", "names": {} },
+              "groups": [],
+              "actors": [
+                { "id": "a1", "name": "Sun", "parent": null, "components": [ { "id": "c1", "type": "xg.Light, xgSharedKit.Managed", "fields": {},
+                  "data": [ { "Type": { "type": "xg.LightType", "value": "Directional" }, "Flags": { "type": "xg.LightFlags", "value": "CastShadows" }, "Intensity": { "type": "System.Single", "value": 1.2500 } } ] } ] },
+                { "id": "a2", "name": "Lamp", "parent": null, "components": [ { "id": "c2", "type": "xg.Light, xgSharedKit.Managed", "fields": {},
+                  "data": [ { "Type": { "type": "xg.LightType", "value": "Point" }, "Flags": { "type": "xg.LightFlags", "value": "CastShadows" } } ] } ] },
+                { "id": "a3", "name": "Environment", "parent": null, "components": [ { "id": "c3", "type": "xg.SceneEnvironment, xgSharedKit.Managed", "fields": {},
+                  "data": [ { "Flags": { "type": "xg.EnvironmentFlags", "value": "Fog, SunShadows" }, "Exposure": { "type": "System.Single", "value": 1.5 },
+                    "SkyColor": { "type": "xg.math.Color", "value": { "r": 0.1, "g": 0.2, "b": 0.3, "a": 1 } }, "ShadowDistance": { "type": "System.Single", "value": 36 },
+                    "ShadowCascades": { "type": "System.UInt32", "value": 2 }, "ShadowResolution": { "type": "System.UInt32", "value": 4096 }, "Tonemap": { "type": "xg.TonemapCurve", "value": "ACES" } } ] } ] },
+                { "id": "a4", "name": "Hall", "parent": null, "components": [ { "id": "c4", "type": "xg.ReverbZone, xgSharedKit.Managed", "fields": {},
+                  "data": [ { "Shape": { "type": "xg.ReverbZoneShape", "value": "Sphere" }, "Wet": { "type": "System.Single", "value": 0.5 }, "Decay": { "type": "System.Single", "value": 3 }, "Priority": { "type": "System.Int32", "value": 2 } } ] } ] },
+                { "id": "a5", "name": "Porch", "parent": null, "components": [ { "id": "c5", "type": "xg.ReverbZone, xgSharedKit.Managed", "fields": {},
+                  "data": [ { "Wet": { "type": "System.Single", "value": 0.5 }, "Decay": { "type": "System.Single", "value": 3 } } ] } ] },
+                { "id": "a6", "name": "Closet", "parent": null, "components": [ { "id": "c6", "type": "xg.ReverbZone, xgSharedKit.Managed", "fields": {}, "data": [ {} ] } ] }
+              ]
+            }
+            """;
+        static System.Text.Json.Nodes.JsonArray Actors(string text) => System.Text.Json.Nodes.JsonNode.Parse(text)!["actors"]!.AsArray();
+        static System.Text.Json.Nodes.JsonNode Data(string text, string id) => Actors(text).Single(a => a!["id"]!.GetValue<string>() == id)!["components"]![0]!["data"]![0]!;
+
+        Check(SceneUpgrade.IsOld(scene) && !SceneUpgrade.IsOld(scene.Replace("xg.SceneEnvironment", "xg.MoodZone").Replace("xg.ReverbZone", "xg.MoodZone")), "old scenes are found");
+        SceneUpgrade upgrade = new(_ => null, path => path == "Assets/Moods/Yard.xpp");
+        string made = upgrade.Convert("Assets/Scenes/Yard.xcs", scene, "Assets")!;
+        Check(!SceneUpgrade.IsOld(made) && upgrade.Convert("Assets/Scenes/Yard.xcs", made, "Assets") is null, "a converted scene has nothing left to convert");
+        Check(upgrade.Notes.Count == 0 && upgrade.ShadowResolution == 4096, "the largest Shadow Resolution is reported");
+        Check(string.Join(",", upgrade.Moods.Select(m => Path.GetFileName(m.Path)).OrderBy(n => n, StringComparer.Ordinal)) == "Closet.xpp,Hall.xpp,Yard 2.xpp", "a mood for the scene and each echo, never over a file");
+
+        MoodAsset look = MoodAsset.Parse(upgrade.Moods.Single(m => m.Path.Contains("Yard")).Mood.ToJSON());
+        MoodFeature environment = look.Find(Moods.EnvironmentSection)!;
+        Check(environment.Overrides.Count == 8 && environment.Find("Exposure")!.Value[0] == 1.5f && environment.Find("Fog")!.Value[0] == 1.0f && environment.Find("SkyColor")!.Value[2] == 0.3f
+            && environment.Find("AmbientIntensity")!.Value[0] == 0.25f && environment.Find("FogStart")!.Value[0] == 10.0f, "the mood has every environment value, the old defaults where none was saved");
+        Check(look.Find(Moods.OutputSection)!.Find("Tonemap")!.Value[0] == (float)TonemapCurve.ACES && !look.Audio, "and a tonemap other than Neutral");
+        Check(System.Text.Json.Nodes.JsonNode.Parse(made)!["settings"]!["mood"]!.GetValue<string>() == look.Meta!["guid"]!.GetValue<string>(), "the scene uses it");
+        Check(SceneAsset.Parse(made).Settings.Mood == look.Meta!["guid"]!.GetValue<string>() && SceneAsset.Parse(made).Actors.Count == 5, "the empty Environment actor is gone and the scene still reads");
+
+        LightData sun = LightData.Default;
+        object read = sun;
+        Check(ReloadState.ApplyFields(read, Data(made, "a1").AsObject()).Count == 0, "the sun's fields fit the light");
+        sun = (LightData)read;
+        Check(sun.ShadowDistance == 36.0f && sun.ShadowCascades == 2 && sun.ShadowStrength == 1.0f && Data(made, "a2")["ShadowDistance"] is null, "the directional light has the shadow, a lamp doesn't");
+        Check(made.Contains("1.2500"), "numbers keep their text");
+
+        MoodZoneData Zone(string id)
+        {
+            object zone = MoodZoneData.Default;
+            Check(ReloadState.ApplyFields(zone, Data(made, id).AsObject()).Count == 0, "the zone's fields fit");
+            return (MoodZoneData)zone;
+        }
+        MoodZoneData hall = Zone("a4");
+        MoodAsset echo = upgrade.Moods.Single(m => m.Path.Contains("Hall")).Mood;
+        Check(hall.Shape == MoodZoneShape.Sphere && hall.Priority == 2 && hall.Weight == 1.0f && hall.Mood.ToString() == echo.Meta!["guid"]!.GetValue<string>(), "a zone keeps its place and names its mood");
+        Check(echo.Audio && echo.Wet == 0.5f && echo.Decay == 3.0f && echo.OverrideCount == 0, "whose echo is the old one");
+        Check(Zone("a5").Mood.ToString() == hall.Mood.ToString() && Zone("a5").Shape == MoodZoneShape.Box, "zones that sound the same share a mood");
+        MoodZoneData closet = Zone("a6");
+        Check(closet.BlendDistance == 2.0f && closet.Size == new Vector3(10.0f, 5.0f, 10.0f), "unsaved fields take the old defaults");
+
+        MoodAsset had = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = "27d1157c83f54e6798ac3c7d1289ccfc" } };
+        had.Set("sample.Vignette", "Intensity", 0.3f);
+        had.Set(Moods.EnvironmentSection, "Exposure", 4.0f);
+        string dark = scene.Replace("\"groups\": []", "\"settings\": { \"mood\": \"27d1157c83f54e6798ac3c7d1289ccfc\", \"priority\": 3 }").Replace("Fog, SunShadows", "None")
+            .Replace("\"parent\": null, \"components\": [ { \"id\": \"c1\"", "\"parent\": \"a3\", \"components\": [ { \"id\": \"c1\"");
+        upgrade = new SceneUpgrade(_ => had, _ => false);
+        made = upgrade.Convert("Assets/Kits/x/Scenes/Yard.xcs", dark, "Assets/Kits/x")!;
+        look = upgrade.Moods.Single(m => m.Path == "Assets/Kits/x/Moods/Yard.xpp").Mood;
+        Check(look.Find(Moods.EnvironmentSection)!.Find("Exposure")!.Value[0] == 4.0f && look.Find("sample.Vignette") is not null && had.OverrideCount == 2, "a scene that had a mood gets a copy with the rest added");
+        Check(SceneAsset.Parse(made).Settings.Priority == 3 && look.Find(Moods.EnvironmentSection)!.Find("Fog")!.Value[0] == 0.0f, "and keeps its other settings");
+        Check(Data(made, "a1")["Flags"]!["value"]!.GetValue<string>() == "None" && upgrade.ShadowResolution == 0, "without Sun Shadows the light casts none");
+        Check(Actors(made).Any(a => a!["id"]!.GetValue<string>() == "a3"), "an actor with children stays");
+
+        upgrade = new SceneUpgrade(_ => null, _ => false);
+        string off = upgrade.Convert("Assets/Yard.xcs", scene.Replace("\"name\": \"Environment\",", "\"name\": \"Environment\", \"active\": false,"), "Assets")!;
+        Check(!off.Contains("\"settings\"") && upgrade.Notes.Count == 1, "an environment that was off leaves no mood, and is reported");
+        upgrade = new SceneUpgrade(_ => null, _ => false);
+        string prefab = upgrade.Convert("Assets/Yard.xcf", scene, "Assets")!;
+        Check(prefab.Contains("xg.SceneEnvironment") && prefab.Contains("xg.MoodZone") && upgrade.Notes.Count == 1, "in a prefab only the zones are converted");
     }
 
     private static void TestRenderFeatureSettings()
@@ -3166,6 +3268,11 @@ internal static partial class Program
         {
             GameSettingsData sized = settings with { LightShadowAtlas = atlas };
             Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(sized)) == sized, $"round trip with a light shadow atlas of {atlas}");
+        }
+        foreach (int resolution in new[] { 1024, 4096 })
+        {
+            GameSettingsData sharp = settings with { ShadowResolution = resolution };
+            Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(sharp)) == sharp, $"round trip with a shadow resolution of {resolution}");
         }
         foreach (SoftShadows way in Enum.GetValues<SoftShadows>())
         {

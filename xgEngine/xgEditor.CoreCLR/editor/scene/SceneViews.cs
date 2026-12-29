@@ -91,6 +91,8 @@ namespace xgEditor.CoreCLR
         public const uint FlagUseMainCamera = 16;
         // Shows its last picture again while nothing it draws changed, where drawing is expensive (no GPU).
         public const uint FlagKeepUnchanged = 64;
+        // Mood Zones don't change the view.
+        public const uint FlagNoMoodZones = 128;
 
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewMaterialDraws")]
         public static partial void SetMaterialDraws(ulong id, MaterialDraw* draws, uint count);

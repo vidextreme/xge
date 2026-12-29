@@ -12,12 +12,10 @@ namespace xg
     namespace
     {
         constexpr uint64_t CameraLayoutHash = 0x6361'0002'0058ull;
-        constexpr uint64_t EnvironmentLayoutHash = 0x656e'0004'0078ull;
         constexpr uint64_t MoodZoneLayoutHash = 0x766f'0002'0030ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
         constexpr float DefaultShadowNormalBias = 0.02f;
-        constexpr uint32_t DefaultShadowResolution = 2048;
         constexpr uint32_t DefaultShadowCascades = 4;
     }
 
@@ -28,8 +26,6 @@ namespace xg
     {
         const DataTypeDesc desc = { CameraDataKey, sizeof(CameraData), alignof(CameraData), CameraLayoutHash, DataTypeFlags::None };
         _cameraType = registry ? registry->RegisterType(ownerModuleId, &desc) : 0;
-        const DataTypeDesc environment = { EnvironmentDataKey, sizeof(EnvironmentData), alignof(EnvironmentData), EnvironmentLayoutHash, DataTypeFlags::None };
-        _environmentType = registry ? registry->RegisterType(ownerModuleId, &environment) : 0;
         const DataTypeDesc zone = { MoodZoneDataKey, sizeof(MoodZoneData), alignof(MoodZoneData), MoodZoneLayoutHash, DataTypeFlags::None };
         _moodZoneType = registry ? registry->RegisterType(ownerModuleId, &zone) : 0;
     }
@@ -53,6 +49,7 @@ namespace xg
         _moodResources = nullptr;
         _moodType = 0;
         _moodZones.clear();
+        _moodEntries.clear();
         _lines.clear();
         _lines.shrink_to_fit();
         _cameras.clear();
@@ -298,10 +295,29 @@ namespace xg
             _moodResources->Release(_moduleId, use.Next);
     }
 
-    uint64_t RenderSceneSystemImpl::UseMood(const ResourceGUID& mood)
+    RenderSceneSystemImpl::MoodContent RenderSceneSystemImpl::UseMood(const ResourceGUID& mood)
+    {
+        const MoodContent asset = UseMoodAsset(mood);
+        for (const MoodDraft& draft : _moodDrafts)
+            if (draft.Mood.Hi == mood.Hi && draft.Mood.Lo == mood.Lo)
+                return UseScriptMood(draft.Script);
+        return asset;
+    }
+
+    void RenderSceneSystemImpl::SetMoodDraft(const ResourceGUID* mood, uint64_t scriptMood)
+    {
+        if (!mood || IsZero(*mood))
+            return;
+        std::erase_if(_moodDrafts, [&](const MoodDraft& draft) { return draft.Mood.Hi == mood->Hi && draft.Mood.Lo == mood->Lo; });
+        const ScriptMood* made = scriptMood != 0 ? FindScriptMood(scriptMood) : nullptr;
+        if (made && !made->Released)
+            _moodDrafts.push_back({ *mood, scriptMood });
+    }
+
+    RenderSceneSystemImpl::MoodContent RenderSceneSystemImpl::UseMoodAsset(const ResourceGUID& mood)
     {
         if (!_moodResources || _moodType == 0 || IsZero(mood))
-            return 0;
+            return {};
         const ResourceID id = { mood, {} };
         auto use = std::find_if(_moods.begin(), _moods.end(), [&](const MoodUse& entry) { return entry.Mood.Hi == mood.Hi && entry.Mood.Lo == mood.Lo; });
         if (use == _moods.end())
@@ -325,29 +341,84 @@ namespace xg
             }
         }
         if (use->Handle == 0 || _moodResources->GetState(use->Handle) != ResourceState::Ready)
-            return 0;
+            return {};
         const auto* info = static_cast<const MoodResourceInfo*>(_moodResources->GetData(use->Handle));
-        return info ? info->MoodId : 0;
+        return info ? MoodContent{ true, info->MoodId, info->Reverb } : MoodContent{};
     }
 
     bool RenderSceneSystemImpl::IsMoodSettled(const ResourceGUID& mood)
     {
-        if (!_moodResources || _moodType == 0 || IsZero(mood) || UseMood(mood) != 0)
+        if (!_moodResources || _moodType == 0 || IsZero(mood) || UseMood(mood).Ready)
             return true;
         const auto use = std::find_if(_moods.begin(), _moods.end(), [&](const MoodUse& entry) { return entry.Mood.Hi == mood.Hi && entry.Mood.Lo == mood.Lo; });
         return use == _moods.end() || use->Handle == 0 || _moodResources->GetState(use->Handle) == ResourceState::Failed;
     }
 
-    void RenderSceneSystemImpl::AddLayerMood(uint64_t mood, MoodLayer layer, float weight, int32_t priority)
+    SceneMoodZone RenderSceneSystemImpl::LayerZone(MoodLayer layer, float weight, int32_t priority)
     {
         SceneMoodZone zone = {};
-        zone.Mood = mood;
         zone.Shape = MoodZoneShape::Global;
         zone.Weight = weight;
         zone.Layer = layer;
         zone.Priority = priority;
         zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
-        _moodZones.push_back(zone);
+        return zone;
+    }
+
+    float RenderSceneSystemImpl::PreviewKeeps(MoodLayer layer, uint64_t id, float weight) const
+    {
+        if (_moodPreview.Layer == static_cast<uint32_t>(MoodLayer::Project))
+            return weight * (1.0f - _moodPreview.Weight);
+        return _moodPreview.Layer == static_cast<uint32_t>(layer) && _moodPreview.Id == id ? weight * _moodPreview.Weight : weight;
+    }
+
+    MoodEntry& RenderSceneSystemImpl::AddMood(const MoodContent& mood, const ResourceGUID& asset, const SceneMoodZone& zone, uint64_t id, ActorID actor)
+    {
+        MoodEntry entry;
+        entry.Zone = zone;
+        entry.Zone.Mood = mood.Rendered;
+        entry.Mood = asset;
+        entry.Reverb = mood.Reverb;
+        entry.Actor = actor;
+        entry.Id = id;
+        _moodEntries.push_back(entry);
+        return _moodEntries.back();
+    }
+
+    uint32_t RenderSceneSystemImpl::GetMoodStack(const float* position, MoodStackEntry* entries, uint32_t capacity) const
+    {
+        for (size_t i = 0; entries && position && i < _moodEntries.size() && i < capacity; ++i)
+        {
+            const MoodEntry& entry = _moodEntries[i];
+            MoodStackEntry& out = entries[i];
+            out = {};
+            out.Mood = entry.Mood;
+            out.Actor = entry.Actor;
+            out.Id = entry.Id;
+            out.Script = entry.Script;
+            out.Layer = static_cast<uint32_t>(entry.Zone.Layer);
+            out.Priority = entry.Zone.Priority;
+            out.Weight = MoodZoneWeight(entry.Zone, position);
+        }
+        return static_cast<uint32_t>(_moodEntries.size());
+    }
+
+    bool RenderSceneSystemImpl::GetScriptMoodValue(uint64_t mood, const char* type, const char* setting, float* value) const
+    {
+        for (const ScriptMood& made : _scriptMoods)
+        {
+            if (made.Id != mood || !type || !setting)
+                continue;
+            for (const ScriptMood::Value& held : made.Values)
+            {
+                if (held.Type != type || held.Setting != setting)
+                    continue;
+                if (value)
+                    std::copy_n(held.Data, 4, value);
+                return true;
+            }
+        }
+        return false;
     }
 
     void RenderSceneSystemImpl::SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count)
@@ -417,16 +488,19 @@ namespace xg
         PruneScriptMoods();
     }
 
-    uint64_t RenderSceneSystemImpl::UseScriptMood(uint64_t id)
+    RenderSceneSystemImpl::MoodContent RenderSceneSystemImpl::UseScriptMood(uint64_t id)
     {
         ScriptMood* mood = FindScriptMood(id);
-        if (!mood || !_renderer)
-            return 0;
-        if (mood->Changed || mood->Rendered == 0)
+        if (!mood)
+            return {};
+        if (mood->Changed || (_renderer && mood->Rendered == 0))
         {
             std::vector<RenderMoodOverride> records;
+            mood->Reverb = {};
             for (const ScriptMood::Value& value : mood->Values)
             {
+                if (mood->Reverb.Read(value.Type.c_str(), value.Setting.c_str(), value.Data[0]))
+                    continue;
                 RenderMoodOverride record = {};
                 record.Type = value.Type.c_str();
                 record.Setting = value.Setting.c_str();
@@ -437,12 +511,12 @@ namespace xg
             desc.Size = sizeof(RenderMoodDesc);
             desc.OverrideCount = static_cast<uint32_t>(records.size());
             desc.Overrides = records.data();
-            if (mood->Rendered != 0)
+            if (_renderer && mood->Rendered != 0)
                 _renderer->DestroyRenderMood(mood->Rendered);
-            mood->Rendered = _renderer->CreateRenderMood(&desc);
+            mood->Rendered = _renderer ? _renderer->CreateRenderMood(&desc) : 0;
             mood->Changed = false;
         }
-        return mood->Rendered;
+        return { true, mood->Rendered, mood->Reverb };
     }
 
     void RenderSceneSystemImpl::PruneScriptMoods()
@@ -452,6 +526,7 @@ namespace xg
             const ScriptMood& mood = _scriptMoods[i - 1];
             if (!mood.Released || _stack.IsPushed(mood.Id))
                 continue;
+            std::erase_if(_moodDrafts, [&](const MoodDraft& draft) { return draft.Script == mood.Id; });
             if (_renderer && mood.Rendered != 0)
                 _renderer->DestroyRenderMood(mood.Rendered);
             _scriptMoods.erase(_scriptMoods.begin() + static_cast<std::ptrdiff_t>(i - 1));
@@ -482,8 +557,9 @@ namespace xg
         for (const ScriptMood& made : _scriptMoods)
             if (made.Rendered == id)
             {
+                const auto draft = std::find_if(_moodDrafts.begin(), _moodDrafts.end(), [&](const MoodDraft& d) { return d.Script == made.Id; });
                 if (mood)
-                    *mood = {};
+                    *mood = draft != _moodDrafts.end() ? draft->Mood : ResourceGUID{};
                 return true;
             }
         for (const MoodUse& use : _moods)
@@ -514,29 +590,32 @@ namespace xg
     void RenderSceneSystemImpl::CollectMoodZones()
     {
         _moodZones.clear();
+        _moodEntries.clear();
         for (MoodUse& use : _moods)
             use.Seen = false;
-        if (const uint64_t project = UseMood(_projectMood))
-            AddLayerMood(project, MoodLayer::Project, 1.0f, 0);
-        for (const MoodStack::Look& look : _stack.Looks())
-            if (const uint64_t mood = UseMood(look.Mood); mood != 0 || _stack.Looks().size() > 1)
-                AddLayerMood(mood, MoodLayer::Scene, look.Weight, 0);
-        std::vector<std::pair<ResourceGUID, SceneMoodZone>> zones;
+        if (const MoodContent project = UseMood(_projectMood); project.Ready)
+            AddMood(project, _projectMood, LayerZone(MoodLayer::Project, 1.0f, 0), 0);
+        std::vector<MoodStack::Look> looks = _stack.Looks();
+        if (_moodPreview.Layer == static_cast<uint32_t>(MoodLayer::Scene))
+            looks = { { _moodPreview.From }, { _moodPreview.To, static_cast<uint32_t>(_moodPreview.Id), _moodPreview.Weight } };
+        else if (_moodPreview.Layer == static_cast<uint32_t>(MoodLayer::Project))
+            looks.push_back({ {}, 0, _moodPreview.Weight });
+        for (const MoodStack::Look& look : looks)
+            if (const MoodContent mood = UseMood(look.Mood); mood.Ready || looks.size() > 1)
+                AddMood(mood, look.Mood, LayerZone(MoodLayer::Scene, look.Weight, 0), look.Scene);
+        const size_t firstZone = _moodEntries.size();
         const ActorID* owners = nullptr;
         uint32_t count = 0;
         const auto* elements = _registry && _moodZoneType != 0 ? static_cast<const MoodZoneData*>(_registry->GetDenseActive(_moodZoneType, &owners, &count)) : nullptr;
         for (uint32_t i = 0; i < count && elements; ++i)
         {
             const MoodZoneData& data = elements[i];
-            const uint64_t mood = UseMood(data.Mood);
-            if (mood == 0 || data.Weight <= 0.0f)
-                continue;
+            const MoodContent mood = UseMood(data.Mood);
             SceneMoodZone zone = {};
-            zone.Mood = mood;
             zone.Layer = MoodLayer::Zone;
-            zone.Shape = data.Shape;
+            zone.Shape = _moodPreview.Layer == static_cast<uint32_t>(MoodLayer::Zone) && _moodPreview.Id == owners[i] ? MoodZoneShape::Global : data.Shape;
             zone.Priority = data.Priority;
-            zone.Weight = data.Weight;
+            zone.Weight = PreviewKeeps(MoodLayer::Zone, owners[i], data.Weight);
             zone.BlendDistance = std::fmax(data.BlendDistance, 0.0f);
             zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
             float scale[3] = { 1.0f, 1.0f, 1.0f };
@@ -561,15 +640,19 @@ namespace xg
             else
                 for (int c = 0; c < 3; ++c)
                     zone.Extents[c] = std::fabs(data.Size[c]) * 0.5f * scale[c];
-            zones.push_back({ data.Mood, zone });
+            AddMood(mood, data.Mood, zone, 0, owners[i]);
         }
-        std::stable_sort(zones.begin(), zones.end(), [](const auto& a, const auto& b) { return a.first.Hi != b.first.Hi ? a.first.Hi < b.first.Hi : a.first.Lo < b.first.Lo; });
-        for (const auto& [guid, zone] : zones)
-            _moodZones.push_back(zone);
+        std::stable_sort(_moodEntries.begin() + static_cast<std::ptrdiff_t>(firstZone), _moodEntries.end(),
+            [](const MoodEntry& a, const MoodEntry& b) { return a.Mood.Hi != b.Mood.Hi ? a.Mood.Hi < b.Mood.Hi : a.Mood.Lo < b.Mood.Lo; });
         int32_t order = 0;
         for (const MoodStack::Pushed& pushed : _stack.PushedMoods())
-            if (const uint64_t mood = pushed.Script != 0 ? UseScriptMood(pushed.Script) : UseMood(pushed.Asset))
-                AddLayerMood(mood, MoodLayer::Script, pushed.Weight, order++);
+            if (const MoodContent mood = pushed.Script != 0 ? UseScriptMood(pushed.Script) : UseMood(pushed.Asset); mood.Ready)
+                AddMood(mood, pushed.Asset, LayerZone(MoodLayer::Script, PreviewKeeps(MoodLayer::Script, pushed.Id, pushed.Weight), order++), pushed.Id).Script = pushed.Script;
+        std::stable_sort(_moodEntries.begin(), _moodEntries.end(), [](const MoodEntry& a, const MoodEntry& b) { return MoodZoneBefore(a.Zone, b.Zone); });
+        const bool fading = looks.size() > 1;
+        for (const MoodEntry& entry : _moodEntries)
+            if (entry.Zone.Mood != 0 || (fading && entry.Zone.Layer == MoodLayer::Scene))
+                _moodZones.push_back(entry.Zone);
         for (size_t i = _moods.size(); i > 0; --i)
         {
             if (_moods[i - 1].Seen)
@@ -708,46 +791,26 @@ namespace xg
         }
     }
 
-    bool RenderSceneSystemImpl::CollectEnvironment(const LightSystemImpl* lights)
+    bool RenderSceneSystemImpl::CollectSun(const LightSystemImpl* lights)
     {
-        if (!_registry || _environmentType == 0)
+        LightData sun = {};
+        const int32_t index = lights ? lights->GetSun(&sun) : -1;
+        if (index < 0)
             return false;
-        const ActorID* owners = nullptr;
-        uint32_t count = 0;
-        const auto* elements = static_cast<const EnvironmentData*>(_registry->GetDenseActive(_environmentType, &owners, &count));
-        if (!elements || count == 0)
-            return false;
-        const EnvironmentData& data = elements[0];
         SceneEnvironment& environment = _environment;
         environment = {};
         environment.Size = sizeof(SceneEnvironment);
-        const bool fog = (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(EnvironmentFlags::Fog)) != 0;
-        environment.Flags = fog ? SceneEnvironmentFlags::Fog : SceneEnvironmentFlags::None;
-        const bool shadows = (static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(EnvironmentFlags::SunShadows)) != 0;
-        environment.ShadowLight = shadows && lights ? lights->FindShadowLight(data.Sun) : -1;
-        environment.ShadowResolution = data.ShadowResolution ? data.ShadowResolution : DefaultShadowResolution;
-        const float intensity = data.AmbientIntensity > 0.0f ? data.AmbientIntensity : 0.0f;
-        for (int c = 0; c < 3; ++c)
-        {
-            environment.Ambient[c] = data.Ambient[c] * intensity;
-            environment.AmbientColor[c] = data.Ambient[c];
-            environment.FogColor[c] = data.FogColor[c];
-        }
-        environment.Ambient[3] = 1.0f;
-        environment.AmbientIntensity = intensity;
-        environment.FogColor[3] = data.FogDensity > 0.0f ? data.FogDensity : 0.0f;
-        for (int c = 0; c < 4; ++c)
-            environment.SkyColor[c] = data.SkyColor[c];
-        environment.FogStart = data.FogStart > 0.0f ? data.FogStart : 0.0f;
-        environment.Exposure = data.Exposure > 0.0f ? data.Exposure : 1.0f;
-        environment.ShadowDistance = data.ShadowDistance > 0.0f ? data.ShadowDistance : DefaultShadowDistance;
-        environment.ShadowBias = data.ShadowBias > 0.0f ? data.ShadowBias : DefaultShadowBias;
-        environment.ShadowNormalBias = data.ShadowNormalBias > 0.0f ? data.ShadowNormalBias : DefaultShadowNormalBias;
-        environment.ShadowStrength = data.ShadowStrength > 0.0f ? std::fmin(data.ShadowStrength, 1.0f) : 1.0f;
-        environment.ShadowCascades = data.ShadowCascades ? (std::min)(data.ShadowCascades, 4u) : DefaultShadowCascades;
+        environment.Flags = SceneEnvironmentFlags::SunOnly;
+        environment.ShadowLight = index;
+        environment.ShadowResolution = _shadowResolution;
+        environment.Exposure = 1.0f;
+        environment.ShadowDistance = sun.ShadowDistance > 0.0f ? sun.ShadowDistance : DefaultShadowDistance;
+        environment.ShadowBias = sun.ShadowBias > 0.0f ? sun.ShadowBias : DefaultShadowBias;
+        environment.ShadowNormalBias = sun.ShadowNormalBias > 0.0f ? sun.ShadowNormalBias : DefaultShadowNormalBias;
+        environment.ShadowStrength = sun.ShadowStrength > 0.0f ? std::fmin(sun.ShadowStrength, 1.0f) : 1.0f;
+        environment.ShadowCascades = sun.ShadowCascades ? (std::min)(sun.ShadowCascades, 4u) : DefaultShadowCascades;
         for (int i = 0; i < 3; ++i)
-            environment.ShadowCascadeSplits[i] = data.ShadowCascades ? data.ShadowCascadeSplits[i] : 0.0f;
-        environment.Tonemap = static_cast<uint32_t>(data.Tonemap) <= static_cast<uint32_t>(TonemapCurve::None) ? data.Tonemap : TonemapCurve::Neutral;
+            environment.ShadowCascadeSplits[i] = sun.ShadowCascades ? sun.ShadowCascadeSplits[i] : 0.0f;
         return true;
     }
 
@@ -761,7 +824,7 @@ namespace xg
             _pipelines.Update(*this);
             SubmitTonemaps();
         }
-        _hasEnvironment = CollectEnvironment(lights);
+        _hasEnvironment = CollectSun(lights);
         if (renderer && (_hasEnvironment || _environmentSubmitted))
         {
             renderer->SetSceneEnvironment(_hasEnvironment ? &_environment : nullptr);

@@ -1458,7 +1458,7 @@ namespace xgEditor.CoreCLR
             if (Gui.TakeRowRightClick() && own is not null)
                 driver.ResetCodeSetting(key, setting.Name, EditTier);
             Gui.Tooltip(own is not null ? "Set here (*); right-click the row to reset it" : EditTier is null
-                ? "The engine's default; a Scene Environment component's Tonemap runs while the pipeline sets none" : "Shows the feature value");
+                ? "The engine's default" : "Shows the feature value");
             if (changed)
                 driver.SetCodeSetting(key, setting.Name, value.ToArray(), EditTier);
         }

@@ -6,7 +6,7 @@ using xg.math;
 
 namespace xg
 {
-    // A mood made by a script, in memory: set values by feature type id (or Moods.EnvironmentSection / OutputSection) and
+    // A mood made by a script, in memory: set values by feature type id (or Moods.EnvironmentSection / OutputSection / ReverbSection) and
     // setting name, then Moods.Push it like a .xpp asset. Values may change while it is pushed. Dispose it when it isn't
     // needed anymore; a mood that is still pushed or fading out stays until it is gone.
     public sealed partial class Mood : IDisposable
@@ -61,6 +61,12 @@ namespace xg
         {
             if (!_checked.Add((type, setting)))
                 return;
+            if (type == Moods.ReverbSection)
+            {
+                if (setting is not ("Wet" or "Decay"))
+                    Debug.LogWarning($"[Moods] {type} has no setting \"{setting}\"");
+                return;
+            }
             RenderFeatureTypeInfo? info = RenderFeatures.GetSections().Concat(RenderFeatures.GetTypes()).FirstOrDefault(t => t.Id == type);
             if (info is null)
                 Debug.LogWarning($"[Moods] There is no feature type \"{type}\" yet, so {setting} does nothing until one is registered");

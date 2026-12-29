@@ -57,9 +57,6 @@ namespace xgEditor.CoreCLR
                 _portal = Actor.Create("Opening");
                 _portal.AddTransform().LocalPosition = new Vector3(0.3f, 0.2f, 5.0f);
                 _portal.AddComponent<AudioPortal>();
-                Actor hall = Actor.Create("Hall");
-                hall.AddTransform().LocalPosition = new Vector3(0.0f, 0.0f, -40.0f);
-                hall.AddComponent<ReverbZone>().Decay = 3.0f;
                 _listener = Actor.Create("Listener");
                 _listener.AddTransform();
                 _listener.AddComponent<AudioListener>();
@@ -106,7 +103,10 @@ namespace xgEditor.CoreCLR
             {
                 case 0: _door!.GetComponent<Transform>()!.LocalPosition = new Vector3(0.0f, 0.05f, 5.0f); break;
                 case 1: _door!.GetComponent<Transform>()!.LocalPosition = new Vector3(50.0f, 0.05f, 5.0f); break;
-                case 2: _listener!.GetComponent<Transform>()!.LocalPosition = new Vector3(0.0f, 0.0f, -40.0f); break;
+                case 2:
+                    Moods.Push(Mood.Create().Set(Moods.ReverbSection, "Wet", 0.4f).Set(Moods.ReverbSection, "Decay", 3.0f));
+                    _listener!.GetComponent<Transform>()!.LocalPosition = new Vector3(0.0f, 0.0f, -40.0f);
+                    break;
                 case 3:
                     PlayMode.Stop();
                     Debug.Log("[AudioRooms] done");

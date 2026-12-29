@@ -515,6 +515,9 @@ namespace xgEditor.CoreCLR
                     case "loadscene" when arg.Length > 0:
                         SceneManager.LoadAdditive(arg);
                         break;
+                    case "openscene" when arg.Length > 0:
+                        SceneManager.Open(arg);
+                        break;
                     case "unloadscene" when SceneManager.Scenes.FirstOrDefault(s => s.Name == arg) is { } unloaded:
                         SceneDialogs.ConfirmUnload(unloaded);
                         break;

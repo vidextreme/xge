@@ -80,6 +80,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 | `RenderTier` | string | empty | `low`, `medium` or `high`; empty keeps the renderer's. |
 | `RenderScale` | number | 0 | The resolution 3D draws at, relative to its size: 0.25 to 1. 0 is automatic: half without a GPU, full with one. |
 | `LightShadowAtlas` | int | 4096 | The edge in pixels of the texture with the shadow maps of point and spot lights, 1024 to 8192; 0 turns those shadows off. An open project and a built game use their own setting. |
+| `ShadowResolution` | int | 2048 | The width in pixels of the texture the sun's shadow cascades share, one per view: 1024, 2048 or 4096 (4, 16 or 64 MB). An open project and a built game use their own setting. |
 | `SoftwareRendering` | bool | true | Whether to draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU driver for Vulkan. When it's false, xge exits with an error there. |
 | `WindowTitle` | string | `xgEngine` | Main window title. |
 | `WindowWidth` | int | `1280` | Initial main window width. |
@@ -185,9 +186,9 @@ The editor passes the path of a file to the game in `XGE_WAIT_FOR_DEBUGGER`; the
 
 ## Game settings (`GameSettings.xgs`)
 
-The editor writes `Library/Data/GameSettings.xgs` from Project Settings > Game (`ProjectSettings/Game.json`: start scene, window title and size), Project Settings > Physics and the game's render pipeline and tier, whenever the Game page is applied and before every standalone launch. It's a chunk file (`XGS `: `GSHD` header, `GSTX` title, `GSPH` physics JSON; `xgBase/public/xgGameSettings.h`).
+The editor writes `Library/Data/GameSettings.xgs` from Project Settings > Game (`ProjectSettings/Game.json`: start scene, window title and size), Project Settings > Physics, the game's render pipeline and tier, and Shadow Resolution, whenever the Game page is applied and before every standalone launch. It's a chunk file (`XGS `: `GSHD` header, `GSTX` title, `GSPH` physics JSON; `xgBase/public/xgGameSettings.h`).
 
-When xge mounts a `DataPath` that holds one, it overrides the config's window, tier, pipeline and physics, and it sets the start scene: the game module (`game.project`) loads that scene's built data (`Library/Data/Scenes/<guid>.xdn`) at startup. Without `EditorUI`, the main window then shows the main scene camera full size (the player view). The editor has no `DataPath`, so it never reads the file.
+When xge mounts a `DataPath` that holds one, it overrides the config's window, tier, pipeline, shadow resolution and physics, and it sets the start scene: the game module (`game.project`) loads that scene's built data (`Library/Data/Scenes/<guid>.xdn`) at startup. Without `EditorUI`, the main window then shows the main scene camera full size (the player view). The editor has no `DataPath`, so it never reads the file.
 
 ---
 

@@ -21,6 +21,7 @@ namespace xgEditor.CoreCLR
         public const string ResolutionKey = "resolution";
         public const string BudgetKey = "pipelineBudget";
         public const string LightShadowAtlasKey = "lightShadowAtlas";
+        public const string ShadowResolutionKey = "shadowResolution";
         // The SoftShadows name in lowercase; missing = by quality tier.
         public const string SoftShadowsKey = "softShadows";
         public const string MoodKey = "defaultMood";
@@ -46,6 +47,8 @@ namespace xgEditor.CoreCLR
         private static float _sentRenderScale;
         private static int _lightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
         private static int _sentLightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
+        private static int _shadowResolution = GameSettingsFile.DefaultShadowResolution;
+        private static int _sentShadowResolution = GameSettingsFile.DefaultShadowResolution;
         private static SoftShadows _softShadows;
         private static SoftShadows _sentSoftShadows;
         private static string _mood = string.Empty;
@@ -60,6 +63,7 @@ namespace xgEditor.CoreCLR
         public static float ProjectRenderScale => _renderScale;
         // The edge of the project's texture for point and spot light shadows; 0 = off.
         public static int ProjectLightShadowAtlas => _lightShadowAtlas;
+        public static int ProjectShadowResolution => _shadowResolution;
         public static SoftShadows ProjectSoftShadows => _softShadows;
         // The project's default mood by asset GUID (empty: none).
         public static string ProjectMood => _mood;
@@ -145,6 +149,7 @@ namespace xgEditor.CoreCLR
                 RenderFeatures.QualityTier = tier;
             SendRenderScale(_renderScale);
             SendLightShadowAtlas(_lightShadowAtlas);
+            SendShadowResolution(_shadowResolution);
             SendSoftShadows(_softShadows);
             SendMood(_mood);
             SendBudget(_budget);
@@ -188,6 +193,8 @@ namespace xgEditor.CoreCLR
             SendRenderScale(_renderScale);
             _lightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
             SendLightShadowAtlas(_lightShadowAtlas);
+            _shadowResolution = GameSettingsFile.DefaultShadowResolution;
+            SendShadowResolution(_shadowResolution);
             _softShadows = SoftShadows.ByQualityTier;
             SendSoftShadows(_softShadows);
             _mood = string.Empty;
@@ -217,6 +224,15 @@ namespace xgEditor.CoreCLR
                 return;
             RenderFeatures.SetLightShadowAtlas((uint)size);
             _sentLightShadowAtlas = size;
+        }
+
+        private static void SendShadowResolution(int size)
+        {
+            ShadowCascadeSplitsDrawer.ProjectResolution = size;
+            if (size == _sentShadowResolution)
+                return;
+            RenderFeatures.SetShadowResolution((uint)size);
+            _sentShadowResolution = size;
         }
 
         private static void SendSoftShadows(SoftShadows way)
@@ -300,6 +316,7 @@ namespace xgEditor.CoreCLR
             _tier = ParseTier(file.GetString(TierKey, "high"));
             _renderScale = ParseResolution(file.GetString(ResolutionKey));
             _lightShadowAtlas = Math.Max(file.GetInt(LightShadowAtlasKey, GameSettingsFile.DefaultLightShadowAtlas), 0);
+            _shadowResolution = Math.Max(file.GetInt(ShadowResolutionKey, GameSettingsFile.DefaultShadowResolution), 256);
             _softShadows = ParseSoftShadows(file.GetString(SoftShadowsKey));
             _mood = file.GetString(MoodKey);
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);

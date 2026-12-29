@@ -14,6 +14,8 @@
 #include <iterator>
 #include <source_location>
 #include <string>
+#include <thread>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 #include "SceneRig.h"
@@ -21,8 +23,13 @@
 #include "xgAudio.h"
 #include "xgAudioBackend.h"
 #include "xgComponentData.h"
+#include "xgJobs.h"
 #include "xgLog.h"
+#include "xgMoodZones.h"
+#include "xgChunkFile.h"
 #include "xgPhysics.h"
+#include "xgRenderScene.h"
+#include "xgResources.h"
 #include "xgSceneDriver.h"
 
 using namespace xg;
@@ -858,17 +865,50 @@ namespace
             rig.Graph().DestroyNode(static_cast<HierarchyNode*>(rig.Graph().GetNode(actor)));
     }
 
+    // Reverb moods for zones: each is a script mood that stands in for an asset GUID.
+    struct TestRooms
+    {
+        SceneRig Rig{ { "system.component", "data.transform", "render.scene", "sim.audio", "scene.driver" } };
+        RenderSceneSystem* Render = Rig.Get<RenderSceneSystem>();
+        AudioSystem* Audio = Rig.Get<AudioSystem>();
+        uint64_t Made = 0;
+
+        ResourceGUID Mood(float wet, float decay)
+        {
+            const ResourceGUID guid = { 0x1200000000000000ull, ++Made };
+            const uint64_t mood = Render->CreateScriptMood(Rig.ModuleId());
+            const float wets[4] = { wet }, decays[4] = { decay };
+            Render->SetScriptMoodValue(mood, "xg.Reverb", "Wet", wets);
+            Render->SetScriptMoodValue(mood, "xg.Reverb", "Decay", decays);
+            Render->SetMoodDraft(&guid, mood);
+            return guid;
+        }
+
+        // Hands the zones to the audio, which takes one step of 20 ms.
+        void Frame()
+        {
+            const FrameEvent event = { FramePhase::PreRender, 0.02f, 0u, 0u, nullptr };
+            Rig.Get<SceneDriver>()->OnFrame(&event);
+        }
+    };
+
     // A hall 10 m wide with a closet at its end; the listener walks from one into the other.
-    void RunReverb(SceneRig& rig, AudioSystem* audio)
+    void RunReverb()
     {
         const char* style = "reverb";
+        TestRooms rooms;
+        SceneRig& rig = rooms.Rig;
+        AudioSystem* audio = rooms.Audio;
+        if (!XG_VERIFY("reverb: the systems exist", audio && rooms.Render))
+            return;
         RecordingAudioBackend backend(false);
         audio->SetBackend(&backend);
         const AudioSoundID sound = MakeSound(audio, std::vector<float>(48000));
         const ActorID hall = rig.CreateActor(0.0f, 0.0f, 0.0f)->Id;
         const ActorID closet = rig.CreateActor(6.0f, 0.0f, 0.0f)->Id;
-        *AddData<ReverbZoneData>(rig, hall, ReverbZoneDataKey) = { ReverbZoneShape::Box, { 10.0f, 5.0f, 10.0f, 0.0f }, 2.0f, 3.0f, 0.5f, 0, {} };
-        *AddData<ReverbZoneData>(rig, closet, ReverbZoneDataKey) = { ReverbZoneShape::Box, { 2.0f, 3.0f, 2.0f, 0.0f }, 1.0f, 0.3f, 0.1f, 1, {} };
+        *AddData<MoodZoneData>(rig, hall, MoodZoneDataKey) = { rooms.Mood(0.5f, 3.0f), MoodZoneShape::Box, 0, 1.0f, 2.0f, { 10.0f, 5.0f, 10.0f, 0.0f } };
+        *AddData<MoodZoneData>(rig, closet, MoodZoneDataKey) = { rooms.Mood(0.1f, 0.3f), MoodZoneShape::Box, 1, 1.0f, 1.0f, { 2.0f, 3.0f, 2.0f, 0.0f } };
+        rooms.Frame();
         AudioPlayDesc desc = DefaultAudioPlay();
         desc.Flags = AudioPlayFlags::Loop | AudioPlayFlags::Spatial;
         desc.MinDistance = 100.0f;
@@ -933,9 +973,194 @@ namespace
         Destroy(rig, { hall, closet });
     }
 
-    // Noise bursts without a zone, in a hall and in a closet, then a tone while the listener crosses into a zone.
-    void RunReverbRender(SceneRig& rig, AudioSystem* audio)
+    // A built mood file (.xdp) of overrides.
+    void WriteMood(const std::filesystem::path& folder, const char* name, const ResourceGUID& guid, std::initializer_list<std::tuple<const char*, const char*, float>> overrides)
     {
+        std::string records, strings, item(reinterpret_cast<const char*>(&guid), sizeof(guid)), file;
+        const auto put = [](std::string& to, const auto& value) { to.append(reinterpret_cast<const char*>(&value), sizeof(value)); };
+        const auto text = [&](const char* value) {
+            const uint32_t offset = static_cast<uint32_t>(strings.size());
+            strings.append(value).push_back('\0');
+            return offset;
+        };
+        for (const auto& [type, setting, value] : overrides)
+        {
+            put(records, text(type));
+            put(records, text(setting));
+            const float values[4] = { value, 0.0f, 0.0f, 0.0f };
+            put(records, values);
+        }
+        const auto chunk = [&](std::string& to, uint32_t type, const std::string& payload) {
+            put(to, ChunkHeader{ type, 0, payload.size(), 0 });
+            to.append(payload).append((8 - payload.size() % 8) % 8, '\0');
+        };
+        std::string header;
+        put(header, 1u);
+        put(header, static_cast<uint32_t>(overrides.size()));
+        chunk(item, MakeChunkTag('P', 'F', 'H', 'D'), header);
+        chunk(item, MakeChunkTag('P', 'F', 'O', 'V'), records);
+        chunk(item, MakeChunkTag('P', 'F', 'S', 'T'), strings);
+        put(file, ChunkFileHeader{ ChunkFileMagic, ChunkFileVersion, MakeChunkTag('X', 'D', 'P', ' '), 0, guid });
+        chunk(file, ChunkTagItem, item);
+        std::ofstream(folder / (std::string(name) + ".xdp"), std::ios::binary).write(file.data(), static_cast<std::streamsize>(file.size()));
+    }
+
+    // Moods without a renderer: a zone's echo from a file, a script's over it, and a scene's under it.
+    void RunMoodReverb()
+    {
+        const char* style = "mood reverb";
+        SceneRig rig({ "system.component", "data.transform", "render.scene", "sim.audio", "scene.driver" });
+        AudioSystem* audio = rig.Get<AudioSystem>();
+        RenderSceneSystem* render = rig.Get<RenderSceneSystem>();
+        ResourceSystem* resources = rig.Get<ResourceSystem>();
+        if (!XG_VERIFY("mood reverb: the systems exist", audio && render && resources))
+            return;
+        const ResourceGUID cave = { 0x1100000000000000ull, 0x00000000000000c1ull }, look = { 0x1100000000000000ull, 0x00000000000000c2ull };
+        const std::filesystem::path folder = std::filesystem::temp_directory_path() / "xgVerify.moods";
+        std::filesystem::create_directories(folder);
+        const auto name = [](const ResourceGUID& guid) {
+            char text[ResourceIDTextCapacity] = {};
+            const ResourceID id = { guid, {} };
+            FormatResourceID(&id, text, ResourceIDTextCapacity);
+            return std::string(text).substr(0, 32);
+        };
+        WriteMood(folder, name(cave).c_str(), cave, { { "xg.Reverb", "Wet", 0.8f }, { "xg.Reverb", "Decay", 4.0f } });
+        WriteMood(folder, name(look).c_str(), look, { { "xg.Environment", "Exposure", 2.0f } });
+        const uint32_t source = resources->AddDirectorySource(rig.ModuleId(), folder.string().c_str());
+
+        RecordingAudioBackend backend(false);
+        audio->SetBackend(&backend);
+        const auto frames = [&](int count) {
+            for (int i = 0; i < count; ++i)
+            {
+                const FrameEvent event = { FramePhase::PreRender, 0.02f, 0u, 0u, nullptr };
+                rig.Get<SceneDriver>()->OnFrame(&event);
+                rig.Get<JobSystem>()->PumpMain(0.0f);
+                resources->Collect();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        };
+        const auto wet = [&] {
+            AudioStats now = {};
+            now.Size = sizeof(AudioStats);
+            audio->GetStats(&now);
+            return now.ReverbWet;
+        };
+        const auto at = [&](float x) {
+            MoodReverbInfo info = {};
+            info.Size = sizeof(info);
+            const float position[3] = { x, 0.0f, 0.0f };
+            audio->GetMoodReverb(position, &info);
+            return info;
+        };
+        const ActorID actor = rig.CreateActor(0.0f, 0.0f, 0.0f)->Id;
+        auto* zone = AddData<MoodZoneData>(rig, actor, MoodZoneDataKey);
+        zone->Mood = cave;
+        zone->Shape = MoodZoneShape::Box;
+        zone->Size[0] = zone->Size[1] = zone->Size[2] = 4.0f;
+        zone->BlendDistance = 2.0f;
+        zone->Weight = 1.0f;
+        AudioListenerPose pose = ListenerAt(0.0f, 0.0f, 0.0f);
+        audio->SetListener(&pose);
+        frames(200);
+        Check(style, "a zone's mood is heard without a renderer", std::fabs(wet() - 0.8f) < 0.01f && std::fabs(backend.Decay - 4.0f) < 0.05f);
+        Check(style, "it fades over the blend distance", std::fabs(at(3.0f).Wet - 0.4f) < 1e-3f && at(3.0f).Decay == 4.0f && at(5.0f).Set == 0);
+        Check(style, "and is named", at(0.0f).Mood.Lo == cave.Lo);
+        MoodReverbInfo heard = {};
+        heard.Size = sizeof(heard);
+        const AudioListenerPose aside = ListenerAt(3.0f, 0.0f, 0.0f);
+        audio->SetListener(&aside);
+        audio->GetMoodReverb(nullptr, &heard);
+        audio->SetListener(&pose);
+        Check(style, "without a position it is the listener's", heard.Position[0] == 3.0f && std::fabs(heard.Wet - 0.4f) < 1e-3f);
+
+        zone->Mood = look;
+        frames(200);
+        Check(style, "a mood without an audio part leaves the sound alone", at(0.0f).Set == 0 && wet() < 0.01f);
+
+        SceneRenderSettings scene = {};
+        scene.Mood = cave;
+        render->SetSceneRenderSettings(rig.ModuleId(), &scene, 1);
+        frames(100);
+        Check(style, "and what is below it shows through", std::fabs(at(0.0f).Wet - 0.8f) < 1e-3f);
+
+        const uint64_t made = render->CreateScriptMood(rig.ModuleId());
+        const float dry[4] = {};
+        render->SetScriptMoodValue(made, "xg.Reverb", "Wet", dry);
+        const uint64_t pushed = render->PushMood(rig.ModuleId(), nullptr, made, 0.0f);
+        frames(2);
+        Check(style, "a script makes the place dry", at(0.0f).Set == 1 && at(0.0f).Wet == 0.0f && IsZero(at(0.0f).Mood));
+        render->PopMood(pushed, 0.0f);
+        frames(2);
+        Check(style, "until it pops the mood", std::fabs(at(0.0f).Wet - 0.8f) < 1e-3f);
+
+        zone->Mood = cave;
+        scene.Mood = look;
+        render->SetSceneRenderSettings(rig.ModuleId(), &scene, 1);
+        frames(100);
+        MoodStackEntry stack[4] = {};
+        const float edge[3] = { 3.0f, 0.0f, 0.0f };
+        const uint32_t listed = render->GetMoodStack(edge, stack, 4);
+        Check(style, "the stack lists the scene and the zone with its weight", listed == 2 && stack[0].Layer == 1 && stack[0].Mood.Lo == look.Lo && stack[0].Weight == 1.0f
+            && stack[1].Layer == 2 && stack[1].Actor == actor && std::fabs(stack[1].Weight - 0.5f) < 1e-3f);
+        render->GetMoodStack(NoMoodZonesPosition, stack, 4);
+        Check(style, "a view without zones gives them no weight", stack[0].Weight == 1.0f && stack[1].Weight == 0.0f);
+        SceneRenderSettings loaded = {};
+        Check(style, "the loaded scenes are listed", render->GetSceneRenderSettings(&loaded, 1) == 1 && loaded.Mood.Lo == look.Lo && loaded.Id == render->GetSceneInUse());
+
+        const uint64_t draft = render->CreateScriptMood(rig.ModuleId());
+        const float quiet[4] = { 0.25f, 0.0f, 0.0f, 0.0f };
+        float read[4] = {};
+        render->SetScriptMoodValue(draft, "xg.Reverb", "Wet", quiet);
+        render->SetMoodDraft(&cave, draft);
+        frames(2);
+        Check(style, "a draft stands in for its asset", at(0.0f).Wet == 0.25f && at(0.0f).Mood.Lo == cave.Lo && render->GetScriptMoodValue(draft, "xg.Reverb", "Wet", read) && read[0] == 0.25f
+            && !render->GetScriptMoodValue(draft, "xg.Reverb", "Decay", read));
+        render->SetMoodDraft(&cave, 0);
+        render->ReleaseScriptMood(draft);
+        frames(2);
+        Check(style, "until it is dropped", std::fabs(at(0.0f).Wet - 0.8f) < 1e-3f);
+
+        MoodPreview preview = {};
+        preview.Layer = 2;
+        preview.Id = actor;
+        preview.Weight = 0.5f;
+        render->SetMoodPreview(&preview);
+        frames(1);
+        Check(style, "a zone's preview fades it in anywhere", std::fabs(at(100.0f).Wet - 0.4f) < 1e-3f);
+        preview = {};
+        preview.Layer = 1;
+        preview.From = look;
+        preview.To = cave;
+        preview.Weight = 0.25f;
+        render->SetMoodPreview(&preview);
+        frames(1);
+        Check(style, "a scene's preview fades from the other look", std::fabs(at(100.0f).Wet - 0.2f) < 1e-3f);
+        preview = {};
+        preview.Weight = 1.0f;
+        render->SetMoodPreview(&preview);
+        frames(1);
+        Check(style, "the project's preview fades everything out", at(0.0f).Set == 0);
+        render->SetMoodPreview(nullptr);
+        frames(1);
+        Check(style, "ending a preview changes nothing", std::fabs(at(0.0f).Wet - 0.8f) < 1e-3f && at(100.0f).Set == 0);
+
+        render->ClearMoods(rig.ModuleId());
+        audio->SetBackend(nullptr);
+        Destroy(rig, { actor });
+        resources->RemoveSource(rig.ModuleId(), source);
+        std::error_code ignored;
+        std::filesystem::remove_all(folder, ignored);
+    }
+
+    // Noise bursts without a zone, in a hall and in a closet, then a tone while the listener crosses into a zone.
+    void RunReverbRender()
+    {
+        TestRooms made;
+        SceneRig& rig = made.Rig;
+        AudioSystem* audio = made.Audio;
+        if (!XG_VERIFY("reverb: the systems exist", audio && made.Render))
+            return;
         SceneDriver* driver = rig.Get<SceneDriver>();
         const std::filesystem::path path = std::filesystem::temp_directory_path() / "xgVerify.reverb.wav";
         SetEnvironment("XG_AUDIO_RENDER", path.string().c_str());
@@ -954,26 +1179,27 @@ namespace
         const AudioSoundID burst = MakeSound(audio, noise);
         const AudioSoundID hum = MakeSound(audio, tone);
         const ActorID zone = rig.CreateActor(0.0f, 0.0f, 0.0f)->Id;
-        auto* data = AddData<ReverbZoneData>(rig, zone, ReverbZoneDataKey);
+        auto* data = AddData<MoodZoneData>(rig, zone, MoodZoneDataKey);
         AudioPlayDesc desc = DefaultAudioPlay();
         desc.Flags = AudioPlayFlags::Spatial;
         desc.Position[2] = 1.0f;
         AudioListenerPose pose = ListenerAt(0.0f, 0.0f, 0.0f);
         audio->SetListener(&pose);
-        const ReverbZoneData rooms[3] = { { ReverbZoneShape::Global, {}, 0.0f, 1.0f, 0.0f, 0, {} }, { ReverbZoneShape::Global, {}, 0.0f, 2.0f, 1.0f, 0, {} },
-                                          { ReverbZoneShape::Global, {}, 0.0f, 0.4f, 1.0f, 0, {} } };
+        const ResourceGUID rooms[3] = { made.Mood(0.0f, 1.0f), made.Mood(1.0f, 2.0f), made.Mood(1.0f, 0.4f) };
         const auto run = [&](int frames) { for (int i = 0; i < frames; ++i) audio->Update(0.02f); };
-        for (const ReverbZoneData& room : rooms)
+        for (const ResourceGUID& room : rooms)
         {
-            *data = room;
-            run(50);
+            *data = { room, MoodZoneShape::Global, 0, 1.0f, 0.0f, {} };
+            made.Frame();
+            run(49);
             audio->Play(burst, &desc);
             run(150);
         }
-        *data = { ReverbZoneShape::Sphere, { 4.0f }, 1.0f, 1.5f, 1.0f, 0, {} };
+        *data = { made.Mood(1.0f, 1.5f), MoodZoneShape::Sphere, 0, 1.0f, 1.0f, { 4.0f } };
         pose = ListenerAt(0.0f, 0.0f, -10.0f);
         audio->SetListener(&pose);
-        run(50);
+        made.Frame();
+        run(49);
         desc.Flags = AudioPlayFlags::Spatial | AudioPlayFlags::Loop;
         desc.Position[2] = 10.0f;
         desc.MinDistance = 100.0f;
@@ -1124,9 +1350,10 @@ namespace
         RunRender(rig, audio);
         RunWalls(rig, audio);
         RunWallRender(rig, audio);
-        RunReverb(rig, audio);
-        RunReverbRender(rig, audio);
+        RunReverb();
+        RunReverbRender();
         RunPortals(rig, audio);
+        RunMoodReverb();
     }
 
     verify::VerifyGroup _audio("audio", RunAudio);

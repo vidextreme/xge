@@ -101,7 +101,7 @@ xg.Forward                                xg.Deferred
 ```
 
 - Before the views, `LightShadows.Atlas` draws the shadow maps of point and spot lights (see [Light shadows](#light-shadows)).
-- The view colour is a transient `RGBA16F` (HDR) until `View.OutputTransform`, which applies exposure and the tonemap curve from the scene's `SceneEnvironment` (Neutral, ACES, Reinhard or None) and encodes into the view's persistent sRGB output.
+- The view colour is a transient `RGBA16F` (HDR) until `View.OutputTransform`, which applies the exposure of the [moods](#moods-and-mood-zones) at the camera and the tonemap curve of the mood or pipeline (Neutral, ACES, Reinhard or None) and encodes into the view's persistent sRGB output.
 - A **gap** is a named place where module features run. Each gap has a format class: `AfterOpaque` and `BeforePost` see the HDR colour, `AfterPost` and `Overlay` see the sRGB colour.
 - Base features are locked: a pipeline asset can't move, remove or turn them off, because later passes read what they write.
 - The engine puts no look effects in a base. Bloom, colour grading and vignettes are user content (SampleGame has its own), added in gaps.
@@ -115,7 +115,7 @@ A point or spot light with **Cast Shadows** in its Flags throws shadows, in forw
 - A spot light takes one tile. A point light takes six, one per direction, and so does a spot wider than 120 degrees, minus the ones its cone doesn't touch. That makes a point light the most expensive one: use a spot where it does the job.
 - **Shadow Projection** (shown for point lights only) chooses how its shadow maps look around: **Cube Map** (default) with six flat ones, or **Dual Paraboloid** with two curved ones, up and down. Dual Paraboloid has about 25% less to draw when its tiles are redrawn (a moving light or moving objects), and less gain when most objects are in range. Reading them costs the same, and a still scene draws neither. It bends only the corners of triangles, so it needs finely split meshes around the light. Large faces with few triangles, such as a floor or wall made of two, get shifted shadow edges, and near the light they can let light through. Keep Cube Map there.
 - When the tiles don't fit, the largest get smaller: eight point lights have 512 each with the 4096 atlas and 256 with 2048. While something is hidden in the editor, the Scene view needs tiles of its own, so shadows can look softer there than in the game.
-- The environment's Shadow Strength and its two bias values apply to these shadows too, but a scene doesn't need an environment for them. Shadow Distance and Shadow Resolution are for the sun only.
+- The sun's Shadow Strength and its two bias values apply to these shadows too; without a sun they use the defaults. Shadow Distance and Shadow Resolution are for the sun only.
 - Objects with a shader that has no `ShadowCaster` tag don't cast. A lamp whose light sits inside its own mesh is dark outside of it.
 - A tile is kept until something it shows changes: its light moves or changes range or angle, a mesh in its view moves, appears, disappears or gets another shader, or the light needs another size. A still scene draws no shadow maps, and an actor that moves near one light costs only the tiles it touches. The Frame panel lists `LightShadows.Atlas` in frames that draw some, and its **Light shadows** tile shows how many tiles are in use. The tooltip adds how many lights cast, how many tiles this frame drew, how full the atlas is and its memory.
 - Changing a material's colours, selecting an actor or moving something out of reach of every light redraws nothing.
@@ -148,12 +148,12 @@ A game's own graphics menu can call `RenderFeatures.SetSoftShadows(SoftShadows.O
 
 ### Sun shadows
 
-The scene's directional light casts through up to four shadow maps around the camera, called cascades: small and sharp up close, wide and coarser far away. The environment component sets them per scene:
+The scene's directional light casts through up to four shadow maps around the camera, called cascades: small and sharp up close, wide and coarser far away. The first directional light with **Cast Shadows** is the sun, and its Inspector has the settings:
 
 - **Shadow Cascades**, 1 to 4 (4 is the default). One map covers everything evenly, which suits a small scene or a camera from above. More are sharper near the camera.
 - The coloured bar shows how the cascades share the Shadow Distance. Drag a white divider, or edit a **Cascade End** in the rows below it, in meters or percent. The last cascade always ends at the Shadow Distance. Each row also shows how large one shadow texel is on the ground there: a smaller number means a sharper shadow.
-- **Presets** set all ends at once: Even, Balanced (the default) or Near, which keeps the first cascades close to the camera. Changing the number of cascades goes back to Balanced. In code, set `SceneEnvironment.ShadowCascades` and then `ShadowCascadeSplits`; `EnvironmentData.CascadeSplits(count, spread)` makes the presets.
-- **Shadow Resolution** is the width of the texture they share. With 2048, one cascade has 2048 pixels a side and takes 16 MB, two have 1024 each and take 8 MB, three or four have 1024 each and take 16 MB. Every view with a sun shadow has a texture of its own.
+- **Presets** set all ends at once: Even, Balanced (the default) or Near, which keeps the first cascades close to the camera. Changing the number of cascades goes back to Balanced. In code, set `Light.ShadowCascades` and then `ShadowCascadeSplits`; `SunShadows.Splits(count, spread)` makes the presets.
+- **Shadow Resolution** (Project Settings > Rendering) is the width of the texture they share. With 2048, one cascade has 2048 pixels a side and takes 16 MB, two have 1024 each and take 8 MB, three or four have 1024 each and take 16 MB. Every view with a sun shadow has a texture of its own.
 - To see which cascade covers what, pick **Shadow Cascades** in the Scene view's view-debug popup. The scene turns grey, tinted in the bar's colours: 1 green, 2 blue, 3 yellow, 4 red. Colours blend where the shadows do, and what lies past the Shadow Distance stays grey.
 
 The maps are kept between frames. Turning the camera or standing still draws nothing, walking draws only the strips that come into range, and a moving actor only the part it touches. A sun that turns is drawn again whole each frame, so for a time of day turn it in steps where you can. A Scene view set to orthographic uses one cascade. The Frame panel's **Light shadows** tooltip shows how many cascades there are and how many were drawn.
@@ -353,6 +353,7 @@ A mood (`.xpp`) is a look you can switch: it overrides values that a pipeline or
 
 - **Environment** (Mood Only): ambient, sky colour, fog and exposure. No pipeline step has these.
 - **Output Transform**: the tonemap curve. The pipeline has the default, also per quality tier (select `View.OutputTransform` in the Pipeline Editor).
+- **Reverb**: the echo at the audio listener (see [Audio](xge-audio.md#reverb)).
 - **Feature settings** marked for moods, `[Setting(InMood = true)]` in C# or `RenderSettingFlags::InMood` in C++. Overrides of settings without the mark are ignored, with one warning. A mood can't add or remove features.
 
 Every view resolves the moods at its own camera, lowest to highest:
@@ -362,11 +363,27 @@ Every view resolves the moods at its own camera, lowest to highest:
 3. **Mood Zones** the camera is in. A `MoodZone` component applies a mood everywhere or inside a box or sphere, fading in over its blend distance and scaled by its weight. A higher Priority covers a lower one; zones of the same Priority mix by their weights, so the order they load in doesn't matter. The Inspector names the zones a zone mixes with.
 4. Moods pushed by **scripts** (below); a later one covers an earlier one.
 
-On/off values and the tonemap can't fade, so they switch at half weight. A mood whose Visuals are set to None changes nothing but keeps its values in the file. A `SceneEnvironment` component still works: it supplies the scene's environment, over the project's mood and under the scene's mood and zones, and its Tonemap runs while the pipeline sets none.
+On/off values and the tonemap can't fade, so they switch at half weight. A mood whose Visuals are set to None changes nothing but keeps its values in the file.
 
-**Editing.** Select a mood, a Mood Zone or a scene in the Hierarchy: all three show the same cards, so you can edit the assigned mood where it is used. Tabs: All and Visuals. Change a value to override it (marked `*`); right-click a row for Drop Override, or a card's title for Drop All Overrides. New... and Duplicate... make a mood and assign it. Unapplied changes are shared by every Inspector that shows the mood, and take effect with Apply. The Not Marked for Moods card lists overrides that are ignored.
+**Editing.** Select a mood, a Mood Zone or a scene in the Hierarchy: all three show the same cards, so you can edit the assigned mood where it is used. Tabs: All, Visuals and Audio. Change a value to override it (marked `*`); right-click a row for Drop Override, or a card's title for Drop All Overrides. New... and Duplicate... make a mood and assign it. Unapplied changes are shared by every Inspector that shows the mood, and take effect with Apply. The Not Marked for Moods card lists overrides that are ignored.
 
 In the Pipeline Editor a setting that moods may change is marked In Mood. When a mood overrides it at the Scene view's camera, the mark shows that mood's name; click it to select the mood.
+
+### Mood Map
+
+Window > General > Mood Map shows the whole stack as a graph: the project, the scene in use, the zones and pushed moods, each with its weight at the camera right now (in play mode, zones that only change the reverb go by the listener). Select a node to edit it in the Inspector; double-click it to preview its transition. The **Values** tab lists every value with the layer it comes from.
+
+**Live Preview** lets the Scene view's camera trigger Mood Zones, so you can fly through a level and see and hear them change. Edits show at once in the views; the game gets them with Apply. While the map is open, the Scene view draws each zone's box and its blend distance.
+
+### Projects from before moods
+
+Older projects have a Scene Environment and Reverb Zones, which no longer exist. The editor asks to convert them when it opens such a project:
+
+- Each scene gets a mood named after it, in `Assets/Moods`, with the old environment's values. A scene that had a mood gets a copy with the missing values added.
+- Shadow Distance, cascades, strength and biases move to the scene's directional lights that cast shadows. Shadow Resolution becomes one setting for the project, the largest a scene had.
+- A Reverb Zone becomes a Mood Zone of the same shape. Zones that sound the same share a mood.
+
+Until then those scenes show the default look, and saving one drops its old values. A directional light with Cast Shadows now casts without needing anything else in the scene.
 
 **From scripts.** Push a mood over everything else and pop it again, with fades in seconds. A mood can also be made in memory:
 

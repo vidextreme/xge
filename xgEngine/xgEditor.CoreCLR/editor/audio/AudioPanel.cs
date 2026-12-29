@@ -182,7 +182,7 @@ namespace xgEditor.CoreCLR
             Gui.PropertyLabel("Audio Thread", FormattableString.Invariant($"{stats.BackendLoad * 100.0f:0.0}%"));
             Gui.Tooltip("The share of its time the audio thread spends mixing; near 100% the sound breaks up");
             Gui.PropertyLabel("Reverb", stats.ReverbWet >= 0.005f ? FormattableString.Invariant($"{stats.ReverbWet * 100.0f:0}%, {stats.ReverbDecay:0.0} s") : "None");
-            Gui.Tooltip("The Reverb Zones at the listener, blended: Wet and Decay");
+            Gui.Tooltip("What the moods give at the listener: Wet and Decay");
             Gui.PropertyLabel("Backend", Audio.IsAvailable ? Audio.BackendName : "None");
         }
 

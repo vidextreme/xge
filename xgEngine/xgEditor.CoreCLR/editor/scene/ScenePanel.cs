@@ -72,6 +72,14 @@ namespace xgEditor.CoreCLR
             _distance = Math.Clamp(distance, 0.5f, 200.0f);
         }
 
+        // Puts the camera at a position, looking where it looked.
+        public void LookAround(Vector3 eye)
+        {
+            Vector3 offset = EyeOffset(_yaw, _pitch, _distance);
+            _pivot = new Vector3(eye.x - offset.x, eye.y - offset.y, eye.z - offset.z);
+            UpdateCamera();
+        }
+
         public System.Text.Json.Nodes.JsonObject? SaveState() => new()
         {
             ["eye"] = new System.Text.Json.Nodes.JsonObject
@@ -98,7 +106,7 @@ namespace xgEditor.CoreCLR
         public override string Title => "Scene";
         public override string? MenuPath => "General/Scene";
         public override Icon PanelIcon => Icon.SceneGrid;
-        protected override uint ViewFlags => ActorEditorState.ShowHidden ? 0u : SceneViews.FlagHideEditorHidden;
+        protected override uint ViewFlags => (ActorEditorState.ShowHidden ? 0u : SceneViews.FlagHideEditorHidden) | (MoodMap.LivePreview ? 0u : SceneViews.FlagNoMoodZones);
 
         public int InstanceIndex { get; set; }
 
@@ -142,6 +150,7 @@ namespace xgEditor.CoreCLR
                 AudioPortalHandles.Draw(_context);
                 SceneAssetDrop.Draw(this, draw, _context);
                 ActorPing.DrawScene(draw, _context.Projector(_context.ViewRect), _context.ViewRect);
+                MoodZoneOverlay.Draw(draw, _context);
                 DrawFlyChip(draw);
                 draw.PopClip();
                 if (rightClicked)

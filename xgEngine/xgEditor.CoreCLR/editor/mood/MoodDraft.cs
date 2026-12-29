@@ -16,6 +16,8 @@ namespace xgEditor.CoreCLR
         private static AssetDatabase? _assets;
 
         private DateTime _stamp;
+        private Mood? _live;
+        private readonly Dictionary<(string Type, string Setting), float[]> _shown = new();
 
         private MoodDraft(string guid, string path)
         {
@@ -34,7 +36,10 @@ namespace xgEditor.CoreCLR
             if (!ReferenceEquals(assets, _assets))
             {
                 foreach (MoodDraft old in _open.Values)
+                {
+                    old.HideLive();
                     UnsavedChanges.Remove(old);
+                }
                 _open.Clear();
                 _assets = assets;
             }
@@ -85,7 +90,55 @@ namespace xgEditor.CoreCLR
             Draft = written.Clone();
             _stamp = StampOf(full);
             assets.RequestBuild(Path);
-            Debug.Log($"[Moods] Saved {Path} ({written.OverrideCount} override(s), visuals {(written.Visuals ? "override" : "none")})");
+            Debug.Log($"[Moods] Saved {Path} ({written.OverrideCount} override(s), visuals {(written.Visuals ? "override" : "none")}, audio {(written.Audio ? "override" : "none")})");
+        }
+
+        // Shows unapplied edits in the views. After Apply they stay until play mode starts, so nothing flickers while the
+        // file builds; the game only ever sees the files.
+        public static void UpdateLive()
+        {
+            foreach (MoodDraft mood in _open.Values)
+            {
+                if (PlayMode.IsActive || mood.Error is not null)
+                    mood.HideLive();
+                else if (mood._live is not null || mood.HasPendingChanges)
+                    mood.ShowLive();
+            }
+        }
+
+        private void ShowLive()
+        {
+            bool first = _live is null;
+            _live ??= Mood.Create();
+            Dictionary<(string, string), float[]> wanted = new();
+            foreach ((string type, string setting, float[] value) in Draft.ActiveOverrides())
+                wanted[(type, setting)] = value;
+            foreach ((string Type, string Setting) gone in _shown.Keys.Where(k => !wanted.ContainsKey(k)).ToList())
+            {
+                _live.Remove(gone.Type, gone.Setting);
+                _shown.Remove(gone);
+            }
+            foreach (((string Type, string Setting) key, float[] value) in wanted)
+            {
+                if (_shown.TryGetValue(key, out float[]? sent) && sent.AsSpan().SequenceEqual(value))
+                    continue;
+                float At(int i) => i < value.Length ? value[i] : 0.0f;
+                _live.Set(key.Type, key.Setting, new xg.math.Vector4(At(0), At(1), At(2), At(3)));
+                _shown[key] = (float[])value.Clone();
+            }
+            if (first && ResourceID.TryParse(Guid, out ResourceID id))
+                Moods.SetDraft(id.File, _live);
+        }
+
+        private void HideLive()
+        {
+            if (_live is null)
+                return;
+            if (ResourceID.TryParse(Guid, out ResourceID id))
+                Moods.SetDraft(id.File, null);
+            _live.Dispose();
+            _live = null;
+            _shown.Clear();
         }
 
         // Drops every override of a feature type or section.
@@ -121,12 +174,15 @@ namespace xgEditor.CoreCLR
     }
 
     // Hook XG_UI_TEST_MOOD=<mood path>,<step>,...: one step every 40 frames from frame 300, on the mood's shared draft. Steps:
-    // set:<type>.<setting>=<x;y;z;w>, drop:<type>.<setting>, dropall:<type>, visuals:none|override, apply, revert,
+    // set:<type>.<setting>=<x;y;z;w>, drop:<type>.<setting>, dropall:<type>, visuals:none|override, audio:none|override, tab:all|visuals|audio (in Inspectors of a scene or a mood), apply, revert,
     // duplicate:<name> (into the active scene's mood, through the Create dialog), users.
     internal static class MoodTest
     {
         private static readonly string[]? _steps = Environment.GetEnvironmentVariable("XG_UI_TEST_MOOD") is { Length: > 0 } hook ? hook.Split(',') : null;
         private static int _frame;
+
+        // The tab every mood Inspector should change to, once.
+        public static MoodPart? Tab { get; set; }
 
         public static void Update()
         {
@@ -149,6 +205,8 @@ namespace xgEditor.CoreCLR
                 case "drop": mood.Draft.Remove(type, setting); break;
                 case "dropall": mood.DropAll(rest); break;
                 case "visuals": mood.Draft.Visuals = rest != "none"; break;
+                case "audio": mood.Draft.Audio = rest != "none"; break;
+                case "tab": Tab = Enum.Parse<MoodPart>(rest, true); break;
                 case "apply": mood.Apply(); break;
                 case "revert": mood.Revert(); break;
                 case "duplicate" when SceneManager.Active is { } scene:
@@ -157,7 +215,7 @@ namespace xgEditor.CoreCLR
                     break;
                 case "users": Debug.Log($"[Moods] Test users: {string.Join(", ", MoodUsers.Of(mood.Guid))}"); break;
             }
-            Debug.Log($"[Moods] Test {step}: {mood.Draft.OverrideCount} override(s), visuals {mood.Draft.Visuals}, unapplied {mood.HasPendingChanges}, scene mood \"{SceneManager.Active?.Settings.Mood}\"");
+            Debug.Log($"[Moods] Test {step}: {mood.Draft.OverrideCount} override(s), visuals {mood.Draft.Visuals}, audio {mood.Draft.Audio} ({MoodCards.HeardNow()}), unapplied {mood.HasPendingChanges}, scene mood \"{SceneManager.Active?.Settings.Mood}\"");
         }
     }
 

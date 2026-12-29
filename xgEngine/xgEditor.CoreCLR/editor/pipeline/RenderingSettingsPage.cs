@@ -17,6 +17,8 @@ namespace xgEditor.CoreCLR
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
         private static readonly string[] _resolutions = { "Automatic", "Full", "Half" };
         private static readonly string[] _atlases = { "Off", "2048 (16 MB)", "4096 (64 MB)" };
+        private static readonly string[] _resolutionNames = { "1024 (4 MB)", "2048 (16 MB)", "4096 (64 MB)" };
+        private static readonly int[] _shadowSizes = { 1024, 2048, 4096 };
         private static readonly int[] _atlasSizes = { 0, 2048, 4096 };
 
         private sealed class Driver : SettingsFileDriver
@@ -121,6 +123,19 @@ namespace xgEditor.CoreCLR
                     }
                     Gui.Tooltip("The texture all point and spot light shadows share. A smaller one gives softer shadows when many lights cast; Off turns their shadows off. The memory is only used while a light casts");
                 }) { Tooltip = "The texture for the shadows of point and spot lights", Keywords = "light shadow shadows atlas point spot memory off" })
+                .Add(new Setting(PipelineRuntime.ShadowResolutionKey, "Shadow Resolution", () =>
+                {
+                    int size = file.GetInt(PipelineRuntime.ShadowResolutionKey, GameSettingsFile.DefaultShadowResolution);
+                    int index = Math.Max(Array.FindLastIndex(_shadowSizes, s => s <= size), 0);
+                    if (Gui.Combo("Shadow Resolution", ref index, _resolutionNames))
+                    {
+                        if (_shadowSizes[index] == GameSettingsFile.DefaultShadowResolution)
+                            file.Remove(PipelineRuntime.ShadowResolutionKey);
+                        else
+                            file.Set(PipelineRuntime.ShadowResolutionKey, _shadowSizes[index]);
+                    }
+                    Gui.Tooltip("The texture the sun's cascades share, one for each view. Shadow Distance and cascades are on the Directional light");
+                }) { Tooltip = "The texture for the sun's shadow", Keywords = "sun directional light shadow shadows resolution cascades memory size" })
                 .Add(new Setting(PipelineRuntime.SoftShadowsKey, "Soft Shadows", () =>
                 {
                     int index = (int)PipelineRuntime.ParseSoftShadows(file.GetString(PipelineRuntime.SoftShadowsKey));

@@ -41,9 +41,10 @@ namespace xg.editor
     }
 
     // A mood asset (.xpp): JSON with an embedded meta block and overrides of render feature settings by
-    // feature type id and setting name, plus the engine's own sections (Moods.EnvironmentSection, OutputSection). Zones
-    // blend it over every instance of those types. With Visuals off ("visuals": "none") the overrides stay in the file but
-    // change nothing. Unknown top-level keys are kept.
+    // feature type id and setting name, plus the engine's own sections (Moods.EnvironmentSection, OutputSection and,
+    // for the audio, ReverbSection). Zones blend it over every instance of those types. A part that is off (no
+    // "audio": "override", or "visuals": "none") keeps its values in the file but changes nothing. Unknown top-level keys
+    // are kept.
     public sealed class MoodAsset
     {
         public const int CurrentVersion = 1;
@@ -53,12 +54,47 @@ namespace xg.editor
         public JsonObject? Meta { get; set; }
         // Whether the mood changes the visuals (Override) or leaves them to what is below it (None).
         public bool Visuals { get; set; } = true;
+        // The same for the audio: the reverb.
+        public bool Audio { get; set; }
         public List<MoodFeature> Features { get; } = new();
         public JsonObject Extra { get; private set; } = new();
 
         public static bool IsMood(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
 
-        public int OverrideCount => Features.Sum(f => f.Overrides.Count);
+        public const float DefaultWet = 0.4f;
+        public const float DefaultDecay = 1.5f;
+
+        // Of the visuals.
+        public int OverrideCount => Features.Where(f => f.Type != Moods.ReverbSection).Sum(f => f.Overrides.Count);
+
+        // The echo of the Audio part: how much (0 = dry) and how long it takes to die away.
+        public float Wet
+        {
+            get => Find(Moods.ReverbSection)?.Find(nameof(Wet))?.Value[0] ?? DefaultWet;
+            set => Set(Moods.ReverbSection, nameof(Wet), value);
+        }
+
+        public float Decay
+        {
+            get => Find(Moods.ReverbSection)?.Find(nameof(Decay))?.Value[0] ?? DefaultDecay;
+            set => Set(Moods.ReverbSection, nameof(Decay), value);
+        }
+
+        // What the parts that are on override: the visuals' settings, and both reverb values together.
+        public List<(string Type, string Setting, float[] Value)> ActiveOverrides()
+        {
+            List<(string, string, float[])> entries = new();
+            if (Visuals)
+                foreach (MoodFeature feature in Features.Where(f => f.Type != Moods.ReverbSection))
+                    foreach (MoodOverride entry in feature.Overrides)
+                        entries.Add((feature.Type, entry.Setting, entry.Value));
+            if (Audio)
+            {
+                entries.Add((Moods.ReverbSection, nameof(Wet), new[] { Wet }));
+                entries.Add((Moods.ReverbSection, nameof(Decay), new[] { Decay }));
+            }
+            return entries;
+        }
 
         public MoodFeature? Find(string type) => Features.Find(f => f.Type == type);
 
@@ -93,7 +129,7 @@ namespace xg.editor
 
         public MoodAsset Clone()
         {
-            MoodAsset copy = new() { Version = Version, Visuals = Visuals, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject() };
+            MoodAsset copy = new() { Version = Version, Visuals = Visuals, Audio = Audio, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject() };
             copy.Features.AddRange(Features.Select(f => f.Clone()));
             return copy;
         }
@@ -116,6 +152,7 @@ namespace xg.editor
             if (asset.Version > CurrentVersion)
                 throw new InvalidDataException($"Mood version {asset.Version} is newer than {CurrentVersion}");
             asset.Visuals = !(document["visuals"] is JsonValue visuals && visuals.TryGetValue(out string? mode) && mode == "none");
+            asset.Audio = document["audio"] is JsonValue audio && audio.TryGetValue(out string? heard) && heard == "override";
             if (document["features"] is JsonObject features)
             {
                 foreach ((string type, JsonNode? settings) in features)
@@ -134,7 +171,7 @@ namespace xg.editor
             else if (document["features"] is not null)
                 throw new InvalidDataException("A mood's \"features\" is an object");
             foreach ((string key, JsonNode? value) in document)
-                if (key is not ("version" or "visuals" or "features") && key != AssetMetaStore.EmbeddedKey)
+                if (key is not ("version" or "visuals" or "audio" or "features") && key != AssetMetaStore.EmbeddedKey)
                     asset.Extra[key] = value?.DeepClone();
             return asset;
         }
@@ -154,6 +191,8 @@ namespace xg.editor
                 document[AssetMetaStore.EmbeddedKey] = Meta?.DeepClone() ?? new JsonObject();
             if (!Visuals)
                 document["visuals"] = "none";
+            if (Audio)
+                document["audio"] = "override";
             JsonObject features = new();
             foreach (MoodFeature feature in Features)
             {
@@ -226,10 +265,7 @@ namespace xg.editor
         // The PFHD, PFOV and PFST chunks of a mood.
         public static List<ChunkData> Chunks(MoodAsset asset)
         {
-            List<(string Type, string Setting, float[] Value)> entries = new();
-            foreach (MoodFeature feature in asset.Visuals ? asset.Features : new List<MoodFeature>())
-                foreach (MoodOverride entry in feature.Overrides)
-                    entries.Add((feature.Type, entry.Setting, entry.Value));
+            List<(string Type, string Setting, float[] Value)> entries = asset.ActiveOverrides();
             Dictionary<string, int> offsets = new(StringComparer.Ordinal);
             using MemoryStream strings = new();
             int StringOffset(string text)

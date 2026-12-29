@@ -25,17 +25,17 @@ namespace xg
 
         // Builds the frame's lights from the pool once the transforms update and hands them to the renderer.
         void Update(Renderer* renderer);
-        // The index in this frame's lights of the shadow-casting sun: sun's directional light when it casts shadows,
-        // else the first directional light with LightFlags::CastShadows; -1 without one.
-        int32_t FindShadowLight(ActorID sun) const;
+        // The index in this frame's lights of the sun, the first directional light with LightFlags::CastShadows, and its data;
+        // -1 without one.
+        int32_t GetSun(LightData* data) const;
 
     private:
         ComponentDataRegistry* _registry = nullptr;
         TransformSystem* _transforms = nullptr;
         DataTypeID _type = 0;
         std::vector<SceneLight> _lights;
-        std::vector<ActorID> _owners;
-        std::vector<bool> _castsShadows;
+        int32_t _sun = -1;
+        LightData _sunData = {};
         bool _submitted = false;
     };
 }

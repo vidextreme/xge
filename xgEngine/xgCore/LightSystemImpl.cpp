@@ -9,7 +9,7 @@ namespace xg
 {
     namespace
     {
-        constexpr uint64_t LightLayoutHash = 0x6c74'0002'0040ull;
+        constexpr uint64_t LightLayoutHash = 0x6c74'0003'0060ull;
         constexpr float DefaultRange = 10.0f;
         constexpr float DefaultSpotAngle = 45.0f;
         constexpr float DegreesToRadians = 3.14159265358979f / 180.0f;
@@ -40,8 +40,7 @@ namespace xg
     void LightSystemImpl::Update(Renderer* renderer)
     {
         _lights.clear();
-        _owners.clear();
-        _castsShadows.clear();
+        _sun = -1;
         if (_registry && _type != 0)
         {
             const ActorID* owners = nullptr;
@@ -83,8 +82,11 @@ namespace xg
                 if (casts && data.Type == LightType::Point && data.ShadowProjection == ShadowProjection::DualParaboloid)
                     light.Direction[3] = 2.0f;
                 _lights.push_back(light);
-                _owners.push_back(owners[i]);
-                _castsShadows.push_back(casts && data.Type == LightType::Directional);
+                if (casts && data.Type == LightType::Directional && _sun < 0)
+                {
+                    _sun = static_cast<int32_t>(_lights.size()) - 1;
+                    _sunData = data;
+                }
             }
         }
         if (!renderer || (_lights.empty() && !_submitted))
@@ -93,18 +95,10 @@ namespace xg
         _submitted = !_lights.empty();
     }
 
-    int32_t LightSystemImpl::FindShadowLight(ActorID sun) const
+    int32_t LightSystemImpl::GetSun(LightData* data) const
     {
-        int32_t first = -1;
-        for (size_t i = 0; i < _lights.size(); ++i)
-        {
-            if (!_castsShadows[i])
-                continue;
-            if (sun != 0 && _owners[i] == sun)
-                return static_cast<int32_t>(i);
-            if (first < 0)
-                first = static_cast<int32_t>(i);
-        }
-        return first;
+        if (_sun >= 0 && data)
+            *data = _sunData;
+        return _sun;
     }
 }

@@ -78,7 +78,6 @@ internal static partial class Program
     {
         Check(System.Runtime.CompilerServices.Unsafe.SizeOf<AudioAcoustics>() == 136, "AudioAcoustics matches the engine's");
         Check(System.Runtime.CompilerServices.Unsafe.SizeOf<AudioVoiceInfo>() == 64, "AudioVoiceInfo matches the engine's");
-        Check(System.Runtime.CompilerServices.Unsafe.SizeOf<ReverbZoneData>() == 64, "ReverbZoneData matches the engine's");
         Check(System.Runtime.CompilerServices.Unsafe.SizeOf<AudioPortalData>() == 16, "AudioPortalData matches the engine's");
         AudioProjectSettings defaults = AudioProjectSettings.FromJSON(null);
         Check(defaults.MaxVoices == 64 && string.Join(",", defaults.Buses.Select(b => b.Name)) == "Master,Music,Effects,Voice,UI" && defaults.Buses[0].Output.Length == 0

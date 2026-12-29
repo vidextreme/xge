@@ -74,6 +74,11 @@ namespace xg
         XG_FIELD()
         int LightShadowAtlas = 4096;
 
+        // The width in texels of the texture the sun's shadow cascades share, one per view: 1024 (4 MB), 2048 (16 MB) or
+        // 4096 (64 MB).
+        XG_FIELD()
+        int ShadowResolution = 2048;
+
         // How the shadows of lights with a size are smoothed (xg::SoftShadows): 0 by quality tier, 1 off, 2 and 3 PCSS with 8 and 16
         // taps, 4 and 5 O-PCF with 8 and 16 taps.
         XG_FIELD()

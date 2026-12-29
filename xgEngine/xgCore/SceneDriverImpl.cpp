@@ -83,9 +83,9 @@ namespace xg
                 _renderScene->SetTextureResources(resources, types.Texture);
             if (types.Shader != 0 && types.Material != 0)
                 _renderScene->SetPassResources(resources, types.Shader, types.Material);
-            if (types.Mood != 0)
-                _renderScene->SetMoodResources(resources, types.Mood);
         }
+
+        UseMoodResources();
 
         const EngineConfig* config = _engine->GetEngineConfig();
         if (_qualityApplied || !_renderScene || !config)
@@ -95,6 +95,8 @@ namespace xg
             _renderScene->SetRenderScale(config->RenderScale);
         _renderScene->SetLightShadowAtlas(static_cast<uint32_t>((std::max)(config->LightShadowAtlas, 0)));
         _renderScene->SetSoftShadows(static_cast<uint32_t>((std::max)(config->SoftShadows, 0)));
+        if (config->ShadowResolution > 0)
+            _renderScene->SetShadowResolution(static_cast<uint32_t>(config->ShadowResolution));
         if (!config->RenderTier || !*config->RenderTier)
             return;
         const std::string tier = config->RenderTier;
@@ -106,6 +108,13 @@ namespace xg
             _renderScene->SetRenderQualityTier(XG_RenderQualityHigh);
         else
             xg::Log(xg::MessageType::Warning, "RenderTier \"%s\" isn't low, medium or high", config->RenderTier);
+    }
+
+    void SceneDriverImpl::UseMoodResources()
+    {
+        const uint32_t type = _engine->GetRenderResourceTypes().Mood;
+        if (_renderScene && type != 0 && _renderScene->GetMoodResourceType() != type)
+            _renderScene->SetMoodResources(_engine->GetSubsystem<ResourceSystem>(_moduleId), type);
     }
 
     void SceneDriverImpl::DetachRenderer()
@@ -165,10 +174,15 @@ namespace xg
                 _sceneDraws.Submit(*renderer);
             if (_lights)
                 _lights->Update(renderer);
+            UseMoodResources();
             if (_renderScene)
                 _renderScene->Submit(renderer, _lights, event->Dt);
             if (_audio)
+            {
+                if (_renderScene)
+                    _audio->SetMoods(_renderScene->GetMoodEntries());
                 _audio->Update(event->Dt);
+            }
             if (_ui)
                 _ui->Update(renderer, event->Dt, _engine->GetTime()->DeltaTime);
             break;

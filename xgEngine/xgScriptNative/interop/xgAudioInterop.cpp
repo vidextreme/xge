@@ -248,3 +248,9 @@ XG_MODULE_EXPORT int32_t XG_AudioGetAcoustics(xg::ScriptEngine* engine, uint32_t
     xg::AudioSystem* audio = AudioOf(engine, moduleId);
     return audio && audio->GetAcoustics(play, out) ? 1 : 0;
 }
+
+XG_MODULE_EXPORT void XG_AudioGetMoodReverb(xg::ScriptEngine* engine, uint32_t moduleId, const float* position, xg::MoodReverbInfo* out)
+{
+    if (xg::AudioSystem* audio = AudioOf(engine, moduleId))
+        audio->GetMoodReverb(position, out);
+}

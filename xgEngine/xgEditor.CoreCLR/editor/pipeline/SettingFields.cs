@@ -97,8 +97,7 @@ namespace xgEditor.CoreCLR
             if (!setting.InMood)
                 return;
             Rect field = Gui.ItemRect;
-            PipelineEditorView.SceneCamera(out Vector3 eye, out _, out _, out _);
-            ResourceGUID? mood = Moods.At(type, setting.Name, eye);
+            ResourceGUID? mood = Moods.At(type, setting.Name, MoodMap.SceneEye);
             bool made = mood is { IsZero: true };
             string? path = mood is { IsZero: false } asset ? ProjectService.Assets?.PathOf(asset.ToString()) : null;
             bool overridden = made || path is not null;

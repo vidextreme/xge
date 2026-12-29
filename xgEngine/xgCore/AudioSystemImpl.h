@@ -12,6 +12,7 @@
 #include "xgAudioBackend.h"
 #include "xgJobs.h"
 #include "AcousticSolver.h"
+#include "MoodReverb.h"
 
 namespace xg
 {
@@ -31,7 +32,10 @@ namespace xg
 
         // The resource system and the "audioclip" type that LoadClip reads (null detaches).
         void SetResources(ResourceSystem* resources, ResourceTypeID clipType);
-        // Registers the AudioSource, AudioListener, ReverbZone and AudioPortal pools.
+        // The stack of moods as of this frame (the scene driver sets it before Update).
+        void SetMoods(const std::vector<MoodEntry>& moods) { _moods = moods; }
+        void GetMoodReverb(const float* position, MoodReverbInfo* out) const override;
+        // Registers the AudioSource, AudioListener and AudioPortal pools.
         void SetComponentData(ComponentDataRegistry* data);
         // Where streamed plays schedule their refills (null refills on the main thread, in Update).
         void SetJobs(JobSystem* jobs) { _jobs = jobs; }
@@ -194,12 +198,6 @@ namespace xg
             bool Seen = false;
         };
 
-        struct ReverbZone
-        {
-            const ReverbZoneData* Data;
-            ActorID Actor;
-        };
-
         struct Candidate
         {
             PlayState* State;
@@ -340,10 +338,9 @@ namespace xg
         int32_t _raysLeft = 0;
         int32_t _raysCast = 0;
         int32_t _raysLastFrame = 0;
-        uint32_t _zoneType = 0;
         uint32_t _portalType = 0;
         std::vector<AcousticPortal> _portals;
-        std::vector<ReverbZone> _zones;
+        std::vector<MoodEntry> _moods;
         float _reverbWet = 0.0f;
         float _reverbDecay = 1.0f;
         float _sentDecay = 0.0f;

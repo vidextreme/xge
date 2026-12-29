@@ -71,7 +71,7 @@ namespace xg
         public int[] Values { get; }
     }
 
-    // The number of sun cascades and their splits (EnvironmentData): the Inspector draws them as buttons and as a bar with
+    // The number of sun cascades and their splits (LightData): the Inspector draws them as buttons and as a bar with
     // dividers. Changing the number goes back to the balanced splits.
     [AttributeUsage(AttributeTargets.Field)]
     public sealed class ShadowCascadesAttribute : PropertyAttribute

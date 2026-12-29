@@ -26,8 +26,7 @@ namespace xg
         None = 0,
         // The light is ignored.
         Disabled = 1u << 0,
-        // Casts shadows: a directional light the sun shadow (the environment's Sun first, else the first one with the flag),
-        // a point or spot light its own.
+        // Casts shadows: the first directional light with it the sun's (LightData's Shadow fields), a point or spot light its own.
         CastShadows = 1u << 1,
     };
 
@@ -80,10 +79,25 @@ namespace xg
         float SourceAngle;
         XG_FIELD(min = 0, max = 100, notch = "m", attr = "ShowIf(nameof(Type), LightType.Point, LightType.Spot), AddedLater", tooltip = "Size of the lamp. Larger gives softer shadows away from what casts them. Quality: Project Settings > Rendering > Soft Shadows")
         float SourceRadius;
+        // The sun's shadow around the camera, with Cast Shadows. Zeros (except the splits) use the engine defaults: 50 units, 1, 4 cascades,
+        // 0.0005 and 0.02. The cascades share a texture as wide as the project's Shadow Resolution; ShadowCascadeSplits are the ends of all
+        // but the last as rising shares of ShadowDistance (first one 0: the balanced ones).
+        XG_FIELD(min = 0, max = 1000, notch = "m", attr = "ShowIf(nameof(Type), LightType.Directional), AddedLater(KeepsDefault = true)", tooltip = "How far from the camera the sun's shadows reach. Less is sharper")
+        float ShadowDistance;
+        XG_FIELD(min = 0, max = 1, attr = "ShowIf(nameof(Type), LightType.Directional), AddedLater(KeepsDefault = true)", tooltip = "How dark the sun's shadows are")
+        float ShadowStrength;
+        XG_FIELD(attr = "ShadowCascades, ShowIf(nameof(Type), LightType.Directional), AddedLater(KeepsDefault = true)", tooltip = "Shadow maps of the sun around the camera. More are sharper up close.")
+        uint32_t ShadowCascades;
+        XG_FIELD(type = Vector3, attr = "ShadowCascadeSplits, ShowIf(nameof(Type), LightType.Directional), AddedLater(KeepsDefault = true)")
+        float ShadowCascadeSplits[4];
+        XG_FIELD(attr = "ShowIf(nameof(Type), LightType.Directional), AddedLater(KeepsDefault = true)", tooltip = "Raises the sun's shadows off the surfaces that cast them. More removes stripes, too much detaches shadows")
+        float ShadowBias;
+        XG_FIELD(attr = "ShowIf(nameof(Type), LightType.Directional), AddedLater(KeepsDefault = true)", tooltip = "Like Shadow Bias, along the surface's normal")
+        float ShadowNormalBias;
         XG_FIELD(hide)
-        uint32_t Reserved[3];
+        uint32_t Reserved[2];
     };
-    static_assert(sizeof(LightData) == 64, "LightData is mirrored in managed code");
+    static_assert(sizeof(LightData) == 96, "LightData is mirrored in managed code");
 
     inline constexpr const char* LightDataKey = "xg.Light";
 

@@ -13,6 +13,7 @@ namespace xgEditor.CoreCLR
     {
         All,
         Visuals,
+        Audio,
     }
 
     // The UI state of a mood's cards in one Inspector.
@@ -39,7 +40,7 @@ namespace xgEditor.CoreCLR
 
         // The feature types that run in the project's pipelines (also those added by code) and have settings moods may
         // change, with their first instance.
-        private static List<(RenderFeatureTypeInfo Type, ulong Instance)> Features
+        internal static List<(RenderFeatureTypeInfo Type, ulong Instance)> Features
         {
             get
             {
@@ -55,10 +56,20 @@ namespace xgEditor.CoreCLR
         }
 
         // The tabs after the owner's own: one per part, dimmed while the mood leaves that part alone.
-        public static SideTab VisualsTab(MoodDraft? draft)
+        public static SideTab VisualsTab(MoodDraft? draft) => PartTab("Visuals", Icon.Lighting, AssetIndex.MoodColor, draft?.Draft.Visuals == true, true);
+
+        public static SideTab AudioTab(MoodDraft? draft) => PartTab("Audio", Icon.Wave, AssetIndex.AudioColor, draft?.Draft.Audio == true, false);
+
+        private static SideTab PartTab(string name, Icon icon, Color32 color, bool on, bool divider) =>
+            new(on ? name : name + " (None)", icon, on ? color : Style.Color(StyleColor.TextDim)) { DividerBefore = divider };
+
+        // All, Visuals and Audio, the whole strip of an Inspector that shows nothing but a mood and its owner.
+        public static MoodPart Tabs(string id, MoodDraft? draft, MoodPart part, TabEdge edge)
         {
-            bool none = draft is { Draft.Visuals: false } or null;
-            return new SideTab(none ? "Visuals (None)" : "Visuals", Icon.Lighting, none ? Style.Color(StyleColor.TextDim) : AssetIndex.MoodColor);
+            int selected = (int)(MoodTest.Tab ?? part);
+            MoodTest.Tab = null;
+            SideTabs.Draw(id, 0.0f, edge, new[] { SideTab.All("All"), VisualsTab(draft), AudioTab(draft) }, ref selected);
+            return (MoodPart)selected;
         }
 
         // The mood's name with New... and Duplicate... (the new mood is given to assign) and its other users.
@@ -89,7 +100,7 @@ namespace xgEditor.CoreCLR
                 Gui.Label(reason);
         }
 
-        public static void Draw(MoodDraft draft, MoodCardsState state)
+        public static void Draw(MoodDraft draft, MoodCardsState state, MoodPart part)
         {
             if (draft.Error is not null)
             {
@@ -101,10 +112,18 @@ namespace xgEditor.CoreCLR
             {
                 using (Gui.Disabled(draft.ReadOnly is not null))
                 {
-                    Gui.Space(2.0f);
-                    DrawMode(draft);
-                    if (draft.Draft.Visuals)
-                        DrawVisuals(draft, state);
+                    if (part != MoodPart.Audio)
+                    {
+                        Gui.Space(2.0f);
+                        DrawMode(draft);
+                        if (draft.Draft.Visuals)
+                            DrawVisuals(draft, state);
+                    }
+                    if (part != MoodPart.Visuals)
+                    {
+                        Gui.Space(2.0f);
+                        DrawAudio(draft);
+                    }
                 }
                 DrawPending(draft);
                 state.Menu.OnGUI();
@@ -129,6 +148,46 @@ namespace xgEditor.CoreCLR
                 : count == 0 ? "No overrides yet: edit a value below to override it." : $"{count} override(s)");
         }
 
+        private static void DrawAudio(MoodDraft draft)
+        {
+            MoodAsset asset = draft.Draft;
+            using (Gui.Card("##mood_audio", "Audio", Icon.Wave, null, asset.Audio ? AssetIndex.AudioColor : Style.Color(StyleColor.TextDim)))
+            {
+                bool audio = asset.Audio;
+                if (KitGui.ChoiceRow("mood_audio", "Audio", KitGui.LabelWidth(Gui.AvailableSize.x), ref audio,
+                        ("None", "This mood doesn't change the audio; what is below it is heard. Its values stay in the file", true),
+                        ("Override", "The reverb replaces what is below", true)))
+                    asset.Audio = audio;
+                if (!audio)
+                    Gui.Label("Doesn't change the audio.");
+                KitGui.WrappedLabel($"Now: {HeardNow()}.");
+                Gui.Tooltip(PlayMode.IsActive ? "The reverb at the audio listener" : "The reverb the moods give at the Scene view's camera");
+            }
+            if (!asset.Audio)
+                return;
+            Gui.Space(2.0f);
+            using var card = Gui.Card("##mood_reverb", "Reverb", Icon.Wave, null, AssetIndex.AudioColor);
+            Span<float> value = stackalloc float[1] { asset.Wet };
+            if (Gui.Field("Wet", value, NumberFieldStyle.Ranged(0.0f, 1.0f), 0.01f))
+                asset.Wet = Math.Clamp(value[0], 0.0f, 1.0f);
+            Gui.Tooltip("How much echo there is. 0 makes the place dry");
+            value[0] = asset.Decay;
+            if (Gui.Field("Decay", value, NumberFieldStyle.Tagged("s"), 0.05f))
+                asset.Decay = Math.Clamp(value[0], 0.1f, 20.0f);
+            Gui.Tooltip("How long the echo takes to die away: about 0.3 in a closet, 2 to 4 in a hall");
+            Gui.Label("Both are set together.");
+        }
+
+        // The reverb now and the mood it comes from: at the listener in play mode, else at the Scene view's camera.
+        internal static string HeardNow()
+        {
+            if (Audio.MoodReverbAt(MoodMap.Ear) is not { } reverb)
+                return "no echo";
+            string? path = reverb.Mood.IsZero ? null : ProjectService.Assets?.PathOf(reverb.Mood.ToString());
+            string from = reverb.Mood.IsZero ? "a script" : path is null ? "a missing mood" : AssetNames.DisplayName(path);
+            return reverb.Wet < 0.005f ? $"dry, from {from}" : FormattableString.Invariant($"Wet {reverb.Wet:0.00}, Decay {reverb.Decay:0.0} s, from {from}");
+        }
+
         private static void DrawVisuals(MoodDraft draft, MoodCardsState state)
         {
             HashSet<string> shown = new(StringComparer.Ordinal);
@@ -143,7 +202,7 @@ namespace xgEditor.CoreCLR
                 shown.Add(type.Id);
                 DrawType(draft, state, type, instance, null, null);
             }
-            foreach (MoodFeature feature in draft.Draft.Features.Where(f => f.Overrides.Count > 0 && !shown.Contains(f.Type)).ToList())
+            foreach (MoodFeature feature in draft.Draft.Features.Where(f => f.Overrides.Count > 0 && f.Type != Moods.ReverbSection && !shown.Contains(f.Type)).ToList())
             {
                 if (PipelineTypes.Find(feature.Type) is { } type)
                 {

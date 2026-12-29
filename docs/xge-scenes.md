@@ -229,7 +229,6 @@ Not implemented yet:
 - **Removing an authored component per instance.**
 - **Class renames:** a `[FormerlyNamed("Old.Name, Assembly")]` attribute checked on load.
 - **References between components or actors** stored as (actor id, component id).
-- **Scene-wide settings** (lighting, environment) in their own top-level keys.
 
 ## Renamed types and fields
 

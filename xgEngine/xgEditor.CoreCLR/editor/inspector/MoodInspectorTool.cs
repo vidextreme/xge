@@ -39,7 +39,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // A mood asset (.xpp): vertical tabs All and Visuals, then the cards every Inspector of a mood shares (MoodCards).
+    // A mood asset (.xpp): vertical tabs All, Visuals and Audio, then the cards every Inspector of a mood shares (MoodCards).
     [InspectorTool("Mood", Icon = "Lighting", Priority = 0, Tooltip = "The settings the selected mood overrides")]
     public sealed class MoodInspectorTool : IInspectorTool
     {
@@ -60,20 +60,11 @@ namespace xgEditor.CoreCLR
             using (Gui.Horizontal(0.0f))
             {
                 if (!stripRight)
-                    DrawTabs(view, mood, TabEdge.Left);
+                    view.Part = MoodCards.Tabs("##mood_tabs", mood, view.Part, TabEdge.Left);
                 DrawContent(context, view, mood);
                 if (stripRight)
-                    DrawTabs(view, mood, TabEdge.Right);
+                    view.Part = MoodCards.Tabs("##mood_tabs", mood, view.Part, TabEdge.Right);
             }
-        }
-
-        private static void DrawTabs(MoodViewState view, MoodDraft? mood, TabEdge edge)
-        {
-            SideTab visuals = MoodCards.VisualsTab(mood);
-            visuals.DividerBefore = true;
-            int selected = (int)view.Part;
-            SideTabs.Draw("##mood_tabs", 0.0f, edge, new[] { SideTab.All("All"), visuals }, ref selected);
-            view.Part = (MoodPart)selected;
         }
 
         private static void DrawContent(InspectorToolContext context, MoodViewState view, MoodDraft? mood)
@@ -97,7 +88,7 @@ namespace xgEditor.CoreCLR
                 return;
             }
             MoodCards.Header(mood, string.Empty, null);
-            MoodCards.Draw(mood, view.Cards);
+            MoodCards.Draw(mood, view.Cards, view.Part);
             if (view.Part != MoodPart.All || mood.Error is not null || ProjectService.Assets is not { } assets)
                 return;
             Gui.Space(2.0f);

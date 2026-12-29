@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 22;
+    constexpr int32_t RenderApiVersion = 23;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine, uint32_t moduleId)
     {
@@ -37,7 +37,6 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::RenderStats:      return sizeof(xg::RenderStats);
     case xg::RenderTypeId::MeshRendererData: return sizeof(xg::MeshRendererData);
     case xg::RenderTypeId::SceneRenderSettings: return sizeof(xg::SceneRenderSettings);
-    case xg::RenderTypeId::EnvironmentData:  return sizeof(xg::EnvironmentData);
     case xg::RenderTypeId::RenderFeatureTypeDesc: return sizeof(XG_RenderFeatureTypeDesc);
     case xg::RenderTypeId::RenderViewInfo:   return sizeof(XG_RenderViewInfo);
     case xg::RenderTypeId::RenderTextureDesc: return sizeof(XG_RenderTextureDesc);
@@ -239,6 +238,13 @@ XG_MODULE_EXPORT void XG_RenderSetSoftShadows(xg::ScriptEngine* engine, uint32_t
         scene->SetSoftShadows(way);
 }
 
+// The width of the texture the sun's cascades share.
+XG_MODULE_EXPORT void XG_RenderSetShadowResolution(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t size)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetShadowResolution(size);
+}
+
 // The project's default mood by asset GUID (null = none).
 XG_MODULE_EXPORT void XG_RenderSetProjectMood(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* mood)
 {
@@ -329,6 +335,41 @@ XG_MODULE_EXPORT void XG_RenderClearMoods(xg::ScriptEngine* engine, uint32_t mod
 {
     if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->ClearMoods(target);
+}
+
+// The mood stack at position (3 floats; a NaN x: outside every zone). Returns the number of entries.
+XG_MODULE_EXPORT uint32_t XG_RenderGetMoodStack(xg::ScriptEngine* engine, uint32_t moduleId, const float* position, xg::MoodStackEntry* entries, uint32_t capacity)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->GetMoodStack(position, entries, capacity) : 0;
+}
+
+// The settings of the loaded scenes of all modules. Returns their number.
+XG_MODULE_EXPORT uint32_t XG_RenderGetSceneSettings(xg::ScriptEngine* engine, uint32_t moduleId, xg::SceneRenderSettings* scenes, uint32_t capacity)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->GetSceneRenderSettings(scenes, capacity) : 0;
+}
+
+// value: 4 floats. 0 when the script mood doesn't set it.
+XG_MODULE_EXPORT uint32_t XG_RenderGetScriptMoodValue(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t mood, const char* type, const char* setting, float* value)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene && scene->GetScriptMoodValue(mood, type, setting, value) ? 1u : 0u;
+}
+
+// Shows a script mood in place of a mood asset (0: the asset again).
+XG_MODULE_EXPORT void XG_RenderSetMoodDraft(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* mood, uint64_t scriptMood)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetMoodDraft(mood, scriptMood);
+}
+
+// Null ends the preview.
+XG_MODULE_EXPORT void XG_RenderSetMoodPreview(xg::ScriptEngine* engine, uint32_t moduleId, const xg::MoodPreview* preview)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetMoodPreview(preview);
 }
 
 // Copies up to size bytes of a type's default settings into data; returns the block's size.

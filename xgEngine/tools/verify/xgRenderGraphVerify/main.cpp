@@ -29,6 +29,7 @@
 #include <random>
 #include "features/RenderResources.h"
 #include "features/MoodZones.h"
+#include "../../../xgCore/MoodReverb.h"
 #include "../../../xgCore/MoodStack.h"
 #include "features/StageCut.h"
 #include "features/ViewFingerprint.h"
@@ -2982,6 +2983,62 @@ namespace
         XG_CHECK(FindMoodAt("game.Look", "Intensity", origin, zones, moods) == 3 && FindMoodAt("game.Look", "Curve", origin, zones, moods) == 2);
     }
 
+    // Wet and Decay go together through the same layers and weights as the visuals.
+    void TestMoodReverb()
+    {
+        const float origin[3] = {};
+        const auto entry = [](MoodLayer layer, float weight, int32_t priority, bool set, float wet = 0.0f, float decay = 1.0f) {
+            MoodEntry made;
+            made.Zone.Shape = MoodZoneShape::Global;
+            made.Zone.Layer = layer;
+            made.Zone.Weight = weight;
+            made.Zone.Priority = priority;
+            made.Reverb.Set = set;
+            made.Reverb.Wet = wet;
+            made.Reverb.Decay = decay;
+            return made;
+        };
+        const auto at = [&](std::vector<MoodEntry> entries) {
+            std::stable_sort(entries.begin(), entries.end(), [](const MoodEntry& a, const MoodEntry& b) { return MoodZoneBefore(a.Zone, b.Zone); });
+            ResolvedReverb result = ResolveReverb(entries, origin);
+            result.Top = result.Top ? &entries.front() : nullptr;
+            return result;
+        };
+        ResolvedReverb heard = at({});
+        XG_CHECK(heard.Wet == 0.0f && !heard.Top);
+        heard = at({ entry(MoodLayer::Zone, 1.0f, 0, false, 0.9f, 9.0f) });
+        XG_CHECK(heard.Wet == 0.0f && !heard.Top);
+        heard = at({ entry(MoodLayer::Zone, 1.0f, 0, false, 0.9f, 9.0f), entry(MoodLayer::Project, 1.0f, 0, true, 0.5f, 3.0f) });
+        XG_CHECK(heard.Wet == 0.5f && heard.Decay == 3.0f && heard.Top);
+        heard = at({ entry(MoodLayer::Zone, 0.25f, 0, true, 0.8f, 2.0f) });
+        XG_CHECK(Near(heard.Wet, 0.2f) && Near(heard.Decay, 2.0f));
+        heard = at({ entry(MoodLayer::Project, 1.0f, 0, true, 0.8f, 2.0f), entry(MoodLayer::Zone, 0.5f, 0, true, 0.0f, 9.0f) });
+        XG_CHECK(Near(heard.Wet, 0.4f) && Near(heard.Decay, 2.0f));
+        heard = at({ entry(MoodLayer::Project, 1.0f, 0, true, 0.8f, 2.0f), entry(MoodLayer::Zone, 0.5f, 0, true, 0.4f, 4.0f) });
+        XG_CHECK(Near(heard.Wet, 0.6f) && Near(heard.Decay, 3.0f));
+
+        const std::vector<MoodEntry> mixed = { entry(MoodLayer::Zone, 0.5f, 0, true, 0.2f, 1.0f), entry(MoodLayer::Zone, 0.5f, 0, true, 0.6f, 3.0f) };
+        heard = at(mixed);
+        const ResolvedReverb swapped = at({ mixed[1], mixed[0] });
+        XG_CHECK(Near(heard.Wet, 0.3f) && Near(heard.Decay, 2.0f) && Near(heard.Wet, swapped.Wet) && Near(heard.Decay, swapped.Decay));
+        heard = at({ entry(MoodLayer::Zone, 1.0f, 0, true, 0.0f, 9.0f), entry(MoodLayer::Zone, 1.0f, 0, true, 0.6f, 3.0f) });
+        XG_CHECK(Near(heard.Wet, 0.3f) && Near(heard.Decay, 3.0f));
+        heard = at({ entry(MoodLayer::Zone, 1.0f, 5, true, 0.1f, 0.3f), entry(MoodLayer::Zone, 1.0f, 0, true, 0.6f, 3.0f) });
+        XG_CHECK(Near(heard.Wet, 0.1f) && Near(heard.Decay, 0.3f));
+        heard = at({ entry(MoodLayer::Script, 0.5f, 0, true, 1.0f, 5.0f), entry(MoodLayer::Zone, 1.0f, 99, true, 0.5f, 3.0f) });
+        XG_CHECK(Near(heard.Wet, 0.75f) && Near(heard.Decay, 4.0f));
+
+        heard = at({ entry(MoodLayer::Project, 1.0f, 0, true, 0.2f, 1.0f), entry(MoodLayer::Scene, 1.0f, 0, true, 0.8f, 3.0f), entry(MoodLayer::Scene, 0.5f, 0, false) });
+        XG_CHECK(Near(heard.Wet, 0.5f) && Near(heard.Decay, 2.0f));
+        heard = at({ entry(MoodLayer::Scene, 1.0f, 0, true, 0.8f, 3.0f), entry(MoodLayer::Scene, 1.0f, 0, false) });
+        XG_CHECK(heard.Wet == 0.0f && !heard.Top);
+
+        MoodReverb read;
+        XG_CHECK(!read.Read("xg.Environment", "Wet", 1.0f) && !read.Set);
+        XG_CHECK(read.Read(ReverbSectionId, "Other", 1.0f) && !read.Set);
+        XG_CHECK(read.Read(ReverbSectionId, "Decay", 50.0f) && read.Set && read.Decay == 20.0f && read.Wet == 0.4f);
+    }
+
     // Which loaded scene is in use, and the fades between scenes and of pushed moods.
     void TestMoodStack()
     {
@@ -3435,6 +3492,7 @@ int main()
     TestDepthPyramid();
     TestMoodZones();
     TestMoodZoneMixing();
+    TestMoodReverb();
     TestMoodStack();
     TestSceneFade();
     TestViewEnvironment();

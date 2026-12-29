@@ -69,13 +69,6 @@ namespace xg {
             return count != 0;
         }
 
-        // How much a zone's mood counts at position, 0 to 1.
-        float WeightAt(const SceneMoodZone& zone, const float* position)
-        {
-            const float weight = (std::min)((std::max)(zone.Weight, 0.0f), 1.0f);
-            return weight > 0.0f ? weight * MoodZoneInfluence(zone, position) : 0.0f;
-        }
-
         const MoodOverride* FindOverride(const MoodOverrides& mood, std::string_view type, std::string_view setting)
         {
             const MoodOverride* found = nullptr;
@@ -223,45 +216,6 @@ namespace xg {
         return _settings;
     }
 
-    float MoodZoneInfluence(const SceneMoodZone& zone, const float* position)
-    {
-        float outside = 0.0f;
-        const float d[3] = { position[0] - zone.Center[0], position[1] - zone.Center[1], position[2] - zone.Center[2] };
-        switch (zone.Shape)
-        {
-        case MoodZoneShape::Global:
-            return 1.0f;
-        case MoodZoneShape::Box:
-        {
-            float sum = 0.0f;
-            for (int axis = 0; axis < 3; ++axis)
-            {
-                const float* a = zone.Axes + axis * 3;
-                const float local = std::fabs(d[0] * a[0] + d[1] * a[1] + d[2] * a[2]);
-                const float past = (std::max)(local - zone.Extents[axis], 0.0f);
-                sum += past * past;
-            }
-            outside = std::sqrt(sum);
-            break;
-        }
-        case MoodZoneShape::Sphere:
-            outside = (std::max)(std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - zone.Extents[0], 0.0f);
-            break;
-        default:
-            return 0.0f;
-        }
-        if (outside <= 0.0f)
-            return 1.0f;
-        if (zone.BlendDistance <= 0.0f || outside >= zone.BlendDistance)
-            return 0.0f;
-        return 1.0f - outside / zone.BlendDistance;
-    }
-
-    void SortMoodZones(std::vector<SceneMoodZone>& zones)
-    {
-        std::stable_sort(zones.begin(), zones.end(), [](const SceneMoodZone& a, const SceneMoodZone& b) { return a.Layer != b.Layer ? a.Layer < b.Layer : a.Priority < b.Priority; });
-    }
-
     bool BlendMoodSettings(std::string_view typeId, const MoodSettingInfo* settings, uint32_t settingCount, uint8_t* block,
         uint32_t blockSize, const float* position, const std::vector<SceneMoodZone>& zones, const std::vector<MoodOverrides>& moods,
         MoodLayer from, uint32_t* touched)
@@ -281,7 +235,7 @@ namespace xg {
                 continue;
             weights.clear();
             for (size_t i = start; i < end; ++i)
-                weights.push_back(WeightAt(zones[i], position));
+                weights.push_back(MoodZoneWeight(zones[i], position));
             if (std::none_of(weights.begin(), weights.end(), [](float w) { return w > 0.0f; }))
                 continue;
             for (uint32_t i = 0; i < settingCount; ++i)
@@ -315,7 +269,7 @@ namespace xg {
             float heaviest = 0.0f;
             for (size_t i = start; i < end; ++i)
             {
-                const float weight = WeightAt(zones[i], position);
+                const float weight = MoodZoneWeight(zones[i], position);
                 if (weight <= 0.0f)
                     continue;
                 if (looks && weight >= 1.0f)

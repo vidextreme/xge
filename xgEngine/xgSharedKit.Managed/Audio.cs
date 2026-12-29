@@ -605,6 +605,30 @@ namespace xg
             }
         }
 
+        // The reverb the moods give at position (null: at the listener), and the mood on top (a zero GUID for a mood made by a script);
+        // null when no mood changes the reverb there.
+        public static (float Wet, float Decay, ResourceGUID Mood)? MoodReverbAt(Vector3? position)
+        {
+            MoodReverbAbi reverb = new() { Size = (uint)sizeof(MoodReverbAbi) };
+            Vector3 point = position ?? default;
+            float* at = stackalloc float[3] { point.x, point.y, point.z };
+            if (Engine != 0)
+                Native.GetMoodReverb(Engine, ScriptRuntime.ModuleID, position is null ? null : at, &reverb);
+            return reverb.Set != 0 ? (reverb.Wet, reverb.Decay, reverb.Mood) : null;
+        }
+
+        // Where the sound is heard from: the AudioListener with the highest priority, else the main camera.
+        public static Vector3 ListenerPosition
+        {
+            get
+            {
+                MoodReverbAbi reverb = new() { Size = (uint)sizeof(MoodReverbAbi) };
+                if (Engine != 0)
+                    Native.GetMoodReverb(Engine, ScriptRuntime.ModuleID, null, &reverb);
+                return new Vector3(reverb.X, reverb.Y, reverb.Z);
+            }
+        }
+
         private static nint Engine => ScriptRuntime._enginePtr;
 
         private static byte[] Utf8(string text)
@@ -709,6 +733,20 @@ namespace xg
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        private struct MoodReverbAbi
+        {
+            public uint Size;
+            public uint Set;
+            public float Wet;
+            public float Decay;
+            public ResourceGUID Mood;
+            public float X;
+            public float Y;
+            public float Z;
+            private readonly uint _reserved;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         private struct StatsAbi
         {
             public uint Size;
@@ -784,6 +822,9 @@ namespace xg
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioSetPaused")]
             public static partial void SetPaused(nint engine, uint moduleId, int paused);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioGetMoodReverb")]
+            public static partial void GetMoodReverb(nint engine, uint moduleId, float* position, MoodReverbAbi* reverb);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_AudioGetStats")]
             public static partial void GetStats(nint engine, uint moduleId, StatsAbi* stats);

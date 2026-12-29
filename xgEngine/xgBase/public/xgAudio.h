@@ -422,40 +422,6 @@ namespace xg
 
     inline constexpr const char* AudioListenerDataKey = "xg.AudioListener";
 
-    XG_ENUM()
-    enum class ReverbZoneShape : uint32_t
-    {
-        // Everywhere.
-        Global = 0,
-        // Size is the full extent on each axis, turned with the actor.
-        Box = 1,
-        // Size X is the diameter.
-        Sphere = 2,
-    };
-
-    // A room's echo, for the listener inside it. Zones blend like physics zones: lowest Priority first, each by its
-    // influence (1 inside, fading to 0 over BlendDistance outside). Lives in the "xg.ReverbZone" pool.
-    XG_SERIALIZABLE(managed, key = "xg.ReverbZone")
-    struct ReverbZoneData
-    {
-        ReverbZoneShape Shape;
-        XG_FIELD(type = Vector3, notch = "x,y,z", tooltip = "Box: the full extent on each axis, in metres. Sphere: x is the diameter.")
-        float Size[4];
-        XG_FIELD(min = 0, max = 1000, notch = "m", tooltip = "How far outside the zone its reverb fades to nothing.")
-        float BlendDistance;
-        XG_FIELD(min = 0.1, max = 20, notch = "s", tooltip = "How long the echo takes to die away: about 0.3 in a closet, 2 to 4 in a hall.")
-        float Decay;
-        XG_FIELD(min = 0, max = 1, tooltip = "How much echo there is. 0 = none.")
-        float Wet;
-        XG_FIELD(tooltip = "Where zones overlap, the highest priority wins.")
-        int32_t Priority;
-        XG_FIELD(hide)
-        uint32_t Reserved[7];
-    };
-    static_assert(sizeof(ReverbZoneData) == 64, "ReverbZoneData is mirrored in managed code");
-
-    inline constexpr const char* ReverbZoneDataKey = "xg.ReverbZone";
-
     // An opening that sound passes when the straight line is blocked: a rectangle in the actor's XY plane. Lives in the
     // "xg.AudioPortal" pool.
     XG_SERIALIZABLE(managed, key = "xg.AudioPortal")
@@ -474,6 +440,21 @@ namespace xg
 
     using AudioSoundID = uint32_t;
     using AudioPlayID = uint32_t;
+
+    // The reverb the moods give at a point (AudioSystem::GetMoodReverb). Mood is the one on top: zero for a mood made by a
+    // script. Set 0: no mood changes the reverb there.
+    struct MoodReverbInfo
+    {
+        uint32_t Size;
+        uint32_t Set;
+        float Wet;
+        float Decay;
+        ResourceGUID Mood;
+        // Where: the asked position or the listener.
+        float Position[3];
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(MoodReverbInfo) == 48, "MoodReverbInfo is mirrored in managed code");
 
     // The engine's audio: sounds, plays and emitters, played by the backend module named by EngineConfig.AudioModule.
     // Without a backend IsAvailable is false and every call does nothing (Play returns 0), so games still run. Handles
@@ -570,5 +551,8 @@ namespace xg
         virtual void SetPlayTransmission(AudioPlayID play, const float* transmission) = 0;
         // False while no wall was looked for: a 2D play, no physics, or occlusion off.
         virtual bool GetAcoustics(AudioPlayID play, AudioAcoustics* out) const = 0;
+
+        // What the moods of the stack give at position (3 floats; null: at the listener), without the easing a moving listener hears.
+        virtual void GetMoodReverb(const float* position, MoodReverbInfo* out) const = 0;
     };
 }

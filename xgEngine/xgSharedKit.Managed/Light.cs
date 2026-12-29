@@ -19,6 +19,12 @@ namespace xg
             InnerSpotAngle = 30.0f,
             SourceAngle = 0.5f,
             SourceRadius = 0.05f,
+            ShadowDistance = SunShadows.DefaultDistance,
+            ShadowStrength = 1.0f,
+            ShadowCascades = SunShadows.MaxCascades,
+            ShadowCascadeSplits = SunShadows.Splits(SunShadows.MaxCascades),
+            ShadowBias = 0.0005f,
+            ShadowNormalBias = 0.02f,
         };
     }
 
@@ -54,7 +60,7 @@ namespace xg
             set => Data1.Type = value;
         }
 
-        // Directional lights cast the sun shadow (see SceneEnvironment), point and spot lights their own.
+        // The first directional light that casts shadows is the sun (the Shadow properties); point and spot lights cast their own.
         public bool CastShadows
         {
             get => (Data1.Flags & LightFlags.CastShadows) != 0;
@@ -116,6 +122,42 @@ namespace xg
         {
             get => Data1.SourceRadius;
             set => Data1.SourceRadius = MathF.Max(value, 0.0f);
+        }
+
+        // How far from the camera the sun's shadow reaches.
+        public float ShadowDistance
+        {
+            get => Data1.ShadowDistance;
+            set => Data1.ShadowDistance = MathF.Max(value, 0.0f);
+        }
+
+        // How dark the sun's shadow is, 0 to 1.
+        public float ShadowStrength
+        {
+            get => Data1.ShadowStrength;
+            set => Data1.ShadowStrength = Math.Clamp(value, 0.0f, 1.0f);
+        }
+
+        // How many shadow maps the sun has around the camera, 1 to 4: more are sharper up close. Another number goes back to
+        // the balanced ShadowCascadeSplits.
+        public int ShadowCascades
+        {
+            get => Data1.ShadowCascades == 0 ? SunShadows.MaxCascades : (int)Data1.ShadowCascades;
+            set
+            {
+                int count = Math.Clamp(value, 1, SunShadows.MaxCascades);
+                if (count == ShadowCascades && Data1.ShadowCascades != 0)
+                    return;
+                Data1.ShadowCascades = (uint)count;
+                Data1.ShadowCascadeSplits = SunShadows.Splits(count);
+            }
+        }
+
+        // Where all cascades but the last end, as rising shares of ShadowDistance (SunShadows.Splits makes some).
+        public Vector3 ShadowCascadeSplits
+        {
+            get => SunShadows.Splits(ShadowCascades, Data1.ShadowCascadeSplits);
+            set => Data1.ShadowCascadeSplits = SunShadows.Splits(ShadowCascades, value);
         }
 
         // Lights the engine handed to the renderer last frame, from every module (ambient lights included).

@@ -32,6 +32,8 @@ namespace xg.imui
         private static readonly Color32 SignalText = new(127, 208, 192);
         private static readonly Color32 Issue = new(222, 92, 80);
         private static readonly Color32 Lit = new(255, 211, 125);
+        private static readonly Color32 WeightColor = new(127, 209, 145);
+        private static readonly Color32 DetailColor = new(134, 168, 221);
         private static readonly Color32 HeldColor = new(255, 226, 122);
         private static readonly Color32 BookmarkColor = new(255, 138, 61);
 
@@ -240,6 +242,8 @@ namespace xg.imui
         {
             if (wire.Pin != NextPin)
                 return true;
+            if (wire.Side is { } fixedSide)
+                return fixedSide;
             if (!_byId.TryGetValue(wire.From, out GraphNode? from) || !_byId.TryGetValue(wire.To, out GraphNode? to))
                 return false;
             bool side = NodeGraphLayout.LeavesRight(from.Bounds, to.Bounds, _sides.TryGetValue(wire.Id, out bool was) ? was : null);
@@ -687,11 +691,11 @@ namespace xg.imui
             if (!PathOf(wire))
                 return;
             bool selected = wire.Id == SelectedWire;
-            Color32 color = selected ? WireSelected : wire.Lit ? Lit : wire.IsLife ? Life : wire.IsSignal ? WireSignal : wire.Pin == NextPin ? WireNext : WireBranch;
+            Color32 color = selected ? WireSelected : wire.Color is { } own ? own : wire.Lit ? Lit : wire.IsLife ? Life : wire.IsSignal ? WireSignal : wire.Pin == NextPin ? WireNext : WireBranch;
             float width = (selected ? 3.5f : wire.Lit || wire.Id == HoveredWire ? 4.0f : 2.0f) * MathF.Max(Zoom, 0.5f);
             Vector2 end = _path[^1];
             bool side = SideOf(wire);
-            Stroke(draw, color, width, wire.IsSignal || wire.IsLife);
+            Stroke(draw, color, width, wire.IsSignal || wire.IsLife || wire.Dashed);
             foreach (int i in Enumerable.Range(0, wire.Points.Count / 2))
             {
                 Vector2 point = ToCanvas(new Vector2(wire.Points[i * 2], wire.Points[i * 2 + 1]));
@@ -814,9 +818,16 @@ namespace xg.imui
             if (issue)
                 Border(draw, rect.Expanded(1.0f), left + 1.0f, right + 1.0f, Issue, 2.0f, true, 6.0f);
             else
-                Border(draw, rect, left, right, selected ? SelectedRing : state ?? line, 1.0f, node.Shape == GraphNodeShape.Signal || node.ActedOut, 3.0f);
+                Border(draw, rect, left, right, selected ? SelectedRing : node.Highlighted ? Lit : state ?? line, 1.0f, node.Shape == GraphNodeShape.Signal || node.ActedOut, 3.0f);
             if (selected)
                 Border(draw, rect.Expanded(issue ? 4.0f : 1.0f), left + 2.0f, right + 2.0f, SelectedRing, issue ? 2.0f : 1.5f, false);
+            if (node.Weight >= 0.0f)
+            {
+                float from = rect.min.x + 48.0f * z, room = rect.Width - 62.0f * z;
+                draw.RectFilled(Rect.FromXYWH(from, rect.max.y - 6.0f * z, room, 3.0f * z), new Color32(26, 26, 26), 1.5f * z);
+                if (node.Weight > 0.0f)
+                    draw.RectFilled(Rect.FromXYWH(from, rect.max.y - 6.0f * z, room * MathF.Min(node.Weight, 1.0f), 3.0f * z), node.Highlighted ? Lit : WeightColor, 1.5f * z);
+            }
             if (node.State == GraphNodeState.Held)
                 Border(draw, rect.Expanded(issue && selected ? 8.0f : 4.0f), left + 4.0f, right + 4.0f, HeldColor, 2.0f, false);
 
@@ -863,7 +874,20 @@ namespace xg.imui
                 draw.Icon(node.Icon, at, 13.0f * z, icon);
                 return;
             }
+            if (node.Shape == GraphNodeShape.Row)
+            {
+                draw.RectFilled(Rect.FromXYWH(rect.min.x + 8.0f * z, rect.Center.y - 5.0f * z, 10.0f * z, 10.0f * z), Fade(node.Tile, 0.7f * strength), 2.0f * z);
+                return;
+            }
             Rect tile = Rect.FromXYWH(rect.min.x + 10.0f * z, rect.min.y + 10.0f * z, 30.0f * z, 30.0f * z);
+            if (node.Parts.Length > 0)
+            {
+                draw.RectFilled(tile, Fade(node.Tile, 0.25f * strength), 7.0f * z);
+                float step = tile.Width / node.Parts.Length;
+                for (int i = 0; i < node.Parts.Length; i++)
+                    draw.Icon(node.Parts[i].Icon, new Vector2(tile.min.x + step * (i + 0.5f), tile.Center.y), 13.0f * z, Fade(node.Parts[i].Color, strength));
+                return;
+            }
             float rounding = node.Shape is GraphNodeShape.Join or GraphNodeShape.Signal ? 15.0f * z : 7.0f * z;
             draw.RectFilled(tile, Fade(node.ActedOut ? new Color32(77, 64, 86) : state ?? node.Tile, strength), rounding);
             if (node.ActedOut)
@@ -882,11 +906,29 @@ namespace xg.imui
         private void DrawText(Painter draw, GraphNode node, Rect rect, float strength)
         {
             float z = Zoom;
+            if (node.Shape == GraphNodeShape.Row)
+            {
+                using (Gui.Font(FontStyle.Default, 11.0f * z))
+                {
+                    float detail = DrawDetail(draw, node, new Vector2(rect.max.x - 9.0f * z, rect.Center.y), strength);
+                    string line = Fit(node.Title, node.Width - 40.0f - detail, 11.0f);
+                    draw.Text(new Vector2(rect.min.x + 25.0f * z, rect.Center.y - Gui.MeasureText(line).y * 0.5f), Fade(Text, 0.8f * strength), line);
+                }
+                return;
+            }
             float x = rect.min.x + (node.IsPill ? 40.0f : 48.0f) * z;
             float room = node.Width - (node.IsPill ? 40.0f : 48.0f) - 10.0f;
             float side = 0.0f;
             if (node.Issues.Length > 0)
                 side += 16.0f;
+            if (node.Badge is { } badge)
+            {
+                float width;
+                using (Gui.Font(FontStyle.Bold, 10.0f * z))
+                    width = Gui.MeasureText(badge.Text).x + 14.0f * z;
+                DrawChip(draw, new Vector2(rect.max.x - 9.0f * z - width, rect.min.y + 16.0f * z), badge, 90.0f, strength);
+                side += width / z + 6.0f;
+            }
             string overrides = node.Overrides > 0 ? node.Overrides.ToString() : string.Empty;
             if (overrides.Length > 0)
                 side += 20.0f;
@@ -923,11 +965,22 @@ namespace xg.imui
                     x += width + 6.0f * z;
                     room -= width / z + 6.0f;
                 }
+                if (node.Detail.Length > 0)
+                    room -= DrawDetail(draw, node, new Vector2(rect.max.x - 9.0f * z, line), strength) + 6.0f;
                 string summary = Fit(node.Summary, room, 11.0f);
                 Vector2 size = Gui.MeasureText(summary);
                 Color32 color = node.SummaryIsBad ? Issue : node.Shape == GraphNodeShape.Signal ? SignalText : Dim;
                 draw.Text(new Vector2(x, line - size.y * 0.5f), Fade(color, strength), summary);
             }
+        }
+
+        // The Detail with its right middle at place; returns its width in graph units.
+        private float DrawDetail(Painter draw, GraphNode node, Vector2 place, float strength)
+        {
+            string text = Fit(node.Detail, 80.0f, 11.0f);
+            Vector2 size = Gui.MeasureText(text);
+            draw.Text(new Vector2(place.x - size.x, place.y - size.y * 0.5f), Fade(DetailColor, strength), text);
+            return size.x / Zoom;
         }
 
         // A filled label with its left middle at place; returns its width on the canvas.
@@ -951,7 +1004,7 @@ namespace xg.imui
             float z = Zoom;
             Rect bounds = node.Bounds;
             bool linking = _drag is Drag.Link or Drag.LinkBack or Drag.Relink;
-            bool show = hovered || linking;
+            bool show = hovered && !ReadOnly || linking;
             bool inputs = _drag is not Drag.LinkBack, outputs = _drag is not (Drag.Link or Drag.Relink);
             using (Gui.Font(FontStyle.Default, 11.0f * z))
             {
@@ -1068,7 +1121,7 @@ namespace xg.imui
                         draw.CircleFilled(at, 6.5f * z, node.Breakpoint == GraphMark.On ? new Color32(229, 83, 75) : new Color32(138, 61, 56, (byte)(over ? 255 : 150)));
                 }
             }
-            if (!node.Bookmarked && !hovered)
+            if (!node.Bookmarked && (!hovered || ReadOnly))
                 return;
             bool pointed = hovered && BookmarkAt(node, mouse);
             Color32 color = node.Bookmarked ? BookmarkColor : new Color32(168, 98, 47, (byte)(pointed ? 255 : 178));

@@ -107,7 +107,7 @@
     <Compile Include="AudioComponents.cs" />
     <Compile Include="AudioMixer.cs" />
     <Compile Include="Rendering.cs" />
-    <Compile Include="SceneEnvironment.cs" />
+    <Compile Include="SunShadows.cs" />
     <Compile Include="DataUpdate.cs" />
     <Compile Include="MemberOrder.cs" />
     <Compile Include="AssemblyAttributes.cs" />

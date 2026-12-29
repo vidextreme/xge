@@ -68,7 +68,7 @@ namespace xg.editor
     [CustomPropertyDrawer(typeof(ShadowCascadesAttribute))]
     public sealed class ShadowCascadesDrawer : PropertyDrawer
     {
-        private static readonly string[] _counts = Enumerable.Range(1, EnvironmentData.MaxShadowCascades).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        private static readonly string[] _counts = Enumerable.Range(1, SunShadows.MaxCascades).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
 
         public override void OnGUI(SerializedProperty property, string label)
         {
@@ -77,12 +77,12 @@ namespace xg.editor
             if (clicked < 0)
                 return;
             property.Value = clicked + 1;
-            if (property.Sibling(nameof(EnvironmentData.ShadowCascadeSplits)) is { } splits)
-                splits.Value = EnvironmentData.CascadeSplits(clicked + 1);
+            if (property.Sibling(nameof(LightData.ShadowCascadeSplits)) is { } splits)
+                splits.Value = SunShadows.Splits(clicked + 1);
         }
 
         public static int CountOf(SerializedProperty property) =>
-            property.IntValue == 0 ? EnvironmentData.MaxShadowCascades : Math.Clamp(property.IntValue, 1, EnvironmentData.MaxShadowCascades);
+            property.IntValue == 0 ? SunShadows.MaxCascades : Math.Clamp(property.IntValue, 1, SunShadows.MaxCascades);
     }
 
     // The sun's cascades: a bar whose dividers set where each one ends, a row per cascade with its end and the size of its
@@ -93,7 +93,6 @@ namespace xg.editor
         private const float BarHeight = 34.0f;
         private const float DividerWidth = 4.0f;
         private const float GrabWidth = 10.0f;
-        private const float DefaultDistance = 50.0f;
         private const int DefaultResolution = 2048;
         private static readonly Color32[] _colors = { new(127, 179, 122, 255), new(127, 159, 208, 255), new(217, 196, 106, 255), new(207, 130, 114, 255) };
         private static readonly Color32 _barText = new(24, 24, 24, 255);
@@ -105,8 +104,12 @@ namespace xg.editor
             "Small cascades close to the camera, without very large ones far away",
             "The first cascades stay very close to the camera: the sharpest shadows there, the coarsest far away",
         };
-        private static readonly float[] _presetSpreads = { EnvironmentData.EvenCascades, EnvironmentData.BalancedCascades, EnvironmentData.NearCascades };
+        private static readonly float[] _presetSpreads = { SunShadows.Even, SunShadows.Balanced, SunShadows.Near };
         private static bool _percent;
+
+        // Project Settings > Rendering > Shadow Resolution.
+        public static int ProjectResolution { get; set; }
+
         private float _grab;
         private int _dragged = -1;
 
@@ -114,7 +117,7 @@ namespace xg.editor
         {
             uint mixed = property.MixedMask;
             Gui.MixedValue(0);
-            if (property.Sibling(nameof(EnvironmentData.ShadowCascades)) is not { } countField)
+            if (property.Sibling(nameof(LightData.ShadowCascades)) is not { } countField)
                 return;
             if (countField.HasMixedValue)
             {
@@ -122,10 +125,10 @@ namespace xg.editor
                 return;
             }
             int count = ShadowCascadesDrawer.CountOf(countField);
-            float distance = property.Sibling(nameof(EnvironmentData.ShadowDistance))?.FloatValue ?? 0.0f;
+            float distance = property.Sibling(nameof(LightData.ShadowDistance))?.FloatValue ?? 0.0f;
             if (!(distance > 0.0f))
-                distance = DefaultDistance;
-            int resolution = Resolution(property.Sibling(nameof(EnvironmentData.ShadowResolution))?.IntValue ?? 0);
+                distance = SunShadows.DefaultDistance;
+            int resolution = Resolution(ProjectResolution);
             int tile = count == 1 ? resolution : resolution / 2;
 
             int unit = SegmentRow.Draw("Unit", _units, _percent ? 1 : 0);
@@ -133,7 +136,7 @@ namespace xg.editor
                 _percent = unit == 1;
 
             Vector3 stored = property.Vector3Value;
-            Vector3 used = EnvironmentData.CascadeSplits(count, stored);
+            Vector3 used = SunShadows.Splits(count, stored);
             Span<float> ends = [used.x, used.y, used.z, 1.0f];
             uint changed = Bar(ends, count, distance);
             for (int i = 0; i < count; i++)
@@ -146,7 +149,7 @@ namespace xg.editor
             {
                 int preset = SegmentRow.Draw("Presets", _presets, mixed == 0 ? PresetOf(used, count) : -1, _presetTips);
                 if (preset >= 0)
-                    property.Value = EnvironmentData.CascadeSplits(count, _presetSpreads[preset]);
+                    property.Value = SunShadows.Splits(count, _presetSpreads[preset]);
             }
             using (Gui.Disabled(true))
                 Gui.Label(MemoryText(count, resolution));
@@ -170,15 +173,15 @@ namespace xg.editor
         public static float ClampEnd(ReadOnlySpan<float> ends, int index, float end) =>
             Math.Clamp(end, Lowest(ends, index), MathF.Max(Highest(ends, index), Lowest(ends, index)));
 
-        private static float Lowest(ReadOnlySpan<float> ends, int index) => (index > 0 ? ends[index - 1] : 0.0f) + EnvironmentData.MinCascadeStep;
+        private static float Lowest(ReadOnlySpan<float> ends, int index) => (index > 0 ? ends[index - 1] : 0.0f) + SunShadows.MinCascadeStep;
 
-        private static float Highest(ReadOnlySpan<float> ends, int index) => ends[index + 1] - EnvironmentData.MinCascadeStep;
+        private static float Highest(ReadOnlySpan<float> ends, int index) => ends[index + 1] - SunShadows.MinCascadeStep;
 
         private static int PresetOf(Vector3 splits, int count)
         {
             for (int i = 0; i < _presetSpreads.Length; i++)
             {
-                Vector3 preset = EnvironmentData.CascadeSplits(count, _presetSpreads[i]);
+                Vector3 preset = SunShadows.Splits(count, _presetSpreads[i]);
                 if (MathF.Abs(preset.x - splits.x) < 0.0005f && MathF.Abs(preset.y - splits.y) < 0.0005f && MathF.Abs(preset.z - splits.z) < 0.0005f)
                     return i;
             }

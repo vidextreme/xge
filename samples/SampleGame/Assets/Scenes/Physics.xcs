@@ -17,7 +17,8 @@
       "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
       "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
       "8bf14d2e274d44d9a81e4533a613f5de": "Kits/xg.SampleKits.DLCFun/Materials/Red.xcm",
-      "3f07a05f8ea24328899d85e525f8f845": "Assets/Materials/Blue.xcm"
+      "3f07a05f8ea24328899d85e525f8f845": "Assets/Materials/Blue.xcm",
+      "f0332ba7dc3c4d4ca77ecf51b9836528": "Assets/Moods/Physics.xpp"
     }
   },
   "groups": [
@@ -32,6 +33,9 @@
       "parent": null
     }
   ],
+  "settings": {
+    "mood": "f0332ba7dc3c4d4ca77ecf51b9836528"
+  },
   "actors": [
     {
       "id": "0d243329287d415d8027a1e89b055259",
@@ -3938,92 +3942,14 @@
               "InnerSpotAngle": {
                 "type": "System.Single",
                 "value": 30
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "c12fa7b0f94e47708ac8893ae12fc936",
-      "name": "Environment",
-      "parent": null,
-      "group": "fa969072cda84b7e849e1bc1a590d5dc",
-      "transform": {
-        "position": [
-          0,
-          0,
-          0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          -0.0,
-          1.0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "components": [
-        {
-          "id": "624bbe52452644ce",
-          "type": "xg.SceneEnvironment, xgSharedKit.Managed",
-          "fields": {},
-          "data": [
-            {
-              "Flags": {
-                "type": "xg.EnvironmentFlags",
-                "value": "Fog, SunShadows"
-              },
-              "Exposure": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "Ambient": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.55,
-                  "g": 0.62,
-                  "b": 0.75,
-                  "a": 1
-                }
-              },
-              "AmbientIntensity": {
-                "type": "System.Single",
-                "value": 0.3
-              },
-              "FogStart": {
-                "type": "System.Single",
-                "value": 25
-              },
-              "FogDensity": {
-                "type": "System.Single",
-                "value": 0.03
               },
               "ShadowDistance": {
                 "type": "System.Single",
                 "value": 50
               },
-              "FogColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.62,
-                  "g": 0.7,
-                  "b": 0.8,
-                  "a": 1
-                }
-              },
-              "SkyColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.42,
-                  "g": 0.56,
-                  "b": 0.74,
-                  "a": 1
-                }
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
               },
               "ShadowBias": {
                 "type": "System.Single",
@@ -4032,18 +3958,6 @@
               "ShadowNormalBias": {
                 "type": "System.Single",
                 "value": 0.02
-              },
-              "ShadowStrength": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "ShadowResolution": {
-                "type": "System.UInt32",
-                "value": 2048
-              },
-              "Tonemap": {
-                "type": "xg.TonemapCurve",
-                "value": "Neutral"
               }
             }
           ]

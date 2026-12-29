@@ -8,7 +8,7 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     // The zones a selected Mood Zone mixes with: those of the same Priority whose shape, with its blend distance, reaches
-    // into this one's (compared as boxes along the world axes) and whose mood changes the visuals too.
+    // into this one's (compared as boxes along the world axes) and whose mood changes the same part (visuals or audio).
     internal static class MoodZoneNotes
     {
         private const long KeepMilliseconds = 500;
@@ -26,7 +26,7 @@ namespace xgEditor.CoreCLR
 
         private static string? Find(ActorID actor)
         {
-            if (!Counts(actor, out MoodZoneData zone))
+            if (!Counts(actor, out MoodZoneData zone, out bool visuals, out bool audio))
                 return null;
             (Vector3 Min, Vector3 Max)? box = Reach(actor, zone);
             List<string> names = new();
@@ -34,7 +34,7 @@ namespace xgEditor.CoreCLR
                 foreach (ulong member in scene.Members.Keys)
                 {
                     ActorID other = new(member);
-                    if (member != actor.Value && Counts(other, out MoodZoneData data) && data.Priority == zone.Priority && Overlap(box, Reach(other, data)))
+                    if (member != actor.Value && Counts(other, out MoodZoneData data, out bool sees, out bool hears) && (visuals && sees || audio && hears) && data.Priority == zone.Priority && Overlap(box, Reach(other, data)))
                         names.Add(ActorTree.GetName(other));
                 }
             if (names.Count == 0)
@@ -43,9 +43,16 @@ namespace xgEditor.CoreCLR
             return $"Same Priority: mixes with {string.Join(", ", names.Take(4))}{more} where they overlap.";
         }
 
-        private static bool Counts(ActorID actor, out MoodZoneData zone) =>
-            ComponentData.TryGet(actor, out zone) && zone.Weight > 0.0f && !zone.Mood.IsNone && ActorTree.IsActiveInHierarchy(actor)
-            && MoodDraft.Of(zone.Mood.ToString()) is not { Draft.Visuals: false };
+        private static bool Counts(ActorID actor, out MoodZoneData zone, out bool visuals, out bool audio)
+        {
+            visuals = audio = false;
+            if (!ComponentData.TryGet(actor, out zone) || zone.Weight <= 0.0f || zone.Mood.IsNone || !ActorTree.IsActiveInHierarchy(actor))
+                return false;
+            MoodAsset? mood = MoodDraft.Of(zone.Mood.ToString())?.Draft;
+            visuals = mood?.Visuals ?? true;
+            audio = mood?.Audio == true;
+            return visuals || audio;
+        }
 
         // Null = everywhere.
         private static (Vector3 Min, Vector3 Max)? Reach(ActorID actor, in MoodZoneData zone)

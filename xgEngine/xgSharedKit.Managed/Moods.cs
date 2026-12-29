@@ -21,6 +21,44 @@ namespace xg
         public readonly bool IsEmpty => Pipeline.IsZero && Mood.IsZero;
     }
 
+    // Where a mood lies in the stack; a higher layer covers a lower one.
+    public enum MoodLayer : uint
+    {
+        Project,
+        Scene,
+        Zone,
+        Script,
+    }
+
+    // One entry of the stack as a camera sees it (xg::MoodStackEntry). Mood is zero without one and for a mood made by a
+    // script, whose id is Script. Actor is the zone; Id the scene's (Moods.ReserveScene) or the push handle.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MoodStackEntry
+    {
+        public ResourceGUID Mood;
+        public ulong Actor;
+        public ulong Id;
+        public ulong Script;
+        public MoodLayer Layer;
+        public int Priority;
+        // How much it counts there, with the distance to a zone.
+        public float Weight;
+        private readonly uint _reserved;
+    }
+
+    // A transition an editor shows without changing any scene, zone or push (xg::MoodPreview). By Layer: Project fades
+    // everything out down to the project's mood, Scene fades from the mood From to To, Zone fades in the zone of the actor
+    // Id wherever the camera is, Script the pushed mood with the handle Id. Weight is how far it is, 0 to 1.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MoodPreview
+    {
+        public ResourceGUID From;
+        public ResourceGUID To;
+        public ulong Id;
+        public MoodLayer Layer;
+        public float Weight;
+    }
+
     // The stack of moods (.xpp) the views are drawn with, lowest to highest: the project's default, the one of the scene in
     // use, the Mood Zones a camera is in, then the moods scripts pushed.
     public static unsafe partial class Moods
@@ -30,6 +68,8 @@ namespace xg
         // The sections of a mood that belong to no render feature.
         public const string EnvironmentSection = "xg.Environment";
         public const string OutputSection = "xg.OutputTransform";
+        // The echo at the audio listener: Wet (0 to 1) and Decay (seconds, 0.1 to 20), set together.
+        public const string ReverbSection = "xg.Reverb";
 
         // The project's default mood by asset GUID; null = none.
         public static void SetProject(ResourceGUID? mood)
@@ -111,6 +151,74 @@ namespace xg
 
         // A setting of the environment or the output transform as a camera at position sees it (null without a renderer).
         public static float[]? ValueAt(string section, string setting, Vector3 position) => RenderFeatures.GetSectionSettingAt(section, setting, position);
+
+        // A position no zone counts at, not even a Global one.
+        public static Vector3 OutsideZones => new(float.NaN, 0.0f, 0.0f);
+
+        // The stack as of the last frame, lowest first, with the weights at position. Zones that don't count there are
+        // included, with weight 0.
+        public static MoodStackEntry[] StackAt(Vector3 position)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return Array.Empty<MoodStackEntry>();
+            float* at = stackalloc float[3] { position.x, position.y, position.z };
+            MoodStackEntry[] entries = new MoodStackEntry[XG_RenderGetMoodStack(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, at, null, 0)];
+            fixed (MoodStackEntry* data = entries)
+                XG_RenderGetMoodStack(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, at, data, (uint)entries.Length);
+            return entries;
+        }
+
+        // The settings of the loaded scenes of all modules.
+        public static SceneRenderSettings[] GetScenes()
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return Array.Empty<SceneRenderSettings>();
+            SceneRenderSettings[] scenes = new SceneRenderSettings[XG_RenderGetSceneSettings(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, null, 0)];
+            fixed (SceneRenderSettings* data = scenes)
+                XG_RenderGetSceneSettings(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, data, (uint)scenes.Length);
+            return scenes;
+        }
+
+        // The 4 components of an override of a mood made by a script (MoodStackEntry.Script); null without one.
+        public static float[]? GetMadeValue(ulong script, string type, string setting)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return null;
+            float[] value = new float[4];
+            fixed (float* data = value)
+                return XG_RenderGetScriptMoodValue(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, script, type, setting, data) != 0 ? value : null;
+        }
+
+        // Shows a mood made in memory in place of an asset, for unsaved edits (null: the asset again).
+        public static void SetDraft(ResourceGUID mood, Mood? draft)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderSetMoodDraft(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &mood, draft?.Id ?? 0);
+        }
+
+        // Null ends the preview.
+        public static void SetPreview(MoodPreview? preview)
+        {
+            if (ScriptRuntime._enginePtr == 0)
+                return;
+            MoodPreview shown = preview ?? default;
+            XG_RenderSetMoodPreview(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, preview is null ? null : &shown);
+        }
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetMoodStack")]
+        private static partial uint XG_RenderGetMoodStack(nint engine, uint moduleId, float* position, MoodStackEntry* entries, uint capacity);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetSceneSettings")]
+        private static partial uint XG_RenderGetSceneSettings(nint engine, uint moduleId, SceneRenderSettings* scenes, uint capacity);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderGetScriptMoodValue", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial uint XG_RenderGetScriptMoodValue(nint engine, uint moduleId, ulong mood, string type, string setting, float* value);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetMoodDraft")]
+        private static partial void XG_RenderSetMoodDraft(nint engine, uint moduleId, ResourceGUID* mood, ulong scriptMood);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetMoodPreview")]
+        private static partial void XG_RenderSetMoodPreview(nint engine, uint moduleId, MoodPreview* preview);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetProjectMood")]
         private static partial void XG_RenderSetProjectMood(nint engine, uint moduleId, ResourceGUID* mood);

@@ -22,6 +22,8 @@ namespace xgEditor.CoreCLR
         public required Action Confirm { get; init; }
         public string? AltLabel { get; init; }
         public Action? Alt { get; init; }
+        // Runs on No and Escape.
+        public Action? Refuse { get; init; }
     }
 
     // The editor's Yes/No dialog, usable from any editor: ConfirmDialog.Open(request). Same look as RenameDialog: the
@@ -127,12 +129,12 @@ namespace xgEditor.CoreCLR
                 return;
             Gui.ClosePopup();
             _request = null;
-            if (no && !yes)
-                return;
             try
             {
                 if (yes)
                     request.Confirm();
+                else if (no)
+                    request.Refuse?.Invoke();
                 else
                     request.Alt?.Invoke();
             }

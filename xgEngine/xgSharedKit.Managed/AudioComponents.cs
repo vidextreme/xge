@@ -20,18 +20,6 @@ namespace xg
         };
     }
 
-    public partial struct ReverbZoneData
-    {
-        public static ReverbZoneData Default => new()
-        {
-            Shape = ReverbZoneShape.Box,
-            Size = new Vector3(10.0f, 5.0f, 10.0f),
-            BlendDistance = 2.0f,
-            Decay = 1.5f,
-            Wet = 0.4f,
-        };
-    }
-
     public partial struct AudioPortalData
     {
         public static AudioPortalData Default => new() { Size = new Vector2(1.0f, 2.1f), Strength = 1.0f };
@@ -44,9 +32,8 @@ namespace xg
         None = 0,
         Distances = 1,
         Rays = 2,
-        ReverbZones = 4,
         Portals = 8,
-        All = Distances | Rays | ReverbZones | Portals,
+        All = Distances | Rays | Portals,
     }
 
     // One setting for every script module: each has its own copy of this library, so it is kept with the process.
@@ -245,90 +232,6 @@ namespace xg
         {
             get => Data1.Priority;
             set => Data1.Priority = value;
-        }
-    }
-
-    // A room's echo, for the listener inside it: a hall, a closet, a cave. Where zones overlap the highest Priority wins,
-    // and Blend Distance fades one into the next.
-    [ComponentIcon("Sphere", Color = "#A078DC")]
-    [RequireComponent(typeof(Transform))]
-    public sealed class ReverbZone : ComponentDataSet<ReverbZoneData>, IDrawGizmos
-    {
-        protected override void OnAttached()
-        {
-            ref ReverbZoneData data = ref Data1;
-            if (data.Decay == 0.0f && data.Wet == 0.0f && data.Size.x == 0.0f)
-                data = ReverbZoneData.Default;
-        }
-
-        public ReverbZoneShape Shape
-        {
-            get => Data1.Shape;
-            set => Data1.Shape = value;
-        }
-
-        public Vector3 Size
-        {
-            get => Data1.Size;
-            set => Data1.Size = new Vector3(MathF.Abs(value.x), MathF.Abs(value.y), MathF.Abs(value.z));
-        }
-
-        public float BlendDistance
-        {
-            get => Data1.BlendDistance;
-            set => Data1.BlendDistance = MathF.Max(value, 0.0f);
-        }
-
-        // Seconds until the echo has died away.
-        public float Decay
-        {
-            get => Data1.Decay;
-            set => Data1.Decay = Math.Clamp(value, 0.1f, 20.0f);
-        }
-
-        // 0 = none, 1 = as much echo as sound.
-        public float Wet
-        {
-            get => Data1.Wet;
-            set => Data1.Wet = Math.Clamp(value, 0.0f, 1.0f);
-        }
-
-        public int Priority
-        {
-            get => Data1.Priority;
-            set => Data1.Priority = value;
-        }
-
-        public void OnDrawGizmos(in GizmoContext context)
-        {
-            ReverbZoneData data = Data1;
-            if (!context.HasTransform || data.Shape == ReverbZoneShape.Global || !AudioGizmos.Shows(AudioOverlays.ReverbZones))
-                return;
-            TransformData world = context.World;
-            TransformData pose = world;
-            pose.ScaleX = pose.ScaleY = pose.ScaleZ = 1.0f;
-            Vector3 zero = new(0.0f, 0.0f, 0.0f);
-            float blend = context.IsSelected ? MathF.Max(data.BlendDistance, 0.0f) : 0.0f;
-            Color color = new(0.63f, 0.47f, 0.86f, context.IsSelected ? 1.0f : 0.35f);
-            Color faint = new(color.r, color.g, color.b, 0.3f);
-            using (Gizmos.Local(pose))
-            {
-                Gizmos.Color = color;
-                if (data.Shape == ReverbZoneShape.Box)
-                {
-                    Vector3 size = new(MathF.Abs(data.Size.x * world.ScaleX), MathF.Abs(data.Size.y * world.ScaleY), MathF.Abs(data.Size.z * world.ScaleZ));
-                    Gizmos.DrawWireCube(zero, size);
-                    Gizmos.Color = faint;
-                    if (blend > 0.0f)
-                        Gizmos.DrawWireCube(zero, new Vector3(size.x + blend * 2.0f, size.y + blend * 2.0f, size.z + blend * 2.0f));
-                    return;
-                }
-                float radius = MathF.Abs(data.Size.x) * 0.5f * MathF.Max(MathF.Abs(world.ScaleX), MathF.Max(MathF.Abs(world.ScaleY), MathF.Abs(world.ScaleZ)));
-                Gizmos.DrawWireSphere(zero, radius);
-                Gizmos.Color = faint;
-                if (blend > 0.0f)
-                    Gizmos.DrawWireSphere(zero, radius + blend);
-            }
         }
     }
 

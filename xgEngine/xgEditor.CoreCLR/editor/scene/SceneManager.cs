@@ -76,7 +76,9 @@ namespace xgEditor.CoreCLR
                 else if (_frames == 140)
                     Debug.Log($"[Debug] Editor hidden: {HiddenCount} actor(s)");
             }
-            if (_openAfter is not null && _frames >= OpenDelayFrames)
+            if (_frames >= OpenDelayFrames)
+                SceneUpgradePrompt.Update();
+            if (_openAfter is not null && _frames >= OpenDelayFrames && !SceneUpgradePrompt.IsAsking)
             {
                 string path = _openAfter;
                 _openAfter = null;

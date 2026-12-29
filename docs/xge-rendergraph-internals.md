@@ -46,7 +46,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 4. `RenderSceneSystemImpl::Submit`:
    - `NoCodeFeatures::Collect` releases shader/material resources nobody asked for lately.
    - `RenderPipelines::Update` keeps the renderer's feature registry in step with the assigned `.xrp` pipelines (section 17).
-   - Environment, cameras (`SetSceneCameras`), render texture camera bindings (`SetRenderTargetCamera`), Mood Zones (`SetSceneMoodZones`) and debug lines (`SubmitDebugDraw`) are pushed, each only when it changed or was non-empty last time.
+   - The sun's shadow (`SetSceneEnvironment` with `SceneEnvironmentFlags::SunOnly`; the look comes from the moods), cameras (`SetSceneCameras`), render texture camera bindings (`SetRenderTargetCamera`), Mood Zones (`SetSceneMoodZones`) and debug lines (`SubmitDebugDraw`) are pushed, each only when it changed or was non-empty last time.
 5. `Renderer::Render()`: everything in this document.
 6. `RenderSceneSystemImpl::ReadStats` copies `RenderStats` for scripts.
 
@@ -565,7 +565,7 @@ Shadow casters and `DrawObjects` use the same path through `RecordList` (selecte
 
 **View.GBuffer / View.DeferredLighting.** G-buffer: the view colour (emissive) plus albedo (RGBA8 through an sRGB target view), normal (RGBA16F) and material (RGBA8) in one MRT pass, testing and writing depth. Lighting: a fullscreen `pass.deferred.hlsl` into a new HDR colour with the inverse view-projection; that colour becomes `ViewResources::Color`.
 
-**View.OutputTransform.** Reads `Color` (HDR) and optionally the `xg.View.Exposure` entry published by a feature; writes `Output` with `DontCare` (or `Load` plus the blend pipeline for views that keep their contents). Constants: exposure and tonemap curve from the world's environment, debug output mode. From here `Color = Output`, so later gaps see the sRGB texture. With the histogram debug flag it also adds `View.Histogram` (quarter-size luminance, read back through `ReadbackStore`).
+**View.OutputTransform.** Reads `Color` (HDR) and optionally the `xg.View.Exposure` entry published by a feature; writes `Output` with `DontCare` (or `Load` plus the blend pipeline for views that keep their contents). Constants: exposure and tonemap curve resolved for the view (`ResolveView`; previews use their world's environment), debug output mode. From here `Color = Output`, so later gaps see the sRGB texture. With the histogram debug flag it also adds `View.Histogram` (quarter-size luminance, read back through `ReadbackStore`).
 
 **View.Grid, View.DebugLines.** Overlays on the sRGB colour. Debug lines come from the frame's upload memory; `SceneOnly` lines only in Scene views.
 
@@ -714,7 +714,7 @@ An element is looked at again when something it depends on may have changed:
 
 A new input to these draws needs a signal here, or the change shows up only when something else touches the element. `TransformSystemImpl::Update` works from a list of dirty actors as well, so a still scene doesn't walk the hierarchy.
 
-**RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the environment and mood zones, and hands them over each frame (section 2).
+**RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the sun's shadow settings (`LightSystemImpl::GetSun`) and mood zones, and hands them over each frame (section 2).
 
 **RenderPipelines** (`xgCore/RenderPipelines.*`) applies `.xrp` pipeline data (`.xdl`, an Async `pipeline` resource) to the renderer's registry:
 - Scene and Game views run their assigned pipeline, else the default; Preview and Thumbnail run the default; an unassigned default is `engine/assets/pipelines/forward.xrp`.

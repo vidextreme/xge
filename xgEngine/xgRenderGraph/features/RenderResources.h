@@ -110,6 +110,8 @@ namespace xg {
         std::vector<SceneLight> Lights;
         SceneEnvironment Environment = {};
         bool HasEnvironment = false;
+        // The environment sets a look, not only the sun's shadow.
+        bool HasLook() const { return HasEnvironment && (static_cast<uint32_t>(Environment.Flags) & static_cast<uint32_t>(SceneEnvironmentFlags::SunOnly)) == 0; }
         // One instance per draw, read by instanced draws (DrawConstants.InstanceBuffer).
         rg::GpuScene Instances;
     };

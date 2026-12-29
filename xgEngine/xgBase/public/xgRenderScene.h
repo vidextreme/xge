@@ -127,17 +127,7 @@ namespace xg
 
     inline constexpr const char* CameraDataKey = "xg.Camera";
 
-    XG_ENUM(flags)
-    enum class EnvironmentFlags : uint32_t
-    {
-        None = 0,
-        // Exponential fog towards FogColor past FogStart.
-        Fog = 1u << 0,
-        // The sun (Sun, or the first directional light with LightFlags::CastShadows) casts shadows.
-        SunShadows = 1u << 1,
-    };
-
-    // The tonemap curve of the output transform (xg::EnvironmentData::Tonemap). Neutral keeps colours below about 0.8
+    // The tonemap curve of the output transform (the xg.Output section of moods and pipelines). Neutral keeps colours below about 0.8
     // unchanged and rolls off the highlights; ACES is the fitted filmic curve; Reinhard is x / (1 + x); None clamps.
     XG_ENUM()
     enum class TonemapCurve : uint32_t
@@ -147,51 +137,6 @@ namespace xg
         Reinhard = 2,
         None = 3,
     };
-
-    // The scene's environment in the "xg.Environment" pool (the first element counts). Sun is the actor of the
-    // directional light that casts the shadow (0: the first one with LightFlags::CastShadows); it is a runtime id, so
-    // code that builds the scene sets it. Ambient (linear, times AmbientIntensity) adds to the ambient lights;
-    // Exposure multiplies the view's HDR colour before the output transform's Tonemap curve; SkyColor clears cameras
-    // whose Clear is skybox. Zero ShadowDistance, biases, ShadowStrength and ShadowResolution use the engine defaults
-    // (50 units, 0.0005, 0.02, 1, 2048). The sun's shadow has 1 to 4 ShadowCascades around the camera (0: 4), each a tile
-    // of a texture ShadowResolution wide. ShadowCascadeSplits are the ends of all but the last as shares of ShadowDistance,
-    // rising (first one 0: the balanced ones). 8-byte aligned.
-    XG_SERIALIZABLE(managed, key = "xg.Environment")
-    struct EnvironmentData
-    {
-        XG_FIELD(hide)
-        ActorID Sun;
-        EnvironmentFlags Flags;
-        XG_FIELD(min = 0, max = 8)
-        float Exposure;
-        XG_FIELD(type = Color)
-        float Ambient[4];
-        XG_FIELD(min = 0, max = 4)
-        float AmbientIntensity;
-        float FogStart;
-        XG_FIELD(min = 0, max = 1)
-        float FogDensity;
-        XG_FIELD(type = Color)
-        float FogColor[4];
-        XG_FIELD(type = Color)
-        float SkyColor[4];
-        XG_FIELD(notch = "m")
-        float ShadowDistance;
-        XG_FIELD(attr = "Segments(1024, 2048, 4096)", tooltip = "Width of the texture that the sun's cascades share.")
-        uint32_t ShadowResolution;
-        XG_FIELD(attr = ShadowCascades, tooltip = "Shadow maps of the sun around the camera. More are sharper up close.")
-        uint32_t ShadowCascades;
-        XG_FIELD(type = Vector3, attr = ShadowCascadeSplits)
-        float ShadowCascadeSplits[4];
-        float ShadowBias;
-        float ShadowNormalBias;
-        XG_FIELD(min = 0, max = 1)
-        float ShadowStrength;
-        TonemapCurve Tonemap;
-    };
-    static_assert(sizeof(EnvironmentData) == 120, "EnvironmentData is mirrored in managed code");
-
-    inline constexpr const char* EnvironmentDataKey = "xg.Environment";
 
     XG_ENUM(flags)
     enum class DebugLineFlags : uint32_t
@@ -314,7 +259,6 @@ namespace xg
         DebugLine = 3,
         RenderStats = 4,
         MeshRendererData = 5,
-        EnvironmentData = 6,
         // The render feature ABI (xgRenderPass.h).
         RenderFeatureTypeDesc = 7,
         RenderViewInfo = 8,
@@ -364,6 +308,35 @@ namespace xg
     };
     static_assert(sizeof(SceneRenderSettings) == 48, "SceneRenderSettings is mirrored in managed code");
 
+    // One entry of the mood stack as a camera sees it (GetMoodStack). Layer is 0 for the project's mood, 1 for a scene's, 2
+    // for a zone's and 3 for one a script pushed. Mood is zero without one and for a mood made by a script, whose id is
+    // Script. Actor is the zone; Id the scene's or the push handle. Weight counts the distance to a zone.
+    struct MoodStackEntry
+    {
+        ResourceGUID Mood;
+        uint64_t Actor;
+        uint64_t Id;
+        uint64_t Script;
+        uint32_t Layer;
+        int32_t Priority;
+        float Weight;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(MoodStackEntry) == 56, "MoodStackEntry is mirrored in managed code");
+
+    // A transition an editor shows without changing any scene, zone or push (SetMoodPreview). Weight is how far it is, 0 to
+    // 1. By Layer: 0 fades everything out down to the project's mood, 1 fades from the scene mood From to To, 2 fades in the
+    // zone of the actor Id wherever the camera is, 3 the pushed mood with the handle Id.
+    struct MoodPreview
+    {
+        ResourceGUID From;
+        ResourceGUID To;
+        uint64_t Id;
+        uint32_t Layer;
+        float Weight;
+    };
+    static_assert(sizeof(MoodPreview) == 48, "MoodPreview is mirrored in managed code");
+
     // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
     // frame (handed to the renderer before it renders, then cleared) and keeps the renderer's last statistics. Main thread
     // only.
@@ -380,7 +353,7 @@ namespace xg
         virtual uint32_t GetDebugLineCount() const = 0;
         // The renderer's last frame (false without a renderer). stats->Size limits how much is written.
         virtual bool GetRenderStats(RenderStats* stats) const = 0;
-        // The "xg.Environment" pool.
+        // Always 0: the pool is gone, moods and lights hold its values.
         virtual DataTypeID GetEnvironmentType() const = 0;
 
         // Render feature types and instances (xgRenderPass.h), forwarded to the renderer: 0 or nothing without one. The
@@ -480,5 +453,18 @@ namespace xg
         virtual float GetPushedMoodWeight(uint64_t handle) const = 0;
         // Drops the scene settings, pushed moods and script moods of a module and ends every scene fade at once.
         virtual void ClearMoods(uint32_t moduleId) = 0;
+        // The stack as of the last frame, lowest first, with the weights at position (3 floats; a NaN x: outside every zone).
+        // Zones that don't count there are included. Copies up to capacity entries and returns how many there are.
+        virtual uint32_t GetMoodStack(const float* position, MoodStackEntry* entries, uint32_t capacity) const = 0;
+        // The render settings of the loaded scenes of all modules. Copies up to capacity and returns how many there are.
+        virtual uint32_t GetSceneRenderSettings(SceneRenderSettings* scenes, uint32_t capacity) const = 0;
+        // An override (4 floats) of a mood made by a script; false without one.
+        virtual bool GetScriptMoodValue(uint64_t mood, const char* type, const char* setting, float* value) const = 0;
+        // Uses a script mood in place of a mood asset everywhere, for unsaved edits (0: the asset again).
+        virtual void SetMoodDraft(const ResourceGUID* mood, uint64_t scriptMood) = 0;
+        // Null ends the preview.
+        virtual void SetMoodPreview(const MoodPreview* preview) = 0;
+        // The width in texels of the texture the sun's cascades share, one per view (256 to 4096, a power of two; 2048 until it is set).
+        virtual void SetShadowResolution(uint32_t size) = 0;
     };
 }

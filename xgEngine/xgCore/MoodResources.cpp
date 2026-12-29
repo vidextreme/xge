@@ -130,8 +130,11 @@ namespace xg
             auto* overrides = static_cast<std::vector<LoadedOverride>*>(data);
             std::vector<RenderMoodOverride> records;
             records.reserve(overrides->size());
+            MoodReverb reverb;
             for (const LoadedOverride& entry : *overrides)
             {
+                if (reverb.Read(entry.Type.c_str(), entry.Setting.c_str(), entry.Value[0]))
+                    continue;
                 RenderMoodOverride record = {};
                 record.Type = entry.Type.c_str();
                 record.Setting = entry.Setting.c_str();
@@ -142,10 +145,10 @@ namespace xg
             desc.Size = sizeof(RenderMoodDesc);
             desc.OverrideCount = static_cast<uint32_t>(records.size());
             desc.Overrides = records.data();
-            const uint64_t mood = context->Target->CreateRenderMood(&desc);
+            const uint64_t mood = context->Target ? context->Target->CreateRenderMood(&desc) : 0;
             MoodResourceInfo* info = nullptr;
-            if (mood != 0)
-                info = new MoodResourceInfo{ mood, desc.OverrideCount, 0 };
+            if (mood != 0 || !context->Target)
+                info = new MoodResourceInfo{ mood, desc.OverrideCount, reverb };
             delete overrides;
             *outData = info;
             return info != nullptr;
@@ -163,8 +166,6 @@ namespace xg
 
     ResourceTypeID RegisterMoodResources(ResourceSystem& resources, uint32_t moduleId, Renderer* renderer)
     {
-        if (!renderer)
-            return 0;
         _context.Resources = &resources;
         _context.Target = renderer;
         const ResourceTypeDesc desc{ MoodResourceType, &LoadMood, &UnloadMood, &_context, &FinalizeMood, ResourceTypeFlags::Async };

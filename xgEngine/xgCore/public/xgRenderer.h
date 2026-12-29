@@ -348,6 +348,8 @@ namespace xg {
         // The view may show its last picture again while nothing it draws changed. Render features that move by themselves
         // stand still meanwhile. The renderer decides whether it's worth it: it draws every frame on a GPU.
         KeepUnchanged = 1u << 6,
+        // Mood zones don't change this view; the project's, the scene's and the scripts' moods still do.
+        NoMoodZones = 1u << 7,
     };
 
     enum class SceneCameraFlags : uint32_t
@@ -385,6 +387,8 @@ namespace xg {
         None = 0,
         // Exponential fog towards FogColor (density in FogColor[3]) past FogStart.
         Fog = 1u << 0,
+        // Only ShadowLight and the Shadow fields count; the look comes from the moods and the engine's defaults.
+        SunOnly = 1u << 1,
     };
 
     // The scene's environment (SetSceneEnvironment / SetRenderWorldEnvironment), resolved by the engine: Ambient is linear

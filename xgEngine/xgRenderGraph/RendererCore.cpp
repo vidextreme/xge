@@ -185,7 +185,7 @@ namespace xg {
         ViewEnvironmentInput InputOf(const RenderWorld& world, int32_t tonemap)
         {
             ViewEnvironmentInput input;
-            input.Scene = world.HasEnvironment ? &world.Environment : nullptr;
+            input.Scene = world.HasLook() ? &world.Environment : nullptr;
             input.AmbientLights = std::any_of(world.Lights.begin(), world.Lights.end(), [](const SceneLight& light) { return light.Type == LightType::Ambient; });
             input.Tonemap = tonemap;
             return input;
@@ -1325,7 +1325,7 @@ namespace xg {
         input.ClearColor[3] = clear.a;
         const float eye[3] = { view.Camera.Eye.x, view.Camera.Eye.y, view.Camera.Eye.z };
         const bool moods = view.World == 0 && (kind == rg::ViewKind::Scene || kind == rg::ViewKind::Game);
-        view.Environment = _external.EnvironmentAt(input, moods ? eye : nullptr);
+        view.Environment = _external.EnvironmentAt(input, !moods ? nullptr : HasFlag(view.Flags, RenderViewFlags::NoMoodZones) ? NoMoodZonesPosition : eye);
         return shown;
     }
 
@@ -3079,13 +3079,13 @@ namespace xg {
         const RenderWorld& world = _resources.Worlds[0];
         ViewEnvironmentInput input = InputOf(world, _tonemaps[static_cast<uint32_t>(rg::ViewKind::Game)]);
         const EnvironmentSection defaults = DefaultEnvironmentSection();
-        std::copy_n(world.HasEnvironment ? world.Environment.SkyColor : defaults.SkyColor, 4, input.ClearColor);
+        std::copy_n(world.HasLook() ? world.Environment.SkyColor : defaults.SkyColor, 4, input.ClearColor);
         return _external.GetSectionAt(*section, input, position, data, size);
     }
 
     uint64_t RendererCore::GetRenderMoodAt(const char* type, const char* setting, const float* position) const
     {
-        return _external.MoodAt(type, setting, position, _resources.Worlds[0].HasEnvironment);
+        return _external.MoodAt(type, setting, position, _resources.Worlds[0].HasLook());
     }
 
 }

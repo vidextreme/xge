@@ -1694,7 +1694,7 @@ namespace xg {
             {
                 const RenderViewCamera& camera = view->View->Camera;
                 const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };
-                BlendAt(*feature, eye, context->ViewSettings);
+                BlendAt(*feature, HasFlag(view->View->Flags, RenderViewFlags::NoMoodZones) ? NoMoodZonesPosition : eye, context->ViewSettings);
             }
             const XG_RenderSetupFn setupFn = type->Setup;
             void* user = feature->User;

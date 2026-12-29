@@ -158,6 +158,13 @@ namespace xg
                 XG_RenderSetLightShadowAtlas(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, size);
         }
 
+        // The width in texels of the texture the sun's cascades share, one per view: 1024 (4 MB), 2048 (16 MB) or 4096 (64 MB).
+        public static void SetShadowResolution(uint size)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderSetShadowResolution(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, size);
+        }
+
         // How the shadows of lights with a size (Light.SourceAngle, Light.SourceRadius) are smoothed.
         public static void SetSoftShadows(SoftShadows way)
         {
@@ -247,6 +254,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetLightShadowAtlas")]
         private static partial void XG_RenderSetLightShadowAtlas(nint engine, uint moduleId, uint size);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetShadowResolution")]
+        private static partial void XG_RenderSetShadowResolution(nint engine, uint moduleId, uint size);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetSoftShadows")]
         private static partial void XG_RenderSetSoftShadows(nint engine, uint moduleId, uint way);

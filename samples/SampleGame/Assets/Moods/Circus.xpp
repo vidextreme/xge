@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "3628c85781fb47d4825962ba4f474a03",
+    "tags": [],
+    "items": [
+      {
+        "kind": "mood",
+        "path": "",
+        "guid": "48f055507bf545bc9cc93da0b656740d"
+      }
+    ]
+  },
+  "features": {
+    "xg.Environment": {
+      "Ambient": [
+        0.55,
+        0.62,
+        0.75,
+        1
+      ],
+      "AmbientIntensity": 0.3,
+      "SkyColor": [
+        0.42,
+        0.56,
+        0.74,
+        1
+      ],
+      "Fog": 1,
+      "FogColor": [
+        0.62,
+        0.7,
+        0.8,
+        1
+      ],
+      "FogStart": 15,
+      "FogDensity": 0.03,
+      "Exposure": 1
+    }
+  }
+}

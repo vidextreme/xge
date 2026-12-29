@@ -37,6 +37,8 @@ namespace xg
         void ApplyConfig();
         void AttachRenderer(Renderer* renderer);
         void DetachRenderer();
+        // Moods load with or without a renderer; their resource type changes with it.
+        void UseMoodResources();
 
         Engine* _engine = nullptr;
         uint32_t _moduleId = 0;

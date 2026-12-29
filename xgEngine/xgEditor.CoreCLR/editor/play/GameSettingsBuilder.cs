@@ -30,6 +30,7 @@ namespace xgEditor.CoreCLR
                 RenderTier = PipelineRuntime.ProjectTier.ToString().ToLowerInvariant(),
                 RenderPipeline = PipelineRuntime.ProjectGamePipeline,
                 LightShadowAtlas = PipelineRuntime.ProjectLightShadowAtlas,
+                ShadowResolution = PipelineRuntime.ProjectShadowResolution,
                 SoftShadows = PipelineRuntime.ProjectSoftShadows,
                 RenderMood = PipelineRuntime.ProjectMood,
                 PhysicsJSON = PhysicsRuntime.Current.ToConfigTable().ToJsonString(),

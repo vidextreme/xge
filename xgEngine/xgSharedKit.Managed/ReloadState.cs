@@ -318,7 +318,7 @@ namespace xg
             if (added.Count == 0 || fields.Values.Distinct().Any(f => !added.Contains(f) && !saved.ContainsKey(f.Name)))
                 return;
             foreach (FieldInfo field in added)
-                if (!saved.ContainsKey(field.Name))
+                if (!saved.ContainsKey(field.Name) && !field.GetCustomAttribute<AddedLaterAttribute>()!.KeepsDefault)
                     field.SetValue(target, Activator.CreateInstance(field.FieldType));
         }
 

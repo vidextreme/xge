@@ -26,7 +26,8 @@
       "7c6e57ba650b4537a125597d030aac01": "Assets/Controls/Player.xcc",
       "8bf14d2e274d44d9a81e4533a613f5de": "Kits/xg.SampleKits.DLCFun/Materials/Red.xcm",
       "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
-      "975750a9e47d4db4b96df95ab5a15408": "Assets/RenderTextures/Mirror.xrt"
+      "975750a9e47d4db4b96df95ab5a15408": "Assets/RenderTextures/Mirror.xrt",
+      "3628c85781fb47d4825962ba4f474a03": "Assets/Moods/Circus.xpp"
     }
   },
   "groups": [
@@ -71,6 +72,9 @@
       "parent": null
     }
   ],
+  "settings": {
+    "mood": "3628c85781fb47d4825962ba4f474a03"
+  },
   "actors": [
     {
       "id": "81533dbf5ab144a893f62c492f551635",
@@ -4962,6 +4966,22 @@
               "InnerSpotAngle": {
                 "type": "System.Single",
                 "value": 30
+              },
+              "ShadowDistance": {
+                "type": "System.Single",
+                "value": 50
+              },
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "ShadowBias": {
+                "type": "System.Single",
+                "value": 0.0005
+              },
+              "ShadowNormalBias": {
+                "type": "System.Single",
+                "value": 0.02
               }
             }
           ]
@@ -5234,112 +5254,6 @@
               "InnerSpotAngle": {
                 "type": "System.Single",
                 "value": 30
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "e02708719ab54d2cabdbe9958060908d",
-      "name": "Environment",
-      "parent": null,
-      "group": "fba344edeec2466293b273eeb609cc76",
-      "transform": {
-        "position": [
-          0,
-          0,
-          0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          -0.0,
-          1.0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "components": [
-        {
-          "id": "50e80d9921404b43",
-          "type": "xg.SceneEnvironment, xgSharedKit.Managed",
-          "fields": {},
-          "data": [
-            {
-              "Flags": {
-                "type": "xg.EnvironmentFlags",
-                "value": "Fog, SunShadows"
-              },
-              "Exposure": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "Ambient": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.55,
-                  "g": 0.62,
-                  "b": 0.75,
-                  "a": 1
-                }
-              },
-              "AmbientIntensity": {
-                "type": "System.Single",
-                "value": 0.3
-              },
-              "FogStart": {
-                "type": "System.Single",
-                "value": 15
-              },
-              "FogDensity": {
-                "type": "System.Single",
-                "value": 0.03
-              },
-              "ShadowDistance": {
-                "type": "System.Single",
-                "value": 50
-              },
-              "FogColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.62,
-                  "g": 0.7,
-                  "b": 0.8,
-                  "a": 1
-                }
-              },
-              "SkyColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.42,
-                  "g": 0.56,
-                  "b": 0.74,
-                  "a": 1
-                }
-              },
-              "ShadowBias": {
-                "type": "System.Single",
-                "value": 0.0005
-              },
-              "ShadowNormalBias": {
-                "type": "System.Single",
-                "value": 0.02
-              },
-              "ShadowStrength": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "ShadowResolution": {
-                "type": "System.UInt32",
-                "value": 2048
-              },
-              "Tonemap": {
-                "type": "xg.TonemapCurve",
-                "value": "Neutral"
               }
             }
           ]

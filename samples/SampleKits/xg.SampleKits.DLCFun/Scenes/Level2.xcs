@@ -13,7 +13,9 @@
         "guid": "95694d5b0d05507599d9904c97852714"
       }
     ],
-    "names": {}
+    "names": {
+      "d1b65f5dd699405296f4f78910e7236f": "Kits/xg.SampleKits.DLCFun/Moods/Level2.xpp"
+    }
   },
   "groups": [
     {
@@ -67,6 +69,9 @@
       "parent": null
     }
   ],
+  "settings": {
+    "mood": "d1b65f5dd699405296f4f78910e7236f"
+  },
   "actors": [
     {
       "id": "b2ab73290e9a44188a6111983775488f",
@@ -130,6 +135,22 @@
               "InnerSpotAngle": {
                 "type": "System.Single",
                 "value": 30
+              },
+              "ShadowDistance": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "ShadowBias": {
+                "type": "System.Single",
+                "value": 0.0005
+              },
+              "ShadowNormalBias": {
+                "type": "System.Single",
+                "value": 0.02
               }
             }
           ]
@@ -88957,86 +88978,6 @@
         ]
       },
       "components": [
-        {
-          "id": "b12fdce720ed4f86",
-          "type": "xg.SceneEnvironment, xgSharedKit.Managed",
-          "fields": {},
-          "data": [
-            {
-              "Flags": {
-                "type": "xg.EnvironmentFlags",
-                "value": "Fog, SunShadows"
-              },
-              "Exposure": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "Ambient": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.55,
-                  "g": 0.62,
-                  "b": 0.75,
-                  "a": 1
-                }
-              },
-              "AmbientIntensity": {
-                "type": "System.Single",
-                "value": 0.5
-              },
-              "FogStart": {
-                "type": "System.Single",
-                "value": 80
-              },
-              "FogDensity": {
-                "type": "System.Single",
-                "value": 0.004
-              },
-              "ShadowDistance": {
-                "type": "System.Single",
-                "value": 60
-              },
-              "FogColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.95,
-                  "g": 0.6,
-                  "b": 0.5,
-                  "a": 1
-                }
-              },
-              "SkyColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.95,
-                  "g": 0.6,
-                  "b": 0.5,
-                  "a": 1
-                }
-              },
-              "ShadowBias": {
-                "type": "System.Single",
-                "value": 0.0005
-              },
-              "ShadowNormalBias": {
-                "type": "System.Single",
-                "value": 0.02
-              },
-              "ShadowStrength": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "ShadowResolution": {
-                "type": "System.UInt32",
-                "value": 2048
-              },
-              "Tonemap": {
-                "type": "xg.TonemapCurve",
-                "value": "Neutral"
-              }
-            }
-          ]
-        },
         {
           "id": "4af3b7b1e6af4db0",
           "type": "SampleGame.NearestLights, SampleGame.CoreCLR",

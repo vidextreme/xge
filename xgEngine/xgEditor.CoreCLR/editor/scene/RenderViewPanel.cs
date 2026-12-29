@@ -121,6 +121,7 @@ namespace xgEditor.CoreCLR
                 DrawViewport(viewport);
             }
             UpdateView();
+            NoteUse();
 
             int width = _state.PixelWidth;
             int height = _state.PixelHeight;
@@ -181,6 +182,18 @@ namespace xgEditor.CoreCLR
                     _histogramValid = SceneViews.GetHistogram(_view, histogram) != 0;
             }
             UpdateSplitView(width, height, &camera, flags);
+        }
+
+        // The Scene or Game view that was clicked last, or the one that shows when the other doesn't.
+        internal static RenderViewPanel? LastUsed { get; private set; }
+        private long _drawnAt;
+
+        private void NoteUse()
+        {
+            _drawnAt = Environment.TickCount64;
+            const SceneViewFlags Buttons = SceneViewFlags.LeftDown | SceneViewFlags.RightDown | SceneViewFlags.MiddleDown;
+            if ((_state.Flags & Buttons) != 0 || LastUsed is null || !LastUsed.IsOpen || _drawnAt - LastUsed._drawnAt > 500)
+                LastUsed = this;
         }
 
         private static void SendDebug(ulong view, ViewDebugSide side, bool histogram, ref DebugSent sent)

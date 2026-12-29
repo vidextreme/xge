@@ -13,7 +13,11 @@
         "guid": "5bc87fa6b4a443869b445b18a72d86b3"
       }
     ],
-    "names": {}
+    "names": {
+      "c53d19777d2b40de8c1a0ef186d56477": "Assets/Moods/Hall Reverb.xpp",
+      "86dcfd02567a4eb79e95ba13e5f64c69": "Assets/Moods/Closet Reverb.xpp",
+      "9d84ae0f7659401e9bca47d1a8d6b002": "Assets/Moods/AudioRooms.xpp"
+    }
   },
   "groups": [
     {
@@ -37,6 +41,9 @@
       "parent": null
     }
   ],
+  "settings": {
+    "mood": "9d84ae0f7659401e9bca47d1a8d6b002"
+  },
   "actors": [
     {
       "id": "58f9760848fb46e6bc3d5ac2eebdb820",
@@ -3487,13 +3494,34 @@
       "components": [
         {
           "id": "f08dda42d0304afe",
-          "type": "xg.ReverbZone, xgSharedKit.Managed",
+          "type": "xg.MoodZone, xgSharedKit.Managed",
           "fields": {},
           "data": [
             {
+              "Mood": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14212544000042942686,
+                    "Lo": 10095397945216427127
+                  }
+                }
+              },
               "Shape": {
-                "type": "xg.ReverbZoneShape",
+                "type": "xg.MoodZoneShape",
                 "value": "Box"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Weight": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "BlendDistance": {
+                "type": "System.Single",
+                "value": 1
               },
               "Size": {
                 "type": "xg.math.Vector3",
@@ -3502,22 +3530,6 @@
                   "y": 3,
                   "z": 10
                 }
-              },
-              "BlendDistance": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "Decay": {
-                "type": "System.Single",
-                "value": 2.6
-              },
-              "Wet": {
-                "type": "System.Single",
-                "value": 0.45
-              },
-              "Priority": {
-                "type": "System.Int32",
-                "value": 0
               }
             }
           ]
@@ -3550,13 +3562,34 @@
       "components": [
         {
           "id": "dc53bbb370124864",
-          "type": "xg.ReverbZone, xgSharedKit.Managed",
+          "type": "xg.MoodZone, xgSharedKit.Managed",
           "fields": {},
           "data": [
             {
+              "Mood": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9717920282441305783,
+                    "Lo": 11427244224147770473
+                  }
+                }
+              },
               "Shape": {
-                "type": "xg.ReverbZoneShape",
+                "type": "xg.MoodZoneShape",
                 "value": "Box"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 1
+              },
+              "Weight": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "BlendDistance": {
+                "type": "System.Single",
+                "value": 0.5
               },
               "Size": {
                 "type": "xg.math.Vector3",
@@ -3565,22 +3598,6 @@
                   "y": 3,
                   "z": 4
                 }
-              },
-              "BlendDistance": {
-                "type": "System.Single",
-                "value": 0.5
-              },
-              "Decay": {
-                "type": "System.Single",
-                "value": 0.35
-              },
-              "Wet": {
-                "type": "System.Single",
-                "value": 0.12
-              },
-              "Priority": {
-                "type": "System.Int32",
-                "value": 1
               }
             }
           ]
@@ -4245,92 +4262,14 @@
               "InnerSpotAngle": {
                 "type": "System.Single",
                 "value": 30
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cae3e8af835e47fc83a15c3e5f1f3be7",
-      "name": "Environment",
-      "parent": null,
-      "group": "fcdddf8dcc0942d3adb45b68646eade1",
-      "transform": {
-        "position": [
-          0,
-          0,
-          0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          -0.0,
-          1.0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "components": [
-        {
-          "id": "b20571c2720f4738",
-          "type": "xg.SceneEnvironment, xgSharedKit.Managed",
-          "fields": {},
-          "data": [
-            {
-              "Flags": {
-                "type": "xg.EnvironmentFlags",
-                "value": "Fog, SunShadows"
-              },
-              "Exposure": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "Ambient": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.55,
-                  "g": 0.62,
-                  "b": 0.75,
-                  "a": 1
-                }
-              },
-              "AmbientIntensity": {
-                "type": "System.Single",
-                "value": 0.3
-              },
-              "FogStart": {
-                "type": "System.Single",
-                "value": 25
-              },
-              "FogDensity": {
-                "type": "System.Single",
-                "value": 0.03
               },
               "ShadowDistance": {
                 "type": "System.Single",
                 "value": 50
               },
-              "FogColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.62,
-                  "g": 0.7,
-                  "b": 0.8,
-                  "a": 1
-                }
-              },
-              "SkyColor": {
-                "type": "xg.math.Color",
-                "value": {
-                  "r": 0.42,
-                  "g": 0.56,
-                  "b": 0.74,
-                  "a": 1
-                }
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
               },
               "ShadowBias": {
                 "type": "System.Single",
@@ -4339,18 +4278,6 @@
               "ShadowNormalBias": {
                 "type": "System.Single",
                 "value": 0.02
-              },
-              "ShadowStrength": {
-                "type": "System.Single",
-                "value": 1
-              },
-              "ShadowResolution": {
-                "type": "System.UInt32",
-                "value": 2048
-              },
-              "Tonemap": {
-                "type": "xg.TonemapCurve",
-                "value": "Neutral"
               }
             }
           ]

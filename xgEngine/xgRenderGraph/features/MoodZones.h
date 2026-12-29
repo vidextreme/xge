@@ -1,14 +1,14 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// Mood zones (xg::SceneMoodZone): how much a zone applies at a point, and the blend of the moods of every
-// zone into one feature instance's settings block. Pure math over the renderer ABI records, so the headless verify
+// Mood zones (xg::SceneMoodZone): the blend of the moods of every zone into one feature instance's settings block. Pure math over the renderer ABI records, so the headless verify
 // suite compiles it directly.
 #pragma once
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
+#include "xgMoodZones.h"
 #include "xgRenderer.h"
 #include "xgRenderPass.h"
 
@@ -69,13 +69,6 @@ namespace xg {
     // The settings of the sections, as feature types declare theirs.
     const std::vector<XG_RenderSettingDesc>& EnvironmentSectionSettings();
     const std::vector<XG_RenderSettingDesc>& OutputSectionSettings();
-
-    // 1 inside the shape, falling to 0 over BlendDistance outside it (0 past it). Weight is applied by
-    // BlendMoodSettings.
-    float MoodZoneInfluence(const SceneMoodZone& zone, const float* position);
-
-    // Sorts by layer, then priority, keeping the given order between equal ones.
-    void SortMoodZones(std::vector<SceneMoodZone>& zones);
 
     // Blends the overrides of typeId's settings from every zone (sorted by SortMoodZones) that applies at position into
     // block, layer by layer and priority by priority. Zones of equal priority mix: the average of those that set a value,

@@ -24,9 +24,14 @@ namespace xgEditor.CoreCLR
             Tooltip = "Add an opening that sound passes, such as a doorway")]
         public static void CreatePortal() => Create<AudioPortal>("Audio Portal");
 
-        [ToolButton("Create Reverb Zone", Category = "Audio", Group = "Create", Icon = nameof(Icon.Sphere), Priority = 2,
-            Tooltip = "Add a room's echo")]
-        public static void CreateZone() => Create<ReverbZone>("Reverb Zone");
+        [ToolButton("Create Mood Zone", Category = "Audio", Group = "Create", Icon = nameof(Icon.Lighting), Priority = 2,
+            Tooltip = "Add a place with its own look and echo. Its mood holds both")]
+        public static void CreateZone() => Create<MoodZone>("Mood Zone", zone =>
+        {
+            zone.Shape = MoodZoneShape.Box;
+            zone.Size = new Vector3(10.0f, 5.0f, 10.0f);
+            zone.BlendDistance = 2.0f;
+        });
 
         [ToolButton("Audio Events", Category = "Audio", Group = "Panels", Icon = nameof(Icon.Note), Priority = 0, Tooltip = "Open the Audio Events panel")]
         public static void OpenEvents() => AudioEventsPanel.Open(null);
@@ -45,17 +50,12 @@ namespace xgEditor.CoreCLR
             Tooltip = "The selected Audio Source's rays during play: green clear, amber through a wall, red blocked, cyan through a portal")]
         public static bool Rays(bool on) => Show(AudioOverlays.Rays, on);
 
-        [ToolToggle("Reverb Zones", Category = "Audio", Group = "Overlays", Icon = nameof(Icon.Sphere), Priority = 2, State = nameof(ShowsZones),
-            Tooltip = "Every Reverb Zone")]
-        public static bool Zones(bool on) => Show(AudioOverlays.ReverbZones, on);
-
         [ToolToggle("Portals", Category = "Audio", Group = "Overlays", Icon = nameof(Icon.Rect), Priority = 3, State = nameof(ShowsPortals),
             Tooltip = "Every Audio Portal, and the selected one's handles")]
         public static bool Portals(bool on) => Show(AudioOverlays.Portals, on);
 
         public static bool ShowsDistances() => AudioGizmos.Shows(AudioOverlays.Distances);
         public static bool ShowsRays() => AudioGizmos.Shows(AudioOverlays.Rays);
-        public static bool ShowsZones() => AudioGizmos.Shows(AudioOverlays.ReverbZones);
         public static bool ShowsPortals() => AudioGizmos.Shows(AudioOverlays.Portals);
 
         private static bool Show(AudioOverlays overlay, bool on)
@@ -64,12 +64,13 @@ namespace xgEditor.CoreCLR
             return on;
         }
 
-        private static void Create<T>(string name) where T : Component, new()
+        private static void Create<T>(string name, Action<T>? set = null) where T : Component, new()
         {
             if (SceneManager.CreateActor(name, SceneManager.CurrentPlace()) is not { } actor)
                 return;
             actor.AddTransform();
-            actor.AddComponent<T>();
+            T component = actor.AddComponent<T>();
+            set?.Invoke(component);
             SceneManager.Touch(SceneManager.SceneOf(actor.ID));
             SceneCommands.Select(actor);
         }

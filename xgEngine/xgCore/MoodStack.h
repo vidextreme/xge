@@ -19,6 +19,7 @@ namespace xg
         struct Look
         {
             ResourceGUID Mood = {};
+            uint32_t Scene = 0;
             float Weight = 1.0f;
             float Duration = 0.0f;
             float Elapsed = 0.0f;
@@ -74,8 +75,15 @@ namespace xg
             Erase(moduleId);
             Reconcile(before);
             _looks.erase(_looks.begin(), _looks.end() - 1);
-            _looks.front() = { _looks.front().Mood };
+            _looks.front() = { _looks.front().Mood, _looks.front().Scene };
             _pushed.erase(std::remove_if(_pushed.begin(), _pushed.end(), [&](const Pushed& p) { return p.ModuleId == moduleId; }), _pushed.end());
+        }
+
+        uint32_t CopyScenes(SceneRenderSettings* out, uint32_t capacity) const
+        {
+            for (size_t i = 0; out && i < _scenes.size() && i < capacity; ++i)
+                out[i] = _scenes[i].Settings;
+            return static_cast<uint32_t>(_scenes.size());
         }
 
         // The settings of the scene in use; null when no scene has a pipeline or a mood.
@@ -225,6 +233,7 @@ namespace xg
             {
                 _current = next;
                 _looks.back().Mood = next.Mood;
+                _looks.back().Scene = next.Id;
                 return;
             }
             const bool arrived = next.Id != 0 && !Contains(before, next.Id);
@@ -234,14 +243,14 @@ namespace xg
             _current = next;
             if (!(duration > 0.0f))
             {
-                _looks.assign(1, Look{ next.Mood });
+                _looks.assign(1, Look{ next.Mood, next.Id });
                 return;
             }
-            _looks.push_back({ next.Mood, 0.0f, duration, 0.0f });
+            _looks.push_back({ next.Mood, next.Id, 0.0f, duration, 0.0f });
             if (_looks.size() > MaxLooks)
             {
                 _looks.erase(_looks.begin());
-                _looks.front() = { _looks.front().Mood };
+                _looks.front() = { _looks.front().Mood, _looks.front().Scene };
             }
         }
 

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "c53d19777d2b40de8c1a0ef186d56477",
+    "tags": [],
+    "items": [
+      {
+        "kind": "mood",
+        "path": "",
+        "guid": "1340ff002f2542279802e0fa2fcca93f"
+      }
+    ]
+  },
+  "audio": "override",
+  "features": {
+    "xg.Reverb": {
+      "Wet": 0.45,
+      "Decay": 2.6
+    }
+  }
+}

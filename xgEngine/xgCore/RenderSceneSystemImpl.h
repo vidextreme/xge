@@ -9,6 +9,7 @@
 #include "xgTransforms.h"
 #include "LightSystemImpl.h"
 #include "NoCodeFeatures.h"
+#include "MoodReverb.h"
 #include "MoodStack.h"
 #include "RenderPipelines.h"
 
@@ -26,7 +27,7 @@ namespace xg
         void Detach();
 
         DataTypeID GetCameraType() const override { return _cameraType; }
-        DataTypeID GetEnvironmentType() const override { return _environmentType; }
+        DataTypeID GetEnvironmentType() const override { return 0; }
         DataTypeID GetMoodZoneType() const override { return _moodZoneType; }
         bool AddDebugLines(const DebugLine* lines, uint32_t count) override;
         uint32_t GetDebugLineCount() const override { return static_cast<uint32_t>(_lines.size()); }
@@ -64,6 +65,7 @@ namespace xg
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
         void SetSoftShadows(uint32_t way) override;
+        void SetShadowResolution(uint32_t size) override { _shadowResolution = size; }
         void SetProjectMood(const ResourceGUID* mood) override { _projectMood = mood ? *mood : ResourceGUID{}; }
         bool GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const override;
         void SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count) override;
@@ -78,6 +80,11 @@ namespace xg
         bool PopMood(uint64_t handle, float fadeSeconds) override { return _stack.Pop(handle, fadeSeconds); }
         float GetPushedMoodWeight(uint64_t handle) const override { return _stack.WeightOf(handle); }
         void ClearMoods(uint32_t moduleId) override;
+        uint32_t GetMoodStack(const float* position, MoodStackEntry* entries, uint32_t capacity) const override;
+        uint32_t GetSceneRenderSettings(SceneRenderSettings* scenes, uint32_t capacity) const override { return _stack.CopyScenes(scenes, capacity); }
+        bool GetScriptMoodValue(uint64_t mood, const char* type, const char* setting, float* value) const override;
+        void SetMoodDraft(const ResourceGUID* mood, uint64_t scriptMood) override;
+        void SetMoodPreview(const MoodPreview* preview) override { _moodPreview = preview ? *preview : MoodPreview{ {}, {}, 0, NoMoodPreview, 0.0f }; }
         float GetRenderScale() const override;
 
         // The renderer features go to (null while none is loaded).
@@ -87,13 +94,16 @@ namespace xg
         void SetTextureResources(ResourceSystem* resources, ResourceTypeID textureType);
         // Where zones find their moods (the "mood" resource type). Null releases them (before the type goes away).
         void SetMoodResources(ResourceSystem* resources, ResourceTypeID moodType);
+        ResourceTypeID GetMoodResourceType() const { return _moodType; }
+        // The stack as of the last Submit, sorted: the moods that have loaded, and each scene's part while scenes fade.
+        const std::vector<MoodEntry>& GetMoodEntries() const { return _moodEntries; }
         // Where the assigned render pipelines load from (the "pipeline" resource type). Null releases them.
         void SetPipelineResources(ResourceSystem* resources, ResourceTypeID pipelineType);
         // Where the no-code feature types (xg.FullscreenPass, xg.DrawObjects) find the shaders and materials their
         // settings name. Null releases them (before those types go away).
         void SetPassResources(ResourceSystem* resources, ResourceTypeID shaderType, ResourceTypeID materialType);
 
-        // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
+        // Hands the frame's cameras, sun shadow and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
         void Submit(Renderer* renderer, const LightSystemImpl* lights, float dt);
         // Reads the renderer's statistics of the frame it just rendered (after Render).
@@ -144,6 +154,7 @@ namespace xg
             uint64_t Rendered = 0;
             bool Changed = true;
             bool Released = false;
+            MoodReverb Reverb;
             std::vector<Value> Values;
         };
 
@@ -151,16 +162,27 @@ namespace xg
         // Whether a mood asset has loaded, or never will.
         bool IsMoodSettled(const ResourceGUID& mood);
         ScriptMood* FindScriptMood(uint64_t id);
-        uint64_t UseScriptMood(uint64_t id);
+        // What a mood in the stack holds. Ready: it has loaded, or it was made by a script.
+        struct MoodContent
+        {
+            bool Ready = false;
+            uint64_t Rendered = 0;
+            MoodReverb Reverb;
+        };
+        MoodContent UseScriptMood(uint64_t id);
         // Drops the released script moods that aren't pushed anymore.
         void PruneScriptMoods();
-        // The renderer's id of a mood; 0 until it has loaded.
-        uint64_t UseMood(const ResourceGUID& mood);
-        void AddLayerMood(uint64_t mood, MoodLayer layer, float weight, int32_t priority);
+        // A mood asset, or the draft in its place.
+        MoodContent UseMood(const ResourceGUID& mood);
+        MoodContent UseMoodAsset(const ResourceGUID& mood);
+        MoodEntry& AddMood(const MoodContent& mood, const ResourceGUID& asset, const SceneMoodZone& zone, uint64_t id, ActorID actor = 0);
+        // How much is left of what lies over the project's look while the preview fades down to it.
+        float PreviewKeeps(MoodLayer layer, uint64_t id, float weight) const;
+        static SceneMoodZone LayerZone(MoodLayer layer, float weight, int32_t priority);
         void ReleaseMood(const MoodUse& use);
         void SubmitTonemaps();
         void ReleaseMoods();
-        bool CollectEnvironment(const LightSystemImpl* lights);
+        bool CollectSun(const LightSystemImpl* lights);
         void UseTarget(ActorID actor, const ResourceGUID& texture);
         void ReleaseTargets();
         void SubmitTargets(Renderer* renderer);
@@ -172,9 +194,9 @@ namespace xg
         bool _hasPipelineBudget = false;
         float _renderScale = 0.0f;
         uint32_t _lightShadowAtlas = 4096;
+        uint32_t _shadowResolution = 2048;
         uint32_t _softShadows = 0;
         DataTypeID _cameraType = 0;
-        DataTypeID _environmentType = 0;
         DataTypeID _moodZoneType = 0;
         ResourceSystem* _moodResources = nullptr;
         ResourceTypeID _moodType = 0;
@@ -182,9 +204,18 @@ namespace xg
         RenderPipelines _pipelines;
         NoCodeFeatures _noCode;
         std::vector<SceneMoodZone> _moodZones;
+        std::vector<MoodEntry> _moodEntries;
         ResourceGUID _projectMood = {};
         MoodStack _stack;
         std::vector<ScriptMood> _scriptMoods;
+        struct MoodDraft
+        {
+            ResourceGUID Mood = {};
+            uint64_t Script = 0;
+        };
+        std::vector<MoodDraft> _moodDrafts;
+        static constexpr uint32_t NoMoodPreview = 0xffffffffu;
+        MoodPreview _moodPreview = { {}, {}, 0, NoMoodPreview, 0.0f };
         uint64_t _nextScriptMood = 1;
         int32_t _sentTonemaps[4] = { -1, -1, -1, -1 };
         bool _moodZonesSubmitted = false;

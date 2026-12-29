@@ -16,6 +16,8 @@ namespace xg.imui
         Entry,
         Terminus,
         Signal,
+        // One line, for long lists.
+        Row,
     }
 
     public enum GraphNodeState
@@ -90,10 +92,19 @@ namespace xg.imui
         public bool Muted;
         // Shown as running without running.
         public bool ActedOut;
+        // Small icons on a faint tile, in place of Icon.
+        public (Icon Icon, Color32 Color)[] Parts = Array.Empty<(Icon, Color32)>();
+        // At the right end of the title.
+        public GraphChip? Badge;
+        // At the right end of the second line (of the only one in a Row).
+        public string Detail = string.Empty;
+        // 0 to 1: a bar along the bottom; below 0 without one.
+        public float Weight = -1.0f;
+        public bool Highlighted;
 
         public bool IsPill => Shape is GraphNodeShape.Start or GraphNodeShape.Entry;
         public float Width => IsPill ? NodeGraphLayout.PillWidth : NodeGraphLayout.NodeWidth;
-        public float Height => IsPill ? NodeGraphLayout.PillHeight : Pins.Count > 0 ? NodeGraphLayout.PinTop + 5.0f + Pins.Count * NodeGraphLayout.PinStep : NodeGraphLayout.NodeHeight;
+        public float Height => IsPill ? NodeGraphLayout.PillHeight : Shape == GraphNodeShape.Row ? NodeGraphLayout.RowHeight : Pins.Count > 0 ? NodeGraphLayout.PinTop + 5.0f + Pins.Count * NodeGraphLayout.PinStep : NodeGraphLayout.NodeHeight;
         public Rect Bounds => Rect.FromXYWH(Position.x, Position.y, Width, Height);
     }
 
@@ -112,6 +123,11 @@ namespace xg.imui
         // Its place among several wires of one pin, 0 when it is the only one.
         public int Order;
         public bool Lit;
+        // In place of the colour of its kind.
+        public Color32? Color;
+        public bool Dashed;
+        // Leaves at the right (true) or the bottom; null: whichever is closer.
+        public bool? Side;
     }
 
     // A coloured area behind the nodes.
@@ -157,6 +173,7 @@ namespace xg.imui
     {
         public const float NodeWidth = 200.0f;
         public const float NodeHeight = 50.0f;
+        public const float RowHeight = 24.0f;
         public const float PillWidth = 110.0f;
         public const float PillHeight = 30.0f;
         public const float PinTop = 55.0f;

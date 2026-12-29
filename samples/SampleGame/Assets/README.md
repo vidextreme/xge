@@ -11,10 +11,10 @@ A tour of the engine's features. Open [Scenes/Circus](Scenes/Circus.xcs), press 
 - **Render Textures**: Mirror Camera draws into [Mirror.xrt](RenderTextures/Mirror.xrt) (its Target is Render texture), and Mirror shows it through [Mirror.xcm](Materials/Mirror.xcm), whose shader ([surface.mirror.hlsl](Shaders/surface.mirror.hlsl)) flips it like a mirror.
   - The camera renders only while something reads the texture: clear the Mirror's Model and nothing does, so the camera is skipped.
   - Select Mirror.xrt to change its size or update mode and to see a live preview.
-- **Volumes**: Global Look applies [Warm.xpp](Profiles/Warm.xpp) everywhere; Noir Zone is a box around the Mirror Camera with [Noir.xpp](Profiles/Noir.xpp) at a higher priority, so the mirror shows the room in black and white with a stronger, softer bloom.
-  - A profile overrides render feature settings by name; select one to edit it.
+- **Mood Zones**: Global Look applies [Warm.xpp](Profiles/Warm.xpp) everywhere; Noir Zone is a box around the Mirror Camera with [Noir.xpp](Profiles/Noir.xpp) at a higher priority, so the mirror shows the room in black and white with a stronger, softer bloom.
+  - A mood sets the look and the echo; select one to edit it. Window > General > Mood Map shows which moods are in use.
   - Volumes blend per camera.
-- **Lights**: one of each type. Sunlight is Directional and Warm Light is a Point light, both with shadows; Cool Light is a Point light without. Tent Spot is a Spot light with shadows on Blocky, and Fill is Ambient. Environment sets the sky, the ambient light and the fog.
+- **Lights**: one of each type. Sunlight is Directional and Warm Light is a Point light, both with shadows; Cool Light is a Point light without. Tent Spot is a Spot light with shadows on Blocky, and Fill is Ambient. The scene's mood, [Circus.xpp](Moods/Circus.xpp), sets the sky, the ambient light and the fog.
 - **Main Camera**: the Game panel and Standalone play render through it.
 
 ## Katamari Demo-see
@@ -47,7 +47,7 @@ Open [Scenes/LightsAndShadows](Scenes/LightsAndShadows.xcs) and press **Play**: 
 
 Open [Scenes/AudioRooms](Scenes/AudioRooms.xcs) and press **Play** with the sound on. Walker walks from a concrete hall into a small closet and back, and carries the Audio Listener.
 
-- **Reverb Zones**: Hall Reverb has a long echo and Closet Reverb a very short one. Listen to the footsteps change at the door.
+- **Mood Zones**: [Hall Reverb](Moods/Hall%20Reverb.xpp) has a long echo and [Closet Reverb](Moods/Closet%20Reverb.xpp) a very short one. Listen to the footsteps change at the door.
 - **Audio Portal**: Doorway marks the opening. Door (`SoundDoor`) slides aside when Walker is near, and Radio behind it goes from muffled to clear. Select Radio during play to see its rays.
 - **Walls**: Generator hums outside. The hall's red wall is [Wood](Physics/Wood.xpm), the others are [Stone](Physics/Stone.xpm) (Concrete), so it is heard best next to the red one.
 - **Audio events**: SampleRadio and SampleGenerator are clips. SampleSteps picks one of three clips with a random pitch (Tools > Audio > Audio Events).

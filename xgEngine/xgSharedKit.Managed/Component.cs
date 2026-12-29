@@ -83,10 +83,11 @@ namespace xg
     }
 
     // A field its struct got after projects were saved with it. A saved value that has every field without this attribute, but not
-    // this one, is from before: the field then reads as zero instead of keeping the default for new ones.
+    // this one, is from before: the field then reads as zero instead of keeping the default for new ones (KeepsDefault: it keeps it).
     [AttributeUsage(AttributeTargets.Field)]
     public sealed class AddedLaterAttribute : Attribute
     {
+        public bool KeepsDefault { get; init; }
     }
 
     // Component type keys ("Full.Name, Assembly") across renames.

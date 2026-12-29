@@ -21,7 +21,6 @@ namespace xg
     {
         constexpr uint64_t SourceLayoutHash = 0x6173'0001'0050ull;
         constexpr uint64_t ListenerLayoutHash = 0x616c'0001'0010ull;
-        constexpr uint64_t ZoneLayoutHash = 0x727a'0001'0040ull;
         constexpr uint64_t PortalLayoutHash = 0x6170'0001'0010ull;
         // Echo falls off slower than the sound itself, so what is far away is heard mostly as echo.
         constexpr float MostReverbBoost = 4.0f;
@@ -89,8 +88,6 @@ namespace xg
         _sourceType = _data->RegisterType(_ownerModuleId, &source);
         const DataTypeDesc listener = { AudioListenerDataKey, sizeof(AudioListenerData), alignof(AudioListenerData), ListenerLayoutHash, DataTypeFlags::None };
         _listenerType = _data->RegisterType(_ownerModuleId, &listener);
-        const DataTypeDesc zone = { ReverbZoneDataKey, sizeof(ReverbZoneData), alignof(ReverbZoneData), ZoneLayoutHash, DataTypeFlags::None };
-        _zoneType = _data->RegisterType(_ownerModuleId, &zone);
         const DataTypeDesc portal = { AudioPortalDataKey, sizeof(AudioPortalData), alignof(AudioPortalData), PortalLayoutHash, DataTypeFlags::None };
         _portalType = _data->RegisterType(_ownerModuleId, &portal);
     }
@@ -520,54 +517,31 @@ namespace xg
 
     // ---- Reverb
 
+    void AudioSystemImpl::GetMoodReverb(const float* position, MoodReverbInfo* out) const
+    {
+        if (!out || out->Size < sizeof(MoodReverbInfo))
+            return;
+        const float* at = position ? position : _listener.Position;
+        const ResolvedReverb reverb = ResolveReverb(_moods, at);
+        std::copy_n(at, 3, out->Position);
+        out->Set = reverb.Top ? 1u : 0u;
+        out->Wet = reverb.Wet;
+        out->Decay = reverb.Decay;
+        out->Mood = reverb.Top ? reverb.Top->Mood : ResourceGUID{};
+    }
+
     void AudioSystemImpl::UpdateReverb(float dt)
     {
         float wet = 0.0f;
-        float decay = _reverbDecay;
-        _zones.clear();
-        if (_data && _transforms && _scene != AudioSceneState::Stopped)
+        float decay = 0.0f;
+        if (_scene != AudioSceneState::Stopped)
         {
-            const ActorID* owners = nullptr;
-            uint32_t count = 0;
-            const auto* zones = static_cast<const ReverbZoneData*>(_data->GetDenseActive(_zoneType, &owners, &count));
-            for (uint32_t i = 0; i < count; ++i)
-                _zones.push_back({ &zones[i], owners[i] });
-            std::stable_sort(_zones.begin(), _zones.end(), [](const ReverbZone& a, const ReverbZone& b) { return a.Data->Priority < b.Data->Priority; });
+            const ResolvedReverb reverb = ResolveReverb(_moods, _listener.Position);
+            wet = reverb.Wet;
+            decay = reverb.Decay;
         }
-        for (const ReverbZone& zone : _zones)
-        {
-            float outside = 0.0f;
-            TransformData world = {};
-            if (zone.Data->Shape != ReverbZoneShape::Global)
-            {
-                if (!_transforms->GetWorld(zone.Actor, &world))
-                    continue;
-                const float to[3] = { _listener.Position[0] - world.Position[0], _listener.Position[1] - world.Position[1], _listener.Position[2] - world.Position[2] };
-                if (zone.Data->Shape == ReverbZoneShape::Sphere)
-                {
-                    const float scale = (std::max)({ std::fabs(world.Scale[0]), std::fabs(world.Scale[1]), std::fabs(world.Scale[2]) });
-                    outside = (std::max)(std::sqrt(Dot(to, to)) - std::fabs(zone.Data->Size[0]) * 0.5f * scale, 0.0f);
-                }
-                else
-                {
-                    float squared = 0.0f;
-                    for (int axis = 0; axis < 3; ++axis)
-                    {
-                        float direction[3];
-                        Rotate(world.Rotation, axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f, direction);
-                        const float past = (std::max)(std::fabs(Dot(to, direction)) - std::fabs(zone.Data->Size[axis] * world.Scale[axis]) * 0.5f, 0.0f);
-                        squared += past * past;
-                    }
-                    outside = std::sqrt(squared);
-                }
-            }
-            const float influence = outside <= 0.0f ? 1.0f : zone.Data->BlendDistance > 0.0f ? 1.0f - outside / zone.Data->BlendDistance : 0.0f;
-            if (influence <= 0.0f)
-                continue;
-            const float zoneDecay = (std::clamp)(zone.Data->Decay, ShortestDecay, LongestDecay);
-            decay = wet > 0.0f ? decay + (zoneDecay - decay) * influence : zoneDecay;
-            wet += ((std::clamp)(zone.Data->Wet, 0.0f, 1.0f) - wet) * influence;
-        }
+        if (wet <= 0.0f)
+            decay = _reverbDecay;
         const float blend = 1.0f - std::exp(-dt / AcousticSmoothing);
         _reverbDecay = _reverbWet > 0.0f ? _reverbDecay + (decay - _reverbDecay) * blend : decay;
         _reverbWet += (wet - _reverbWet) * blend;
