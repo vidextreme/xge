@@ -17,7 +17,11 @@ namespace xgEditor.CoreCLR
         {
             Path = path;
             Guid = guid;
+            Id = Moods.ReserveScene();
         }
+
+        // Which scene this is for the engine's Scene Settings; it grows with every scene opened.
+        internal uint Id { get; }
 
         public string? Path { get; internal set; }
         public string Guid { get; internal set; }

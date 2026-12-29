@@ -248,6 +248,12 @@ namespace xgEditor.CoreCLR
             string path = target.Path;
             AssetEntry? entry = _index?.Find(path);
             bool canTag = entry is { IsFolder: false };
+            if (xg.editor.SceneAsset.IsScene(path))
+            {
+                bool loaded = SceneManager.Scenes.Any(s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase));
+                menu.Item("Load Additive", Icon.Scene, () => SceneManager.LoadAdditive(path), ContextMenu.EntryType.Button, !PlayMode.IsActive && !loaded,
+                    PlayMode.IsActive ? "Stop play mode first" : loaded ? "Already open" : "Loads the scene next to the open ones");
+            }
             menu.Item("Edit Tags...", Icon.Tag, () => OpenEditTags(path), ContextMenu.EntryType.Button, canTag, canTag ? null : "Folders have no tags");
             bool bookmarked = _bookmarks?.IsBookmarked(path) ?? false;
             menu.Toggle("Bookmark", Icon.Star, bookmarked, on =>

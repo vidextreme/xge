@@ -515,6 +515,9 @@ namespace xgEditor.CoreCLR
                     case "loadscene" when arg.Length > 0:
                         SceneManager.LoadAdditive(arg);
                         break;
+                    case "unloadscene" when SceneManager.Scenes.FirstOrDefault(s => s.Name == arg) is { } unloaded:
+                        SceneDialogs.ConfirmUnload(unloaded);
+                        break;
                     case "selectscene" when SceneManager.Scenes.FirstOrDefault(s => s.Name == arg) is { } pickedScene:
                         Selection.Clear();
                         _pendingScene = pickedScene.Guid;
@@ -1560,9 +1563,30 @@ namespace xgEditor.CoreCLR
                 draw.Text(new Vector2(chip.min.x + 5.0f, textY), HierarchyStyle.ActiveChip, "active");
                 extent += chip.Width + 6.0f;
             }
+            string? waiting = null;
+            if (scene is not null && SceneManager.Scenes.Count > 1 && scene.Settings.IsUsed)
+            {
+                waiting = SceneManager.WaitingReason(scene);
+                string state = waiting is null ? "In Use" : "Waiting";
+                float chipWidth = Gui.MeasureText(state).x + 10.0f;
+                Rect chip = Rect.FromXYWH(x + extent, 2.0f, chipWidth, RowHeight - 4.0f);
+                Color32 color = waiting is null ? AssetIndex.MoodColor : Style.Color(StyleColor.TextDim);
+                if (x + extent + chipWidth > _nameWidth)
+                {
+                    draw.Icon(Icon.Lighting, new Vector2(chip.min.x + 6.0f, RowHeight * 0.5f), 12.0f, color);
+                    chipWidth = 12.0f;
+                }
+                else
+                {
+                    draw.Rect(chip, color, 3.0f);
+                    draw.Text(new Vector2(chip.min.x + 5.0f, textY), color, state);
+                }
+                extent += chipWidth + 6.0f;
+            }
             if (rowHovered)
                 Gui.Tooltip(scene is null ? "Actors no scene owns (created by scripts or tests); they aren't saved"
-                    : (scene.Path ?? "Not saved to a file yet") + (scene == SceneManager.Active ? " (active: new actors go here)" : string.Empty));
+                    : (scene.Path ?? "Not saved to a file yet") + (scene == SceneManager.Active ? " (active: new actors go here)" : string.Empty)
+                        + (SceneManager.Scenes.Count < 2 || !scene.Settings.IsUsed ? string.Empty : "\n" + (waiting ?? "Its pipeline and mood are in use.")));
             return extent;
         }
 

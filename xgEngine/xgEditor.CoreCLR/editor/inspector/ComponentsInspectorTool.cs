@@ -266,6 +266,8 @@ namespace xgEditor.CoreCLR
                 ComponentData.Get<MoodZoneData>(actor).Mood = AssetReference.FromText(guid);
                 SceneManager.Touch(SceneManager.SceneOf(actor));
             });
+            if (MoodZoneNotes.MixesWith(actor) is string note)
+                KitGui.WrappedLabel(note);
             if (mood is not null)
                 MoodCards.Draw(mood, view.Mood);
         }

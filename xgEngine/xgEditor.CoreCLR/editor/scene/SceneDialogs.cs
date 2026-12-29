@@ -20,6 +20,9 @@ namespace xgEditor.CoreCLR
         private static readonly TextBuffer _search = new(64);
         private static Action? _pending;
         private static string? _openRequest;
+        // The scenes the unsaved prompt is about, and whether the picker adds to the open scenes.
+        private static List<EditorScene> _unsaved = new();
+        private static bool _additive;
 
         // Save scene as through the shared SaveAsDialog: the scene's own folder, else Assets/Scenes when it exists.
         public static void OpenSaveAs(EditorScene scene, Action? after = null)
@@ -46,8 +49,17 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        public static void OpenPicker()
+        public static void OpenPicker() => OpenPicker(false);
+
+        // additive: loads the picked scene next to the open ones.
+        public static void OpenPicker(bool additive)
         {
+            if (additive && PlayMode.IsActive)
+            {
+                Debug.LogWarning("[Scenes] Stop play mode first");
+                return;
+            }
+            _additive = additive;
             _search.Text = string.Empty;
             _openRequest = OpenId;
         }
@@ -60,10 +72,26 @@ namespace xgEditor.CoreCLR
                 Debug.LogWarning("[Scenes] Stop play mode first");
                 return;
             }
-            foreach (EditorScene scene in SceneManager.Scenes)
+            Guard(action, SceneManager.Scenes);
+        }
+
+        // Unloads one of several scenes, asking about its unsaved changes first.
+        public static void ConfirmUnload(EditorScene scene)
+        {
+            if (PlayMode.IsActive)
+                Debug.LogWarning("[Scenes] Stop play mode first");
+            else if (SceneManager.Scenes.Count > 1)
+                Guard(() => SceneManager.Unload(scene), new[] { scene });
+        }
+
+        private static void Guard(Action action, IEnumerable<EditorScene> scenes)
+        {
+            List<EditorScene> asked = scenes.ToList();
+            foreach (EditorScene scene in asked)
                 SceneManager.Touch(scene);
             SceneManager.Update();
-            if (!SceneManager.AnyDirty)
+            _unsaved = asked.Where(s => s.IsDirty).ToList();
+            if (_unsaved.Count == 0)
             {
                 action();
                 return;
@@ -85,15 +113,15 @@ namespace xgEditor.CoreCLR
 
         private static void DrawOpen()
         {
-            using var modal = Gui.Modal(OpenId, "Open scene", new Vector2(360.0f, 0.0f));
+            using var modal = Gui.Modal(OpenId, _additive ? "Load Scene Additive" : "Open Scene", new Vector2(360.0f, 0.0f));
             if (!modal.IsOpen)
                 return;
             Gui.SearchField("##scene_search", _search, 0.0f);
             string filter = _search.Text.Trim();
             List<AssetChoice> scenes = (AssetBrowser.Current?.List("scene") ?? Array.Empty<AssetChoice>())
-                .Where(c => SceneAsset.IsScene(c.Path) && (filter.Length == 0 || c.Path.Contains(filter, StringComparison.OrdinalIgnoreCase))).ToList();
+                .Where(c => SceneAsset.IsScene(c.Path) && !(_additive && SceneManager.Scenes.Any(s => string.Equals(s.Path, c.Path, StringComparison.OrdinalIgnoreCase))) && (filter.Length == 0 || c.Path.Contains(filter, StringComparison.OrdinalIgnoreCase))).ToList();
             if (scenes.Count == 0)
-                Gui.Label("No scenes in the project yet.");
+                Gui.Label(_additive ? "No other scenes to load." : "No scenes in the project yet.");
             float height = scenes.Count * (RowHeight + 2.0f) + 4.0f;
             using (var list = Gui.ScrollArea("##scene_list", new Vector2(0.0f, MathF.Min(MathF.Max(height, 4.0f), 260.0f))))
             {
@@ -118,7 +146,10 @@ namespace xgEditor.CoreCLR
                         {
                             string path = scenes[i].Path;
                             Gui.CloseModal();
-                            Guard(() => SceneManager.Open(path));
+                            if (_additive)
+                                SceneManager.LoadAdditive(path);
+                            else
+                                Guard(() => SceneManager.Open(path));
                         }
                     }
                 }
@@ -136,7 +167,7 @@ namespace xgEditor.CoreCLR
             using var modal = Gui.Modal(UnsavedId, "Unsaved scene", new Vector2(360.0f, 0.0f));
             if (!modal.IsOpen || _pending is not Action pending)
                 return;
-            string names = string.Join(", ", SceneManager.Scenes.Where(s => s.IsDirty).Select(s => s.Name));
+            string names = string.Join(", ", _unsaved.Select(s => s.Name));
             Gui.Label($"{names} has unsaved changes.");
             using (Gui.Horizontal())
             {
@@ -156,8 +187,8 @@ namespace xgEditor.CoreCLR
                 {
                     _pending = null;
                     Gui.CloseModal();
-                    EditorScene? untitled = SceneManager.Scenes.FirstOrDefault(s => s.IsDirty && s.Path is null);
-                    foreach (EditorScene scene in SceneManager.Scenes.Where(s => s.IsDirty && s.Path is not null).ToArray())
+                    EditorScene? untitled = _unsaved.FirstOrDefault(s => s.Path is null);
+                    foreach (EditorScene scene in _unsaved.Where(s => s.Path is not null).ToArray())
                         SceneManager.Save(scene);
                     if (untitled is not null)
                         OpenSaveAs(untitled, pending);

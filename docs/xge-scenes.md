@@ -91,8 +91,9 @@ On load, the overrides wait until the driver's object has loaded and its Composi
 
 ## Editor workflow
 
-- **File menu:** New Scene, Open Scene... (a list of the project's scenes), Save Scene, Save Scene As... (the editor's standard Save As dialog: a name, and a folder picker that starts in the scene's folder or `Assets/Scenes` and can create folders). New and Open ask to save, discard or cancel when a loaded scene has unsaved changes.
-- **Navigator:** double-click a `.xcs` to open it. Scene > Assets and the background menu have "Create scene".
+- **File menu:** New Scene, Open Scene... (a list of the project's scenes), Load Scene Additive... (the same list; the scene opens next to the others), Save Scene, Save Scene As... (the editor's standard Save As dialog: a name, and a folder picker that starts in the scene's folder or `Assets/Scenes` and can create folders). New and Open ask to save, discard or cancel when a loaded scene has unsaved changes.
+- **Several scenes:** right-click a scene's row for Save Scene, Load Scene Additive... and Unload Scene, which asks when it has unsaved changes and clears the undo history. Only the last opened scene is reopened with the project.
+- **Navigator:** double-click a `.xcs` to open it, or right-click it for Load Additive. Scene > Assets and the background menu have "Create scene".
 - **Hierarchy:**
   - the `+` button and right-click menu: Create Actor (next to the actor or group, or at the root of the scene), plus "Create Actor in <group> (Group)" or "Create Child Actor of <actor> (Actor)", Add selected object (the `.xco` selected in the Navigator), Rename..., Delete Groups are listed under "Move to" in a scrollable list (also for actors already in a group: the list then starts with the scene root, and the current group is disabled); new groups ask for a name first.
   - scenes are selectable: clicking a header (or empty space, for the active scene) selects it. The last selected scene is the active one (marked with a chip when several are open), and the footer shows where new actors go
@@ -109,7 +110,13 @@ Click a scene's row in the Hierarchy to set its **Pipeline** and **Mood** in the
 "settings": { "pipeline": "<.xrp guid>", "mood": "<.xpp guid>", "behavior": "retainCurrent", "priority": 1, "blendDuration": 2 }
 ```
 
-Only values that differ from the defaults are written (`behavior` "override", `priority` 0, `blendDuration` 1 second). With several scenes loaded, the first one with a pipeline or a mood is in use, and the others wait. `behavior`, `priority` and `blendDuration` are saved and built but don't do anything yet, so the Inspector doesn't show them.
+Only values that differ from the defaults are written (`behavior` "override", `priority` 0, `blendDuration` 1 second). **When Added** says what happens next to other loaded scenes. Only one scene's pipeline and mood are in use at a time, and only scenes that set one of them count:
+
+1. **Behavior:** Override beats Retain Current, which is used only while no Override scene is loaded.
+2. **Priority:** then the higher one.
+3. Then the scene loaded last (between two Retain Current scenes, the first).
+
+The Hierarchy marks the scenes In Use or Waiting, and the Inspector says why a scene waits. When loading or unloading a scene changes which one is in use, its look fades in over its **Blend Duration** (after unloading the one in use, over that scene's). The pipeline switches at once. There is no fade for the first scene, when Open or New replaces every scene, or when you edit the settings.
 
 ## Groups, order and selection
 
@@ -207,13 +214,17 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 
 ## Runtime loading
 
-Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline and mood are built with it and come into use when it loads (`Moods.AddScene`). The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
+Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline and mood are built with it and come into use when it loads (`Moods.AddScene`).
+
+`SceneLoader.Unload(guid)` destroys a loaded scene's actors and takes its pipeline and mood away; for a scene that is still loading it cancels the load. `SceneLoader.Scenes` lists what is loaded and `IsLoaded(guid)` asks for one. This covers the scenes the module loaded itself: in a built game that includes the start scene, in play mode not the scenes open in the editor.
+
+The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
 
 ## Future design
 
 Not implemented yet:
 
-- **Additive scenes:** loading several scenes at once (`SceneManager.LoadAdditive` exists, with no UI), choosing the active scene, and moving actors between scenes.
+- **Additive scenes:** remembering the open scenes between editor runs, and moving actors between scenes.
 - **Player packing:** packing the built scenes with the rest of the data, and applying composition overrides at load.
 - **Removing an authored component per instance.**
 - **Class renames:** a `[FormerlyNamed("Old.Name, Assembly")]` attribute checked on load.

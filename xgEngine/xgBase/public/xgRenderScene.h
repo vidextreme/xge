@@ -352,7 +352,7 @@ namespace xg
     };
 
     // The render settings of a loaded scene (Scene Settings). Pipeline and Mood are asset GUIDs (zero = none);
-    // BlendDuration is in seconds.
+    // BlendDuration is in seconds. Id tells loaded scenes apart (ReserveSceneId; 0 = not loaded yet).
     struct SceneRenderSettings
     {
         ResourceGUID Pipeline;
@@ -360,7 +360,7 @@ namespace xg
         SceneBehavior Behavior;
         int32_t Priority;
         float BlendDuration;
-        uint32_t Reserved;
+        uint32_t Id;
     };
     static_assert(sizeof(SceneRenderSettings) == 48, "SceneRenderSettings is mirrored in managed code");
 
@@ -450,14 +450,35 @@ namespace xg
         // The project's default mood (.xpp, by asset GUID; null or zero = none): the lowest of the moods, under the scene's
         // and the zones'.
         virtual void SetProjectMood(const ResourceGUID* mood) = 0;
-        // The mood on top of a setting (by feature type id and setting name) for a camera at position (3 floats). False when
-        // none overrides it there.
+        // The mood on top of a setting (by feature type id and setting name) for a camera at position (3 floats): a zero
+        // GUID for one made by a script. False when none overrides it there.
         virtual bool GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const = 0;
-        // Replaces the settings of the scenes a module loaded, in the order they were loaded (copied; count 0 clears). Of
-        // all modules' scenes the first one with a pipeline or a mood is in use: its pipeline runs for the Scene and Game
-        // views in place of the project's, and its mood lies over the project's.
+        // Replaces the settings of the scenes a module loaded (copied; count 0 clears). Of all modules' scenes with a
+        // pipeline or a mood one is in use: Override beats Retain Current, then the higher Priority, then the one with the
+        // higher Id (Retain Current: the lower one). Its pipeline runs for the Scene and Game views in place of the
+        // project's, and its mood lies over the project's. When loading or unloading changes the scene in use, the look
+        // fades over the new scene's BlendDuration (over the old one's when that was unloaded).
         virtual void SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count) = 0;
-        // Adds the settings of one more scene the module loaded, after all others.
+        // Adds the settings of one more scene the module loaded.
         virtual void AddSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings& scene) = 0;
+        // The Id for a scene that is about to load; they grow, so scenes keep the order they were requested in.
+        virtual uint32_t ReserveSceneId() = 0;
+        // Drops the settings of an unloaded scene; false when the module has none with this Id.
+        virtual bool RemoveSceneRenderSettings(uint32_t moduleId, uint32_t sceneId) = 0;
+        // The Id of the scene in use (0: none).
+        virtual uint32_t GetSceneInUse() const = 0;
+        // Moods made by scripts, over any asset: overrides by feature type id (or section) and setting name, value is 4
+        // floats (null drops the override). A released mood lives on while it is pushed.
+        virtual uint64_t CreateScriptMood(uint32_t moduleId) = 0;
+        virtual bool SetScriptMoodValue(uint64_t mood, const char* type, const char* setting, const float* value) = 0;
+        virtual void ReleaseScriptMood(uint64_t mood) = 0;
+        // Lays a mood (an asset, or scriptMood when it isn't 0) over all scenes and zones, fading in over fadeSeconds of
+        // real time. Later pushes cover earlier ones. Returns a handle for PopMood, which fades it out from where it is.
+        virtual uint64_t PushMood(uint32_t moduleId, const ResourceGUID* mood, uint64_t scriptMood, float fadeSeconds) = 0;
+        virtual bool PopMood(uint64_t handle, float fadeSeconds) = 0;
+        // How much a pushed mood counts now, 0 to 1; negative once it is gone.
+        virtual float GetPushedMoodWeight(uint64_t handle) const = 0;
+        // Drops the scene settings, pushed moods and script moods of a module and ends every scene fade at once.
+        virtual void ClearMoods(uint32_t moduleId) = 0;
     };
 }

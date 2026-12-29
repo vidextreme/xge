@@ -126,6 +126,9 @@
     <ClInclude Include="ShaderResources.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="MoodStack.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
     <ClInclude Include="MoodResources.h">
       <Filter>private\headers</Filter>
     </ClInclude>

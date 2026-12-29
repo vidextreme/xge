@@ -224,9 +224,12 @@ namespace xg
         }
 
         // Spawns every root (a scene's actors); returns the roots.
-        public List<Actor> SpawnAll(ActorID? parent = null)
+        public List<Actor> SpawnAll(ActorID? parent = null) => SpawnAll(parent, out _);
+
+        // made: every actor, not only the roots.
+        internal List<Actor> SpawnAll(ActorID? parent, out Actor[] made)
         {
-            Actor[] actors = SpawnNodes(parent, null, null);
+            Actor[] actors = made = SpawnNodes(parent, null, null);
             return actors.Where((_, i) => _nodes[i].Parent < 0).ToList();
         }
 

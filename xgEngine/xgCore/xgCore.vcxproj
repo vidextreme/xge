@@ -118,6 +118,7 @@
     <ClInclude Include="ModelResources.h" />
     <ClInclude Include="ShaderResources.h" />
     <ClInclude Include="MoodResources.h" />
+    <ClInclude Include="MoodStack.h" />
     <ClInclude Include="RenderPipelines.h" />
     <ClInclude Include="NoCodeFeatures.h" />
     <ClInclude Include="EngineAssets.h" />

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
+#include <string>
 #include <vector>
 #include "xgRenderScene.h"
 #include "xgRenderer.h"
@@ -8,6 +9,7 @@
 #include "xgTransforms.h"
 #include "LightSystemImpl.h"
 #include "NoCodeFeatures.h"
+#include "MoodStack.h"
 #include "RenderPipelines.h"
 
 namespace xg
@@ -66,6 +68,16 @@ namespace xg
         bool GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const override;
         void SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count) override;
         void AddSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings& scene) override;
+        uint32_t ReserveSceneId() override { return _stack.ReserveSceneId(); }
+        bool RemoveSceneRenderSettings(uint32_t moduleId, uint32_t sceneId) override { return _stack.RemoveScene(moduleId, sceneId); }
+        uint32_t GetSceneInUse() const override { return _stack.InUse() ? _stack.InUse()->Id : 0; }
+        uint64_t CreateScriptMood(uint32_t moduleId) override;
+        bool SetScriptMoodValue(uint64_t mood, const char* type, const char* setting, const float* value) override;
+        void ReleaseScriptMood(uint64_t mood) override;
+        uint64_t PushMood(uint32_t moduleId, const ResourceGUID* mood, uint64_t scriptMood, float fadeSeconds) override;
+        bool PopMood(uint64_t handle, float fadeSeconds) override { return _stack.Pop(handle, fadeSeconds); }
+        float GetPushedMoodWeight(uint64_t handle) const override { return _stack.WeightOf(handle); }
+        void ClearMoods(uint32_t moduleId) override;
         float GetRenderScale() const override;
 
         // The renderer features go to (null while none is loaded).
@@ -83,7 +95,7 @@ namespace xg
 
         // Hands the frame's cameras, environment and debug lines to the renderer and starts collecting the next frame's
         // lines (before Render, after the transform and light updates; lights picks the shadow-casting sun).
-        void Submit(Renderer* renderer, const LightSystemImpl* lights);
+        void Submit(Renderer* renderer, const LightSystemImpl* lights, float dt);
         // Reads the renderer's statistics of the frame it just rendered (after Render).
         void ReadStats(Renderer* renderer);
         // As of the last Submit; null without one.
@@ -118,20 +130,35 @@ namespace xg
         };
 
         void CollectCameras();
+        // A mood made by a script and the renderer's copy of it (made again after a change).
+        struct ScriptMood
+        {
+            struct Value
+            {
+                std::string Type;
+                std::string Setting;
+                float Data[4] = {};
+            };
+            uint64_t Id = 0;
+            uint32_t ModuleId = 0;
+            uint64_t Rendered = 0;
+            bool Changed = true;
+            bool Released = false;
+            std::vector<Value> Values;
+        };
+
         void CollectMoodZones();
+        // Whether a mood asset has loaded, or never will.
+        bool IsMoodSettled(const ResourceGUID& mood);
+        ScriptMood* FindScriptMood(uint64_t id);
+        uint64_t UseScriptMood(uint64_t id);
+        // Drops the released script moods that aren't pushed anymore.
+        void PruneScriptMoods();
         // The renderer's id of a mood; 0 until it has loaded.
         uint64_t UseMood(const ResourceGUID& mood);
-        void AddLayerMood(const ResourceGUID& mood, MoodLayer layer);
+        void AddLayerMood(uint64_t mood, MoodLayer layer, float weight, int32_t priority);
         void ReleaseMood(const MoodUse& use);
         void SubmitTonemaps();
-        // The first loaded scene with a pipeline or a mood; null without one.
-        const SceneRenderSettings* SceneInUse() const
-        {
-            for (const LoadedScene& scene : _sceneSettings)
-                if (!IsZero(scene.Settings.Pipeline) || !IsZero(scene.Settings.Mood))
-                    return &scene.Settings;
-            return nullptr;
-        }
         void ReleaseMoods();
         bool CollectEnvironment(const LightSystemImpl* lights);
         void UseTarget(ActorID actor, const ResourceGUID& texture);
@@ -156,12 +183,9 @@ namespace xg
         NoCodeFeatures _noCode;
         std::vector<SceneMoodZone> _moodZones;
         ResourceGUID _projectMood = {};
-        struct LoadedScene
-        {
-            uint32_t ModuleId = 0;
-            SceneRenderSettings Settings = {};
-        };
-        std::vector<LoadedScene> _sceneSettings;
+        MoodStack _stack;
+        std::vector<ScriptMood> _scriptMoods;
+        uint64_t _nextScriptMood = 1;
         int32_t _sentTonemaps[4] = { -1, -1, -1, -1 };
         bool _moodZonesSubmitted = false;
         uint32_t _moduleId = 0;

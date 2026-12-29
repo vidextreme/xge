@@ -78,14 +78,17 @@ namespace xg {
     void SortMoodZones(std::vector<SceneMoodZone>& zones);
 
     // Blends the overrides of typeId's settings from every zone (sorted by SortMoodZones) that applies at position into
-    // block: floats, vectors and colours interpolate by Weight x influence, Ints interpolate and round, Bools take the
-    // override when it applies at all, Switch settings at half weight. Zones under the layer from are left out. Returns
-    // whether any override touched the block (it isn't clamped here); touched gets a bit per setting (the first 32).
+    // block, layer by layer and priority by priority. Zones of equal priority mix: the average of those that set a value,
+    // by Weight x influence, covers what is below by 1 - product of (1 - weight). Floats, vectors and colours interpolate,
+    // Ints interpolate and round, Bools and Switch settings take the heaviest zone's value from half weight on. The Scene
+    // layer holds whole looks (SceneMoodZone). Zones under the layer from are left out. Returns whether any override
+    // touched the block (it isn't clamped here); touched gets a bit per setting (the first 32).
     bool BlendMoodSettings(std::string_view typeId, const MoodSettingInfo* settings, uint32_t settingCount, uint8_t* block,
         uint32_t blockSize, const float* position, const std::vector<SceneMoodZone>& zones, const std::vector<MoodOverrides>& moods,
         MoodLayer from = MoodLayer::Project, uint32_t* touched = nullptr);
 
-    // The mood on top of a setting at position (the last zone, as sorted by SortMoodZones, that overrides it there); 0 = none.
+    // The mood on top of a setting at position: of the highest layer and priority that overrides it there, the heaviest one;
+    // 0 = none.
     uint64_t FindMoodAt(std::string_view typeId, std::string_view setting, const float* position, const std::vector<SceneMoodZone>& zones,
         const std::vector<MoodOverrides>& moods, MoodLayer from = MoodLayer::Project);
 

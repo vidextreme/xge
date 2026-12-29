@@ -156,7 +156,7 @@ namespace xgEditor.CoreCLR
                 ChoreoScripts.StopAll();
                 foreach (ScriptModuleInfo module in ScriptModules.Snapshot())
                     if (module.ModuleId != ScriptRuntime.ModuleID)
-                        Moods.ClearScenes(module.ModuleId);
+                        Moods.Clear(module.ModuleId);
                 if (editorSnapshot is not null)
                 {
                     int destroyed = ReloadState.DestroyActorsExcept(editorSnapshot);

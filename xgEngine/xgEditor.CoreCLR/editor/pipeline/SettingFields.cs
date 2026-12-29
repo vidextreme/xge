@@ -98,9 +98,12 @@ namespace xgEditor.CoreCLR
                 return;
             Rect field = Gui.ItemRect;
             PipelineEditorView.SceneCamera(out Vector3 eye, out _, out _, out _);
-            string? path = Moods.At(type, setting.Name, eye) is ResourceGUID mood ? ProjectService.Assets?.PathOf(mood.ToString()) : null;
-            string text = path is null ? "In Mood" : AssetNames.DisplayName(path);
-            Color32 color = path is null ? Style.Color(StyleColor.TextDim) : _gold;
+            ResourceGUID? mood = Moods.At(type, setting.Name, eye);
+            bool made = mood is { IsZero: true };
+            string? path = mood is { IsZero: false } asset ? ProjectService.Assets?.PathOf(asset.ToString()) : null;
+            bool overridden = made || path is not null;
+            string text = made ? "Script Mood" : path is null ? "In Mood" : AssetNames.DisplayName(path);
+            Color32 color = !overridden ? Style.Color(StyleColor.TextDim) : _gold;
             float right = _start.x + KitGui.LabelWidth(_width) - 6.0f;
             float room = right - _start.x - Gui.MeasureText(label).x - 12.0f;
             float width = Gui.MeasureText(text).x + 10.0f;
@@ -112,9 +115,9 @@ namespace xgEditor.CoreCLR
             if (small)
                 Gui.Draw.Icon(Icon.Lighting, rect.Center, 12.0f, color);
             else
-                KitGui.Chip(Gui.Draw, text, rect.min.x, cy, false, path is null ? null : color);
+                KitGui.Chip(Gui.Draw, text, rect.min.x, cy, false, overridden ? color : null);
             Result hit = Gui.HitArea("##mood_" + type + setting.Name, rect);
-            Gui.Tooltip(path is null ? "Moods can override this setting. Its value here is what runs without one"
+            Gui.Tooltip(made ? "A mood pushed by a script overrides this" : path is null ? "Moods can override this setting. Its value here is what runs without one"
                 : $"{text} overrides this at the Scene view's camera. Click to select the mood");
             if (path is not null && hit.Clicked())
                 xg.editor.Selection.Set(new AssetRef(path));

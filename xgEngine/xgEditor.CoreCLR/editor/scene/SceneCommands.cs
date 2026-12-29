@@ -28,6 +28,7 @@ namespace xgEditor.CoreCLR
             _registered = true;
             Menu.Add("File/New Scene", () => SceneDialogs.Guard(SceneManager.New));
             Menu.Add("File/Open Scene...", SceneDialogs.OpenPicker);
+            Menu.Add("File/Load Scene Additive...", () => SceneDialogs.OpenPicker(true));
             Menu.Add("File/Save Scene", () => SceneManager.Save());
             Menu.Add("File/Save Scene As...", () =>
             {
@@ -262,6 +263,18 @@ namespace xgEditor.CoreCLR
             return label;
         }
 
+        private static void SceneItems(ContextMenu menu, EditorScene scene)
+        {
+            bool editing = !PlayMode.IsActive;
+            menu.Separator();
+            menu.Item("Save Scene", Icon.Save, () => SceneManager.Save(scene), enabled: editing, tooltip: editing ? scene.Path ?? "Asks for a file" : "Stop play mode first");
+            menu.Item("Load Scene Additive...", Icon.Scene, () => SceneDialogs.OpenPicker(true), enabled: editing,
+                tooltip: editing ? "Loads another scene next to the open ones" : "Stop play mode first", keywords: "open add");
+            bool several = SceneManager.Scenes.Count > 1;
+            menu.Item("Unload Scene", Icon.Trash, () => SceneDialogs.ConfirmUnload(scene), enabled: editing && several,
+                tooltip: !editing ? "Stop play mode first" : several ? "Takes the scene and its actors away; the file stays" : "The only open scene can't be unloaded", keywords: "close remove");
+        }
+
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
         public ToolUsability OnContextMenu(ContextMenuContext context) =>
@@ -319,6 +332,8 @@ namespace xgEditor.CoreCLR
                 if (objectPath is not null)
                     SceneCommands.Select(SceneManager.CreateFromArchetype(objectPath, place));
             }, enabled: open && objectPath is not null, tooltip: objectPath is null ? "Select an archetype (.xco) in the Navigator first" : where);
+            if (context.Source == BackgroundSource && context.TryGet(out EditorScene? clicked) && clicked is not null)
+                SceneItems(menu, clicked);
             if (target is not { } chosen)
                 return;
             bool composed = ArchetypeDriver.IsCompositionActor(chosen);

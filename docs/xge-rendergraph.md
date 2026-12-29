@@ -358,16 +358,30 @@ A mood (`.xpp`) is a look you can switch: it overrides values that a pipeline or
 Every view resolves the moods at its own camera, lowest to highest:
 
 1. The project's **Default Mood** (Project Settings > Rendering).
-2. The **scene's** mood ([Scene Settings](xge-scenes.md#scene-settings)).
-3. **Mood Zones** the camera is in. A `MoodZone` component applies a mood everywhere or inside a box or sphere, fading in over its blend distance, in priority order and scaled by its weight.
+2. The **scene's** mood ([Scene Settings](xge-scenes.md#scene-settings)). With several scenes loaded one is in use; when that changes, the whole look fades, also the values only one of the two sets.
+3. **Mood Zones** the camera is in. A `MoodZone` component applies a mood everywhere or inside a box or sphere, fading in over its blend distance and scaled by its weight. A higher Priority covers a lower one; zones of the same Priority mix by their weights, so the order they load in doesn't matter. The Inspector names the zones a zone mixes with.
+4. Moods pushed by **scripts** (below); a later one covers an earlier one.
 
-Fog on/off and the tonemap can't fade, so they switch at half weight. A mood whose Visuals are set to None changes nothing but keeps its values in the file. A `SceneEnvironment` component still works: it supplies the scene's environment, over the project's mood and under the scene's mood and zones, and its Tonemap runs while the pipeline sets none.
+On/off values and the tonemap can't fade, so they switch at half weight. A mood whose Visuals are set to None changes nothing but keeps its values in the file. A `SceneEnvironment` component still works: it supplies the scene's environment, over the project's mood and under the scene's mood and zones, and its Tonemap runs while the pipeline sets none.
 
 **Editing.** Select a mood, a Mood Zone or a scene in the Hierarchy: all three show the same cards, so you can edit the assigned mood where it is used. Tabs: All and Visuals. Change a value to override it (marked `*`); right-click a row for Drop Override, or a card's title for Drop All Overrides. New... and Duplicate... make a mood and assign it. Unapplied changes are shared by every Inspector that shows the mood, and take effect with Apply. The Not Marked for Moods card lists overrides that are ignored.
 
 In the Pipeline Editor a setting that moods may change is marked In Mood. When a mood overrides it at the Scene view's camera, the mark shows that mood's name; click it to select the mood.
 
-From C#, `Moods.At(type, setting, position)` gives the mood on top of a setting and `Moods.ValueAt(section, setting, position)` an environment value.
+**From scripts.** Push a mood over everything else and pop it again, with fades in seconds. A mood can also be made in memory:
+
+```csharp
+MoodHandle storm = Moods.Push(stormMood, fadeSeconds: 5.0f);   // an AssetReference to a .xpp
+storm.Pop(fadeSeconds: 3.0f);
+
+using Mood flash = Mood.Create().Set(Moods.EnvironmentSection, "Exposure", 4.0f);
+MoodHandle hit = Moods.Push(flash);
+hit.Pop(0.3f);                                                 // still fades out after flash is disposed
+```
+
+`MoodHandle.Weight` is how far it has faded in and `IsActive` whether it is still applied. `Set` on a pushed mood shows at once. Fades use real time, so they go on while the game is paused. Whatever is still pushed goes away with the module and when play mode stops.
+
+`Moods.At(type, setting, position)` gives the mood on top of a setting (all zeros for one made by a script) and `Moods.ValueAt(section, setting, position)` an environment value.
 
 SampleGame's "Global Look" applies `Warm.xpp` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Zones draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)). Projects saved when these were called setting profiles and the `Volume` component still load; scripts that use `Volume` need the new name.
 

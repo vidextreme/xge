@@ -11,7 +11,7 @@ using xg.math;
 namespace xgEditor.CoreCLR
 {
     // The editor's scenes (.xcs). Scenes is a list and an actor belongs to exactly one scene, so several can be loaded
-    // side by side (additive loading is declared, not wired to UI yet); New and Open replace every loaded scene. Only
+    // side by side (LoadAdditive, Unload); New and Open replace every loaded scene. Only
     // members are saved: actors created into a scene in the editor (Hierarchy create, Create from object) or loaded from
     // its file. Script, test and Composition Actors are never members. Members are created by the editor module; their
     // components are added through the component factories, so the module that defines a type adopts the actor.
@@ -113,8 +113,23 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // The open scene whose settings run: the first one with a pipeline or a mood (null without one).
-        public static EditorScene? SettingsInUse => _scenes.FirstOrDefault(s => s.Settings.IsUsed);
+        // The open scene whose pipeline and mood are in use, as the engine picked it (null without one, or while a scene
+        // loaded by a game script is).
+        public static EditorScene? SettingsInUse => Moods.SceneInUse is uint id and not 0 ? _scenes.FirstOrDefault(s => s.Id == id) : null;
+
+        // Why a scene's settings aren't in use; null when they are.
+        public static string? WaitingReason(EditorScene scene)
+        {
+            if (!scene.Settings.IsUsed)
+                return "This scene sets no pipeline or mood, so it changes nothing.";
+            if (SettingsInUse is not { } used)
+                return Moods.SceneInUse != 0 ? "Waiting: a scene loaded by a game script is in use." : null;
+            if (used == scene)
+                return null;
+            if (scene.Settings.Behavior == SceneBehavior.RetainCurrent)
+                return $"Waiting: {used.Name} is in use.";
+            return used.Settings.Priority > scene.Settings.Priority ? $"Waiting: {used.Name} has a higher Priority." : $"Waiting: {used.Name} was loaded later.";
+        }
 
         // Changes a scene's settings (undoable, marks the scene unsaved).
         public static void EditSettings(EditorScene scene, Action<SceneSettingsAsset> edit)
@@ -127,13 +142,19 @@ namespace xgEditor.CoreCLR
 
         private static void PushSettings()
         {
-            PipelineRuntime.OpenScenePipeline = SettingsInUse?.Settings.Pipeline ?? string.Empty;
-            SceneRenderSettings[] settings = _scenes.Select(s => s.Settings.ToRuntime()).ToArray();
+            SceneRenderSettings[] settings = _scenes.Select(s =>
+            {
+                SceneRenderSettings runtime = s.Settings.ToRuntime();
+                runtime.Id = s.Id;
+                return runtime;
+            }).ToArray();
             ReadOnlySpan<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(settings.AsSpan());
-            if (bytes.SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(_sentSettings.AsSpan())))
-                return;
-            _sentSettings = settings;
-            Moods.SetScenes(settings);
+            if (!bytes.SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(_sentSettings.AsSpan())))
+            {
+                _sentSettings = settings;
+                Moods.SetScenes(settings);
+            }
+            PipelineRuntime.OpenScenePipeline = SettingsInUse?.Settings.Pipeline ?? string.Empty;
         }
 
         // While a drag or a text edit is in progress any change counts as unsaved; the content is compared once it ends.
@@ -202,8 +223,35 @@ namespace xgEditor.CoreCLR
 
         public static bool Open(string path) => Load(path, false);
 
-        // Loads a scene next to the open ones (declared for additive scenes; nothing in the UI calls it yet).
+        // Loads a scene next to the open ones. New actors keep going to the active scene.
         public static bool LoadAdditive(string path) => Load(path, true);
+
+        // Takes one of several open scenes away with its actors; unsaved changes are lost (SceneDialogs.ConfirmUnload asks).
+        public static bool Unload(EditorScene scene)
+        {
+            if (Blocked("unload a scene") || _scenes.Count < 2 || !_scenes.Contains(scene))
+                return false;
+            foreach ((ulong Driver, string Node) key in _pendingOverrides.Keys.Where(k => scene.Contains(new ActorID(k.Driver))).ToArray())
+                _pendingOverrides.Remove(key);
+            object[] selected = Selection.Objects.Where(o => !Belongs(o, scene)).ToArray();
+            if (selected.Length != Selection.Count)
+                Selection.Set(selected);
+            DestroyMembers(scene);
+            _scenes.Remove(scene);
+            if (Active == scene)
+                Active = _scenes[0];
+            Debug.Log($"[Scenes] Unloaded {scene.Name}");
+            Changed?.Invoke(Active!);
+            return true;
+        }
+
+        private static bool Belongs(object item, EditorScene scene) => item switch
+        {
+            ActorID actor => SceneOf(actor) == scene,
+            GroupRef group => Resolve(group)?.Scene == scene,
+            SceneRef reference => Resolve(reference) == scene,
+            _ => false,
+        };
 
         private static bool Load(string path, bool additive)
         {

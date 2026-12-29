@@ -126,8 +126,7 @@ namespace xg
         {
             foreach (Action shutdown in IsUnloading ? _unload : _shutdown)
                 Invoke(shutdown);
-            if (!IsUnloading)
-                Moods.SetScenes(default);
+            Moods.Clear(ScriptRuntime.ModuleID);
             _init.Clear();
             _update.Clear();
             _fixedUpdate.Clear();

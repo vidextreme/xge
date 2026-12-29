@@ -210,7 +210,11 @@ namespace xg
     {
         const bool changed = renderer != _renderer;
         if (changed)
+        {
             _pipelines.Forget();
+            for (ScriptMood& mood : _scriptMoods)
+                mood.Rendered = 0;
+        }
         _renderer = renderer;
         if (changed && renderer)
             _noCode.Register(*this);
@@ -326,31 +330,148 @@ namespace xg
         return info ? info->MoodId : 0;
     }
 
-    void RenderSceneSystemImpl::AddLayerMood(const ResourceGUID& mood, MoodLayer layer)
+    bool RenderSceneSystemImpl::IsMoodSettled(const ResourceGUID& mood)
+    {
+        if (!_moodResources || _moodType == 0 || IsZero(mood) || UseMood(mood) != 0)
+            return true;
+        const auto use = std::find_if(_moods.begin(), _moods.end(), [&](const MoodUse& entry) { return entry.Mood.Hi == mood.Hi && entry.Mood.Lo == mood.Lo; });
+        return use == _moods.end() || use->Handle == 0 || _moodResources->GetState(use->Handle) == ResourceState::Failed;
+    }
+
+    void RenderSceneSystemImpl::AddLayerMood(uint64_t mood, MoodLayer layer, float weight, int32_t priority)
     {
         SceneMoodZone zone = {};
-        zone.Mood = UseMood(mood);
+        zone.Mood = mood;
         zone.Shape = MoodZoneShape::Global;
-        zone.Weight = 1.0f;
+        zone.Weight = weight;
         zone.Layer = layer;
+        zone.Priority = priority;
         zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
-        if (zone.Mood != 0)
-            _moodZones.push_back(zone);
+        _moodZones.push_back(zone);
     }
 
     void RenderSceneSystemImpl::SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count)
     {
-        const auto owned = [moduleId](const LoadedScene& scene) { return scene.ModuleId == moduleId; };
-        const auto first = std::find_if(_sceneSettings.begin(), _sceneSettings.end(), owned);
-        const auto at = first - _sceneSettings.begin();
-        _sceneSettings.erase(std::remove_if(_sceneSettings.begin(), _sceneSettings.end(), owned), _sceneSettings.end());
-        for (uint32_t i = 0; scenes && i < count; ++i)
-            _sceneSettings.insert(_sceneSettings.begin() + at + i, LoadedScene{ moduleId, scenes[i] });
+        _stack.SetScenes(moduleId, scenes, count);
     }
 
     void RenderSceneSystemImpl::AddSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings& scene)
     {
-        _sceneSettings.push_back({ moduleId, scene });
+        _stack.AddScene(moduleId, scene);
+    }
+
+    uint64_t RenderSceneSystemImpl::CreateScriptMood(uint32_t moduleId)
+    {
+        ScriptMood mood;
+        mood.Id = _nextScriptMood++;
+        mood.ModuleId = moduleId;
+        _scriptMoods.push_back(std::move(mood));
+        return _scriptMoods.back().Id;
+    }
+
+    RenderSceneSystemImpl::ScriptMood* RenderSceneSystemImpl::FindScriptMood(uint64_t id)
+    {
+        for (ScriptMood& mood : _scriptMoods)
+            if (mood.Id == id)
+                return &mood;
+        return nullptr;
+    }
+
+    bool RenderSceneSystemImpl::SetScriptMoodValue(uint64_t id, const char* type, const char* setting, const float* value)
+    {
+        ScriptMood* mood = FindScriptMood(id);
+        if (!mood || mood->Released || !type || !setting)
+            return false;
+        const auto at = std::find_if(mood->Values.begin(), mood->Values.end(), [&](const ScriptMood::Value& v) { return v.Type == type && v.Setting == setting; });
+        if (!value)
+        {
+            if (at == mood->Values.end())
+                return false;
+            mood->Values.erase(at);
+            mood->Changed = true;
+            return true;
+        }
+        for (int i = 0; i < 4; ++i)
+            if (!std::isfinite(value[i]))
+                return false;
+        if (at != mood->Values.end())
+        {
+            if (std::memcmp(at->Data, value, sizeof(at->Data)) == 0)
+                return true;
+            std::memcpy(at->Data, value, sizeof(at->Data));
+        }
+        else
+        {
+            ScriptMood::Value added{ type, setting };
+            std::memcpy(added.Data, value, sizeof(added.Data));
+            mood->Values.push_back(std::move(added));
+        }
+        mood->Changed = true;
+        return true;
+    }
+
+    void RenderSceneSystemImpl::ReleaseScriptMood(uint64_t id)
+    {
+        if (ScriptMood* mood = FindScriptMood(id))
+            mood->Released = true;
+        PruneScriptMoods();
+    }
+
+    uint64_t RenderSceneSystemImpl::UseScriptMood(uint64_t id)
+    {
+        ScriptMood* mood = FindScriptMood(id);
+        if (!mood || !_renderer)
+            return 0;
+        if (mood->Changed || mood->Rendered == 0)
+        {
+            std::vector<RenderMoodOverride> records;
+            for (const ScriptMood::Value& value : mood->Values)
+            {
+                RenderMoodOverride record = {};
+                record.Type = value.Type.c_str();
+                record.Setting = value.Setting.c_str();
+                std::memcpy(record.Value, value.Data, sizeof(record.Value));
+                records.push_back(record);
+            }
+            RenderMoodDesc desc = {};
+            desc.Size = sizeof(RenderMoodDesc);
+            desc.OverrideCount = static_cast<uint32_t>(records.size());
+            desc.Overrides = records.data();
+            if (mood->Rendered != 0)
+                _renderer->DestroyRenderMood(mood->Rendered);
+            mood->Rendered = _renderer->CreateRenderMood(&desc);
+            mood->Changed = false;
+        }
+        return mood->Rendered;
+    }
+
+    void RenderSceneSystemImpl::PruneScriptMoods()
+    {
+        for (size_t i = _scriptMoods.size(); i > 0; --i)
+        {
+            const ScriptMood& mood = _scriptMoods[i - 1];
+            if (!mood.Released || _stack.IsPushed(mood.Id))
+                continue;
+            if (_renderer && mood.Rendered != 0)
+                _renderer->DestroyRenderMood(mood.Rendered);
+            _scriptMoods.erase(_scriptMoods.begin() + static_cast<std::ptrdiff_t>(i - 1));
+        }
+    }
+
+    uint64_t RenderSceneSystemImpl::PushMood(uint32_t moduleId, const ResourceGUID* mood, uint64_t scriptMood, float fadeSeconds)
+    {
+        const ScriptMood* made = scriptMood != 0 ? FindScriptMood(scriptMood) : nullptr;
+        if (scriptMood != 0 ? !made || made->Released : !mood || IsZero(*mood))
+            return 0;
+        return _stack.Push(moduleId, scriptMood != 0 ? ResourceGUID{} : *mood, scriptMood, fadeSeconds);
+    }
+
+    void RenderSceneSystemImpl::ClearMoods(uint32_t moduleId)
+    {
+        _stack.Clear(moduleId);
+        for (ScriptMood& mood : _scriptMoods)
+            mood.Released |= mood.ModuleId == moduleId;
+        PruneScriptMoods();
     }
 
     bool RenderSceneSystemImpl::GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const
@@ -358,6 +479,13 @@ namespace xg
         const uint64_t id = _renderer && _moodResources ? _renderer->GetRenderMoodAt(type, setting, position) : 0;
         if (id == 0)
             return false;
+        for (const ScriptMood& made : _scriptMoods)
+            if (made.Rendered == id)
+            {
+                if (mood)
+                    *mood = {};
+                return true;
+            }
         for (const MoodUse& use : _moods)
         {
             const auto* info = use.Handle != 0 && _moodResources->GetState(use.Handle) == ResourceState::Ready
@@ -388,9 +516,12 @@ namespace xg
         _moodZones.clear();
         for (MoodUse& use : _moods)
             use.Seen = false;
-        AddLayerMood(_projectMood, MoodLayer::Project);
-        if (const SceneRenderSettings* scene = SceneInUse())
-            AddLayerMood(scene->Mood, MoodLayer::Scene);
+        if (const uint64_t project = UseMood(_projectMood))
+            AddLayerMood(project, MoodLayer::Project, 1.0f, 0);
+        for (const MoodStack::Look& look : _stack.Looks())
+            if (const uint64_t mood = UseMood(look.Mood); mood != 0 || _stack.Looks().size() > 1)
+                AddLayerMood(mood, MoodLayer::Scene, look.Weight, 0);
+        std::vector<std::pair<ResourceGUID, SceneMoodZone>> zones;
         const ActorID* owners = nullptr;
         uint32_t count = 0;
         const auto* elements = _registry && _moodZoneType != 0 ? static_cast<const MoodZoneData*>(_registry->GetDenseActive(_moodZoneType, &owners, &count)) : nullptr;
@@ -430,8 +561,15 @@ namespace xg
             else
                 for (int c = 0; c < 3; ++c)
                     zone.Extents[c] = std::fabs(data.Size[c]) * 0.5f * scale[c];
-            _moodZones.push_back(zone);
+            zones.push_back({ data.Mood, zone });
         }
+        std::stable_sort(zones.begin(), zones.end(), [](const auto& a, const auto& b) { return a.first.Hi != b.first.Hi ? a.first.Hi < b.first.Hi : a.first.Lo < b.first.Lo; });
+        for (const auto& [guid, zone] : zones)
+            _moodZones.push_back(zone);
+        int32_t order = 0;
+        for (const MoodStack::Pushed& pushed : _stack.PushedMoods())
+            if (const uint64_t mood = pushed.Script != 0 ? UseScriptMood(pushed.Script) : UseMood(pushed.Asset))
+                AddLayerMood(mood, MoodLayer::Script, pushed.Weight, order++);
         for (size_t i = _moods.size(); i > 0; --i)
         {
             if (_moods[i - 1].Seen)
@@ -613,12 +751,12 @@ namespace xg
         return true;
     }
 
-    void RenderSceneSystemImpl::Submit(Renderer* renderer, const LightSystemImpl* lights)
+    void RenderSceneSystemImpl::Submit(Renderer* renderer, const LightSystemImpl* lights, float dt)
     {
         _noCode.Collect();
         if (renderer && renderer == _renderer)
         {
-            const SceneRenderSettings* scene = SceneInUse();
+            const SceneRenderSettings* scene = _stack.InUse();
             _pipelines.SetScene(scene ? scene->Pipeline : ResourceGUID{});
             _pipelines.Update(*this);
             SubmitTonemaps();
@@ -637,6 +775,8 @@ namespace xg
         }
         if (!_targets.empty() || !_boundTextures.empty())
             SubmitTargets(renderer);
+        _stack.Update(dt, [this](const ResourceGUID& mood) { return IsMoodSettled(mood); });
+        PruneScriptMoods();
         CollectMoodZones();
         if (renderer && (!_moodZones.empty() || _moodZonesSubmitted))
         {

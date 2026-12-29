@@ -98,6 +98,7 @@
     <Compile Include="ArchetypeDriver.cs" />
     <Compile Include="Camera.cs" />
     <Compile Include="Moods.cs" />
+    <Compile Include="Mood.cs" />
     <Compile Include="MoodZone.cs" />
     <Compile Include="Gizmos.cs" />
     <Compile Include="Light.cs" />

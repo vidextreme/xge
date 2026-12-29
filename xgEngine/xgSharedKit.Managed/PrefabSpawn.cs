@@ -46,13 +46,17 @@ namespace xg
         }
 
         // Every root over several frames (a scene's actors); the result is the roots.
-        public Operation<List<Actor>> SpawnAllAsync(ActorID? parent = null)
+        public Operation<List<Actor>> SpawnAllAsync(ActorID? parent = null) => SpawnAllAsync(parent, null);
+
+        // made gets every actor, right before the roots turn active.
+        internal Operation<List<Actor>> SpawnAllAsync(ActorID? parent, Action<Actor[]>? made)
         {
             ScriptThread.CheckMain("Prefab.SpawnAllAsync");
             Operation<List<Actor>> operation = new();
             Spawner spawner = new(this, parent, null, null, true);
             _spawning.Add((spawner, operation, () =>
             {
+                made?.Invoke(spawner.Actors);
                 spawner.Release();
                 operation.Succeed(spawner.Actors.Where((_, i) => _nodes[i].Parent < 0).ToList());
             }));

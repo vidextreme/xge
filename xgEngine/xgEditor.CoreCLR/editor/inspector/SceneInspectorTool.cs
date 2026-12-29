@@ -73,6 +73,8 @@ namespace xgEditor.CoreCLR
             {
                 DrawRendering(view, scene, readOnly);
                 Gui.Space(2.0f);
+                DrawWhenAdded(scene, readOnly);
+                Gui.Space(2.0f);
             }
             MoodCards.Header(mood, scene.Name, readOnly ? null : guid => SceneManager.EditSettings(scene, s => s.Mood = guid));
             if (mood is not null)
@@ -95,8 +97,32 @@ namespace xgEditor.CoreCLR
             }
             if (PlayMode.IsActive)
                 Gui.Label("Stop play mode to change these.");
-            else if (scene.Settings.IsUsed && SceneManager.SettingsInUse is { } used && used != scene)
-                Gui.Label($"Waiting: {used.Name} was loaded first and its settings are in use.");
+        }
+
+        // How the scene competes with others that are loaded with it.
+        private static void DrawWhenAdded(EditorScene scene, bool readOnly)
+        {
+            using var card = Gui.Card("##scene_added", "When Added", Icon.Scene, null, Style.Color(StyleColor.IconWarning));
+            using (Gui.Disabled(readOnly))
+            {
+                bool retain = scene.Settings.Behavior == SceneBehavior.RetainCurrent;
+                if (KitGui.ChoiceRow("scene_behavior", "Behavior", KitGui.LabelWidth(Gui.AvailableSize.x), ref retain,
+                        ("Override", "Its pipeline and mood take over when it loads next to other scenes", true),
+                        ("Retain Current", "The scene in use stays; this one is used only while no Override scene is loaded", true)))
+                    SceneManager.EditSettings(scene, s => s.Behavior = retain ? SceneBehavior.RetainCurrent : SceneBehavior.Override);
+                int priority = scene.Settings.Priority;
+                if (Gui.Field("Priority", ref priority))
+                    SceneManager.EditSettings(scene, s => s.Priority = priority);
+                Gui.Tooltip("Of scenes with the same Behavior the higher Priority is used; between equal ones the scene loaded last (Retain Current: first)");
+                Span<float> duration = stackalloc float[1] { scene.Settings.BlendDuration };
+                if (Gui.Field("Blend Duration", duration, NumberFieldStyle.Tagged("s"), 0.05f))
+                {
+                    float seconds = Math.Clamp(duration[0], 0.0f, 600.0f);
+                    SceneManager.EditSettings(scene, s => s.BlendDuration = seconds);
+                }
+                Gui.Tooltip("Seconds the look fades when this scene takes over, or when it is in use and unloads (0 = at once). The first scene always shows at once");
+            }
+            KitGui.WrappedLabel(SceneManager.WaitingReason(scene) ?? "This scene is in use.");
         }
     }
 }

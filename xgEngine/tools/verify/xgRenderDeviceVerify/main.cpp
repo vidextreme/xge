@@ -30,6 +30,7 @@
 #include "xgWindow.h"
 #include <cstdio>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cstring>
@@ -2316,6 +2317,154 @@ namespace {
 
 #include "SoftShadowTest.inl"
 
+    // What moods change in the picture of an open plain: exposure, sky, fog and tonemap, for the project's, a scene's, a
+    // zone's and a script's mood, and for two cameras of which only one is in a zone.
+    template <typename DeviceType, typename... Arguments>
+    void TestMoodPictures(const char* name, Arguments&&... arguments)
+    {
+        const auto linear = [](uint8_t value) {
+            const float c = static_cast<float>(value) / 255.0f;
+            return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        };
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        XG_CHECK(ready);
+        if (!ready)
+            return;
+        MaterialDesc desc = {};
+        desc.Shader = CreateSurface(renderer);
+        desc.Params[0] = 0.5f;
+        desc.Params[1] = 0.4f;
+        desc.Params[2] = 0.2f;
+        const SolidBox plain = MakeBox(Vec3(0.0f, -0.5f, 0.0f), Vec3(2000.0f, 1.0f, 2000.0f), Vec3(0.0f, 0.0f, 0.0f));
+        SceneDraw draw = {};
+        draw.Mesh = CreateBox(renderer);
+        draw.Material = renderer.CreateMaterial(&desc);
+        std::memcpy(draw.World, plain.World, sizeof(draw.World));
+        renderer.SetSceneDraws(&draw, 1);
+        SceneLight light = {};
+        light.Type = LightType::Directional;
+        light.Direction[1] = -1.0f;
+        light.Color[0] = light.Color[1] = light.Color[2] = 0.4f;
+        renderer.SetSceneLights(&light, 1);
+        uint64_t views[2];
+        for (int i = 0; i < 2; ++i)
+        {
+            views[i] = renderer.CreateRenderView(ShadowWidth, ShadowHeight);
+            renderer.SetRenderViewFlags(views[i], RenderViewFlags::PlayerView);
+            RenderViewCamera camera = {};
+            camera.Eye = Vec3(200.0f * static_cast<float>(i), 3.0f, 0.0f);
+            camera.Target = camera.Eye + Vec3(0.0f, -0.4f, 1.0f);
+            camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+            camera.FovY = 1.2f;
+            camera.NearZ = 0.1f;
+            camera.FarZ = 3000.0f;
+            camera.ClearColor = Color(0.05f, 0.05f, 0.05f, 1.0f);
+            renderer.SetRenderViewCamera(views[i], &camera);
+        }
+        SceneCamera main = {};
+        main.Flags = static_cast<SceneCameraFlags>(static_cast<uint32_t>(SceneCameraFlags::Main) | static_cast<uint32_t>(SceneCameraFlags::Sky));
+        main.Eye[1] = 3.0f;
+        main.Target[1] = 2.6f;
+        main.Target[2] = 1.0f;
+        main.Up[1] = 1.0f;
+        main.FieldOfView = 1.2f;
+        main.NearZ = 0.1f;
+        main.FarZ = 3000.0f;
+        renderer.SetSceneCameras(&main, 1);
+        const auto mood = [&](std::vector<RenderMoodOverride> overrides) {
+            RenderMoodDesc made = {};
+            made.Size = sizeof(made);
+            made.OverrideCount = static_cast<uint32_t>(overrides.size());
+            made.Overrides = overrides.data();
+            return renderer.CreateRenderMood(&made);
+        };
+        const uint64_t flat = mood({ { "xg.OutputTransform", "Tonemap", { 3.0f } } });
+        const uint64_t bright = mood({ { "xg.Environment", "Exposure", { 2.0f } } });
+        const uint64_t sky = mood({ { "xg.Environment", "SkyColor", { 0.2f, 0.4f, 0.8f, 1.0f } } });
+        const uint64_t fog = mood({ { "xg.Environment", "Fog", { 1.0f } }, { "xg.Environment", "FogColor", { 0.3f, 0.1f, 0.05f, 1.0f } },
+            { "xg.Environment", "FogStart", { 40.0f } }, { "xg.Environment", "FogDensity", { 1.0f } } });
+        const uint64_t aces = mood({ { "xg.OutputTransform", "Tonemap", { 1.0f } } });
+        XG_CHECK(flat != 0 && bright != 0 && sky != 0 && fog != 0 && aces != 0);
+        const auto layer = [](uint64_t id, MoodLayer at, float weight) {
+            SceneMoodZone zone = {};
+            zone.Mood = id;
+            zone.Shape = MoodZoneShape::Global;
+            zone.Weight = weight;
+            zone.Layer = at;
+            zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
+            return zone;
+        };
+        using Picture = std::vector<uint8_t>;
+        const auto take = [&](const char* what, std::vector<SceneMoodZone> zones) {
+            zones.insert(zones.begin(), layer(flat, MoodLayer::Project, 1.0f));
+            renderer.SetSceneMoodZones(zones.data(), static_cast<uint32_t>(zones.size()));
+            for (int frame = 0; frame < 2; ++frame)
+            {
+                renderer.SubmitUI(nullptr);
+                renderer.Render();
+            }
+            std::array<Picture, 2> pictures;
+            for (int i = 0; i < 2; ++i)
+            {
+                pictures[i].resize(static_cast<size_t>(ShadowWidth) * ShadowHeight * 4);
+                XG_CHECK(renderer.ReadRenderView(views[i], pictures[i].data(), pictures[i].size()));
+            }
+            SavePicture(name, "mood", what, pictures[0].data());
+            return pictures;
+        };
+        const auto at = [&](const Picture& picture, uint32_t row, uint32_t c) { return linear(picture[(static_cast<size_t>(row) * ShadowWidth + ShadowWidth / 2) * 4 + c]); };
+        const auto scaled = [&](const char* what, const Picture& from, const Picture& to, float scale) {
+            uint32_t wrong = 0;
+            for (size_t i = 0; i < from.size(); ++i)
+                if (i % 4 != 3 && std::fabs(linear(to[i]) - (std::min)(linear(from[i]) * scale, 1.0f)) > 0.02f)
+                    ++wrong;
+            std::printf("  mood pictures, %s: %u wrong\n", what, wrong);
+            XG_CHECK(wrong == 0);
+        };
+        constexpr uint32_t Near = ShadowHeight - 2;
+        for (const char* base : { "xg.Forward", "xg.Deferred" })
+        {
+            XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, base));
+            const auto plainPictures = take("none", {});
+            const Picture& none = plainPictures[0];
+            XG_CHECK(at(none, Near, 0) > 0.1f && at(none, Near, 0) < 0.45f && std::fabs(at(none, 0, 0) - linear(13)) < 0.01f);
+            scaled("exposure of a scene", none, take("scene", { layer(bright, MoodLayer::Scene, 1.0f) })[0], 2.0f);
+            scaled("halfway to that scene", none, take("fade", { layer(0, MoodLayer::Scene, 1.0f), layer(bright, MoodLayer::Scene, 0.5f) })[0], 1.5f);
+            scaled("a quarter of a script's", none, take("script", { layer(bright, MoodLayer::Script, 0.25f) })[0], 1.25f);
+
+            renderer.SetRenderViewFlags(views[0], static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::PlayerView) | static_cast<uint32_t>(RenderViewFlags::UseMainCamera)));
+            const Picture blue = take("sky", { layer(sky, MoodLayer::Scene, 1.0f) })[0];
+            renderer.SetRenderViewFlags(views[0], RenderViewFlags::PlayerView);
+            XG_CHECK(std::fabs(at(blue, 0, 0) - linear(51)) < 0.02f && std::fabs(at(blue, 0, 1) - linear(102)) < 0.02f && std::fabs(at(blue, 0, 2) - linear(204)) < 0.02f);
+            XG_CHECK(std::fabs(at(blue, Near, 0) - at(none, Near, 0)) < 0.02f);
+            XG_CHECK(std::fabs(at(take("sky without a sky camera", { layer(sky, MoodLayer::Scene, 1.0f) })[0], 0, 2) - linear(13)) < 0.01f);
+
+            const Picture foggy = take("fog", { layer(fog, MoodLayer::Scene, 1.0f) })[0];
+            uint32_t horizon = 0;
+            while (horizon + 1 < ShadowHeight && std::fabs(at(none, horizon, 0) - at(none, 0, 0)) < 0.02f)
+                ++horizon;
+            XG_CHECK(horizon > 2 && horizon + 3 < Near);
+            XG_CHECK(std::fabs(at(foggy, horizon + 1, 0) - 0.3f) < 0.02f && std::fabs(at(foggy, horizon + 1, 1) - 0.1f) < 0.02f);
+            XG_CHECK(std::fabs(at(foggy, Near, 0) - at(none, Near, 0)) < 0.02f);
+            scaled("fog under half weight", none, take("fog 0.4", { layer(fog, MoodLayer::Zone, 0.4f) })[0], 1.0f);
+
+            const Picture curved = take("tonemap", { layer(aces, MoodLayer::Scene, 1.0f) })[0];
+            XG_CHECK(curved != none);
+            XG_CHECK(take("tonemap 0.49", { layer(0, MoodLayer::Scene, 1.0f), layer(aces, MoodLayer::Scene, 0.49f) })[0] == none);
+            XG_CHECK(take("tonemap 0.5", { layer(0, MoodLayer::Scene, 1.0f), layer(aces, MoodLayer::Scene, 0.5f) })[0] == curved);
+
+            SceneMoodZone box = layer(bright, MoodLayer::Zone, 1.0f);
+            box.Shape = MoodZoneShape::Box;
+            box.Center[0] = 200.0f;
+            box.Extents[0] = box.Extents[1] = box.Extents[2] = 20.0f;
+            const auto two = take("two cameras", { box });
+            scaled("the camera outside a zone", none, two[0], 1.0f);
+            scaled("the camera inside it", plainPictures[1], two[1], 2.0f);
+        }
+    }
+
     // The shadow cascades debug view mode on an open plain: every pixel is the frame's own brightness times the tint of its cascade.
     template <typename DeviceType, typename... Arguments>
     void TestCascadeView(const char* name, Arguments&&... arguments)
@@ -3044,6 +3193,8 @@ int main(int argc, char** argv)
             TestHeldShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
         if (!software && (only.empty() || only.rfind("sun", 0) == 0))
             TestSunShadows<rhi::DX12Device>("RendererDX12", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1);
+        if (!software && runs("moods"))
+            TestMoodPictures<rhi::DX12Device>("RendererDX12");
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::DX12Device>("RendererDX12");
         if (!software && (only.empty() || only.rfind("soft", 0) == 0))
@@ -3069,6 +3220,8 @@ int main(int argc, char** argv)
             TestHeldShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
         if (!software && (only.empty() || only.rfind("sun", 0) == 0))
             TestSunShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1, window);
+        if (!software && runs("moods"))
+            TestMoodPictures<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && (only.empty() || only.rfind("soft", 0) == 0))

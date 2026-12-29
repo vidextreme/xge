@@ -29,6 +29,7 @@
 #include <random>
 #include "features/RenderResources.h"
 #include "features/MoodZones.h"
+#include "../../../xgCore/MoodStack.h"
 #include "features/StageCut.h"
 #include "features/ViewFingerprint.h"
 #include "xgRenderPass.h"
@@ -2940,6 +2941,172 @@ namespace
         XG_CHECK(!BlendMoodSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, zones, moods));
     }
 
+    // Zones of one priority mix by their weights, in any order; a higher priority covers them.
+    void TestMoodZoneMixing()
+    {
+        const float origin[3] = {};
+        struct Block { float Intensity; int32_t Curve; int32_t On; int32_t Steps; } base = { 1.0f, 0, 0, 0 };
+        const MoodSettingInfo settings[] = {
+            { "Intensity", XG_RenderSettingFloat, 0 },
+            { "Curve", XG_RenderSettingInt, 4, 0.0f, 3.0f, true },
+            { "On", XG_RenderSettingBool, 8 },
+            { "Steps", XG_RenderSettingInt, 12 },
+        };
+        std::vector<MoodOverrides> moods(3);
+        for (size_t i = 0; i < moods.size(); ++i)
+            moods[i].Id = i + 1;
+        moods[0].Overrides = { { "game.Look", "Intensity", { 5.0f } }, { "game.Look", "Curve", { 1.0f } }, { "game.Look", "On", { 1.0f } }, { "game.Look", "Steps", { 10.0f } } };
+        moods[1].Overrides = { { "game.Look", "Intensity", { 9.0f } }, { "game.Look", "Curve", { 2.0f } }, { "game.Look", "Steps", { 20.0f } } };
+        moods[2].Overrides = { { "game.Look", "Intensity", { -1.0f } } };
+        const auto global = [](uint64_t mood, float weight, int32_t priority = 0) { return MakeMoodZone(mood, MoodZoneShape::Global, priority, weight, 0.0f, 0.0f, 0.0f); };
+        const auto blend = [&](std::vector<SceneMoodZone> zones) {
+            SortMoodZones(zones);
+            Block block = base;
+            BlendMoodSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, zones, moods);
+            return block;
+        };
+        Block mixed = blend({ global(1, 0.5f), global(2, 0.25f) });
+        const float average = (5.0f * 0.5f + 9.0f * 0.25f) / 0.75f;
+        XG_CHECK(Near(mixed.Intensity, 1.0f + (average - 1.0f) * 0.625f));
+        XG_CHECK(mixed.Curve == 1 && mixed.On == 1 && mixed.Steps == 8);
+        const Block swapped = blend({ global(2, 0.25f), global(1, 0.5f) });
+        XG_CHECK(Near(mixed.Intensity, swapped.Intensity) && swapped.Curve == 1 && swapped.Steps == 8);
+        XG_CHECK(Near(blend({ global(1, 1.0f), global(2, 1.0f) }).Intensity, 7.0f) && blend({ global(1, 1.0f), global(2, 1.0f) }).Steps == 15);
+        XG_CHECK(blend({ global(1, 0.3f), global(2, 0.3f) }).Curve == 1 && blend({ global(1, 0.2f), global(2, 0.3f) }).Curve == 0);
+        XG_CHECK(blend({ global(1, 0.3f), global(2, 0.4f) }).Curve == 2 && blend({ global(1, 0.4f), global(2, 1.0f) }).On == 0);
+        XG_CHECK(blend({ global(1, 1.0f), global(2, 1.0f), global(3, 1.0f, 1) }).Intensity == -1.0f);
+        XG_CHECK(blend({ global(1, 1.0f), global(2, 1.0f), global(3, 1.0f, 1) }).Steps == 15);
+        std::vector<SceneMoodZone> zones = { global(1, 0.4f), global(2, 0.6f) };
+        XG_CHECK(FindMoodAt("game.Look", "Intensity", origin, zones, moods) == 2 && FindMoodAt("game.Look", "On", origin, zones, moods) == 1);
+        zones.push_back(global(3, 0.1f, 1));
+        XG_CHECK(FindMoodAt("game.Look", "Intensity", origin, zones, moods) == 3 && FindMoodAt("game.Look", "Curve", origin, zones, moods) == 2);
+    }
+
+    // Which loaded scene is in use, and the fades between scenes and of pushed moods.
+    void TestMoodStack()
+    {
+        const auto guid = [](uint64_t lo) { return ResourceGUID{ 0, lo }; };
+        const auto scene = [&](uint32_t id, uint64_t mood, SceneBehavior behavior = SceneBehavior::Override, int32_t priority = 0, float duration = 2.0f) {
+            SceneRenderSettings settings = {};
+            settings.Id = id;
+            settings.Mood = guid(mood);
+            settings.Behavior = behavior;
+            settings.Priority = priority;
+            settings.BlendDuration = duration;
+            return settings;
+        };
+        const auto used = [](const MoodStack& stack) { return stack.InUse() ? stack.InUse()->Id : 0u; };
+        const auto always = [](const ResourceGUID&) { return true; };
+        constexpr SceneBehavior Retain = SceneBehavior::RetainCurrent;
+
+        MoodStack stack;
+        XG_CHECK(stack.ReserveSceneId() == 1 && stack.ReserveSceneId() == 2);
+        XG_CHECK(used(stack) == 0 && stack.Looks().size() == 1);
+        stack.AddScene(1, scene(10, 1));
+        XG_CHECK(used(stack) == 10 && stack.Looks().size() == 1 && stack.Looks()[0].Mood.Lo == 1 && stack.Looks()[0].Weight == 1.0f);
+        stack.AddScene(1, scene(12, 2));
+        XG_CHECK(used(stack) == 12 && stack.Looks().size() == 2 && stack.Looks()[1].Weight == 0.0f);
+        stack.Update(0.5f, always);
+        XG_CHECK(Near(stack.Looks()[1].Weight, 0.25f));
+        stack.AddScene(1, scene(11, 3));
+        XG_CHECK(used(stack) == 12 && stack.Looks().size() == 2);
+        stack.Update(5.0f, always);
+        XG_CHECK(stack.Looks().size() == 1 && stack.Looks()[0].Mood.Lo == 2 && stack.Looks()[0].Weight == 1.0f);
+        XG_CHECK(!stack.RemoveScene(2, 12) && stack.RemoveScene(1, 12) && used(stack) == 11);
+        stack.Update(1.0f, always);
+        XG_CHECK(stack.Looks().size() == 2 && Near(stack.Looks()[1].Weight, 0.5f));
+        stack.AddScene(2, scene(13, 4, SceneBehavior::Override, 0, 4.0f));
+        XG_CHECK(stack.Looks().size() == 3);
+        stack.Update(1.0f, always);
+        XG_CHECK(stack.Looks().size() == 2 && Near(stack.Looks()[1].Weight, 0.25f) && stack.Looks()[0].Mood.Lo == 3);
+        stack.Clear(2);
+        XG_CHECK(used(stack) == 11 && stack.Looks().size() == 1 && stack.Looks()[0].Weight == 1.0f && stack.Looks()[0].Mood.Lo == 3);
+
+        MoodStack rules;
+        rules.AddScene(1, scene(1, 1, Retain, 5));
+        XG_CHECK(used(rules) == 1);
+        rules.AddScene(1, scene(2, 2, Retain, 5));
+        XG_CHECK(used(rules) == 1);
+        rules.AddScene(1, scene(3, 3, SceneBehavior::Override, -9));
+        XG_CHECK(used(rules) == 3);
+        rules.AddScene(1, scene(4, 4, SceneBehavior::Override, -10));
+        XG_CHECK(used(rules) == 3);
+        rules.AddScene(1, scene(5, 0));
+        XG_CHECK(used(rules) == 3);
+        XG_CHECK(rules.RemoveScene(1, 3) && used(rules) == 4 && rules.RemoveScene(1, 4) && used(rules) == 1 && rules.RemoveScene(1, 1) && used(rules) == 2);
+        rules.Update(100.0f, always);
+        const SceneRenderSettings edited = scene(2, 7, Retain, 5);
+        rules.SetScenes(1, &edited, 1);
+        XG_CHECK(rules.Looks().size() == 1 && rules.Looks()[0].Mood.Lo == 7);
+        const SceneRenderSettings replaced = scene(20, 8);
+        rules.SetScenes(1, &replaced, 1);
+        XG_CHECK(used(rules) == 20 && rules.Looks().size() == 1 && rules.Looks()[0].Mood.Lo == 8);
+        SceneRenderSettings pair[] = { scene(20, 8), scene(21, 9) };
+        rules.SetScenes(1, pair, 2);
+        XG_CHECK(used(rules) == 21 && rules.Looks().size() == 2);
+        rules.Update(100.0f, always);
+        pair[0].Priority = 1;
+        rules.SetScenes(1, pair, 2);
+        XG_CHECK(used(rules) == 20 && rules.Looks().size() == 1);
+        rules.SetScenes(1, nullptr, 0);
+        rules.Update(1.0f, always);
+        XG_CHECK(used(rules) == 0 && rules.Looks().size() == 2 && Near(rules.Looks()[1].Weight, 0.5f) && rules.Looks()[1].Mood.Lo == 0);
+
+        MoodStack plain;
+        plain.AddScene(1, scene(1, 0));
+        plain.AddScene(1, scene(2, 5));
+        plain.Update(0.5f, [](const ResourceGUID&) { return false; });
+        XG_CHECK(plain.Looks().size() == 2 && plain.Looks()[1].Weight == 0.0f);
+        plain.Update(0.5f, always);
+        XG_CHECK(Near(plain.Looks()[1].Weight, 0.25f));
+
+        const uint64_t storm = plain.Push(1, guid(30), 0, 2.0f);
+        const uint64_t flash = plain.Push(1, {}, 77, 0.0f);
+        XG_CHECK(storm != 0 && plain.WeightOf(storm) == 0.0f && plain.WeightOf(flash) == 1.0f && plain.IsPushed(77));
+        plain.Update(1.0f, always);
+        XG_CHECK(Near(plain.WeightOf(storm), 0.5f) && plain.PushedMoods()[0].Id == storm);
+        XG_CHECK(plain.Pop(storm, 1.0f) && plain.Pop(flash, 0.0f) && !plain.IsPushed(77) && !plain.Pop(flash, 0.0f));
+        plain.Update(0.5f, always);
+        XG_CHECK(Near(plain.WeightOf(storm), 0.25f));
+        plain.Update(0.5f, always);
+        XG_CHECK(plain.WeightOf(storm) < 0.0f && plain.PushedMoods().empty());
+        plain.Push(1, guid(30), 0, 0.0f);
+        plain.Push(2, guid(31), 0, 0.0f);
+        plain.Clear(1);
+        XG_CHECK(plain.PushedMoods().size() == 1 && plain.PushedMoods()[0].Asset.Lo == 31);
+    }
+
+    // Scene looks are whole: a value the next scene doesn't set fades back to the project's.
+    void TestSceneFade()
+    {
+        const float origin[3] = {};
+        std::vector<MoodOverrides> moods(4);
+        for (size_t i = 0; i < moods.size(); ++i)
+            moods[i].Id = i + 1;
+        moods[0].Overrides = { { EnvironmentSectionId, "Exposure", { 2.0f } } };
+        moods[1].Overrides = { { EnvironmentSectionId, "Exposure", { 4.0f } }, { EnvironmentSectionId, "Fog", { 1.0f } } };
+        moods[2].Overrides = { { EnvironmentSectionId, "FogStart", { 50.0f } } };
+        moods[3].Overrides = { { EnvironmentSectionId, "Exposure", { 8.0f } } };
+        const auto layered = [](uint64_t mood, MoodLayer layer, float weight) {
+            SceneMoodZone zone = MakeMoodZone(mood, MoodZoneShape::Global, 0, weight, 0.0f, 0.0f, 0.0f);
+            zone.Layer = layer;
+            return zone;
+        };
+        const auto look = [&](float to, float script = 0.0f) {
+            return ResolveViewEnvironment({}, origin, { layered(1, MoodLayer::Project, 1.0f), layered(2, MoodLayer::Scene, 1.0f), layered(3, MoodLayer::Scene, to),
+                layered(4, MoodLayer::Script, script) }, moods).Values;
+        };
+        XG_CHECK(look(0.0f).Exposure == 4.0f && look(0.0f).FogStart == 10.0f && look(0.0f).Flags == SceneEnvironmentFlags::Fog);
+        XG_CHECK(Near(look(0.25f).Exposure, 3.5f) && Near(look(0.25f).FogStart, 20.0f) && look(0.25f).Flags == SceneEnvironmentFlags::Fog);
+        XG_CHECK(Near(look(0.5f).Exposure, 3.0f) && look(0.5f).Flags == SceneEnvironmentFlags::None);
+        XG_CHECK(Near(look(1.0f).Exposure, 2.0f) && Near(look(1.0f).FogStart, 50.0f));
+        XG_CHECK(Near(look(1.0f, 0.5f).Exposure, 5.0f));
+        const std::vector<SceneMoodZone> leaving = { layered(1, MoodLayer::Project, 1.0f), layered(2, MoodLayer::Scene, 1.0f), layered(0, MoodLayer::Scene, 0.5f) };
+        XG_CHECK(Near(ResolveViewEnvironment({}, origin, leaving, moods).Values.Exposure, 3.0f));
+        XG_CHECK(FindMoodAt(EnvironmentSectionId, "Exposure", origin, leaving, moods) == 2);
+        XG_CHECK(FindMoodAt(EnvironmentSectionId, "Exposure", origin, { layered(1, MoodLayer::Project, 1.0f), layered(2, MoodLayer::Scene, 1.0f), layered(0, MoodLayer::Scene, 1.0f) }, moods) == 1);
+    }
+
     // What a view's environment comes from: the scene's own or the engine's defaults, the pipeline's Tonemap, and the moods.
     void TestViewEnvironment()
     {
@@ -3267,6 +3434,9 @@ int main()
     TestPackMeshlets();
     TestDepthPyramid();
     TestMoodZones();
+    TestMoodZoneMixing();
+    TestMoodStack();
+    TestSceneFade();
     TestViewEnvironment();
     TestViewFingerprint();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);

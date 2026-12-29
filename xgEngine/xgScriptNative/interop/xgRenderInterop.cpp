@@ -253,7 +253,7 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetMoodAt(xg::ScriptEngine* engine, uint32_t 
     return scene && scene->GetRenderMoodAt(type, setting, position, mood) ? 1u : 0u;
 }
 
-// The settings of the loaded scenes, in the order they were loaded (count 0 clears).
+// The settings of the scenes the module loaded (count 0 clears).
 XG_MODULE_EXPORT void XG_RenderSetSceneSettings(xg::ScriptEngine* engine, uint32_t moduleId, const xg::SceneRenderSettings* scenes, uint32_t count)
 {
     if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
@@ -265,6 +265,70 @@ XG_MODULE_EXPORT void XG_RenderAddSceneSettings(xg::ScriptEngine* engine, uint32
     xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
     if (scene && settings)
         scene->AddSceneRenderSettings(moduleId, *settings);
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderReserveSceneId(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->ReserveSceneId() : 0;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderRemoveSceneSettings(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t sceneId)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene && scene->RemoveSceneRenderSettings(moduleId, sceneId) ? 1u : 0u;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderGetSceneInUse(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->GetSceneInUse() : 0;
+}
+
+XG_MODULE_EXPORT uint64_t XG_RenderCreateScriptMood(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->CreateScriptMood(moduleId) : 0;
+}
+
+// value: 4 floats, or null to drop the override.
+XG_MODULE_EXPORT uint32_t XG_RenderSetScriptMoodValue(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t mood, const char* type, const char* setting, const float* value)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene && scene->SetScriptMoodValue(mood, type, setting, value) ? 1u : 0u;
+}
+
+XG_MODULE_EXPORT void XG_RenderReleaseScriptMood(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t mood)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->ReleaseScriptMood(mood);
+}
+
+// Pushes an asset, or a script mood when scriptMood isn't 0. Returns the handle (0: nothing to push).
+XG_MODULE_EXPORT uint64_t XG_RenderPushMood(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* mood, uint64_t scriptMood, float fadeSeconds)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->PushMood(moduleId, mood, scriptMood, fadeSeconds) : 0;
+}
+
+XG_MODULE_EXPORT uint32_t XG_RenderPopMood(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t handle, float fadeSeconds)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene && scene->PopMood(handle, fadeSeconds) ? 1u : 0u;
+}
+
+// 0 to 1; negative once the mood is gone.
+XG_MODULE_EXPORT float XG_RenderGetPushedMoodWeight(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t handle)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene ? scene->GetPushedMoodWeight(handle) : -1.0f;
+}
+
+// Drops the scene settings, pushed moods and script moods of a module (target) and ends every scene fade at once.
+XG_MODULE_EXPORT void XG_RenderClearMoods(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t target)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->ClearMoods(target);
 }
 
 // Copies up to size bytes of a type's default settings into data; returns the block's size.

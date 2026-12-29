@@ -201,19 +201,48 @@ namespace xgEditor.CoreCLR
                 draw.CircleFilled(new Vector2(c.x + i * 4.0f, c.y), 1.2f, color);
         }
 
-        // A row with a label and one of two choices, the chosen one lit. Returns whether the choice changed.
+        // A label that breaks into lines at spaces to stay inside the panel.
+        public static void WrappedLabel(string text)
+        {
+            float width = MathF.Max(Gui.AvailableSize.x, 40.0f);
+            string line = string.Empty;
+            foreach (string word in text.Split(' '))
+            {
+                string longer = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && Gui.MeasureText(longer).x > width)
+                {
+                    Gui.Label(line);
+                    line = word;
+                }
+                else
+                {
+                    line = longer;
+                }
+            }
+            Gui.Label(line);
+        }
+
+        // A row with a label and one of two choices, the chosen one lit. Texts too long for halves share the width by their
+        // length, or take a line each when that is too narrow as well. Returns whether the choice changed.
         public static bool ChoiceRow(string id, string label, float labelWidth, ref bool second, (string Text, string Tooltip, bool Enabled) first,
             (string Text, string Tooltip, bool Enabled) other)
         {
             bool before = second;
+            float width = MathF.Max(Gui.AvailableSize.x - labelWidth, 20.0f);
+            float firstText = Gui.MeasureText(first.Text).x + 14.0f, otherText = Gui.MeasureText(other.Text).x + 14.0f;
+            float half = MathF.Floor((width - 2.0f) * 0.5f);
+            bool stacked = firstText + otherText + 2.0f > width;
             using (Gui.Horizontal(0.0f))
             {
                 LabelCell("##l_" + id, label, labelWidth);
-                using var canvas = Gui.Canvas("##c_" + id, new Vector2(0.0f, Row));
-                float half = MathF.Floor((canvas.Bounds.Width - 2.0f) * 0.5f);
+                using var canvas = Gui.Canvas("##c_" + id, new Vector2(0.0f, stacked ? Row * 2.0f + 2.0f : Row));
+                width = canvas.Bounds.Width;
+                half = stacked ? width : MathF.Max(firstText, otherText) <= half ? MathF.Floor((width - 2.0f) * 0.5f)
+                    : MathF.Floor((width - 2.0f) * firstText / (firstText + otherText));
+                Rect otherRect = stacked ? Rect.FromXYWH(0.0f, Row + 2.0f, width, Row) : Rect.FromXYWH(half + 2.0f, 0.0f, width - half - 2.0f, Row);
                 if (ToggleButton.Draw(canvas.Draw, "##a_" + id, Rect.FromXYWH(0.0f, 0.0f, half, Row), Icon.None, null, first.Text, null, first.Tooltip, !second, first.Enabled, ToggleDot.Radio).Clicked() && first.Enabled)
                     second = false;
-                if (ToggleButton.Draw(canvas.Draw, "##b_" + id, Rect.FromXYWH(half + 2.0f, 0.0f, half, Row), Icon.None, null, other.Text, null, other.Tooltip, second, other.Enabled, ToggleDot.Radio).Clicked() && other.Enabled)
+                if (ToggleButton.Draw(canvas.Draw, "##b_" + id, otherRect, Icon.None, null, other.Text, null, other.Tooltip, second, other.Enabled, ToggleDot.Radio).Clicked() && other.Enabled)
                     second = true;
             }
             return second != before;

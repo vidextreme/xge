@@ -166,7 +166,7 @@ namespace xg
             if (_lights)
                 _lights->Update(renderer);
             if (_renderScene)
-                _renderScene->Submit(renderer, _lights);
+                _renderScene->Submit(renderer, _lights, event->Dt);
             if (_audio)
                 _audio->Update(event->Dt);
             if (_ui)

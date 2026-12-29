@@ -93,7 +93,9 @@ namespace xg {
 
     // A mood zone of the scene in world space (SetSceneMoodZones): Mood is a CreateRenderMood id; Axes are the
     // unit X, Y and Z axes of the shape (rows), Extents its half sizes along them (a sphere's radius in Extents[0]). The
-    // project's and the scene's moods are Global zones of their layers.
+    // project's, the scene's and the scripts' moods are Global zones of their layers. Zones of equal Priority mix by their
+    // weights and a higher Priority covers a lower one. In the Scene layer each zone is a whole look, in order: values its
+    // mood doesn't override (Mood 0: all of them) go back to what lies under the layer, by its weight.
     struct SceneMoodZone
     {
         uint64_t Mood;

@@ -37,7 +37,7 @@ namespace xg {
         bool Apply(const MoodSettingInfo& setting, const float* value, float t, uint8_t* block)
         {
             uint8_t* target = block + setting.Offset;
-            if (setting.Switch)
+            if (setting.Switch || setting.Type == XG_RenderSettingBool)
             {
                 if (t < 0.5f)
                     return false;
@@ -74,6 +74,87 @@ namespace xg {
         {
             const float weight = (std::min)((std::max)(zone.Weight, 0.0f), 1.0f);
             return weight > 0.0f ? weight * MoodZoneInfluence(zone, position) : 0.0f;
+        }
+
+        const MoodOverride* FindOverride(const MoodOverrides& mood, std::string_view type, std::string_view setting)
+        {
+            const MoodOverride* found = nullptr;
+            for (const MoodOverride& entry : mood.Overrides)
+                if (entry.Type == type && entry.Setting == setting)
+                    found = &entry;
+            return found;
+        }
+
+        void Read(const MoodSettingInfo& setting, const uint8_t* block, float* value)
+        {
+            for (uint32_t i = 0; i < ComponentCount(setting.Type); ++i)
+            {
+                if (setting.Type == XG_RenderSettingInt || setting.Type == XG_RenderSettingBool)
+                {
+                    int32_t number = 0;
+                    std::memcpy(&number, block + setting.Offset, sizeof(number));
+                    value[i] = static_cast<float>(number);
+                }
+                else
+                    std::memcpy(value + i, block + setting.Offset + i * 4, sizeof(float));
+            }
+        }
+
+        // The scenes' looks, in order: each pulls the value towards its own, or back to the one under the layer.
+        bool BlendLooks(const MoodSettingInfo& setting, std::string_view typeId, const SceneMoodZone* zones, size_t count, const std::vector<MoodOverrides>& moods, uint8_t* block)
+        {
+            float under[4] = {};
+            Read(setting, block, under);
+            bool any = false;
+            for (size_t i = 0; i < count; ++i)
+            {
+                const float t = (std::min)((std::max)(zones[i].Weight, 0.0f), 1.0f);
+                const MoodOverrides* mood = FindMood(moods, zones[i].Mood);
+                const MoodOverride* entry = mood ? FindOverride(*mood, typeId, setting.Name) : nullptr;
+                if (t <= 0.0f || (!entry && !any))
+                    continue;
+                any |= Apply(setting, entry ? entry->Value : under, t, block);
+            }
+            return any;
+        }
+
+        // Zones of one priority: the weighted average of those that set the value, over what is below by their combined
+        // weight. A choice takes the heaviest one's value (between equal weights the first one's).
+        bool BlendGroup(const MoodSettingInfo& setting, std::string_view typeId, const SceneMoodZone* zones, const float* weights, size_t count,
+            const std::vector<MoodOverrides>& moods, uint8_t* block)
+        {
+            const bool choice = setting.Switch || setting.Type == XG_RenderSettingBool;
+            const MoodOverride* only = nullptr;
+            uint32_t used = 0;
+            double sum[4] = {};
+            double total = 0.0;
+            float open = 1.0f;
+            float heaviest = 0.0f;
+            for (size_t i = 0; i < count; ++i)
+            {
+                const MoodOverrides* mood = weights[i] > 0.0f ? FindMood(moods, zones[i].Mood) : nullptr;
+                const MoodOverride* entry = mood ? FindOverride(*mood, typeId, setting.Name) : nullptr;
+                if (!entry)
+                    continue;
+                ++used;
+                if (weights[i] > heaviest)
+                {
+                    heaviest = weights[i];
+                    only = entry;
+                }
+                open *= 1.0f - weights[i];
+                total += weights[i];
+                for (int c = 0; c < 4; ++c)
+                    sum[c] += static_cast<double>(entry->Value[c]) * weights[i];
+            }
+            if (used == 0)
+                return false;
+            if (used == 1)
+                return Apply(setting, only->Value, heaviest, block);
+            float value[4];
+            for (int c = 0; c < 4; ++c)
+                value[c] = choice ? only->Value[c] : static_cast<float>(sum[c] / total);
+            return Apply(setting, value, 1.0f - open, block);
         }
 
         XG_RenderSettingDesc SectionSetting(const char* name, const char* label, uint32_t type, size_t offset, float min = 0.0f, float max = 0.0f, uint32_t flags = 0)
@@ -188,31 +269,31 @@ namespace xg {
         bool any = false;
         if (touched)
             *touched = 0;
-        for (const SceneMoodZone& zone : zones)
+        std::vector<float> weights;
+        for (size_t start = 0, end = 0; start < zones.size(); start = end)
         {
-            if (zone.Layer < from)
+            const SceneMoodZone& first = zones[start];
+            const bool looks = first.Layer == MoodLayer::Scene;
+            end = start + 1;
+            while (end < zones.size() && zones[end].Layer == first.Layer && (looks || zones[end].Priority == first.Priority))
+                ++end;
+            if (first.Layer < from)
                 continue;
-            const float t = WeightAt(zone, position);
-            const MoodOverrides* mood = t > 0.0f ? FindMood(moods, zone.Mood) : nullptr;
-            if (!mood)
+            weights.clear();
+            for (size_t i = start; i < end; ++i)
+                weights.push_back(WeightAt(zones[i], position));
+            if (std::none_of(weights.begin(), weights.end(), [](float w) { return w > 0.0f; }))
                 continue;
-            for (const MoodOverride& entry : mood->Overrides)
+            for (uint32_t i = 0; i < settingCount; ++i)
             {
-                if (entry.Type != typeId)
+                const MoodSettingInfo& setting = settings[i];
+                if (setting.Offset + ComponentCount(setting.Type) * 4 > blockSize)
                     continue;
-                for (uint32_t i = 0; i < settingCount; ++i)
-                {
-                    const MoodSettingInfo& setting = settings[i];
-                    if (setting.Name != entry.Setting || setting.Offset + ComponentCount(setting.Type) * 4 > blockSize)
-                        continue;
-                    if (Apply(setting, entry.Value, t, block))
-                    {
-                        any = true;
-                        if (touched && i < 32)
-                            *touched |= 1u << i;
-                    }
-                    break;
-                }
+                const bool changed = looks ? BlendLooks(setting, typeId, zones.data() + start, end - start, moods, block)
+                    : BlendGroup(setting, typeId, zones.data() + start, weights.data(), end - start, moods, block);
+                any |= changed;
+                if (changed && touched && i < 32)
+                    *touched |= 1u << i;
             }
         }
         return any;
@@ -221,14 +302,32 @@ namespace xg {
     uint64_t FindMoodAt(std::string_view typeId, std::string_view setting, const float* position, const std::vector<SceneMoodZone>& zones,
         const std::vector<MoodOverrides>& moods, MoodLayer from)
     {
-        for (size_t i = zones.size(); i-- > 0;)
+        for (size_t end = zones.size(), start = 0; end > 0; end = start)
         {
-            const SceneMoodZone& zone = zones[i];
-            if (zone.Layer < from)
+            const SceneMoodZone& last = zones[end - 1];
+            if (last.Layer < from)
                 break;
-            const MoodOverrides* mood = WeightAt(zone, position) > 0.0f ? FindMood(moods, zone.Mood) : nullptr;
-            if (mood && std::any_of(mood->Overrides.begin(), mood->Overrides.end(), [&](const MoodOverride& o) { return o.Type == typeId && o.Setting == setting; }))
-                return mood->Id;
+            const bool looks = last.Layer == MoodLayer::Scene;
+            start = end - 1;
+            while (start > 0 && zones[start - 1].Layer == last.Layer && (looks || zones[start - 1].Priority == last.Priority))
+                --start;
+            uint64_t found = 0;
+            float heaviest = 0.0f;
+            for (size_t i = start; i < end; ++i)
+            {
+                const float weight = WeightAt(zones[i], position);
+                if (weight <= 0.0f)
+                    continue;
+                if (looks && weight >= 1.0f)
+                    found = 0;
+                const MoodOverrides* mood = FindMood(moods, zones[i].Mood);
+                if (!mood || !FindOverride(*mood, typeId, setting) || (!looks && weight <= heaviest))
+                    continue;
+                heaviest = weight;
+                found = mood->Id;
+            }
+            if (found != 0)
+                return found;
         }
         return 0;
     }
