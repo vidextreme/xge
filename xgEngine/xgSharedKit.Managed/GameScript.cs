@@ -70,6 +70,7 @@ namespace xg
         {
             ScriptRuntime.Initialize(engine, moduleID);
             ScriptAssembly = scripts;
+            RuntimeKits.Load(scripts);
             if (IsReload || !DebuggerWait.Begin())
                 Start(scripts);
             return true;

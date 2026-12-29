@@ -173,7 +173,7 @@ The editor tree without a project, shown as the Modules panel alone (`"Standalon
 
 ### `standalone.config` (Play Standalone)
 
-Play Standalone copies the project's build to `Library/Play/Standalone/run-<time>/` and writes a config there with only `game.kernel` > `game.project`, `EditorUI` and `Splash` off, and `DataPath` pointing at the project's `Library/Data`. Everything else comes from the data folder's `GameSettings.xgs`.
+Play Standalone copies the project's build to `Library/Play/Standalone/run-<time>/` and writes a config there with only `game.kernel` > `game.project`, `EditorUI` and `Splash` off, and `DataPath` pointing at the project's `Library/Data`. Everything else comes from the data folder's `GameSettings.xgs`. The project's runtime kits are copied along, and `runtime-kits.txt` names the ones to load before the scripts start.
 
 **Debug Standalone** (Scene > Play, Shift+F8, or Play and Wait for Debugger in the menu of the arrow beside the toolbar's Play Standalone button) starts the same game, but no script runs until a C# debugger is attached, so breakpoints in `[GameInit]` methods and the start scene's components are hit too. The game's window shows the process to attach to.
 

@@ -70,6 +70,7 @@ namespace xgEditor.CoreCLR
                 }
                 foreach (string kitFile in KitService.RuntimeFiles())
                     File.Copy(kitFile, Path.Combine(folder, Path.GetFileName(kitFile)), true);
+                File.WriteAllLines(Path.Combine(folder, RuntimeKits.ListFile), KitService.AssemblyNames(false));
                 foreach ((string _, string moduleFile, string _) in KitService.StandaloneModules())
                     File.Copy(moduleFile, Path.Combine(folder, Path.GetFileName(moduleFile)), true);
                 string config = Path.Combine(folder, "standalone.config");
