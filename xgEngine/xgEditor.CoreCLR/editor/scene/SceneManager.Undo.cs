@@ -46,6 +46,7 @@ namespace xgEditor.CoreCLR
             SceneAsset shape = asset.Clone();
             shape.Hidden = false;
             shape.Locked = false;
+            shape.Settings = new SceneSettingsAsset();
             foreach (SceneGroupAsset group in shape.Groups)
             {
                 group.Name = group.Note = group.Icon = group.IconColor = string.Empty;
@@ -80,6 +81,7 @@ namespace xgEditor.CoreCLR
                 return false;
 
             bool containers = scene.Hidden != target.Hidden || scene.Locked != target.Locked;
+            scene.Settings = target.Settings.Clone();
             scene.Hidden = target.Hidden;
             scene.Locked = target.Locked;
             foreach (SceneGroupAsset saved in target.Groups)

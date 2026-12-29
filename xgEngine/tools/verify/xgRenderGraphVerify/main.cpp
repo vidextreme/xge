@@ -2940,6 +2940,78 @@ namespace
         XG_CHECK(!BlendMoodSettings("game.Look", settings, 4, reinterpret_cast<uint8_t*>(&block), sizeof(block), origin, zones, moods));
     }
 
+    // What a view's environment comes from: the scene's own or the engine's defaults, the pipeline's Tonemap, and the moods.
+    void TestViewEnvironment()
+    {
+        const float origin[3] = {};
+        const auto override = [](const char* section, const char* setting, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f) {
+            return MoodOverride{ section, setting, { x, y, z, w } };
+        };
+        const auto layered = [](uint64_t mood, MoodLayer layer, float weight, int32_t priority = 0) {
+            SceneMoodZone zone = MakeMoodZone(mood, MoodZoneShape::Global, priority, weight, 0.0f, 0.0f, 0.0f);
+            zone.Layer = layer;
+            return zone;
+        };
+        std::vector<MoodOverrides> moods(4);
+        for (size_t i = 0; i < moods.size(); ++i)
+            moods[i].Id = i + 1;
+        moods[0].Overrides = { override(EnvironmentSectionId, "Exposure", 2.0f), override(OutputSectionId, "Tonemap", 1.0f) };
+        moods[1].Overrides = { override(EnvironmentSectionId, "Exposure", 4.0f), override(EnvironmentSectionId, "Fog", 1.0f), override(EnvironmentSectionId, "FogStart", 30.0f) };
+        moods[2].Overrides = { override(EnvironmentSectionId, "AmbientIntensity", 0.5f), override(EnvironmentSectionId, "SkyColor", 1.0f, 0.0f, 0.0f, 1.0f) };
+        moods[3].Overrides = { override(EnvironmentSectionId, "Ambient", 1.0f, 0.5f, 0.0f, 1.0f) };
+
+        ViewEnvironmentInput input;
+        input.ClearColor[2] = 0.4f;
+        ViewEnvironment plain = ResolveViewEnvironment(input, origin, {}, moods);
+        XG_CHECK(!plain.Lit && !plain.HasAmbient && plain.Values.Exposure == 1.0f && plain.Values.Tonemap == TonemapCurve::Neutral);
+        XG_CHECK(plain.Values.SkyColor[2] == 0.4f && plain.Values.Flags == SceneEnvironmentFlags::None);
+        input.Tonemap = 2;
+        XG_CHECK(ResolveViewEnvironment(input, origin, {}, moods).Values.Tonemap == TonemapCurve::Reinhard);
+
+        std::vector<SceneMoodZone> zones = { layered(2, MoodLayer::Zone, 0.25f, -5), layered(1, MoodLayer::Project, 1.0f, 9) };
+        SortMoodZones(zones);
+        XG_CHECK(zones[0].Mood == 1 && zones[1].Mood == 2);
+        ViewEnvironment view = ResolveViewEnvironment(input, origin, zones, moods);
+        XG_CHECK(Near(view.Values.Exposure, 2.5f) && view.Values.Tonemap == TonemapCurve::ACES);
+        XG_CHECK(!view.Lit && view.Values.Flags == SceneEnvironmentFlags::None && Near(view.Values.FogStart, 15.0f));
+        XG_CHECK(ResolveViewEnvironment(input, nullptr, zones, moods).Values.Exposure == 1.0f);
+        zones[1].Weight = 0.5f;
+        view = ResolveViewEnvironment(input, origin, zones, moods);
+        XG_CHECK(view.Lit && !view.HasAmbient && view.Values.Flags == SceneEnvironmentFlags::Fog);
+
+        XG_CHECK(FindMoodAt(EnvironmentSectionId, "Exposure", origin, zones, moods) == 2);
+        XG_CHECK(FindMoodAt(OutputSectionId, "Tonemap", origin, zones, moods) == 1);
+        XG_CHECK(FindMoodAt(OutputSectionId, "Tonemap", origin, zones, moods, MoodLayer::Scene) == 0);
+        XG_CHECK(FindMoodAt(EnvironmentSectionId, "SkyColor", origin, zones, moods) == 0);
+
+        SceneEnvironment scene = {};
+        scene.Size = sizeof(scene);
+        scene.Exposure = 3.0f;
+        scene.Tonemap = TonemapCurve::None;
+        scene.AmbientColor[0] = 0.8f;
+        scene.AmbientIntensity = 0.25f;
+        scene.Ambient[0] = 0.2f;
+        input.Scene = &scene;
+        input.Tonemap = -1;
+        zones = { layered(1, MoodLayer::Project, 1.0f) };
+        view = ResolveViewEnvironment(input, origin, zones, moods);
+        XG_CHECK(view.Lit && view.HasAmbient && Near(view.Values.Exposure, 3.0f) && view.Values.Tonemap == TonemapCurve::None && Near(view.Values.Ambient[0], 0.2f));
+        input.Tonemap = 2;
+        XG_CHECK(ResolveViewEnvironment(input, origin, zones, moods).Values.Tonemap == TonemapCurve::Reinhard);
+        zones.push_back(layered(1, MoodLayer::Scene, 1.0f));
+        zones.push_back(layered(3, MoodLayer::Zone, 1.0f));
+        view = ResolveViewEnvironment(input, origin, zones, moods);
+        XG_CHECK(Near(view.Values.Exposure, 2.0f) && view.Values.Tonemap == TonemapCurve::ACES && Near(view.Values.Ambient[0], 0.4f) && view.Values.SkyColor[0] == 1.0f);
+
+        input = {};
+        zones = { layered(4, MoodLayer::Scene, 0.5f) };
+        view = ResolveViewEnvironment(input, origin, zones, moods);
+        XG_CHECK(view.HasAmbient && Near(view.Values.Ambient[0], 0.55f) && Near(view.Values.Ambient[2], 0.05f));
+        input.AmbientLights = true;
+        view = ResolveViewEnvironment(input, origin, zones, moods);
+        XG_CHECK(Near(view.Values.Ambient[0], 0.5f) && Near(view.Values.Ambient[2], 0.0f));
+    }
+
     struct CountedBase
     {
         static inline int _alive = 0;
@@ -3195,6 +3267,7 @@ int main()
     TestPackMeshlets();
     TestDepthPyramid();
     TestMoodZones();
+    TestViewEnvironment();
     TestViewFingerprint();
     std::printf("xgRenderGraphVerify: %d checks, %d failures\n", _checks, _failures);
     return _failures == 0 ? 0 : 1;

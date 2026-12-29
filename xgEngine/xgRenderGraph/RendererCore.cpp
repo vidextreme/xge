@@ -182,6 +182,15 @@ namespace xg {
             return rg::ViewKind::Scene;
         }
 
+        ViewEnvironmentInput InputOf(const RenderWorld& world, int32_t tonemap)
+        {
+            ViewEnvironmentInput input;
+            input.Scene = world.HasEnvironment ? &world.Environment : nullptr;
+            input.AmbientLights = std::any_of(world.Lights.begin(), world.Lights.end(), [](const SceneLight& light) { return light.Type == LightType::Ambient; });
+            input.Tonemap = tonemap;
+            return input;
+        }
+
         constexpr rhi::VertexAttribute LitAttributes[5] = {
             { 0, rhi::Format::R32G32B32Float,    static_cast<uint32_t>(offsetof(SceneLitVertex, X)), "POSITION" },
             { 1, rhi::Format::R32G32B32Float,    static_cast<uint32_t>(offsetof(SceneLitVertex, NX)), "NORMAL" },
@@ -1266,6 +1275,7 @@ namespace xg {
         view.Camera = view.OwnCamera;
         view.OrthographicSize = view.OwnOrthographicSize;
         view.CameraNoClear = false;
+        view.CameraSky = false;
         view.UIOnly = false;
         if (!view.Target && !HasFlag(view.Flags, RenderViewFlags::UseMainCamera))
             return true;
@@ -1298,7 +1308,25 @@ namespace xg {
         view.Camera.ClearColor = Color(main->ClearColor[0], main->ClearColor[1], main->ClearColor[2], main->ClearColor[3]);
         view.OrthographicSize = main->OrthographicSize;
         view.CameraNoClear = (static_cast<uint32_t>(main->Flags) & static_cast<uint32_t>(SceneCameraFlags::NoClear)) != 0;
+        view.CameraSky = (static_cast<uint32_t>(main->Flags) & static_cast<uint32_t>(SceneCameraFlags::Sky)) != 0;
         return true;
+    }
+
+    bool RendererCore::ResolveView(RenderViewState& view) const
+    {
+        const bool shown = ResolveViewCamera(view);
+        const RenderWorld& world = view.World < _resources.Worlds.size() && _resources.Worlds[view.World].Alive ? _resources.Worlds[view.World] : _resources.Worlds[0];
+        const rg::ViewKind kind = KindOf(view);
+        const Color& clear = view.Camera.ClearColor;
+        ViewEnvironmentInput input = InputOf(world, _tonemaps[static_cast<uint32_t>(kind)]);
+        input.ClearColor[0] = clear.r;
+        input.ClearColor[1] = clear.g;
+        input.ClearColor[2] = clear.b;
+        input.ClearColor[3] = clear.a;
+        const float eye[3] = { view.Camera.Eye.x, view.Camera.Eye.y, view.Camera.Eye.z };
+        const bool moods = view.World == 0 && (kind == rg::ViewKind::Scene || kind == rg::ViewKind::Game);
+        view.Environment = _external.EnvironmentAt(input, moods ? eye : nullptr);
+        return shown;
     }
 
     bool RendererCore::KeepsPicture(RenderViewState& view)
@@ -1433,7 +1461,7 @@ namespace xg {
         view.Occluded = 0;
         view.MeshletTriangles = 0;
         view.MeshletTrianglesDrawn = 0;
-        if (!view.Active || !ResolveViewCamera(view))
+        if (!view.Active || !ResolveView(view))
             return;
         UpdateHistory(view);
         view.EverRendered = true;
@@ -1495,7 +1523,7 @@ namespace xg {
             PlanRenderTargets();
             for (RenderViewState& view : _resources.Views)
                 if (view.Active)
-                    ResolveViewCamera(view);
+                    ResolveView(view);
         }
 
         rg::FrameSetup frameSetup{ graph, _frameBoard };
@@ -2709,6 +2737,17 @@ namespace xg {
         ResolveSoftShadows();
     }
 
+    void RendererCore::SetRenderViewTonemap(uint32_t viewKinds, int32_t curve)
+    {
+        for (uint32_t kind = 0; kind < 4; ++kind)
+        {
+            if ((viewKinds & (1u << kind)) == 0 || _tonemaps[kind] == curve)
+                continue;
+            _tonemaps[kind] = curve;
+            ++_resourceVersion;
+        }
+    }
+
     void RendererCore::ResolveSoftShadows()
     {
         SoftShadows way = _softShadows;
@@ -3034,7 +3073,19 @@ namespace xg {
 
     uint32_t RendererCore::GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const
     {
-        return _external.GetSettingsAt(feature, position, data, size);
+        const ExternalFeatureType* section = _external.FindTypeOf(feature);
+        if (!section || (section->Flags & XG_RenderFeatureTypeSection) == 0 || !position)
+            return _external.GetSettingsAt(feature, position, data, size);
+        const RenderWorld& world = _resources.Worlds[0];
+        ViewEnvironmentInput input = InputOf(world, _tonemaps[static_cast<uint32_t>(rg::ViewKind::Game)]);
+        const EnvironmentSection defaults = DefaultEnvironmentSection();
+        std::copy_n(world.HasEnvironment ? world.Environment.SkyColor : defaults.SkyColor, 4, input.ClearColor);
+        return _external.GetSectionAt(*section, input, position, data, size);
+    }
+
+    uint64_t RendererCore::GetRenderMoodAt(const char* type, const char* setting, const float* position) const
+    {
+        return _external.MoodAt(type, setting, position, _resources.Worlds[0].HasEnvironment);
     }
 
 }

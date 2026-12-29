@@ -222,6 +222,7 @@ namespace xg
         {
             renderer->SetLightShadowAtlas(_lightShadowAtlas);
             renderer->SetSoftShadows(_softShadows);
+            std::fill_n(_sentTonemaps, 4, -1);
         }
     }
 
@@ -278,37 +279,108 @@ namespace xg
 
     void RenderSceneSystemImpl::ReleaseMoods()
     {
-        if (_moodResources)
-            for (const MoodUse& use : _moods)
-                if (use.Handle != 0)
-                    _moodResources->Release(_moduleId, use.Handle);
+        for (const MoodUse& use : _moods)
+            ReleaseMood(use);
         _moods.clear();
     }
 
-    ResourceHandle RenderSceneSystemImpl::UseMood(const ResourceGUID& mood)
+    void RenderSceneSystemImpl::ReleaseMood(const MoodUse& use)
+    {
+        if (!_moodResources)
+            return;
+        if (use.Handle != 0)
+            _moodResources->Release(_moduleId, use.Handle);
+        if (use.Next != 0)
+            _moodResources->Release(_moduleId, use.Next);
+    }
+
+    uint64_t RenderSceneSystemImpl::UseMood(const ResourceGUID& mood)
     {
         if (!_moodResources || _moodType == 0 || IsZero(mood))
             return 0;
-        for (MoodUse& use : _moods)
-        {
-            if (use.Mood.Hi != mood.Hi || use.Mood.Lo != mood.Lo)
-                continue;
-            if (!use.Seen && use.Handle != 0 && _moodResources->IsStale(use.Handle))
-            {
-                _moodResources->Release(_moduleId, use.Handle);
-                const ResourceID id = { mood, {} };
-                use.Handle = _moodResources->Acquire(_moduleId, _moodType, &id);
-            }
-            use.Seen = true;
-            return use.Handle;
-        }
-        MoodUse use;
-        use.Mood = mood;
         const ResourceID id = { mood, {} };
-        use.Handle = _moodResources->Acquire(_moduleId, _moodType, &id);
-        use.Seen = true;
-        _moods.push_back(use);
-        return use.Handle;
+        auto use = std::find_if(_moods.begin(), _moods.end(), [&](const MoodUse& entry) { return entry.Mood.Hi == mood.Hi && entry.Mood.Lo == mood.Lo; });
+        if (use == _moods.end())
+        {
+            MoodUse added;
+            added.Mood = mood;
+            added.Handle = _moodResources->Acquire(_moduleId, _moodType, &id);
+            use = _moods.insert(_moods.end(), added);
+        }
+        else if (!use->Seen && use->Next == 0 && use->Handle != 0 && _moodResources->IsStale(use->Handle))
+            use->Next = _moodResources->Acquire(_moduleId, _moodType, &id);
+        use->Seen = true;
+        if (use->Next != 0)
+        {
+            const ResourceState next = _moodResources->GetState(use->Next);
+            if (next != ResourceState::Pending)
+            {
+                _moodResources->Release(_moduleId, use->Handle);
+                use->Handle = use->Next;
+                use->Next = 0;
+            }
+        }
+        if (use->Handle == 0 || _moodResources->GetState(use->Handle) != ResourceState::Ready)
+            return 0;
+        const auto* info = static_cast<const MoodResourceInfo*>(_moodResources->GetData(use->Handle));
+        return info ? info->MoodId : 0;
+    }
+
+    void RenderSceneSystemImpl::AddLayerMood(const ResourceGUID& mood, MoodLayer layer)
+    {
+        SceneMoodZone zone = {};
+        zone.Mood = UseMood(mood);
+        zone.Shape = MoodZoneShape::Global;
+        zone.Weight = 1.0f;
+        zone.Layer = layer;
+        zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
+        if (zone.Mood != 0)
+            _moodZones.push_back(zone);
+    }
+
+    void RenderSceneSystemImpl::SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count)
+    {
+        const auto owned = [moduleId](const LoadedScene& scene) { return scene.ModuleId == moduleId; };
+        const auto first = std::find_if(_sceneSettings.begin(), _sceneSettings.end(), owned);
+        const auto at = first - _sceneSettings.begin();
+        _sceneSettings.erase(std::remove_if(_sceneSettings.begin(), _sceneSettings.end(), owned), _sceneSettings.end());
+        for (uint32_t i = 0; scenes && i < count; ++i)
+            _sceneSettings.insert(_sceneSettings.begin() + at + i, LoadedScene{ moduleId, scenes[i] });
+    }
+
+    void RenderSceneSystemImpl::AddSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings& scene)
+    {
+        _sceneSettings.push_back({ moduleId, scene });
+    }
+
+    bool RenderSceneSystemImpl::GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const
+    {
+        const uint64_t id = _renderer && _moodResources ? _renderer->GetRenderMoodAt(type, setting, position) : 0;
+        if (id == 0)
+            return false;
+        for (const MoodUse& use : _moods)
+        {
+            const auto* info = use.Handle != 0 && _moodResources->GetState(use.Handle) == ResourceState::Ready
+                ? static_cast<const MoodResourceInfo*>(_moodResources->GetData(use.Handle)) : nullptr;
+            if (!info || info->MoodId != id)
+                continue;
+            if (mood)
+                *mood = use.Mood;
+            return true;
+        }
+        return false;
+    }
+
+    void RenderSceneSystemImpl::SubmitTonemaps()
+    {
+        for (uint32_t kind = 0; kind < 4; ++kind)
+        {
+            const int32_t curve = _pipelines.Tonemap(kind);
+            if (!_renderer || curve == _sentTonemaps[kind])
+                continue;
+            _renderer->SetRenderViewTonemap(1u << kind, curve);
+            _sentTonemaps[kind] = curve;
+        }
     }
 
     void RenderSceneSystemImpl::CollectMoodZones()
@@ -316,20 +388,21 @@ namespace xg
         _moodZones.clear();
         for (MoodUse& use : _moods)
             use.Seen = false;
+        AddLayerMood(_projectMood, MoodLayer::Project);
+        if (const SceneRenderSettings* scene = SceneInUse())
+            AddLayerMood(scene->Mood, MoodLayer::Scene);
         const ActorID* owners = nullptr;
         uint32_t count = 0;
         const auto* elements = _registry && _moodZoneType != 0 ? static_cast<const MoodZoneData*>(_registry->GetDenseActive(_moodZoneType, &owners, &count)) : nullptr;
         for (uint32_t i = 0; i < count && elements; ++i)
         {
             const MoodZoneData& data = elements[i];
-            const ResourceHandle handle = UseMood(data.Mood);
-            if (handle == 0 || data.Weight <= 0.0f || _moodResources->GetState(handle) != ResourceState::Ready)
-                continue;
-            const auto* info = static_cast<const MoodResourceInfo*>(_moodResources->GetData(handle));
-            if (!info || info->MoodId == 0)
+            const uint64_t mood = UseMood(data.Mood);
+            if (mood == 0 || data.Weight <= 0.0f)
                 continue;
             SceneMoodZone zone = {};
-            zone.Mood = info->MoodId;
+            zone.Mood = mood;
+            zone.Layer = MoodLayer::Zone;
             zone.Shape = data.Shape;
             zone.Priority = data.Priority;
             zone.Weight = data.Weight;
@@ -363,8 +436,7 @@ namespace xg
         {
             if (_moods[i - 1].Seen)
                 continue;
-            if (_moodResources && _moods[i - 1].Handle != 0)
-                _moodResources->Release(_moduleId, _moods[i - 1].Handle);
+            ReleaseMood(_moods[i - 1]);
             _moods.erase(_moods.begin() + static_cast<std::ptrdiff_t>(i - 1));
         }
     }
@@ -467,6 +539,7 @@ namespace xg
             SceneCamera camera = {};
             camera.Actor = owners[i];
             camera.Flags = static_cast<SceneCameraFlags>((data.Clear == CameraClear::None ? static_cast<uint32_t>(SceneCameraFlags::NoClear) : 0u)
+                | (data.Clear == CameraClear::Skybox ? static_cast<uint32_t>(SceneCameraFlags::Sky) : 0u)
                 | (i == main ? static_cast<uint32_t>(SceneCameraFlags::Main) : 0u));
             camera.FovAxis = data.FovAxis == CameraFovAxis::Horizontal ? 1u : 0u;
             camera.Eye[0] = world.Position[0];
@@ -519,9 +592,11 @@ namespace xg
         for (int c = 0; c < 3; ++c)
         {
             environment.Ambient[c] = data.Ambient[c] * intensity;
+            environment.AmbientColor[c] = data.Ambient[c];
             environment.FogColor[c] = data.FogColor[c];
         }
         environment.Ambient[3] = 1.0f;
+        environment.AmbientIntensity = intensity;
         environment.FogColor[3] = data.FogDensity > 0.0f ? data.FogDensity : 0.0f;
         for (int c = 0; c < 4; ++c)
             environment.SkyColor[c] = data.SkyColor[c];
@@ -542,7 +617,12 @@ namespace xg
     {
         _noCode.Collect();
         if (renderer && renderer == _renderer)
+        {
+            const SceneRenderSettings* scene = SceneInUse();
+            _pipelines.SetScene(scene ? scene->Pipeline : ResourceGUID{});
             _pipelines.Update(*this);
+            SubmitTonemaps();
+        }
         _hasEnvironment = CollectEnvironment(lights);
         if (renderer && (_hasEnvironment || _environmentSubmitted))
         {

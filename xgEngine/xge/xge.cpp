@@ -426,6 +426,7 @@ struct PlayerSettings
     // Missing: the engine's own.
     std::optional<int> LightShadowAtlas;
     std::optional<int> SoftShadows;
+    std::string RenderMood;
 };
 
 static PlayerSettings ReadPlayerSettings(std::string text)
@@ -447,6 +448,7 @@ static PlayerSettings ReadPlayerSettings(std::string text)
         settings.LightShadowAtlas = size;
     if (const int way = table.GetInt("softShadows", -1); way >= 0)
         settings.SoftShadows = way;
+    settings.RenderMood = table.GetString("renderMood", "");
     return settings;
 }
 
@@ -579,6 +581,7 @@ static int RunEngine(int argc, char** argv)
             config.SoftShadows = *player.SoftShadows;
         renderPipeline = xg::IsZero(header.RenderPipeline) ? std::string() : FormatGUID(header.RenderPipeline);
         config.RenderPipeline = renderPipeline.empty() ? nullptr : renderPipeline.c_str();
+        config.RenderMood = player.RenderMood.empty() ? nullptr : player.RenderMood.c_str();
         startScene = xg::IsZero(header.StartScene) ? std::string() : FormatGUID(header.StartScene);
         config.StartScene = startScene.empty() ? nullptr : startScene.c_str();
         xg::Log(xg::MessageType::Info, "%s: start scene %s, window %dx%d, tier %s", xg::GameSettingsFileName,

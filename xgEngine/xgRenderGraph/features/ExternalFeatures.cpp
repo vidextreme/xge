@@ -930,6 +930,38 @@ namespace xg {
         _allDisabled = xg::GetEnv("XG_RENDER_FEATURES", value, sizeof(value)) && value[0] == '0';
         if (_allDisabled)
             xg::Log(xg::MessageType::Info, "[Render] XG_RENDER_FEATURES=0: render features of modules are off (built-in ones still run)");
+        const EnvironmentSection environment = DefaultEnvironmentSection();
+        const OutputSection output = {};
+        RegisterSection(EnvironmentSectionId, "Environment", "Globe", EnvironmentSectionSettings(), &environment, sizeof(environment));
+        RegisterSection(OutputSectionId, "Output Transform", "Lighting", OutputSectionSettings(), &output, sizeof(output));
+    }
+
+    void ExternalFeatures::RegisterSection(const char* id, const char* name, const char* icon, const std::vector<XG_RenderSettingDesc>& settings, const void* defaults, uint32_t size)
+    {
+        ExternalFeatureType type;
+        type.Handle = TypeHandleBit | _nextType++;
+        type.Owner = XG_RenderBuiltinOwner;
+        type.Id = id;
+        type.DisplayName = name;
+        type.Icon = icon;
+        type.ViewKinds = rg::AllViewKinds;
+        type.Flags = XG_RenderFeatureTypeBuiltin | XG_RenderFeatureTypeSection;
+        for (const XG_RenderSettingDesc& desc : settings)
+            type.Settings.push_back({ desc.Name, desc.DisplayName, desc.Type, desc.Offset, desc.Min, desc.Max, desc.Flags });
+        type.SettingDefaults.assign(static_cast<const uint8_t*>(defaults), static_cast<const uint8_t*>(defaults) + size);
+        _types.push_back(std::move(type));
+    }
+
+    void ExternalFeatures::ReportUnmarked(const MoodOverrides& mood, const ExternalFeatureType& type)
+    {
+        for (const MoodOverride& entry : mood.Overrides)
+        {
+            if (entry.Type != type.Id)
+                continue;
+            for (const ExternalSetting& setting : type.Settings)
+                if (setting.Name == entry.Setting && (setting.Flags & XG_RenderSettingInMood) == 0 && _reportedUnmarked.insert(entry.Type + "." + entry.Setting).second)
+                    xg::Log(xg::MessageType::Warning, "[Moods] %s.%s isn't marked for moods, so the overrides of it are ignored", entry.Type.c_str(), entry.Setting.c_str());
+        }
     }
 
     ExternalFeatures::~ExternalFeatures()
@@ -1032,6 +1064,7 @@ namespace xg {
                 setting.Offset = in.Offset;
                 setting.Min = in.Min;
                 setting.Max = in.Max;
+                setting.Flags = in.Flags;
                 type.Settings.push_back(std::move(setting));
             }
             if (error[0] == '\0')
@@ -1068,6 +1101,8 @@ namespace xg {
         type.User = desc->User;
         _types.push_back(std::move(type));
         const ExternalFeatureType& added = _types.back();
+        for (const MoodOverrides& mood : _moods)
+            ReportUnmarked(mood, added);
         if (owner == XG_RenderBuiltinOwner)
             xg::Log(xg::MessageType::Info, "[Render] registered built-in render feature type \"%s\" (%zu slot(s), %zu setting(s), default %s)",
                 added.Id.c_str(), added.Slots.size(), added.Settings.size(), ExternalGapName(added.DefaultGap));
@@ -1136,7 +1171,7 @@ namespace xg {
         const ExternalSetting& source = entry->Settings[setting];
         desc->Type = source.Type;
         desc->Offset = source.Offset;
-        desc->Flags = 0;
+        desc->Flags = source.Flags;
         desc->Name = source.Name.c_str();
         desc->DisplayName = source.DisplayName.c_str();
         desc->Min = source.Min;
@@ -1166,6 +1201,8 @@ namespace xg {
         ExternalFeature feature;
         if (!type)
             Misuse(error, "unknown type %llu", static_cast<unsigned long long>(typeHandle));
+        else if ((type->Flags & XG_RenderFeatureTypeSection) != 0)
+            Misuse(error, "it's a section of the engine's own values, not a feature");
         else if (desc && desc->Size < FeatureDescWithoutSettings)
             Misuse(error, "desc->Size must be at least %u", static_cast<uint32_t>(FeatureDescWithoutSettings));
         else
@@ -1435,6 +1472,8 @@ namespace xg {
             std::memcpy(entry.Value, in.Value, sizeof(entry.Value));
             mood.Overrides.push_back(std::move(entry));
         }
+        for (const ExternalFeatureType& type : _types)
+            ReportUnmarked(mood, type);
         _moods.push_back(std::move(mood));
         return _moods.back().Id;
     }
@@ -1463,21 +1502,58 @@ namespace xg {
         if (!type || type->Settings.empty())
             return false;
         MoodSettingInfo infos[MaxSettings];
-        const uint32_t count = static_cast<uint32_t>((std::min)(type->Settings.size(), static_cast<size_t>(MaxSettings)));
-        for (uint32_t i = 0; i < count; ++i)
-        {
-            const ExternalSetting& setting = type->Settings[i];
-            infos[i] = { setting.Name, setting.Type, setting.Offset, setting.Min, setting.Max };
-        }
+        uint32_t count = 0;
+        for (const ExternalSetting& setting : type->Settings)
+            if ((setting.Flags & XG_RenderSettingInMood) != 0 && count < MaxSettings)
+                infos[count++] = { setting.Name, setting.Type, setting.Offset, setting.Min, setting.Max, (setting.Flags & XG_RenderSettingSwitch) != 0 };
+        if (count == 0)
+            return false;
         out = feature.Settings;
         if (!BlendMoodSettings(type->Id, infos, count, out.data(), static_cast<uint32_t>(out.size()), position, _moodZones, _moods))
         {
             out.clear();
             return false;
         }
-        for (uint32_t i = 0; i < count; ++i)
-            ClampSetting(type->Settings[i], out.data());
+        for (const ExternalSetting& setting : type->Settings)
+            ClampSetting(setting, out.data());
         return true;
+    }
+
+    ViewEnvironment ExternalFeatures::EnvironmentAt(const ViewEnvironmentInput& input, const float* position) const
+    {
+        return ResolveViewEnvironment(input, position, _moodZones, _moods);
+    }
+
+    uint32_t ExternalFeatures::GetSectionAt(const ExternalFeatureType& section, const ViewEnvironmentInput& input, const float* position, void* data, uint32_t size) const
+    {
+        const SceneEnvironment values = EnvironmentAt(input, position).Values;
+        if (section.Id == OutputSectionId)
+        {
+            const OutputSection output = { static_cast<int32_t>(values.Tonemap) };
+            if (data)
+                std::memcpy(data, &output, (std::min)(size, static_cast<uint32_t>(sizeof(output))));
+            return sizeof(output);
+        }
+        EnvironmentSection environment = DefaultEnvironmentSection();
+        std::copy_n(values.AmbientColor, 3, environment.Ambient);
+        environment.AmbientIntensity = values.AmbientIntensity;
+        std::copy_n(values.SkyColor, 4, environment.SkyColor);
+        environment.Fog = (static_cast<uint32_t>(values.Flags) & static_cast<uint32_t>(SceneEnvironmentFlags::Fog)) != 0 ? 1 : 0;
+        std::copy_n(values.FogColor, 3, environment.FogColor);
+        environment.FogStart = values.FogStart;
+        environment.FogDensity = values.FogColor[3];
+        environment.Exposure = values.Exposure;
+        if (data)
+            std::memcpy(data, &environment, (std::min)(size, static_cast<uint32_t>(sizeof(environment))));
+        return sizeof(environment);
+    }
+
+    uint64_t ExternalFeatures::MoodAt(const char* type, const char* setting, const float* position, bool sceneEnvironment) const
+    {
+        if (!HasText(type) || !HasText(setting) || !position)
+            return 0;
+        const bool section = std::strcmp(type, EnvironmentSectionId) == 0 || std::strcmp(type, OutputSectionId) == 0;
+        return FindMoodAt(type, setting, position, _moodZones, _moods, section && sceneEnvironment ? MoodLayer::Scene : MoodLayer::Project);
     }
 
     uint32_t ExternalFeatures::GetSettingsAt(uint64_t id, const float* position, void* data, uint32_t size) const
@@ -1614,7 +1690,7 @@ namespace xg {
             context->View = view;
             context->Targets = targets;
             context->Slots = &slots;
-            if (view->View->World == 0)
+            if (view->View->World == 0 && (view->Kind == rg::ViewKind::Scene || view->Kind == rg::ViewKind::Game))
             {
                 const RenderViewCamera& camera = view->View->Camera;
                 const float eye[3] = { camera.Eye.x, camera.Eye.y, camera.Eye.z };

@@ -98,11 +98,13 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, texture.ToJSON());
         }
 
-        public static string? CreateMood(string folder, string name = "New Mood.xpp")
+        // source: the mood to copy; null makes an empty one.
+        public static string? CreateMood(string folder, string name = "New Mood.xpp", MoodAsset? source = null)
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
-            MoodAsset mood = new() { Meta = NewMeta() };
+            MoodAsset mood = source?.Clone() ?? new MoodAsset();
+            mood.Meta = NewMeta();
             return assets.CreateAsset(folder, name, mood.ToJSON());
         }
 

@@ -213,8 +213,19 @@ namespace xgEditor.CoreCLR
                     into.Add(($"{prefix}{key}", null));
         }
 
+        private static string? DescribeSettings(SceneSettingsAsset was, SceneSettingsAsset now)
+        {
+            if (was.ToJSON()?.ToJsonString() == now.ToJSON()?.ToJsonString())
+                return null;
+            static string NameOf(string guid) => guid.Length == 0 ? "None" : ProjectService.Assets?.PathOf(guid) is string path ? AssetNames.DisplayName(path) : "Missing";
+            bool pipeline = was.Pipeline != now.Pipeline, mood = was.Mood != now.Mood;
+            return mood && !pipeline ? $"Set Scene Mood to {NameOf(now.Mood)}" : pipeline && !mood ? $"Set Scene Pipeline to {NameOf(now.Pipeline)}" : "Edit Scene Settings";
+        }
+
         private static string DescribeContainers(SceneAsset before, SceneAsset after)
         {
+            if (DescribeSettings(before.Settings, after.Settings) is string settings)
+                return settings;
             Dictionary<string, SceneGroupAsset> was = before.Groups.ToDictionary(g => g.Id, StringComparer.OrdinalIgnoreCase);
             Dictionary<string, SceneGroupAsset> now = after.Groups.ToDictionary(g => g.Id, StringComparer.OrdinalIgnoreCase);
             List<SceneGroupAsset> added = after.Groups.Where(g => !was.ContainsKey(g.Id)).ToList();

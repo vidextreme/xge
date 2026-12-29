@@ -12,6 +12,8 @@
 namespace xg
 {
     inline constexpr const char* PipelineResourceType = "pipeline";
+    // The key of the base pipeline's output transform among a pipeline's Code settings; its Tonemap is the views' default.
+    inline constexpr const char* OutputTransformKey = "View.OutputTransform";
 
     // One setting value of a pipeline: Tier 0 is the feature's (or a code instance's) value, 1..3 a Low..High override.
     struct PipelineSettingValue
@@ -83,10 +85,14 @@ namespace xg
 
         void SetResources(ResourceSystem* resources, ResourceTypeID type, uint32_t moduleId);
         bool Assign(uint32_t slot, const ResourceGUID* pipeline);
+        // The pipeline of the scene in use (zero: none): it runs for the Scene and Game views in place of the assigned ones.
+        void SetScene(const ResourceGUID& pipeline) { _scene = pipeline; }
         bool SetDraft(const ResourceGUID* pipeline, const void* data, uint64_t size);
         uint64_t FeatureOf(const ResourceGUID* pipeline, const char* id) const;
         bool IsApplied(uint64_t feature) const;
         uint32_t Version() const { return _version; }
+        // The Tonemap curve the pipeline of a view kind (0 Scene to 3 Thumbnail) stores for the quality tier; -1 = none.
+        int32_t Tonemap(uint32_t kind) const { return _tonemaps[kind]; }
         // The next Update writes every instance's values again and enables it.
         void Restore() { _restore = true; }
 
@@ -147,6 +153,8 @@ namespace xg
         ResourceTypeID _type = 0;
         uint32_t _moduleId = 0;
         ResourceGUID _slots[3] = {};
+        ResourceGUID _scene = {};
+        int32_t _tonemaps[4] = { -1, -1, -1, -1 };
         std::vector<Loaded> _pipelines;
         std::vector<Applied> _applied;
         std::vector<std::pair<uint64_t, CodeState>> _code;

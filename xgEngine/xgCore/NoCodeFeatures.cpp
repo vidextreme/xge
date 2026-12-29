@@ -41,10 +41,10 @@ namespace xg
 
             static constexpr render::Setting SettingFields[] = {
                 { "Shader", render::SettingType::Asset, offsetof(Settings, Shader), 0.0f, 0.0f, nullptr, XG_RenderAssetPassShader },
-                { "Param0", render::SettingType::Float4, offsetof(Settings, Params) + 0 * 16, 0.0f, 0.0f, "XGParams[0]" },
-                { "Param1", render::SettingType::Float4, offsetof(Settings, Params) + 1 * 16, 0.0f, 0.0f, "XGParams[1]" },
-                { "Param2", render::SettingType::Float4, offsetof(Settings, Params) + 2 * 16, 0.0f, 0.0f, "XGParams[2]" },
-                { "Param3", render::SettingType::Float4, offsetof(Settings, Params) + 3 * 16, 0.0f, 0.0f, "XGParams[3]" },
+                { "Param0", render::SettingType::Float4, offsetof(Settings, Params) + 0 * 16, 0.0f, 0.0f, "XGParams[0]", XG_RenderSettingInMood },
+                { "Param1", render::SettingType::Float4, offsetof(Settings, Params) + 1 * 16, 0.0f, 0.0f, "XGParams[1]", XG_RenderSettingInMood },
+                { "Param2", render::SettingType::Float4, offsetof(Settings, Params) + 2 * 16, 0.0f, 0.0f, "XGParams[2]", XG_RenderSettingInMood },
+                { "Param3", render::SettingType::Float4, offsetof(Settings, Params) + 3 * 16, 0.0f, 0.0f, "XGParams[3]", XG_RenderSettingInMood },
             };
 
             explicit FullscreenPass(void* owner) : _owner(static_cast<NoCodeFeatures*>(owner)) {}

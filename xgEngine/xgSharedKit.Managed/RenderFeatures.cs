@@ -576,6 +576,9 @@ namespace xg
         // Instances this module added from code.
         public static IReadOnlyList<RenderFeature> Added => _features;
 
+        // XG_RenderFeatureTypeSection.
+        private const uint SectionFlag = 1u << 2;
+
         // Reads a [RenderFeature] class: its attribute and [Slot] fields, in declaration order. Throws ArgumentException
         // for a class that isn't a valid feature type.
         public static RenderFeatureDescriptor Describe([DynamicallyAccessedMembers(FeatureMembers)] Type type)
@@ -840,7 +843,12 @@ namespace xg
         }
 
         // Every registered type of every module, in registration order.
-        public static List<RenderFeatureTypeInfo> GetTypes()
+        public static List<RenderFeatureTypeInfo> GetTypes() => ReadTypes(sections: false);
+
+        // The sections of a mood that belong to no feature: xg.Environment and xg.OutputTransform.
+        public static List<RenderFeatureTypeInfo> GetSections() => ReadTypes(sections: true);
+
+        private static List<RenderFeatureTypeInfo> ReadTypes(bool sections)
         {
             List<RenderFeatureTypeInfo> result = new();
             if (ScriptRuntime._enginePtr == 0)
@@ -856,6 +864,8 @@ namespace xg
             for (int i = 0; i < count; i++)
             {
                 TypeInfoAbi info = infos[i];
+                if (((info.Flags & SectionFlag) != 0) != sections)
+                    continue;
                 result.Add(new RenderFeatureTypeInfo(info.Type, Text(info.Id), Text(info.DisplayName), info.Owner, (RenderGap)info.DefaultGap,
                     (RenderGaps)info.AllowedGaps, (RenderViewKinds)info.ViewKinds, (info.Flags & 1u) != 0, (int)info.InstanceCount, SlotsOf(info.Type, info.SlotCount),
                     (info.Flags & 2u) != 0, SettingsOfType(info.Type, info.SettingCount), info.SettingsSize, Text(info.Icon), Text(info.IconColor)));
@@ -951,9 +961,18 @@ namespace xg
         // GetSetting as a camera at position sees it through the mood zones.
         public static float[]? GetSettingAt(ulong feature, string name, Vector3 position) => ReadSetting(feature, name, GetSettingsDataAt(feature, position));
 
-        private static float[]? ReadSetting(ulong feature, string name, byte[] data)
+        // The same for a section of GetSections (by id).
+        internal static float[]? GetSectionSettingAt(string section, string name, Vector3 position)
         {
-            RenderFeatureSettingInfo? setting = GetSettingsOf(feature).Find(s => s.Name == name);
+            ulong type = FindType(section);
+            return type == 0 ? null : ReadSetting(SettingsOfType(type, RenderSettingsLayout.MaxSettings), name, GetSettingsDataAt(type, position));
+        }
+
+        private static float[]? ReadSetting(ulong feature, string name, byte[] data) => ReadSetting(GetSettingsOf(feature), name, data);
+
+        private static float[]? ReadSetting(List<RenderFeatureSettingInfo> settings, string name, byte[] data)
+        {
+            RenderFeatureSettingInfo? setting = settings.Find(s => s.Name == name);
             if (setting is null || data.Length < setting.Offset + setting.Size)
                 return null;
             ReadOnlySpan<byte> value = data.AsSpan((int)setting.Offset, (int)setting.Size);
@@ -1323,6 +1342,7 @@ namespace xg
             (RenderTypeId.RenderFeatureInfo, "XG_RenderFeatureInfo", sizeof(FeatureInfoAbi)),
             (RenderTypeId.RenderDrawObjectsDesc, "XG_RenderDrawObjectsDesc", sizeof(DrawObjectsDescAbi)),
             (RenderTypeId.RenderTexture, "XG_RenderTexture", sizeof(RenderTexture)),
+            (RenderTypeId.SceneRenderSettings, "SceneRenderSettings", sizeof(SceneRenderSettings)),
         ];
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderRegisterFeatureType")]

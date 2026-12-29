@@ -51,6 +51,14 @@ namespace xg
     void SceneDriverImpl::ApplyConfig()
     {
         const EngineConfig* config = _engine->GetEngineConfig();
+        if (_renderScene && config && config->RenderMood && *config->RenderMood)
+        {
+            ResourceGUID mood = {};
+            if (ParseResourceGUID(config->RenderMood, std::strlen(config->RenderMood), &mood))
+                _renderScene->SetProjectMood(&mood);
+            else
+                xg::Log(xg::MessageType::Warning, "RenderMood \"%s\" isn't an asset GUID", config->RenderMood);
+        }
         if (!_renderScene || !config || !config->RenderPipeline || !*config->RenderPipeline)
             return;
         ResourceGUID pipeline = {};

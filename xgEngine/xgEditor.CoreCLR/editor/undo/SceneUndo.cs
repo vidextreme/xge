@@ -112,6 +112,7 @@ namespace xgEditor.CoreCLR
                     : null,
             ActorID actor => ActorTree.GetName(actor).Length > 0 ? actor : null,
             GroupRef group => SceneManager.Resolve(group) is not null ? group : null,
+            SceneRef scene => SceneManager.Resolve(scene) is not null ? scene : null,
             _ => stable,
         };
 
@@ -121,6 +122,7 @@ namespace xgEditor.CoreCLR
             SceneActorKey key => Resolve(key) is ActorID actor ? NameOf(actor) : "Actor",
             AssetRef asset => asset.DisplayName,
             GroupRef group => SceneManager.Resolve(group)?.Group.Name ?? "Group",
+            SceneRef scene => SceneManager.Resolve(scene)?.Name ?? "Scene",
             _ => item.ToString() ?? "Item",
         };
     }

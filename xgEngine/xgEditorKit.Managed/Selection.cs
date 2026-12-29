@@ -6,7 +6,10 @@ namespace xg.editor
     // A Hierarchy group of a loaded scene, as a selection item: the scene's GUID and the group's id.
     public readonly record struct GroupRef(string Scene, string Group);
 
-    // The editor selection: actors (ActorID), Hierarchy groups (GroupRef) and assets (AssetRef), set by the Hierarchy,
+    // A loaded scene (the Hierarchy's scene row), as a selection item: the scene's GUID.
+    public readonly record struct SceneRef(string Scene);
+
+    // The editor selection: actors (ActorID), Hierarchy groups (GroupRef), a scene (SceneRef) and assets (AssetRef), set by the Hierarchy,
     // the Navigator and tools. It
     // only keeps valid items (Validate drops destroyed actors and deleted assets). There are no selection events: every
     // change is sent straight to the Tools subsystem, which updates which tools are usable. Current is the selection as
@@ -35,6 +38,8 @@ namespace xg.editor
 
         // Whether a group still exists (installed by the scene code; without one every group is kept).
         public static Func<GroupRef, bool>? GroupExists { get; set; }
+        // The same for a scene.
+        public static Func<SceneRef, bool>? SceneExists { get; set; }
 
         public static bool Contains(object item) => Array.IndexOf(_objects, item) >= 0;
 
@@ -111,6 +116,7 @@ namespace xg.editor
                 {
                     ActorID actor => ActorTree.GetName(actor).Length > 0,
                     GroupRef group => GroupExists?.Invoke(group) ?? true,
+                    SceneRef scene => SceneExists?.Invoke(scene) ?? true,
                     AssetRef asset => !checkAssets || ScriptRuntime.ProjectPath.Length == 0 || File.Exists(asset.FullPath) || Directory.Exists(asset.FullPath),
                     _ => true,
                 };
@@ -139,6 +145,7 @@ namespace xg.editor
             ActorID actor => actor != ActorID.InvalidID && ActorTree.GetName(actor).Length > 0,
             AssetRef asset => !string.IsNullOrEmpty(asset.Path),
             GroupRef group => group.Group.Length > 0 && (GroupExists?.Invoke(group) ?? true),
+            SceneRef scene => scene.Scene.Length > 0 && (SceneExists?.Invoke(scene) ?? true),
             _ => true,
         };
 

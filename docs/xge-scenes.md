@@ -68,7 +68,8 @@ The Hierarchy groups roots under one header per loaded scene, with an amber dot 
 - **Active flag:** `"active": false` marks an inactive actor; active actors don't write the key.
 - **Prefab instances** are one entry each: the root actor with a `prefab` block (`guid` plus the instance's `overrides`), not copies of the prefab's actors. Their members get scene ids derived from the instance id and their path in the prefab, so references to them resolve. See [Prefabs](xge-prefabs.md#file-format).
 - **Field values** use the hot-reload capture form: `{ field: { type, value } }` for the Inspector-visible fields. Data components (`ComponentDataSet`) also save one `data` entry per element, captured from the boxed struct.
-- **Unknown top-level keys** are kept on rewrite, so scene-wide settings can be added later.
+- **Scene Settings:** the optional `settings` block (see [Scene Settings](#scene-settings)).
+- **Unknown top-level keys** are kept on rewrite.
 
 ## Component ids and type keys
 
@@ -99,6 +100,16 @@ On load, the overrides wait until the driver's object has loaded and its Composi
 - **Toolbar:** the active scene's name (with the unsaved dot) follows the project name.
 - The last opened scene is stored in `Library/EditorState.json` (per user, not in source control) and reopened with the project. Without one, the editor starts with an Untitled scene.
 - **Unsaved changes** are found by comparing a fresh capture of the scene with the last saved or loaded content, at most once a second.
+
+## Scene Settings
+
+Click a scene's row in the Hierarchy to set its **Pipeline** and **Mood** in the Inspector. None keeps the project's. The assigned mood can be edited right there (see [Moods and Mood Zones](xge-rendergraph.md#moods-and-mood-zones)). Changes are undoable and saved with the scene:
+
+```json
+"settings": { "pipeline": "<.xrp guid>", "mood": "<.xpp guid>", "behavior": "retainCurrent", "priority": 1, "blendDuration": 2 }
+```
+
+Only values that differ from the defaults are written (`behavior` "override", `priority` 0, `blendDuration` 1 second). With several scenes loaded, the first one with a pipeline or a mood is in use, and the others wait. `behavior`, `priority` and `blendDuration` are saved and built but don't do anything yet, so the Inspector doesn't show them.
 
 ## Groups, order and selection
 
@@ -180,6 +191,7 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 |---|---|
 | Format (parse, write, ordering, checks, references) | `xgEditorKit.Managed/assets/SceneAssets.cs` (`SceneAsset`, `SceneActorAsset`, `SceneComponentAsset`, `SceneCompositionAsset`) |
 | Loaded scenes, capture, load, save, authoring | `xgEditor.CoreCLR/editor/scene/SceneManager.cs`, `EditorScene.cs` |
+| Scene Settings | `SceneSettingsAsset` in `SceneAssets.cs`, `SceneManager.EditSettings`, `xgEditor.CoreCLR/editor/inspector/SceneInspectorTool.cs` |
 | Component ids | `xgEditor.CoreCLR/editor/scene/ComponentIds.cs` |
 | Actor and group icons | `xgEditor.CoreCLR/editor/scene/EditorIcons.cs`, `IconPicker.cs`, `editor/project/IconLibrary.cs`; state in `ActorEditorState` |
 | Menus, ribbon, Hierarchy menu | `xgEditor.CoreCLR/editor/scene/SceneCommands.cs`, `VisibilityCommands.cs` |
@@ -195,7 +207,7 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 
 ## Runtime loading
 
-Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
+Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline and mood are built with it and come into use when it loads (`Moods.AddScene`). The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
 
 ## Future design
 

@@ -174,7 +174,7 @@ namespace xgEditor.CoreCLR
         // Selects the first actor with this name on the next frame (used by the XG_UI_TEST_FOCUS=hierarchy hook).
         public void SelectByName(string name) => _selectName = name;
 
-        // Selects the first actor with this name after delayFrames frames (test hook).
+        // Selects the first actor with this name ("@scene": the active scene) after delayFrames frames (test hook).
         public void SelectByNameLater(string name, int delayFrames)
         {
             _laterName = name;
@@ -335,13 +335,15 @@ namespace xgEditor.CoreCLR
                 SceneManager.SyncSelection();
                 return;
             }
+            if (Selection.ActiveObject is SceneRef selected)
+                _selectedScene = selected.Scene;
             if (_selectedScene is null || SceneManager.Scenes.All(s => s.Guid != _selectedScene))
                 _selectedScene = SceneManager.Active?.Guid;
         }
 
         private void SelectScene(EditorScene scene)
         {
-            Selection.Clear();
+            Selection.Set(SceneManager.RefOf(scene));
             _selected = 0;
             _anchor = null;
             _selectedScene = scene.Guid;
@@ -806,6 +808,8 @@ namespace xgEditor.CoreCLR
             if (search.Length == 0)
                 ComputeTreeLines();
             _expandAll = false;
+            if (_selectName == "@scene" && SceneManager.Active is { } active)
+                SelectScene(active);
             _selectName = null;
         }
 
@@ -1026,7 +1030,7 @@ namespace xgEditor.CoreCLR
             int selectedContainerRow = -1;
             if (SceneManager.SelectedGroup is { } activeGroup)
                 selectedContainerRow = _rows.FindIndex(r => r.Kind == RowKind.Group && r.Group == activeGroup.Group);
-            else if (_selectedScene is not null && Selection.Count == 0)
+            else if (_selectedScene is not null && (Selection.Count == 0 || Selection.ActiveObject is SceneRef))
                 selectedContainerRow = _rows.FindIndex(r => r.Kind == RowKind.Scene && r.Scene?.Guid == _selectedScene);
             int hoveredGroupRow = _hoveredRow >= 0 && _hoveredRow < _rows.Count && _rows[_hoveredRow].Kind == RowKind.Group ? _hoveredRow : -1;
             int hovered = -1;
@@ -1377,13 +1381,16 @@ namespace xgEditor.CoreCLR
                 range.Remove(item);
                 range.Add(item);
                 if ((modifiers & KeyModifiers.Ctrl) != 0)
-                    Selection.Set([.. Selection.Objects.Where(o => !range.Contains(o)), .. range]);
+                    Selection.Set([.. Selection.Objects.Where(o => o is not SceneRef && !range.Contains(o)), .. range]);
                 else
                     Selection.Set([.. range]);
             }
             else if ((modifiers & KeyModifiers.Ctrl) != 0)
             {
-                Selection.Toggle(item);
+                if (Selection.Objects.Any(o => o is SceneRef))
+                    Selection.Set([.. Selection.Objects.Where(o => o is not SceneRef && !o.Equals(item)), item]);
+                else
+                    Selection.Toggle(item);
                 _anchor = item;
             }
             else if (!plain && !(Selection.Contains(item) && Selection.Count == 1))

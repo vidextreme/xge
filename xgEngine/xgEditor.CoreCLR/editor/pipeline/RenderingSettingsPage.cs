@@ -8,10 +8,10 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones), the quality
-    // tier, the 3D resolution and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
+    // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones), the project's
+    // default mood, the quality tier, the 3D resolution and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
     // The Textures card edits the active build profile's file.
-    [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the quality tier, the pipeline budget and textures")]
+    [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the default mood, the quality tier, the pipeline budget and textures")]
     internal sealed class RenderingSettingsPage : ISettingsPage
     {
         private static readonly string[] _tiers = { "Low", "Medium", "High" };
@@ -27,6 +27,7 @@ namespace xgEditor.CoreCLR
             public readonly AssetPicker Default = new();
             public readonly AssetPicker Scene = new();
             public readonly AssetPicker Game = new();
+            public readonly AssetPicker Mood = new();
 
             // Edited texture settings by the profile's guid, so another profile can be made active before Apply.
             public readonly Dictionary<string, (ProfileCompression Compression, TextureScale Downscale)> Textures = new();
@@ -81,6 +82,12 @@ namespace xgEditor.CoreCLR
                 .Add(PipelineSetting(file, driver.Default, PipelineRuntime.DefaultKey, "Default Pipeline", "The pipeline every view runs unless Scene or Game names another"))
                 .Add(PipelineSetting(file, driver.Scene, PipelineRuntime.SceneKey, "Scene Pipeline", "The Scene panel's pipeline (none = the default)"))
                 .Add(PipelineSetting(file, driver.Game, PipelineRuntime.GameKey, "Game Pipeline", "The Game panel's and the game's pipeline (none = the default)"));
+            SettingsCard moods = new SettingsCard("Moods", SettingsScope.Shared, driver.Label)
+            {
+                Icon = Icon.Lighting,
+                Description = "The look every scene starts from. Scenes and Mood Zones lay their own moods over it.",
+            }
+                .Add(AssetSetting(file, driver.Mood, PipelineRuntime.MoodKey, "Default Mood", "mood", "The mood under all others (none = the engine's values and the pipeline's defaults)", "mood look environment fog exposure ambient sky tonemap"));
             SettingsCard quality = new SettingsCard("Quality", SettingsScope.Shared, driver.Label) { Icon = Icon.Stats }
                 .Add(new Setting(PipelineRuntime.TierKey, "Quality Tier", () =>
                 {
@@ -133,7 +140,7 @@ namespace xgEditor.CoreCLR
                     value => value < 0 ? "Can't be negative" : null,
                     "Pipeline variants the project may have before the renderer warns (0 = no budget); the Frame panel shows the count",
                     "pipeline variants budget shaders permutations"));
-            return BuildProfiles.Active is { } active ? [pipelines, quality, Textures(driver, active)] : [pipelines, quality];
+            return BuildProfiles.Active is { } active ? [pipelines, moods, quality, Textures(driver, active)] : [pipelines, moods, quality];
         }
 
         // XG_UI_TEST_SETTINGS_TEXTURES=<compression>-<downscale>: edits the Textures card once, before XG_UI_TEST_SETTINGS applies.
@@ -188,10 +195,13 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static Setting PipelineSetting(SettingsFile file, AssetPicker picker, string key, string label, string tooltip) => new(key, label, () =>
+        private static Setting PipelineSetting(SettingsFile file, AssetPicker picker, string key, string label, string tooltip) =>
+            AssetSetting(file, picker, key, label, "pipeline", tooltip, "pipeline render xrp features " + label.ToLowerInvariant());
+
+        private static Setting AssetSetting(SettingsFile file, AssetPicker picker, string key, string label, string kind, string tooltip, string keywords) => new(key, label, () =>
         {
             string guid = file.GetString(key);
-            if (picker.Field(key, label, "pipeline", ref guid))
+            if (picker.Field(key, label, kind, ref guid))
             {
                 if (guid.Length > 0)
                     file.Set(key, guid);
@@ -199,6 +209,6 @@ namespace xgEditor.CoreCLR
                     file.Remove(key);
             }
             Gui.Tooltip(tooltip);
-        }) { Tooltip = tooltip, Keywords = "pipeline render xrp features " + label.ToLowerInvariant() };
+        }) { Tooltip = tooltip, Keywords = keywords };
     }
 }

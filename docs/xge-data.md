@@ -179,7 +179,7 @@ Models with Collision turned on in their import settings (the Model Editor's Col
 
 ## Game settings (`GameSettings.xgs`)
 
-`Library/Data/GameSettings.xgs` is the one file a built game reads for its settings: the start scene, window title and size (Project Settings > Game, `ProjectSettings/Game.json`), the physics settings (Project Settings > Physics) and the game's render pipeline and tier. The editor writes it when the Game page is applied and before every Play Standalone. xge reads it from the config's `DataPath`; see [command line](xge-command-line.md#game-settings-gamesettingsxgs). Scenes build to `Library/Data/Scenes/<guid>.xdn` (runtime actors without editor data), which `xg.SceneLoader.Load(guid)` instantiates in the calling module.
+`Library/Data/GameSettings.xgs` is the one file a built game reads for its settings: the start scene, window title and size (Project Settings > Game, `ProjectSettings/Game.json`), the physics settings (Project Settings > Physics) and the game's render pipeline, default mood and tier. The editor writes it when the Game page is applied and before every Play Standalone. xge reads it from the config's `DataPath`; see [command line](xge-command-line.md#game-settings-gamesettingsxgs). Scenes build to `Library/Data/Scenes/<guid>.xdn` (runtime actors without editor data), which `xg.SceneLoader.Load(guid)` instantiates in the calling module.
 
 ## Editor tools
 

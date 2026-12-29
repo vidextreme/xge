@@ -44,12 +44,19 @@ namespace xg
         public float Max { get; set; }
         public string? DisplayName { get; set; }
         public string? Name { get; set; }
+        // Moods may override it. Settings without it belong to the pipeline only.
+        public bool InMood { get; set; }
     }
 
     // A setting of a registered feature type (RenderFeatures.GetTypes, GetSettingsOf).
     public sealed record RenderFeatureSettingInfo(string Name, string DisplayName, RenderSettingType Type, uint Offset, float Min, float Max, uint Flags = 0)
     {
+        // XG_RenderSettingFlags.
+        internal const uint InMoodFlag = 1u << 8;
+
         public uint Size => RenderSettingsLayout.SizeOf(Type);
+        // Whether moods may override it.
+        public bool InMood => (Flags & InMoodFlag) != 0;
         public RenderAssetKind AssetKind => Type == RenderSettingType.Asset ? (RenderAssetKind)(Flags & 0xFFu) : RenderAssetKind.Any;
     }
 
@@ -166,7 +173,8 @@ namespace xg
                 string name = string.IsNullOrWhiteSpace(attribute?.Name) ? field.Name : attribute!.Name!;
                 if (settings.Any(s => s.Name == name))
                     throw new ArgumentException($"{type.FullName}: two settings are named {name}", nameof(type));
-                settings.Add(new RenderFeatureSettingInfo(name, attribute?.DisplayName ?? name, kind, offset, attribute?.Min ?? 0.0f, attribute?.Max ?? 0.0f));
+                settings.Add(new RenderFeatureSettingInfo(name, attribute?.DisplayName ?? name, kind, offset, attribute?.Min ?? 0.0f, attribute?.Max ?? 0.0f,
+                    attribute?.InMood == true ? RenderFeatureSettingInfo.InMoodFlag : 0u));
                 fields.Add(field);
                 offset += SizeOf(kind);
             }

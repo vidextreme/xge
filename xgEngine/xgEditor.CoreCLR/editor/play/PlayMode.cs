@@ -154,6 +154,9 @@ namespace xgEditor.CoreCLR
                 SetState(PlayState.Edit);
                 xg.Time.Scale = 1.0f;
                 ChoreoScripts.StopAll();
+                foreach (ScriptModuleInfo module in ScriptModules.Snapshot())
+                    if (module.ModuleId != ScriptRuntime.ModuleID)
+                        Moods.ClearScenes(module.ModuleId);
                 if (editorSnapshot is not null)
                 {
                     int destroyed = ReloadState.DestroyActorsExcept(editorSnapshot);

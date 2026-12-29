@@ -7,15 +7,16 @@ namespace SampleGame
     // 0..1 whoever sets it. An Intensity of 0 adds no pass. Shader: Shaders/pass.vignette.hlsl.
     public struct VignetteSettings
     {
-        [Setting(Min = 0.0f, Max = 1.0f)]
+        [Setting(Min = 0.0f, Max = 1.0f, InMood = true)]
         public float Intensity;
 
-        [Setting(Min = 0.01f, Max = 1.0f)]
+        [Setting(Min = 0.01f, Max = 1.0f, InMood = true)]
         public float Smoothness;
 
-        [Setting(Min = 0.0f, Max = 1.0f)]
+        [Setting(Min = 0.0f, Max = 1.0f, InMood = true)]
         public Vector2 Center;
 
+        [Setting(InMood = true)]
         public Color Color;
 
         public VignetteSettings()

@@ -330,6 +330,7 @@ namespace xg
         MoodZoneData = 18,
         RenderDrawObjectsDesc = 19,
         RenderTexture = 20,
+        SceneRenderSettings = 21,
     };
 
     // Which views a pipeline assigned with RenderSceneSystem::SetRenderPipeline runs for: Default covers every view kind
@@ -340,6 +341,28 @@ namespace xg
         Scene = 1,
         Game = 2,
     };
+
+    // How a scene's settings compete with those of the other loaded scenes: Override beats RetainCurrent, which only counts
+    // while no Override scene is loaded.
+    XG_ENUM()
+    enum class SceneBehavior : uint32_t
+    {
+        Override = 0,
+        RetainCurrent = 1,
+    };
+
+    // The render settings of a loaded scene (Scene Settings). Pipeline and Mood are asset GUIDs (zero = none);
+    // BlendDuration is in seconds.
+    struct SceneRenderSettings
+    {
+        ResourceGUID Pipeline;
+        ResourceGUID Mood;
+        SceneBehavior Behavior;
+        int32_t Priority;
+        float BlendDuration;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(SceneRenderSettings) == 48, "SceneRenderSettings is mirrored in managed code");
 
     // The engine side of the render scene: owns the "xg.Camera" pool, collects debug lines from every module during a
     // frame (handed to the renderer before it renders, then cleared) and keeps the renderer's last statistics. Main thread
@@ -424,5 +447,17 @@ namespace xg
         virtual void SetLightShadowAtlas(uint32_t size) = 0;
         // How the shadows of lights with a size are smoothed (a xg::SoftShadows), kept across renderer changes.
         virtual void SetSoftShadows(uint32_t way) = 0;
+        // The project's default mood (.xpp, by asset GUID; null or zero = none): the lowest of the moods, under the scene's
+        // and the zones'.
+        virtual void SetProjectMood(const ResourceGUID* mood) = 0;
+        // The mood on top of a setting (by feature type id and setting name) for a camera at position (3 floats). False when
+        // none overrides it there.
+        virtual bool GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const = 0;
+        // Replaces the settings of the scenes a module loaded, in the order they were loaded (copied; count 0 clears). Of
+        // all modules' scenes the first one with a pipeline or a mood is in use: its pipeline runs for the Scene and Game
+        // views in place of the project's, and its mood lies over the project's.
+        virtual void SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count) = 0;
+        // Adds the settings of one more scene the module loaded, after all others.
+        virtual void AddSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings& scene) = 0;
     };
 }

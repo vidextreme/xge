@@ -104,6 +104,8 @@ namespace xgEditor.CoreCLR
     // Per-Inspector UI state of the Components tool.
     public sealed class ComponentsViewState
     {
+        // The cards of a Mood Zone's mood.
+        internal MoodCardsState Mood { get; } = new();
         // 0 = All, n = the n-th component.
         public int Tab;
         public bool KeepTab;

@@ -36,6 +36,7 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::DebugLine:        return sizeof(xg::DebugLine);
     case xg::RenderTypeId::RenderStats:      return sizeof(xg::RenderStats);
     case xg::RenderTypeId::MeshRendererData: return sizeof(xg::MeshRendererData);
+    case xg::RenderTypeId::SceneRenderSettings: return sizeof(xg::SceneRenderSettings);
     case xg::RenderTypeId::EnvironmentData:  return sizeof(xg::EnvironmentData);
     case xg::RenderTypeId::RenderFeatureTypeDesc: return sizeof(XG_RenderFeatureTypeDesc);
     case xg::RenderTypeId::RenderViewInfo:   return sizeof(XG_RenderViewInfo);
@@ -236,6 +237,34 @@ XG_MODULE_EXPORT void XG_RenderSetSoftShadows(xg::ScriptEngine* engine, uint32_t
 {
     if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->SetSoftShadows(way);
+}
+
+// The project's default mood by asset GUID (null = none).
+XG_MODULE_EXPORT void XG_RenderSetProjectMood(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* mood)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetProjectMood(mood);
+}
+
+// The mood on top of a setting for a camera at position (3 floats); 0 when none overrides it there.
+XG_MODULE_EXPORT uint32_t XG_RenderGetMoodAt(xg::ScriptEngine* engine, uint32_t moduleId, const char* type, const char* setting, const float* position, xg::ResourceGUID* mood)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    return scene && scene->GetRenderMoodAt(type, setting, position, mood) ? 1u : 0u;
+}
+
+// The settings of the loaded scenes, in the order they were loaded (count 0 clears).
+XG_MODULE_EXPORT void XG_RenderSetSceneSettings(xg::ScriptEngine* engine, uint32_t moduleId, const xg::SceneRenderSettings* scenes, uint32_t count)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetSceneRenderSettings(moduleId, scenes, count);
+}
+
+XG_MODULE_EXPORT void XG_RenderAddSceneSettings(xg::ScriptEngine* engine, uint32_t moduleId, const xg::SceneRenderSettings* settings)
+{
+    xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);
+    if (scene && settings)
+        scene->AddSceneRenderSettings(moduleId, *settings);
 }
 
 // Copies up to size bytes of a type's default settings into data; returns the block's size.

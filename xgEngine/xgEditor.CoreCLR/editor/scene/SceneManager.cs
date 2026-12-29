@@ -49,6 +49,7 @@ namespace xgEditor.CoreCLR
                 ActorEditorState.Containers = ContainerState;
                 ActorBrowser.Current = new EditorActorBrowser();
                 Selection.GroupExists = group => Resolve(group) is not null;
+                Selection.SceneExists = scene => Resolve(scene) is not null;
                 ActorEditorState.Changed += OnEditorStateChanged;
             }
             New();
@@ -88,6 +89,7 @@ namespace xgEditor.CoreCLR
                 ActorEditorState.Prune();
             }
             PushHidden();
+            PushSettings();
             foreach (EditorScene scene in _scenes)
             {
                 if (scene.SettleFrames > 0)
@@ -109,6 +111,29 @@ namespace xgEditor.CoreCLR
                 scene.CheckedAt = now;
                 CheckDirty(scene);
             }
+        }
+
+        // The open scene whose settings run: the first one with a pipeline or a mood (null without one).
+        public static EditorScene? SettingsInUse => _scenes.FirstOrDefault(s => s.Settings.IsUsed);
+
+        // Changes a scene's settings (undoable, marks the scene unsaved).
+        public static void EditSettings(EditorScene scene, Action<SceneSettingsAsset> edit)
+        {
+            if (Blocked("change the Scene Settings"))
+                return;
+            edit(scene.Settings);
+            Touch(scene);
+        }
+
+        private static void PushSettings()
+        {
+            PipelineRuntime.OpenScenePipeline = SettingsInUse?.Settings.Pipeline ?? string.Empty;
+            SceneRenderSettings[] settings = _scenes.Select(s => s.Settings.ToRuntime()).ToArray();
+            ReadOnlySpan<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(settings.AsSpan());
+            if (bytes.SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(_sentSettings.AsSpan())))
+                return;
+            _sentSettings = settings;
+            Moods.SetScenes(settings);
         }
 
         // While a drag or a text edit is in progress any change counts as unsaved; the content is compared once it ends.
@@ -134,6 +159,8 @@ namespace xgEditor.CoreCLR
         }
 
         public static bool IsMember(ActorID actor) => SceneOf(actor) is not null;
+
+        private static SceneRenderSettings[] _sentSettings = Array.Empty<SceneRenderSettings>();
 
         public static bool AnyDirty => _scenes.Any(s => s.IsDirty);
 
@@ -225,6 +252,7 @@ namespace xgEditor.CoreCLR
         private static int Populate(EditorScene scene, SceneAsset asset, List<SceneActorAsset> ordered, string path)
         {
             scene.Extra = asset.Extra.DeepClone().AsObject();
+            scene.Settings = asset.Settings.Clone();
             scene.Hidden = asset.Hidden;
             scene.Locked = asset.Locked;
             Dictionary<string, string> owners = new(StringComparer.OrdinalIgnoreCase);
@@ -385,7 +413,10 @@ namespace xgEditor.CoreCLR
             }
             scene.Path = path;
             scene.Meta = meta;
+            bool selected = Selection.Contains(RefOf(scene));
             scene.Guid = meta["guid"]!.GetValue<string>();
+            if (selected)
+                Selection.Set(RefOf(scene));
             scene.Snapshot = asset.ContentJSON();
             scene.IsDirty = false;
             assets.Refresh();
@@ -458,6 +489,10 @@ namespace xgEditor.CoreCLR
 
         public static (EditorScene Scene, SceneGroup Group)? Resolve(GroupRef group) =>
             _scenes.FirstOrDefault(s => s.Guid == group.Scene) is { } scene && scene.FindGroup(group.Group) is { } found ? (scene, found) : null;
+
+        public static EditorScene? Resolve(SceneRef scene) => _scenes.FirstOrDefault(s => s.Guid == scene.Scene);
+
+        public static SceneRef RefOf(EditorScene scene) => new(scene.Guid);
 
         public static GroupRef RefOf(EditorScene scene, SceneGroup group) => new(scene.Guid, group.Id);
 
@@ -1173,7 +1208,7 @@ namespace xgEditor.CoreCLR
         // The scene without its actors.
         internal static SceneAsset CaptureShell(EditorScene scene)
         {
-            SceneAsset asset = new() { Meta = scene.Meta, Extra = scene.Extra.DeepClone().AsObject(), Hidden = scene.Hidden, Locked = scene.Locked };
+            SceneAsset asset = new() { Meta = scene.Meta, Settings = scene.Settings.Clone(), Extra = scene.Extra.DeepClone().AsObject(), Hidden = scene.Hidden, Locked = scene.Locked };
             foreach (SceneGroup group in scene.Groups)
                 asset.Groups.Add(CaptureGroup(scene, group));
             return asset;

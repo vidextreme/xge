@@ -8,7 +8,7 @@ namespace xgEditor.CoreCLR
 {
     // Hook XG_UI_TEST_UNDO=<step>,<step>,...: one step every 40 frames from frame 300, the state logged 30 frames after
     // each. Steps: select:<actor>, rename:<actor>=<name>, create:<name>, destroy:<actor>, move:<actor>=x;y;z,
-    // undo, redo, run:Undo|Redo (the ribbon commands), jump=<cursor>, clear, open (the History panel).
+    // scenemood:<mood path> (the active scene's mood), undo, redo, run:Undo|Redo (the ribbon commands), jump=<cursor>, clear, open (the History panel).
     internal static class UndoTest
     {
         private const int StartFrame = 300;
@@ -88,6 +88,10 @@ namespace xgEditor.CoreCLR
                     else
                         Debug.LogWarning($"[Undo] Test: no open material editor for {rest}");
                     break;
+                case "scenemood":
+                    if (SceneManager.Active is { } scene)
+                        SceneManager.EditSettings(scene, s => s.Mood = ProjectService.Assets?.GuidOf(rest) ?? string.Empty);
+                    break;
                 case "undo":
                     undo?.Undo();
                     break;
@@ -126,6 +130,7 @@ namespace xgEditor.CoreCLR
 
         private static void Dump()
         {
+            Debug.Log($"[Undo] Test: scene mood \"{SceneManager.Active?.Settings.Mood}\", unsaved {SceneManager.Active?.IsDirty}");
             if (SceneUndo.System is not { } undo)
                 return;
             List<string> rows = new() { undo.Cursor == 0 ? "> Initial State" : "  Initial State" };

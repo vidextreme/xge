@@ -98,6 +98,8 @@ namespace verify
         float GetRenderScale() const override { return {}; }
         void SetLightShadowAtlas(uint32_t) override {}
         void SetSoftShadows(uint32_t) override {}
+        void SetRenderViewTonemap(uint32_t, int32_t) override {}
+        uint64_t GetRenderMoodAt(const char*, const char*, const float*) const override { return {}; }
         void SetRenderViewUI(uint64_t, const xg::UIRenderList*) override {}
         void SetUISurface(uint64_t, const xg::UIRenderList*, const xg::UISurfacePlace*) override {}
         uint32_t GetRenderViews(xg::RenderViewSize*, uint32_t) const override { return 0; }

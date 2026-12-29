@@ -8,6 +8,7 @@
 #include <string>
 #include "xgRenderer.h"
 #include "rhi/xgRHI.h"
+#include "features/MoodZones.h"
 #include "features/StageCut.h"
 #include "graph/DrawSource.h"
 #include "graph/HistoryStore.h"
@@ -193,6 +194,10 @@ namespace xg {
         float OwnOrthographicSize = 0.0f;
         // The main scene camera asks for no clear (as RenderViewFlags::NoClear).
         bool CameraNoClear = false;
+        // The scene camera clears to the sky, whose colour is Environment's.
+        bool CameraSky = false;
+        // The environment it is drawn with this frame: its world's, with the moods at its camera over it.
+        ViewEnvironment Environment;
         ViewHistory History;
         // Scene and material draws of the last frame, after culling against the view.
         uint32_t Drawn = 0;

@@ -33,6 +33,8 @@ namespace xg.editor
         // The edge in texels of the texture for point and spot light shadows; 0 = they cast none.
         public int LightShadowAtlas { get; init; } = GameSettingsFile.DefaultLightShadowAtlas;
         public SoftShadows SoftShadows { get; init; } = SoftShadows.ByQualityTier;
+        // The project's default mood by asset GUID; empty = none.
+        public string RenderMood { get; init; } = string.Empty;
     }
 
     // GameSettings.xgs: the encoded GameSettingsData the player reads from its data folder (xgBase/public/xgGameSettings.h),
@@ -43,7 +45,8 @@ namespace xg.editor
     //   GSPH  the physics settings table (JSON text)
     //   GSAU  the audio settings table (JSON text; optional)
     //   GSUI  the UI settings: theme, reference size, fallback fonts (JSON text; optional)
-    //   GSPL  how the window starts, the version, the build number, the light shadow atlas and the soft shadows (JSON text; optional)
+    //   GSPL  how the window starts, the version, the build number, the light shadow atlas, the soft shadows and
+    //         the default mood (JSON text; optional)
     public static class GameSettingsFile
     {
         public const string FileName = "GameSettings.xgs";
@@ -92,13 +95,16 @@ namespace xg.editor
             if (settings.UIJSON.Length > 0)
                 file.Chunks.Add(new ChunkData(UIChunk, Encoding.UTF8.GetBytes(settings.UIJSON)));
             bool ownAtlas = settings.LightShadowAtlas != DefaultLightShadowAtlas;
-            if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0 || ownAtlas || settings.SoftShadows != SoftShadows.ByQualityTier)
+            if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0 || ownAtlas || settings.SoftShadows != SoftShadows.ByQualityTier
+                || settings.RenderMood.Length > 0)
             {
                 JsonObject player = new() { ["startsAs"] = settings.StartsAs, ["version"] = settings.Version, ["buildNumber"] = settings.BuildNumber };
                 if (ownAtlas)
                     player["lightShadowAtlas"] = settings.LightShadowAtlas;
                 if (settings.SoftShadows != SoftShadows.ByQualityTier)
                     player["softShadows"] = (int)settings.SoftShadows;
+                if (settings.RenderMood.Length > 0)
+                    player["renderMood"] = settings.RenderMood;
                 file.Chunks.Add(new ChunkData(PlayerChunk, Encoding.UTF8.GetBytes(player.ToJsonString())));
             }
             return file.ToBytes();
@@ -135,6 +141,7 @@ namespace xg.editor
                 BuildNumber = player["buildNumber"]?.GetValue<int>() ?? 0,
                 LightShadowAtlas = player["lightShadowAtlas"]?.GetValue<int>() ?? DefaultLightShadowAtlas,
                 SoftShadows = (SoftShadows)(player["softShadows"]?.GetValue<int>() ?? 0),
+                RenderMood = player["renderMood"]?.GetValue<string>() ?? string.Empty,
             };
         }
 

@@ -56,6 +56,10 @@ namespace xg
         XG_FIELD()
         const char* RenderPipeline = nullptr;
 
+        // The default mood (.xpp) by asset GUID; empty = none.
+        XG_FIELD()
+        const char* RenderMood = nullptr;
+
         // The render quality tier: low, medium or high (empty keeps the renderer's).
         XG_FIELD()
         const char* RenderTier = nullptr;

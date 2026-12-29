@@ -2426,6 +2426,9 @@ namespace xgEditor.CoreCLR
                     case "preview":
                         panel.View.PreviewOpen = value != "0";
                         break;
+                    case "selectcore":
+                        Debug.Log($"[Debug] Pipeline editor select core {value}: {panel.View.SelectCore(value)}");
+                        break;
                     case "selectcode":
                         Debug.Log($"[Debug] Pipeline editor select code {value}: {panel.View.SelectCode(value)}");
                         break;
@@ -2734,6 +2737,7 @@ namespace xgEditor.CoreCLR
             }
             if (frame == 60 && Environment.GetEnvironmentVariable("XG_UI_TEST_ABOUT") is { Length: > 0 } aboutTest)
                 AboutDialog.Open(aboutTest == "end");
+            MoodTest.Update();
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_CREATE") is { Length: > 0 } createTest)
                 AssetCreate.Hook(createTest, frame);
             if (Environment.GetEnvironmentVariable("XG_CAMERA_TEST") is { Length: > 0 } cameraTest)

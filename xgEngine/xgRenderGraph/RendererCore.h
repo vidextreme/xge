@@ -122,6 +122,8 @@ namespace xg {
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
         void SetSoftShadows(uint32_t way) override;
+        void SetRenderViewTonemap(uint32_t viewKinds, int32_t curve) override;
+        uint64_t GetRenderMoodAt(const char* type, const char* setting, const float* position) const override;
         void SetRenderViewUI(uint64_t viewId, const UIRenderList* list) override;
         uint32_t GetRenderViews(RenderViewSize* views, uint32_t capacity) const override;
         void SetUISurface(uint64_t id, const UIRenderList* list, const UISurfacePlace* place) override;
@@ -148,6 +150,8 @@ namespace xg {
         void UpdateHistory(RenderViewState& view);
         // False for a render texture without its camera this frame.
         bool ResolveViewCamera(RenderViewState& view) const;
+        // The view's camera and, with one, the environment it is drawn with.
+        bool ResolveView(RenderViewState& view) const;
         // Which render textures render this frame and what each view reads (before the views are set up).
         void PlanRenderTargets();
         void SetupView(size_t index, rg::RenderGraph& graph, FrameData& frame);
@@ -271,6 +275,8 @@ namespace xg {
         rg::RenderPipeline _screens{ "xg.UI" };
         uint8_t _viewBases[4] = {};
         ExternalFeatures _external;
+        // The Tonemap curve the pipeline of each view kind sets (-1: none).
+        int32_t _tonemaps[4] = { -1, -1, -1, -1 };
         xgUniquePtr<rg::GraphExecutor> _executor;
         xgUniquePtr<rg::HistoryStore> _history;
         xgUniquePtr<rg::CullBufferStore> _cullBuffers;

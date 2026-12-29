@@ -23,6 +23,7 @@ namespace xgEditor.CoreCLR
         public const string LightShadowAtlasKey = "lightShadowAtlas";
         // The SoftShadows name in lowercase; missing = by quality tier.
         public const string SoftShadowsKey = "softShadows";
+        public const string MoodKey = "defaultMood";
         public const int DefaultBudget = 512;
 
         private sealed class DraftState
@@ -47,6 +48,8 @@ namespace xgEditor.CoreCLR
         private static int _sentLightShadowAtlas = GameSettingsFile.DefaultLightShadowAtlas;
         private static SoftShadows _softShadows;
         private static SoftShadows _sentSoftShadows;
+        private static string _mood = string.Empty;
+        private static string _sentMood = string.Empty;
         private static uint _budget = DefaultBudget;
         private static uint? _sentBudget;
 
@@ -58,12 +61,18 @@ namespace xgEditor.CoreCLR
         // The edge of the project's texture for point and spot light shadows; 0 = off.
         public static int ProjectLightShadowAtlas => _lightShadowAtlas;
         public static SoftShadows ProjectSoftShadows => _softShadows;
+        // The project's default mood by asset GUID (empty: none).
+        public static string ProjectMood => _mood;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
         public static string DefaultPipeline => _default;
-        // The pipeline the Scene view and the editor's previews run (empty: the engine's forward.xrp).
-        public static string ScenePipeline => _scene.Length > 0 ? _scene : _default;
-        // The pipeline the Game view runs (empty: the engine's forward.xrp); the standalone player runs it as its default.
-        public static string GamePipeline => _game.Length > 0 ? _game : _default;
+        // The pipeline of the open scene in use (Scene Settings, empty: none); the Scene and Game views run it.
+        public static string OpenScenePipeline { get; internal set; } = string.Empty;
+        // The pipeline the Scene view runs (empty: the engine's forward.xrp).
+        public static string ScenePipeline => OpenScenePipeline.Length > 0 ? OpenScenePipeline : _scene.Length > 0 ? _scene : _default;
+        // The pipeline the Game view runs (empty: the engine's forward.xrp).
+        public static string GamePipeline => OpenScenePipeline.Length > 0 ? OpenScenePipeline : ProjectGamePipeline;
+        // The project's pipeline for the game; the standalone player runs it as its default.
+        public static string ProjectGamePipeline => _game.Length > 0 ? _game : _default;
         // Changes whenever the engine rebuilds the pipelines' instances.
         public static int Version => (int)RenderPipelines.Version;
 
@@ -137,6 +146,7 @@ namespace xgEditor.CoreCLR
             SendRenderScale(_renderScale);
             SendLightShadowAtlas(_lightShadowAtlas);
             SendSoftShadows(_softShadows);
+            SendMood(_mood);
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, _default);
             Assign(RenderPipelineSlot.Scene, _scene);
@@ -180,6 +190,8 @@ namespace xgEditor.CoreCLR
             SendLightShadowAtlas(_lightShadowAtlas);
             _softShadows = SoftShadows.ByQualityTier;
             SendSoftShadows(_softShadows);
+            _mood = string.Empty;
+            SendMood(_mood);
             _budget = DefaultBudget;
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, string.Empty);
@@ -213,6 +225,19 @@ namespace xgEditor.CoreCLR
                 return;
             RenderFeatures.SetSoftShadows(way);
             _sentSoftShadows = way;
+        }
+
+        private static void SendMood(string guid)
+        {
+            if (string.Equals(guid, _sentMood, StringComparison.OrdinalIgnoreCase))
+                return;
+            _sentMood = guid;
+            ResourceGUID? mood = null;
+            if (ResourceID.TryParse(guid, out ResourceID id))
+                mood = id.File;
+            else if (guid.Length > 0)
+                Debug.LogWarning($"[Moods] The default mood \"{guid}\" isn't an asset GUID");
+            Moods.SetProject(mood);
         }
 
         public static SoftShadows ParseSoftShadows(string text) =>
@@ -251,8 +276,8 @@ namespace xgEditor.CoreCLR
 
         private static IEnumerable<(RenderViewKinds Kind, string Guid)> Assignments()
         {
-            yield return (RenderViewKinds.Scene, _scene.Length > 0 ? _scene : _default);
-            yield return (RenderViewKinds.Game, _game.Length > 0 ? _game : _default);
+            yield return (RenderViewKinds.Scene, ScenePipeline);
+            yield return (RenderViewKinds.Game, GamePipeline);
             yield return (RenderViewKinds.Preview | RenderViewKinds.Thumbnail, _default);
         }
 
@@ -276,6 +301,7 @@ namespace xgEditor.CoreCLR
             _renderScale = ParseResolution(file.GetString(ResolutionKey));
             _lightShadowAtlas = Math.Max(file.GetInt(LightShadowAtlasKey, GameSettingsFile.DefaultLightShadowAtlas), 0);
             _softShadows = ParseSoftShadows(file.GetString(SoftShadowsKey));
+            _mood = file.GetString(MoodKey);
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
         }
     }

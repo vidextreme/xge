@@ -238,7 +238,7 @@ public static RenderTexture Add(RenderFeatureBuilder builder, RenderTexture sour
 
 - `[RenderFeature]` registers the type when the scripts load (`GameScriptHost` does it before `[GameInit]` and `[GameReload]`), so it appears in the Pipeline Editor's Add Feature picker. `RenderFeatures.Add(instance, options)` adds an instance from code, as SampleGame's `PostEffects.cs` does.
 - Writing a texture returns a new **version** of it (`RenderTexture` is an index plus a version). Passes that read the old version run before the writer; `builder.Set(slot, version)` publishes the result for the features after this one.
-- `Settings` inside `Setup` is the view's blended block (pipeline asset, then Mood Zones), otherwise the instance's own. `RenderFeatures.SetSetting(handle, "Contrast", 0.2f)` changes one by name from any module.
+- `Settings` inside `Setup` is the view's blended block (pipeline asset, then the moods), otherwise the instance's own. `RenderFeatures.SetSetting(handle, "Contrast", 0.2f)` changes one by name from any module.
 - A throwing setup or execute disables the feature, logs once and rolls the graph back to what it was before that feature (`RenderFeatureState.Failed`). Setting `Enabled = true` retries it.
 - Instances of a project's types go away with the scripts, so a hot reload adds them again (`[GameReload]`).
 
@@ -349,7 +349,27 @@ Double-click an `.xrp` in the Navigator (or Scene > Assets > Edit Pipeline). The
 
 ## Moods and Mood Zones
 
-A mood (`.xpp`) overrides render feature settings by feature type and setting name. A Mood Zone component (`MoodZone`) on an actor applies a mood globally or inside a box or sphere, fading in over its blend distance, in priority order and scaled by its weight. Every frame, each world view blends the zones at its camera's position into the feature settings of that view. SampleGame's "Global Look" applies `Warm.xpp` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Zones draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)). Projects saved when these were called setting profiles and the `Volume` component still load; scripts that use `Volume` need the new name.
+A mood (`.xpp`) is a look you can switch: it overrides values that a pipeline or the engine would otherwise supply. It can hold:
+
+- **Environment** (Mood Only): ambient, sky colour, fog and exposure. No pipeline step has these.
+- **Output Transform**: the tonemap curve. The pipeline has the default, also per quality tier (select `View.OutputTransform` in the Pipeline Editor).
+- **Feature settings** marked for moods, `[Setting(InMood = true)]` in C# or `RenderSettingFlags::InMood` in C++. Overrides of settings without the mark are ignored, with one warning. A mood can't add or remove features.
+
+Every view resolves the moods at its own camera, lowest to highest:
+
+1. The project's **Default Mood** (Project Settings > Rendering).
+2. The **scene's** mood ([Scene Settings](xge-scenes.md#scene-settings)).
+3. **Mood Zones** the camera is in. A `MoodZone` component applies a mood everywhere or inside a box or sphere, fading in over its blend distance, in priority order and scaled by its weight.
+
+Fog on/off and the tonemap can't fade, so they switch at half weight. A mood whose Visuals are set to None changes nothing but keeps its values in the file. A `SceneEnvironment` component still works: it supplies the scene's environment, over the project's mood and under the scene's mood and zones, and its Tonemap runs while the pipeline sets none.
+
+**Editing.** Select a mood, a Mood Zone or a scene in the Hierarchy: all three show the same cards, so you can edit the assigned mood where it is used. Tabs: All and Visuals. Change a value to override it (marked `*`); right-click a row for Drop Override, or a card's title for Drop All Overrides. New... and Duplicate... make a mood and assign it. Unapplied changes are shared by every Inspector that shows the mood, and take effect with Apply. The Not Marked for Moods card lists overrides that are ignored.
+
+In the Pipeline Editor a setting that moods may change is marked In Mood. When a mood overrides it at the Scene view's camera, the mark shows that mood's name; click it to select the mood.
+
+From C#, `Moods.At(type, setting, position)` gives the mood on top of a setting and `Moods.ValueAt(section, setting, position)` an environment value.
+
+SampleGame's "Global Look" applies `Warm.xpp` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Zones draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)). Projects saved when these were called setting profiles and the `Volume` component still load; scripts that use `Volume` need the new name.
 
 ## Render textures
 

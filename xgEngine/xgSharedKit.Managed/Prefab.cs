@@ -26,6 +26,7 @@ namespace xg
         private static readonly uint _item = Tag("ITEM");
         private static readonly uint _header = Tag("SCHD");
         private static readonly uint _actors = Tag("SCAC");
+        private static readonly uint _settings = Tag("SCST");
 
         private sealed class Node
         {
@@ -526,6 +527,12 @@ namespace xg
             }
             return null;
         }
+
+        // The Scene Settings of a built scene; empty when the scene has none (built data from before them included).
+        internal static SceneRenderSettings ReadSceneSettings(byte[] bytes) =>
+            TryFirstItem(bytes, out ResourceGUID item) && Resources.FindChunk(bytes, item, _settings, out ulong offset, out ulong size)
+                && size >= (ulong)System.Runtime.CompilerServices.Unsafe.SizeOf<SceneRenderSettings>()
+                ? System.Runtime.InteropServices.MemoryMarshal.Read<SceneRenderSettings>(bytes.AsSpan((int)offset, (int)size)) : default;
 
         private static string NameOf(JsonArray actors) =>
             actors.FirstOrDefault() is JsonObject first && first["name"] is JsonValue value && value.TryGetValue(out string? name) ? name : "Prefab";

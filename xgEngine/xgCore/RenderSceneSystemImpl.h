@@ -62,6 +62,10 @@ namespace xg
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
         void SetSoftShadows(uint32_t way) override;
+        void SetProjectMood(const ResourceGUID* mood) override { _projectMood = mood ? *mood : ResourceGUID{}; }
+        bool GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const override;
+        void SetSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings* scenes, uint32_t count) override;
+        void AddSceneRenderSettings(uint32_t moduleId, const SceneRenderSettings& scene) override;
         float GetRenderScale() const override;
 
         // The renderer features go to (null while none is loaded).
@@ -108,12 +112,26 @@ namespace xg
         {
             ResourceGUID Mood = {};
             ResourceHandle Handle = 0;
+            // The rebuilt mood while it loads; it replaces Handle once ready.
+            ResourceHandle Next = 0;
             bool Seen = false;
         };
 
         void CollectCameras();
         void CollectMoodZones();
-        ResourceHandle UseMood(const ResourceGUID& mood);
+        // The renderer's id of a mood; 0 until it has loaded.
+        uint64_t UseMood(const ResourceGUID& mood);
+        void AddLayerMood(const ResourceGUID& mood, MoodLayer layer);
+        void ReleaseMood(const MoodUse& use);
+        void SubmitTonemaps();
+        // The first loaded scene with a pipeline or a mood; null without one.
+        const SceneRenderSettings* SceneInUse() const
+        {
+            for (const LoadedScene& scene : _sceneSettings)
+                if (!IsZero(scene.Settings.Pipeline) || !IsZero(scene.Settings.Mood))
+                    return &scene.Settings;
+            return nullptr;
+        }
         void ReleaseMoods();
         bool CollectEnvironment(const LightSystemImpl* lights);
         void UseTarget(ActorID actor, const ResourceGUID& texture);
@@ -137,6 +155,14 @@ namespace xg
         RenderPipelines _pipelines;
         NoCodeFeatures _noCode;
         std::vector<SceneMoodZone> _moodZones;
+        ResourceGUID _projectMood = {};
+        struct LoadedScene
+        {
+            uint32_t ModuleId = 0;
+            SceneRenderSettings Settings = {};
+        };
+        std::vector<LoadedScene> _sceneSettings;
+        int32_t _sentTonemaps[4] = { -1, -1, -1, -1 };
         bool _moodZonesSubmitted = false;
         uint32_t _moduleId = 0;
         ResourceSystem* _resources = nullptr;

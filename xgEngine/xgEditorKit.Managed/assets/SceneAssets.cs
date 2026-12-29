@@ -109,6 +109,79 @@ namespace xg.editor
         }
     }
 
+    // The "settings" block of a scene: the pipeline and mood (asset GUIDs, empty = none) its views use, and how it competes
+    // with the other loaded scenes. Only values that differ from the defaults are written.
+    public sealed class SceneSettingsAsset
+    {
+        public const float DefaultBlendDuration = 1.0f;
+
+        public string Pipeline { get; set; } = string.Empty;
+        public string Mood { get; set; } = string.Empty;
+        public SceneBehavior Behavior { get; set; } = SceneBehavior.Override;
+        public int Priority { get; set; }
+        // Seconds.
+        public float BlendDuration { get; set; } = DefaultBlendDuration;
+        // Unknown keys, written back on save.
+        public JsonObject Extra { get; set; } = new();
+
+        public bool IsUsed => Pipeline.Length > 0 || Mood.Length > 0;
+
+        public SceneSettingsAsset Clone() => new()
+        {
+            Pipeline = Pipeline, Mood = Mood, Behavior = Behavior, Priority = Priority, BlendDuration = BlendDuration, Extra = Extra.DeepClone().AsObject(),
+        };
+
+        public static SceneSettingsAsset Parse(JsonObject? json)
+        {
+            SceneSettingsAsset settings = new();
+            if (json is null)
+                return settings;
+            foreach ((string key, JsonNode? value) in json)
+                switch (key)
+                {
+                    case "pipeline": settings.Pipeline = Guid(value); break;
+                    case "mood": settings.Mood = Guid(value); break;
+                    case "behavior":
+                        settings.Behavior = value is JsonValue text && text.TryGetValue(out string? name) && name == "retainCurrent" ? SceneBehavior.RetainCurrent : SceneBehavior.Override;
+                        break;
+                    case "priority": settings.Priority = value is JsonValue number && number.TryGetValue(out int priority) ? priority : 0; break;
+                    case "blendDuration": settings.BlendDuration = value is null ? DefaultBlendDuration : MathF.Max(JSONNumber.ReadSingle(value), 0.0f); break;
+                    default: settings.Extra[key] = value?.DeepClone(); break;
+                }
+            return settings;
+        }
+
+        // Null when everything is at its default.
+        public JsonObject? ToJSON()
+        {
+            JsonObject json = new();
+            if (Pipeline.Length > 0)
+                json["pipeline"] = Pipeline;
+            if (Mood.Length > 0)
+                json["mood"] = Mood;
+            if (Behavior == SceneBehavior.RetainCurrent)
+                json["behavior"] = "retainCurrent";
+            if (Priority != 0)
+                json["priority"] = Priority;
+            if (BlendDuration != DefaultBlendDuration)
+                json["blendDuration"] = JSONNumber.Write(BlendDuration);
+            foreach ((string key, JsonNode? value) in Extra)
+                json[key] = value?.DeepClone();
+            return json.Count > 0 ? json : null;
+        }
+
+        public SceneRenderSettings ToRuntime() => new()
+        {
+            Pipeline = ResourceID.TryParse(Pipeline, out ResourceID pipeline) ? pipeline.File : default,
+            Mood = ResourceID.TryParse(Mood, out ResourceID mood) ? mood.File : default,
+            Behavior = Behavior,
+            Priority = Priority,
+            BlendDuration = BlendDuration,
+        };
+
+        private static string Guid(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) && AssetMeta.IsValidGuid(text) ? text : string.Empty;
+    }
+
     // An authored .xcs scene. Meta is the embedded asset meta (AssetMetaStore: guid, tags, names), kept as is; content
     // comparisons ignore it. Hidden/Locked are the scene's own editor flags (the top-level "editor" block) and Groups the
     // Hierarchy groups (older files call them "folders" and an actor's "folder"; a save writes the new names). Unknown top-level keys are kept on rewrite (room for scene settings later). Each actor
@@ -118,11 +191,12 @@ namespace xg.editor
         public const int CurrentVersion = 1;
         public const string Extension = ".xcs";
 
-        private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "groups", "folders", "actors" };
+        private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "settings", "groups", "folders", "actors" };
         private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "order", "active", "editor", "transform", "components", "compositions" };
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
+        public SceneSettingsAsset Settings { get; set; } = new();
         public bool Hidden { get; set; }
         public bool Locked { get; set; }
         public List<SceneGroupAsset> Groups { get; } = new();
@@ -139,7 +213,7 @@ namespace xg.editor
 
         public SceneAsset Clone()
         {
-            SceneAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject(), Hidden = Hidden, Locked = Locked };
+            SceneAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Settings = Settings.Clone(), Extra = Extra.DeepClone().AsObject(), Hidden = Hidden, Locked = Locked };
             foreach (SceneGroupAsset group in Groups)
                 copy.Groups.Add(group.Clone());
             foreach (SceneActorAsset actor in Actors)
@@ -224,6 +298,7 @@ namespace xg.editor
                 if (!_known.Contains(key))
                     scene.Extra[key] = value?.DeepClone();
             (scene.Hidden, scene.Locked) = EditorFlags(document["editor"]);
+            scene.Settings = SceneSettingsAsset.Parse(document["settings"] as JsonObject);
             if ((document["groups"] ?? document["folders"]) is JsonArray groups)
                 foreach (JsonNode? item in groups)
                     if (item is JsonObject group)
@@ -389,6 +464,8 @@ namespace xg.editor
                 document[AssetMetaStore.EmbeddedKey] = Meta.DeepClone();
             if (EditorJSON(Hidden, Locked) is JsonObject sceneFlags)
                 document["editor"] = sceneFlags;
+            if (Settings.ToJSON() is JsonObject settings)
+                document["settings"] = settings;
             if (Groups.Count > 0)
             {
                 JsonArray groups = new();
@@ -469,7 +546,8 @@ namespace xg.editor
             return false;
         }
 
-        // Asset GUIDs referenced by component values (AssetReference / ResourceGUID values, captured as { Hi, Lo }),
+        // Asset GUIDs referenced by the scene's settings and by component values (AssetReference / ResourceGUID values,
+        // captured as { Hi, Lo }),
         // for the names tree in the meta.
         public IEnumerable<string> ReferencedGuids()
         {
@@ -497,6 +575,9 @@ namespace xg.editor
                     foreach (JsonObject data in component.Data)
                         Walk(data);
                 }
+            foreach (string guid in new[] { Settings.Pipeline, Settings.Mood })
+                if (guid.Length > 0)
+                    found.Add(guid);
             return found;
         }
     }

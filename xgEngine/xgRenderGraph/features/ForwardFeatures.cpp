@@ -28,7 +28,6 @@ namespace xg {
     namespace
     {
         // Ambient light of a scene-lit view without any ambient light or environment.
-        constexpr float DefaultAmbient = 0.1f;
         constexpr uint32_t DefaultShadowResolution = 2048;
         constexpr float DefaultShadowDistance = 50.0f;
         // The shadow bias of light shadows in a world without an environment.
@@ -171,7 +170,7 @@ namespace xg {
             const RenderWorld& world = resources.WorldOf(view);
             if (view.World == 0 && HasFlag(view.Flags, RenderViewFlags::HideSceneDraws))
                 return false;
-            return !world.Lights.empty() || world.HasEnvironment;
+            return !world.Lights.empty() || world.HasEnvironment || view.Environment.Lit;
         }
 
         // The pass light index (ambient lights skipped, at most MaxPassLights) of world light index, or NoShadowLight.
@@ -232,24 +231,28 @@ namespace xg {
             pass.ShadowParams[0] = DefaultShadowBias;
             pass.ShadowParams[1] = DefaultShadowNormalBias;
             pass.ShadowParams[3] = 1.0f;
+            const SceneEnvironment& shown = view.Environment.Values;
+            if (view.Environment.HasAmbient)
+            {
+                for (int c = 0; c < 3; ++c)
+                    ambient[c] += shown.Ambient[c];
+                hasAmbient = true;
+            }
+            if ((static_cast<uint32_t>(shown.Flags) & static_cast<uint32_t>(SceneEnvironmentFlags::Fog)) != 0)
+            {
+                std::memcpy(pass.Fog, shown.FogColor, sizeof(pass.Fog));
+                pass.FogParams[0] = shown.FogStart;
+                pass.FogParams[2] = 1.0f;
+            }
             if (world.HasEnvironment)
             {
                 const SceneEnvironment& environment = world.Environment;
-                for (int c = 0; c < 3; ++c)
-                    ambient[c] += environment.Ambient[c];
-                hasAmbient = true;
-                if ((static_cast<uint32_t>(environment.Flags) & static_cast<uint32_t>(SceneEnvironmentFlags::Fog)) != 0)
-                {
-                    std::memcpy(pass.Fog, environment.FogColor, sizeof(pass.Fog));
-                    pass.FogParams[0] = environment.FogStart;
-                    pass.FogParams[2] = 1.0f;
-                }
                 pass.ShadowParams[0] = environment.ShadowBias;
                 pass.ShadowParams[1] = environment.ShadowNormalBias;
                 pass.ShadowParams[3] = environment.ShadowStrength;
             }
             for (int c = 0; c < 3; ++c)
-                pass.Ambient[c] = hasAmbient ? ambient[c] : DefaultAmbient;
+                pass.Ambient[c] = hasAmbient ? ambient[c] : DefaultAmbientLight;
             pass.Ambient[3] = static_cast<float>(count);
             if (!shadow.Shadows)
                 return;
@@ -1842,7 +1845,10 @@ namespace xg {
                 depth.Format = RenderResources::DepthFormat;
                 targets.Depth = pass.CreateTexture(depth);
                 const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
-                const float clear[4] = { ToLinear(state.Camera.ClearColor.r), ToLinear(state.Camera.ClearColor.g), ToLinear(state.Camera.ClearColor.b), state.Camera.ClearColor.a };
+                const Color& background = state.Camera.ClearColor;
+                const float* sky = state.Environment.Values.SkyColor;
+                const Color shown = state.CameraSky ? Color(sky[0], sky[1], sky[2], sky[3]) : background;
+                const float clear[4] = { ToLinear(shown.r), ToLinear(shown.g), ToLinear(shown.b), shown.a };
                 const float none[4] = {};
                 const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
                 const float* clearColor = DebugSkipsFeatures(state.DebugMode) ? black : keep ? none : clear;
@@ -1934,8 +1940,8 @@ namespace xg {
                 0, 0, info.Width, info.Height, "View.Histogram Readback");
         }
 
-        // View.OutputTransform: the HDR colour times the exposure (the environment's, and the xg.View.Exposure entry a
-        // feature published), through the environment's tonemap curve, into the view's own sRGB texture, which is the
+        // View.OutputTransform: the HDR colour times the exposure (the view environment's, and the xg.View.Exposure entry a
+        // feature published), through its tonemap curve, into the view's own sRGB texture, which is the
         // view colour from here on. A view that doesn't clear keeps what its texture held where nothing was drawn.
         class OutputTransformFeature final : public rg::RenderFeature
         {
@@ -1949,10 +1955,10 @@ namespace xg {
                 if (!targets || !targets->Output || !targets->Color)
                     return;
                 const RenderViewState& state = *view.View;
-                const RenderWorld& world = _resources.WorldOf(state);
+                const SceneEnvironment& environment = state.Environment.Values;
                 OutputConstants constants = {};
-                constants.Exposure = world.HasEnvironment && world.Environment.Exposure > 0.0f ? world.Environment.Exposure : 1.0f;
-                constants.Curve = static_cast<float>(static_cast<uint32_t>(world.HasEnvironment ? world.Environment.Tonemap : TonemapCurve::Neutral));
+                constants.Exposure = environment.Exposure;
+                constants.Curve = static_cast<float>(static_cast<uint32_t>(environment.Tonemap));
                 constants.Mode = OutputMode(state.DebugMode);
                 const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
                 rg::TextureRef exposure;

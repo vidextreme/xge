@@ -258,6 +258,27 @@ namespace xg
             }
         }
 
+        // The Tonemap a pipeline stores for its output transform at a tier; -1 = none.
+        int32_t StoredTonemap(const PipelineData& data, uint32_t tier)
+        {
+            int32_t curve = -1;
+            for (const PipelineCodeData& code : data.Code)
+            {
+                if (code.Key != OutputTransformKey)
+                    continue;
+                for (const PipelineSettingValue& value : code.Settings)
+                {
+                    if (value.Name != "Tonemap" || value.Count == 0)
+                        continue;
+                    if (value.Tier == tier + 1)
+                        return static_cast<int32_t>(value.Value[0]);
+                    if (value.Tier == 0)
+                        curve = static_cast<int32_t>(value.Value[0]);
+                }
+            }
+            return curve;
+        }
+
         bool WriteSetting(RenderSceneSystem& scene, uint64_t feature, uint64_t type, const PipelineSettingValue& value)
         {
             XG_RenderSettingDesc desc = {};
@@ -495,8 +516,8 @@ namespace xg
         const uint32_t tier = (std::min)(scene.GetRenderQualityTier(), 2u);
         const ResourceGUID defaults = IsZero(_slots[0]) ? ForwardPipelineGuid : _slots[0];
         const std::pair<uint32_t, ResourceGUID> assignments[3] = {
-            { XG_RenderViewScene, IsZero(_slots[1]) ? defaults : _slots[1] },
-            { XG_RenderViewGame, IsZero(_slots[2]) ? defaults : _slots[2] },
+            { XG_RenderViewScene, !IsZero(_scene) ? _scene : IsZero(_slots[1]) ? defaults : _slots[1] },
+            { XG_RenderViewGame, !IsZero(_scene) ? _scene : IsZero(_slots[2]) ? defaults : _slots[2] },
             { XG_RenderViewPreview | XG_RenderViewThumbnail, PreviewPipelineGuid },
         };
         for (Loaded& pipeline : _pipelines)
@@ -529,6 +550,9 @@ namespace xg
             }
             if (!data)
                 continue;
+            for (uint32_t kind = 0; kind < 4; ++kind)
+                if ((kinds & (1u << kind)) != 0)
+                    _tonemaps[kind] = StoredTonemap(*data, tier);
             ordered.push_back(data);
             int32_t orders[8] = {};
             for (const PipelineFeatureData& feature : data->Features)

@@ -46,7 +46,7 @@ namespace xgEditor.CoreCLR
             if (driver is null)
             {
                 view.Shown = 0;
-                if (!view.KeepTab)
+                if (!view.KeepTab && view.Tab != VisualsTab)
                     view.Tab = 0;
             }
             else
@@ -54,7 +54,7 @@ namespace xgEditor.CoreCLR
                 if (driver.Actor.Value != view.Shown)
                 {
                     view.Shown = driver.Actor.Value;
-                    if (!view.KeepTab)
+                    if (!view.KeepTab && !(view.Tab == VisualsTab && HasZone(driver)))
                         view.Tab = 0;
                     view.KeepTab = false;
                 }
@@ -81,7 +81,7 @@ namespace xgEditor.CoreCLR
                 if (instance)
                     view.Tab = OverridesTab;
             }
-            if (view.Tab == OverridesTab && !instance)
+            if (view.Tab == OverridesTab && !instance || view.Tab == VisualsTab && driver is not null && !HasZone(driver))
                 view.Tab = 0;
             if (hasActor && view.OpenAddDelay >= 0 && view.OpenAddDelay-- == 0)
                 view.OpenAdd = true;
@@ -245,6 +245,30 @@ namespace xgEditor.CoreCLR
         // view.Tab: 0 = All, 1..N = one component, OverridesTab = the prefab Overrides tab (instances only; its side tab
         // sits after All, so component slots shift by one there).
         public const int OverridesTab = -1;
+        // The Visuals tab of a Mood Zone's mood, after the components.
+        public const int VisualsTab = -2;
+
+        private static bool HasZone(ComponentsDriver driver) => ComponentData.Has<MoodZoneData>(driver.Actor);
+
+        private static MoodDraft? MoodOf(ComponentsDriver driver) =>
+            ComponentData.TryGet(driver.Actor, out MoodZoneData zone) ? MoodDraft.Of(zone.Mood.ToString()) : null;
+
+        private static void DrawMood(ComponentsViewState view, ComponentsDriver driver, bool readOnly)
+        {
+            if (!HasZone(driver))
+                return;
+            ActorID actor = driver.Actor;
+            MoodDraft? mood = MoodOf(driver);
+            MoodCards.Header(mood, SceneManager.SceneOf(actor)?.Name ?? string.Empty, readOnly ? null : guid =>
+            {
+                if (!ComponentData.Has<MoodZoneData>(actor))
+                    return;
+                ComponentData.Get<MoodZoneData>(actor).Mood = AssetReference.FromText(guid);
+                SceneManager.Touch(SceneManager.SceneOf(actor));
+            });
+            if (mood is not null)
+                MoodCards.Draw(mood, view.Mood);
+        }
 
         private static void DrawTabs(ComponentsViewState view, ComponentsDriver? driver, IReadOnlyList<object> components, TabEdge edge, bool hasActor, bool readOnly)
         {
@@ -287,16 +311,24 @@ namespace xgEditor.CoreCLR
             SideTab add = new(canAdd ? "Add Component" : readOnly ? "The actor is locked" : "Select an actor to add components", Icon.Plus) { Enabled = canAdd };
             if (offset > 0 && tabs.Count > 2)
                 tabs[2].DividerBefore = true;
-            int selected = view.Tab == OverridesTab ? 1 : view.Tab == 0 ? 0 : view.Tab + offset;
+            int visuals = -1;
+            if (driver is not null && HasZone(driver))
+            {
+                visuals = tabs.Count;
+                SideTab tab = MoodCards.VisualsTab(MoodOf(driver));
+                tab.DividerBefore = true;
+                tabs.Add(tab);
+            }
+            int selected = view.Tab == VisualsTab ? Math.Max(visuals, 0) : view.Tab == OverridesTab ? 1 : view.Tab == 0 ? 0 : view.Tab + offset;
             int dropSlot = view.Drag?.TabSlot is int slot and >= 0 ? slot + offset : -1;
             SideTabsResult result = SideTabs.Draw("##inspector_tabs", 0.0f, edge, tabs, ref selected, add, dropSlot);
-            view.Tab = selected == 0 ? 0 : offset > 0 && selected == 1 ? OverridesTab : selected - offset;
+            view.Tab = selected == 0 ? 0 : selected == visuals ? VisualsTab : offset > 0 && selected == 1 ? OverridesTab : selected - offset;
             view.AddTab = result.TrailingRect;
             if (result.DragStarted - offset > 0 && view.Drag is null && driver is not null)
                 view.Drag = ComponentDrag.Start(components, view.Units, result.DragStarted - offset - 1, true, Gui.MousePosition);
             else if (view.Drag is { FromTab: true, HoldFrames: < 0 } drag && result.Hovered && result.HoverSlot - offset >= 1)
-                drag.TrackTabs(result.HoverSlot - offset);
-            if (result.RightClicked - offset > 0 && driver is not null)
+                drag.TrackTabs(Math.Min(result.HoverSlot - offset, components.Count + 1));
+            if (result.RightClicked - offset > 0 && result.RightClicked != visuals && driver is not null)
                 OpenComponentMenu(view, driver, components[result.RightClicked - offset - 1]);
             if (result.TrailingClicked)
                 view.OpenAdd = true;
@@ -339,6 +371,12 @@ namespace xgEditor.CoreCLR
             {
                 PrefabOverridesTab.Draw(driver.Actor, readOnly);
                 PrefabOverlay.OnGUI();
+                return;
+            }
+
+            if (view.Tab == VisualsTab)
+            {
+                DrawMood(view, driver, readOnly);
                 return;
             }
 
@@ -438,6 +476,8 @@ namespace xgEditor.CoreCLR
             }
             if (view.Tab == 0 && drag is null)
                 PrefabCards.DrawRemoved(driver.Actor, readOnly);
+            if (view.Tab == 0 && drag is null)
+                DrawMood(view, driver, readOnly);
             if (startDrag >= 0 && view.Drag is null)
                 view.Drag = ComponentDrag.Start(components, view.Units, startDrag, false, Gui.MousePosition);
             UpdateDragHook(view, driver, components);

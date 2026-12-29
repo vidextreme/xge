@@ -12,20 +12,33 @@ namespace xgEditor.CoreCLR
     public static class PipelineTypes
     {
         private static List<RenderFeatureTypeInfo> _types = new();
+        private static List<RenderFeatureTypeInfo> _sections = new();
         private static long _read = -1_000_000;
 
         public static IReadOnlyList<RenderFeatureTypeInfo> All
         {
             get
             {
-                long now = Environment.TickCount64;
-                if (now - _read > 500)
-                {
-                    _types = RenderFeatures.GetTypes();
-                    _read = now;
-                }
+                Refresh();
                 return _types;
             }
+        }
+
+        // The sections of a mood that belong to no feature (RenderFeatures.GetSections), by id.
+        public static RenderFeatureTypeInfo? Section(string id)
+        {
+            Refresh();
+            return _sections.FirstOrDefault(t => t.Id == id);
+        }
+
+        private static void Refresh()
+        {
+            long now = Environment.TickCount64;
+            if (now - _read <= 500)
+                return;
+            _types = RenderFeatures.GetTypes();
+            _sections = RenderFeatures.GetSections();
+            _read = now;
         }
 
         public static RenderFeatureTypeInfo? Find(string id) => All.FirstOrDefault(t => t.Id == id);
@@ -235,16 +248,16 @@ namespace xgEditor.CoreCLR
             }
         });
 
-        // Stores a setting of an instance added from code (by its instance key) in the pipeline.
-        public void SetCodeSetting(string key, string name, float[] values)
+        // Stores a setting of an instance added from code (by its instance key) in the pipeline, or its override at a tier.
+        public void SetCodeSetting(string key, string name, float[] values, RenderQualityTier? tier = null)
         {
-            Draft.SetCodeSetting(key, name, values);
+            Draft.SetCodeSetting(key, name, values, tier);
             Changed();
         }
 
-        public void ResetCodeSetting(string key, string name)
+        public void ResetCodeSetting(string key, string name, RenderQualityTier? tier = null)
         {
-            if (Draft.ResetCodeSetting(key, name))
+            if (Draft.ResetCodeSetting(key, name, tier))
                 Changed();
         }
 

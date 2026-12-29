@@ -41,8 +41,9 @@ namespace xg.editor
     }
 
     // A mood asset (.xpp): JSON with an embedded meta block and overrides of render feature settings by
-    // feature type id and setting name. Zones blend it over every instance of those types. Unknown top-level keys are
-    // kept.
+    // feature type id and setting name, plus the engine's own sections (Moods.EnvironmentSection, OutputSection). Zones
+    // blend it over every instance of those types. With Visuals off ("visuals": "none") the overrides stay in the file but
+    // change nothing. Unknown top-level keys are kept.
     public sealed class MoodAsset
     {
         public const int CurrentVersion = 1;
@@ -50,6 +51,8 @@ namespace xg.editor
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
+        // Whether the mood changes the visuals (Override) or leaves them to what is below it (None).
+        public bool Visuals { get; set; } = true;
         public List<MoodFeature> Features { get; } = new();
         public JsonObject Extra { get; private set; } = new();
 
@@ -90,7 +93,7 @@ namespace xg.editor
 
         public MoodAsset Clone()
         {
-            MoodAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject() };
+            MoodAsset copy = new() { Version = Version, Visuals = Visuals, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject() };
             copy.Features.AddRange(Features.Select(f => f.Clone()));
             return copy;
         }
@@ -112,6 +115,7 @@ namespace xg.editor
             };
             if (asset.Version > CurrentVersion)
                 throw new InvalidDataException($"Mood version {asset.Version} is newer than {CurrentVersion}");
+            asset.Visuals = !(document["visuals"] is JsonValue visuals && visuals.TryGetValue(out string? mode) && mode == "none");
             if (document["features"] is JsonObject features)
             {
                 foreach ((string type, JsonNode? settings) in features)
@@ -130,7 +134,7 @@ namespace xg.editor
             else if (document["features"] is not null)
                 throw new InvalidDataException("A mood's \"features\" is an object");
             foreach ((string key, JsonNode? value) in document)
-                if (key is not ("version" or "features") && key != AssetMetaStore.EmbeddedKey)
+                if (key is not ("version" or "visuals" or "features") && key != AssetMetaStore.EmbeddedKey)
                     asset.Extra[key] = value?.DeepClone();
             return asset;
         }
@@ -148,6 +152,8 @@ namespace xg.editor
             document["version"] = Version;
             if (withMeta)
                 document[AssetMetaStore.EmbeddedKey] = Meta?.DeepClone() ?? new JsonObject();
+            if (!Visuals)
+                document["visuals"] = "none";
             JsonObject features = new();
             foreach (MoodFeature feature in Features)
             {
@@ -221,7 +227,7 @@ namespace xg.editor
         public static List<ChunkData> Chunks(MoodAsset asset)
         {
             List<(string Type, string Setting, float[] Value)> entries = new();
-            foreach (MoodFeature feature in asset.Features)
+            foreach (MoodFeature feature in asset.Visuals ? asset.Features : new List<MoodFeature>())
                 foreach (MoodOverride entry in feature.Overrides)
                     entries.Add((feature.Type, entry.Setting, entry.Value));
             Dictionary<string, int> offsets = new(StringComparer.Ordinal);

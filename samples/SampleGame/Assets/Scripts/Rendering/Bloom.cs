@@ -14,27 +14,28 @@ namespace SampleGame
     // it stronger.
     public struct BloomSettings
     {
-        [Setting(Min = 0.0f, Max = 10.0f)]
+        [Setting(Min = 0.0f, Max = 10.0f, InMood = true)]
         public float Threshold;
 
-        [Setting(Min = 0.0f, Max = 1.0f, DisplayName = "Soft Knee")]
+        [Setting(Min = 0.0f, Max = 1.0f, DisplayName = "Soft Knee", InMood = true)]
         public float Knee;
 
-        [Setting(Min = 0.0f, Max = 10.0f)]
+        [Setting(Min = 0.0f, Max = 10.0f, InMood = true)]
         public float Intensity;
 
-        [Setting(Min = 0.0f, Max = 1.0f)]
+        [Setting(Min = 0.0f, Max = 1.0f, InMood = true)]
         public float Scatter;
 
-        [Setting(Min = 1.0f, Max = 1000.0f, DisplayName = "Max Brightness")]
+        [Setting(Min = 1.0f, Max = 1000.0f, DisplayName = "Max Brightness", InMood = true)]
         public float Clamp;
 
         [Setting(Min = 1, Max = 8)]
         public int Iterations;
 
-        [Setting(Min = 0.0f, Max = 16.0f)]
+        [Setting(Min = 0.0f, Max = 16.0f, InMood = true)]
         public float Softness;
 
+        [Setting(InMood = true)]
         public Color Tint;
 
         public BloomSettings()

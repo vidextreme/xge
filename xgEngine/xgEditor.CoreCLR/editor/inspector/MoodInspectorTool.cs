@@ -1,7 +1,6 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-using System.Text.Json;
 using xg;
 using xg.editor;
 using xg.imui;
@@ -9,100 +8,41 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The selected mood (.xpp) as a draft: Apply writes the file and rebuilds it, so every zone using it
-    // picks up the new overrides.
-    public sealed class MoodDriver : IToolDriver, IUnsavedDraft
+    // The selected mood's shared draft as a tool driver, so the Inspector asks before it leaves unapplied changes.
+    public sealed class MoodDriver : IToolDriver
     {
-        public MoodDriver(string path)
-        {
-            Path = path;
-            Tags = new TagDraft(() => Path);
-            Load();
-            UnsavedChanges.Add(this);
-        }
+        public MoodDriver(string path) => Mood = MoodDraft.OfPath(path);
 
-        public string Path { get; }
-        public MoodAsset Saved { get; private set; } = new();
-        public MoodAsset Draft { get; set; } = new();
-        public string? Error { get; private set; }
+        public MoodDraft? Mood { get; }
+        public bool HasPendingChanges => Mood?.HasPendingChanges == true;
 
-        public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
+        public void Apply() => Mood?.Apply();
 
-        // Unsaved edits to the asset's user tags.
-        public TagDraft Tags { get; }
-
-        public void Apply()
-        {
-            if (Error is not null || ProjectService.Assets is not { } assets)
-                return;
-            Tags.Apply();
-            if (Draft.SameAs(Saved))
-                return;
-            string full = assets.FullPath(Path);
-            MoodAsset written = Draft.Clone();
-            try
-            {
-                if (File.Exists(full))
-                    written.Meta = MoodAsset.Read(full).Meta ?? written.Meta;
-                written.Write(full);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-            {
-                Debug.LogError($"[Moods] Could not save {Path}: {e.Message}");
-                return;
-            }
-            Saved = written.Clone();
-            Draft = written.Clone();
-            assets.RequestBuild(Path);
-            Debug.Log($"[Moods] Saved {Path} ({written.OverrideCount} override(s) of {written.Features.Count} feature type(s))");
-        }
-
-        public void Revert()
-        {
-            Tags.Revert();
-            Draft = Saved.Clone();
-        }
-
-        public void Dispose() => UnsavedChanges.Remove(this);
-
-        private void Load()
-        {
-            try
-            {
-                Saved = MoodAsset.Read(ProjectService.Assets?.FullPath(Path) ?? Path);
-                Draft = Saved.Clone();
-                Error = null;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-            {
-                Error = e.Message;
-            }
-        }
+        public void Revert() => Mood?.Revert();
     }
 
-    // Per-Inspector UI state of the Mood tool.
-    public sealed class MoodViewState
+    // Per-Inspector UI state of the Mood tool. The tab stays when another mood is selected.
+    internal sealed class MoodViewState
     {
-        private MoodDriver? _shown;
+        private MoodDraft? _shown;
 
+        public MoodPart Part { get; set; }
+        public MoodCardsState Cards { get; } = new();
         public TagField Tags { get; } = new("##mood_tags", TagFieldMode.Asset);
 
-        public void Show(MoodDriver? driver)
+        public void Show(MoodDraft? mood)
         {
-            if (ReferenceEquals(driver, _shown))
+            if (ReferenceEquals(mood, _shown))
                 return;
-            _shown = driver;
+            _shown = mood;
             Tags.Reset(false);
         }
     }
 
-    // The overrides of the selected mood: a card per render feature type, each setting with its type's
-    // default until it is edited (marked *), right-click a row to drop its override.
-    [InspectorTool("Mood", Icon = "Lighting", Priority = 0, Tooltip = "Render feature settings the selected mood overrides")]
+    // A mood asset (.xpp): vertical tabs All and Visuals, then the cards every Inspector of a mood shares (MoodCards).
+    [InspectorTool("Mood", Icon = "Lighting", Priority = 0, Tooltip = "The settings the selected mood overrides")]
     public sealed class MoodInspectorTool : IInspectorTool
     {
-        private const float ActionRowHeight = 22.0f;
-
         public ToolUsability OnSelectItems(object[] selection) =>
             selection.LastOrDefault() is AssetRef asset && MoodAsset.IsMood(asset.Path) ? ToolUsability.Usable : ToolUsability.NotApplicable;
 
@@ -114,165 +54,55 @@ namespace xgEditor.CoreCLR
         public void OnInspectorGUI(InspectorToolContext context)
         {
             MoodViewState view = context.View.State<MoodViewState>();
-            MoodDriver? driver = context.Driver as MoodDriver;
-            view.Show(driver);
+            MoodDraft? mood = MoodDraft.Of((context.Driver as MoodDriver)?.Mood?.Guid);
+            view.Show(mood);
+            bool stripRight = TabStrip.Detect(Gui.PanelPlacement) == PanelSide.Left;
+            using (Gui.Horizontal(0.0f))
+            {
+                if (!stripRight)
+                    DrawTabs(view, mood, TabEdge.Left);
+                DrawContent(context, view, mood);
+                if (stripRight)
+                    DrawTabs(view, mood, TabEdge.Right);
+            }
+        }
+
+        private static void DrawTabs(MoodViewState view, MoodDraft? mood, TabEdge edge)
+        {
+            SideTab visuals = MoodCards.VisualsTab(mood);
+            visuals.DividerBefore = true;
+            int selected = (int)view.Part;
+            SideTabs.Draw("##mood_tabs", 0.0f, edge, new[] { SideTab.All("All"), visuals }, ref selected);
+            view.Part = (MoodPart)selected;
+        }
+
+        private static void DrawContent(InspectorToolContext context, MoodViewState view, MoodDraft? mood)
+        {
             using var area = Gui.ScrollArea("##mood", default, ScrollAreaFlags.Padded);
             if (!area.IsOpen)
                 return;
             Vector2 avail = Gui.AvailableSize;
             Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.HeaderBg));
-
             using (Gui.Horizontal())
             {
                 using (Gui.Font(FontStyle.Bold))
-                    Gui.Label(driver is not null ? AssetNames.DisplayName(driver.Path) : "Mood");
+                    Gui.Label(mood is not null ? AssetNames.DisplayName(mood.Path) : "Mood");
                 Gui.FlexibleSpace();
                 context.DrawLock();
             }
             Gui.Space(2.0f);
-            if (driver is null || driver.Error is not null)
+            if (mood is null)
             {
-                Gui.Label(driver?.Error ?? "This mood can't be read.");
+                Gui.Label("This mood can't be read.");
                 return;
             }
-
-            MoodAsset draft = driver.Draft;
-            List<RenderFeatureTypeInfo> types = RenderFeatures.GetTypes();
-            Color32 iconColor = Style.Color(StyleColor.Icon);
-            using (Gui.Card("##mood_summary", "Overrides", Icon.Lighting, null, AssetIndex.MoodColor))
-            {
-                Gui.Label(draft.OverrideCount == 0 ? "No overrides yet: add a feature type, then edit its settings."
-                    : $"{draft.OverrideCount} setting(s) of {draft.Features.Count} feature type(s)");
-                List<RenderFeatureTypeInfo> addable = types.Where(t => t.Settings.Count > 0 && draft.Find(t.Id) is null).ToList();
-                string[] choices = new[] { "Choose..." }.Concat(addable.Select(t => $"{t.DisplayName} ({t.Id})")).ToArray();
-                int choice = 0;
-                using (Gui.Disabled(addable.Count == 0))
-                {
-                    if (Gui.Combo("Add Feature Type", ref choice, choices) && choice > 0)
-                        draft.GetOrAdd(addable[choice - 1].Id);
-                }
-                Gui.Tooltip(addable.Count == 0 ? "Every registered feature type with settings is in this mood" : "Adds a card for a render feature type's settings");
-            }
-
-            string? remove = null;
-            foreach (MoodFeature feature in draft.Features)
-            {
-                Gui.Space(2.0f);
-                RenderFeatureTypeInfo? type = types.Find(t => t.Id == feature.Type);
-                if (DrawFeature(feature, type))
-                    remove = feature.Type;
-            }
-            if (remove is not null && draft.Find(remove) is { } removed)
-                draft.Features.Remove(removed);
-            Gui.Space(2.0f);
-
-            using (Gui.Card("##tags", "Tags", Icon.Tag, null, iconColor))
-            {
-                if (ProjectService.Assets is { } assets)
-                    view.Tags.OnDraftGUI(assets.Tags, assets.Index, driver.Tags);
-            }
-
-            if (!driver.HasPendingChanges)
+            MoodCards.Header(mood, string.Empty, null);
+            MoodCards.Draw(mood, view.Cards);
+            if (view.Part != MoodPart.All || mood.Error is not null || ProjectService.Assets is not { } assets)
                 return;
             Gui.Space(2.0f);
-            using (Gui.Card("##pending", "Unapplied changes", Icon.Warning, null, Style.Color(StyleColor.IconWarning)))
-                DrawPendingActions(driver);
-        }
-
-        // Returns true when the feature type should be removed from the mood.
-        private static bool DrawFeature(MoodFeature feature, RenderFeatureTypeInfo? type)
-        {
-            ComponentIcon icon = PipelineEditorView.TypeIcon(type);
-            using var card = Gui.Card("##feature_" + feature.Type, type?.DisplayName ?? feature.Type, icon.Icon, icon.Texture, icon.Color);
-            bool remove = Gui.TakeCardRightClick();
-            Gui.PropertyLabel("Type", feature.Type);
-            if (type is null)
-            {
-                Gui.Label("The type isn't registered, so its overrides are kept as they are:");
-                foreach (MoodOverride entry in feature.Overrides)
-                    Gui.PropertyLabel(entry.Setting, string.Join(", ", entry.Value.Select(v => v.ToString("0.###"))));
-            }
-            else
-            {
-                Span<float> values = stackalloc float[4];
-                string? reset = null;
-                foreach (RenderFeatureSettingInfo setting in type.Settings)
-                {
-                    MoodOverride? own = feature.Find(setting.Name);
-                    float[] shown = own?.Value ?? RenderFeatures.GetTypeDefault(type.Handle, setting) ?? new float[Math.Max((int)(setting.Size / 4), 1)];
-                    int count = Math.Clamp((int)(setting.Size / 4), 1, 4);
-                    for (int i = 0; i < count; i++)
-                        values[i] = i < shown.Length ? shown[i] : 0.0f;
-                    Span<float> slice = values[..count];
-                    if (DrawSetting(own is not null ? setting.DisplayName + " *" : setting.DisplayName, setting, slice))
-                    {
-                        float[] value = slice.ToArray();
-                        if (own is not null)
-                            own.Value = value;
-                        else
-                            feature.Overrides.Add(new MoodOverride(setting.Name, value));
-                    }
-                    if (Gui.TakeRowRightClick() && own is not null)
-                        reset = setting.Name;
-                    Gui.Tooltip(own is not null ? $"{setting.Name} is overridden (*); right-click the row to drop the override"
-                        : $"{setting.Name} shows the type's default; edit it to override it");
-                }
-                if (reset is not null)
-                    feature.Overrides.RemoveAll(o => o.Setting == reset);
-            }
-            Gui.Space(2.0f);
-            if (Gui.Button("Remove Feature Type"))
-                remove = true;
-            Gui.Tooltip("Drops every override of this feature type (also: right-click the card header)");
-            return remove;
-        }
-
-        private static bool DrawSetting(string label, RenderFeatureSettingInfo setting, Span<float> slice)
-        {
-            switch (setting.Type)
-            {
-                case RenderSettingType.Bool:
-                {
-                    bool on = slice[0] != 0.0f;
-                    if (!Gui.Checkbox(label, ref on))
-                        return false;
-                    slice[0] = on ? 1.0f : 0.0f;
-                    return true;
-                }
-                case RenderSettingType.Int:
-                {
-                    NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max) : default;
-                    style.Flags |= NumberFieldFlags.Integer;
-                    bool changed = Gui.Field(label, slice, style);
-                    slice[0] = MathF.Round(slice[0]);
-                    return changed;
-                }
-                case RenderSettingType.Color:
-                {
-                    NumberFieldStyle style = NumberFieldStyle.Ranged(0.0f, setting.Max > setting.Min ? setting.Max : 1.0f, "r,g,b,a");
-                    style.Flags |= NumberFieldFlags.Color;
-                    return Gui.Field(label, slice, style);
-                }
-                default:
-                {
-                    string? tags = slice.Length switch { 2 => "x,y", 3 => "x,y,z", 4 => "x,y,z,w", _ => null };
-                    NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max, tags) : NumberFieldStyle.Tagged(tags);
-                    return Gui.Field(label, slice, style);
-                }
-            }
-        }
-
-        private static void DrawPendingActions(MoodDriver driver)
-        {
-            float width = MathF.Max(Gui.AvailableSize.x, 90.0f);
-            float cell = width * 0.5f;
-            using var canvas = Gui.Canvas("##pending_actions", new Vector2(width, ActionRowHeight));
-            bool revert = ToggleButton.Draw(canvas.Draw, "##revert", Rect.FromXYWH(1.0f, 0.0f, cell - 2.0f, ActionRowHeight), Icon.None, null, "Revert", null, null, false, true, ToggleDot.None).Clicked();
-            bool apply = ToggleButton.Draw(canvas.Draw, "##apply", Rect.FromXYWH(cell + 1.0f, 0.0f, cell - 2.0f, ActionRowHeight), Icon.None, null, "Apply", null, null, false, true, ToggleDot.None).Clicked();
-            if (revert)
-                driver.Revert();
-            else if (apply)
-                driver.Apply();
+            using (Gui.Card("##tags", "Tags", Icon.Tag, null, Style.Color(StyleColor.Icon)))
+                view.Tags.OnDraftGUI(assets.Tags, assets.Index, mood.Tags);
         }
     }
 }

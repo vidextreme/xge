@@ -144,6 +144,15 @@ namespace xgEditor.CoreCLR
             return Selected is not null;
         }
 
+        // Selects a locked pass of the base pipeline by name.
+        public bool SelectCore(string name)
+        {
+            bool found = Driver is { } driver && Layout(driver.Draft.Base).Any(e => e.Name == name);
+            if (found)
+                Selected = "c:" + name;
+            return found;
+        }
+
         public bool SelectCode(string key)
         {
             RenderFeatureInstanceInfo? code = CodeInstances().FirstOrDefault(c => c.Key == key);
@@ -1121,7 +1130,7 @@ namespace xgEditor.CoreCLR
             return clicked;
         }
 
-        private static void SceneCamera(out Vector3 eye, out Vector3 target, out Vector3 up, out float fov)
+        internal static void SceneCamera(out Vector3 eye, out Vector3 target, out Vector3 up, out float fov)
         {
             if (ImUI.RegisteredPanels.OfType<ScenePanel>().FirstOrDefault() is { } scene)
             {
@@ -1362,7 +1371,7 @@ namespace xgEditor.CoreCLR
             else if (key.StartsWith("g:", StringComparison.Ordinal) && SelectedGap is RenderGap gap)
                 DrawGap(driver, gap);
             else if (key.StartsWith("c:", StringComparison.Ordinal) && Layout(driver.Draft.Base).FirstOrDefault(e => e.Name == key[2..]) is { } entry)
-                DrawCore(entry, driver.Draft.Base);
+                DrawCore(driver, entry);
             else if (SelectedCode is { } code)
                 DrawCode(driver, code, ShownTab);
             else
@@ -1404,12 +1413,12 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawCore(RenderPipelineEntry entry, string basePipeline)
+        private void DrawCore(PipelineToolDriver driver, RenderPipelineEntry entry)
         {
             DrawTitle(Icon.Lock, Style.Color(StyleColor.TextDim), entry.Name, "Base pipeline");
             using (Gui.Card("##pipeline_core", "Base Feature", Icon.Info, null, Style.Color(StyleColor.Icon)))
             {
-                Gui.Label($"Part of the base pipeline ({basePipeline}): it can't be moved, removed or turned off here.");
+                Gui.Label($"Part of the base pipeline ({driver.Draft.Base}): it can't be moved, removed or turned off here.");
                 Gui.PropertyLabel("Runs", entry.Scope switch
                 {
                     RenderPipelineScope.BeforeViews => "Once a frame, before the views",
@@ -1419,6 +1428,39 @@ namespace xgEditor.CoreCLR
                 Gui.PropertyLabel("Views", KindsText(entry.Views));
                 Gui.PropertyLabel("Minimum Tier", entry.MinimumTier.ToString());
             }
+            if (entry.Name == PipelineAsset.OutputTransformKey)
+                DrawOutputTransform(driver);
+        }
+
+        private void DrawEditTier()
+        {
+            int scope = EditTier is RenderQualityTier editing ? (int)editing + 1 : 0;
+            if (Gui.Combo("Editing", ref scope, new[] { "Feature Values", "Low Tier", "Medium Tier", "High Tier" }))
+                EditTier = scope == 0 ? null : (RenderQualityTier)(scope - 1);
+            Gui.Tooltip("Feature values apply at every tier; a tier's values replace them at that tier only");
+        }
+
+        private void DrawOutputTransform(PipelineToolDriver driver)
+        {
+            RenderFeatureTypeInfo? section = PipelineTypes.Section(Moods.OutputSection);
+            if (section?.Settings.FirstOrDefault(s => s.Name == PipelineAsset.TonemapSetting) is not { } setting)
+                return;
+            using var card = Gui.Card("##pipeline_settings", "Settings", Icon.Settings, null, AssetIndex.PipelineColor);
+            DrawEditTier();
+            const string key = PipelineAsset.OutputTransformKey;
+            float[]? own = driver.Draft.CodeSetting(key, setting.Name, EditTier);
+            Span<float> value = stackalloc float[1];
+            value[0] = (own ?? driver.Draft.CodeSetting(key, setting.Name) ?? SettingFields.Default(section, setting))[0];
+            string label = own is not null ? setting.DisplayName + " *" : setting.DisplayName;
+            MoodBadge badge = MoodBadge.Begin();
+            bool changed = SettingFields.Draw(setting, label, value);
+            badge.Draw(section.Id, setting, label);
+            if (Gui.TakeRowRightClick() && own is not null)
+                driver.ResetCodeSetting(key, setting.Name, EditTier);
+            Gui.Tooltip(own is not null ? "Set here (*); right-click the row to reset it" : EditTier is null
+                ? "The engine's default; a Scene Environment component's Tonemap runs while the pipeline sets none" : "Shows the feature value");
+            if (changed)
+                driver.SetCodeSetting(key, setting.Name, value.ToArray(), EditTier);
         }
 
         private static void DrawCode(PipelineToolDriver driver, RenderFeatureInstanceInfo code, int tab)
@@ -1466,12 +1508,15 @@ namespace xgEditor.CoreCLR
             foreach (RenderFeatureSettingInfo setting in type.Settings)
             {
                 float[]? stored = driver.Draft.CodeSetting(code.Key, setting.Name);
-                float[] shown = stored ?? RenderFeatures.GetSetting(code.Handle, setting.Name) ?? Default(type, setting);
+                float[] shown = stored ?? RenderFeatures.GetSetting(code.Handle, setting.Name) ?? SettingFields.Default(type, setting);
                 int count = Math.Clamp((int)(setting.Size / 4), 1, 4);
                 for (int i = 0; i < count; i++)
                     values[i] = i < shown.Length ? shown[i] : 0.0f;
                 Span<float> slice = values[..count];
-                bool changed = DrawSettingField(setting, stored is not null ? setting.DisplayName + " *" : setting.DisplayName, slice);
+                string label = stored is not null ? setting.DisplayName + " *" : setting.DisplayName;
+                MoodBadge badge = MoodBadge.Begin();
+                bool changed = SettingFields.Draw(setting, label, slice);
+                badge.Draw(type.Id, setting, label);
                 if (Gui.TakeRowRightClick() && stored is not null)
                     driver.ResetCodeSetting(code.Key, setting.Name);
                 Gui.Tooltip(stored is not null ? $"{setting.Name} is stored in this pipeline (*); right-click the row to go back to the code's value"
@@ -1621,10 +1666,7 @@ namespace xgEditor.CoreCLR
                 Gui.Label(type is null ? "The type isn't registered." : "This type has no settings.");
                 return;
             }
-            int scope = EditTier is RenderQualityTier editing ? (int)editing + 1 : 0;
-            if (Gui.Combo("Editing", ref scope, new[] { "Feature Values", "Low Tier", "Medium Tier", "High Tier" }))
-                EditTier = scope == 0 ? null : (RenderQualityTier)(scope - 1);
-            Gui.Tooltip("Feature values apply at every tier; a tier's values replace them at that tier only");
+            DrawEditTier();
             Span<float> values = stackalloc float[4];
             foreach (RenderFeatureSettingInfo setting in type.Settings)
             {
@@ -1638,19 +1680,21 @@ namespace xgEditor.CoreCLR
                 if (EditTier is RenderQualityTier tier)
                 {
                     set = feature.Tiers.TryGetValue(tier, out PipelineTierAsset? overrides) && overrides.Settings.ContainsKey(setting.Name);
-                    shown = feature.SettingAt(setting.Name, tier) ?? Default(type, setting);
+                    shown = feature.SettingAt(setting.Name, tier) ?? SettingFields.Default(type, setting);
                 }
                 else
                 {
                     set = feature.Settings.TryGetValue(setting.Name, out float[]? own);
-                    shown = own ?? Default(type, setting);
+                    shown = own ?? SettingFields.Default(type, setting);
                 }
                 string label = set ? setting.DisplayName + " *" : setting.DisplayName;
                 int count = Math.Clamp((int)(setting.Size / 4), 1, 4);
                 for (int i = 0; i < count; i++)
                     values[i] = i < shown.Length ? shown[i] : 0.0f;
                 Span<float> slice = values[..count];
-                bool changed = DrawSettingField(setting, label, slice);
+                MoodBadge badge = MoodBadge.Begin();
+                bool changed = SettingFields.Draw(setting, label, slice);
+                badge.Draw(type.Id, setting, label);
                 if (Gui.TakeRowRightClick() && set)
                     driver.ResetSetting(feature.Id, setting.Name, EditTier);
                 Gui.Tooltip(set ? $"{setting.Name} is set here (*); right-click the row to reset it"
@@ -1693,57 +1737,6 @@ namespace xgEditor.CoreCLR
             string? full = ProjectService.Assets?.FullPath(choice.Path) ?? EngineAssets.FullPathOf(choice.Path);
             return full is null ? SurfaceShaderKind.Surface : ShaderAnnotations.KindOf(full);
         }
-
-        // One setting's field for its type and range; true when the user changed values.
-        private static bool DrawSettingField(RenderFeatureSettingInfo setting, string label, Span<float> slice)
-        {
-            int count = slice.Length;
-            bool changed = false;
-            switch (setting.Type)
-            {
-                case RenderSettingType.Asset:
-                {
-                    Gui.Label(label + ": asset");
-                    break;
-                }
-                case RenderSettingType.Bool:
-                {
-                    bool on = slice[0] != 0.0f;
-                    if (Gui.Checkbox(label, ref on))
-                    {
-                        slice[0] = on ? 1.0f : 0.0f;
-                        changed = true;
-                    }
-                    break;
-                }
-                case RenderSettingType.Int:
-                {
-                    NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max) : default;
-                    style.Flags |= NumberFieldFlags.Integer;
-                    changed = Gui.Field(label, slice, style);
-                    slice[0] = MathF.Round(slice[0]);
-                    break;
-                }
-                case RenderSettingType.Color:
-                {
-                    NumberFieldStyle style = NumberFieldStyle.Ranged(0.0f, setting.Max > setting.Min ? setting.Max : 1.0f, "r,g,b,a");
-                    style.Flags |= NumberFieldFlags.Color;
-                    changed = Gui.Field(label, slice, style);
-                    break;
-                }
-                default:
-                {
-                    string? tags = count switch { 2 => "x,y", 3 => "x,y,z", 4 => "x,y,z,w", _ => null };
-                    NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max, tags) : NumberFieldStyle.Tagged(tags);
-                    changed = Gui.Field(label, slice, style);
-                    break;
-                }
-            }
-            return changed;
-        }
-
-        private static float[] Default(RenderFeatureTypeInfo type, RenderFeatureSettingInfo setting) =>
-            RenderFeatures.GetTypeDefault(type.Handle, setting) ?? new float[Math.Max((int)(setting.Size / 4), 1)];
 
         private void DrawTiers(PipelineToolDriver driver, PipelineFeatureAsset feature, RenderFeatureTypeInfo? type)
         {

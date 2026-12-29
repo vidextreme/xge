@@ -88,6 +88,9 @@ namespace xg.editor
         public const string Extension = ".xrp";
         public static readonly string DefaultBase = PipelineBase.Forward.GetDescription();
         public static readonly string DeferredBase = PipelineBase.Deferred.GetDescription();
+        // The key of the base pipeline's locked output transform among the Code settings, and its one setting.
+        public const string OutputTransformKey = "View.OutputTransform";
+        public const string TonemapSetting = "Tonemap";
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -101,8 +104,10 @@ namespace xg.editor
         // matching instance at that state, over the code's own SetEnabled calls; the code's latest state comes back when
         // the value is reset or the pipeline stops being active. Saved as "enabled" in the key's "code" entry.
         public SortedDictionary<string, bool> CodeEnabled { get; } = new(StringComparer.Ordinal);
+        // Values of Code that replace it at one quality tier, by key. Saved as "tiers" in the key's "code" entry.
+        public SortedDictionary<string, SortedDictionary<RenderQualityTier, Dictionary<string, float[]>>> CodeTiers { get; } = new(StringComparer.Ordinal);
         // Every instance key with a stored setting or Enabled state, sorted.
-        public IEnumerable<string> CodeKeys => Code.Keys.Union(CodeEnabled.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        public IEnumerable<string> CodeKeys => Code.Keys.Union(CodeEnabled.Keys, StringComparer.Ordinal).Union(CodeTiers.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal);
         public JsonObject Extra { get; private set; } = new();
 
         public static bool IsPipeline(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
@@ -118,29 +123,49 @@ namespace xg.editor
                 copy.Code[key] = settings.ToDictionary(s => s.Key, s => (float[])s.Value.Clone(), StringComparer.Ordinal);
             foreach ((string key, bool enabled) in CodeEnabled)
                 copy.CodeEnabled[key] = enabled;
+            foreach ((string key, SortedDictionary<RenderQualityTier, Dictionary<string, float[]>> tiers) in CodeTiers)
+                foreach ((RenderQualityTier tier, Dictionary<string, float[]> settings) in tiers)
+                    foreach ((string name, float[] values) in settings)
+                        copy.SetCodeSetting(key, name, (float[])values.Clone(), tier);
             return copy;
         }
 
-        // The stored value of a code instance's setting, or null.
-        public float[]? CodeSetting(string key, string name) =>
-            Code.TryGetValue(key, out Dictionary<string, float[]>? settings) && settings.TryGetValue(name, out float[]? values) ? values : null;
+        // The stored value of a code instance's setting, or of its override at a tier; null when it isn't stored there.
+        public float[]? CodeSetting(string key, string name, RenderQualityTier? tier = null) =>
+            CodeSettings(key, tier) is { } settings && settings.TryGetValue(name, out float[]? values) ? values : null;
 
-        public void SetCodeSetting(string key, string name, float[] values)
+        public void SetCodeSetting(string key, string name, float[] values, RenderQualityTier? tier = null)
         {
-            if (!Code.TryGetValue(key, out Dictionary<string, float[]>? settings))
-                Code[key] = settings = new Dictionary<string, float[]>(StringComparer.Ordinal);
+            if (CodeSettings(key, tier) is not { } settings)
+            {
+                settings = new Dictionary<string, float[]>(StringComparer.Ordinal);
+                if (tier is not RenderQualityTier level)
+                    Code[key] = settings;
+                else if (CodeTiers.TryGetValue(key, out SortedDictionary<RenderQualityTier, Dictionary<string, float[]>>? tiers))
+                    tiers[level] = settings;
+                else
+                    CodeTiers[key] = new SortedDictionary<RenderQualityTier, Dictionary<string, float[]>> { [level] = settings };
+            }
             settings[name] = values;
         }
 
         // Drops a stored value (the code's own value runs again). False when it wasn't stored.
-        public bool ResetCodeSetting(string key, string name)
+        public bool ResetCodeSetting(string key, string name, RenderQualityTier? tier = null)
         {
-            if (!Code.TryGetValue(key, out Dictionary<string, float[]>? settings) || !settings.Remove(name))
+            if (CodeSettings(key, tier) is not { } settings || !settings.Remove(name))
                 return false;
-            if (settings.Count == 0)
+            if (settings.Count > 0)
+                return true;
+            if (tier is not RenderQualityTier level)
                 Code.Remove(key);
+            else if (CodeTiers[key].Remove(level) && CodeTiers[key].Count == 0)
+                CodeTiers.Remove(key);
             return true;
         }
+
+        private Dictionary<string, float[]>? CodeSettings(string key, RenderQualityTier? tier) =>
+            tier is not RenderQualityTier level ? Code.GetValueOrDefault(key)
+                : CodeTiers.TryGetValue(key, out SortedDictionary<RenderQualityTier, Dictionary<string, float[]>>? tiers) ? tiers.GetValueOrDefault(level) : null;
 
         // The stored Enabled state of a code instance, or null (its code decides).
         public bool? CodeEnabledState(string key) => CodeEnabled.TryGetValue(key, out bool enabled) ? enabled : null;
@@ -424,6 +449,15 @@ namespace xg.editor
                     }
                     if (settings.Count > 0)
                         asset.Code[key] = settings;
+                    if (value is JsonObject own && own["tiers"] is JsonObject tiers)
+                        foreach ((string tierKey, JsonNode? block) in tiers)
+                        {
+                            Dictionary<string, float[]> values = new(StringComparer.Ordinal);
+                            ReadSettings(block, values);
+                            if (ParseTier(tierKey) is RenderQualityTier tier)
+                                foreach ((string name, float[] stored) in values)
+                                    asset.SetCodeSetting(key, name, stored, tier);
+                        }
                 }
             }
             foreach ((string key, JsonNode? value) in document)
@@ -481,7 +515,7 @@ namespace xg.editor
                     into[name] = array.Where(v => v is not null).Select(v => JSONNumber.ReadSingle(v!)).ToArray();
                 else if (value is JsonValue single && single.TryGetValue(out bool flag))
                     into[name] = new[] { flag ? 1.0f : 0.0f };
-                else if (value is not null)
+                else if (value is not null and not JsonObject)
                     into[name] = new[] { JSONNumber.ReadSingle(value) };
             }
         }
@@ -610,7 +644,7 @@ namespace xg.editor
                 features.Add(json);
             }
             document["features"] = features;
-            if (Code.Count > 0 || CodeEnabled.Count > 0)
+            if (Code.Count > 0 || CodeEnabled.Count > 0 || CodeTiers.Count > 0)
             {
                 JsonObject code = new();
                 foreach (string key in CodeKeys)
@@ -621,6 +655,13 @@ namespace xg.editor
                     if (Code.TryGetValue(key, out Dictionary<string, float[]>? settings))
                         foreach ((string name, JsonNode? value) in WriteSettings(settings.OrderBy(s => s.Key, StringComparer.Ordinal).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal)).ToList())
                             entry[name] = value?.DeepClone();
+                    if (CodeTiers.TryGetValue(key, out SortedDictionary<RenderQualityTier, Dictionary<string, float[]>>? stored))
+                    {
+                        JsonObject blocks = new();
+                        foreach ((RenderQualityTier tier, Dictionary<string, float[]> values) in stored)
+                            blocks[TierKey(tier)] = WriteSettings(values.OrderBy(s => s.Key, StringComparer.Ordinal).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal));
+                        entry["tiers"] = blocks;
+                    }
                     code[key] = entry;
                 }
                 document["code"] = code;
@@ -776,11 +817,16 @@ namespace xg.editor
                 BitConverter.TryWriteBytes(codeEnabled.AsSpan(codeIndex * 4), asset.CodeEnabledState(key) switch { true => 1, false => 2, null => 0 });
                 Span<byte> record = code.AsSpan(codeIndex++ * CodeRecordSize, CodeRecordSize);
                 BitConverter.TryWriteBytes(record, StringOffset(key));
-                BitConverter.TryWriteBytes(record[4..], settingCount);
-                BitConverter.TryWriteBytes(record[8..], values?.Count ?? 0);
+                int firstSetting = settingCount;
+                BitConverter.TryWriteBytes(record[4..], firstSetting);
                 if (values is not null)
                     foreach ((string name, float[] value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
                         AddSetting(name, 0, value);
+                if (asset.CodeTiers.TryGetValue(key, out SortedDictionary<RenderQualityTier, Dictionary<string, float[]>>? tiers))
+                    foreach ((RenderQualityTier tier, Dictionary<string, float[]> settingsAt) in tiers)
+                        foreach ((string name, float[] value) in settingsAt.OrderBy(v => v.Key, StringComparer.Ordinal))
+                            AddSetting(name, (int)tier + 1, value);
+                BitConverter.TryWriteBytes(record[8..], settingCount - firstSetting);
             }
             uint baseName = asset.Base == PipelineAsset.DefaultBase ? NoString : StringOffset(asset.Base);
             byte[] header = new byte[24];

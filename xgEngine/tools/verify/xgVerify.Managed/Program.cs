@@ -2690,6 +2690,37 @@ internal static partial class Program
             && BitConverter.ToInt32(chunks[0].Data, 4) == 2 && BitConverter.ToInt32(chunks[0].Data, 12) == 1, "SCHD holds the layout, counts and skipped overrides");
         Check(Encoding.UTF8.GetString(chunks[1].Data) == json, "SCAC holds the actors JSON");
 
+        string plain = scene.ToJSON();
+        Check(!plain.Contains("\"settings\""), "a scene with default settings writes no settings");
+        scene.Settings = new SceneSettingsAsset { Pipeline = AssetMeta.NewGuid(), Mood = AssetMeta.NewGuid(), Behavior = SceneBehavior.RetainCurrent, Priority = 3, BlendDuration = 2.5f };
+        scene.Settings.Extra["future"] = 7;
+        SceneAsset reread = SceneAsset.Parse(scene.ToJSON());
+        Check(reread.SameAs(scene) && reread.Extra.Count == 0 && reread.Settings.Mood == scene.Settings.Mood && reread.Settings.Behavior == SceneBehavior.RetainCurrent
+            && reread.Settings.Priority == 3 && reread.Settings.BlendDuration == 2.5f && reread.Settings.Extra["future"]!.GetValue<int>() == 7, "scene settings round-trip with unknown keys");
+        SceneAsset copied = scene.Clone();
+        copied.Settings.Mood = string.Empty;
+        Check(scene.Settings.Mood.Length == 32 && !copied.SameAs(scene), "a clone has its own settings");
+        Check(scene.ReferencedGuids().Contains(scene.Settings.Mood) && scene.ReferencedGuids().Contains(scene.Settings.Pipeline), "settings count as references");
+        List<ChunkData> withSettings = SceneDataAssets.Pack(SceneData.FromAsset(scene));
+        SceneRenderSettings runtime = System.Runtime.InteropServices.MemoryMarshal.Read<SceneRenderSettings>(withSettings[2].Data);
+        Check(withSettings.Count == 3 && withSettings[2].Type == SceneDataAssets.SettingsChunk && withSettings[2].Data.Length == 48
+            && ResourceID.TryParse(scene.Settings.Mood, out ResourceID moodId) && runtime.Mood.Equals(moodId.File)
+            && runtime.Behavior == SceneBehavior.RetainCurrent && runtime.Priority == 3 && runtime.BlendDuration == 2.5f, "SCST holds the settings of a built scene");
+        scene.Settings = new SceneSettingsAsset { Priority = 2 };
+        Check(SceneDataAssets.Pack(SceneData.FromAsset(scene)).Count == 2, "no SCST without a pipeline or a mood");
+        scene.Settings = new SceneSettingsAsset();
+        Check(scene.ToJSON() == plain, "default settings leave the file as it was");
+
+        PipelineAsset tiers = new();
+        tiers.SetCodeSetting(PipelineAsset.OutputTransformKey, PipelineAsset.TonemapSetting, new[] { 1.0f });
+        tiers.SetCodeSetting(PipelineAsset.OutputTransformKey, PipelineAsset.TonemapSetting, new[] { 2.0f }, RenderQualityTier.Low);
+        PipelineAsset tiersRead = PipelineAsset.Parse(tiers.ToJSON());
+        Check(tiersRead.CodeSetting(PipelineAsset.OutputTransformKey, PipelineAsset.TonemapSetting)![0] == 1.0f
+            && tiersRead.CodeSetting(PipelineAsset.OutputTransformKey, PipelineAsset.TonemapSetting, RenderQualityTier.Low)![0] == 2.0f
+            && tiersRead.CodeSetting(PipelineAsset.OutputTransformKey, PipelineAsset.TonemapSetting, RenderQualityTier.High) is null, "a code setting keeps its value per tier");
+        Check(tiersRead.ResetCodeSetting(PipelineAsset.OutputTransformKey, PipelineAsset.TonemapSetting, RenderQualityTier.Low) && tiersRead.CodeTiers.Count == 0
+            && tiersRead.CodeKeys.Count() == 1, "resetting the last tier value drops the tier");
+
         SceneActorAsset orphan = new() { Id = SceneAsset.NewActorId(), Name = "Orphan", Parent = AssetMeta.NewGuid() };
         scene.Actors.Add(orphan);
         bool threw = false;
@@ -3141,6 +3172,8 @@ internal static partial class Program
             GameSettingsData soft = settings with { SoftShadows = way };
             Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(soft)) == soft, $"round trip with soft shadows {way}");
         }
+        GameSettingsData moody = settings with { RenderMood = "787212615d8c4e49bbf0bf9a00000001" };
+        Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(moody)) == moody, "round trip with a default mood");
         ChunkFile file = ChunkFile.Parse(bytes);
         Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 5 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
             "file-level GSHD, GSTX, GSPH and GSAU chunks");
@@ -3181,12 +3214,12 @@ internal static partial class Program
         root.Compositions.Add(slide);
         scene.Actors.Add(child);
         scene.Actors.Add(root);
-        scene.Extra["settings"] = new System.Text.Json.Nodes.JsonObject { ["ambient"] = 0.2 };
+        scene.Extra["future"] = new System.Text.Json.Nodes.JsonObject { ["ambient"] = 0.2 };
 
         string json = scene.ToJSON();
         SceneAsset parsed = SceneAsset.Parse(json);
         Check(parsed.SameAs(scene) && json.EndsWith("\r\n") && json.Contains("\"meta\""), "JSON round trip with the embedded meta");
-        Check(parsed.Extra["settings"]?["ambient"]?.GetValue<double>() == 0.2, "unknown top-level keys are kept");
+        Check(parsed.Extra["future"]?["ambient"]?.GetValue<double>() == 0.2, "unknown top-level keys are kept");
         Check(parsed.Find(root.Id)!.Position[2] == 3.0f && parsed.Find(child.Id)!.HasTransform == false, "transforms are optional per actor");
         Check(parsed.Find(root.Id)!.Compositions[0].Components[0].Fields["Kick"] is not null, "composition overrides round trip");
         Check(SceneAsset.NewComponentId().Length == 16 && SceneAsset.NewActorId().Length == 32, "component ids are 16 hex digits, actor ids 32");

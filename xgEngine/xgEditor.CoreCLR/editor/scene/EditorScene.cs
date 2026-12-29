@@ -23,6 +23,8 @@ namespace xgEditor.CoreCLR
         public string Guid { get; internal set; }
         public JsonObject? Meta { get; internal set; }
         public JsonObject Extra { get; internal set; } = new();
+        // The pipeline and mood of the scene (Scene Settings); change them through SceneManager.EditSettings.
+        public SceneSettingsAsset Settings { get; internal set; } = new();
         public Dictionary<ulong, string> Members { get; } = new();
         public Dictionary<ulong, List<(string Type, string Id)>> ComponentOrder { get; } = new();
         // Unknown keys of each member's saved entry, written back on save.

@@ -13,6 +13,8 @@ namespace xg.editor
     public sealed class SceneData
     {
         public List<JsonObject> Actors { get; } = new();
+        // The Scene Settings; empty for prefabs and scenes without a pipeline or a mood.
+        public SceneRenderSettings Settings { get; private set; }
         public int ComponentCount { get; private set; }
         public int SkippedOverrides { get; private set; }
 
@@ -24,7 +26,10 @@ namespace xg.editor
             List<SceneActorAsset> ordered = asset.Ordered(errors);
             if (errors.Count > 0)
                 throw new InvalidDataException(string.Join("; ", errors));
-            return FromActors(PrefabFlatten.ExpandInstances(ordered, library));
+            SceneData data = FromActors(PrefabFlatten.ExpandInstances(ordered, library));
+            if (asset.Settings.IsUsed)
+                data.Settings = asset.Settings.ToRuntime();
+            return data;
         }
 
         // From actors ordered parents first, with scene-local ids; references to them become "#<index>".
@@ -74,7 +79,8 @@ namespace xg.editor
     }
 
     // Builds .xcs scenes into Library/Data/Scenes/<guid>.xdn: one item with SCHD (layout version, actor count,
-    // component count, skipped composition overrides) and SCAC (the SceneData actors as UTF-8 JSON), read by the
+    // component count, skipped composition overrides), SCAC (the SceneData actors as UTF-8 JSON) and, when the scene has a
+    // pipeline or a mood, SCST (a SceneRenderSettings), read by the
     // runtime SceneLoader (xgSharedKit.Managed). The importer flattens prefab instances (it can read the project's
     // prefabs; the processor can't), so the raw file already holds the packed chunks.
     public static class SceneDataAssets
@@ -90,6 +96,7 @@ namespace xg.editor
         public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
         public static readonly uint HeaderChunk = ChunkTag.Make("SCHD");
         public static readonly uint ActorsChunk = ChunkTag.Make("SCAC");
+        public static readonly uint SettingsChunk = ChunkTag.Make("SCST");
 
         public static void Register(AssetPipeline pipeline)
         {
@@ -104,7 +111,13 @@ namespace xg.editor
             BitConverter.TryWriteBytes(header.AsSpan(4), data.Actors.Count);
             BitConverter.TryWriteBytes(header.AsSpan(8), data.ComponentCount);
             BitConverter.TryWriteBytes(header.AsSpan(12), data.SkippedOverrides);
-            return new List<ChunkData> { new(HeaderChunk, header), new(ActorsChunk, Encoding.UTF8.GetBytes(data.ToJSON())) };
+            List<ChunkData> chunks = new() { new(HeaderChunk, header), new(ActorsChunk, Encoding.UTF8.GetBytes(data.ToJSON())) };
+            if (!data.Settings.IsEmpty)
+            {
+                SceneRenderSettings settings = data.Settings;
+                chunks.Add(new(SettingsChunk, System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<SceneRenderSettings>(in settings)).ToArray()));
+            }
+            return chunks;
         }
 
         private static SceneAsset ParseScene(string text)

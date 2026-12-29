@@ -121,6 +121,15 @@ extern "C" {
         XG_RenderAssetKindMask = 0xFFu,
     };
 
+    // XG_RenderSettingDesc::Flags of any setting, above the asset kind.
+    enum XG_RenderSettingFlags : uint32_t
+    {
+        // Moods may override it. Without it the setting belongs to the pipeline and moods' overrides of it are ignored.
+        XG_RenderSettingInMood = 1u << 8,
+        // Its values have nothing in between (a choice): a mood's value takes over at half weight.
+        XG_RenderSettingSwitch = 1u << 9,
+    };
+
     // A version of a graph texture; valid only during the frame's setup and execute. Index UINT32_MAX = none.
     struct XG_RenderTexture
     {
@@ -296,6 +305,7 @@ extern "C" {
         uint32_t Type;
         // Byte offset in the settings block (a multiple of 4).
         uint32_t Offset;
+        // XG_RenderSettingFlags, and the XG_RenderAssetKind of an Asset setting.
         uint32_t Flags;
         // Unique within the type ("Intensity").
         const char* Name;
@@ -367,6 +377,9 @@ extern "C" {
         XG_RenderFeatureTypeCreatable = 1u << 0,
         // One of the engine's own types (owner XG_RenderBuiltinOwner).
         XG_RenderFeatureTypeBuiltin = 1u << 1,
+        // Not a feature: a section of values the engine reads itself ("xg.Environment", "xg.OutputTransform"), listed for
+        // its settings. It can't be added.
+        XG_RenderFeatureTypeSection = 1u << 2,
     };
 
     // The owner of the engine's built-in types; no module has this id.

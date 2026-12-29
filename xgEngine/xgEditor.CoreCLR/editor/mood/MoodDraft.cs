@@ -1,0 +1,204 @@
+﻿// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+
+using System.Text.Json;
+using xg;
+using xg.editor;
+
+namespace xgEditor.CoreCLR
+{
+    // The unsaved values of one mood file (.xpp). Every Inspector showing the mood shares it: a zone, a scene and the mood
+    // asset itself. It lives as long as the project, so edits stay when the selection changes; Apply writes and rebuilds
+    // the file, Revert drops the edits. Without edits it follows the file.
+    public sealed class MoodDraft : IUnsavedDraft
+    {
+        private static readonly Dictionary<string, MoodDraft> _open = new(StringComparer.OrdinalIgnoreCase);
+        private static AssetDatabase? _assets;
+
+        private DateTime _stamp;
+
+        private MoodDraft(string guid, string path)
+        {
+            Guid = guid;
+            Path = path;
+            Tags = new TagDraft(() => Path);
+            Load();
+            UnsavedChanges.Add(this);
+        }
+
+        // The draft of a mood by asset GUID; null when the project has no such mood.
+        public static MoodDraft? Of(string? guid)
+        {
+            if (string.IsNullOrEmpty(guid) || ProjectService.Assets is not { } assets || assets.PathOf(guid) is not string path || !MoodAsset.IsMood(path))
+                return null;
+            if (!ReferenceEquals(assets, _assets))
+            {
+                foreach (MoodDraft old in _open.Values)
+                    UnsavedChanges.Remove(old);
+                _open.Clear();
+                _assets = assets;
+            }
+            if (!_open.TryGetValue(guid, out MoodDraft? draft))
+                _open[guid] = draft = new MoodDraft(guid, path);
+            draft.Path = path;
+            if (!draft.HasPendingChanges && draft._stamp != StampOf(assets.FullPath(path)))
+                draft.Load();
+            return draft;
+        }
+
+        public static MoodDraft? OfPath(string path) => Of(ProjectService.Assets?.GuidOf(path));
+
+        public string Guid { get; }
+        public string Path { get; private set; }
+        public MoodAsset Saved { get; private set; } = new();
+        public MoodAsset Draft { get; private set; } = new();
+        public string? Error { get; private set; }
+        // Why the file can't be changed (a DLL kit's), or null.
+        public string? ReadOnly => ProjectService.Assets?.WriteBlocked(Path) ?? (EngineAssets.FullPathOf(Path) is not null ? "Built-in moods can't be changed; duplicate it" : null);
+
+        public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
+
+        // Unsaved edits to the asset's user tags.
+        public TagDraft Tags { get; }
+
+        public void Apply()
+        {
+            if (Error is not null || ProjectService.Assets is not { } assets)
+                return;
+            Tags.Apply();
+            if (Draft.SameAs(Saved))
+                return;
+            string full = assets.FullPath(Path);
+            MoodAsset written = Draft.Clone();
+            try
+            {
+                if (File.Exists(full))
+                    written.Meta = MoodAsset.Read(full).Meta ?? written.Meta;
+                written.Write(full);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+            {
+                Debug.LogError($"[Moods] Could not save {Path}: {e.Message}");
+                return;
+            }
+            Saved = written.Clone();
+            Draft = written.Clone();
+            _stamp = StampOf(full);
+            assets.RequestBuild(Path);
+            Debug.Log($"[Moods] Saved {Path} ({written.OverrideCount} override(s), visuals {(written.Visuals ? "override" : "none")})");
+        }
+
+        // Drops every override of a feature type or section.
+        public void DropAll(string type)
+        {
+            if (Draft.Find(type) is { } feature)
+                Draft.Features.Remove(feature);
+        }
+
+        public void Revert()
+        {
+            Tags.Revert();
+            Draft = Saved.Clone();
+        }
+
+        private static DateTime StampOf(string full) => File.GetLastWriteTimeUtc(full);
+
+        private void Load()
+        {
+            string full = ProjectService.Assets?.FullPath(Path) ?? Path;
+            _stamp = StampOf(full);
+            try
+            {
+                Saved = MoodAsset.Read(full);
+                Draft = Saved.Clone();
+                Error = null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+            {
+                Error = e.Message;
+            }
+        }
+    }
+
+    // Hook XG_UI_TEST_MOOD=<mood path>,<step>,...: one step every 40 frames from frame 300, on the mood's shared draft. Steps:
+    // set:<type>.<setting>=<x;y;z;w>, drop:<type>.<setting>, dropall:<type>, visuals:none|override, apply, revert,
+    // duplicate:<name> (into the active scene's mood, through the Create dialog), users.
+    internal static class MoodTest
+    {
+        private static readonly string[]? _steps = Environment.GetEnvironmentVariable("XG_UI_TEST_MOOD") is { Length: > 0 } hook ? hook.Split(',') : null;
+        private static int _frame;
+
+        public static void Update()
+        {
+            if (_steps is null || (++_frame - 300) % 40 != 0 || _frame < 300 || (_frame - 300) / 40 + 1 >= _steps.Length)
+                return;
+            string step = _steps[(_frame - 300) / 40 + 1];
+            if (MoodDraft.OfPath(_steps[0]) is not { } mood)
+            {
+                Debug.LogWarning($"[Moods] Test: there is no mood {_steps[0]}");
+                return;
+            }
+            string verb = step.Split(':')[0], rest = step.Length > verb.Length ? step[(verb.Length + 1)..] : string.Empty;
+            string name = rest.Split('=')[0];
+            string type = name.Contains('.') ? name[..name.LastIndexOf('.')] : name, setting = name[(name.LastIndexOf('.') + 1)..];
+            switch (verb)
+            {
+                case "set":
+                    mood.Draft.Set(type, setting, rest[(name.Length + 1)..].Split(';').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+                    break;
+                case "drop": mood.Draft.Remove(type, setting); break;
+                case "dropall": mood.DropAll(rest); break;
+                case "visuals": mood.Draft.Visuals = rest != "none"; break;
+                case "apply": mood.Apply(); break;
+                case "revert": mood.Revert(); break;
+                case "duplicate" when SceneManager.Active is { } scene:
+                    AssetCreate.MoodFor("Assets", rest, mood.Draft, path => MoodCards.Assign(path, guid => SceneManager.EditSettings(scene, s => s.Mood = guid)));
+                    CreateDialog.HookAnswer(true);
+                    break;
+                case "users": Debug.Log($"[Moods] Test users: {string.Join(", ", MoodUsers.Of(mood.Guid))}"); break;
+            }
+            Debug.Log($"[Moods] Test {step}: {mood.Draft.OverrideCount} override(s), visuals {mood.Draft.Visuals}, unapplied {mood.HasPendingChanges}, scene mood \"{SceneManager.Active?.Settings.Mood}\"");
+        }
+    }
+
+    // The files that use a mood: scenes and prefabs as saved, and Project Settings.
+    internal static class MoodUsers
+    {
+        private const long RefreshMilliseconds = 2000;
+        private static readonly Dictionary<string, (DateTime Stamp, string Text)> _files = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, (long Read, List<string> Names)> _users = new(StringComparer.OrdinalIgnoreCase);
+
+        public static IReadOnlyList<string> Of(string guid)
+        {
+            long now = Environment.TickCount64;
+            if (_users.TryGetValue(guid, out var known) && now - known.Read < RefreshMilliseconds)
+                return known.Names;
+            List<string> names = new();
+            if (string.Equals(PipelineRuntime.ProjectMood, guid, StringComparison.OrdinalIgnoreCase))
+                names.Add("Project Settings");
+            if (ProjectService.Assets is { } assets)
+                foreach (AssetEntry entry in assets.Index.Entries)
+                    if (entry.Kind is AssetKind.Scene or AssetKind.Prefab && TextOf(entry).Contains(guid, StringComparison.OrdinalIgnoreCase))
+                        names.Add(AssetNames.DisplayName(entry.RelPath));
+            _users[guid] = (now, names);
+            return names;
+        }
+
+        private static string TextOf(AssetEntry entry)
+        {
+            if (_files.TryGetValue(entry.FullPath, out var known) && known.Stamp == entry.Modified)
+                return known.Text;
+            string text = string.Empty;
+            try
+            {
+                text = string.Join(' ', System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(entry.FullPath), "[0-9a-fA-F]{32}").Select(m => m.Value).Distinct());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return text;
+            }
+            _files[entry.FullPath] = (entry.Modified, text);
+            return text;
+        }
+    }
+}

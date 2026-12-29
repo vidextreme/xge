@@ -82,8 +82,18 @@ namespace xg {
     };
     static_assert(sizeof(RenderMoodDesc) == 16, "RenderMoodDesc is a stable renderer ABI record");
 
+    // Where a mood lies in the stack; a higher layer covers a lower one whatever the priorities.
+    enum class MoodLayer : uint32_t
+    {
+        Project = 0,
+        Scene = 1,
+        Zone = 2,
+        Script = 3,
+    };
+
     // A mood zone of the scene in world space (SetSceneMoodZones): Mood is a CreateRenderMood id; Axes are the
-    // unit X, Y and Z axes of the shape (rows), Extents its half sizes along them (a sphere's radius in Extents[0]).
+    // unit X, Y and Z axes of the shape (rows), Extents its half sizes along them (a sphere's radius in Extents[0]). The
+    // project's and the scene's moods are Global zones of their layers.
     struct SceneMoodZone
     {
         uint64_t Mood;
@@ -94,7 +104,7 @@ namespace xg {
         float Center[3];
         float Extents[3];
         float Axes[9];
-        uint32_t Reserved;
+        MoodLayer Layer;
     };
     static_assert(sizeof(SceneMoodZone) == 88, "SceneMoodZone is a stable renderer ABI record");
 
@@ -345,6 +355,8 @@ namespace xg {
         Main = 1u << 0,
         // The view's color target is not cleared.
         NoClear = 1u << 1,
+        // Clears to the sky: ClearColor is the scene's sky colour, or the background without one, which moods override.
+        Sky = 1u << 2,
     };
 
     // One camera of the scene in world space (SetSceneCameras). FieldOfView is in radians along FovAxis (0 vertical,
@@ -379,8 +391,9 @@ namespace xg {
     // ShadowLight indexes the world's lights (SetSceneLights) of the directional light that casts the sun shadow (-1:
     // none); its shadow reaches ShadowDistance from each view's camera in ShadowCascades (1 to 4; 0: 4). ShadowCascadeSplits
     // are the ends of all but the last as rising shares of that distance (first one 0: the balanced ones). ShadowBias is a
-    // share of a cascade's reach (of the range for other lights), ShadowNormalBias in world units along the normal. Size is
-    // sizeof(SceneEnvironment); fields are only appended.
+    // share of a cascade's reach (of the range for other lights), ShadowNormalBias in world units along the normal.
+    // AmbientColor and AmbientIntensity are what Ambient was made from, for moods that override one of them (all zero:
+    // Ambient at intensity 1). Size is sizeof(SceneEnvironment); fields are only appended.
     struct SceneEnvironment
     {
         uint32_t Size;
@@ -400,8 +413,10 @@ namespace xg {
         uint32_t ShadowCascades;
         float ShadowCascadeSplits[3];
         uint32_t Reserved;
+        float AmbientColor[3];
+        float AmbientIntensity;
     };
-    static_assert(sizeof(SceneEnvironment) == 112, "SceneEnvironment is a stable renderer ABI record");
+    static_assert(sizeof(SceneEnvironment) == 128, "SceneEnvironment is a stable renderer ABI record");
 
     // One light of the scene in world space (SetSceneLights). Type is a LightType; Color is linear and already includes
     // the intensity. Direction is the unit vector the light shines along (directional, spot). Range is where point and spot
@@ -876,6 +891,12 @@ namespace xg {
 
         // How the shadows of lights with a size (SceneLight::Position[3]) are smoothed, a xg::SoftShadows. ByQualityTier until it is set.
         virtual void SetSoftShadows(uint32_t way) = 0;
+
+        // The Tonemap curve the pipeline of the views of viewKinds (XG_RenderView* bits) sets, a xg::TonemapCurve; -1 = none:
+        // the scene environment's, else Neutral. Moods override either.
+        virtual void SetRenderViewTonemap(uint32_t viewKinds, int32_t curve) = 0;
+        // The mood on top of a setting (by type id and setting name) for a camera at position (3 floats); 0 = none there.
+        virtual uint64_t GetRenderMoodAt(const char* type, const char* setting, const float* position) const = 0;
     };
 
     // The label when there is no renderer.

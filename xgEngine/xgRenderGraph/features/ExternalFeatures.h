@@ -9,6 +9,7 @@
 #include "features/RenderResources.h"
 #include "features/MoodZones.h"
 #include "xgRenderPass.h"
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -32,6 +33,7 @@ namespace xg {
         uint32_t Offset = 0;
         float Min = 0.0f;
         float Max = 0.0f;
+        uint32_t Flags = 0;
     };
 
     struct ExternalFeatureType
@@ -146,6 +148,13 @@ namespace xg {
         // The instance's settings blended at position into out; false when no zone changes them (out is left empty).
         bool BlendAt(const ExternalFeature& feature, const float* position, std::vector<uint8_t>& out) const;
 
+        // The environment of a view that starts from input, with the moods at position over it (null: without moods).
+        ViewEnvironment EnvironmentAt(const ViewEnvironmentInput& input, const float* position) const;
+        // Like GetSettingsAt for a section type.
+        uint32_t GetSectionAt(const ExternalFeatureType& section, const ViewEnvironmentInput& input, const float* position, void* data, uint32_t size) const;
+        // The mood on top of a setting at position; the project's mood lies under a scene environment (sceneEnvironment).
+        uint64_t MoodAt(const char* type, const char* setting, const float* position, bool sceneEnvironment) const;
+
         // The renderer's frame counter, given to features (XG_RenderViewInfo::Frame).
         void BeginFrame(uint64_t frame) { _frame = frame; }
 
@@ -161,11 +170,15 @@ namespace xg {
 
     private:
         void DestroyInstance(const ExternalFeature& feature);
+        void RegisterSection(const char* id, const char* name, const char* icon, const std::vector<XG_RenderSettingDesc>& settings, const void* defaults, uint32_t size);
+        // Warns once about each override of a setting that isn't marked for moods.
+        void ReportUnmarked(const MoodOverrides& mood, const ExternalFeatureType& type);
 
         std::vector<ExternalFeatureType> _types;
         std::vector<ExternalFeature> _features;
         std::vector<MoodOverrides> _moods;
         std::vector<SceneMoodZone> _moodZones;
+        std::set<std::string> _reportedUnmarked;
         uint64_t _version = 0;
         uint64_t _nextMood = 1;
         uint64_t _nextType = 1;

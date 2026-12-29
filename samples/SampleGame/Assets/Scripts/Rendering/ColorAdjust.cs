@@ -10,15 +10,16 @@ namespace SampleGame
     // load; PostEffects.cs adds the instances. Shader: Shaders/pass.coloradjust.hlsl.
     public struct ColorAdjustSettings
     {
-        [Setting(Min = -10.0f, Max = 10.0f, DisplayName = "Post Exposure")]
+        [Setting(Min = -10.0f, Max = 10.0f, DisplayName = "Post Exposure", InMood = true)]
         public float Exposure;
 
-        [Setting(Min = -1.0f, Max = 1.0f)]
+        [Setting(Min = -1.0f, Max = 1.0f, InMood = true)]
         public float Contrast;
 
-        [Setting(Min = -1.0f, Max = 1.0f)]
+        [Setting(Min = -1.0f, Max = 1.0f, InMood = true)]
         public float Saturation;
 
+        [Setting(InMood = true)]
         public Color ColorFilter;
 
         public ColorAdjustSettings()

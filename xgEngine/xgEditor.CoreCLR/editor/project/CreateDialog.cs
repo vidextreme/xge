@@ -68,9 +68,10 @@ namespace xgEditor.CoreCLR
     {
         // Asks for a name in a project folder ("Assets/..."). create gets the folder and the file name with its extension
         // and returns the new asset's path (null = failed); created then runs after the asset is selected and shown.
-        // drawExtra adds rows under the name (true = changed) and validateExtra checks them.
+        // drawExtra adds rows under the name (true = changed) and validateExtra checks them. select = false leaves the
+        // selection as it is (an asset made for a field of what is selected).
         public static void Prompt(AssetKind kind, string title, string folder, string suggested, string extension,
-            Func<string, string, string?> create, Action<string>? created = null, Func<bool>? drawExtra = null, Func<string?>? validateExtra = null)
+            Func<string, string, string?> create, Action<string>? created = null, Func<bool>? drawExtra = null, Func<string?>? validateExtra = null, bool select = true)
         {
             if (ProjectService.Assets is not { } assets)
                 return;
@@ -90,8 +91,11 @@ namespace xgEditor.CoreCLR
                     if (create(folder, name + extension) is not string path)
                         return "It couldn't be created (see the Console)";
                     Debug.Log($"[Assets] Created {path}");
-                    xg.editor.Selection.Set(new xg.editor.AssetRef(path));
-                    ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.SelectPath(path);
+                    if (select)
+                    {
+                        xg.editor.Selection.Set(new xg.editor.AssetRef(path));
+                        ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.SelectPath(path);
+                    }
                     created?.Invoke(path);
                     return null;
                 },
@@ -121,7 +125,12 @@ namespace xgEditor.CoreCLR
 
         public static void Mood(string folder) =>
             Prompt(AssetKind.Mood, "Create Mood", folder, "New Mood", xg.editor.MoodAsset.Extension,
-                AssetTemplates.CreateMood, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
+                (target, file) => AssetTemplates.CreateMood(target, file), path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
+
+        // A mood for a field: a new one, or a copy of source. created gets its path; the selection stays.
+        public static void MoodFor(string folder, string name, xg.editor.MoodAsset? source, Action<string> created) =>
+            Prompt(AssetKind.Mood, source is null ? "Create Mood" : "Duplicate Mood", folder, name, xg.editor.MoodAsset.Extension,
+                (target, file) => AssetTemplates.CreateMood(target, file, source), created, select: false);
 
         public static void PhysicsMaterial(string folder) =>
             Prompt(AssetKind.PhysicsMaterial, "Create Physics Material", folder, "New Physics Material", xg.editor.PhysicsMaterialAsset.Extension,
