@@ -97,6 +97,8 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\tags\TagQuery.cs" Link="tags\TagQuery.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\ComponentOrderModel.cs" Link="ComponentOrderModel.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\picker\PickerModel.cs" Link="picker\PickerModel.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\undo\UndoTypes.cs" Link="undo\UndoTypes.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\undo\UndoDrafts.cs" Link="undo\UndoDrafts.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitModel.cs" Link="kits\KitModel.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitProjects.cs" Link="kits\KitProjects.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\kits\KitAssets.cs" Link="kits\KitAssets.cs" />

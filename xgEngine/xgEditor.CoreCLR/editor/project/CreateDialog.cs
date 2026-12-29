@@ -88,8 +88,10 @@ namespace xgEditor.CoreCLR
                 DrawExtra = drawExtra,
                 Commit = name =>
                 {
+                    using IDisposable? entry = AssetUndo.Group($"{title} {name}");
                     if (create(folder, name + extension) is not string path)
                         return "It couldn't be created (see the Console)";
+                    AssetUndo.Created(path);
                     Debug.Log($"[Assets] Created {path}");
                     if (select)
                     {

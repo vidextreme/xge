@@ -206,6 +206,19 @@ namespace xgEditor.CoreCLR
                 SaveTo(Path);
         }
 
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(Draft.ContentJSON(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            JsonObject? meta = Draft.Meta;
+            Draft = ControlProfileAsset.Parse(UndoState.Read(state, Tags).ToJsonString());
+            Draft.Meta = meta;
+            SyncWithEnum();
+            Changed();
+        }
+
         public void Revert()
         {
             Tags.Revert();

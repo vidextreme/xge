@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 using xg.imui;
@@ -93,6 +94,19 @@ namespace xgMCP.CoreCLR
         public abstract void Revert();
 
         public void Dispose() => Data.Release();
+
+        // The member of the settings file this page edits.
+        protected abstract string Part { get; }
+
+        string IUndoDraft.UndoName => "MCP " + UndoLabels.Title(Part);
+        string IUndoDraft.UndoKind => "Settings";
+        string? IUndoDraft.DescribeUndo(string before, string after) => "Edit MCP " + UndoLabels.Title(Part);
+
+        string? IUndoDraft.CaptureUndo() => LoadError is null ? new JsonObject { [Part] = Data.Draft.ToJSON()[Part]?.DeepClone() }.ToJsonString() : null;
+
+        void IUndoDraft.RestoreUndo(string state) => Restored(MCPSettingsDraft.Parse(JsonNode.Parse(state)!.AsObject()));
+
+        protected abstract void Restored(MCPSettingsDraft state);
     }
 
     // Shared drawing for the MCP pages: ToggleButton rows and radio segments.
@@ -193,6 +207,9 @@ namespace xgMCP.CoreCLR
             public override bool HasPendingChanges => Data.ServerChanged;
 
             public override void Revert() => Data.RevertServer();
+
+            protected override string Part => "port";
+            protected override void Restored(MCPSettingsDraft state) => Data.Draft.Port = state.Port;
         }
 
         public ISettingsDriver CreateDriver(SettingsPageContext context) => new Driver(context);
@@ -239,6 +256,14 @@ namespace xgMCP.CoreCLR
             public override bool HasPendingChanges => Data.ProfilesChanged;
 
             public override void Revert() => Data.RevertProfiles();
+
+            protected override string Part => "profiles";
+
+            protected override void Restored(MCPSettingsDraft state)
+            {
+                Data.Draft.Profiles.Clear();
+                Data.Draft.Profiles.AddRange(state.Profiles);
+            }
         }
 
         public ISettingsDriver CreateDriver(SettingsPageContext context) => new Driver(context);
@@ -366,6 +391,16 @@ namespace xgMCP.CoreCLR
             public override void Revert()
             {
                 Data.RevertConnections();
+                NameFor = null;
+                Selected.RemoveWhere(id => Data.Draft.Connections.All(c => c.Id != id));
+            }
+
+            protected override string Part => "connections";
+
+            protected override void Restored(MCPSettingsDraft state)
+            {
+                Data.Draft.Connections.Clear();
+                Data.Draft.Connections.AddRange(state.Connections);
                 NameFor = null;
                 Selected.RemoveWhere(id => Data.Draft.Connections.All(c => c.Id != id));
             }

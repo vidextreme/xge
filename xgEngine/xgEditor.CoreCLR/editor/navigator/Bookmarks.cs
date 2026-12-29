@@ -31,7 +31,7 @@ namespace xgEditor.CoreCLR
 
     // The project's shared Navigator bookmarks (ProjectSettings/Bookmarks.json): saved searches (a mode and its
     // location) and saved items. Items resolve by GUID first, so they follow renames and moves of their asset.
-    public sealed class Bookmarks
+    public sealed class Bookmarks : IUndoDraft
     {
         private sealed class BookmarkFile
         {
@@ -82,10 +82,17 @@ namespace xgEditor.CoreCLR
         public static Bookmarks Load(string projectRoot, AssetDatabase db)
         {
             Bookmarks bookmarks = new(Path.Combine(projectRoot, "ProjectSettings", "Bookmarks.json"), db);
+            Read(bookmarks, db);
+            UndoDrafts.Add(bookmarks);
+            return bookmarks;
+        }
+
+        private static void Read(Bookmarks bookmarks, AssetDatabase db)
+        {
             if (!File.Exists(bookmarks._path))
             {
                 bookmarks.Save();
-                return bookmarks;
+                return;
             }
             try
             {
@@ -112,7 +119,28 @@ namespace xgEditor.CoreCLR
                 Debug.LogError($"[Navigator] Could not read {bookmarks._path}: {e.Message}");
             }
             bookmarks.Resolve();
-            return bookmarks;
+        }
+
+        string IUndoDraft.UndoName => "Bookmarks";
+        string IUndoDraft.UndoKind => "Navigator";
+
+        string? IUndoDraft.CaptureUndo() => JsonSerializer.Serialize(_data);
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            _data = JsonSerializer.Deserialize<BookmarkFile>(state)!;
+            _resolvedVersion = -1;
+            Save();
+        }
+
+        string? IUndoDraft.DescribeUndo(string before, string after)
+        {
+            BookmarkFile was = JsonSerializer.Deserialize<BookmarkFile>(before)!, now = JsonSerializer.Deserialize<BookmarkFile>(after)!;
+            if (now.Items.Count + now.Searches.Count > was.Items.Count + was.Searches.Count)
+                return now.Items.Count > was.Items.Count ? $"Bookmark {AssetNames.DisplayName(now.Items[^1].Path)}" : $"Bookmark Search {now.Searches[^1].Query}";
+            if (now.Items.Count + now.Searches.Count < was.Items.Count + was.Searches.Count)
+                return "Remove Bookmark";
+            return "Edit Bookmarks";
         }
 
         public bool IsBookmarked(string relPath)
@@ -174,7 +202,14 @@ namespace xgEditor.CoreCLR
                 }
             }
             if (changed)
-                Save();
+                SaveFollowed();
+        }
+
+        // Paths that follow a rename aren't an edit.
+        private void SaveFollowed()
+        {
+            Save();
+            UndoDrafts.Settle(this);
         }
 
         private void Resolve()
@@ -197,7 +232,7 @@ namespace xgEditor.CoreCLR
                 }
             }
             if (changed)
-                Save();
+                SaveFollowed();
         }
 
         private void Save()

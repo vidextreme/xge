@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 using xg.math;
@@ -34,7 +35,31 @@ namespace xgEditor.CoreCLR
             // Edited texture settings by the profile's guid, so another profile can be made active before Apply.
             public readonly Dictionary<string, (ProfileCompression Compression, TextureScale Downscale)> Textures = new();
 
-            public override bool HasPendingChanges => base.HasPendingChanges || Textures.Count > 0;
+            public override bool HasPendingChanges => base.HasPendingChanges || PendingTextures.Any();
+
+            // Edits that differ from their profile.
+            private IEnumerable<string> PendingTextures => Textures.Where(t => ProfileOf(t.Key) is { } profile && t.Value != (profile.Compression, profile.Downscale)).Select(t => t.Key);
+
+            private static BuildProfile? ProfileOf(string guid) => BuildProfiles.Current?.Entries.FirstOrDefault(e => e.Profile.Guid == guid)?.Profile;
+
+            public override string? CaptureUndo()
+            {
+                if (base.CaptureUndo() is not { } file)
+                    return null;
+                JsonObject textures = new();
+                foreach (BuildProfile profile in BuildProfiles.Current?.Entries.Select(e => e.Profile) ?? Enumerable.Empty<BuildProfile>())
+                    textures[profile.Guid] = new JsonObject { ["compression"] = (int)TexturesOf(profile).Compression, ["downscale"] = (int)TexturesOf(profile).Downscale };
+                return new JsonObject { ["file"] = JsonNode.Parse(file), ["textures"] = textures }.ToJsonString();
+            }
+
+            public override void RestoreUndo(string state)
+            {
+                JsonObject root = JsonNode.Parse(state)!.AsObject();
+                base.RestoreUndo(root["file"]!.ToJsonString());
+                foreach ((string guid, JsonNode? value) in root["textures"]!.AsObject())
+                    if (ProfileOf(guid) is { } profile)
+                        SetTextures(profile, (ProfileCompression)value!["compression"]!.GetValue<int>(), (TextureScale)value["downscale"]!.GetValue<int>());
+            }
 
             public (ProfileCompression Compression, TextureScale Downscale) TexturesOf(BuildProfile profile) =>
                 Textures.TryGetValue(profile.Guid, out var edited) ? edited : (profile.Compression, profile.Downscale);

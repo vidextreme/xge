@@ -692,7 +692,8 @@ namespace xgEditor.CoreCLR
                     Debug.LogWarning($"[Prefabs] Nothing applied to {PrefabCache.NameOf(prefabGuid)}: {refused[0]}");
                 return 0;
             }
-            if (!PrefabFiles.Write(asset, path))
+            using IDisposable? entryGroup = AssetUndo.Group($"Apply to {PrefabCache.NameOf(prefabGuid)}");
+            if (!AssetUndo.Overwrite("Apply Overrides", path, () => PrefabFiles.Write(asset, path)))
                 return 0;
             PrefabCache.Invalidate(prefabGuid);
             Debug.Log($"[Prefabs] Applied {applied} override(s) to {PrefabCache.NameOf(prefabGuid)}{(refused.Count > 0 ? $" ({refused.Count} refused: {refused[0]})" : string.Empty)}");

@@ -46,7 +46,7 @@ namespace xgEditor.CoreCLR
         private string _usedFor = string.Empty;
         private int _usedVersion = -1;
 
-        public UIThemeEditorPanel() => UndoCommands.Override = ChoreoUndoSource.InPlay;
+        public UIThemeEditorPanel() => UndoCommands.Override = ChoreoUndo.InPlay;
 
         public override string Title => "UI Theme Editor";
         public override string? MenuPath => "General/UI Theme Editor";
@@ -167,7 +167,7 @@ namespace xgEditor.CoreCLR
             if (Driver is not { Error: null } driver)
                 return null;
             string? refused;
-            using (ChoreoUndoSource.Current?.Group(label))
+            using (ChoreoUndo.Current?.Group(label))
             {
                 refused = change();
                 driver.Changed();
@@ -196,7 +196,7 @@ namespace xgEditor.CoreCLR
                 CloseTheme();
             if (Gui.AvailableSize.x <= 1.0f || Gui.AvailableSize.y <= 1.0f)
                 return;
-            ChoreoUndoSource.SampleInput();
+            ChoreoUndo.SampleInput();
             if (Driver is { Error: null } && Shown is null)
                 (_style, _state) = (Resolved.Styles.FirstOrDefault()?.Name ?? string.Empty, "Normal");
             DrawToolbar();

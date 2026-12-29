@@ -232,10 +232,11 @@ namespace xgEditor.CoreCLR
             if (BuildProfiles.Current is not { } store)
                 return;
             List<BuildProfileStore.Entry> added = new();
+            using IDisposable? group = AssetUndo.Group($"Duplicate {entries.Count} Build Profiles");
             foreach (BuildProfile profile in entries.Select(e => e.Profile).ToList())
             {
                 BuildProfile copy = profile.Copy(CreateDialog.FreeName(profile.Name + " Copy", n => Problem(store, n, null) is not null));
-                if (BuildProfiles.Try($"add {copy.Name}", () => added.Add(store.Add(copy))))
+                if (BuildProfiles.Try($"add {copy.Name}", () => added.Add(BuildProfiles.Add(store, copy))))
                     Debug.Log($"[Game] Added {BuildProfiles.DisplayPath(copy)}");
             }
             if (added.Count > 0)
@@ -251,7 +252,7 @@ namespace xgEditor.CoreCLR
         private static string? AddTo(BuildProfileStore store, BuildProfile profile)
         {
             BuildProfileStore.Entry? added = null;
-            if (!BuildProfiles.Try($"add {profile.Name}", () => added = store.Add(profile)))
+            if (!BuildProfiles.Try($"add {profile.Name}", () => added = BuildProfiles.Add(store, profile)))
                 return "It couldn't be created (see the Console)";
             Debug.Log($"[Game] Added {BuildProfiles.DisplayPath(profile)}");
             BuildProfilesPanel.Show(added);
@@ -280,7 +281,7 @@ namespace xgEditor.CoreCLR
             string before = entry.Profile.Name;
             if (name == before)
                 return true;
-            if (!BuildProfiles.Try($"rename {before}", () => store.Rename(entry, name)))
+            if (!BuildProfiles.Try($"rename {before}", () => BuildProfiles.Rename(store, entry, name)))
                 return false;
             Debug.Log($"[Game] Renamed {before} to {name}");
             return true;
@@ -301,8 +302,9 @@ namespace xgEditor.CoreCLR
                 NoLabel = "Cancel",
                 Confirm = () =>
                 {
+                    using IDisposable? group = AssetUndo.Group(many ? $"Remove {entries.Count} Build Profiles" : $"Remove Build Profile {entries[0].Profile.Name}");
                     foreach (BuildProfileStore.Entry entry in entries)
-                        if (BuildProfiles.Try($"remove {entry.Profile.Name}", () => store.Remove(entry)))
+                        if (BuildProfiles.Try($"remove {entry.Profile.Name}", () => BuildProfiles.Remove(store, entry)))
                             Debug.Log($"[Game] Removed {BuildProfiles.DisplayPath(entry.Profile)}");
                 },
             });

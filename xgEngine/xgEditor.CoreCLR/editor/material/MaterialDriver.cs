@@ -142,6 +142,15 @@ namespace xgEditor.CoreCLR
             Changed();
         }
 
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(Draft.ContentJSON(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state) => RestoreDraft(MaterialAsset.Parse(UndoState.Read(state, Tags).ToJsonString()));
+
+        string? IUndoDraft.DescribeUndo(string before, string after) => UndoState.SameContent(before, after) ? null
+            : MaterialUndo.Describe(Name, MaterialAsset.Parse(UndoState.Content(before).ToJsonString()), MaterialAsset.Parse(UndoState.Content(after).ToJsonString()));
+
         public void Revert()
         {
             Tags.Revert();

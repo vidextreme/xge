@@ -478,7 +478,7 @@ namespace xgEditor.CoreCLR
             else if (_drag == DragKind.Order && _place is { } place)
                 MoveInto(_dragging.Select(d => d.Element).ToList(), place.Parent, place.Index);
             else if (_dragged && _drag is DragKind.Move or DragKind.Resize)
-                using (ChoreoUndoSource.Current?.Group($"{(_drag == DragKind.Move ? "Move" : "Resize")} {(_dragging.Count == 1 ? _dragging[0].Element.Title : $"{_dragging.Count} Elements")}"))
+                using (ChoreoUndo.Current?.Group($"{(_drag == DragKind.Move ? "Move" : "Resize")} {(_dragging.Count == 1 ? _dragging[0].Element.Title : $"{_dragging.Count} Elements")}"))
                     Driver!.Changed();
             EndDrag();
         }

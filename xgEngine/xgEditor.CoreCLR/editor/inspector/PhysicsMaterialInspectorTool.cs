@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 using xg.imui;
@@ -61,6 +62,17 @@ namespace xgEditor.CoreCLR
             assets.RequestBuild(Path);
             Debug.Log($"[Physics] Saved {Path} (friction {written.Friction:0.###}, restitution {written.Restitution:0.###}, density {written.Density:0.#})");
             AssetDrafts.Saved(Path, this);
+        }
+
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(Draft.ContentJSON(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            JsonObject? meta = Draft.Meta;
+            Draft = PhysicsMaterialAsset.Parse(UndoState.Read(state, Tags).ToJsonString());
+            Draft.Meta = meta;
         }
 
         public void Revert()

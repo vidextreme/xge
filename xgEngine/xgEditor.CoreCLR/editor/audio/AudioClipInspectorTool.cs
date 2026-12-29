@@ -72,6 +72,25 @@ namespace xgEditor.CoreCLR
             AssetDrafts.Saved(Path, this);
         }
 
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(UndoContent(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            System.Text.Json.Nodes.JsonObject content = UndoState.Read(state, Tags);
+            Event = AudioEventSettings.From(content["event"]!.AsObject(), Path);
+            Import = AudioImportSettings.From(content["import"]!.AsObject());
+        }
+
+        private string UndoContent()
+        {
+            System.Text.Json.Nodes.JsonObject play = new(), import = new();
+            Event.WriteTo(play);
+            Import.WriteTo(import);
+            return new System.Text.Json.Nodes.JsonObject { ["event"] = play, ["import"] = import }.ToJsonString();
+        }
+
         public void Revert()
         {
             Tags.Revert();
@@ -88,9 +107,12 @@ namespace xgEditor.CoreCLR
             try
             {
                 AudioEventSettings saved = AudioEventSettings.From(AssetMetaStore.Read(ProjectService.Assets?.FullPath(Path) ?? Path).ProcessSettings, Path);
-                if (Event == SavedEvent)
+                bool follows = Event == SavedEvent && Event != saved;
+                if (follows)
                     Event = saved;
                 SavedEvent = saved;
+                if (follows)
+                    UndoDrafts.Settle(this);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {

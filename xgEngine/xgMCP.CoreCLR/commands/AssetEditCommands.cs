@@ -172,6 +172,7 @@ namespace xgMCP.CoreCLR
             Preview(arguments);
             List<JsonObject> operations = Operations(arguments);
             JsonObject result = new();
+            using IDisposable? entry = AssetUndo.Group(operations.Count == 1 ? $"Edit {AssetNames.DisplayName(JSONRPC.Text(operations[0]["path"]) ?? string.Empty)}" : $"{operations.Count} Asset Edits");
             using Batch batch = new() { Saving = true };
             int done = 0;
             for (; done < operations.Count; done++)
@@ -285,7 +286,7 @@ namespace xgMCP.CoreCLR
             string parent = Parent(path);
             if (!Directory.Exists(Assets.FullPath(parent)) && !batch.Folders.Contains(parent))
                 throw new MCPException($"there is no folder {parent}.");
-            if (batch.Saving && Assets.CreateFolder(parent, NameOf(path), out _) is string error)
+            if (batch.Saving && AssetUndo.CreateFolder(parent, NameOf(path), out _) is string error)
                 throw new MCPException(error);
             return $"Create the folder {path}";
         }
@@ -375,6 +376,7 @@ namespace xgMCP.CoreCLR
                 made = AssetTemplates.CreateArchetypeFromModel(from, path);
             if (made != path || Assets.GuidOf(path) is null)
                 throw new MCPException($"{path} couldn't be created. See console_read.");
+            AssetUndo.Created(path);
             Assets.RequestBuild(path);
         }
 
@@ -556,7 +558,7 @@ namespace xgMCP.CoreCLR
             RefuseUnsaved(path);
             if (SceneManager.Scenes.FirstOrDefault(s => s.Path is { } scene && Under(scene, path)) is { } open)
                 throw new MCPException($"the scene {open.Path} is open. Open another one first.");
-            if (batch.Saving && Assets.Rename(path, name) is string error)
+            if (batch.Saving && AssetUndo.Rename(path, name) is string error)
                 throw new MCPException(error + ".");
             batch.Renamed.Add(path);
             batch.Renamed.Add(target);
@@ -571,7 +573,7 @@ namespace xgMCP.CoreCLR
                 throw new MCPException("add or remove is missing.");
             if (batch.Saving)
             {
-                if (!Assets.SetTags(path, Assets.TagsOf(path).Except(remove).Union(add)))
+                if (!Assets.Tags!.Set(path, Assets.TagsOf(path).Except(remove).Union(add)))
                     throw new MCPException("the tags couldn't be saved. See console_read.");
             }
             string[] parts = [add.Count > 0 ? "add " + string.Join(", ", add) : "", remove.Count > 0 ? "remove " + string.Join(", ", remove) : ""];
@@ -1029,16 +1031,20 @@ namespace xgMCP.CoreCLR
             if (!driver.HasPendingChanges && !extract)
                 return;
             batch.Checkpoints[path] = Checkpoint(path);
-            if (driver is ModelImportDriver model)
+            AssetUndo.Overwrite($"Edit {AssetNames.DisplayName(path)}", path, () =>
             {
-                if (extract)
-                    model.Extract();
-                model.SaveSettings();
-            }
-            else
-            {
-                driver.Apply();
-            }
+                if (driver is ModelImportDriver model)
+                {
+                    if (extract)
+                        model.Extract();
+                    model.SaveSettings();
+                }
+                else
+                {
+                    driver.Apply();
+                }
+                return true;
+            });
             if (driver.HasPendingChanges)
                 throw new MCPException("it couldn't be saved. See console_read.");
         }

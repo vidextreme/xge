@@ -94,6 +94,7 @@ internal static partial class Program
         Run(nameof(TestToolSelection), TestToolSelection);
         Run(nameof(TestShortcuts), TestShortcuts);
         Run(nameof(TestMenuSearch), TestMenuSearch);
+        Run(nameof(TestUndoDrafts), TestUndoDrafts);
         Run(nameof(TestNameHint), TestNameHint);
         Run(nameof(TestComponentOrder), TestComponentOrder);
         Run(nameof(TestPickerModel), TestPickerModel);

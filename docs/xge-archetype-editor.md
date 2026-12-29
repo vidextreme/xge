@@ -87,7 +87,7 @@ The preview draws the **unsaved draft**, so every edit shows at once, through th
 
 - Drag an Object to pull it; drag the background to orbit.
 - The arrow opens the options: **Physics** (bodies, joints, motors), **Logic** (the components of Objects exposed as Actors), **Ground** (a floor) and **Drop from 0.5 m**.
-- Settings stay editable while it plays. A change applies at once, is kept after Stop and can be undone.
+- Settings stay editable while it plays. A change applies at once, is kept after Stop and can be [undone](xge-undo.md).
 - A script that throws is logged once in the Console and the rest keeps playing. Actors that scripts create are removed at Stop.
 - Closing the asset, a script reload or entering play mode stops it.
 

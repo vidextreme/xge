@@ -81,13 +81,13 @@ namespace xgEditor.CoreCLR
                 SilentSelect(to.Nodes, to.Wire, to.Area);
                 Prune();
             }
-            ChoreoUndoSource.Current?.Record(label, () => Restore(before), () => Restore(after));
+            ChoreoUndo.Current?.Record(label, () => Restore(before), () => Restore(after));
         }
 
         // Changes the graph as one named undo step, with what it selects.
         private void Do(string label, Action<ChoreoGraphData> change, Func<IEnumerable<string>>? select = null)
         {
-            using (ChoreoUndoSource.Current?.Group(label))
+            using (ChoreoUndo.Current?.Group(label))
             {
                 Edit(change);
                 if (select is not null)
@@ -832,7 +832,7 @@ namespace xgEditor.CoreCLR
             change(user.Breakpoints);
             (string, bool)[] after = user.Breakpoints.ToArray();
             Set(after);
-            ChoreoUndoSource.Current?.Record(label, () => Set(before), () => Set(after));
+            ChoreoUndo.Current?.Record(label, () => Set(before), () => Set(after));
         }
 
         private void ToggleWatch(string node, string value)
@@ -848,7 +848,7 @@ namespace xgEditor.CoreCLR
             bool on = user.Watch.Contains((node, value));
             (string, string)[] after = on ? before.Where(w => w != (node, value)).ToArray() : before.Append((node, value)).ToArray();
             Set(after);
-            ChoreoUndoSource.Current?.Record(on ? $"Stop Watching {value}" : $"Watch {value}", () => Set(before), () => Set(after));
+            ChoreoUndo.Current?.Record(on ? $"Stop Watching {value}" : $"Watch {value}", () => Set(before), () => Set(after));
         }
 
         // ------------------------------------------------------------

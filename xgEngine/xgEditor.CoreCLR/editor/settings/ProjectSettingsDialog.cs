@@ -139,7 +139,13 @@ namespace xgEditor.CoreCLR
             _refreshedAt = now;
             foreach (PageState page in _pages)
                 if (page.Driver is SettingsFileDriver driver)
-                    Safe(driver.File.Refresh);
+                    Safe(() =>
+                    {
+                        bool changed = driver.File.Refresh();
+                        if (changed)
+                            UndoDrafts.Settle(driver);
+                        return changed;
+                    });
         }
 
         private static void DrawWindow()
@@ -197,6 +203,7 @@ namespace xgEditor.CoreCLR
             if (page.Driver is { } driver)
                 Safe(() =>
                 {
+                    UndoDrafts.Remove(driver);
                     driver.Dispose();
                     return true;
                 });
@@ -270,6 +277,7 @@ namespace xgEditor.CoreCLR
             try
             {
                 state.Driver = state.Entry.Page.CreateDriver(context);
+                UndoDrafts.Add(state.Driver);
             }
             catch (Exception e)
             {

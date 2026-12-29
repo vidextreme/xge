@@ -878,11 +878,13 @@ namespace xgEditor.CoreCLR
         private static bool Commit(AssetDatabase assets)
         {
             string text = ScriptTemplate.Generate(_spec);
+            using IDisposable? entry = AssetUndo.Group($"Create Script {_spec.Name}");
             if (assets.CreateAsset(_folder, _spec.Name + ".cs", text) is not string path)
             {
                 _error = "It couldn't be created (see the Console)";
                 return false;
             }
+            AssetUndo.Created(path);
             Debug.Log($"[Assets] Created {path}");
             Selection.Set(new AssetRef(path));
             ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.SelectPath(path);

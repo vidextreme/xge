@@ -1,7 +1,6 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
@@ -9,12 +8,10 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Open Choreo Graphs (with their tags and the Step assets changed there) and Step assets. Play mode suspends the
-    // editor's undo, so Playing takes over for the Choreo Graph Editor and the UI editors until play stops.
-    internal sealed class ChoreoUndoSource : IUndoSource
+    // The undo of the Choreo Graph Editor and the UI editors, and what the History panel calls their edits. Play mode
+    // suspends the editor's undo, so Playing takes over for them until play stops.
+    internal static class ChoreoUndo
     {
-        private static readonly ConditionalWeakTable<IAssetDriver, string> _keys = new();
-        private static int _next;
         private static UndoSystem? _playing;
 
         // The undo the Choreo Graph Editor uses now.
@@ -30,8 +27,7 @@ namespace xgEditor.CoreCLR
                 if (_playing is null)
                 {
                     _playing = new UndoSystem { Suspended = () => !PlayMode.IsActive };
-                    _playing.AddSource(new ChoreoUndoSource());
-                    _playing.AddSource(new UIUndoSource());
+                    _playing.AddSource(new UndoDraftSource(d => d is ChoreoGraphDriver or ChoreoStepDriver or UIDocumentDriver or UIThemeDriver));
                     if (Subsystem.Get<Tools>() is { } tools)
                         _playing.Changed += tools.Invalidate;
                 }
@@ -55,54 +51,14 @@ namespace xgEditor.CoreCLR
                 Playing.SampleInput();
         }
 
-        public void Collect(List<(UndoScope Scope, string State)> states, bool poll)
+        public static string Describe(string name, string before, string after)
         {
-            foreach (IAssetDriver driver in AssetDrafts.All)
-                if (driver is ChoreoGraphDriver { Error: null } graph)
-                    states.Add((ScopeOf(graph), graph.State()));
-                else if (driver is ChoreoStepDriver { Error: null } step)
-                    states.Add((ScopeOf(step), step.Asset.ContentJSON()));
-        }
-
-        public bool IsBusy(UndoScope scope) => false;
-
-        public void Restore(UndoScope scope, string state)
-        {
-            switch (Find(scope))
-            {
-                case ChoreoGraphDriver graph:
-                    graph.RestoreState(state);
-                    break;
-                case ChoreoStepDriver step:
-                    step.Restore(state);
-                    break;
-            }
-        }
-
-        public static UndoScope ScopeOf(IAssetDriver driver)
-        {
-            string key = _keys.GetValue(driver, _ => $"choreo#{++_next}");
-            return new UndoScope(UndoScopeKind.Asset, key, $"Asset: {Path.GetFileNameWithoutExtension(driver.Path)}");
-        }
-
-        private static IAssetDriver? Find(UndoScope scope)
-        {
-            foreach (IAssetDriver driver in AssetDrafts.All)
-                if (_keys.TryGetValue(driver, out string? key) && key == scope.Key)
-                    return driver;
-            return null;
-        }
-
-        public string Describe(UndoScope scope, string before, string after)
-        {
-            if (Find(scope) is ChoreoStepDriver step)
-                return $"Edit {step.Name}";
             (ChoreoGraphAsset was, string[] wasTags, Dictionary<string, string> wasSteps) = ChoreoGraphDriver.ReadState(before);
             (ChoreoGraphAsset now, string[] nowTags, Dictionary<string, string> nowSteps) = ChoreoGraphDriver.ReadState(after);
             if (!wasTags.SequenceEqual(nowTags))
                 return nowTags.Except(wasTags).FirstOrDefault() is { } added ? $"Add Tag {added}" : wasTags.Except(nowTags).FirstOrDefault() is { } gone ? $"Remove Tag {gone}" : "Edit Tags";
             ChoreoScope names = new(now.Data, ChoreoScripts.Catalog, _ => null, ChoreoGraphDriver.StepName);
-            return Describe(was.Data, now.Data, names) ?? (wasSteps.Count != nowSteps.Count ? "Edit Step Asset" : $"Edit {scope.Display.Replace("Asset: ", string.Empty)}");
+            return Describe(was.Data, now.Data, names) ?? (wasSteps.Count != nowSteps.Count ? "Edit Step Asset" : $"Edit {name}");
         }
 
         private static string? Describe(ChoreoGraphData was, ChoreoGraphData now, ChoreoScope names)

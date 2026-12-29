@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 
@@ -47,7 +48,10 @@ namespace xgEditor.CoreCLR
                 _open[guid] = draft = new MoodDraft(guid, path);
             draft.Path = path;
             if (!draft.HasPendingChanges && draft._stamp != StampOf(assets.FullPath(path)))
+            {
                 draft.Load();
+                UndoDrafts.Settle(draft);
+            }
             return draft;
         }
 
@@ -146,6 +150,17 @@ namespace xgEditor.CoreCLR
         {
             if (Draft.Find(type) is { } feature)
                 Draft.Features.Remove(feature);
+        }
+
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null && ReadOnly is null ? UndoState.Write(Draft.ContentJSON(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            JsonObject? meta = Draft.Meta;
+            Draft = MoodAsset.Parse(UndoState.Read(state, Tags).ToJsonString());
+            Draft.Meta = meta;
         }
 
         public void Revert()

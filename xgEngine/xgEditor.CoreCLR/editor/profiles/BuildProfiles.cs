@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 
@@ -17,6 +18,125 @@ namespace xgEditor.CoreCLR
         private static string? _defines;
         private static long _refreshed;
         private static readonly Dictionary<string, List<BuildRecord>> _histories = new();
+
+        private static BuildProfileStore? _undoStore;
+        private static readonly Dictionary<string, ProfileUndo> _undo = new(StringComparer.OrdinalIgnoreCase);
+        private static ChoicesUndo? _choices;
+
+        // The undo of one profile's unsaved settings.
+        private sealed class ProfileUndo(BuildProfileStore store, string guid) : IUndoDraft
+        {
+            private BuildProfileStore.Entry? Entry => store.Entries.FirstOrDefault(e => string.Equals(e.Profile.Guid, guid, StringComparison.OrdinalIgnoreCase));
+
+            public string UndoName => Entry?.Profile.Name ?? guid;
+            public string UndoKind => "Build Profile";
+            public string? CaptureUndo() => Entry?.Profile.ToJSON();
+
+            public void RestoreUndo(string state)
+            {
+                if (Entry is { } entry)
+                    store.Restore(entry, state);
+            }
+        }
+
+        // The undo of the active profile, the checked ones and the folders.
+        private sealed class ChoicesUndo(BuildProfileStore store) : IUndoDraft
+        {
+            public string UndoName => "Build Profiles";
+            public string UndoKind => "Build";
+            public string? CaptureUndo() => store.UserState;
+
+            public void RestoreUndo(string state)
+            {
+                store.RestoreUser(state);
+                _refreshed = 0;
+            }
+
+            public string? DescribeUndo(string before, string after)
+            {
+                JsonObject was = JsonNode.Parse(before)!.AsObject(), now = JsonNode.Parse(after)!.AsObject();
+                return !JsonNode.DeepEquals(was["active"], now["active"]) ? $"Set {store.Active.Profile.Name} Active"
+                    : !JsonNode.DeepEquals(was["folders"], now["folders"]) ? "Set Build Folder"
+                    : "Choose Batch Build Profiles";
+            }
+        }
+
+        private static void TrackUndo(BuildProfileStore store)
+        {
+            if (_undoStore != store)
+            {
+                foreach (ProfileUndo undo in _undo.Values)
+                    UndoDrafts.Remove(undo);
+                _undo.Clear();
+                if (_choices is not null)
+                    UndoDrafts.Remove(_choices);
+                UndoDrafts.Add(_choices = new ChoicesUndo(store));
+                _undoStore = store;
+            }
+            foreach (BuildProfileStore.Entry entry in store.Entries)
+                if (!_undo.ContainsKey(entry.Profile.Guid))
+                    UndoDrafts.Add(_undo[entry.Profile.Guid] = new ProfileUndo(store, entry.Profile.Guid));
+            if (_undo.Count == store.Entries.Count)
+                return;
+            foreach (string gone in _undo.Keys.Except(store.Entries.Select(e => e.Profile.Guid), StringComparer.OrdinalIgnoreCase).ToList())
+            {
+                UndoDrafts.Remove(_undo[gone]);
+                _undo.Remove(gone);
+            }
+        }
+
+        private static void SettleUndo()
+        {
+            foreach (ProfileUndo undo in _undo.Values)
+                UndoDrafts.Settle(undo);
+        }
+
+        // Adds a profile as an undo entry.
+        public static BuildProfileStore.Entry Add(BuildProfileStore store, BuildProfile profile)
+        {
+            using IDisposable? group = AssetUndo.Group($"Add Build Profile {profile.Name}");
+            BuildProfileStore.Entry entry = store.Add(profile);
+            string text = profile.ToJSON(), name = profile.Name;
+            AssetUndo.Record($"Add Build Profile {name}", $"Build Profile: {name}", () => TakeOut(store, profile.Guid, text), () => PutIn(store, name, text, text));
+            return entry;
+        }
+
+        public static void Rename(BuildProfileStore store, BuildProfileStore.Entry entry, string name)
+        {
+            string before = entry.Profile.Name, guid = entry.Profile.Guid;
+            using IDisposable? group = AssetUndo.Group($"Rename {before} to {name}");
+            store.Rename(entry, name);
+            AssetUndo.Record($"Rename {before} to {name}", $"Build Profile: {name}", () => store.Rename(Known(store, guid), before), () => store.Rename(Known(store, guid), name));
+        }
+
+        public static void Remove(BuildProfileStore store, BuildProfileStore.Entry entry)
+        {
+            string saved = entry.Saved.ToJSON(), text = entry.Profile.ToJSON(), name = entry.Profile.Name, guid = entry.Profile.Guid;
+            using IDisposable? group = AssetUndo.Group($"Remove Build Profile {name}");
+            if (store.Remove(entry))
+                AssetUndo.Record($"Remove Build Profile {name}", $"Build Profile: {name}", () => PutIn(store, name, saved, text), () => TakeOut(store, guid, saved));
+        }
+
+        private static BuildProfileStore.Entry Known(BuildProfileStore store, string guid) =>
+            store.Entries.FirstOrDefault(e => string.Equals(e.Profile.Guid, guid, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("the build profile is gone");
+
+        private static void TakeOut(BuildProfileStore store, string guid, string saved)
+        {
+            BuildProfileStore.Entry entry = Known(store, guid);
+            if (entry.Saved.ToJSON() != saved)
+                throw new InvalidOperationException($"{entry.Profile.Name} was saved with other settings since, so it stays");
+            if (BuildProfileCommands.IsBuilding(entry.Profile) || !store.Remove(entry))
+                throw new InvalidOperationException($"{entry.Profile.Name} can't be removed now");
+        }
+
+        private static void PutIn(BuildProfileStore store, string name, string saved, string text)
+        {
+            if (store.NameProblem(name) is { } problem)
+                throw new InvalidOperationException(problem);
+            string choices = store.UserState;
+            store.Restore(store.Add(BuildProfile.Parse(name, saved)), text);
+            store.RestoreUser(choices);
+        }
 
         public static BuildProfileStore? Current => ProjectService.Current is { } project ? For(project) : null;
 
@@ -51,12 +171,18 @@ namespace xgEditor.CoreCLR
         // profile's defines are other than the ones they were built with.
         public static void Update()
         {
-            if (ProjectService.Current is not { } project || Environment.TickCount64 - _refreshed < RefreshMilliseconds)
+            if (ProjectService.Current is not { } project)
+                return;
+            TrackUndo(For(project));
+            if (Environment.TickCount64 - _refreshed < RefreshMilliseconds)
                 return;
             _refreshed = Environment.TickCount64;
             BuildProfileStore store = For(project);
             if (store.Refresh())
+            {
                 ReportErrors();
+                SettleUndo();
+            }
             if (_defines is null || _defines == DefinesOf(store.Active.Saved) || ProjectService.IsBuilding || GameBuilder.IsBuilding)
                 return;
             if (ScriptRuntime.ProjectAutoBuild)
@@ -86,6 +212,7 @@ namespace xgEditor.CoreCLR
         internal static bool SaveChange(BuildProfileStore.Entry entry, Action<BuildProfile> change) => Try($"save {entry.Profile.Name}", () =>
         {
             Current?.SaveChange(entry, change);
+            SettleUndo();
             _refreshed = 0;
             Debug.Log($"[Game] Saved {DisplayPath(entry.Profile)}");
         });

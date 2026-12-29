@@ -27,7 +27,7 @@ namespace xgEditor.CoreCLR
                 file.Set(UISettingsPage.HeightKey, high);
             if (fonts is not null)
                 UISettingsPage.SetOrRemove(file, UISettingsPage.FontsKey, string.Join(',', fonts));
-            file.Apply();
+            AssetUndo.File("Edit UI Settings", file.Path, () => file.Apply(), () => GameSettingsBuilder.Write());
             GameSettingsBuilder.Write();
         }
 

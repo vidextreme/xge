@@ -187,7 +187,7 @@ namespace xgEditor.CoreCLR
         // Everything undo goes back to: the graph, its tags and the Step assets changed here.
         public string State()
         {
-            JsonObject state = new() { ["graph"] = Content, ["tags"] = new JsonArray(Tags.Get().Select(t => (JsonNode?)t).ToArray()) };
+            JsonObject state = new() { ["graph"] = Content, ["tags"] = new JsonArray(Tags.Get().Order(StringComparer.OrdinalIgnoreCase).Select(t => (JsonNode?)t).ToArray()) };
             if (_stepDrafts.Count > 0)
                 state["steps"] = new JsonObject(_stepDrafts.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => KeyValuePair.Create(s.Key, (JsonNode?)s.Value)));
             return state.ToJsonString();
@@ -199,6 +199,14 @@ namespace xgEditor.CoreCLR
             return (ChoreoGraphAsset.Parse(json["graph"]!.GetValue<string>()), json["tags"]!.AsArray().Select(t => t!.GetValue<string>()).ToArray(),
                 (json["steps"] as JsonObject)?.ToDictionary(s => s.Key, s => s.Value!.GetValue<string>()) ?? new Dictionary<string, string>());
         }
+
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? State() : null;
+
+        void IUndoDraft.RestoreUndo(string state) => RestoreState(state);
+
+        string? IUndoDraft.DescribeUndo(string before, string after) => ChoreoUndo.Describe(Name, before, after);
 
         public void RestoreState(string state)
         {
@@ -428,6 +436,12 @@ namespace xgEditor.CoreCLR
             Asset = ChoreoStepAsset.Parse(content);
             Asset.Meta = meta;
         }
+
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(Asset.ContentJSON(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state) => Restore(UndoState.Read(state, Tags).ToJsonString());
 
         public void Revert()
         {

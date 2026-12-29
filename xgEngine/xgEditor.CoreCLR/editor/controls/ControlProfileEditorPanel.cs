@@ -91,7 +91,10 @@ namespace xgEditor.CoreCLR
             if (Driver is { } shown && ControlEnums.Version != _enumsSeen)
             {
                 if (_enumsSeen >= 0)
+                {
                     shown.SyncWithEnum();
+                    UndoDrafts.Settle(shown);
+                }
                 _enumsSeen = ControlEnums.Version;
             }
             _view.KeysEnabled = ImUI.FocusedPanel == this;

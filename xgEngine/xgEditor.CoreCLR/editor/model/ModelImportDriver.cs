@@ -84,6 +84,19 @@ namespace xgEditor.CoreCLR
             Changed();
         }
 
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(UndoContent(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state) => SetDraft(ModelImportSettings.FromJSON(UndoState.Read(state, Tags)));
+
+        private string UndoContent()
+        {
+            JsonObject content = new();
+            Draft.WriteTo(content);
+            return content.ToJsonString();
+        }
+
         public void SetMeshImported(string mesh, bool on)
         {
             if (Draft.IsMeshImported(mesh) == on)
@@ -391,6 +404,7 @@ namespace xgEditor.CoreCLR
                         Saved = ModelImportSettings.FromJSON(AssetMetaStore.Read(assets.FullPath(Path)).ImportSettings);
                         Draft = Saved.Clone();
                         Changed();
+                        UndoDrafts.Settle(this);
                     }
                     catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
                     {

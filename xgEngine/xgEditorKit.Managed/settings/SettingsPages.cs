@@ -34,9 +34,16 @@ namespace xg.editor
         IReadOnlyList<SettingsCard> Describe(ISettingsDriver driver);
     }
 
-    // The data of a settings page. Apply runs only when every setting of every page validates.
-    public interface ISettingsDriver : IToolDriver
+    // The data of a settings page. Apply runs only when every setting of every page validates. Its edits are undone through
+    // IUndoDraft while the dialog is open: a driver with data of its own implements CaptureUndo and RestoreUndo (the
+    // defaults record nothing); SettingsFileDriver does it for its file.
+    public interface ISettingsDriver : IToolDriver, IUndoDraft
     {
+        string IUndoDraft.UndoName => "Project Settings";
+        string IUndoDraft.UndoKind => "Settings";
+        string? IUndoDraft.CaptureUndo() => null;
+        void IUndoDraft.RestoreUndo(string state) { }
+
         // Why the page's file can't be read (shown on the page; Apply must never overwrite it), or null.
         string? LoadError => null;
     }
@@ -253,6 +260,13 @@ namespace xg.editor
         public virtual void Apply() => File.Apply();
 
         public virtual void Revert() => File.Revert();
+
+        public virtual string UndoName => UndoLabels.Title(System.IO.Path.GetFileNameWithoutExtension(File.Path));
+        public string UndoKind => "Settings";
+
+        public virtual string? CaptureUndo() => File.Error is null ? File.Draft.ToJsonString() : null;
+
+        public virtual void RestoreUndo(string state) => File.Restore((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(state)!);
 
         public virtual void Dispose() { }
     }

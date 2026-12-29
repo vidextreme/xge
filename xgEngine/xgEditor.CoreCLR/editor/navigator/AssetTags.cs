@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using xg.editor;
 using xg.imui;
@@ -118,6 +119,32 @@ namespace xgEditor.CoreCLR
             Edit(itemGuid).RemoveAll(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase));
 
         public void Revert() => _edits.Clear();
+
+        // The tags of the asset ("") and of its items by GUID, sorted as they are saved. Saving them changes nothing here.
+        internal string CaptureUndo()
+        {
+            JsonObject state = new() { [string.Empty] = Sorted(Get()) };
+            foreach (string item in Items().Where(i => Get(i).Count > 0))
+                state[item] = Sorted(Get(item));
+            return state.ToJsonString();
+        }
+
+        internal void RestoreUndo(JsonObject state)
+        {
+            foreach (string key in Items().Prepend(string.Empty).Union(state.Select(p => p.Key)).ToArray())
+            {
+                List<string> tags = (state[key] as JsonArray)?.Select(t => t!.GetValue<string>()).ToList() ?? new List<string>();
+                if (tags.SequenceEqual(Saved(ItemOf(key)), StringComparer.OrdinalIgnoreCase))
+                    _edits.Remove(key);
+                else
+                    _edits[key] = tags;
+            }
+        }
+
+        private IEnumerable<string> Items() => (ProjectService.Assets?.ItemsOf(Path).Select(i => i.Guid) ?? Array.Empty<string>())
+            .Union(_edits.Keys.Where(k => k.Length > 0), StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();
+
+        private static JsonArray Sorted(IEnumerable<string> tags) => new(tags.Order(StringComparer.OrdinalIgnoreCase).Select(t => (JsonNode?)t).ToArray());
 
         public void Apply()
         {
@@ -257,11 +284,11 @@ namespace xgEditor.CoreCLR
             tag = NormalizeTag(tag);
             if (tag.Length == 0 || tag.StartsWith('@'))
                 return;
-            _db.SetItemTags(relPath, itemGuid, GetItem(relPath, itemGuid).Append(tag));
+            Edit($"Add Tag {tag}", [relPath], () => _db.SetItemTags(relPath, itemGuid, GetItem(relPath, itemGuid).Append(tag)));
         }
 
         public void RemoveItem(string relPath, string itemGuid, string tag) =>
-            _db.SetItemTags(relPath, itemGuid, GetItem(relPath, itemGuid).Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)));
+            Edit($"Remove Tag {tag}", [relPath], () => _db.SetItemTags(relPath, itemGuid, GetItem(relPath, itemGuid).Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))));
 
         // Items carrying the tag, as (asset path, item GUID).
         public IEnumerable<(string Path, string Item)> ItemsWithTag(string tag)
@@ -282,14 +309,22 @@ namespace xgEditor.CoreCLR
             IReadOnlyList<string> tags = Get(relPath);
             if (tags.Contains(tag, StringComparer.OrdinalIgnoreCase))
                 return;
-            _db.SetTags(relPath, tags.Append(tag));
+            Edit($"Add Tag {tag} to {AssetNames.DisplayName(relPath)}", [relPath], () => _db.SetTags(relPath, tags.Append(tag)));
+        }
+
+        // Replaces an asset's tags at once.
+        public bool Set(string relPath, IEnumerable<string> tags)
+        {
+            bool saved = false;
+            Edit($"Edit Tags of {AssetNames.DisplayName(relPath)}", [relPath], () => saved = _db.SetTags(relPath, tags));
+            return saved;
         }
 
         public void Remove(string relPath, string tag)
         {
             IReadOnlyList<string> tags = Get(relPath);
             if (tags.Contains(tag, StringComparer.OrdinalIgnoreCase))
-                _db.SetTags(relPath, tags.Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)));
+                Edit($"Remove Tag {tag} from {AssetNames.DisplayName(relPath)}", [relPath], () => _db.SetTags(relPath, tags.Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))));
         }
 
         public bool HasTag(AssetEntry entry, string tag)
@@ -398,6 +433,11 @@ namespace xgEditor.CoreCLR
             description = description.Trim();
             if (Description(tag) == description)
                 return;
+            Edit($"Describe Tag {tag}", [], () => WriteDescription(tag, description));
+        }
+
+        private void WriteDescription(string tag, string description)
+        {
             if (!_settings.Tags.TryGetValue(tag, out TagInfo? info))
                 _settings.Tags[tag] = info = new TagInfo();
             info.Description = description;
@@ -421,12 +461,16 @@ namespace xgEditor.CoreCLR
             to = NormalizeTag(to);
             if (to.Length == 0 || to.StartsWith('@') || string.Equals(from, to, StringComparison.Ordinal))
                 return 0;
-            int count = _db.RenameTag(from, to);
-            if (_settings.Tags.Remove(from, out TagInfo? info))
+            int count = 0;
+            Edit($"Rename Tag {from} to {to}", UsersOf(from), () =>
             {
-                _settings.Tags.TryAdd(to, info);
-                SaveSettings();
-            }
+                count = _db.RenameTag(from, to);
+                if (_settings.Tags.Remove(from, out TagInfo? info))
+                {
+                    _settings.Tags.TryAdd(to, info);
+                    SaveSettings();
+                }
+            });
             Debug.Log($"[Assets] Renamed tag '{from}' to '{to}' on {count} asset(s)");
             return count;
         }
@@ -434,11 +478,60 @@ namespace xgEditor.CoreCLR
         // Removes a user tag from every asset (and its settings). Returns the number of assets changed.
         public int Delete(string tag)
         {
-            int count = _db.DeleteTag(tag);
-            if (_settings.Tags.Remove(tag))
-                SaveSettings();
+            int count = 0;
+            Edit($"Delete Tag {tag}", UsersOf(tag), () =>
+            {
+                count = _db.DeleteTag(tag);
+                if (_settings.Tags.Remove(tag))
+                    SaveSettings();
+            });
             Debug.Log($"[Assets] Deleted tag '{tag}' from {count} asset(s)");
             return count;
+        }
+
+        private List<string> UsersOf(string tag) => PathsWithTag(tag).Concat(ItemsWithTag(tag).Select(i => i.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // The tags of some assets by GUID, with those of their items, and Tags.json.
+        private sealed record TagState(Dictionary<string, (string[] Tags, Dictionary<string, string[]> Items)> Assets, string Settings);
+
+        // Runs a change that is written at once and records it as an entry. An open draft of the asset takes the new tags
+        // as saved.
+        private void Edit(string label, IReadOnlyList<string> paths, Action change)
+        {
+            SceneUndo.System?.Sync();
+            string[] guids = paths.Select(_db.GuidOf).OfType<string>().ToArray();
+            TagState before = Read(guids);
+            change();
+            TagState after = Read(guids);
+            foreach (string path in paths)
+                AssetDrafts.Settle(path);
+            AssetUndo.Record(label, "Tags", () => Write(before), () => Write(after));
+        }
+
+        private TagState Read(string[] guids) => new(guids.Where(g => _db.PathOf(g) is not null).Distinct().ToDictionary(g => g, g =>
+        {
+            string path = _db.PathOf(g)!;
+            return (Get(path).ToArray(), _db.ItemsOf(path).ToDictionary(i => i.Guid, i => GetItem(path, i.Guid).ToArray()));
+        }), JsonSerializer.Serialize(_settings));
+
+        private void Write(TagState state)
+        {
+            foreach ((string guid, (string[] tags, Dictionary<string, string[]> items)) in state.Assets)
+            {
+                if (_db.PathOf(guid) is not { } path)
+                    continue;
+                if (!tags.SequenceEqual(Get(path)))
+                    _db.SetTags(path, tags);
+                foreach ((string item, string[] itemTags) in items)
+                    if (!itemTags.SequenceEqual(GetItem(path, item)))
+                        _db.SetItemTags(path, item, itemTags);
+            }
+            if (state.Settings == JsonSerializer.Serialize(_settings))
+                return;
+            _settings.Tags.Clear();
+            foreach ((string tag, TagInfo info) in JsonSerializer.Deserialize<SettingsFile>(state.Settings)!.Tags)
+                _settings.Tags[tag] = info;
+            SaveSettings();
         }
 
         // Moves the tags of the old ProjectSettings/AssetTags.json (path -> tags) into the meta files once, then renames

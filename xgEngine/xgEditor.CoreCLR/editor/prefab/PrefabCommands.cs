@@ -87,8 +87,10 @@ namespace xgEditor.CoreCLR
                 DrawPreview = (draw, rect) => draw.Icon(AssetIndex.IconOf(AssetKind.Prefab), rect.Center, 28.0f, AssetIndex.IconColorOf(AssetKind.Prefab)),
                 Commit = path =>
                 {
+                    using IDisposable? entry = AssetUndo.Group($"{title} {AssetNames.DisplayName(path)}");
                     if (write(path) is not string written)
                         return "It couldn't be saved (see the Console)";
+                    AssetUndo.Created(written);
                     ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.SelectPath(written);
                     done?.Invoke(written);
                     return null;

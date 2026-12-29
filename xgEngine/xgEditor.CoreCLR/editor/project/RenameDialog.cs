@@ -79,10 +79,10 @@ namespace xgEditor.CoreCLR
                 Validate = name => AssetDatabase.ValidateName(name + extension),
                 Commit = name =>
                 {
-                    if (ProjectService.Assets is not { } assets)
+                    if (ProjectService.Assets is null)
                         return "No project is open";
                     string newName = name + extension;
-                    if (assets.Rename(path, newName) is string failed)
+                    if (AssetUndo.Rename(path, newName) is string failed)
                         return failed;
                     string newPath = (entry.Parent.Length > 0 ? entry.Parent + "/" : string.Empty) + newName;
                     Debug.Log($"[Debug] Rename {path} -> {newPath}");

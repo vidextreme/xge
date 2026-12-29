@@ -731,5 +731,4 @@ Not implemented yet:
 - **Chunk layouts:** actors with a fixed set of data types stored together in one block (what other ECS engines call archetypes; in xge, Archetype names the `.xco` asset), if profiling ever asks for it.
 - **Native systems** (physics, rendering, animation, audio) registering their own updates on the same pools from C++.
 - **Interactive component handles:** `IDrawGizmos` only draws; dragging a component's own handles (a light's range, a Mood Zone's box) in the Scene view without writing an editor tool.
-- **Undo and multi-selection** for Inspector edits and component tools (the tool system already routes changes through an undo recorder).
 - **`[ComponentDescription]` in the editor:** shown in Add Component and on the card.

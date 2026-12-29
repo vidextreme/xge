@@ -116,10 +116,10 @@ namespace xgEditor.CoreCLR
                     ChoreoStepScript.Open(Graph.Slots.Find(s => s.Name == value)?.Type ?? string.Empty);
                     break;
                 case "undo":
-                    ChoreoUndoSource.Current?.Undo();
+                    ChoreoUndo.Current?.Undo();
                     break;
                 case "redo":
-                    ChoreoUndoSource.Current?.Redo();
+                    ChoreoUndo.Current?.Redo();
                     break;
                 case "component":
                     if (ComponentCatalog.Types.FirstOrDefault(t => t.Type.Name == pair[1]) is { } added)

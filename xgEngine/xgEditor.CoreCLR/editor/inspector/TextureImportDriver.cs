@@ -64,6 +64,24 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null && Draft is not null ? UndoState.Write(UndoContent(Draft.Draft), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            TextureSettings settings = TextureSettings.From(UndoState.Read(state, Tags));
+            if (Draft is not null)
+                Draft.Draft = settings;
+        }
+
+        private static string UndoContent(TextureSettings settings)
+        {
+            System.Text.Json.Nodes.JsonObject content = new();
+            settings.WriteTo(content);
+            return content.ToJsonString();
+        }
+
         public void Revert()
         {
             Tags.Revert();

@@ -15,7 +15,8 @@ A prefab (`.xcf`) is a saved tree of actors with their components and values tha
 | Apply to prefab, Revert, Save as Variant, Unpack | Working |
 | Builds to `Library/Data/Prefabs/<guid>.xdb`; scenes expand their instances | Working |
 | Runtime `Prefab.Load` / `LoadAsync` / `Spawn` / `SpawnAsync` / `Capture` | Working |
-| Undo, and prefab data in a player package | Planned |
+| [Undo](xge-undo.md) for edits, applies and reverts | Working |
+| Prefab data in a player package | Planned |
 
 ---
 
@@ -338,7 +339,6 @@ Debug build, warm cache, per actor: about 18 µs for an actor with a Transform, 
 
 Not implemented yet:
 
-- **Undo** for prefab edits, applies and reverts.
 - **Player packaging** of the built prefabs with the rest of the data.
 - **Composition overrides at runtime:** overrides of Composition Actors inside prefabs are kept in the editor, but builds leave them out.
 - **Remapping orphaned overrides** onto a new target, instead of only listing them.

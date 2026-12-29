@@ -189,16 +189,19 @@ namespace xg.editor
                 foreach ((UndoScope scope, string state) in _states)
                 {
                     seen.Add(scope.Key);
+                    string? settled = source.TakeSettled(scope);
                     if (source.IsBusy(scope))
                     {
                         _unsettled.Add(scope.Key);
                         continue;
                     }
-                    if (_unsettled.Remove(scope.Key) || !_baseline.TryGetValue(scope.Key, out var known))
+                    if (_unsettled.Remove(scope.Key) || (!_baseline.TryGetValue(scope.Key, out var known) && settled is null))
                     {
                         _baseline[scope.Key] = (source, scope, state);
                         continue;
                     }
+                    if (settled is not null)
+                        _baseline[scope.Key] = known = (source, scope, settled);
                     if (known.State == state)
                         continue;
                     into.Add(new SnapshotUndoStep(source, scope, known.State, state));
@@ -249,6 +252,7 @@ namespace xg.editor
                 source.Collect(_states, false);
                 foreach ((UndoScope scope, string state) in _states)
                 {
+                    source.TakeSettled(scope);
                     if (source.IsBusy(scope))
                         _unsettled.Add(scope.Key);
                     else

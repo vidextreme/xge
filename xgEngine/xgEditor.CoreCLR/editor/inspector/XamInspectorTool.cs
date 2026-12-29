@@ -158,6 +158,19 @@ namespace xgEditor.CoreCLR
                 KitService.Reload(true);
         }
 
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null && !ReadOnly ? KitJSON.Serialize(Editor.Value) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            if (KitJSON.Deserialize<KitAssembly>(state) is not { } assembly)
+                return;
+            assembly.IncludeFolder = Editor.Value.IncludeFolder;
+            Editor.Load(assembly);
+            Problem = null;
+        }
+
         public void Revert()
         {
             Problem = null;

@@ -221,7 +221,7 @@ namespace xgMCP.CoreCLR
                         _ => throw new MCPException("useAs must be event, variation or both."),
                     };
                     string? old = arguments.Text("oldUsesPlay") is { } o ? Find(o).Guid : null;
-                    if (!AudioEventLibrary.SetClipUseAs(clip, useAs, old))
+                    if (!AssetUndo.Overwrite($"Set Use As of {AssetNames.DisplayName(clip)}", clip, () => AudioEventLibrary.SetClipUseAs(clip, useAs, old)))
                         throw new MCPException($"Could not change {clip}.");
                     AudioEventLibrary.RebuildNow();
                     return new JsonObject { ["clip"] = clip, ["useAs"] = useAs.ToString().ToLowerInvariant(), ["settings"] = AudioEventLibrary.ClipSettings(clip)?.ToString() };

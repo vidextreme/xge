@@ -203,6 +203,28 @@ namespace xgEditor.CoreCLR
                 SaveTo(Path);
         }
 
+        private string _undoContent = string.Empty;
+        private int _undoVersion = -1;
+
+        private string UndoContent()
+        {
+            if (_undoVersion != DraftVersion)
+            {
+                _undoContent = Draft.ContentJSON();
+                _undoVersion = DraftVersion;
+            }
+            return _undoContent;
+        }
+
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(UndoContent(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state) => RestoreDraft(ArchetypeAsset.Parse(UndoState.Read(state, Tags).ToJsonString()));
+
+        string? IUndoDraft.DescribeUndo(string before, string after) => UndoState.SameContent(before, after) ? null
+            : ArchetypeUndo.Describe(Name, ArchetypeAsset.Parse(UndoState.Content(before).ToJsonString()), ArchetypeAsset.Parse(UndoState.Content(after).ToJsonString()));
+
         public void Revert()
         {
             Tags.Revert();

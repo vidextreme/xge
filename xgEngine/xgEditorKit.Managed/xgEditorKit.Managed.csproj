@@ -107,8 +107,10 @@
     <Compile Include="tools\SceneViewContext.cs" />
     <Compile Include="tools\ToolUndo.cs" />
     <Compile Include="undo\UndoTypes.cs" />
+    <Compile Include="undo\UndoSteps.cs" />
     <Compile Include="undo\UndoSystem.cs" />
     <Compile Include="undo\UndoCommands.cs" />
+    <Compile Include="undo\UndoDrafts.cs" />
     <Compile Include="tools\ToolToggleStore.cs" />
     <Compile Include="tools\Tools.cs" />
     <Compile Include="shortcuts\ShortcutModel.cs" />

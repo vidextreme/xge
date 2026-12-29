@@ -49,7 +49,7 @@ namespace xgEditor.CoreCLR
             Owner = owner;
             _host = host;
             _canvas = new NodeGraph(new Host(this));
-            UndoCommands.Override = ChoreoUndoSource.InPlay;
+            UndoCommands.Override = ChoreoUndo.InPlay;
         }
 
         private readonly IChoreoGraphHost? _host;
@@ -308,7 +308,7 @@ namespace xgEditor.CoreCLR
             if (Gui.AvailableSize.x <= 1.0f || Gui.AvailableSize.y <= 1.0f)
                 return;
             _top = Gui.CursorPosition.y;
-            ChoreoUndoSource.SampleInput();
+            ChoreoUndo.SampleInput();
             if (Driver is { Error: null })
             {
                 if (Graph.FindPage(_page) is null)
@@ -449,7 +449,7 @@ namespace xgEditor.CoreCLR
                 OpenMenu("choreo.plays", new ContextMenuTarget(Icon.Stack, "Plays"), PlaysMenu);
             ToolbarGap(draw, ref x);
 
-            UndoSystem? undo = ChoreoUndoSource.Current;
+            UndoSystem? undo = ChoreoUndo.Current;
             string NextUndo() => undo is { Cursor: > 0 } ? $"Undo {undo.Entries[undo.Cursor - 1].Label} (Ctrl+Z)" : "Nothing to undo";
             string NextRedo() => undo is { CanRedo: true } && undo.Cursor < undo.Entries.Count ? $"Redo {undo.Entries[undo.Cursor].Label} (Ctrl+Shift+Z)" : "Nothing to redo";
             if (ToolbarButton(draw, ref x, "##undo", Icon.Undo, null, NextUndo(), false, undo?.CanUndo == true))

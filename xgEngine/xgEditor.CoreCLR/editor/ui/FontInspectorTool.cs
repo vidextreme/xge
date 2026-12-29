@@ -60,6 +60,19 @@ namespace xgEditor.CoreCLR
             }
         }
 
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(UndoContent(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state) => Draft = FontSettings.From(UndoState.Read(state, Tags));
+
+        private string UndoContent()
+        {
+            System.Text.Json.Nodes.JsonObject content = new();
+            Draft.WriteTo(content);
+            return content.ToJsonString();
+        }
+
         public void Revert()
         {
             Tags.Revert();

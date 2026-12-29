@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
     // source. Settings edits (Active, platform, script module, .xam files) wait for Apply in the footer; asset copies
     // and conflict choices act at once.
     [PanelTool("Kits", Icon = "Puzzle", Unique = true, Priority = 35, Tooltip = "Folder and DLL kits of the project, and your own")]
-    public sealed class KitsPanel : Panel, IPanelTool, IPersistentPanel
+    public sealed class KitsPanel : Panel, IPanelTool, IPersistentPanel, IUndoDraft
     {
         private const float RowHeight = 24.0f;
         private const float SubRowHeight = 22.0f;
@@ -72,6 +72,7 @@ namespace xgEditor.CoreCLR
             _create.Created = id => Select(id, "xam");
             _import.Imported = id => Select(id, "all");
             _folder.Added = id => Select(id, "all");
+            UndoDrafts.Add(this);
         }
 
         public override string Title => "Kits";
@@ -247,6 +248,85 @@ namespace xgEditor.CoreCLR
         private bool EnabledOf(Kit kit) => _drafts.TryGetValue(kit.Id, out Draft? d) && d.Enabled is bool e ? e : kit.Enabled;
 
         private KitPlatform PlatformOf(Kit kit) => _drafts.TryGetValue(kit.Id, out Draft? d) && d.Platform is KitPlatform p ? p : kit.Platform;
+
+        private int _undoVersion = -1;
+
+        string IUndoDraft.UndoName => "Kits";
+        string IUndoDraft.UndoKind => "Kits";
+
+        // What every kit is set to, edits included, so applying them changes nothing here. Kits changed by something else
+        // are taken as they are.
+        string? IUndoDraft.CaptureUndo()
+        {
+            if (_undoVersion != KitService.Version)
+            {
+                _undoVersion = KitService.Version;
+                UndoDrafts.Settle(this);
+            }
+            JsonObject state = new();
+            foreach (Kit kit in KitService.Kits)
+            {
+                Draft? draft = _drafts.GetValueOrDefault(kit.Id);
+                IEnumerable<KitAssembly> assemblies = draft is { Xam: true } ? EditorsFor(kit).Select(e => e.Value) : kit.Assemblies.Select(a => a.Assembly);
+                JsonObject item = new()
+                {
+                    ["enabled"] = EnabledOf(kit),
+                    ["platform"] = PlatformOf(kit).ToString(),
+                    ["assemblies"] = new JsonArray(assemblies.Select(a => JsonNode.Parse(KitJSON.Serialize(a))).ToArray()),
+                };
+                if (kit.Entry.ScriptModule is { } module)
+                {
+                    item["attach"] = draft?.Attach ?? module.Attach;
+                    item["parent"] = draft?.Parent ?? module.Parent;
+                }
+                state[kit.Id] = item;
+            }
+            return state.ToJsonString();
+        }
+
+        void IUndoDraft.RestoreUndo(string text)
+        {
+            JsonObject state = JsonNode.Parse(text)!.AsObject();
+            foreach (Kit kit in KitService.Kits)
+            {
+                if (state[kit.Id] is not JsonObject item)
+                    continue;
+                bool enabled = item["enabled"]!.GetValue<bool>();
+                KitPlatform platform = Enum.Parse<KitPlatform>(item["platform"]!.GetValue<string>());
+                Draft draft = new() { Enabled = enabled == kit.Enabled ? null : enabled, Platform = platform == kit.Platform ? null : platform };
+                if (kit.Entry.ScriptModule is { } module && item["attach"] is { } attach)
+                {
+                    draft.Attach = attach.GetValue<bool>() == module.Attach ? null : attach.GetValue<bool>();
+                    draft.Parent = item["parent"]!.GetValue<string>() is var parent && parent == module.Parent ? null : parent;
+                }
+                KitAssembly[] assemblies = item["assemblies"]!.AsArray().Select(a => KitAssembly.Parse(a!.ToJsonString())).ToArray();
+                draft.Xam = assemblies.Length == kit.Assemblies.Count
+                    && assemblies.Where((a, i) => KitJSON.Serialize(a) != KitJSON.Serialize(kit.Assemblies[i].Assembly)).Any();
+                _editors.Remove(kit.Id);
+                _drafts.Remove(kit.Id);
+                if (draft.Any)
+                    _drafts[kit.Id] = draft;
+                if (!draft.Xam)
+                    continue;
+                List<KitAssemblyEditor> editors = EditorsFor(kit);
+                for (int i = 0; i < editors.Count; i++)
+                {
+                    assemblies[i].IncludeFolder = kit.Assemblies[i].Assembly.IncludeFolder;
+                    editors[i].Load(assemblies[i]);
+                }
+            }
+            _status = null;
+        }
+
+        string? IUndoDraft.DescribeUndo(string before, string after)
+        {
+            JsonObject was = JsonNode.Parse(before)!.AsObject(), now = JsonNode.Parse(after)!.AsObject();
+            string[] changed = now.Where(k => !JsonNode.DeepEquals(k.Value, was[k.Key])).Select(k => k.Key).ToArray();
+            if (changed.Length != 1 || KitService.Find(changed[0]) is not { } kit || was[changed[0]] is not JsonObject old)
+                return "Edit Kits";
+            bool on = now[changed[0]]!["enabled"]!.GetValue<bool>();
+            return on != old["enabled"]!.GetValue<bool>() ? $"{(on ? "Enable" : "Disable")} {kit.Name}" : $"Edit Kit {kit.Name}";
+        }
 
         private void Revert()
         {

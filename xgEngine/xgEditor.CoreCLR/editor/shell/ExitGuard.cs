@@ -7,8 +7,9 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // A draft of one file outside AssetDrafts (inspector tools without a shared editor, the Prefab Editor).
-    public interface IUnsavedDraft
+    // A draft of one file outside AssetDrafts (inspector tools without a shared editor, the Prefab Editor). Its edits are
+    // undone through IUndoDraft while it is open.
+    public interface IUnsavedDraft : IUndoDraft
     {
         string Path { get; }
         bool HasPendingChanges { get; }
@@ -23,10 +24,17 @@ namespace xgEditor.CoreCLR
 
         private static readonly List<WeakReference<IUnsavedDraft>> _drafts = new();
 
-        public static void Add(IUnsavedDraft draft) => _drafts.Add(new WeakReference<IUnsavedDraft>(draft));
+        public static void Add(IUnsavedDraft draft)
+        {
+            _drafts.Add(new WeakReference<IUnsavedDraft>(draft));
+            UndoDrafts.Add(draft);
+        }
 
-        public static void Remove(IUnsavedDraft draft) =>
+        public static void Remove(IUnsavedDraft draft)
+        {
             _drafts.RemoveAll(r => !r.TryGetTarget(out IUnsavedDraft? open) || ReferenceEquals(open, draft));
+            UndoDrafts.Remove(draft);
+        }
 
         // Checks the scenes now instead of at their next dirty check. Play mode keeps the state from before it started.
         public static void Refresh()

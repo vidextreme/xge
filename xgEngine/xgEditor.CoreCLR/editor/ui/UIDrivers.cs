@@ -115,7 +115,15 @@ namespace xgEditor.CoreCLR
             Version++;
         }
 
-        public string State() => new JsonObject { ["content"] = Content, ["tags"] = new JsonArray(Tags.Get().Select(t => (JsonNode?)t).ToArray()) }.ToJsonString();
+        public string State() => new JsonObject { ["content"] = Content, ["tags"] = new JsonArray(Tags.Get().Order(StringComparer.OrdinalIgnoreCase).Select(t => (JsonNode?)t).ToArray()) }.ToJsonString();
+
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? State() : null;
+
+        void IUndoDraft.RestoreUndo(string state) => RestoreState(state);
+
+        string? IUndoDraft.DescribeUndo(string before, string after) => UIUndo.Describe(this, Name, before, after);
 
         public void RestoreState(string state)
         {

@@ -300,6 +300,31 @@ namespace xgEditor.CoreCLR
             return errors.Count > 0 ? string.Join("; ", errors) : null;
         }
 
+        private string _undoContent = string.Empty;
+        private int _undoVersion = -1;
+
+        private string UndoContent()
+        {
+            if (_undoVersion != Version)
+            {
+                _undoContent = Draft.ContentJSON();
+                _undoVersion = Version;
+            }
+            return _undoContent;
+        }
+
+        string IUndoDraft.UndoName => Name;
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(UndoContent(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            JsonObject? meta = Draft.Meta;
+            Draft = PrefabAsset.Parse(UndoState.Read(state, Tags).ToJsonString());
+            Draft.Meta = meta;
+            Resolve();
+        }
+
         public void Revert()
         {
             Tags.Revert();

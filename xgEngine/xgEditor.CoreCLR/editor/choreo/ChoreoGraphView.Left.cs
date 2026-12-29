@@ -96,7 +96,7 @@ namespace xgEditor.CoreCLR
                 if (ToggleButton.Draw(draw, "##revert", Rect.FromXYWH(half + 1.0f, 0.0f, half - 2.0f, RowHeight), Icon.None, null, "Revert", null,
                         "Drop the unsaved changes. Undo brings them back", false, dirty, ToggleDot.None).Clicked() && dirty)
                 {
-                    using (ChoreoUndoSource.Current?.Group("Revert"))
+                    using (ChoreoUndo.Current?.Group("Revert"))
                         Driver!.Revert();
                 }
                 if (ToggleButton.Draw(draw, "##save_as", Rect.FromXYWH(1.0f, step, width - 2.0f, RowHeight), Icon.File, null, "Save As...", null,

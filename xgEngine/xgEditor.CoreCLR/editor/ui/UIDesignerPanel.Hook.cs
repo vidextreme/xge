@@ -121,10 +121,10 @@ namespace xgEditor.CoreCLR
                     _backdrop = int.Parse(value);
                     break;
                 case "undo":
-                    ChoreoUndoSource.Current?.Undo();
+                    ChoreoUndo.Current?.Undo();
                     break;
                 case "redo":
-                    ChoreoUndoSource.Current?.Redo();
+                    ChoreoUndo.Current?.Redo();
                     break;
                 case "save":
                     Driver!.Apply();

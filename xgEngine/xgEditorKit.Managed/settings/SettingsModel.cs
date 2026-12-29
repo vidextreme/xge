@@ -97,6 +97,9 @@ namespace xg.editor
 
         public void Revert() => Draft = (JsonObject)_saved.DeepClone();
 
+        // Replaces the draft (undo); nothing is written.
+        public void Restore(JsonObject draft) => Draft = (JsonObject)draft.DeepClone();
+
         // Writes the draft. Returns false when nothing was written (no changes, or the file is unreadable).
         public bool Apply()
         {

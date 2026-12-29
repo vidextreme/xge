@@ -1,66 +1,22 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
-using xg;
-using xg.editor;
 using xg.ui;
 
 namespace xgEditor.CoreCLR
 {
-    // Open UI Documents and UI Themes, with their tags.
-    internal sealed class UIUndoSource : IUndoSource
+    // What the History panel calls an edit of a UI Document or UI Theme.
+    internal static class UIUndo
     {
-        private static readonly ConditionalWeakTable<IAssetDriver, string> _keys = new();
-        private static int _next;
-
-        public void Collect(List<(UndoScope Scope, string State)> states, bool poll)
-        {
-            foreach (IAssetDriver driver in AssetDrafts.All)
-                if (driver is UIDocumentDriver { Error: null } document)
-                    states.Add((ScopeOf(document), document.State()));
-                else if (driver is UIThemeDriver { Error: null } theme)
-                    states.Add((ScopeOf(theme), theme.State()));
-        }
-
-        public bool IsBusy(UndoScope scope) => false;
-
-        public void Restore(UndoScope scope, string state)
-        {
-            switch (Find(scope))
-            {
-                case UIDocumentDriver document:
-                    document.RestoreState(state);
-                    break;
-                case UIThemeDriver theme:
-                    theme.RestoreState(state);
-                    break;
-            }
-        }
-
-        public static UndoScope ScopeOf(IAssetDriver driver)
-        {
-            string key = _keys.GetValue(driver, _ => $"ui#{++_next}");
-            return new UndoScope(UndoScopeKind.Asset, key, $"Asset: {Path.GetFileNameWithoutExtension(driver.Path)}");
-        }
-
-        private static IAssetDriver? Find(UndoScope scope)
-        {
-            foreach (IAssetDriver driver in AssetDrafts.All)
-                if (_keys.TryGetValue(driver, out string? key) && key == scope.Key)
-                    return driver;
-            return null;
-        }
-
-        public string Describe(UndoScope scope, string before, string after)
+        public static string Describe(IAssetDriver driver, string name, string before, string after)
         {
             JsonObject was = JsonNode.Parse(before)!.AsObject(), now = JsonNode.Parse(after)!.AsObject();
             if (!JsonNode.DeepEquals(was["tags"], now["tags"]))
                 return "Edit Tags";
             string old = was["content"]!.GetValue<string>(), content = now["content"]!.GetValue<string>();
-            string? label = Find(scope) is UIThemeDriver ? Describe(UIThemeData.Parse(old), UIThemeData.Parse(content)) : Describe(UIDocumentData.Parse(old), UIDocumentData.Parse(content));
-            return label ?? $"Edit {scope.Display.Replace("Asset: ", string.Empty)}";
+            string? label = driver is UIThemeDriver ? Describe(UIThemeData.Parse(old), UIThemeData.Parse(content)) : Describe(UIDocumentData.Parse(old), UIDocumentData.Parse(content));
+            return label ?? $"Edit {name}";
         }
 
         private static string? Describe(UIDocumentData was, UIDocumentData now)

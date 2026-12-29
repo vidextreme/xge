@@ -127,6 +127,18 @@ namespace xg.editor
 
         public void Revert(Entry entry) => entry.Profile = entry.Saved;
 
+        // Puts back settings as they were being edited (BuildProfile.ToJSON). The name stays.
+        public void Restore(Entry entry, string text) => entry.Profile = BuildProfile.Parse(entry.Profile.Name, text);
+
+        // What this user chose: the active profile, the checked ones and the folders.
+        public string UserState => _user.ToJsonString();
+
+        public void RestoreUser(string state)
+        {
+            _user = JsonNode.Parse(state)!.AsObject();
+            WriteUser();
+        }
+
         // Saves a new profile. The one a project without files has is saved with it, or it would be gone.
         public Entry Add(BuildProfile profile)
         {

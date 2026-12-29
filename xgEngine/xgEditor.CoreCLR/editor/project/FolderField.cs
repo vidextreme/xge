@@ -286,7 +286,7 @@ namespace xgEditor.CoreCLR
         private void CreateFolder(AssetDatabase assets)
         {
             _createRequested = false;
-            if (assets.CreateFolder(_selected, _newName.Text.Trim(), out string created) is string failed)
+            if (AssetUndo.CreateFolder(_selected, _newName.Text.Trim(), out string created) is string failed)
             {
                 _error = failed;
                 return;

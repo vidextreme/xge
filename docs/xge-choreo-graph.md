@@ -65,7 +65,7 @@ The left side has what belongs to the graph: pages, slots, Blackboard and signal
 
 - A **subpage** keeps a page tidy: a Terminus on the page plays it from its one Entry. Double-click the Terminus to go in, and Alt+Up to go back.
 - Comments, notes under nodes, bookmarks, reroute points (double-click a wire), the minimap and the **Arrange** styles keep large graphs readable.
-- Every change is an undo step. Undo also works in this panel during play.
+- Every change is an [undo](xge-undo.md) step. Undo also works in this panel during play.
 
 ![The menu that adds nodes](images/choreo-create-menu.png)
 

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 using xg.imui;
@@ -57,6 +58,17 @@ namespace xgEditor.CoreCLR
             Draft = written.Clone();
             assets.RequestBuild(Path);
             Debug.Log($"[RenderTextures] Saved {Path} ({written.Width} x {written.Height}, {RenderTextureAsset.UpdateLabel(written.Update)})");
+        }
+
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => Error is null ? UndoState.Write(Draft.ContentJSON(), Tags) : null;
+
+        void IUndoDraft.RestoreUndo(string state)
+        {
+            JsonObject? meta = Draft.Meta;
+            Draft = RenderTextureAsset.Parse(UndoState.Read(state, Tags).ToJsonString());
+            Draft.Meta = meta;
         }
 
         public void Revert()

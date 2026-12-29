@@ -134,6 +134,12 @@ namespace xgEditor.CoreCLR
 
         public void Revert() => Tags.Revert();
 
+        string IUndoDraft.UndoName => AssetNames.DisplayName(Path);
+
+        string? IUndoDraft.CaptureUndo() => UndoState.Write("{}", Tags);
+
+        void IUndoDraft.RestoreUndo(string state) => UndoState.Read(state, Tags);
+
         public void Dispose() => UnsavedChanges.Remove(this);
     }
 

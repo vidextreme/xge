@@ -246,7 +246,7 @@ namespace xgMCP.CoreCLR
             (SettingsFile file, _, List<string> changes) = Change(arguments);
             try
             {
-                file.Apply();
+                AssetUndo.File("Edit Physics Settings", file.Path, () => file.Apply());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

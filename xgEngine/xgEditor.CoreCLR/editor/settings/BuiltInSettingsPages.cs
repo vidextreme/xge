@@ -109,10 +109,40 @@ namespace xgEditor.CoreCLR
             public bool HasPendingChanges => PendingImage is not null;
             public string? LoadError => ManifestError;
 
+            // The images undo goes back to: the saved one when the page opened, "" for none, else the file chosen. Apply
+            // keeps a copy of the image it replaces.
+            private const string First = "saved";
+            private readonly Dictionary<string, string> _kept = new(StringComparer.Ordinal);
+            private string _savedImage = First;
+
+            string IUndoDraft.UndoName => "Project Preview Image";
+            string IUndoDraft.UndoKind => "Settings";
+            string? IUndoDraft.CaptureUndo() => PendingImage ?? _savedImage;
+            string? IUndoDraft.DescribeUndo(string before, string after) => after.Length == 0 ? "Remove Project Preview Image" : "Set Project Preview Image";
+
+            void IUndoDraft.RestoreUndo(string state) => PendingImage = state == _savedImage ? null : _kept.GetValueOrDefault(state, state);
+
+            private void Keep(string image)
+            {
+                string folder = Path.Combine(Root, "Library", "Undo");
+                Directory.CreateDirectory(folder);
+                string copy = Path.Combine(folder, $"project-thumb-{Guid.NewGuid():N}.png");
+                if (File.Exists(ThumbnailPath))
+                    File.Copy(ThumbnailPath, copy, true);
+                _kept[_savedImage] = File.Exists(ThumbnailPath) ? copy : string.Empty;
+                _savedImage = image;
+            }
+
             public void Apply()
             {
                 if (PendingImage is null)
                     return;
+                if (PendingImage.Length > 0 && string.Equals(Path.GetFullPath(PendingImage), Path.GetFullPath(ThumbnailPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    PendingImage = null;
+                    return;
+                }
+                Keep(PendingImage);
                 if (PendingImage.Length == 0)
                 {
                     if (File.Exists(ThumbnailPath))
@@ -261,6 +291,19 @@ namespace xgEditor.CoreCLR
         {
             public required AssetTags? Tags;
             public readonly List<TagDraft> Drafts = new();
+
+            string IUndoDraft.UndoName => "Tags";
+            string IUndoDraft.UndoKind => "Settings";
+
+            string? IUndoDraft.CaptureUndo() => new JsonObject(Drafts.Select(d => KeyValuePair.Create(d.Tag, (JsonNode?)new JsonObject { ["description"] = d.Description.Trim(), ["colour"] = d.Color }))).ToJsonString();
+
+            void IUndoDraft.RestoreUndo(string state)
+            {
+                JsonObject root = JsonNode.Parse(state)!.AsObject();
+                foreach (TagDraft draft in Drafts)
+                    if (root[draft.Tag] is JsonObject saved)
+                        (draft.Description, draft.Color) = (saved["description"]!.GetValue<string>(), saved["colour"]?.GetValue<string>());
+            }
 
             public bool HasPendingChanges => Drafts.Any(d => d.Description.Trim() != d.SavedDescription || d.Color != d.SavedColor);
             public string? LoadError => Tags is null ? "The asset database isn't open." : Tags.SettingsReadable ? null

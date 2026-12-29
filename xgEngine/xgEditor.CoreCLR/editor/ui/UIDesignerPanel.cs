@@ -29,7 +29,7 @@ namespace xgEditor.CoreCLR
         private string? _pendingPath;
         private string _state = "Normal";
 
-        public UIDesignerPanel() => UndoCommands.Override = ChoreoUndoSource.InPlay;
+        public UIDesignerPanel() => UndoCommands.Override = ChoreoUndo.InPlay;
 
         public override string Title => "UI Designer";
         public override string? MenuPath => "General/UI Designer";
@@ -193,7 +193,7 @@ namespace xgEditor.CoreCLR
         {
             if (Driver is not { Error: null } driver)
                 return;
-            using (ChoreoUndoSource.Current?.Group(label))
+            using (ChoreoUndo.Current?.Group(label))
             {
                 if (change() is { } refused)
                     Refuse(refused);
@@ -350,8 +350,10 @@ namespace xgEditor.CoreCLR
                 DrawPreview = (draw, rect) => draw.Icon(Icon.UIDocument, rect.Center, 28.0f, AssetIndex.UIDocumentColor),
                 Commit = path =>
                 {
+                    using IDisposable? entry = AssetUndo.Group($"Save {element.Title} as UI Document");
                     if (CreateDocument(path, UIEdit.Extract(Document, element)) is not { Length: > 0 } guid)
                         return "The document couldn't be saved (see the Console)";
+                    AssetUndo.Created(path);
                     Do($"Save {element.Title} as UI Document", () => UIEdit.UseDocument(Document, element, guid));
                     return null;
                 },
@@ -406,7 +408,7 @@ namespace xgEditor.CoreCLR
                 CloseDocument();
             if (Gui.AvailableSize.x <= 1.0f || Gui.AvailableSize.y <= 1.0f)
                 return;
-            ChoreoUndoSource.SampleInput();
+            ChoreoUndo.SampleInput();
             if (Driver is not null)
                 RunHookStep();
             DrawToolbar();
@@ -618,12 +620,12 @@ namespace xgEditor.CoreCLR
             if (ChoreoGraphView.ToolbarButton(draw, ref x, "##save", Icon.Save, "Save", unsaved ? $"Write {what}" : "No unsaved changes", false, unsaved, dot: unsaved ? ToggleDot.Accent : ToggleDot.None))
                 save();
             if (ChoreoGraphView.ToolbarButton(draw, ref x, "##revert", Icon.None, "Revert", "Drop the unsaved changes. Undo brings them back", false, unsaved))
-                using (ChoreoUndoSource.Current?.Group("Revert"))
+                using (ChoreoUndo.Current?.Group("Revert"))
                     revert();
             if (ChoreoGraphView.ToolbarButton(draw, ref x, "##save_as", Icon.None, "Save As...", "Save a copy and edit it"))
                 saveAs();
             ChoreoGraphView.ToolbarGap(draw, ref x);
-            UndoSystem? undo = ChoreoUndoSource.Current;
+            UndoSystem? undo = ChoreoUndo.Current;
             if (ChoreoGraphView.ToolbarButton(draw, ref x, "##undo", Icon.Undo, null, undo is { Cursor: > 0 } ? $"Undo {undo.Entries[undo.Cursor - 1].Label} (Ctrl+Z)" : "Nothing to undo", false, undo?.CanUndo == true))
                 undo!.Undo();
             if (ChoreoGraphView.ToolbarButton(draw, ref x, "##redo", Icon.Redo, null, undo is { CanRedo: true } && undo.Cursor < undo.Entries.Count ? $"Redo {undo.Entries[undo.Cursor].Label} (Ctrl+Shift+Z)" : "Nothing to redo", false, undo?.CanRedo == true))

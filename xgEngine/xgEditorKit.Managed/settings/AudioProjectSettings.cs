@@ -146,6 +146,16 @@ namespace xg.editor
 
         public void ClearMoves() => _moves.Clear();
 
+        // Every bus followed since the last save, new ones included; undo keeps them with the settings.
+        public IReadOnlyDictionary<string, string> Followed => _moves;
+
+        public void RestoreMoves(IEnumerable<KeyValuePair<string, string>> moves)
+        {
+            _moves.Clear();
+            foreach ((string from, string to) in moves)
+                _moves[from] = to;
+        }
+
         private void Move(string from, string to)
         {
             foreach (string key in _moves.Keys.ToList())

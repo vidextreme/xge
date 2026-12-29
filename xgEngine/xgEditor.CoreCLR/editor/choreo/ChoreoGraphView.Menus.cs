@@ -223,7 +223,7 @@ namespace xgEditor.CoreCLR
         // Moves overridden values into the Step asset: one, or all of them.
         private void ApplyToAsset(ChoreoNode node, ChoreoParamDesc? only = null)
         {
-            using (ChoreoUndoSource.Current?.Group(only is null ? "Apply to Asset" : $"Apply {only.Label} to Asset"))
+            using (ChoreoUndo.Current?.Group(only is null ? "Apply to Asset" : $"Apply {only.Label} to Asset"))
             {
                 Dictionary<string, System.Text.Json.Nodes.JsonNode?> moved = node.Values.Where(v => only is null || v.Key == only.Name || only.Former.Contains(v.Key)).ToDictionary(v => v.Key, v => v.Value?.DeepClone());
                 Driver!.EditStep(node.Asset, step =>
@@ -260,9 +260,11 @@ namespace xgEditor.CoreCLR
         {
             ChoreoStepData step = new() { Step = node.Step, Values = node.Values.DeepClone().AsObject() };
             int at = path.LastIndexOf('/');
+            using IDisposable? entry = AssetUndo.Group("Save as Step Asset");
             string? created = AssetTemplates.CreateStep(at > 0 ? path[..at] : AssetIndex.RootFolder, path[(at + 1)..], step);
             if (created is null || ProjectService.Assets?.GuidOf(created) is not { } guid)
                 return "The Step asset couldn't be saved (see the Console)";
+            AssetUndo.Created(created);
             Do("Save as Step Asset", _ =>
             {
                 node.Asset = guid;

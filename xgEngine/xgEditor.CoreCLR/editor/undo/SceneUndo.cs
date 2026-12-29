@@ -6,7 +6,7 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // Wires the undo system to the editor: registers UndoSystem as Tools.Undo, adds the scene source and the selection
+    // Wires the undo system to the editor: registers UndoSystem as Tools.Undo, adds the scene and draft sources and the selection
     // resolver, and suspends undo in play mode.
     public static class SceneUndo
     {
@@ -20,10 +20,7 @@ namespace xgEditor.CoreCLR
             undo.Suspended = () => PlayMode.IsActive;
             undo.Busy = () => TransformTool.IsDragging || SceneManager.HoldDirtyCheck;
             undo.AddSource(new SceneUndoSource(resolver));
-            undo.AddSource(new MaterialUndoSource());
-            undo.AddSource(new ArchetypeUndoSource());
-            undo.AddSource(new ChoreoUndoSource());
-            undo.AddSource(new UIUndoSource());
+            undo.AddSource(new UndoDraftSource());
             if (Subsystem.Get<Tools>() is { } tools)
             {
                 tools.Undo = undo;
@@ -34,7 +31,7 @@ namespace xgEditor.CoreCLR
         public static void Update()
         {
             System?.Tick();
-            ChoreoUndoSource.Update();
+            ChoreoUndo.Update();
             UndoTest.Update();
         }
 

@@ -14,7 +14,39 @@ namespace xgEditor.CoreCLR
         private readonly Dictionary<string, AudioEventFile> _drafts = new(StringComparer.Ordinal);
         private readonly Dictionary<string, AudioEventFile> _bases = new(StringComparer.Ordinal);
         private readonly HashSet<string> _changedOnDisk = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, EventUndo> _undo = new(StringComparer.Ordinal);
         private int _version = -1;
+
+        // The undo of one event's draft.
+        private sealed class EventUndo(AudioEventsDriver driver, string guid) : IUndoDraft
+        {
+            public string UndoName => driver._drafts.GetValueOrDefault(guid)?.Id ?? guid;
+            public string UndoKind => "Audio Event";
+
+            public string? CaptureUndo() => driver._drafts.GetValueOrDefault(guid)?.ToJSON().ToJsonString();
+
+            public void RestoreUndo(string state)
+            {
+                if (driver._drafts.ContainsKey(guid))
+                    driver._drafts[guid] = AudioEventFile.Parse(state);
+            }
+        }
+
+        private AudioEventFile Track(string guid, AudioEventFile draft)
+        {
+            _drafts[guid] = draft;
+            if (_undo.TryAdd(guid, new EventUndo(this, guid)))
+                UndoDrafts.Add(_undo[guid]);
+            return draft;
+        }
+
+        private void Forget(string guid)
+        {
+            _drafts.Remove(guid);
+            _bases.Remove(guid);
+            if (_undo.Remove(guid, out EventUndo? undo))
+                UndoDrafts.Remove(undo);
+        }
 
         public static AudioEventsDriver Shared { get; } = new();
 
@@ -35,7 +67,7 @@ namespace xgEditor.CoreCLR
             if (AudioEventLibrary.Find(guid)?.File is not { } saved)
                 return null;
             _bases[guid] = saved.Clone();
-            return _drafts[guid] = saved.Clone();
+            return Track(guid, saved.Clone());
         }
 
         public void Sync()
@@ -50,10 +82,7 @@ namespace xgEditor.CoreCLR
                 if (saved is null)
                 {
                     if (!isNew && !IsDirty(guid))
-                    {
-                        _drafts.Remove(guid);
-                        _bases.Remove(guid);
-                    }
+                        Forget(guid);
                     continue;
                 }
                 if (!_bases.TryGetValue(guid, out AudioEventFile? b) || b.SameAs(saved))
@@ -67,7 +96,10 @@ namespace xgEditor.CoreCLR
                     Debug.LogWarning($"[AudioEvents] {saved.Id} changed on disk; your unsaved edits are kept");
                 }
                 else
+                {
                     _drafts[guid] = saved.Clone();
+                    UndoDrafts.Settle(_undo[guid]);
+                }
                 _bases[guid] = saved.Clone();
             }
         }
@@ -83,8 +115,14 @@ namespace xgEditor.CoreCLR
             if (error is not null)
                 return null;
             _bases[file.Guid] = file.Clone();
-            _drafts[file.Guid] = file.Clone();
+            Track(file.Guid, file.Clone());
             Debug.Log($"[AudioEvents] Created {file.Id}");
+            AssetUndo.Record($"Create {file.Id}", $"Audio Event: {file.Id}", () =>
+            {
+                if (Draft(file.Guid) is { } now && !now.SameAs(file))
+                    throw new InvalidOperationException($"{file.Id} was changed after it was created, so it stays");
+                Check(Remove(file.Guid));
+            }, () => PutBack(file, file, []));
             return file.Guid;
         }
 
@@ -161,7 +199,10 @@ namespace xgEditor.CoreCLR
             {
                 AudioEventFile? draft = Draft(entry.Guid);
                 if (draft is not null && moves.TryGetValue(draft.Bus, out string? draftBus))
+                {
                     draft.Bus = draftBus;
+                    UndoDrafts.Settle(_undo[entry.Guid]);
+                }
                 if (!moves.TryGetValue(entry.File!.Bus, out string? bus))
                     continue;
                 AudioEventFile saved = entry.File.Clone();
@@ -184,12 +225,42 @@ namespace xgEditor.CoreCLR
 
         public string? Delete(string guid)
         {
+            if (AudioEventLibrary.Find(guid)?.File?.Clone() is not { } saved)
+                return Remove(guid);
+            AudioEventFile draft = Draft(guid)?.Clone() ?? saved;
+            List<(string Clip, AudioEventSettings Settings)> clips = saved.Variations
+                .Select(v => (v.Clip, AudioEventLibrary.ClipPath(v.Clip) is { } path ? AudioEventLibrary.ClipSettings(path) : null))
+                .Where(c => c.Item2 is not null).Select(c => (c.Clip, c.Item2!)).ToList();
+            if (Remove(guid) is { } error)
+                return error;
+            AssetUndo.Record($"Remove {saved.Id}", $"Audio Event: {saved.Id}", () => PutBack(saved, draft, clips), () => Check(Remove(guid)));
+            return null;
+        }
+
+        private static void Check(string? error)
+        {
+            if (error is not null)
+                throw new InvalidOperationException(error);
+        }
+
+        // Writes a removed event again, with its unsaved edits and what its clips were used as.
+        private void PutBack(AudioEventFile saved, AudioEventFile draft, IEnumerable<(string Clip, AudioEventSettings Settings)> clips)
+        {
+            Check(AudioEventLibrary.Save(saved.Clone()));
+            _bases[saved.Guid] = saved.Clone();
+            Track(saved.Guid, draft.Clone());
+            foreach ((string clip, AudioEventSettings settings) in clips)
+                if (AudioEventLibrary.ClipPath(clip) is { } path && AudioEventLibrary.ClipSettings(path) != settings)
+                    AudioEventLibrary.SetClipUseAs(path, settings.UseAs, settings.OldUsesPlay);
+        }
+
+        private string? Remove(string guid)
+        {
             AudioEventFile? saved = AudioEventLibrary.Find(guid)?.File;
             string? error = AudioEventLibrary.Delete(guid);
             if (error is not null)
                 return error;
-            _drafts.Remove(guid);
-            _bases.Remove(guid);
+            Forget(guid);
             if (saved is not null)
             {
                 List<AudioEventFile> after = AudioEventLibrary.Entries.Where(e => e.File is not null).Select(e => e.File!).ToList();

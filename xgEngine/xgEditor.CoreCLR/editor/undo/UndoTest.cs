@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Text.Json.Nodes;
 using xg;
 using xg.editor;
 
@@ -8,7 +9,11 @@ namespace xgEditor.CoreCLR
 {
     // Hook XG_UI_TEST_UNDO=<step>,<step>,...: one step every 40 frames from frame 300, the state logged 30 frames after
     // each. Steps: select:<actor>, rename:<actor>=<name>, create:<name>, destroy:<actor>, move:<actor>=x;y;z,
-    // scenemood:<mood path> (the active scene's mood), undo, redo, run:Undo|Redo (the ribbon commands), jump=<cursor>, clear, open (the History panel).
+    // scenemood:<mood path> (the active scene's mood), undo, redo, run:Undo|Redo (the ribbon commands), jump=<cursor>, clear, open (the History panel), quit.
+    // Drafts: asset:<path> (selects it), roundtrip (puts back the state of every open draft and compares), set:<draft name>/<member>.<member>=<JSON value> (edits one), save:<draft name>, openasset:<path>, openkits,
+    // newbus:<bus>, renamebus:<bus>=<name>, savemixer, saveevents.
+    // Files: newmaterial:<path>, newfolder:<path>, renameasset:<path>=<name>, tag|untag:<path>=<tag>, bookmark:<path>, addprofile:<name>,
+    // renameprofile:<name>=<name>, removeprofile:<name>, activeprofile:<name>, newevent|removeevent:<Event ID>.
     internal static class UndoTest
     {
         private const int StartFrame = 300;
@@ -18,6 +23,8 @@ namespace xgEditor.CoreCLR
         private static readonly string[]? _steps = Environment.GetEnvironmentVariable("XG_UI_TEST_UNDO") is { Length: > 0 } hook ? hook.Split(',') : null;
         private static int _frame;
         private static HistoryPanel? _focus;
+        private static readonly List<string> _paths = new();
+        private static string? _watched;
 
         public static void Update()
         {
@@ -112,10 +119,138 @@ namespace xgEditor.CoreCLR
                     if (Subsystem.Get<Tools>()?.OpenPanel<HistoryPanel>() is { } panel)
                         _focus = panel;
                     break;
+                case "quit":
+                    ScriptRuntime.RequestQuit();
+                    break;
+                case "asset":
+                    Selection.Set(new AssetRef(rest));
+                    break;
+                case "openasset":
+                    if (PrefabAsset.IsPrefab(rest))
+                        PrefabEditorPanel.Open(rest);
+                    else if (ChoreoGraphAsset.IsChoreoGraph(rest))
+                        ChoreoGraphEditorPanel.Open(rest);
+                    else if (UIAssetFiles.IsTheme(rest))
+                        UIThemeEditorPanel.Open(rest);
+                    else
+                        UIDesignerPanel.Open(rest);
+                    break;
+                case "openkits":
+                    Subsystem.Get<Tools>()?.OpenPanel<KitsPanel>();
+                    break;
+                case "newbus":
+                    AudioMixerDriver.Shared.Draft.Create(rest, AudioMixer.Master);
+                    AudioMixerDriver.Shared.Changed();
+                    break;
+                case "renamebus" when rest.Split('=') is [string bus, string busName]:
+                    AudioMixerDriver.Shared.Draft.Rename(bus, busName);
+                    AudioMixerDriver.Shared.Changed();
+                    break;
+                case "saveevents":
+                    AudioEventsDriver.Shared.Save();
+                    break;
+                case "savemixer":
+                    AudioMixerDriver.Shared.Save();
+                    break;
+                case "save":
+                    if (UndoDrafts.All.FirstOrDefault(d => d.UndoName == rest && d is IToolDriver) is IToolDriver saved)
+                        saved.Apply();
+                    break;
+                case "roundtrip":
+                    foreach (IUndoDraft draft in UndoDrafts.All)
+                        RoundTrip(draft);
+                    break;
+                case "set":
+                    Set(rest);
+                    break;
+                case "newmaterial":
+                    using (AssetUndo.Group($"Create Material {AssetNames.DisplayName(rest)}"))
+                    {
+                        _paths.Add(rest);
+                        if (AssetTemplates.CreateMaterial(rest[..rest.LastIndexOf('/')], rest[(rest.LastIndexOf('/') + 1)..]) is { } made)
+                            AssetUndo.Created(made);
+                    }
+                    break;
+                case "newfolder":
+                    _paths.Add(rest);
+                    AssetUndo.CreateFolder(rest[..rest.LastIndexOf('/')], rest[(rest.LastIndexOf('/') + 1)..], out _);
+                    break;
+                case "renameasset" when rest.Split('=') is [string path, string newName]:
+                    _paths.Add(path);
+                    _paths.Add(path[..(path.LastIndexOf('/') + 1)] + newName);
+                    if (AssetUndo.Rename(path, newName) is { } failed)
+                        Debug.LogWarning($"[Undo] Test: {failed}");
+                    break;
+                case "tag" when rest.Split('=') is [string tagged, string tag]:
+                    _paths.Add(tagged);
+                    ProjectService.Assets?.Tags.Add(tagged, tag);
+                    break;
+                case "untag" when rest.Split('=') is [string untagged, string old]:
+                    _paths.Add(untagged);
+                    ProjectService.Assets?.Tags.Remove(untagged, old);
+                    break;
+                case "bookmark":
+                    ProjectService.Assets?.Bookmarks.AddItem(rest);
+                    break;
+                case "addprofile":
+                    BuildProfiles.Add(BuildProfiles.Current!, BuildProfile.Create(rest, BuildProfile.CurrentSystem, true));
+                    break;
+                case "renameprofile" when rest.Split('=') is [string profile, string renamedTo] && BuildProfiles.Current?.Find(profile) is { } entry:
+                    BuildProfileCommands.RenameTo(BuildProfiles.Current, entry, renamedTo);
+                    break;
+                case "removeprofile" when BuildProfiles.Current?.Find(rest) is { } removed:
+                    BuildProfiles.Remove(BuildProfiles.Current, removed);
+                    break;
+                case "activeprofile" when BuildProfiles.Current?.Find(rest) is { } active:
+                    BuildProfiles.SetActive(active);
+                    break;
+                case "newevent":
+                    AudioEventsDriver.Shared.Create(rest, out _);
+                    break;
+                case "removeevent" when AudioEventLibrary.FindId(rest) is { } removedEvent:
+                    AudioEventsDriver.Shared.Delete(removedEvent.Guid);
+                    break;
                 default:
                     Debug.LogWarning($"[Undo] Test: unknown step {step}");
                     break;
             }
+        }
+
+        private static void RoundTrip(IUndoDraft draft)
+        {
+            string name = $"{draft.UndoKind}: {draft.UndoName} ({draft.GetType().Name})";
+            if (draft.CaptureUndo() is not { } before)
+            {
+                Debug.Log($"[Undo] Test round trip {name}: nothing to keep");
+                return;
+            }
+            draft.RestoreUndo(before);
+            string? after = draft.CaptureUndo();
+            bool pending = draft is IToolDriver { HasPendingChanges: true };
+            if (after == before && !pending)
+                Debug.Log($"[Undo] Test round trip {name}: same, {before.Length} characters");
+            else
+                Debug.LogWarning($"[Undo] Test round trip {name}: DIFFERS, pending {pending}: {UndoLabels.Describe(draft.UndoName, before, after ?? "{}")}");
+        }
+
+        private static void Set(string text)
+        {
+            int slash = text.IndexOf('/'), equals = text.IndexOf('=');
+            string name = text[..slash];
+            _watched = name;
+            if (AudioEventLibrary.Entries.FirstOrDefault(e => e.Id == name) is { } audioEvent)
+                AudioEventsDriver.Shared.Draft(audioEvent.Guid);
+            if (UndoDrafts.All.FirstOrDefault(d => d.UndoName == name && d.CaptureUndo() is not null) is not { } draft)
+            {
+                Debug.LogWarning($"[Undo] Test: no open draft {name}");
+                return;
+            }
+            JsonNode root = JsonNode.Parse(draft.CaptureUndo()!)!, node = root;
+            string[] members = text[(slash + 1)..equals].Split('.');
+            foreach (string member in members[..^1])
+                node = int.TryParse(member, out int index) ? node[index]! : node[member]!;
+            node[members[^1]] = JsonNode.Parse(text[(equals + 1)..]);
+            draft.RestoreUndo(root.ToJsonString());
         }
 
         private static ActorID? Find(string name)
@@ -130,6 +265,13 @@ namespace xgEditor.CoreCLR
 
         private static void Dump()
         {
+            foreach (string path in _paths.Distinct())
+                if (ProjectService.Assets is { } assets)
+                    Debug.Log($"[Undo] Test file {path}: {(Path.Exists(assets.FullPath(path)) ? "exists" : "missing")}, GUID {assets.GuidOf(path)}, tags [{string.Join(", ", assets.Tags.Get(path))}]");
+            if (BuildProfiles.Current is { } profiles)
+                Debug.Log($"[Undo] Test profiles: {string.Join(", ", profiles.Entries.Select(e => e.Profile.Name + (e.HasChanges ? "*" : string.Empty)))}, active {profiles.Active.Profile.Name}; bookmarks {ProjectService.Assets?.Bookmarks.Items.Count}; events {string.Join(", ", AudioEventLibrary.Entries.Where(e => e.File is not null).Select(e => e.Id))}");
+            if (_watched is not null && UndoDrafts.All.FirstOrDefault(d => d.UndoName == _watched && d.CaptureUndo() is not null) is { } draft)
+                Debug.Log($"[Undo] Test draft {_watched}: {System.Text.RegularExpressions.Regex.Replace(draft.CaptureUndo()!, "\\s+", " ")}, unsaved {draft is IToolDriver { HasPendingChanges: true }}");
             Debug.Log($"[Undo] Test: scene mood \"{SceneManager.Active?.Settings.Mood}\", unsaved {SceneManager.Active?.IsDirty}");
             if (SceneUndo.System is not { } undo)
                 return;

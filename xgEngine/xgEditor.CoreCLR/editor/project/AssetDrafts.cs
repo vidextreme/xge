@@ -6,8 +6,8 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // A driver that edits a draft of one asset file.
-    public interface IAssetDriver : IToolDriver
+    // A driver that edits a draft of one asset file. Its edits are undone through IUndoDraft while it is open.
+    public interface IAssetDriver : IToolDriver, IUndoDraft
     {
         string Path { get; }
 
@@ -24,10 +24,26 @@ namespace xgEditor.CoreCLR
         // Every open driver (asset editors and inspector tools), oldest first.
         public static IReadOnlyList<IAssetDriver> All => Open();
 
-        public static void Add(IAssetDriver driver) => _drivers.Add(new WeakReference<IAssetDriver>(driver));
+        public static void Add(IAssetDriver driver)
+        {
+            _drivers.Add(new WeakReference<IAssetDriver>(driver));
+            UndoDrafts.Add(driver);
+        }
 
-        public static void Remove(IAssetDriver driver) =>
+        public static void Remove(IAssetDriver driver)
+        {
             _drivers.RemoveAll(r => !r.TryGetTarget(out IAssetDriver? open) || ReferenceEquals(open, driver));
+            UndoDrafts.Remove(driver);
+        }
+
+        // Takes the drafts of an asset as they are now for known to undo, after something other than an edit of theirs
+        // changed them (its tags written at once).
+        public static void Settle(string path)
+        {
+            foreach (IUndoDraft draft in UndoDrafts.All)
+                if (draft is IAssetDriver driver ? IsSame(driver.Path, path) : draft is IUnsavedDraft unsaved && IsSame(unsaved.Path, path))
+                    UndoDrafts.Settle(draft);
+        }
 
         // The first asset with unsaved changes among this asset or, for a folder, the assets in it; null when there is none.
         public static string? Unsaved(string path) =>
@@ -47,7 +63,10 @@ namespace xgEditor.CoreCLR
                 if (driver.HasPendingChanges)
                     Debug.LogWarning($"[Assets] {path} was saved, but it also has unsaved changes in another view. Saving those replaces what was saved now.");
                 else
+                {
                     driver.Reload();
+                    UndoDrafts.Settle(driver);
+                }
             }
         }
 
