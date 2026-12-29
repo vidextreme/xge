@@ -332,6 +332,8 @@ namespace xg::ui
             FT_Done_Face(font.Face);
         font.Shaper = nullptr;
         font.Face = nullptr;
+        font.PixelSize = 0;
+        font.Variable = false;
         font.Data.clear();
     }
 

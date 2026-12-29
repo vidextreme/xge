@@ -203,6 +203,25 @@ namespace
         XG_VERIFY("regular isn't the font's thin default, and bold is wider", thin.Width > 15.0f && thick.Width > thin.Width + 5.0f);
     }
 
+    // A font file that changed is read again, and its letters keep their size.
+    void TestReload(Fonts& fonts)
+    {
+        const ShapedText shaped = fonts.Shape("\u05E9");
+        const ShapedGlyph letter = shaped.Glyphs[0];
+        AtlasGlyph field;
+        AtlasGlyph picture;
+        AtlasGlyph fieldAgain;
+        AtlasGlyph pictureAgain;
+        XG_CHECK(fonts.Text.GetDistanceGlyph(letter.Font, letter.Glyph, false, field));
+        fonts.Text.Invalidate(FontGUID(1));
+        const bool hasField = fonts.Text.GetDistanceGlyph(letter.Font, letter.Glyph, false, fieldAgain);
+        XG_VERIFY("distance fields keep their size when a font is read again", hasField && fieldAgain.Width == field.Width && fieldAgain.Height == field.Height);
+        XG_CHECK(fonts.Text.GetGlyph(letter.Font, letter.Glyph, false, 40.0f, 0, picture));
+        fonts.Text.Invalidate(FontGUID(1));
+        const bool hasPicture = fonts.Text.GetGlyph(letter.Font, letter.Glyph, false, 40.0f, 0, pictureAgain);
+        XG_VERIFY("pictures of letters keep their size when a font is read again", hasPicture && pictureAgain.Width == picture.Width && pictureAgain.Height == picture.Height);
+    }
+
     void TestDirection(Fonts& fonts)
     {
         const std::string shalom = "\u05E9\u05DC\u05D5\u05DD";
@@ -439,6 +458,7 @@ namespace
             return;
         TestShapes(fonts);
         TestWeights(fonts);
+        TestReload(fonts);
         TestDirection(fonts);
         TestBreaks(fonts);
         TestLetters();
