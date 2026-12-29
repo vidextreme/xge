@@ -14,6 +14,7 @@
       }
     ],
     "names": {
+      "7b1f4c02d86e4f5b9a3c61e85d20f79a": "Assets/Moods/Dark Hall.xpp",
       "f411184dda8a4b5fb150e356aae5a9cd": "Assets/Moods/KatamariDemoSee.xpp"
     }
   },
@@ -23855,8 +23856,8 @@
                 "type": "xg.AssetReference",
                 "value": {
                   "Guid": {
-                    "Hi": 5865292021492045014,
-                    "Lo": 12078497660134636800
+                    "Hi": 11473209344548949326,
+                    "Lo": 12229915044966889668
                   }
                 }
               },
@@ -24041,8 +24042,8 @@
                 "type": "xg.AssetReference",
                 "value": {
                   "Guid": {
-                    "Hi": 5865292021492045014,
-                    "Lo": 12078497660134636800
+                    "Hi": 11473209344548949326,
+                    "Lo": 12229915044966889668
                   }
                 }
               },
@@ -24227,8 +24228,8 @@
                 "type": "xg.AssetReference",
                 "value": {
                   "Guid": {
-                    "Hi": 5865292021492045014,
-                    "Lo": 12078497660134636800
+                    "Hi": 11473209344548949326,
+                    "Lo": 12229915044966889668
                   }
                 }
               },
@@ -24413,8 +24414,8 @@
                 "type": "xg.AssetReference",
                 "value": {
                   "Guid": {
-                    "Hi": 5865292021492045014,
-                    "Lo": 12078497660134636800
+                    "Hi": 11473209344548949326,
+                    "Lo": 12229915044966889668
                   }
                 }
               },
@@ -24599,8 +24600,8 @@
                 "type": "xg.AssetReference",
                 "value": {
                   "Guid": {
-                    "Hi": 5865292021492045014,
-                    "Lo": 12078497660134636800
+                    "Hi": 11473209344548949326,
+                    "Lo": 12229915044966889668
                   }
                 }
               },
@@ -24785,8 +24786,8 @@
                 "type": "xg.AssetReference",
                 "value": {
                   "Guid": {
-                    "Hi": 5865292021492045014,
-                    "Lo": 12078497660134636800
+                    "Hi": 11473209344548949326,
+                    "Lo": 12229915044966889668
                   }
                 }
               },
@@ -39463,6 +39464,74 @@
               "value": 8
             }
           }
+        }
+      ]
+    },
+    {
+      "id": "d4a86e1f05c74b2e93fb7a6018ce52d9",
+      "name": "Dark Hall Mood",
+      "parent": null,
+      "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "transform": {
+        "position": [
+          34.5,
+          4.1,
+          5.94
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "a94e27c3f1d0586b",
+          "type": "xg.MoodZone, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Mood": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 8871893366047919963,
+                    "Lo": 11113865631066290074
+                  }
+                }
+              },
+              "Shape": {
+                "type": "xg.MoodZoneShape",
+                "value": "Box"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Weight": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "BlendDistance": {
+                "type": "System.Single",
+                "value": 3
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 19.4,
+                  "y": 5.2,
+                  "z": 21.2
+                }
+              }
+            }
+          ]
         }
       ]
     }

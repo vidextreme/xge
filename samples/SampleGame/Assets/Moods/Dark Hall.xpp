@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "7b1f4c02d86e4f5b9a3c61e85d20f79a",
+    "tags": [
+      "katamari",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "mood",
+        "path": "",
+        "guid": "c2e95a7738b1467c8f04d6b31e9a7c55"
+      }
+    ]
+  },
+  "audio": "override",
+  "features": {
+    "xg.Environment": {
+      "Ambient": [
+        0.38,
+        0.3,
+        0.85,
+        1
+      ],
+      "AmbientIntensity": 0.3,
+      "SkyColor": [
+        0.16,
+        0.1,
+        0.34,
+        1
+      ],
+      "Fog": 1,
+      "FogColor": [
+        0.2,
+        0.12,
+        0.42,
+        1
+      ],
+      "FogStart": 6,
+      "FogDensity": 0.035,
+      "Exposure": 1.05
+    },
+    "sample.Bloom": {
+      "Threshold": 0.85,
+      "Intensity": 0.8,
+      "Scatter": 0.75,
+      "Softness": 2
+    },
+    "sample.ColorAdjust": {
+      "Contrast": 0.15,
+      "Saturation": 0.25
+    },
+    "sample.Vignette": {
+      "Intensity": 0.55,
+      "Color": [
+        0.06,
+        0.0,
+        0.14,
+        1
+      ]
+    },
+    "xg.Reverb": {
+      "Wet": 0.45,
+      "Decay": 2.4
+    }
+  }
+}

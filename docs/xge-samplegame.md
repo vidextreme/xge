@@ -39,7 +39,7 @@ In the Navigator, open `Assets/Scenes`, double-click a scene and press **Play**.
 | Scene | Shows | Read more |
 | --- | --- | --- |
 | **MainMenu** | The game's title and menu, and the project's Start Scene | [Making game UI](xge-ui.md) |
-| **KatamariDemoSee** | Level 1: physics, triggers, prefabs, controls, lights, sounds and music | [Below](#katamari-demo-see) |
+| **KatamariDemoSee** | Level 1: physics, triggers, prefabs, controls, lights, a Mood Zone, sounds and music | [Below](#katamari-demo-see) |
 | **BallUI** | The HUD, pause menu and results, opened by the game next to every level | [A whole game](xge-ui.md#a-whole-game-katamari-demo-see) |
 | **Circus** | Parents and children, archetypes, materials, scripts, a mirror, Mood Zones, and every type of light | [Components](xge-components.md), [Archetypes](xge-archetype-editor.md), [Render textures](xge-rendergraph.md#render-textures) |
 | **Physics** | A ball rolls into a pyramid of crates, and a chest with a hinged lid | [Physics](xge-physics.md) |
@@ -84,6 +84,7 @@ All of these numbers are fields in the Inspector.
 | Course | [Checkpoint.cs](../samples/SampleGame/Assets/Scripts/Checkpoint.cs), [FallZone.cs](../samples/SampleGame/Assets/Scripts/FallZone.cs), [Goal.cs](../samples/SampleGame/Assets/Scripts/Goal.cs) | Small triggers with one job each |
 | Obstacles | [MovingObstacle.cs](../samples/SampleGame/Assets/Scripts/MovingObstacle.cs) | Kinematic bodies that push the ball, with their path drawn as a [gizmo](xge-components.md#gizmos) |
 | Many lamps | [NearestLights.cs](../samples/SampleGame/Assets/Scripts/Rendering/NearestLights.cs) | A view uses at most 8 lights besides ambient ones, so only those near the ball are on |
+| Dark Hall | No script | A [Mood Zone](xge-rendergraph.md#moods-and-mood-zones), the actor Dark Hall Mood. Its mood changes the fog, the ambient light, the glow and the echo. The look follows the camera and the echo the listener, both on Main Camera |
 | Levels and menus | [GameRunner.cs](../samples/SampleGame/Assets/Scripts/GameRunner.cs) | Hooks without an actor, and [loading scenes](xge-scenes.md#runtime-loading) |
 | UI | [BallHUD.cs](../samples/SampleGame/Assets/Scripts/UI/BallHUD.cs), [BallMenus.cs](../samples/SampleGame/Assets/Scripts/UI/BallMenus.cs) | Values for UI Documents, and Steps for their graphs |
 
@@ -276,7 +277,7 @@ A kit's scripts can't use the project's scripts. When the game should work witho
 | `Editor` | Editor scripts, which never ship: an arrange tool, two property drawers and a component preview. See its [README](../samples/SampleGame/Assets/Editor/README.md) |
 | `Prefabs`, `Archetypes`, `Characters` | Things to place |
 | `UI`, `Choreo`, `Controls` | UI Documents and themes, graphs, and Control Profiles |
-| `Materials`, `Shaders`, `Physics`, `Profiles`, `Pipelines` | Looks and surfaces |
+| `Materials`, `Shaders`, `Physics`, `Moods`, `Profiles`, `Pipelines` | Looks and surfaces |
 | `Sounds`, `Fonts`, `Icons` | Media |
 
 **Tags** help to find what belongs together: `katamari`, `circus` and so on say where an asset is used, `gameplay`, `audio` and so on what it is for. The star in the Navigator's toolbar has saved searches such as `katamari audio`. Descriptions are in **Project Settings > Tags**.

@@ -23,6 +23,7 @@ Open [Scenes/MainMenu](Scenes/MainMenu.xcs) (the project's Start Scene) and pres
 
 - **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls. Hold the right mouse button and move the mouse to look around, or use the arrow keys or the right stick. R or North goes back to the last checkpoint. Esc, P or Start pauses.
 - **Course**: Play Mat, Climb, Gate A (1.6 m), Bumper Yard, Dark Hall, Gate B (2.4 m), Goal. The lamps on a gate turn green when the ball is large enough.
+- **Dark Hall Mood** (group Lights) is a Mood Zone around the Dark Hall with the mood [Dark Hall](Moods/Dark%20Hall.xpp): violet fog, a stronger glow, darker edges and a long echo. It fades in over the last 3 m before the entrance. Select it to change the mood, and open Window > General > Mood Map to watch it take over.
 - Hitting a wall hard knocks the last things off the ball. Falling puts it back at the checkpoint.
 - **Game UI**: [Mainmenu](UI/Mainmenu.xui) is the title and the menu. The size, clock, messages, pause menu and results are in `UI/Ball`, on the actors of [Scenes/BallUI](Scenes/BallUI.xcs), which GameRunner loads next to every level. The look comes from [BallTheme](UI/BallTheme.xut), the animations and buttons from the Choreo Graphs in `Choreo`.
 - **UI sounds** are audio events on the UI bus (`UIMove`, `UIClick`, `UIOpen` and so on, clips in `Sounds/UI`). The graphs play them with the Steps Button Sounds and Play UI Sound. The pause menu holds the level's Audio Sources, so its own sounds are still heard.
