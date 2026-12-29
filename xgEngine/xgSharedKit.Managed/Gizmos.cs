@@ -191,6 +191,12 @@ namespace xg
             }
         }
 
+        // The size of a marker that looks about the same at any distance from the Scene camera, up to a limit.
+        internal static float MarkerSize(float distance) => MathF.Min(distance * MarkerScale, MarkerMax);
+
+        private const float MarkerScale = 0.035f;
+        private const float MarkerMax = 1.0f;
+
         internal static void Add(IDrawGizmos drawer, Actor actor) => _drawers[drawer] = actor;
 
         internal static void Remove(IDrawGizmos drawer) => _drawers.Remove(drawer);

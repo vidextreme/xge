@@ -179,7 +179,7 @@ namespace xg
             if (distance < 0.01f)
                 return;
             pose = Unscaled(pose);
-            float size = MarkerSize(distance);
+            float size = Gizmos.MarkerSize(distance);
             Color color = Enabled ? GizmoColor(data.Color) : new Color(0.2f, 0.2f, 0.2f, 1.0f);
             bool full = context.IsSelected || LightGizmos.ShowRanges;
             Color range = new(color.r, color.g, color.b, context.IsSelected ? 1.0f : 0.8f);
@@ -249,7 +249,7 @@ namespace xg
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static void RangeLines(LightData data, TransformData world, Vector3 camera, List<DebugLine> lines)
         {
-            float size = MarkerSize((camera - new Vector3(world.PositionX, world.PositionY, world.PositionZ)).Length());
+            float size = Gizmos.MarkerSize((camera - new Vector3(world.PositionX, world.PositionY, world.PositionZ)).Length());
             Gizmos.Capture(lines, () => DrawRange(data, Unscaled(world), size, xg.math.Color.White(), xg.math.Color.White()));
         }
 
@@ -266,7 +266,7 @@ namespace xg
         public static bool RaycastMarker(in LightData data, in TransformData world, Vector3 camera, Vector3 origin, Vector3 direction, out float distance)
         {
             Vector3 start = new(world.PositionX, world.PositionY, world.PositionZ);
-            float size = MarkerSize((camera - start).Length());
+            float size = Gizmos.MarkerSize((camera - start).Length());
             float length = data.Type switch
             {
                 LightType.Spot => size * SpotMarkerLength,
@@ -288,15 +288,11 @@ namespace xg
             return size > 0.0f && distance > 0.0f && (nearest - direction * distance).LengthSquared() <= size * size;
         }
 
-        private static float MarkerSize(float distance) => MathF.Min(distance * GizmoMarkerScale, GizmoMarkerMax);
-
         private const float SpotMarkerLength = 2.0f;
         private const float SunMarkerLength = 3.0f;
         private const float SunRangeLength = 8.0f;
         private const float DefaultRange = 10.0f;
         private const float DefaultSpotAngle = 45.0f;
-        private const float GizmoMarkerScale = 0.035f;
-        private const float GizmoMarkerMax = 1.0f;
 
         // The light's color at full brightness, so the lines of a dark light stay visible; white for a black one.
         private static Color GizmoColor(in Color color)

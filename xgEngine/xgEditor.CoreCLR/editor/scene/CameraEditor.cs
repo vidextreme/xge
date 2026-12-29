@@ -222,22 +222,32 @@ namespace xgEditor.CoreCLR
             Span<CameraData> cameras = ComponentData.All<CameraData>(out ReadOnlySpan<ActorID> owners);
             if (cameras.Length == 0)
                 return;
-            ActorID selected = Selection.ActiveActor;
             ViewProjector projector = new(viewRect, eye, target, up, fovY, orthographicSize);
             Painter draw = Gui.Draw;
             for (int i = 0; i < cameras.Length; i++)
             {
-                bool isSelected = owners[i].Value == selected.Value;
-                if ((cameras[i].Flags & CameraFlags.ShowFrustum) == 0 && !isSelected)
+                if (!ShowsFrustum(owners[i], cameras[i]))
                     continue;
-                if (!Transform.Exists(owners[i]))
-                    continue;
-                Color32 color = isSelected ? new Color32(111, 179, 232, 255) : new Color32(111, 179, 232, 110);
+                Color32 color = owners[i].Value == Selection.ActiveActor.Value ? new Color32(111, 179, 232, 255) : new Color32(111, 179, 232, 110);
                 DrawFrustum(draw, projector, Transform.Of(owners[i]).World, cameras[i], color);
             }
         }
 
+        internal static bool ShowsFrustum(ActorID actor, in CameraData camera) =>
+            ((camera.Flags & CameraFlags.ShowFrustum) != 0 || actor.Value == Selection.ActiveActor.Value) && Transform.Exists(actor) && ScenePicking.IsShown(actor);
+
         private static void DrawFrustum(Painter draw, in ViewProjector projector, in TransformData world, in CameraData camera, Color32 color)
+        {
+            Span<(Vector3 From, Vector3 To)> edges = stackalloc (Vector3, Vector3)[EdgeCount];
+            FrustumEdges(world, camera, edges);
+            foreach ((Vector3 from, Vector3 to) in edges)
+                Segment(draw, projector, from, to, color);
+        }
+
+        internal const int EdgeCount = 12;
+
+        // The lines of a camera's frustum as the Scene view shows it.
+        internal static void FrustumEdges(in TransformData world, in CameraData camera, Span<(Vector3 From, Vector3 To)> edges)
         {
             Camera.ViewBasis(world, out Vector3 forward, out Vector3 up);
             Vector3 right = new(up.y * forward.z - up.z * forward.y, up.z * forward.x - up.x * forward.z, up.x * forward.y - up.y * forward.x);
@@ -264,9 +274,9 @@ namespace xgEditor.CoreCLR
             }
             for (int c = 0; c < 4; c++)
             {
-                Segment(draw, projector, corners[c], corners[(c + 1) % 4], color);
-                Segment(draw, projector, corners[4 + c], corners[4 + (c + 1) % 4], color);
-                Segment(draw, projector, corners[c], corners[4 + c], color);
+                edges[c * 3] = (corners[c], corners[(c + 1) % 4]);
+                edges[c * 3 + 1] = (corners[4 + c], corners[4 + (c + 1) % 4]);
+                edges[c * 3 + 2] = (corners[c], corners[4 + c]);
             }
         }
 

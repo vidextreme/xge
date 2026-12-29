@@ -166,6 +166,7 @@ internal static partial class Program
         Run(nameof(TestSceneGeometry), TestSceneGeometry);
         Run(nameof(TestSceneGizmos), TestSceneGizmos);
         Run(nameof(TestLightMarkers), TestLightMarkers);
+        Run(nameof(TestCameraMarkers), TestCameraMarkers);
         Run(nameof(TestLightRangeLines), TestLightRangeLines);
         Run(nameof(TestPlacementMath), TestPlacementMath);
         Run(nameof(TestIconImage), TestIconImage);
@@ -2257,6 +2258,26 @@ internal static partial class Program
         Check(Hit(-1.3f, 0, out _) && !Hit(0.4f, 0, out _), "mirrored marker");
         light.Type = LightType.Ambient;
         Check(Hit(0, 0.3f, out _) && !Hit(1.0f, 0, out _), "ambient marker");
+    }
+
+    private static void TestCameraMarkers()
+    {
+        TransformData world = TransformData.Identity;
+        world.PositionZ = 10.0f;
+        Vector3 zero = new(0, 0, 0), forward = new(0, 0, 1);
+        bool Hit(float x, float y, out float distance) => Camera.RaycastMarker(world, zero, new Vector3(x, y, 0), forward, out distance);
+
+        Check(Hit(0, 0, out float at) && MathF.Abs(at - 9.44f) < 0.001f, "camera marker, from the back of its body");
+        Check(Hit(0.15f, 0, out _) && !Hit(0.17f, 0, out _), "camera marker sides");
+        Check(Hit(0, 0.43f, out _) && !Hit(0, 0.45f, out _) && !Hit(0, -0.17f, out _), "camera marker reels are on top");
+        Check(!Camera.RaycastMarker(world, zero, zero, new Vector3(0, 0, -1), out _), "camera marker behind the ray");
+        Check(!Camera.RaycastMarker(world, new Vector3(0, 0, 10), zero, forward, out _), "no marker for the view's own place");
+        world.ScaleX = world.ScaleY = world.ScaleZ = 5.0f;
+        Check(!Hit(0.17f, 0, out _), "scale doesn't grow the camera marker");
+        world = TransformData.Identity;
+        world.PositionZ = 10.0f;
+        world.RotationY = world.RotationW = MathF.Sqrt(0.5f);
+        Check(Hit(0.2f, 0, out _) && !Hit(0.22f, 0, out _) && Hit(-0.55f, 0, out _) && !Hit(-0.57f, 0, out _), "camera marker looks along +Z");
     }
 
     private static void TestLightRangeLines()

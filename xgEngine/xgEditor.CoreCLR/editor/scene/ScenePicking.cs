@@ -8,8 +8,9 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Selecting actors by clicking in the Scene view: a light by its marker or by the lines that show its range, unless a
-    // model hides them there, else the nearest model box. The lines of a selected light give way to the model behind them.
+    // Selecting actors by clicking in the Scene view: a light or a camera by its marker or by the lines that show its
+    // range or frustum, unless a model hides them there, else the nearest model box. The lines of a selected light or camera
+    // give way to the model behind them.
     internal static class ScenePicking
     {
         private const float LinePixels = 5.0f;
@@ -23,16 +24,16 @@ namespace xgEditor.CoreCLR
             Vector3 direction = GizmoMath.V(ray.Direction).Normalized();
             SceneQuery query = new();
             List<SceneHit> hits = query.Raycast(origin, direction, view.FarZ, IsShown);
-            ActorID light = LightAt(query, hits, view.CameraPosition, origin, direction);
-            if (light.Value != ActorID.InvalidID.Value)
-                return light;
+            ActorID marker = MarkerAt(query, hits, view.CameraPosition, origin, direction);
+            if (marker.Value != ActorID.InvalidID.Value)
+                return marker;
             ActorID line = LineAt(query, view, projector, position);
             if (line.Value != ActorID.InvalidID.Value && (hits.Count == 0 || !Selection.Contains(line)))
                 return line;
             return hits.Count > 0 ? hits[0].Actor : ActorID.InvalidID;
         }
 
-        // The light with a visible range line nearest to the position on screen; lights that aren't selected come first.
+        // The light or camera with a visible line nearest to the position on screen; those that aren't selected come first.
         private static ActorID LineAt(SceneQuery query, SceneViewContext view, in ViewProjector projector, Vector2 position)
         {
             List<(ActorID Actor, bool Selected, float Pixels, System.Numerics.Vector3 Point)> found = new();
@@ -48,6 +49,17 @@ namespace xgEditor.CoreCLR
                     if ((line.Flags & DebugLineFlags.NoDepthTest) == 0 && projector.PixelsToSegment(position, new(line.FromX, line.FromY, line.FromZ), new(line.ToX, line.ToY, line.ToZ), out float pixels, out System.Numerics.Vector3 point)
                         && pixels <= LinePixels)
                         found.Add((owners[i], selected, pixels, point));
+            }
+            Span<CameraData> cameras = ComponentData.All<CameraData>(out ReadOnlySpan<ActorID> cameraOwners);
+            Span<(Vector3 From, Vector3 To)> edges = stackalloc (Vector3, Vector3)[CameraGizmos.EdgeCount];
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                if (!CameraGizmos.ShowsFrustum(cameraOwners[i], cameras[i]))
+                    continue;
+                CameraGizmos.FrustumEdges(Transform.Of(cameraOwners[i]).World, cameras[i], edges);
+                foreach ((Vector3 from, Vector3 to) in edges)
+                    if (projector.PixelsToSegment(position, GizmoMath.V(from), GizmoMath.V(to), out float pixels, out System.Numerics.Vector3 point) && pixels <= LinePixels)
+                        found.Add((cameraOwners[i], Selection.Contains(cameraOwners[i]), pixels, point));
             }
             try
             {
@@ -70,23 +82,28 @@ namespace xgEditor.CoreCLR
             return ActorID.InvalidID;
         }
 
-        private static bool IsShown(ActorID actor) => ActorEditorState.ShowHidden || !ActorEditorState.IsHiddenInHierarchy(actor);
+        internal static bool IsShown(ActorID actor) => ActorEditorState.ShowHidden || !ActorEditorState.IsHiddenInHierarchy(actor);
 
-        // The nearest light whose marker is under the ray and in sight.
-        private static ActorID LightAt(SceneQuery query, List<SceneHit> hits, Vector3 camera, Vector3 origin, Vector3 direction)
+        // The nearest light or camera whose marker is under the ray and in sight.
+        private static ActorID MarkerAt(SceneQuery query, List<SceneHit> hits, Vector3 camera, Vector3 origin, Vector3 direction)
         {
-            List<(ActorID Actor, float Distance)> lights = new();
+            List<(ActorID Actor, float Distance)> markers = new();
             Span<LightData> data = ComponentData.All<LightData>(out ReadOnlySpan<ActorID> owners);
             for (int i = 0; i < data.Length; i++)
                 if (Transform.Exists(owners[i]) && IsShown(owners[i])
                     && Light.RaycastMarker(data[i], Transform.Of(owners[i]).World, camera, origin, direction, out float distance))
-                    lights.Add((owners[i], distance));
-            if (lights.Count == 0)
+                    markers.Add((owners[i], distance));
+            Span<CameraData> cameras = ComponentData.All<CameraData>(out ReadOnlySpan<ActorID> cameraOwners);
+            for (int i = 0; i < cameras.Length; i++)
+                if (Transform.Exists(cameraOwners[i]) && IsShown(cameraOwners[i])
+                    && Camera.RaycastMarker(Transform.Of(cameraOwners[i]).World, camera, origin, direction, out float distance))
+                    markers.Add((cameraOwners[i], distance));
+            if (markers.Count == 0)
                 return ActorID.InvalidID;
-            lights.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            markers.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             try
             {
-                foreach ((ActorID actor, float distance) in lights)
+                foreach ((ActorID actor, float distance) in markers)
                     if (!IsBlocked(query, hits, origin, direction, distance))
                         return actor;
             }
