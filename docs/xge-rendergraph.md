@@ -89,8 +89,9 @@ xg.Forward                                xg.Deferred
   View.Materials                            View.GBuffer.Late     what came into sight
   View.Scene        lit surface draws       ── gap BeforeLighting ──
   View.Occlusion    what those draws hide   View.DeferredLighting
-  View.Scene.Late   what came into sight    View.Materials        forward-only shaders
-                                            View.Scene            forward-only shaders
+  View.Scene.Late   what came into sight    View.BounceLight      only with bounce light
+  View.Surfaces     only with bounce light  View.Materials        forward-only shaders
+  View.BounceLight  only with bounce light  View.Scene            forward-only shaders
   ── gap AfterOpaque ──                     (same gaps and tail)
   ── gap BeforePost ──
   View.OutputTransform  HDR → sRGB (exposure, tonemap)
@@ -105,6 +106,7 @@ xg.Forward                                xg.Deferred
 - The view colour is a transient `RGBA16F` (HDR) until `View.OutputTransform`, which applies the exposure of the [moods](#moods-and-mood-zones) at the camera and the tonemap curve of the mood or pipeline (Neutral, ACES, Reinhard or None) and encodes into the view's persistent sRGB output.
 - A **gap** is a named place where module features run. Each gap has a format class: `AfterOpaque` and `BeforePost` see the HDR colour, `AfterPost` and `Overlay` see the sRGB colour. `BeforeLighting` has no finished colour yet: only feature types that name it can go there.
 - The built-in **Ambient Occlusion** (`xg.AmbientOcclusion`, gap `BeforeLighting`) darkens the ambient light where surfaces are close together. It works in both pipelines. In `xg.Forward` the depth is drawn first (`View.Depth`), only while something runs in this gap; surfaces whose shader has its own vertex stage, cuts pixels out (`discard`, `clip`) or leaves `DepthOnly` out of its `//@tags` get no ambient occlusion there and cause none. It publishes `xg.View.AmbientOcclusion`, which the lighting reads.
+- **Bounce Light** (a setting of Ambient Occlusion, 0 by default) lets lit surfaces send their color on to the ones around them, up to **Bounce Radius** metres away: a red wall tints the floor in front of it. 1 is as much as they really send; only surfaces in the picture send any. Moods can change both settings. The view adds it right after its lighting (`View.BounceLight`). `xg.Forward` draws its surfaces once more for it (`View.Surfaces`), so it costs more there.
 - Base features are locked: a pipeline asset can't move, remove or turn them off, because later passes read what they write.
 - The engine puts no look effects in a base. Bloom, colour grading and vignettes are user content (SampleGame has its own), added in gaps.
 

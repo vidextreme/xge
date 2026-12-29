@@ -5,9 +5,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
+#include "dxil.pass.bounce.h"
+#include "dxil.pass.bounce.add.h"
+#include "dxil.pass.bounce.blur.h"
 #include "dxil.pass.sdao.h"
 #include "dxil.pass.sdao.blur.h"
 #include "dxil.pass.sdao.grow.h"
+#include "spv.pass.bounce.h"
+#include "spv.pass.bounce.add.h"
+#include "spv.pass.bounce.blur.h"
 #include "spv.pass.sdao.h"
 #include "spv.pass.sdao.blur.h"
 #include "spv.pass.sdao.grow.h"
@@ -44,6 +51,26 @@ namespace xg {
         };
         static_assert(sizeof(OcclusionConstants) == 112, "OcclusionConstants must match sdao.common.hlsli");
 
+        // The parameters of bounce.common.hlsli after the inputs: those of the view are where OcclusionConstants has them.
+        struct BounceConstants
+        {
+            uint32_t Inputs[4] = {};
+            float View[12] = {};
+            float Size[2] = {};
+            float Radius = 0.0f;
+            float Samples = 0.0f;
+            float Intensity = 0.0f;
+            float FogStart = 0.0f;
+            float FogDensity = 0.0f;
+            float Stride = 1.0f;
+            float Unused[2] = {};
+            float FlatDistance = 0.0f;
+            float HasNormals = 1.0f;
+            float Fog[4] = {};
+        };
+        static_assert(sizeof(BounceConstants) == 128 && offsetof(BounceConstants, FlatDistance) == offsetof(OcclusionConstants, FlatDistance),
+            "BounceConstants must match bounce.common.hlsli");
+
         // The view's axes, angles and depth range out of its view-projection; false for one that isn't a camera's.
         bool ReadView(const float (&m)[16], OcclusionConstants& constants)
         {
@@ -75,14 +102,14 @@ namespace xg {
 
         template <size_t DxilVS, size_t DxilPS, size_t SpirvVS, size_t SpirvPS>
         rhi::PipelineHandle CreateOcclusionPipeline(RenderResources& resources, const char* name, const uint8_t (&dxilVS)[DxilVS], const uint8_t (&dxilPS)[DxilPS],
-            const uint32_t (&spirvVS)[SpirvVS], const uint32_t (&spirvPS)[SpirvPS])
+            const uint32_t (&spirvVS)[SpirvVS], const uint32_t (&spirvPS)[SpirvPS], rhi::Format format = OcclusionFormat, rhi::BlendMode blend = rhi::BlendMode::Opaque)
         {
             const bool dxil = resources.Device->GetCapabilities().Shaders == ShaderFormat::DXIL;
             rhi::GraphicsPipelineDesc desc;
             desc.VS = dxil ? rhi::ShaderBytecode{ dxilVS, sizeof(dxilVS) } : rhi::ShaderBytecode{ spirvVS, sizeof(spirvVS) };
             desc.PS = dxil ? rhi::ShaderBytecode{ dxilPS, sizeof(dxilPS) } : rhi::ShaderBytecode{ spirvPS, sizeof(spirvPS) };
-            desc.ColorFormat = OcclusionFormat;
-            desc.Blend = rhi::BlendMode::Opaque;
+            desc.ColorFormat = format;
+            desc.Blend = blend;
             desc.DebugName = name;
             const rhi::PipelineHandle pipeline = resources.Device->CreateGraphicsPipeline(desc);
             if (pipeline)
@@ -107,6 +134,25 @@ namespace xg {
             }
             return pipelines.Occlusion && pipelines.Blur && pipelines.Grow;
         }
+
+        bool BouncePipelinesReady(RenderResources& resources)
+        {
+            RenderResources::BouncePipelines& pipelines = resources.BounceLight;
+            constexpr rhi::Format format = RenderResources::SceneColorFormat;
+            if (!pipelines.Asked)
+            {
+                pipelines.Asked = true;
+                pipelines.Gather = CreateOcclusionPipeline(resources, "Bounce Light", shaders::dxil::_passBounceVS, shaders::dxil::_passBouncePS,
+                    shaders::spirv::_passBounceVS, shaders::spirv::_passBouncePS, format);
+                pipelines.Blur = CreateOcclusionPipeline(resources, "Bounce Light Blur", shaders::dxil::_passBounceBlurVS, shaders::dxil::_passBounceBlurPS,
+                    shaders::spirv::_passBounceBlurVS, shaders::spirv::_passBounceBlurPS, format);
+                pipelines.Add = CreateOcclusionPipeline(resources, "Bounce Light Add", shaders::dxil::_passBounceAddVS, shaders::dxil::_passBounceAddPS,
+                    shaders::spirv::_passBounceAddVS, shaders::spirv::_passBounceAddPS, format, rhi::BlendMode::Additive);
+                if (!pipelines.Gather || !pipelines.Blur || !pipelines.Add)
+                    xg::Log(xg::MessageType::Warning, "[Render] a bounce light pipeline failed to create; there is no bounce light");
+            }
+            return pipelines.Gather && pipelines.Blur && pipelines.Add;
+        }
     }
 
     const std::vector<XG_RenderSettingDesc>& AmbientOcclusionSettingDescs()
@@ -124,6 +170,8 @@ namespace xg {
             { size, XG_RenderSettingFloat, offsetof(AmbientOcclusionSettings, Bias), 0, "Bias", nullptr, 0.0f, 0.1f },
             { size, XG_RenderSettingInt, offsetof(AmbientOcclusionSettings, Samples), 0, "Samples", nullptr, 8.0f, 16.0f },
             { size, XG_RenderSettingBool, offsetof(AmbientOcclusionSettings, HalfResolution), 0, "HalfResolution", "Half Resolution", 0.0f, 0.0f },
+            { size, XG_RenderSettingFloat, offsetof(AmbientOcclusionSettings, BounceLight), mood, "BounceLight", "Bounce Light", 0.0f, 4.0f },
+            { size, XG_RenderSettingFloat, offsetof(AmbientOcclusionSettings, BounceRadius), mood, "BounceRadius", "Bounce Radius", 0.1f, 10.0f },
         };
         return _descs;
     }
@@ -184,6 +232,84 @@ namespace xg {
         result = add("Blur 1", pipelines.Blur, result, {}, step);
         result = add("Blur 2", pipelines.Blur, result, {}, step);
         return step == 1 ? result : add("Grow", pipelines.Grow, result, targets->Depth, 1);
+    }
+
+    bool WantsBounceLight(rg::ViewSetup& setup)
+    {
+        const ViewData* view = setup.View.Find<ViewData>();
+        return view && view->View && setup.View.Find<ViewBounceLight>() && !DebugSkipsFeatures(view->View->DebugMode) && SurfaceDebugMode(view->View->DebugMode) == 0;
+    }
+
+    void AddBounceLight(rg::ViewSetup& setup, RenderResources& resources, bool fogged)
+    {
+        const ViewGBuffer* gbuffer = setup.View.Find<ViewGBuffer>();
+        ViewResources* targets = setup.View.Find<ViewResources>();
+        if (!WantsBounceLight(setup) || !gbuffer || !gbuffer->Normal || !gbuffer->Albedo || !targets || !targets->Color || !targets->Depth)
+            return;
+        const ViewData& view = *setup.View.Find<ViewData>();
+        const ViewBounceLight& bounce = *setup.View.Find<ViewBounceLight>();
+        OcclusionConstants camera;
+        if (!ReadView(view.ViewProjection, camera) || !BouncePipelinesReady(resources))
+            return;
+        constexpr uint32_t step = 2;
+        camera.Step = static_cast<float>(step);
+        BounceConstants constants;
+        std::memcpy(constants.View, camera.Right, sizeof(constants.View));
+        constants.Size[0] = static_cast<float>(view.View->Width);
+        constants.Size[1] = static_cast<float>(view.View->Height);
+        constants.Radius = bounce.Radius;
+        constants.Samples = bounce.Samples < 12 ? 8.0f : 16.0f;
+        constants.Intensity = bounce.Intensity;
+        constants.FlatDistance = camera.FlatDistance;
+        const SceneEnvironment& shown = view.View->Environment.Values;
+        if (fogged)
+        {
+            constants.FogStart = shown.FogStart;
+            constants.FogDensity = shown.FogColor[3];
+            std::copy_n(shown.FogColor, 3, constants.Fog);
+        }
+
+        const auto draw = [&](const char* name, rhi::PipelineHandle pipeline, rg::TextureRef source, rg::TextureRef albedo, int stride) {
+            rg::PassBuilder pass = setup.Graph.AddPass(name);
+            pass.SetGroup(view.Group);
+            for (const rg::TextureRef& input : { source, gbuffer->Normal, targets->Depth, albedo })
+                if (input)
+                    pass.Read(input);
+            rg::TextureRef written;
+            if (albedo)
+                written = pass.WriteColor(targets->Color, rhi::LoadOp::Load);
+            else
+            {
+                rg::TextureInfo info;
+                info.Name = "Bounce Light";
+                info.Size = rg::SizeMode::Absolute;
+                info.Width = (view.View->Width + step - 1) / step;
+                info.Height = (view.View->Height + step - 1) / step;
+                info.Format = RenderResources::SceneColorFormat;
+                written = pass.WriteColor(pass.CreateTexture(info), rhi::LoadOp::DontCare);
+            }
+            const rg::TextureRef normal = gbuffer->Normal, depth = targets->Depth;
+            BounceConstants values = constants;
+            values.Stride = static_cast<float>(stride);
+            pass.SetExecute([pipeline, values, source, normal, depth, albedo](rg::PassContext& context) {
+                BounceConstants pushed = values;
+                pushed.Inputs[0] = context.BindlessIndex(source) | RenderResources::LinearInputBit;
+                pushed.Inputs[1] = context.BindlessIndex(normal) | RenderResources::LinearInputBit;
+                pushed.Inputs[2] = context.BindlessIndex(depth) | RenderResources::LinearInputBit;
+                pushed.Inputs[3] = albedo ? context.BindlessIndex(albedo) : rhi::InvalidBindless;
+                rhi::CommandList& commands = context.Commands();
+                commands.BindPipeline(pipeline);
+                commands.PushConstants(&pushed, sizeof(pushed));
+                commands.Draw(3);
+            });
+            return written;
+        };
+        const RenderResources::BouncePipelines& pipelines = resources.BounceLight;
+        rg::TextureRef light = draw("View.BounceLight", pipelines.Gather, targets->Color, {}, 1);
+        light = draw("View.BounceLight.Blur 1", pipelines.Blur, light, {}, 1);
+        light = draw("View.BounceLight.Blur 2", pipelines.Blur, light, {}, 2);
+        light = draw("View.BounceLight.Blur 3", pipelines.Blur, light, {}, 4);
+        targets->Color = draw("View.BounceLight.Add", pipelines.Add, light, gbuffer->Albedo, 1);
     }
 
 }

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// What the ambient occlusion passes share (pass.sdao*.hlsl): their parameters, distances from the depth buffer and the sides of a
-// pixel. Positions are in view space: x right, y up, z along the view.
+// What the ambient occlusion passes share (pass.sdao*.hlsl, pass.bounce*.hlsl): their parameters, positions from the depth buffer and
+// the sides of a pixel. Positions are in view space: x right, y up, z along the view.
 #ifndef XGE_SDAO_COMMON_HLSLI
 #define XGE_SDAO_COMMON_HLSLI
 
@@ -37,6 +37,29 @@ float XGAoSpread(float z)
 float XGAoScale(float z)
 {
     return XGAoPerspective ? z : XGAoFlatDistance;
+}
+
+float3 XGAoPosition(int2 pixel, float z)
+{
+    float2 ndc = (float2(pixel) + 0.5f) / XGAoSize * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f);
+    return float3(ndc * XGAoTangent * XGAoSpread(z), z);
+}
+
+// A world normal in view space.
+float3 XGAoViewNormal(float3 normal)
+{
+    return float3(dot(normal, XGAoRight), dot(normal, XGAoUp), dot(normal, cross(XGAoRight, XGAoUp)));
+}
+
+// A normal turned to the side the view sees; one that only just points away stays.
+float3 XGAoFacing(float3 normal, float3 position)
+{
+    return dot(normal, normalize(XGAoPerspective ? position : float3(0.0f, 0.0f, 1.0f))) > 0.2f ? -normal : normal;
+}
+
+float XGAoNoise(float2 pixel)
+{
+    return frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
 }
 
 // The four sides of a pixel (left, right, up, down; 1 where the surface goes on, 0 where it ends) in one 8-bit channel.

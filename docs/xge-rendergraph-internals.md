@@ -385,8 +385,9 @@ View.Depth.Late                    View.Occlusion.*
 Gap.BeforeLighting                 View.GBuffer.Late
 View.Lit                           Gap.BeforeLighting
 View.Materials   (Forward)         View.DeferredLighting
-View.Scene       (Forward)         View.Materials   (ForwardOnly)
-                                   View.Scene       (ForwardOnly)
+View.Scene       (Forward)         View.BounceLight.*
+View.Surfaces    (for the bounce)  View.Materials   (ForwardOnly)
+View.BounceLight.*                 View.Scene       (ForwardOnly)
 --- AddPostFeatures (both) ---
 Gap.AfterOpaque                    HDR colour
 Gap.BeforePost                     HDR colour
@@ -567,6 +568,10 @@ Shadow casters and `DrawObjects` use the same path through `RecordList` (selecte
 **View.GBuffer / View.DeferredLighting.** G-buffer: the view colour (emissive) plus albedo (RGBA8 through an sRGB target view), normal (RGBA16F) and material (RGBA8) in one MRT pass, testing and writing depth. Lighting: a fullscreen `pass.deferred.hlsl` into a new HDR colour with the inverse view-projection; that colour becomes `ViewResources::Color`. When a feature published `xg.View.AmbientOcclusion`, `PassConstants::Occlusion` holds its bindless index, and the red channel scales the ambient light (and other lights by the feature's Direct Light).
 
 **xg.AmbientOcclusion** (`features/AmbientOcclusion.*`, gap BeforeLighting). SDAO, the author's shifted disc of 2009: points spread through the sphere that touches the surface from outside, projected once, each asking whether something is in front of it. The touching sphere is also that of "Volumetric Ambient Occlusion" (Szirmay-Kalos et al., 2010). Passes: `Occlusion` (`pass.sdao.hlsl`: light in red, the pixel's four sides in green), `Blur 1` and `Blur 2` (`pass.sdao.blur.hlsl`, 3x3 that stops at the sides) and, at half resolution, `Grow` (`pass.sdao.grow.hlsl`). The view's axes, angles and depth range come from its view-projection. Points outside the picture don't count, and a surface seen from its back counts as facing the view. Without a G-buffer the normals come from the depth: per axis, the neighbour on the side where the surface goes on in a straight line.
+
+**View.BounceLight** (`AddBounceLight`, `pass.bounce*.hlsl`, both bases). `xg.AmbientOcclusion` with Bounce Light above 0 leaves a `ViewBounceLight` on the blackboard; the passes run after the lighting, from this frame's lit colour, so there is no history. At half resolution, 8 or 16 points (Samples) in a disc of Bounce Radius each stand for a piece of surface: its colour times `cos * cos * area / (pi * distance^2)`, at most 1, faded out towards the radius. The sum doesn't depend on the number of points. Nothing is looked for between two surfaces, and what isn't in the picture sends nothing. Then a 3x3 blur at strides 1, 2 and 4 that stays on one flat surface (`Blur 1` to `Blur 3`), and `Add` blends light times albedo over the lit colour. Fog is taken off the light that is read and put on what is added. Surface debug modes leave it out.
+
+**View.Surfaces (xg.Forward).** The G-buffer for the bounce light, drawn by the shaders' G-buffer stage after `View.Scene` (`AddGBufferPass`, shared with `View.GBuffer`). Shaders without that stage get no bounce light and send none.
 
 **View.Depth (xg.Forward).** Draws the depth before the view is lit, only when `ExternalFeatures::Wants(BeforeLighting)`: something runs in that gap (Ambient Occlusion with Intensity 0 doesn't count). Without it, `View.Scene`, `View.Occlusion.*` and `View.Scene.Late` run as usual after the gap. `InDepthPass` decides what it takes: shaders with a G-buffer stage and the tags `Forward` and `DepthOnly`. One pipeline draws them all (`scene.overdraw.hlsl`'s vertex stage, or the meshlet one), so batches only split by mesh. The occlusion culling then happens here (`View.Depth.Late` draws what it adds), and `View.Scene` draws both lists in one pass. World and clip positions are `precise` in `draw.common.hlsli`, so the scene's draws pass the depth test (less or equal) with the same depth. Draws it leaves out are lit with pass constants without occlusion (`PassSet::Unoccluded`). The shader build takes `DepthOnly` off a surface shader whose SPIR-V discards (`ShaderAssets.CutsPixels`, processor 14).
 

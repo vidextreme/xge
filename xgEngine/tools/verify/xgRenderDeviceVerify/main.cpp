@@ -759,6 +759,8 @@ namespace {
         RenderViewDebugMode Debug = RenderViewDebugMode::None;
         PictureLights Lights = PictureLights::Editor;
         bool AmbientOcclusion = false;
+        // Its Bounce Light.
+        float BounceLight = 0.0f;
     };
 
     // A bumpy closed ball of around x down patches, each a meshlet of 7 x 7 quads.
@@ -898,8 +900,8 @@ namespace {
         return renderer.CreateMesh(&mesh);
     }
 
-    // A cube of edge 1 around the origin.
-    uint64_t CreateBox(RendererCore& renderer)
+    // A cube of edge 1 around the origin, its corners in shades of green or all white.
+    uint64_t CreateBox(RendererCore& renderer, bool white = false)
     {
         std::vector<shaders::SceneLitVertex> vertices;
         std::vector<uint16_t> indices;
@@ -916,7 +918,7 @@ namespace {
                 float n[3] = {};
                 n[axis] = side;
                 vertices.push_back({ p[0], p[1], p[2], n[0], n[1], n[2], 1.0f, 0.0f, 0.0f, 1.0f, corner & 1 ? 1.0f : 0.0f, corner & 2 ? 1.0f : 0.0f,
-                    Color32(255, static_cast<uint8_t>(120 + corner * 40), 255, 255) });
+                    Color32(255, white ? uint8_t(255) : static_cast<uint8_t>(120 + corner * 40), 255, 255) });
             }
             const uint16_t first = static_cast<uint16_t>(face * 4);
             for (uint16_t index : { 0, 1, 3, 0, 3, 2 })
@@ -989,7 +991,9 @@ namespace {
             XG_RenderFeatureDesc feature = {};
             feature.Size = sizeof(feature);
             feature.Gap = XG_RenderGapDefault;
-            XG_CHECK(renderer.AddRenderFeature(XG_RenderBuiltinOwner, renderer.FindRenderFeatureType("xg.AmbientOcclusion"), &feature) != 0);
+            const uint64_t added = renderer.AddRenderFeature(XG_RenderBuiltinOwner, renderer.FindRenderFeatureType("xg.AmbientOcclusion"), &feature);
+            constexpr uint32_t bounceLight = 40;
+            XG_CHECK(added != 0 && renderer.SetRenderFeatureSettings(added, bounceLight, &options.BounceLight, sizeof(float)));
         }
 
         std::mt19937 random(5);

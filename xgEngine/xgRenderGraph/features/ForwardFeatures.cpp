@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "features/RenderResources.h"
+#include "features/AmbientOcclusion.h"
 #include "features/ExternalFeatures.h"
 #include "graph/DrawSource.h"
 #include "xgLog.h"
@@ -2277,6 +2278,64 @@ namespace xg {
             return pass.CreateTexture(info);
         }
 
+        // Draws into the view's G-buffer, which the first pass creates, and into color, or one made for it when there is none: the material
+        // draws unless materials is null (their culled list), and the scene draws.
+        void AddGBufferPass(rg::ViewSetup& setup, RenderResources& shared, const ViewData& view, rg::TextureRef& color, ViewGBuffer& gbuffer, const char* name, bool first, bool scene,
+            const CulledList* materials, const CulledList& sceneList, const CulledList& lateList = {})
+        {
+            RenderViewState* state = view.View;
+            rg::PassBuilder pass = setup.Graph.AddPass(name);
+            pass.SetGroup(view.Group);
+            if (scene)
+                ReadCulled(pass, sceneList);
+            if (scene && lateList)
+                ReadCulled(pass, lateList);
+            if (materials)
+                ReadCulled(pass, *materials);
+            if (const FrameData* frame = setup.Frame.Find<FrameData>())
+                for (uint64_t target : state->ReadTargets)
+                    for (const auto& entry : frame->ViewColors)
+                        if (entry.first == target)
+                            pass.Read(entry.second);
+            if (first)
+            {
+                gbuffer.Albedo = CreateViewTexture(pass, *state, "G-Buffer Albedo", RenderResources::GBufferAlbedoFormat, RenderResources::GBufferAlbedoTarget);
+                gbuffer.Normal = CreateViewTexture(pass, *state, "G-Buffer Normal", RenderResources::GBufferNormalFormat);
+                gbuffer.Material = CreateViewTexture(pass, *state, "G-Buffer Material", RenderResources::GBufferMaterialFormat);
+            }
+            const float zero[4] = {};
+            const rhi::LoadOp load = first ? rhi::LoadOp::Clear : rhi::LoadOp::Load;
+            const bool ownColor = !color;
+            if (ownColor)
+                color = CreateViewTexture(pass, *state, "G-Buffer Color", RenderResources::SceneColorFormat);
+            color = pass.WriteColor(color, ownColor ? rhi::LoadOp::Clear : rhi::LoadOp::Load, zero);
+            gbuffer.Albedo = pass.WriteColor(gbuffer.Albedo, load, zero);
+            gbuffer.Normal = pass.WriteColor(gbuffer.Normal, load, zero);
+            gbuffer.Material = pass.WriteColor(gbuffer.Material, load, zero);
+            ViewResources& targets = *setup.View.Find<ViewResources>();
+            targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
+            RenderResources* resources = &shared;
+            const ViewData* data = &view;
+            const bool drawsMaterials = materials != nullptr;
+            const CulledList materialList = materials ? *materials : CulledList{};
+            pass.SetExecute([resources, state, data, scene, drawsMaterials, materialList, sceneList, lateList](rg::PassContext& context) {
+                const ShadowBinding none;
+                if (drawsMaterials)
+                    RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, materialList) },
+                        data->ViewProjection, false, *state, none, DrawMode::GBuffer);
+                if (scene)
+                {
+                    const RenderWorld& world = resources->WorldOf(*state);
+                    const bool skipEditorHidden = HasFlag(state->Flags, RenderViewFlags::HideEditorHidden);
+                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, sceneList) }, data->ViewProjection,
+                        skipEditorHidden, *state, none, DrawMode::GBuffer);
+                    if (lateList)
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, lateList) }, data->ViewProjection,
+                            skipEditorHidden, *state, none, DrawMode::GBuffer);
+                }
+            });
+        }
+
         // View.GBuffer (xg.Deferred): the opaque scene and material draws whose shaders have a G-buffer stage, into the
         // view colour (emissive) plus albedo, normal and material targets, testing and writing the view depth.
         class GBufferFeature final : public rg::RenderFeature
@@ -2296,60 +2355,12 @@ namespace xg {
                     return;
                 ViewGBuffer& gbuffer = setup.View.Add<ViewGBuffer>();
                 const ViewCulls culls = CullsOf(setup);
-                AddPass(setup, view, *targets, gbuffer, "View.GBuffer", true, scene, materials ? &culls.Materials : nullptr, culls.Scene);
+                AddGBufferPass(setup, _resources, view, targets->Color, gbuffer, "View.GBuffer", true, scene, materials ? &culls.Materials : nullptr, culls.Scene);
                 if (scene && AddOcclusion(setup, _resources))
-                    AddPass(setup, view, *targets, gbuffer, "View.GBuffer.Late", false, true, nullptr, CullsOf(setup).SceneLate);
+                    AddGBufferPass(setup, _resources, view, targets->Color, gbuffer, "View.GBuffer.Late", false, true, nullptr, CullsOf(setup).SceneLate);
             }
 
         private:
-            // Draws into the view's G-buffer, which the first pass creates: the material draws unless materials is null (their
-            // culled list), and the scene draws.
-            void AddPass(rg::ViewSetup& setup, const ViewData& view, ViewResources& targets, ViewGBuffer& gbuffer, const char* name, bool first, bool scene,
-                const CulledList* materials, const CulledList& sceneList)
-            {
-                RenderViewState* state = view.View;
-                rg::PassBuilder pass = setup.Graph.AddPass(name);
-                pass.SetGroup(view.Group);
-                if (scene)
-                    ReadCulled(pass, sceneList);
-                if (materials)
-                    ReadCulled(pass, *materials);
-                if (const FrameData* frame = setup.Frame.Find<FrameData>())
-                    for (uint64_t target : state->ReadTargets)
-                        for (const auto& entry : frame->ViewColors)
-                            if (entry.first == target)
-                                pass.Read(entry.second);
-                if (first)
-                {
-                    gbuffer.Albedo = CreateViewTexture(pass, *state, "G-Buffer Albedo", RenderResources::GBufferAlbedoFormat, RenderResources::GBufferAlbedoTarget);
-                    gbuffer.Normal = CreateViewTexture(pass, *state, "G-Buffer Normal", RenderResources::GBufferNormalFormat);
-                    gbuffer.Material = CreateViewTexture(pass, *state, "G-Buffer Material", RenderResources::GBufferMaterialFormat);
-                }
-                const float zero[4] = {};
-                const rhi::LoadOp load = first ? rhi::LoadOp::Clear : rhi::LoadOp::Load;
-                targets.Color = pass.WriteColor(targets.Color, rhi::LoadOp::Load);
-                gbuffer.Albedo = pass.WriteColor(gbuffer.Albedo, load, zero);
-                gbuffer.Normal = pass.WriteColor(gbuffer.Normal, load, zero);
-                gbuffer.Material = pass.WriteColor(gbuffer.Material, load, zero);
-                targets.Depth = pass.WriteDepth(targets.Depth, rhi::LoadOp::Load);
-                RenderResources* resources = &_resources;
-                const ViewData* data = &view;
-                const bool drawsMaterials = materials != nullptr;
-                const CulledList materialList = materials ? *materials : CulledList{};
-                pass.SetExecute([resources, state, data, scene, drawsMaterials, materialList, sceneList](rg::PassContext& context) {
-                    const ShadowBinding none;
-                    if (drawsMaterials)
-                        RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, materialList) },
-                            data->ViewProjection, false, *state, none, DrawMode::GBuffer);
-                    if (scene)
-                    {
-                        const RenderWorld& world = resources->WorldOf(*state);
-                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, sceneList) }, data->ViewProjection,
-                            HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, none, DrawMode::GBuffer);
-                    }
-                });
-            }
-
             RenderResources& _resources;
         };
 
@@ -2402,6 +2413,50 @@ namespace xg {
                     commands.PushConstants(&values, sizeof(values));
                     commands.Draw(3);
                 });
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        // View.Surfaces (xg.Forward): the G-buffer of a view that was lit while it was drawn, for its bounce light. Only there with it.
+        class SurfacesFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit SurfacesFeature(RenderResources& resources) : RenderFeature("View.Surfaces", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                const ViewData& view = *setup.View.Find<ViewData>();
+                const RenderViewState& state = *view.View;
+                if (!WantsBounceLight(setup) || !setup.View.Find<ViewResources>())
+                    return;
+                const RenderWorld& shown = _resources.WorldOf(state);
+                const bool scene = ShowsSceneDraws(_resources, state) && AnyInMode(_resources, shown.Draws, shown.Instances, DrawMode::GBuffer);
+                const bool materials = AnyInMode(_resources, state.MaterialDraws, state.Instances, DrawMode::GBuffer);
+                if (!scene && !materials)
+                    return;
+                const ViewCulls culls = CullsOf(setup);
+                rg::TextureRef color;
+                AddGBufferPass(setup, _resources, view, color, setup.View.Add<ViewGBuffer>(), "View.Surfaces", true, scene, materials ? &culls.Materials : nullptr, culls.Scene,
+                    culls.SceneLate);
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        // View.BounceLight: the light surfaces send on to each other, added to the lit color (AddBounceLight).
+        class BounceLightFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit BounceLightFeature(RenderResources& resources) : RenderFeature("View.BounceLight", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                const RenderViewState& state = *setup.View.Find<ViewData>()->View;
+                AddBounceLight(setup, _resources, ViewLit(_resources, state)
+                    && (static_cast<uint32_t>(state.Environment.Values.Flags) & static_cast<uint32_t>(SceneEnvironmentFlags::Fog)) != 0);
             }
 
         private:
@@ -3125,6 +3180,8 @@ namespace xg {
         pipeline.Add(xgMakeUnique<ViewDrawsFeature>(resources));
         pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::Forward));
         pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::Forward));
+        pipeline.Add(xgMakeUnique<SurfacesFeature>(resources));
+        pipeline.Add(xgMakeUnique<BounceLightFeature>(resources));
         AddPostFeatures(pipeline, resources, external);
     }
 
@@ -3138,6 +3195,7 @@ namespace xg {
         pipeline.Add(xgMakeUnique<GBufferFeature>(resources));
         AddGapFeature(pipeline, resources, external, XG_RenderGapBeforeLighting);
         pipeline.Add(xgMakeUnique<DeferredLightingFeature>(resources));
+        pipeline.Add(xgMakeUnique<BounceLightFeature>(resources));
         pipeline.Add(xgMakeUnique<MaterialDrawsFeature>(resources, DrawMode::ForwardOnly));
         pipeline.Add(xgMakeUnique<SceneDrawsFeature>(resources, DrawMode::ForwardOnly));
         AddPostFeatures(pipeline, resources, external);

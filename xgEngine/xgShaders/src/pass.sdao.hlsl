@@ -56,15 +56,10 @@ XGFullscreenOutput VSMain(uint id : SV_VertexID)
     return XGFullscreenVS(id);
 }
 
-float Noise(float2 pixel)
-{
-    return frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
-}
-
 float3 RandomDirection(float2 pixel)
 {
-    float angle = Noise(pixel) * 6.2831853f;
-    float z = Noise(pixel + 47.0f) * 2.0f - 1.0f;
+    float angle = XGAoNoise(pixel) * 6.2831853f;
+    float z = XGAoNoise(pixel + 47.0f) * 2.0f - 1.0f;
     float across = sqrt(1.0f - z * z);
     return float3(across * cos(angle), across * sin(angle), z);
 }
@@ -84,12 +79,6 @@ float Blocked(float inFront)
     float bent = (inFront - Bias) * Hardness;
     float fade = 1.0f - saturate((inFront - FalloffStart) / FalloffDistance);
     return inFront > Bias ? fade * (1.0f - 1.0f / (1.0f + bent * bent)) : 0.0f;
-}
-
-float3 PositionAt(int2 pixel, float z)
-{
-    float2 ndc = (float2(pixel) + 0.5f) / XGAoSize * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f);
-    return float3(ndc * XGAoTangent * XGAoSpread(z), z);
 }
 
 // What grows evenly across the picture on a plane.
@@ -112,7 +101,7 @@ float3 NormalFromDepth(int2 pixel, float3 position)
         float2 bend = abs(float2(2.0f * Even(z.x) - Even(XGAoDistance(0, before + Sides[axis * 2])),
             2.0f * Even(z.y) - Even(XGAoDistance(0, after + Sides[axis * 2 + 1]))) - Even(position.z));
         bool first = all(after < int2(XGAoSize)) ? all(before >= 0) && bend.x < bend.y : true;
-        along[axis] = first ? position - PositionAt(before, z.x) : PositionAt(after, z.y) - position;
+        along[axis] = first ? position - XGAoPosition(before, z.x) : XGAoPosition(after, z.y) - position;
     }
     float3 normal = normalize(cross(along[0], along[1]));
     return dot(normal, XGAoPerspective ? position : float3(0.0f, 0.0f, 1.0f)) > 0.0f ? -normal : normal;
@@ -130,11 +119,8 @@ float4 PSMain(XGFullscreenOutput input) : SV_Target
     if (stored.a <= 0.0f)
         return float4(1.0f, 0.0f, 0.0f, 1.0f);
     float z = XGAoDistance(0, pixel);
-    float3 position = PositionAt(pixel, z);
-    float3 normal = XGAoHasNormals ? float3(dot(stored.xyz, XGAoRight), dot(stored.xyz, XGAoUp), dot(stored.xyz, cross(XGAoRight, XGAoUp)))
-        : NormalFromDepth(pixel, position);
-    if (dot(normal, normalize(XGAoPerspective ? position : float3(0.0f, 0.0f, 1.0f))) > 0.2f)
-        normal = -normal;
+    float3 position = XGAoPosition(pixel, z);
+    float3 normal = XGAoFacing(XGAoHasNormals ? XGAoViewNormal(stored.xyz) : NormalFromDepth(pixel, position), position);
 
     float2 toPixels = float2(0.5f, -0.5f) * XGAoSize / XGAoTangent;
     float reach = Radius * 0.5f;

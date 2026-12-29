@@ -17,6 +17,8 @@
         float Bias = 0.01f;
         int32_t Samples = 16;
         int32_t HalfResolution = 0;
+        float BounceLight = 0.0f;
+        float BounceRadius = 2.0f;
     };
 
     // The pipeline that runs are drawn with when they don't name one.
@@ -43,7 +45,12 @@
         float ZoneWeight = 0.0f;
         float ZoneRadius = 0.0f;
         Vec3 ZoneCenter = Vec3();
+        // A red wall and a green box, and the picture without a tonemap.
+        bool Colors = false;
+        bool Fog = false;
     };
+
+    const Vec3 OcclusionColors[4] = { Vec3(0.8f, 0.8f, 0.8f), Vec3(0.8f, 0.1f, 0.1f), Vec3(0.1f, 0.7f, 0.1f), Vec3(0.8f, 0.8f, 0.8f) };
 
     // A floor with a wall, a box standing on it and one floating over it.
     std::vector<SolidBox> OcclusionBoxes()
@@ -71,7 +78,15 @@
         desc.Shader = CreateSurface(renderer, run.Tags, run.GBuffer);
         desc.Params[0] = desc.Params[1] = desc.Params[2] = 0.8f;
         const uint64_t material = renderer.CreateMaterial(&desc);
-        const uint64_t box = CreateBox(renderer);
+        uint64_t materials[4] = { material, material, material, material };
+        for (int i = 0; i < 4 && run.Colors; ++i)
+        {
+            desc.Params[0] = OcclusionColors[i].x;
+            desc.Params[1] = OcclusionColors[i].y;
+            desc.Params[2] = OcclusionColors[i].z;
+            materials[i] = renderer.CreateMaterial(&desc);
+        }
+        const uint64_t box = CreateBox(renderer, run.Colors);
         const uint64_t view = renderer.CreateRenderView(ShadowWidth, ShadowHeight);
         renderer.SetRenderViewFlags(view, RenderViewFlags::PlayerView);
         XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, run.Base));
@@ -82,7 +97,7 @@
         for (size_t i = 0; i < draws.size(); ++i)
         {
             draws[i].Mesh = box;
-            draws[i].Material = material;
+            draws[i].Material = materials[i & 3];
             std::memcpy(draws[i].World, boxes[i].World, sizeof(draws[i].World));
         }
         renderer.SetSceneDraws(draws.data(), static_cast<uint32_t>(draws.size()));
@@ -127,6 +142,23 @@
             zone.Extents[0] = zone.Extents[1] = zone.Extents[2] = run.ZoneRadius;
             zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
             zone.Layer = MoodLayer::Zone;
+            renderer.SetSceneMoodZones(&zone, 1);
+        }
+        if (run.Colors)
+        {
+            const RenderMoodOverride values[] = { { "xg.OutputTransform", "Tonemap", { 3.0f } }, { "xg.Environment", "Fog", { run.Fog ? 1.0f : 0.0f } },
+                { "xg.Environment", "FogColor", { 0.2f, 0.25f, 0.3f, 1.0f } }, { "xg.Environment", "FogStart", { 1.0f } }, { "xg.Environment", "FogDensity", { 0.1f } },
+                { "xg.Environment", "AmbientIntensity", { 0.0f } } };
+            RenderMoodDesc mood = {};
+            mood.Size = sizeof(mood);
+            mood.OverrideCount = static_cast<uint32_t>(std::size(values));
+            mood.Overrides = values;
+            SceneMoodZone zone = {};
+            zone.Mood = renderer.CreateRenderMood(&mood);
+            zone.Shape = MoodZoneShape::Global;
+            zone.Weight = 1.0f;
+            zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
+            zone.Layer = MoodLayer::Project;
             renderer.SetSceneMoodZones(&zone, 1);
         }
         if (run.Debug != RenderViewDebugMode::None)
@@ -318,9 +350,135 @@
         return error;
     }
 
+    // The bounce light a picture got and what 256 rays per pixel find, per color, summed over the picture: all of it, and only what
+    // surfaces in the picture send.
+    struct BounceSums
+    {
+        double Got[3] = {};
+        double Traced[3] = {};
+        double Seen[3] = {};
+        // How far each pixel is from its traced light, against that light.
+        double Off = 0.0;
+        uint32_t Pixels = 0;
+    };
+
+    BounceSums CompareBounce(const std::vector<uint8_t>& on, const std::vector<uint8_t>& off, const OcclusionRun& run)
+    {
+        const std::vector<SolidBox> boxes = OcclusionBoxes();
+        const float flat = run.Orthographic;
+        const Vec3 forward = Normalize(run.Target - run.Eye);
+        const Vec3 right = Normalize(Cross(Vec3(0.0f, 1.0f, 0.0f), forward));
+        const Vec3 up = Cross(forward, right);
+        const float aspect = static_cast<float>(ShadowWidth) / static_cast<float>(ShadowHeight);
+        const float reach = flat > 0.0f ? flat : std::tan(0.45f);
+        const Vec3 sun = Normalize(Vec3(-0.4f, 0.8f, -0.45f));
+        const auto nearest = [&](const Vec3& from, const Vec3& to, Vec3& normal, int& which) {
+            float hit = 1e30f;
+            for (int i = 0; i < 4; ++i)
+            {
+                Vec3 side;
+                const float t = CastRay({ boxes[static_cast<size_t>(i)] }, false, from, to, &side);
+                if (t < hit)
+                {
+                    hit = t;
+                    normal = side;
+                    which = i;
+                }
+            }
+            return hit;
+        };
+        const uint32_t rows = ShadowHeight / 8;
+        std::vector<BounceSums> parts(rows);
+        std::vector<std::thread> threads;
+        std::atomic<uint32_t> next = 0;
+        for (unsigned thread = 0; thread < 8; ++thread)
+            threads.emplace_back([&] {
+                for (uint32_t row = next++; row < rows; row = next++)
+                {
+                    std::mt19937 random(row + 1);
+                    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+                    BounceSums& sums = parts[row];
+                    const uint32_t y = row * 8 + 3;
+                    for (uint32_t x = 3; x < ShadowWidth; x += 8)
+                    {
+                        const Vec3 aside = right * (((static_cast<float>(x) + 0.5f) / static_cast<float>(ShadowWidth) * 2.0f - 1.0f) * reach * aspect)
+                            + up * ((1.0f - (static_cast<float>(y) + 0.5f) / static_cast<float>(ShadowHeight) * 2.0f) * reach);
+                        const Vec3 from = flat > 0.0f ? run.Eye + aside : run.Eye;
+                        const Vec3 to = flat > 0.0f ? forward : forward + aside;
+                        Vec3 normal;
+                        int own = 0;
+                        const float hit = nearest(from, to, normal, own);
+                        if (hit > 1e29f)
+                            continue;
+                        const Vec3 point = from + to * hit + normal * 0.002f;
+                        double all[3] = {}, seen[3] = {};
+                        for (int i = 0; i < 256; ++i)
+                        {
+                            const float turn = unit(random) * 6.2831853f;
+                            const float z = unit(random) * 2.0f - 1.0f;
+                            const float across = std::sqrt(1.0f - z * z);
+                            const Vec3 way = Normalize(normal * 1.0001f + Vec3(across * std::cos(turn), across * std::sin(turn), z));
+                            Vec3 side;
+                            int which = 0;
+                            const float t = nearest(point, way, side, which);
+                            if (t >= run.Settings.BounceRadius)
+                                continue;
+                            const Vec3 place = point + way * t + side * 0.002f;
+                            const float toward = (std::max)(Dot(side, sun), 0.0f);
+                            const float light = run.Ambient + (toward > 0.0f && CastRay(boxes, false, place, sun) > 1e29f ? run.Sun * toward : 0.0f);
+                            const float share = t / run.Settings.BounceRadius;
+                            const float fade = 1.0f - share * share * share * share;
+                            const Vec3 back = place - run.Eye;
+                            const float depth = Dot(back, forward);
+                            const float wide = flat > 0.0f ? flat : reach * depth;
+                            const Vec3 look = flat > 0.0f ? forward * -1.0f : back * -1.0f;
+                            const bool shown = depth > 0.1f && std::fabs(Dot(back, right)) < wide * aspect && std::fabs(Dot(back, up)) < wide && Dot(side, look) > 0.0f
+                                && CastRay(boxes, false, place, look) > (flat > 0.0f ? 1e29f : 0.99f);
+                            const Vec3 color = OcclusionColors[which] * (light * fade * fade / 256.0f);
+                            for (int c = 0; c < 3; ++c)
+                            {
+                                const double value = (&color.x)[c];
+                                all[c] += value;
+                                seen[c] += shown ? value : 0.0;
+                            }
+                        }
+                        const size_t at = (static_cast<size_t>(y) * ShadowWidth + x) * 4;
+                        double apart = 0.0, whole = 0.0;
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            const double albedo = (&OcclusionColors[own].x)[c];
+                            const double got = FromScreen(on[at + static_cast<size_t>(c)]) - FromScreen(off[at + static_cast<size_t>(c)]);
+                            sums.Got[c] += got;
+                            sums.Traced[c] += all[c] * albedo;
+                            sums.Seen[c] += seen[c] * albedo;
+                            apart += std::fabs(got - seen[c] * albedo);
+                            whole += seen[c] * albedo;
+                        }
+                        sums.Off += apart;
+                        ++sums.Pixels;
+                    }
+                }
+            });
+        for (std::thread& thread : threads)
+            thread.join();
+        BounceSums sums;
+        for (const BounceSums& part : parts)
+        {
+            for (int c = 0; c < 3; ++c)
+            {
+                sums.Got[c] += part.Got[c];
+                sums.Traced[c] += part.Traced[c];
+                sums.Seen[c] += part.Seen[c];
+            }
+            sums.Off += part.Off;
+            sums.Pixels += part.Pixels;
+        }
+        return sums;
+    }
+
     // The town in a forward view with ambient occlusion. The depth drawn before the lighting has to be the depth the lighting draws: with only
     // sunlight, which it doesn't darken, every frame is the picture without it. With ambient light no frame depends on occlusion
-    // culling or on drawing by meshlet.
+    // culling or on drawing by meshlet, with bounce light either, which a few frames have none of: no two faces in them face each other.
     template <typename DeviceType, typename... Arguments>
     void TestOcclusionTown(const char* name, Arguments&&... arguments)
     {
@@ -351,6 +509,17 @@
             const Pictures culled = draw(options);
             options.Occlusion = false;
             const Pictures all = draw(options);
+            options.BounceLight = 1.0f;
+            const Pictures bouncedAll = draw(options);
+            options.Occlusion = true;
+            const Pictures bounced = draw(options);
+            options.Balls = true;
+            const Pictures bouncedWhole = draw(options);
+            options.Meshlets = true;
+            const Pictures bouncedMeshlets = draw(options);
+            std::printf("  town%s, bounce light: frames that differ: with and without occlusion culling %u, by meshlet and whole %u, with and without the bounce %u\n", flat ? " orthographic" : "",
+                differ(bounced, bouncedAll), differ(bouncedMeshlets, bouncedWhole), differ(bounced, culled));
+            XG_CHECK(differ(bounced, bouncedAll) == 0 && differ(bouncedMeshlets, bouncedWhole) == 0 && differ(bounced, culled) > 60);
             std::printf("  town%s: frames that differ: sunlight with and without %u, by meshlet and whole %u, with and without occlusion culling %u, ambient light with and without %u; by meshlet in %u\n",
                 flat ? " orthographic" : "", differ(plain, sunlit), differ(meshlets, whole), differ(culled, all), differ(whole, open), meshlets.MeshletFrames);
             XG_CHECK(differ(plain, sunlit) == 0);
@@ -634,10 +803,112 @@
             std::printf("\n");
             XG_CHECK(last == 1.0f);
         }
+        if (part(11))
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                run = { i == 0 ? "bounce sunlit" : i == 1 ? "bounce ambient" : i == 2 ? "bounce flat" : "bounce wide" };
+                run.Colors = true;
+                run.Settings.Intensity = 0.0f;
+                run.Ambient = i == 1 ? 0.6f : 0.1f;
+                run.Sun = i == 1 ? 0.0f : 0.8f;
+                run.Orthographic = i == 2 ? 3.0f : 0.0f;
+                run.Settings.BounceRadius = i == 3 ? 5.0f : 2.0f;
+                OcclusionRun without = run;
+                without.Label = "bounce none";
+                const std::vector<uint8_t> dark = draw(without);
+                without.Feature = false;
+                XG_CHECK(count(dark, draw(without)) == 0);
+                run.Settings.BounceLight = 1.0f;
+                const std::vector<uint8_t> lit = draw(run);
+                const BounceSums sums = CompareBounce(lit, dark, run);
+                const double got = sums.Got[0] + sums.Got[1] + sums.Got[2], seen = sums.Seen[0] + sums.Seen[1] + sums.Seen[2];
+                std::printf("  %-15s against rays: red %.2f green %.2f blue %.2f of what the picture's surfaces send (%.2f of all), %.2f off per pixel\n", run.Label, sums.Got[0] / sums.Seen[0],
+                    sums.Got[1] / sums.Seen[1], sums.Got[2] / sums.Seen[2], got / (sums.Traced[0] + sums.Traced[1] + sums.Traced[2]), sums.Off / seen);
+                XG_CHECK(sums.Pixels > 2000 && got > seen * 0.7 && got < seen * 1.3 && sums.Off < seen * 0.5);
+            }
+        }
+        if (part(12))
+        {
+            // The light added to the picture, summed.
+            const auto added = [&](OcclusionRun with) {
+                OcclusionRun without = with;
+                without.Settings.BounceLight = 0.0f;
+                without.Label = "bounce none";
+                const std::vector<uint8_t> on = draw(with);
+                const std::vector<uint8_t> dark = draw(without);
+                double sum = 0.0;
+                for (size_t i = 0; i < on.size(); ++i)
+                    sum += i % 4 != 3 ? FromScreen(on[i]) - FromScreen(dark[i]) : 0.0f;
+                return sum;
+            };
+            OcclusionRun usual = { "bounce" };
+            usual.Colors = true;
+            usual.Settings.Intensity = 0.0f;
+            usual.Settings.BounceLight = 1.0f;
+            usual.Ambient = 0.4f;
+            const double once = added(usual);
+            run = usual;
+            run.Label = "bounce 8 samples";
+            run.Settings.Samples = 8;
+            const double coarse = added(run);
+            run = usual;
+            run.Label = "bounce 2";
+            // Over several brightnesses, as large even surfaces all round the same way in 8 bits.
+            double twice = 0.0, single = 0.0;
+            for (int i = 0; i < 5; ++i)
+            {
+                run.Ambient = 0.3f + 0.037f * static_cast<float>(i);
+                run.Settings.BounceLight = 1.0f;
+                const double one = added(run);
+                run.Settings.BounceLight = 2.0f;
+                const double two = added(run);
+                single += one;
+                twice += two;
+            }
+            run = usual;
+            run.Label = "bounce fog";
+            run.Fog = true;
+            const double fogged = added(run);
+            run = usual;
+            run.Label = "bounce with ao";
+            run.Settings.Intensity = 1.0f;
+            const double darkened = added(run);
+            std::printf("  bounce light: 8 samples %.2f of 16, twice %.2f, in fog %.2f, with occlusion %.2f\n", coarse / once, twice / single, fogged / once, darkened / once);
+            XG_CHECK(once > 1000.0 && std::fabs(coarse / once - 1.0) < 0.08 && std::fabs(twice / single - 2.0) < 0.05);
+            XG_CHECK(fogged / once > 0.4 && fogged / once < 0.8 && darkened / once > 0.7 && darkened / once < 1.0);
+
+            if (std::strcmp(_occlusionBase, "xg.Forward") == 0)
+            {
+                run = usual;
+                run.Label = "bounce own vertex";
+                run.GBuffer = false;
+                XG_CHECK(same(run));
+                for (const float flat : { 0.0f, 3.0f })
+                {
+                    run = usual;
+                    run.Settings.Intensity = 1.0f;
+                    run.Orthographic = flat;
+                    const std::vector<uint8_t> forward = draw(run);
+                    run.Base = "xg.Deferred";
+                    const std::vector<uint8_t> deferred = draw(run);
+                    int most = 0;
+                    size_t apart = 0;
+                    for (size_t i = 0; i < forward.size() && i < deferred.size(); ++i)
+                    {
+                        const int off = std::abs(static_cast<int>(forward[i]) - static_cast<int>(deferred[i]));
+                        most = (std::max)(most, off);
+                        apart += off > 4 ? 1 : 0;
+                    }
+                    std::printf("  bounce light, forward against deferred%s: at most %d of 255 apart, %zu values more than 4\n", flat > 0.0f ? " orthographic" : "", most, apart);
+                    XG_CHECK(!forward.empty() && forward.size() == deferred.size() && apart < forward.size() / 400);
+                }
+            }
+        }
         XG_CHECK(_problems == problems);
     }
 
-    // only: one part (0 to 10), or all of them (-1); parts 1 to 7 and 10 run in both pipelines.
+    // only: one part (0 to 12), or all of them (-1); parts 1 to 7 and 10 to 12 run in both pipelines.
     template <typename DeviceType, typename... Arguments>
     void TestAmbientOcclusion(const char* name, int only, Arguments&&... arguments)
     {

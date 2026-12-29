@@ -917,6 +917,8 @@ namespace xg {
             AmbientOcclusionSettings settings;
             if (block && size == sizeof(settings))
                 std::memcpy(&settings, block, sizeof(settings));
+            if (settings.BounceLight > 0.0f)
+                context->Setup->View.Get<ViewBounceLight>() = { settings.BounceLight, settings.BounceRadius, settings.Samples };
             const rg::TextureRef result = AddAmbientOcclusion(*context->Setup, *context->Resources, settings, [context](const char* name) {
                 XG_RenderSetupContext::PassState& pass = context->Passes[SetupAddPass(context, name)];
                 pass.HasColor = true;

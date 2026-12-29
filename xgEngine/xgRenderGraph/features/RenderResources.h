@@ -430,6 +430,15 @@ namespace xg {
             bool Asked = false;
         };
         OcclusionPipelines AmbientOcclusion;
+        // pass.bounce.hlsl, pass.bounce.blur.hlsl and pass.bounce.add.hlsl, made when a view first needs them.
+        struct BouncePipelines
+        {
+            rhi::PipelineHandle Gather;
+            rhi::PipelineHandle Blur;
+            rhi::PipelineHandle Add;
+            bool Asked = false;
+        };
+        BouncePipelines BounceLight;
         // GPU culling: cull.test, cull.count and cull.compact.hlsl.
         rhi::PipelineHandle CullPipelines[3];
         // Occlusion culling: cull.occlusion.hlsl (in place of cull.test) and cull.pyramid.hlsl; both or neither
@@ -613,12 +622,21 @@ namespace xg {
         rg::TextureRef Output;
     };
 
-    // The deferred G-buffer of a view (View.GBuffer), read by View.DeferredLighting and xg.AmbientOcclusion.
+    // The G-buffer of a view (View.GBuffer, or View.Surfaces in a forward view with bounce light), read by View.DeferredLighting and
+    // xg.AmbientOcclusion.
     struct ViewGBuffer
     {
         rg::TextureRef Albedo;
         rg::TextureRef Normal;
         rg::TextureRef Material;
+    };
+
+    // On the blackboard of a view whose xg.AmbientOcclusion has bounce light.
+    struct ViewBounceLight
+    {
+        float Intensity = 0.0f;
+        float Radius = 0.0f;
+        int32_t Samples = 0;
     };
 
     // On the blackboard of a forward view whose depth View.Depth drew before its lighting.
