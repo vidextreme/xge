@@ -96,3 +96,7 @@ gameroot/bin/*.lnk
 /*.desktop
 # Built-in asset data written by the engine build (tools/xgEngineData) from gameroot/engine/assets
 gameroot/engine/data/
+
+# MSBuild output
+*.tlog
+xgEngine/xg*/x64/
