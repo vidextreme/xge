@@ -181,7 +181,7 @@ namespace xg::shaders {
         float Fog[4];
         // x fog start distance, y exposure (0: none), z 1 when fog is on.
         float FogParams[4];
-        // x the debug view mode surfaces show (RenderViewDebugMode 1..4 or 8, 0 none). The light shadows: y the atlas' bindless
+        // x the debug view mode surfaces show (RenderViewDebugMode 1..4, 8 or 9, 0 none). The light shadows: y the atlas' bindless
         // index, z the buffer index and w the byte offset of the frame's LightShadowTile records.
         uint32_t Debug[4];
         // Per cascade: the size of a texel, how far from ShadowCenter it reaches, where its depths start and one over their range.

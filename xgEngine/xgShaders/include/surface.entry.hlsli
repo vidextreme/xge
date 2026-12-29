@@ -24,7 +24,8 @@ float4 XGForwardPS(PSInput input) : SV_Target
     float2 occlusion = XGOcclusionAt(int2(input.pos.xy));
     if (XGDebugReplaces())
         return float4(XGDebugColor(XGDebug.x, surface.Albedo, surface.Normal, surface.Roughness,
-            surface.Unlit ? float3(1.0f, 1.0f, 1.0f) : XGLightingAt(surface.Normal, input.worldPos, occlusion) * surface.Diffuse), surface.Opacity);
+            surface.Unlit ? float3(1.0f, 1.0f, 1.0f) : XGLightingAt(surface.Normal, input.worldPos, occlusion) * surface.Diffuse,
+            surface.Unlit ? 1.0f : occlusion.x), surface.Opacity);
     float3 color = surface.Unlit ? surface.Albedo : surface.Albedo * (XGLightingAt(surface.Normal, input.worldPos, occlusion) * surface.Diffuse);
     color += surface.Emissive;
     return float4(XGApplyEnvironment(color, input.worldPos), surface.Opacity);

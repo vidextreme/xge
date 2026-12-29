@@ -239,11 +239,17 @@ namespace xg {
         RenderViewDebugFlags DebugFlags = RenderViewDebugFlags::None;
     };
 
-    // Debug view modes that show surface data or overdraw: render features don't run and the colour isn't tonemapped.
+    // Debug view modes that show surface data or overdraw: render features don't run (DebugSkipsGap) and the colour isn't tonemapped.
     inline bool DebugSkipsFeatures(RenderViewDebugMode mode)
     {
         return mode == RenderViewDebugMode::Albedo || mode == RenderViewDebugMode::Normals || mode == RenderViewDebugMode::Roughness
-            || mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets;
+            || mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets || mode == RenderViewDebugMode::AmbientOcclusion;
+    }
+
+    // Whether a debug view mode leaves out the render features of a gap: the ambient occlusion mode keeps those before lighting.
+    inline bool DebugSkipsGap(RenderViewDebugMode mode, uint32_t gap)
+    {
+        return DebugSkipsFeatures(mode) && !(mode == RenderViewDebugMode::AmbientOcclusion && gap == XG_RenderGapBeforeLighting);
     }
 
     // Debug view modes that draw every surface forward, also in the deferred pipeline.
@@ -252,12 +258,13 @@ namespace xg {
         return mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets;
     }
 
-    // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness, shadow cascades.
+    // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness, shadow cascades,
+    // ambient occlusion.
     inline uint32_t SurfaceDebugMode(RenderViewDebugMode mode)
     {
         if (mode == RenderViewDebugMode::Meshlets)
             return static_cast<uint32_t>(RenderViewDebugMode::Lighting);
-        if (mode == RenderViewDebugMode::ShadowCascades)
+        if (mode == RenderViewDebugMode::ShadowCascades || mode == RenderViewDebugMode::AmbientOcclusion)
             return static_cast<uint32_t>(mode);
         return mode >= RenderViewDebugMode::Lighting && mode <= RenderViewDebugMode::Roughness ? static_cast<uint32_t>(mode) : 0u;
     }

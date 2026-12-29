@@ -20,6 +20,7 @@ namespace xgEditor.CoreCLR
         FalseColor = 6,
         Meshlets = 7,
         ShadowCascades = 8,
+        AmbientOcclusion = 9,
     }
 
     // Which render features a view runs (SceneViews.Stage*): all, or relative to one feature instance.
@@ -70,7 +71,7 @@ namespace xgEditor.CoreCLR
 
     internal static class ViewDebug
     {
-        public static readonly string[] ModeNames = { "Lit", "Lighting Only", "Albedo", "Normals", "Roughness", "Overdraw", "False Colour", "Meshlets", "Shadow Cascades" };
+        public static readonly string[] ModeNames = { "Lit", "Lighting Only", "Albedo", "Normals", "Roughness", "Overdraw", "False Colour", "Meshlets", "Shadow Cascades", "Ambient Occlusion" };
         public static readonly string[] FilterNames = { "All", "Before", "After", "Solo", "Without" };
         private static readonly ViewFeatureFilter[] FilterOrder = { ViewFeatureFilter.All, ViewFeatureFilter.Solo, ViewFeatureFilter.Without, ViewFeatureFilter.Before, ViewFeatureFilter.After };
         private static readonly string[] FilterTips =
@@ -92,6 +93,7 @@ namespace xgEditor.CoreCLR
             "Exposure in stops around middle grey",
             "The clusters of triangles that detailed meshes are drawn by, each in its own colour; other meshes show their lighting",
             "The sun shadow cascade each surface uses: 1 green, 2 blue, 3 yellow, 4 red; grey past the shadow distance",
+            "The ambient light that corners and gaps leave: white is all of it. Needs Ambient Occlusion in the pipeline",
         };
 
         public const float PopupWidth = 236.0f;

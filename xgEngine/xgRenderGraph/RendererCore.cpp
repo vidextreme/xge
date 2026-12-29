@@ -2519,7 +2519,7 @@ namespace xg {
         RenderViewState* view = _resources.FindView(viewId);
         if (!view || !debug || debug->Size < sizeof(RenderViewDebug))
             return;
-        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::ShadowCascades) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
+        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::AmbientOcclusion) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
         view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags & static_cast<uint32_t>(RenderViewDebugFlags::Histogram));
     }
 

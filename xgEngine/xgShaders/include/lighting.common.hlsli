@@ -42,6 +42,7 @@
 };
 
 static const uint XGDebugShadowCascades = 8;
+static const uint XGDebugAmbientOcclusion = 9;
 
 // True for the debug view modes that show XGDebugColor in place of the lit surface.
 bool XGDebugReplaces()
@@ -49,10 +50,12 @@ bool XGDebugReplaces()
     return XGDebug.x != 0 && XGDebug.x != XGDebugShadowCascades;
 }
 
-// The colour of a surface debug view mode (XGDebug.x): the light it takes, its albedo, its normal as 0..1 or its
-// roughness as grey.
-float3 XGDebugColor(uint mode, float3 albedo, float3 normal, float roughness, float3 lighting)
+// The colour of a surface debug view mode (XGDebug.x): the light it takes, its albedo, its normal as 0..1, its
+// roughness as grey or the ambient light its surroundings leave it.
+float3 XGDebugColor(uint mode, float3 albedo, float3 normal, float roughness, float3 lighting, float occlusion = 1.0f)
 {
+    if (mode == XGDebugAmbientOcclusion)
+        return occlusion.xxx;
     if (mode == 1)
         return lighting;
     if (mode == 2)

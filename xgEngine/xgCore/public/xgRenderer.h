@@ -658,6 +658,9 @@ namespace xg {
         Meshlets = 7,
         // The frame as rendered but in grey, tinted by the cascade of the sun's shadow each surface is in.
         ShadowCascades = 8,
+        // The light the view's ambient occlusion leaves (white: all of it), shown as stored; only the render features
+        // before lighting run.
+        AmbientOcclusion = 9,
     };
 
     enum class RenderViewDebugFlags : uint32_t

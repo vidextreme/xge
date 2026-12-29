@@ -31,7 +31,7 @@ float4 PSMain(XGFullscreenOutput input) : SV_Target
     {
         float4 surface = XGLoadInput(1, pixel);
         float3 lighting = normal.a > 0.75f ? XGLightingAt(normal.xyz, worldPosition, XGOcclusionAt(pixel)) * surface.a : float3(1.0f, 1.0f, 1.0f);
-        return float4(XGDebugColor(XGDebug.x, surface.rgb, normal.xyz, color.r, lighting), 1.0f);
+        return float4(XGDebugColor(XGDebug.x, surface.rgb, normal.xyz, color.r, lighting, normal.a > 0.75f ? XGOcclusionAt(pixel).x : 1.0f), 1.0f);
     }
     float3 result = color.rgb;
     if (normal.a > 0.75f)

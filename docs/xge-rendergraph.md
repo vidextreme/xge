@@ -587,7 +587,7 @@ View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens 
 
 ![Frame panel, list view](images/frame-panel-list.png)
 
-The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color, Meshlets and Shadow Cascades modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side.
+The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color, Meshlets, Shadow Cascades and Ambient Occlusion modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side. Ambient Occlusion shows how much ambient light corners and gaps leave: white is all of it, and everything is white without the feature in the pipeline.
 
 ---
 

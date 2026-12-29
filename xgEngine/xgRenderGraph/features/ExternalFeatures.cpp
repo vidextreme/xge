@@ -1707,7 +1707,7 @@ namespace xg {
     bool ExternalFeatures::Wants(uint32_t gap, const rg::ViewSetup& setup) const
     {
         const ViewData* view = setup.View.Find<ViewData>();
-        if (_features.empty() || !view || !view->View || DebugSkipsFeatures(view->View->DebugMode))
+        if (_features.empty() || !view || !view->View || DebugSkipsGap(view->View->DebugMode, gap))
             return false;
         bool missing = false;
         const std::vector<uint64_t> ids = InstancesOf(gap, rg::ViewKindBit(setup.Kind), *view->View, missing);
@@ -1739,7 +1739,7 @@ namespace xg {
         const uint32_t kind = rg::ViewKindBit(setup.Kind);
 
         RenderViewState& state = *view->View;
-        if (DebugSkipsFeatures(state.DebugMode))
+        if (DebugSkipsGap(state.DebugMode, gap))
             return;
         bool missing = false;
         const std::vector<uint64_t> ids = InstancesOf(gap, kind, state, missing);

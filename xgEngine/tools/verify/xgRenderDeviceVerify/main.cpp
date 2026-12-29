@@ -3243,7 +3243,7 @@ int main(int argc, char** argv)
             TestSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
         if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
             TestKeptSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 8 ? std::atoi(only.c_str() + 8) : -1);
-        if (!software && (only.empty() || (only.rfind("ao", 0) == 0 && only.size() < 4)))
+        if (!software && (only.empty() || (only.rfind("ao", 0) == 0 && only.size() < 5)))
             TestAmbientOcclusion<rhi::DX12Device>("RendererDX12", only.size() > 2 ? std::atoi(only.c_str() + 2) : -1);
         if (!software && runs("ui"))
             TestGameUI<rhi::DX12Device>("RendererDX12");
@@ -3272,7 +3272,7 @@ int main(int argc, char** argv)
             TestSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
         if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
             TestKeptSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 8 ? std::atoi(only.c_str() + 8) : -1, window);
-        if (!software && (only.empty() || (only.rfind("ao", 0) == 0 && only.size() < 4)))
+        if (!software && (only.empty() || (only.rfind("ao", 0) == 0 && only.size() < 5)))
             TestAmbientOcclusion<rhi::VulkanDevice>("RendererVulkan", only.size() > 2 ? std::atoi(only.c_str() + 2) : -1, window);
         if (!software && runs("ui"))
             TestGameUI<rhi::VulkanDevice>("RendererVulkan", window);

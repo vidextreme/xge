@@ -1926,7 +1926,8 @@ namespace xg {
             case RenderViewDebugMode::Meshlets:
             case RenderViewDebugMode::Albedo: return 1.0f;
             case RenderViewDebugMode::Normals:
-            case RenderViewDebugMode::Roughness: return 2.0f;
+            case RenderViewDebugMode::Roughness:
+            case RenderViewDebugMode::AmbientOcclusion: return 2.0f;
             case RenderViewDebugMode::Overdraw: return 3.0f;
             case RenderViewDebugMode::FalseColor: return 4.0f;
             default: return 0.0f;

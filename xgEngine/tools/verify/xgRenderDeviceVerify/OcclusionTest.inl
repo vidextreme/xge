@@ -37,6 +37,12 @@
         ShaderPassTags Tags = ShaderPassTags::Default;
         // Without its G-buffer stage a shader counts as one with a vertex stage of its own.
         bool GBuffer = true;
+        RenderViewDebugMode Debug = RenderViewDebugMode::None;
+        // A mood zone that turns the occlusion off: how much of it applies everywhere, or a ball of ZoneRadius around ZoneCenter that
+        // blends over 2 m.
+        float ZoneWeight = 0.0f;
+        float ZoneRadius = 0.0f;
+        Vec3 ZoneCenter = Vec3();
     };
 
     // A floor with a wall, a box standing on it and one floating over it.
@@ -101,6 +107,32 @@
             const uint64_t added = renderer.AddRenderFeature(XG_RenderBuiltinOwner, type, &feature);
             XG_CHECK(added != 0);
             renderer.SetRenderFeatureEnabled(added, run.Enabled);
+        }
+        if (run.ZoneWeight > 0.0f)
+        {
+            const RenderMoodOverride none = { "xg.AmbientOcclusion", "Intensity", { 0.0f } };
+            RenderMoodDesc mood = {};
+            mood.Size = sizeof(mood);
+            mood.OverrideCount = 1;
+            mood.Overrides = &none;
+            SceneMoodZone zone = {};
+            zone.Mood = renderer.CreateRenderMood(&mood);
+            XG_CHECK(zone.Mood != 0);
+            zone.Shape = run.ZoneRadius > 0.0f ? MoodZoneShape::Sphere : MoodZoneShape::Global;
+            zone.Weight = run.ZoneWeight;
+            zone.BlendDistance = 2.0f;
+            zone.Center[0] = run.ZoneCenter.x;
+            zone.Center[1] = run.ZoneCenter.y;
+            zone.Center[2] = run.ZoneCenter.z;
+            zone.Extents[0] = zone.Extents[1] = zone.Extents[2] = run.ZoneRadius;
+            zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
+            zone.Layer = MoodLayer::Zone;
+            renderer.SetSceneMoodZones(&zone, 1);
+        }
+        if (run.Debug != RenderViewDebugMode::None)
+        {
+            RenderViewDebug debug = { sizeof(RenderViewDebug), static_cast<uint32_t>(run.Debug), 0, 0 };
+            renderer.SetRenderViewDebug(view, &debug);
         }
         RenderViewCamera camera = {};
         camera.Eye = run.Eye;
@@ -547,10 +579,65 @@
                 XG_CHECK(!forward.empty() && forward.size() == deferred.size() && sum < pixels / 2 && wrong < pixels / 200);
             }
         }
+        if (part(10))
+        {
+            run = { "lit" };
+            const std::vector<uint8_t> lit = draw(run);
+            run.Feature = false;
+            const std::vector<uint8_t> plain = draw(run);
+            run.Label = "view without";
+            run.Debug = RenderViewDebugMode::AmbientOcclusion;
+            const std::vector<uint8_t> white = draw(run);
+            run.Feature = true;
+            run.Label = "view";
+            const std::vector<uint8_t> shown = draw(run);
+            // What the neutral tonemap takes off colours of 0.08 to 0.76.
+            const float shift = 0.04f;
+            size_t surfaces = 0, open = 0, wrong = 0;
+            for (size_t i = 0; i < shown.size(); i += 4)
+            {
+                if (white[i] == 0)
+                    continue;
+                ++surfaces;
+                open += white[i] == 255 ? 1 : 0;
+                wrong += std::fabs(static_cast<float>(shown[i]) / 255.0f - (FromScreen(lit[i]) + shift) / (FromScreen(plain[i]) + shift)) > 0.02f ? 1 : 0;
+            }
+            std::printf("  debug view: %zu pixels of surfaces, %zu of them white without the feature, %zu show another share than the lit picture lost\n", surfaces, open, wrong);
+            XG_CHECK(surfaces > 50000 && open == surfaces && wrong == 0);
+
+            float faded[3] = {};
+            for (int i = 0; i < 3; ++i)
+            {
+                run = { i == 0 ? "zone 25 %" : i == 1 ? "zone 50 %" : "zone 100 %" };
+                run.ZoneWeight = i == 0 ? 0.25f : i == 1 ? 0.5f : 1.0f;
+                const std::vector<uint8_t> picture = draw(run);
+                faded[i] = share(picture, plain, 0.0f, 0);
+                XG_CHECK(i < 2 || count(picture, plain) == 0);
+            }
+            const float full = share(lit, plain, 0.0f, 0);
+            std::printf("  mood zone with intensity 0, light left by the wall: outside %.2f, 25 %% %.2f, 50 %% %.2f, inside %.2f\n", full, faded[0], faded[1], faded[2]);
+            XG_CHECK(std::fabs(faded[0] - (1.0f - 0.75f * (1.0f - full))) < 0.02f && std::fabs(faded[1] - (1.0f - 0.5f * (1.0f - full))) < 0.02f);
+
+            float last = 0.0f;
+            std::printf("  walking into a zone:");
+            for (int step = 0; step <= 4; ++step)
+            {
+                run = { "walking" };
+                run.ZoneWeight = 1.0f;
+                run.ZoneRadius = 3.0f;
+                run.ZoneCenter = run.Eye + Vec3(0.0f, 0.0f, -5.0f + 0.5f * static_cast<float>(step));
+                const float left = share(draw(run), plain, 0.0f, 0);
+                std::printf(" %.2f", left);
+                XG_CHECK(step == 0 ? std::fabs(left - full) < 0.01f : left > last + 0.02f);
+                last = left;
+            }
+            std::printf("\n");
+            XG_CHECK(last == 1.0f);
+        }
         XG_CHECK(_problems == problems);
     }
 
-    // only: one part (0 to 9), or all of them (-1); parts 1 to 7 run in both pipelines.
+    // only: one part (0 to 10), or all of them (-1); parts 1 to 7 and 10 run in both pipelines.
     template <typename DeviceType, typename... Arguments>
     void TestAmbientOcclusion(const char* name, int only, Arguments&&... arguments)
     {
