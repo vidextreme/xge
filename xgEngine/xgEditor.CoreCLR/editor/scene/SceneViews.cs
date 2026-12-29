@@ -93,6 +93,8 @@ namespace xgEditor.CoreCLR
         public const uint FlagKeepUnchanged = 64;
         // Mood Zones don't change the view.
         public const uint FlagNoMoodZones = 128;
+        // Only the grid; the view stays a Scene view.
+        public const uint FlagHideGrid = 256;
 
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewMaterialDraws")]
         public static partial void SetMaterialDraws(ulong id, MaterialDraw* draws, uint count);
@@ -126,6 +128,7 @@ namespace xgEditor.CoreCLR
             public uint Mode;
             public uint Flags;
             public uint Reserved;
+            public ulong Texture;
         }
 
         public const int HistogramBins = 64;

@@ -90,10 +90,12 @@ namespace xgEditor.CoreCLR
                 ["distance"] = MathF.Round(_distance, 4),
                 ["orthographic"] = Orthographic,
             },
+            ["grid"] = DebugView.Grid,
         };
 
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
         {
+            DebugView.Grid = LayoutState.Flag(state, "grid", true);
             if (state["eye"] is not System.Text.Json.Nodes.JsonObject eye)
                 return;
             if (eye["pivot"] is System.Text.Json.Nodes.JsonArray { Count: 3 } pivot)

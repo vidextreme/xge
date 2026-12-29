@@ -601,8 +601,9 @@ namespace xg {
                 }
                 return true;
             }
+            const bool edges = view.DebugMode == RenderViewDebugMode::LitEdges && !gbuffer && !meshlet && resources.LitEdgesPipeline;
             const RenderShader* shader = material ? resources.FindShader(material->Shader) : nullptr;
-            if (shader)
+            if (shader && (!edges || shader->Edges))
             {
                 const PassSet wanted = shadow.Occlusion != rhi::InvalidBindless && !InDepthPass(shader) ? PassSet::Unoccluded : PassSet::Own;
                 if (passSet != wanted)
@@ -613,7 +614,7 @@ namespace xg {
                         pass.Occlusion[0] = rhi::InvalidBindless;
                     passSet = commands.SetPassConstants(&pass, sizeof(pass)) ? wanted : PassSet::None;
                 }
-                const rhi::PipelineHandle pipeline = meshlet ? (gbuffer ? shader->MeshletGBuffer : shader->MeshletForward) : gbuffer ? shader->GBuffer : shader->Forward;
+                const rhi::PipelineHandle pipeline = meshlet ? (gbuffer ? shader->MeshletGBuffer : shader->MeshletForward) : gbuffer ? shader->GBuffer : edges ? shader->Edges : shader->Forward;
                 if (bound != pipeline)
                 {
                     commands.BindPipeline(pipeline);
@@ -625,7 +626,7 @@ namespace xg {
                     constants.Textures[i] = resources.TextureIndex(SampledTexture(material->Textures[i], view));
                 return commands.SetConstants(&constants, sizeof(constants));
             }
-            const rhi::PipelineHandle lit = meshlet ? resources.LitMeshletPipeline : resources.LitPipeline;
+            const rhi::PipelineHandle lit = meshlet ? resources.LitMeshletPipeline : edges ? resources.LitEdgesPipeline : resources.LitPipeline;
             if (bound != lit)
             {
                 commands.BindPipeline(lit);
@@ -635,12 +636,26 @@ namespace xg {
             return true;
         }
 
+        // The pipeline a debug view mode draws every surface with, whatever its material (none: the materials' own).
+        rhi::PipelineHandle DebugPipeline(const RenderResources& resources, RenderViewDebugMode mode)
+        {
+            switch (mode)
+            {
+            case RenderViewDebugMode::Overdraw: return resources.OverdrawPipeline;
+            case RenderViewDebugMode::Wireframe: return resources.WireframePipeline;
+            case RenderViewDebugMode::TextureDensity: return resources.DensityPipeline;
+            default: return {};
+            }
+        }
+
+        // with: draws every surface with this pipeline, whatever its material.
         void RecordSceneDraws(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
-            RenderViewState& counts, const ShadowBinding& shadow, DrawMode mode = DrawMode::Forward)
+            RenderViewState& counts, const ShadowBinding& shadow, DrawMode mode = DrawMode::Forward, rhi::PipelineHandle with = {})
         {
             if (list.Draws.empty() || !resources.LitPipeline)
                 return;
-            const bool overdraw = counts.DebugMode == RenderViewDebugMode::Overdraw && mode != DrawMode::GBuffer && resources.OverdrawPipeline;
+            const rhi::PipelineHandle debug = with ? with : mode == DrawMode::GBuffer ? rhi::PipelineHandle{} : DebugPipeline(resources, counts.DebugMode);
+            const bool density = debug && debug == resources.DensityPipeline;
             uint32_t drawn = 0;
             uint32_t culled = 0;
             rhi::PipelineHandle bound;
@@ -653,22 +668,27 @@ namespace xg {
                 const RenderMaterial* material = resources.FindMaterial(draw.Material);
                 const RenderShader* shader = material ? resources.FindShader(material->Shader) : nullptr;
                 sort.Take = !shader || HasFlag(shader->Tags, ShaderPassTags::Forward);
-                if (!overdraw)
-                {
+                if (!debug)
                     sort.Pipeline = shader ? material->Shader : 0;
+                if (!debug || density)
                     sort.Material = draw.Material;
-                }
                 return sort;
-            }, [&](const SceneDraw& a, const SceneDraw& b) { return overdraw || a.Material == b.Material; }, [&](const SceneDraw& draw, uint32_t& texture, bool meshlet) {
-                if (!overdraw)
+            }, [&](const SceneDraw& a, const SceneDraw& b) { return (debug && !density) || a.Material == b.Material; }, [&](const SceneDraw& draw, uint32_t& texture, bool meshlet) {
+                if (!debug)
                     return BeginMaterial(resources, commands, resources.FindMaterial(draw.Material), counts, shadow, mode == DrawMode::GBuffer, meshlet, passSet,
                         bound, texture);
-                if (bound != resources.OverdrawPipeline)
+                if (bound != debug)
                 {
-                    commands.BindPipeline(resources.OverdrawPipeline);
-                    bound = resources.OverdrawPipeline;
+                    commands.BindPipeline(debug);
+                    bound = debug;
                 }
-                return true;
+                if (!density)
+                    return true;
+                const RenderMaterial* material = resources.FindMaterial(draw.Material);
+                MaterialConstants constants = {};
+                constants.Textures[0] = resources.TextureIndex(counts.DebugTexture);
+                constants.Textures[1] = resources.TextureIndex(material ? SampledTexture(material->Textures[0], counts) : 0);
+                return commands.SetConstants(&constants, sizeof(constants));
             }, drawn, culled);
             CountDraws(counts, drawn, culled);
         }
@@ -1302,7 +1322,7 @@ namespace xg {
             bool PlanOcclusion(rg::ViewSetup& setup, const ViewData& view, const RenderWorld& world, CullJob& job, ViewOcclusion& occlusion)
             {
                 const RenderViewState& state = *view.View;
-                if (!_resources.OcclusionPipeline || !_resources.PyramidPipeline || !_resources.LitPipeline || state.DebugMode == RenderViewDebugMode::Overdraw)
+                if (!_resources.OcclusionPipeline || !_resources.PyramidPipeline || !_resources.LitPipeline || DebugDrawsWhole(state.DebugMode))
                     return false;
                 const std::vector<rg::PyramidLevel> levels = rg::PyramidLevels(state.Width, state.Height);
                 rg::CullBufferStore::OcclusionBuffers buffers;
@@ -1925,6 +1945,8 @@ namespace xg {
             switch (mode)
             {
             case RenderViewDebugMode::Meshlets:
+            case RenderViewDebugMode::Wireframe:
+            case RenderViewDebugMode::TextureDensity:
             case RenderViewDebugMode::Albedo: return 1.0f;
             case RenderViewDebugMode::Normals:
             case RenderViewDebugMode::Roughness:
@@ -2084,7 +2106,7 @@ namespace xg {
             return false;
         }
 
-        // The overdraw and meshlet debug views draw everything forward, so a deferred view's forward passes take the G-buffer draws.
+        // The overdraw, meshlet, wireframe, texture density and lit edges debug views draw everything forward, so a deferred view's forward passes take the G-buffer draws.
         DrawMode ModeFor(const RenderViewState& state, DrawMode mode)
         {
             return mode == DrawMode::ForwardOnly && DebugDrawsForward(state.DebugMode) ? DrawMode::Forward : mode;
@@ -2463,6 +2485,41 @@ namespace xg {
             RenderResources& _resources;
         };
 
+        // View.LitWireframe: the edges of the scene and material draws over the finished view (RenderViewDebugMode::LitWireframe).
+        class LitWireframeFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit LitWireframeFeature(RenderResources& resources) : RenderFeature("View.LitWireframe", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState* state = view.View;
+                if (state->DebugMode != RenderViewDebugMode::LitWireframe || !_resources.LitWireframePipeline)
+                    return;
+                const RenderWorld& shown = _resources.WorldOf(*state);
+                const bool scene = ShowsSceneDraws(_resources, *state) && !shown.Draws.empty();
+                const bool materials = !state->MaterialDraws.empty();
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                const ViewCulls culls = CullsOf(setup);
+                if (scene)
+                    AddViewPass(setup, "View.LitWireframe", [resources, state, data, culled = culls.Scene](rg::PassContext& context) {
+                        const RenderWorld& world = resources->WorldOf(*state);
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
+                            HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, {}, DrawMode::Forward, resources->LitWireframePipeline);
+                    }, false, culls.Scene);
+                if (materials)
+                    AddViewPass(setup, "View.LitWireframe.Materials", [resources, state, data, culled = culls.Materials](rg::PassContext& context) {
+                        RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culled) },
+                            data->ViewProjection, false, *state, {}, DrawMode::Forward, resources->LitWireframePipeline);
+                    }, false, culls.Materials);
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
         class GridFeature final : public rg::RenderFeature
         {
         public:
@@ -2471,7 +2528,8 @@ namespace xg {
             void SetupView(rg::ViewSetup& setup) override
             {
                 ViewData& view = *setup.View.Find<ViewData>();
-                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || HasFlag(view.View->Flags, RenderViewFlags::PlayerView) || !_resources.LinePipeline)
+                if (HasFlag(view.View->Flags, RenderViewFlags::HideTestScene) || HasFlag(view.View->Flags, RenderViewFlags::HideGrid)
+                    || HasFlag(view.View->Flags, RenderViewFlags::PlayerView) || !_resources.LinePipeline)
                     return;
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
@@ -3070,6 +3128,7 @@ namespace xg {
             pipeline.Add(xgMakeUnique<OutputTransformFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
             pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, false));
+            pipeline.Add(xgMakeUnique<LitWireframeFeature>(resources));
             pipeline.Add(xgMakeUnique<GridFeature>(resources));
             pipeline.Add(xgMakeUnique<DebugLinesFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);

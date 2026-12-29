@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using xg;
+using xg.editor;
 using xg.imui;
 using xg.math;
 
@@ -32,12 +33,13 @@ namespace xgEditor.CoreCLR
         private DebugSent _sentSplitDebug;
         private SceneViews.Histogram _histogram;
         private bool _histogramValid;
+        private ResourceHandle _densityGrid;
 
-        private readonly record struct DebugSent(ulong View, uint Mode, uint Flags, ulong Feature, uint Filter);
+        private readonly record struct DebugSent(ulong View, uint Mode, uint Flags, ulong Feature, uint Filter, ulong Texture);
 
         private static int _testLast = -1;
 
-        // Debug view mode, render feature filter, histogram and A/B split of this view (editor session only).
+        // Debug view mode, render feature filter, histogram and A/B split of this view (editor session only), and its grid.
         public ViewDebugOptions DebugView { get; } = new();
 
         // The second view of the A/B split (0 when the split is off).
@@ -155,7 +157,7 @@ namespace xgEditor.CoreCLR
                 SceneViews.SetProjection(_view, CameraOrthographicSize);
                 (_sentOrthographic, _projectionView) = (CameraOrthographicSize, _view);
             }
-            uint flags = ViewFlags | (PlayMode.State == PlayState.Playing ? 0u : SceneViews.FlagKeepUnchanged);
+            uint flags = ViewFlags | (DebugView.Grid ? 0u : SceneViews.FlagHideGrid) | (PlayMode.State == PlayState.Playing ? 0u : SceneViews.FlagKeepUnchanged);
             if (flags != _sentFlags || _flagsView != _view)
             {
                 SceneViews.SetFlags(_view, flags);
@@ -196,15 +198,26 @@ namespace xgEditor.CoreCLR
                 LastUsed = this;
         }
 
-        private static void SendDebug(ulong view, ViewDebugSide side, bool histogram, ref DebugSent sent)
+        // The renderer texture a mode shows: the density grid, 0 until it is loaded.
+        private ulong ModeTexture(ViewDebugMode mode)
+        {
+            if (mode != ViewDebugMode.TextureDensity)
+                return 0;
+            if (_densityGrid.Value == 0 && Resources.FindType(Resources.TextureType) is var type && type != 0
+                && ResourceID.TryParse(EngineAssets.DensityTexture, out ResourceID id))
+                _densityGrid = Resources.Acquire(type, id);
+            return _densityGrid.Value != 0 && _densityGrid.State == ResourceState.Ready && Resources.GetTexture(_densityGrid, out TextureInfo info) ? info.TextureId : 0;
+        }
+
+        private void SendDebug(ulong view, ViewDebugSide side, bool histogram, ref DebugSent sent)
         {
             ulong feature = side.Filter == ViewFeatureFilter.All ? 0 : side.Feature;
-            var next = new DebugSent(view, (uint)side.Mode, histogram ? SceneViews.DebugHistogram : 0u, feature, feature == 0 ? 0u : (uint)side.Filter);
+            var next = new DebugSent(view, (uint)side.Mode, histogram ? SceneViews.DebugHistogram : 0u, feature, feature == 0 ? 0u : (uint)side.Filter, ModeTexture(side.Mode));
             if (next == sent)
                 return;
-            if (next.Mode != sent.Mode || next.Flags != sent.Flags || next.View != sent.View)
+            if (next.Mode != sent.Mode || next.Flags != sent.Flags || next.Texture != sent.Texture || next.View != sent.View)
             {
-                var desc = new SceneViews.DebugDesc { Size = (uint)sizeof(SceneViews.DebugDesc), Mode = next.Mode, Flags = next.Flags };
+                var desc = new SceneViews.DebugDesc { Size = (uint)sizeof(SceneViews.DebugDesc), Mode = next.Mode, Flags = next.Flags, Texture = next.Texture };
                 SceneViews.SetDebug(view, &desc);
             }
             if (next.Feature != sent.Feature || next.Filter != sent.Filter || next.View != sent.View)
@@ -303,7 +316,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // XG_UI_TEST_VIEW_DEBUG=scene|game[:mode=<ViewDebugMode>][:histogram][:solo|without|before|after=<feature key>]
+        // XG_UI_TEST_VIEW_DEBUG=scene|game[:mode=<ViewDebugMode>][:histogram][:nogrid][:solo|without|before|after=<feature key>]
         // [:split=<ViewDebugMode>][:bsolo|bwithout|bbefore|bafter=<feature key>][:at=<0..1>][:popup]: applies at frame 60,
         // opens the options popup at 200 (popup) and logs the view's settings and histogram at 240.
         public static void Test(string spec, int frame)
@@ -333,6 +346,7 @@ namespace xgEditor.CoreCLR
                 if (Option("mode") is { } mode && Enum.TryParse(mode, true, out ViewDebugMode parsed))
                     debug.A.Mode = parsed;
                 debug.Histogram = options.Contains("histogram");
+                debug.Grid = !options.Contains("nogrid");
                 List<RenderFeatureInstanceInfo> features = RenderFeatures.GetInstances();
                 void Pick(ViewDebugSide side, string prefix)
                 {
@@ -405,6 +419,9 @@ namespace xgEditor.CoreCLR
             if (_view != 0)
                 SceneViews.Destroy(_view);
             _view = 0;
+            if (_densityGrid.Value != 0)
+                _densityGrid.Dispose();
+            _densityGrid = default;
         }
     }
 }

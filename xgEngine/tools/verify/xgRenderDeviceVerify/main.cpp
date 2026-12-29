@@ -1148,7 +1148,7 @@ namespace {
             const char* Label;
             PictureOptions Options;
         };
-        std::vector<Variant> variants(6);
+        std::vector<Variant> variants(10);
         variants[0].Label = "forward";
         variants[1].Label = "deferred";
         variants[1].Options.Base = "xg.Deferred";
@@ -1160,6 +1160,14 @@ namespace {
         variants[4].Options.Boxes = false;
         variants[5].Label = "overdraw view";
         variants[5].Options.Debug = RenderViewDebugMode::Overdraw;
+        variants[6].Label = "wireframe view";
+        variants[6].Options.Debug = RenderViewDebugMode::Wireframe;
+        variants[7].Label = "lit wireframe view";
+        variants[7].Options.Debug = RenderViewDebugMode::LitWireframe;
+        variants[8].Label = "texture density view";
+        variants[8].Options.Debug = RenderViewDebugMode::TextureDensity;
+        variants[9].Label = "lit edges view";
+        variants[9].Options.Debug = RenderViewDebugMode::LitEdges;
         const int problems = _problems;
         for (Variant& variant : variants)
         {
@@ -1185,7 +1193,7 @@ namespace {
             XG_CHECK(on.Hashes.size() == PictureFrames && off.Hashes.size() == PictureFrames);
             XG_CHECK(different == 0);
             XG_CHECK(off.MeshletTriangles == 0);
-            if (options.Debug == RenderViewDebugMode::Overdraw)
+            if (options.Debug != RenderViewDebugMode::None)
                 XG_CHECK(on.MeshletTriangles == 0);
             else
                 XG_CHECK(on.MeshletFrames > 60 && on.MeshletTrianglesDrawn < on.MeshletTriangles);
@@ -2580,7 +2588,7 @@ namespace {
                 std::vector<uint8_t> pictures[2];
                 for (int tinted = 0; tinted < 2; ++tinted)
                 {
-                    RenderViewDebug debug = { sizeof(RenderViewDebug), static_cast<uint32_t>(tinted ? RenderViewDebugMode::ShadowCascades : RenderViewDebugMode::None), 0, 0 };
+                    RenderViewDebug debug = { sizeof(RenderViewDebug), static_cast<uint32_t>(tinted ? RenderViewDebugMode::ShadowCascades : RenderViewDebugMode::None), 0, 0, 0 };
                     renderer.SetRenderViewDebug(view, &debug);
                     for (int frame = 0; frame < 2; ++frame)
                     {

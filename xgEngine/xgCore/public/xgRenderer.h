@@ -350,6 +350,8 @@ namespace xg {
         KeepUnchanged = 1u << 6,
         // Mood zones don't change this view; the project's, the scene's and the scripts' moods still do.
         NoMoodZones = 1u << 7,
+        // No grid; the view stays a Scene view, unlike with HideTestScene.
+        HideGrid = 1u << 8,
     };
 
     enum class SceneCameraFlags : uint32_t
@@ -661,6 +663,17 @@ namespace xg {
         // The light the view's ambient occlusion leaves (white: all of it), shown as stored; only the render features
         // before lighting run.
         AmbientOcclusion = 9,
+        // The edges of every triangle in one colour, hidden ones too; render features don't run. Where the device can't draw
+        // lines (rhi::GraphicsPipelineDesc::Wireframe), surfaces are drawn filled.
+        Wireframe = 10,
+        // The frame as rendered with the edges of the triangles over it, where nothing is in front of them.
+        LitWireframe = 11,
+        // RenderViewDebug::Texture on every surface by its texture coordinates, as large as 1024 texels of the
+        // material's first texture (as the whole 0..1 square without one). Render features don't run.
+        TextureDensity = 12,
+        // Only the edges of the triangles, hidden ones too, each drawn with its own material and lit as the frame is.
+        // Render features don't run.
+        LitEdges = 13,
     };
 
     enum class RenderViewDebugFlags : uint32_t
@@ -672,15 +685,17 @@ namespace xg {
 
     struct RenderViewDebug
     {
-        // Set by the caller (sizeof(RenderViewDebug)).
+        // Set by the caller (sizeof(RenderViewDebug); 16, without Texture, is allowed).
         uint32_t Size;
         // RenderViewDebugMode.
         uint32_t Mode;
         // RenderViewDebugFlags.
         uint32_t Flags;
         uint32_t Reserved;
+        // The renderer texture RenderViewDebugMode::TextureDensity shows (0: white).
+        uint64_t Texture;
     };
-    static_assert(sizeof(RenderViewDebug) == 16, "RenderViewDebug is mirrored in managed code");
+    static_assert(sizeof(RenderViewDebug) == 24, "RenderViewDebug is mirrored in managed code");
 
     constexpr uint32_t RenderViewHistogramBins = 64;
 

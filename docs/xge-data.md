@@ -129,7 +129,7 @@ The engine ships its own assets, which work exactly like project assets: same im
 | `shaders/` | `surface.lit.hlsl` (Color, Albedo, Smoothness), `surface.unlit.hlsl` (Color, Albedo), `surface.error.hlsl` (magenta checker, internal) |
 | `materials/` | `default.xcm` (lit, white), `unlit.xcm`, `error.xcm`: internal (see below) |
 | `meshes/` | `cube.xcp`, `sphere.xcp` (size 1), `plane.xcp` (10 x 10), `quad.xcp` (1 x 1) |
-| `textures/` | `white.png`, `black.png`, `normal.png` (flat), uncompressed; `checker.png` (the Model Editor's UV checker) |
+| `textures/` | `white.png`, `black.png`, `normal.png` (flat), uncompressed; `checker.png` (the Model Editor's UV checker); `density.png` (the Texture Density view mode's grid) |
 
 - **Primitive meshes (`.xcp`):** a small JSON composition `{ "version": 1, "meta": {...}, "shape": "sphere", "size": 1, "segments": 48, "rings": 24 }` (cube, sphere, plane or quad). Like every `.xc*` file it carries its meta inside (no `.xmd`). It builds to the same `.xdv`/`.xdh` model data as an FBX, so `MeshRenderer` draws it unchanged, and editing the tags doesn't rebuild it. Projects can use `.xcp` files too.
 - **Build:** `tools/xgEngineData` runs the asset pipeline over `gameroot/engine/assets` into `gameroot/engine/data` (lower-case type folders, untracked) as part of the solution build and the CMake build. It is skipped when nothing changed. Without DXC it gives one warning, and checks again on every build until DXC is there.

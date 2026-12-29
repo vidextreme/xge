@@ -33,6 +33,9 @@
 #include "dxil.pass.upsample.h"
 #include "dxil.scene.lit.h"
 #include "dxil.scene.overdraw.h"
+#include "dxil.scene.density.h"
+#include "dxil.scene.wireframe.h"
+#include "dxil.scene.wireframe.lit.h"
 #include "dxil.scene.shadow.h"
 #include "dxil.scene.textured.h"
 #include "dxil.scene.unlit.h"
@@ -52,6 +55,9 @@
 #include "spv.pass.upsample.h"
 #include "spv.scene.lit.h"
 #include "spv.scene.overdraw.h"
+#include "spv.scene.density.h"
+#include "spv.scene.wireframe.h"
+#include "spv.scene.wireframe.lit.h"
 #include "spv.scene.shadow.h"
 #include "spv.scene.textured.h"
 #include "spv.scene.unlit.h"
@@ -449,6 +455,34 @@ namespace xg {
         overdraw.Blend = rhi::BlendMode::Additive;
         overdraw.DebugName = "Scene Overdraw";
         _resources.OverdrawPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, overdraw);
+        rhi::GraphicsPipelineDesc density = lit;
+        density.VS = Bytecode(shaders::dxil::_sceneDensityVS, sizeof(shaders::dxil::_sceneDensityVS), shaders::spirv::_sceneDensityVS, sizeof(shaders::spirv::_sceneDensityVS));
+        density.PS = Bytecode(shaders::dxil::_sceneDensityPS, sizeof(shaders::dxil::_sceneDensityPS), shaders::spirv::_sceneDensityPS, sizeof(shaders::spirv::_sceneDensityPS));
+        density.DebugName = "Scene Texture Density";
+        _resources.DensityPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, density);
+        if (!_resources.DensityPipeline)
+            xg::Log(xg::MessageType::Warning, "%s: the texture density pipeline failed to create; that view shows the materials", _name);
+        rhi::GraphicsPipelineDesc edges = lit;
+        edges.Wireframe = true;
+        edges.DebugName = "Scene Lit Edges";
+        _resources.LitEdgesPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, edges);
+        rhi::GraphicsPipelineDesc wireframe = lit;
+        wireframe.VS = Bytecode(shaders::dxil::_sceneWireframeVS, sizeof(shaders::dxil::_sceneWireframeVS), shaders::spirv::_sceneWireframeVS, sizeof(shaders::spirv::_sceneWireframeVS));
+        wireframe.PS = Bytecode(shaders::dxil::_sceneWireframePS, sizeof(shaders::dxil::_sceneWireframePS), shaders::spirv::_sceneWireframePS, sizeof(shaders::spirv::_sceneWireframePS));
+        wireframe.Wireframe = true;
+        wireframe.DebugName = "Scene Wireframe";
+        _resources.WireframePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, wireframe);
+        wireframe.VS = Bytecode(shaders::dxil::_sceneWireframeLitVS, sizeof(shaders::dxil::_sceneWireframeLitVS), shaders::spirv::_sceneWireframeLitVS, sizeof(shaders::spirv::_sceneWireframeLitVS));
+        wireframe.PS = Bytecode(shaders::dxil::_sceneWireframeLitPS, sizeof(shaders::dxil::_sceneWireframeLitPS), shaders::spirv::_sceneWireframeLitPS, sizeof(shaders::spirv::_sceneWireframeLitPS));
+        wireframe.ColorFormat = RenderResources::ViewTargetFormat;
+        wireframe.DepthWrite = false;
+        wireframe.DepthBias = -64;
+        wireframe.DepthBiasSlope = -1.0f;
+        wireframe.Blend = rhi::BlendMode::AlphaReplaceAlpha;
+        wireframe.DebugName = "Scene Lit Wireframe";
+        _resources.LitWireframePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, wireframe);
+        if (!_resources.WireframePipeline || !_resources.LitWireframePipeline || !_resources.LitEdgesPipeline)
+            xg::Log(xg::MessageType::Warning, "%s: a wireframe pipeline failed to create; the wireframe views draw surfaces without edges", _name);
         rhi::GraphicsPipelineDesc depth = lit;
         depth.VS = overdraw.VS;
         depth.PS = {};
@@ -628,6 +662,7 @@ namespace xg {
         _external.BeginFrame(_renderedFrames + 1);
         UpdateInstances();
         RequestMeshletPipelines();
+        RequestEdgePipelines();
         if (!DrawSurface(_main, true))
         {
             _failed = true;
@@ -2001,6 +2036,9 @@ namespace xg {
             _resources.Shaders[slot].Code->PS = job->PS;
             _resources.Shaders[slot].Code->GBufferPS = job->GBufferPS;
         }
+        _resources.Shaders[slot].EdgesCode = xgMakeShared<ForwardCode>();
+        _resources.Shaders[slot].EdgesCode->VS = job->VS;
+        _resources.Shaders[slot].EdgesCode->PS = job->PS;
         StartPipelineJob(std::move(job));
         if (!_resources.Shaders[slot].Pending && !_resources.Shaders[slot].Forward)
         {
@@ -2048,6 +2086,7 @@ namespace xg {
         release(shader.GBuffer, rg::PipelineSource::SurfaceGBuffer);
         release(shader.MeshletForward, rg::PipelineSource::Surface);
         release(shader.MeshletGBuffer, rg::PipelineSource::SurfaceGBuffer);
+        release(shader.Edges, rg::PipelineSource::Surface);
     }
 
     void RendererCore::StartPipelineJob(xgUniquePtr<PipelineJob> job)
@@ -2090,6 +2129,29 @@ namespace xg {
         }
     }
 
+    void RendererCore::RequestEdgePipelines()
+    {
+        if (!_resources.LitEdgesPipeline || std::none_of(_resources.Views.begin(), _resources.Views.end(),
+                [](const RenderViewState& view) { return view.DebugMode == RenderViewDebugMode::LitEdges; }))
+            return;
+        for (uint32_t slot = 0; slot < _resources.Shaders.size(); ++slot)
+        {
+            RenderShader& shader = _resources.Shaders[slot];
+            if (shader.EdgesAsked || shader.Pending || !shader.Alive || !shader.Forward || !shader.EdgesCode)
+                continue;
+            shader.EdgesAsked = true;
+            xgUniquePtr<PipelineJob> job = xgMakeUnique<PipelineJob>();
+            job->Core = this;
+            job->Slot = slot;
+            job->Ticket = shader.Ticket;
+            job->Tags = shader.Tags;
+            job->VS = shader.EdgesCode->VS;
+            job->PS = shader.EdgesCode->PS;
+            job->Edges = true;
+            StartPipelineJob(std::move(job));
+        }
+    }
+
     void RendererCore::InstallMeshletPipelines(PipelineJob& job, RenderShader& shader)
     {
         shader.MeshletForward = job.Forward;
@@ -2125,7 +2187,8 @@ namespace xg {
         pipeline.DepthFormat = RenderResources::DepthFormat;
         pipeline.DepthTest = true;
         pipeline.DepthWrite = true;
-        pipeline.DebugName = job.Meshlet ? "Surface Shader (Meshlets)" : "Surface Shader";
+        pipeline.Wireframe = job.Edges;
+        pipeline.DebugName = job.Meshlet ? "Surface Shader (Meshlets)" : job.Edges ? "Surface Shader (Edges)" : "Surface Shader";
         job.Forward = _device->CreateGraphicsPipeline(pipeline);
         if (job.Forward && !job.ShadowVS.empty())
             job.Shadow = CreateShadowPipeline({ job.ShadowVS.data(), job.ShadowVS.size() }, "Surface Shadow Caster");
@@ -2148,7 +2211,7 @@ namespace xg {
         ++_compiledPipelines;
         _quietFrames = 0;
         RenderShader* shader = job.Slot < _resources.Shaders.size() ? &_resources.Shaders[job.Slot] : nullptr;
-        if (!shader || !shader->Alive || shader->Pending == job.Meshlet || shader->Ticket != job.Ticket)
+        if (!shader || !shader->Alive || shader->Pending == (job.Meshlet || job.Edges) || shader->Ticket != job.Ticket)
         {
             for (rhi::PipelineHandle pipeline : { job.Forward, job.Shadow, job.GBuffer })
                 if (pipeline)
@@ -2159,6 +2222,15 @@ namespace xg {
         if (job.Meshlet)
         {
             InstallMeshletPipelines(job, *shader);
+            return;
+        }
+        if (job.Edges)
+        {
+            shader->Edges = job.Forward;
+            if (job.Forward)
+                _resources.Variants.Add(rg::PipelineSource::Surface);
+            else
+                xg::Log(xg::MessageType::Warning, "%s: a surface shader's edge pipeline failed to create; the lit edges view shows it with the built-in one", _name);
             return;
         }
         ++_resources.CasterVersion;
@@ -2517,10 +2589,11 @@ namespace xg {
     void RendererCore::SetRenderViewDebug(uint64_t viewId, const RenderViewDebug* debug)
     {
         RenderViewState* view = _resources.FindView(viewId);
-        if (!view || !debug || debug->Size < sizeof(RenderViewDebug))
+        if (!view || !debug || debug->Size < offsetof(RenderViewDebug, Texture))
             return;
-        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::AmbientOcclusion) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
+        view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::LitEdges) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
         view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags & static_cast<uint32_t>(RenderViewDebugFlags::Histogram));
+        view->DebugTexture = debug->Size >= sizeof(RenderViewDebug) ? debug->Texture : 0;
     }
 
     bool RendererCore::GetRenderViewHistogram(uint64_t viewId, RenderViewHistogram* histogram)

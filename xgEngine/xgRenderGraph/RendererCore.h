@@ -188,6 +188,8 @@ namespace xg {
             std::vector<uint8_t> GBufferPS;
             // The shader's pipelines for meshes drawn by meshlet (VS: the engine's, without vertex input).
             bool Meshlet = false;
+            // Only the forward pipeline, as edges (RenderShader::Edges).
+            bool Edges = false;
             rhi::PipelineHandle Forward;
             rhi::PipelineHandle Shadow;
             rhi::PipelineHandle GBuffer;
@@ -202,6 +204,8 @@ namespace xg {
         // Starts the meshlet pipelines of the shaders that need them.
         void RequestMeshletPipelines();
         void InstallMeshletPipelines(PipelineJob& job, RenderShader& shader);
+        // Starts the edge pipelines of the material shaders while a view shows RenderViewDebugMode::LitEdges.
+        void RequestEdgePipelines();
         // Runs job on a worker, or here without one.
         void StartPipelineJob(xgUniquePtr<PipelineJob> job);
         void InstallPipelines(PipelineJob& job);

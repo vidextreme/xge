@@ -937,7 +937,7 @@ namespace xg::rhi {
         textures.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE;
         D3D12_DESCRIPTOR_RANGE1 samplers = {};
         samplers.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
-        samplers.NumDescriptors = 2;
+        samplers.NumDescriptors = SamplerCount;
         samplers.BaseShaderRegister = 0;
         samplers.RegisterSpace = 1;
         D3D12_DESCRIPTOR_RANGE1 storage = {};
@@ -1074,18 +1074,19 @@ namespace xg::rhi {
 
         D3D12_DESCRIPTOR_HEAP_DESC samplerDesc = {};
         samplerDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
-        samplerDesc.NumDescriptors = 2;
+        samplerDesc.NumDescriptors = SamplerCount;
         samplerDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!Check(_device->CreateDescriptorHeap(&samplerDesc, IID_PPV_ARGS(&_samplerHeap)), "CreateDescriptorHeap (samplers)"))
             return false;
         _samplerHeap->SetName(L"Samplers");
         const UINT samplerIncrement = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
         D3D12_CPU_DESCRIPTOR_HANDLE samplerCpu = _samplerHeap->GetCPUDescriptorHandleForHeapStart();
-        for (int i = 0; i < 2; ++i)
+        for (uint32_t i = 0; i < SamplerCount; ++i)
         {
             D3D12_SAMPLER_DESC sampler = {};
-            sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-            const D3D12_TEXTURE_ADDRESS_MODE mode = i == 0 ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP : D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            sampler.Filter = i == SamplerAnisotropicWrap ? D3D12_FILTER_ANISOTROPIC : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+            sampler.MaxAnisotropy = i == SamplerAnisotropicWrap ? MaxAnisotropy : 0;
+            const D3D12_TEXTURE_ADDRESS_MODE mode = i == SamplerLinearClamp ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP : D3D12_TEXTURE_ADDRESS_MODE_WRAP;
             sampler.AddressU = mode;
             sampler.AddressV = mode;
             sampler.AddressW = mode;
@@ -1728,7 +1729,7 @@ namespace xg::rhi {
         pso.PrimitiveTopologyType = desc.Topology == Topology::LineList ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pso.SampleMask = UINT_MAX;
         pso.SampleDesc.Count = 1;
-        pso.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        pso.RasterizerState.FillMode = desc.Wireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
         pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
         pso.RasterizerState.DepthClipEnable = desc.DepthClamp ? FALSE : TRUE;
         pso.RasterizerState.DepthBias = desc.DepthBias;
@@ -1781,6 +1782,7 @@ namespace xg::rhi {
         key = HashValue(HashValue(HashValue(key, desc.DepthTest), desc.DepthWrite), desc.Blend);
         key = HashValue(HashValue(key, desc.DepthBias), desc.DepthBiasSlope);
         key = HashValue(key, desc.DepthClamp);
+        key = HashValue(key, desc.Wireframe);
         key = Hash(key, desc.ExtraColorFormats, sizeof(desc.ExtraColorFormats));
 
         Pipeline pipeline;

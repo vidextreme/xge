@@ -925,6 +925,32 @@ internal static partial class Program
         }
     }
 
+    private static (bool Wound, bool Mapped) CheckFaces(MeshAssets.RawPart part)
+    {
+        bool wound = true;
+        bool mapped = true;
+        for (int t = 0; t < part.Indices.Length; t += 3)
+        {
+            int a = (int)part.Indices[t], b = (int)part.Indices[t + 1], c = (int)part.Indices[t + 2];
+            System.Numerics.Vector3 At(float[] values, int i, int stride) => new(values[i * stride], values[i * stride + 1], values[i * stride + 2]);
+            System.Numerics.Vector3 e1 = At(part.Positions, b, 3) - At(part.Positions, a, 3);
+            System.Numerics.Vector3 e2 = At(part.Positions, c, 3) - At(part.Positions, a, 3);
+            System.Numerics.Vector3 face = System.Numerics.Vector3.Cross(e1, e2);
+            if (face.Length() < 1e-6f)
+                continue;
+            float u1 = part.UV0![b * 2] - part.UV0[a * 2], v1 = part.UV0[b * 2 + 1] - part.UV0[a * 2 + 1];
+            float u2 = part.UV0[c * 2] - part.UV0[a * 2], v2 = part.UV0[c * 2 + 1] - part.UV0[a * 2 + 1];
+            float area = u1 * v2 - u2 * v1;
+            System.Numerics.Vector3 normal = At(part.Normals!, a, 3) + At(part.Normals!, b, 3) + At(part.Normals!, c, 3);
+            System.Numerics.Vector3 alongU = (e1 * v2 - e2 * v1) / area;
+            System.Numerics.Vector3 alongV = (e2 * u1 - e1 * u2) / area;
+            wound &= System.Numerics.Vector3.Dot(face, normal) > 0.0f;
+            mapped &= System.Numerics.Vector3.Dot(System.Numerics.Vector3.Cross(normal, alongU), alongV) > 0.0f
+                && System.Numerics.Vector3.Dot(alongU, At(part.Tangents!, a, 4)) > 0.0f;
+        }
+        return (wound, mapped);
+    }
+
     private static void TestPrimitiveAssets()
     {
         MeshAssets.RawPart cube = PrimitiveMeshes.Build(PrimitiveShape.Cube, 1.0f);
@@ -944,6 +970,12 @@ internal static partial class Program
         Check(plane.VertexCount == 4 && plane.Indices.Length == 6 && plane.Positions.Where((_, i) => i % 3 == 1).All(y => y == 0.0f) && plane.Positions.Max() == 5.0f,
             "the plane lies on y = 0 with side = size");
         Check(cube.Indices.All(i => i < cube.VertexCount) && sphere.Indices.All(i => i < sphere.VertexCount), "indices are in range");
+        foreach (PrimitiveShape shape in Enum.GetValues<PrimitiveShape>())
+        {
+            (bool wound, bool mapped) = CheckFaces(PrimitiveMeshes.Build(shape, 1.0f, 16, 8));
+            Check(wound, $"the {shape} primitive's triangles face along their normals");
+            Check(mapped, $"the {shape} primitive's texture isn't mirrored and its tangents follow U");
+        }
 
         string root = Path.Combine(Path.GetTempPath(), "xge-primitive-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

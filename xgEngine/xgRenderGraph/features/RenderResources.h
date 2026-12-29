@@ -61,6 +61,13 @@ namespace xg {
         std::vector<uint8_t> GBufferPS;
     };
 
+    // A surface shader's forward stages, kept for its pipeline of the lit edges debug view.
+    struct ForwardCode
+    {
+        std::vector<uint8_t> VS;
+        std::vector<uint8_t> PS;
+    };
+
     // A surface shader's pipelines: the forward pass (into the HDR scene colour), the shadow caster (depth only;
     // empty: the built-in one) and the deferred G-buffer pass (empty: the shader draws forward in deferred views).
     struct RenderShader
@@ -87,6 +94,10 @@ namespace xg {
         xgSharedPtr<SurfaceCode> Code;
         bool MeshletWanted = false;
         bool MeshletAsked = false;
+        // Forward as edges, made when a view first shows RenderViewDebugMode::LitEdges.
+        rhi::PipelineHandle Edges;
+        xgSharedPtr<ForwardCode> EdgesCode;
+        bool EdgesAsked = false;
 
         rhi::PipelineHandle PassPipeline(bool hdr) const { return hdr && ForwardHdr ? ForwardHdr : Forward; }
     };
@@ -237,13 +248,16 @@ namespace xg {
         // Renderer::SetRenderViewDebug.
         RenderViewDebugMode DebugMode = RenderViewDebugMode::None;
         RenderViewDebugFlags DebugFlags = RenderViewDebugFlags::None;
+        uint64_t DebugTexture = 0;
     };
 
-    // Debug view modes that show surface data or overdraw: render features don't run (DebugSkipsGap) and the colour isn't tonemapped.
+    // Debug view modes that show surface data, overdraw or edges: render features don't run (DebugSkipsGap) and the colour isn't
+    // tonemapped, but for LitEdges.
     inline bool DebugSkipsFeatures(RenderViewDebugMode mode)
     {
         return mode == RenderViewDebugMode::Albedo || mode == RenderViewDebugMode::Normals || mode == RenderViewDebugMode::Roughness
-            || mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets || mode == RenderViewDebugMode::AmbientOcclusion;
+            || mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets || mode == RenderViewDebugMode::AmbientOcclusion
+            || mode == RenderViewDebugMode::Wireframe || mode == RenderViewDebugMode::TextureDensity || mode == RenderViewDebugMode::LitEdges;
     }
 
     // Whether a debug view mode leaves out the render features of a gap: the ambient occlusion mode keeps those before lighting.
@@ -255,7 +269,15 @@ namespace xg {
     // Debug view modes that draw every surface forward, also in the deferred pipeline.
     inline bool DebugDrawsForward(RenderViewDebugMode mode)
     {
-        return mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets;
+        return mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Meshlets || mode == RenderViewDebugMode::Wireframe
+            || mode == RenderViewDebugMode::TextureDensity || mode == RenderViewDebugMode::LitEdges;
+    }
+
+    // Debug view modes that draw the meshes whole and all of them, without occlusion culling and meshlets.
+    inline bool DebugDrawsWhole(RenderViewDebugMode mode)
+    {
+        return mode == RenderViewDebugMode::Overdraw || mode == RenderViewDebugMode::Wireframe || mode == RenderViewDebugMode::LitWireframe
+            || mode == RenderViewDebugMode::TextureDensity || mode == RenderViewDebugMode::LitEdges;
     }
 
     // The surface debug modes (XGDebug.x of the pass constants): lighting, albedo, normals, roughness, shadow cascades,
@@ -409,6 +431,14 @@ namespace xg {
         // The overdraw debug view (scene.overdraw.hlsl: lit vertex layout, no depth test, additive) and the
         // histogram's luminance samples (pass.luminance.hlsl, into the HDR format).
         rhi::PipelineHandle OverdrawPipeline;
+        // The wireframe debug view (scene.wireframe.hlsl). None where the device can't draw lines.
+        rhi::PipelineHandle WireframePipeline;
+        // The texture density debug view (scene.density.hlsl).
+        rhi::PipelineHandle DensityPipeline;
+        // The wireframe's lines over the finished view (scene.wireframe.lit.hlsl).
+        rhi::PipelineHandle LitWireframePipeline;
+        // LitPipeline as edges, for the lit edges debug view and what has no RenderShader::Edges yet.
+        rhi::PipelineHandle LitEdgesPipeline;
         rhi::PipelineHandle LuminancePipeline;
         // The built-in filters of render features (pass.downsample/blur/upsample.hlsl), each for an sRGB target and
         // for the HDR scene colour: index 0 LDR, 1 HDR.

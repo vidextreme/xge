@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // Priority, from any module, placed by its actor's world transform: projection, clipping, background and clear). The
     // panel applies that camera's viewport. Without a main camera it shows the scene from a fixed camera and says so.
     [PanelTool("Game", Icon = "Game", Unique = true, Priority = 2, Tooltip = "View the game")]
-    public sealed class GamePanel : RenderViewPanel, IPanelTool
+    public sealed class GamePanel : RenderViewPanel, IPanelTool, IPersistentPanel
     {
         private static readonly Vector3 _fixedEye = new(0.0f, 2.5f, -6.0f);
         private static readonly Vector3 _fixedTarget = new(0.0f, 0.5f, 0.0f);
@@ -31,6 +31,10 @@ namespace xgEditor.CoreCLR
             CameraOrthographicSize = 0.0f;
             ClearColor = _fixedClear;
         }
+
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new() { ["grid"] = DebugView.Grid };
+
+        public void LoadState(System.Text.Json.Nodes.JsonObject state) => DebugView.Grid = LayoutState.Flag(state, "grid", true);
 
         public override string Title => "Game";
         public override string? MenuPath => "General/Game";

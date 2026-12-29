@@ -39,7 +39,10 @@
     <None Include="src\pass.copy.hlsl" />
     <None Include="src\pass.inspect.hlsl" />
     <None Include="src\pass.luminance.hlsl" />
+    <None Include="src\scene.density.hlsl" />
     <None Include="src\scene.overdraw.hlsl" />
+    <None Include="src\scene.wireframe.hlsl" />
+    <None Include="src\scene.wireframe.lit.hlsl" />
     <None Include="src\pass.output.hlsl" />
     <None Include="src\pass.blur.hlsl" />
     <None Include="src\pass.downsample.hlsl" />

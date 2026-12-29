@@ -7,7 +7,7 @@
 //   0: 32 root constants at b0 (push constants)
 //   1: root CBV at b1 (per-draw constants from the frame arena, SetConstants)
 //   2: descriptor table, unbounded SRVs at t0 space1 (the bindless textures)
-//   3: descriptor table, 2 samplers at s0 space1 (0 linear clamp, 1 linear wrap)
+//   3: descriptor table, 3 samplers at s0 space1 (0 linear clamp, 1 linear wrap, 2 anisotropic wrap)
 //   4: root CBV at b2 (per-pass constants from the frame arena, SetPassConstants)
 //   5: descriptor table, MaxStorageTextures UAVs at u0 space2 (the storage images), after the SRVs in the same heap
 // Compute pipelines use the same root signature, bound on the compute side when the list first binds one.

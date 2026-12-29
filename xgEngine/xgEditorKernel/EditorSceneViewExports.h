@@ -25,7 +25,7 @@ XG_MODULE_EXPORT void XG_EditorSetSceneViewDraws(uint64_t id, const void* draws,
 // Material draws of the view (xg::SceneDraw: mesh id, material id, world 4x4); count 0 clears. The first call gives the
 // view a render world of its own (destroyed with the view), so previews never draw the scene or share its lights.
 XG_MODULE_EXPORT void XG_EditorSetSceneViewMaterialDraws(uint64_t id, const void* draws, uint32_t count);
-// xg::RenderViewFlags (1 hides the test cube and grid, 2 hides the scene's draws).
+// xg::RenderViewFlags (1 hides the test cube and grid, 2 hides the scene's draws, 256 hides only the grid).
 XG_MODULE_EXPORT void XG_EditorSetSceneViewFlags(uint64_t id, uint32_t flags);
 // Orthographic size (half-height in world units; 0 = perspective).
 XG_MODULE_EXPORT void XG_EditorSetSceneViewProjection(uint64_t id, float orthographicSize);

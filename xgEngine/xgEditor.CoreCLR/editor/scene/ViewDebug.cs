@@ -21,6 +21,10 @@ namespace xgEditor.CoreCLR
         Meshlets = 7,
         ShadowCascades = 8,
         AmbientOcclusion = 9,
+        Wireframe = 10,
+        LitWireframe = 11,
+        TextureDensity = 12,
+        LitEdges = 13,
     }
 
     // Which render features a view runs (SceneViews.Stage*): all, or relative to one feature instance.
@@ -60,6 +64,8 @@ namespace xgEditor.CoreCLR
         public readonly ViewDebugSide A = new();
         public readonly ViewDebugSide B = new() { Mode = ViewDebugMode.None, Filter = ViewFeatureFilter.Without };
         public bool Histogram;
+        // The ground grid with the axis lines (remembered with the layout).
+        public bool Grid = true;
         public bool Split;
         // With the split on, the popup edits B instead of A.
         public bool EditB;
@@ -71,7 +77,7 @@ namespace xgEditor.CoreCLR
 
     internal static class ViewDebug
     {
-        public static readonly string[] ModeNames = { "Lit", "Lighting Only", "Albedo", "Normals", "Roughness", "Overdraw", "False Colour", "Meshlets", "Shadow Cascades", "Ambient Occlusion" };
+        public static readonly string[] ModeNames = { "Lit", "Lighting Only", "Albedo", "Normals", "Roughness", "Overdraw", "False Colour", "Meshlets", "Shadow Cascades", "Ambient Occlusion", "Wireframe", "Lit Wireframe", "Texture Density", "Lit Edges" };
         public static readonly string[] FilterNames = { "All", "Before", "After", "Solo", "Without" };
         private static readonly ViewFeatureFilter[] FilterOrder = { ViewFeatureFilter.All, ViewFeatureFilter.Solo, ViewFeatureFilter.Without, ViewFeatureFilter.Before, ViewFeatureFilter.After };
         private static readonly string[] FilterTips =
@@ -94,6 +100,10 @@ namespace xgEditor.CoreCLR
             "The clusters of triangles that detailed meshes are drawn by, each in its own colour; other meshes show their lighting",
             "The sun shadow cascade each surface uses: 1 green, 2 blue, 3 yellow, 4 red; grey past the shadow distance",
             "The ambient light that corners and gaps leave: white is all of it. Needs Ambient Occlusion in the pipeline",
+            "The edges of every triangle, also those behind others",
+            "The frame as rendered with the edges of the triangles over it",
+            "A coloured grid in place of the textures: each cell is 128 texels of the material's texture, or an eighth of the UV square without one. Even cell sizes mean even density; the arrows point up in the texture",
+            "Only the edges of the triangles, in the colours of their materials and lights",
         };
 
         public const float PopupWidth = 236.0f;
@@ -192,8 +202,10 @@ namespace xgEditor.CoreCLR
                 }
             }
             Header("Overlay");
-            if (Cell("##debug_histogram", 0, Icon.Stats, "Histogram", "Show the exposed luminance of the view in stops around middle grey",
-                options.Histogram, ToggleDot.Check, true))
+            if (Cell("##debug_grid", 0, Icon.SceneGrid, "Grid", "Show the ground grid and the axis lines", options.Grid, ToggleDot.Check))
+                options.Grid = !options.Grid;
+            if (Cell("##debug_histogram", 1, Icon.Stats, "Histogram", "Show the exposed luminance of the view in stops around middle grey",
+                options.Histogram, ToggleDot.Check))
                 options.Histogram = !options.Histogram;
             Header("A/B Split");
             if (Cell("##debug_split", 0, Icon.Split, "Split", "Show a second version of the view right of a split line you can drag",

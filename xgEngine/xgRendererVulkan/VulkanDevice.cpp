@@ -871,6 +871,15 @@ namespace xg::rhi {
         features.features.shaderClipDistance = VK_TRUE;
         features.features.depthClamp = supported.features.depthClamp;
         _depthClamp = supported.features.depthClamp == VK_TRUE;
+        features.features.fillModeNonSolid = supported.features.fillModeNonSolid;
+        _wireframe = supported.features.fillModeNonSolid == VK_TRUE;
+        features.features.samplerAnisotropy = supported.features.samplerAnisotropy;
+        if (supported.features.samplerAnisotropy)
+        {
+            VkPhysicalDeviceProperties properties = {};
+            vkGetPhysicalDeviceProperties(_physicalDevice, &properties);
+            _maxAnisotropy = (std::min)(static_cast<float>(MaxAnisotropy), properties.limits.maxSamplerAnisotropy);
+        }
         features.features.shaderStorageImageReadWithoutFormat = supported.features.shaderStorageImageReadWithoutFormat;
         features.features.shaderStorageImageWriteWithoutFormat = supported.features.shaderStorageImageWriteWithoutFormat;
 
@@ -949,17 +958,19 @@ namespace xg::rhi {
 
     bool VulkanDevice::CreateBindingModel()
     {
-        for (uint32_t i = 0; i < 2; ++i)
+        for (uint32_t i = 0; i < SamplerCount; ++i)
         {
             VkSamplerCreateInfo samplerInfo = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
             samplerInfo.magFilter = VK_FILTER_LINEAR;
             samplerInfo.minFilter = VK_FILTER_LINEAR;
             samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-            const VkSamplerAddressMode mode = i == SamplerLinearWrap ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            const VkSamplerAddressMode mode = i == SamplerLinearClamp ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
             samplerInfo.addressModeU = mode;
             samplerInfo.addressModeV = mode;
             samplerInfo.addressModeW = mode;
             samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
+            samplerInfo.anisotropyEnable = i == SamplerAnisotropicWrap && _maxAnisotropy > 1.0f ? VK_TRUE : VK_FALSE;
+            samplerInfo.maxAnisotropy = samplerInfo.anisotropyEnable ? _maxAnisotropy : 1.0f;
             if (!Check(vkCreateSampler(_device, &samplerInfo, nullptr, &_samplers[i]), "vkCreateSampler"))
                 return false;
         }
@@ -971,7 +982,7 @@ namespace xg::rhi {
         bindless[0].stageFlags = AllStages;
         bindless[1].binding = 1;
         bindless[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-        bindless[1].descriptorCount = 2;
+        bindless[1].descriptorCount = SamplerCount;
         bindless[1].stageFlags = AllStages;
         bindless[1].pImmutableSamplers = _samplers;
         bindless[2].binding = 2;
@@ -1023,7 +1034,7 @@ namespace xg::rhi {
         if (!Check(vkCreatePipelineLayout(_device, &layoutInfo, nullptr, &_pipelineLayout), "vkCreatePipelineLayout"))
             return false;
 
-        const VkDescriptorPoolSize bindlessSizes[4] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, _bindlessCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, 2 },
+        const VkDescriptorPoolSize bindlessSizes[4] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, _bindlessCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, SamplerCount },
             { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, MaxStorageTextures }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MaxBindlessBuffers } };
         VkDescriptorPoolCreateInfo bindlessPool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         bindlessPool.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
@@ -1759,7 +1770,7 @@ namespace xg::rhi {
 
     PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc)
     {
-        if (!_pipelineLayout || !desc.VS.Code || desc.VS.Size % 4 != 0 || (desc.PS.Code && desc.PS.Size % 4 != 0))
+        if (!_pipelineLayout || !desc.VS.Code || desc.VS.Size % 4 != 0 || (desc.PS.Code && desc.PS.Size % 4 != 0) || (desc.Wireframe && !_wireframe))
             return {};
         VkShaderModule modules[2] = {};
         const ShaderBytecode* code[2] = { &desc.VS, &desc.PS };
@@ -1802,7 +1813,7 @@ namespace xg::rhi {
         viewport.viewportCount = 1;
         viewport.scissorCount = 1;
         VkPipelineRasterizationStateCreateInfo raster = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
-        raster.polygonMode = VK_POLYGON_MODE_FILL;
+        raster.polygonMode = desc.Wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
         raster.cullMode = VK_CULL_MODE_NONE;
         raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
         raster.lineWidth = 1.0f;

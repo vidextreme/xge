@@ -86,9 +86,9 @@ namespace xg.editor
         {
             (float nx, float ny, float nz, float ux, float uy, float uz, float vx, float vy, float vz)[] faces =
             {
-                (1, 0, 0, 0, 0, -1, 0, -1, 0), (-1, 0, 0, 0, 0, 1, 0, -1, 0),
-                (0, 1, 0, 1, 0, 0, 0, 0, 1), (0, -1, 0, 1, 0, 0, 0, 0, -1),
-                (0, 0, 1, 1, 0, 0, 0, -1, 0), (0, 0, -1, -1, 0, 0, 0, -1, 0),
+                (1, 0, 0, 0, 0, 1, 0, -1, 0), (-1, 0, 0, 0, 0, -1, 0, -1, 0),
+                (0, 1, 0, 1, 0, 0, 0, 0, -1), (0, -1, 0, 1, 0, 0, 0, 0, 1),
+                (0, 0, 1, -1, 0, 0, 0, -1, 0), (0, 0, -1, 1, 0, 0, 0, -1, 0),
             };
             foreach (var f in faces)
             {
@@ -164,7 +164,7 @@ namespace xg.editor
         private sealed class Importer : IAssetImporter
         {
             public string Id => "mesh.primitive";
-            public int Version => 3;
+            public int Version => 4;
             public string DataFolder => "Models";
             public string DataExtension => MeshAssets.ProcessedExtension;
 

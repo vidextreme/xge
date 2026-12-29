@@ -494,7 +494,7 @@ Scene draws that the GPU culls are also tested against what stands in front of t
 
 What is remembered only decides which step draws an object, so the picture is the same after a camera cut or a fast turn. A wrong guess costs time, not pixels.
 
-Boxes that touch the camera's near plane and meshes without bounds are never hidden. Shadows, material previews and the Overdraw view don't use occlusion culling. A Draw Objects feature that clears the depth or brings its own is culled on the CPU instead, since objects hidden in the view may show there.
+Boxes that touch the camera's near plane and meshes without bounds are never hidden. Shadows, material previews and the Overdraw and Wireframe views don't use occlusion culling. A Draw Objects feature that clears the depth or brings its own is culled on the CPU instead, since objects hidden in the view may show there.
 
 ### Meshlets
 
@@ -589,7 +589,7 @@ View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens 
 
 ![Frame panel, list view](images/frame-panel-list.png)
 
-The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color, Meshlets, Shadow Cascades and Ambient Occlusion modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side. Ambient Occlusion shows how much ambient light corners and gaps leave: white is all of it, and everything is white without the feature in the pipeline.
+The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color, Meshlets, Shadow Cascades, Ambient Occlusion, Wireframe, Lit Wireframe, Texture Density and Lit Edges modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side. Ambient Occlusion shows how much ambient light corners and gaps leave: white is all of it, and everything is white without the feature in the pipeline. Wireframe draws the edges of every triangle, also those behind others; Lit Wireframe draws them over the lit frame, without the hidden ones; Lit Edges shows only the edges, in the colours of their materials and lights. Texture Density puts a coloured grid (A1 to H8, arrows up) on every surface: a cell is 128 texels of the material's first texture, or an eighth of the UV square without one, so even cell sizes mean even density. Tiling inside a surface shader isn't counted. **Grid** in the same popup hides the ground grid and the axis lines.
 
 ---
 

@@ -8,7 +8,8 @@
 //   - Objects are generation-checked handles. Destroy* is deferred: the backend frees the object once the GPU has passed
 //     the frame that last used it.
 //   - Every texture created with TextureUsage::Sampled has a bindless index (BindlessIndex) into the global texture array
-//     that shaders index (set 0 binding 0 on Vulkan). Samplers are fixed: 0 linear clamp, 1 linear wrap.
+//     that shaders index (set 0 binding 0 on Vulkan). Samplers are fixed: 0 linear clamp, 1 linear wrap,
+//     2 anisotropic wrap (16x, or the device's highest).
 //   - One pipeline layout for every graphics pipeline: 128 bytes of push constants, the bindless set, one per-draw
 //     constants block (SetConstants, set 1 binding 0 on Vulkan, b1 on DX12) and one per-pass block (SetPassConstants,
 //     set 1 binding 1 on Vulkan, b2 on DX12), both carved from the frame's upload memory. A list that sets draw constants
@@ -59,6 +60,9 @@ namespace xg::rhi {
     inline constexpr uint32_t MaxColorTargets = 4;
     inline constexpr uint32_t SamplerLinearClamp = 0;
     inline constexpr uint32_t SamplerLinearWrap = 1;
+    inline constexpr uint32_t SamplerAnisotropicWrap = 2;
+    inline constexpr uint32_t SamplerCount = 3;
+    inline constexpr uint32_t MaxAnisotropy = 16;
     inline constexpr uint32_t InvalidBindless = UINT32_MAX;
     inline constexpr uint32_t MaxStorageTextures = 256;
     inline constexpr uint32_t MaxBindlessBuffers = 1024;
@@ -254,6 +258,8 @@ namespace xg::rhi {
         float DepthBiasSlope = 0.0f;
         // Flattens what lies outside the depth range onto its ends instead of cutting it off (cuts where the device can't).
         bool DepthClamp = false;
+        // Draws the edges of the triangles only. Creating the pipeline fails where the device can't.
+        bool Wireframe = false;
         rhi::Format ExtraColorFormats[MaxColorTargets - 1] = {};
     };
 

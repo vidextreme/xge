@@ -263,6 +263,8 @@ namespace xg::rhi {
 
         Capabilities _caps;
         bool _depthClamp = false;
+        bool _wireframe = false;
+        float _maxAnisotropy = 1.0f;
         const Window& _window;
         const SurfaceSource* _surfaceSource = nullptr;
         VkInstance _instance = VK_NULL_HANDLE;
@@ -291,7 +293,7 @@ namespace xg::rhi {
         std::vector<uint64_t> _timestampResults;
         uint64_t _timestampResultFrame = 0;
 
-        VkSampler _samplers[2] = {};
+        VkSampler _samplers[SamplerCount] = {};
         VkDescriptorSetLayout _bindlessLayout = VK_NULL_HANDLE;
         VkDescriptorSetLayout _constantsLayout = VK_NULL_HANDLE;
         VkPipelineLayout _pipelineLayout = VK_NULL_HANDLE;
