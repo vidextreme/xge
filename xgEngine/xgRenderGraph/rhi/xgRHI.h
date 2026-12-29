@@ -85,6 +85,8 @@ namespace xg::rhi {
         R32G32B32Float,
         R32G32B32A32Float,
         RGBA16Float,
+        RG8Unorm,
+        RG16Float,
     };
 
     // Bytes per texel of an uncompressed format (BC formats and Unknown: 0).
@@ -92,7 +94,8 @@ namespace xg::rhi {
     {
         switch (format)
         {
-        case Format::RGBA8Unorm: case Format::RGBA8Srgb: case Format::BGRA8Unorm: case Format::BGRA8Srgb: case Format::D32Float: return 4;
+        case Format::RGBA8Unorm: case Format::RGBA8Srgb: case Format::BGRA8Unorm: case Format::BGRA8Srgb: case Format::D32Float: case Format::RG16Float: return 4;
+        case Format::RG8Unorm: return 2;
         case Format::R32G32Float: case Format::RGBA16Float: return 8;
         case Format::R32G32B32Float: return 12;
         case Format::R32G32B32A32Float: return 16;

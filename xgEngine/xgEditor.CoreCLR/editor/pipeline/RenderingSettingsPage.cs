@@ -174,6 +174,19 @@ namespace xgEditor.CoreCLR
                     }
                     Gui.Tooltip("How the shadows of lights with a size are smoothed: a Directional light's Source Angle, a Point or Spot light's Source Radius");
                 }) { Tooltip = "How the shadows of lights with a size are smoothed", Keywords = "soft shadow shadows penumbra pcf pcss o-pcf filter blur sun light size taps" })
+                .Add(new Setting(PipelineRuntime.AntiAliasingKey, "Anti-Aliasing", () =>
+                {
+                    int index = (int)PipelineRuntime.ParseAntiAliasing(file.GetString(PipelineRuntime.AntiAliasingKey));
+                    RenderQualityTier tier = PipelineRuntime.ParseTier(file.GetString(PipelineRuntime.TierKey, "high"));
+                    if (Gui.Combo("Anti-Aliasing", ref index, AntiAliasingCards.Names, option => AntiAliasingCards.For(option, tier)))
+                    {
+                        if (index == 0)
+                            file.Remove(PipelineRuntime.AntiAliasingKey);
+                        else
+                            file.Set(PipelineRuntime.AntiAliasingKey, ((AntiAliasing)index).ToString().ToLowerInvariant());
+                    }
+                    Gui.Tooltip("How the edges of objects are smoothed in the Scene and Game views, render textures and the game. The UI, the grid and gizmos stay as they are");
+                }) { Tooltip = "How the edges of objects are smoothed", Keywords = "anti aliasing antialiasing aa fxaa smaa smooth edges jaggies jagged stairs" })
                 .Add(Setting.Int(PipelineRuntime.BudgetKey, "Pipeline Budget",
                     () => file.GetInt(PipelineRuntime.BudgetKey, PipelineRuntime.DefaultBudget),
                     value => file.Set(PipelineRuntime.BudgetKey, value),

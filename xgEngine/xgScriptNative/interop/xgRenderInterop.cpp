@@ -13,7 +13,7 @@
 namespace
 {
     // Raised when an XG_Render* export or a mirrored struct changes; managed code checks it once at startup.
-    constexpr int32_t RenderApiVersion = 23;
+    constexpr int32_t RenderApiVersion = 24;
 
     xg::RenderSceneSystem* RenderSceneOf(xg::ScriptEngine* engine, uint32_t moduleId)
     {
@@ -236,6 +236,13 @@ XG_MODULE_EXPORT void XG_RenderSetSoftShadows(xg::ScriptEngine* engine, uint32_t
 {
     if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
         scene->SetSoftShadows(way);
+}
+
+// How the edges in the views' pictures are smoothed (a xg::AntiAliasing).
+XG_MODULE_EXPORT void XG_RenderSetAntiAliasing(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t way)
+{
+    if (xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId))
+        scene->SetAntiAliasing(way);
 }
 
 // The width of the texture the sun's cascades share.

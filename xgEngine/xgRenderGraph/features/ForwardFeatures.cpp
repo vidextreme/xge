@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "features/RenderResources.h"
 #include "features/AmbientOcclusion.h"
+#include "features/AntiAliasing.h"
 #include "features/ExternalFeatures.h"
 #include "graph/DrawSource.h"
 #include "xgLog.h"
@@ -37,7 +38,6 @@ namespace xg {
         constexpr uint32_t NoShadowLight = 0xFFFFFFFFu;
 
         using shaders::DrawConstants;
-        using shaders::SceneVertex;
         using shaders::SceneLitVertex;
         using shaders::SceneTexturedConstants;
 
@@ -2033,8 +2033,22 @@ namespace xg {
                 pass.Read(source);
                 if (exposure)
                     pass.Read(exposure);
-                targets->Output = pass.WriteColor(targets->Output, keep ? rhi::LoadOp::Load : rhi::LoadOp::DontCare);
-                targets->Color = targets->Output;
+                if (WantsAntiAliasing(_resources, state))
+                {
+                    rg::TextureInfo info;
+                    info.Name = "View Jagged Color";
+                    info.Size = rg::SizeMode::Absolute;
+                    info.Width = state.Width;
+                    info.Height = state.Height;
+                    info.Format = RenderResources::ViewColorFormat;
+                    info.TargetFormat = RenderResources::ViewTargetFormat;
+                    targets->Color = pass.WriteColor(pass.CreateTexture(info), rhi::LoadOp::DontCare);
+                }
+                else
+                {
+                    targets->Output = pass.WriteColor(targets->Output, keep ? rhi::LoadOp::Load : rhi::LoadOp::DontCare);
+                    targets->Color = targets->Output;
+                }
                 const rhi::PipelineHandle pipeline = keep ? _resources.OutputBlendPipeline : _resources.OutputPipeline;
                 const auto& textures = setup.Graph.TextureResources();
                 const bool exposureLinear = exposure && textures[exposure.Index].Info.Format == RenderResources::SceneColorFormat;
@@ -2054,6 +2068,18 @@ namespace xg {
                     commands.Draw(3);
                 });
             }
+
+        private:
+            RenderResources& _resources;
+        };
+
+        // View.AntiAliasing: the view's picture smoothed into its own texture (AddAntiAliasing).
+        class AntiAliasingFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit AntiAliasingFeature(RenderResources& resources) : RenderFeature("View.AntiAliasing", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override { AddAntiAliasing(setup, _resources); }
 
         private:
             RenderResources& _resources;
@@ -2565,6 +2591,42 @@ namespace xg {
             RenderResources& _resources;
         };
 
+        // What brings a line two pixels nearer in clip space, so a surface it lies on doesn't hide parts of it. The same for every
+        // distance: in perspective a pixel grows with it as fast as depth gets coarser.
+        float LineNearer(const float* m, uint32_t height)
+        {
+            const float up = std::sqrt(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]);
+            const float along = m[3] * m[3] + m[7] * m[7] + m[11] * m[11];
+            if (!(up > 1e-12f) || height == 0)
+                return 0.0f;
+            const float pixels = 2.0f * 2.0f / (up * static_cast<float>(height));
+            if (along < 0.5f)
+                return pixels * std::sqrt(m[2] * m[2] + m[6] * m[6] + m[10] * m[10]);
+            const float scale = (m[2] * m[3] + m[6] * m[7] + m[10] * m[11]) / along;
+            const float share = (std::min)(pixels, 0.5f);
+            return -(m[14] - scale * m[15]) * share / (1.0f - share);
+        }
+
+        // Draws count DebugLine of a buffer as strips.
+        void RecordLines(RenderResources& resources, rg::PassContext& context, const float* viewProjection, rhi::PipelineHandle pipeline, rhi::BufferHandle buffer,
+            uint64_t offset, uint32_t count)
+        {
+            shaders::LineConstants constants = {};
+            std::memcpy(constants.ViewProjection, viewProjection, sizeof(constants.ViewProjection));
+            constants.HalfSize[0] = 0.5f * static_cast<float>(context.Width());
+            constants.HalfSize[1] = 0.5f * static_cast<float>(context.Height());
+            constants.Nearer = LineNearer(viewProjection, context.Height());
+            constants.Width = 1.0f;
+            constants.Buffer = resources.Device->BufferIndex(buffer);
+            constants.Offset = static_cast<uint32_t>(offset);
+            if (constants.Buffer == rhi::InvalidBindless || count == 0)
+                return;
+            rhi::CommandList& commands = context.Commands();
+            commands.BindPipeline(pipeline);
+            commands.PushConstants(&constants, sizeof(constants));
+            commands.Draw(count * 6);
+        }
+
         class GridFeature final : public rg::RenderFeature
         {
         public:
@@ -2579,11 +2641,7 @@ namespace xg {
                 RenderResources* resources = &_resources;
                 const ViewData* data = &view;
                 AddViewPass(setup, "View.Grid", [resources, data](rg::PassContext& context) {
-                    rhi::CommandList& commands = context.Commands();
-                    commands.BindPipeline(resources->LinePipeline);
-                    commands.PushConstants(data->ViewProjection, shaders::ConstantsSize);
-                    commands.BindVertexBuffer(resources->LineVertices, 0);
-                    commands.Draw(resources->LineVertexCount);
+                    RecordLines(*resources, context, data->ViewProjection, resources->LinePipeline, resources->GridLines, 0, resources->GridLineCount);
                 });
             }
 
@@ -2601,7 +2659,7 @@ namespace xg {
 
         // Draws the frame's debug lines of one kind (depth-tested or overlay) from the frame's upload memory. Lines
         // flagged SceneOnly are skipped outside Scene views.
-        void RecordDebugLines(RenderResources& resources, rhi::CommandList& commands, const float* viewProjection, bool overlay, bool sceneView)
+        void RecordDebugLines(RenderResources& resources, rg::PassContext& context, const float* viewProjection, bool overlay, bool sceneView)
         {
             uint32_t count = 0;
             for (const DebugLine& line : resources.DebugLines)
@@ -2610,23 +2668,16 @@ namespace xg {
             if (count == 0)
                 return;
             rhi::TransientSlice slice;
-            if (!resources.Device->AllocateTransient(static_cast<uint64_t>(count) * 2 * sizeof(SceneVertex), 16, slice))
+            if (!resources.Device->AllocateTransient(static_cast<uint64_t>(count) * sizeof(DebugLine), 16, slice))
                 return;
-            auto* vertices = reinterpret_cast<SceneVertex*>(slice.Cpu);
+            auto* lines = reinterpret_cast<DebugLine*>(slice.Cpu);
             for (const DebugLine& line : resources.DebugLines)
             {
-                if (!DrawsLine(line, overlay, sceneView))
-                    continue;
-                Color32 color;
-                std::memcpy(&color, &line.Color, sizeof(color));
-                *vertices++ = { line.From[0], line.From[1], line.From[2], color };
-                *vertices++ = { line.To[0], line.To[1], line.To[2], color };
+                if (DrawsLine(line, overlay, sceneView))
+                    *lines++ = line;
             }
-            Event event(commands, overlay ? "Overlay Lines (%u)" : "Debug Lines (%u)", count);
-            commands.BindPipeline(overlay ? resources.OverlayLinePipeline : resources.LinePipeline);
-            commands.PushConstants(viewProjection, shaders::ConstantsSize);
-            commands.BindVertexBuffer(slice.Buffer, slice.Offset);
-            commands.Draw(count * 2);
+            Event event(context.Commands(), overlay ? "Overlay Lines (%u)" : "Debug Lines (%u)", count);
+            RecordLines(resources, context, viewProjection, overlay ? resources.OverlayLinePipeline : resources.LinePipeline, slice.Buffer, slice.Offset, count);
         }
 
         class DebugLinesFeature final : public rg::RenderFeature
@@ -2643,8 +2694,8 @@ namespace xg {
                 const ViewData* data = &view;
                 const bool sceneView = view.Kind == rg::ViewKind::Scene;
                 AddViewPass(setup, "View.DebugLines", [resources, data, sceneView](rg::PassContext& context) {
-                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, false, sceneView);
-                    RecordDebugLines(*resources, context.Commands(), data->ViewProjection, true, sceneView);
+                    RecordDebugLines(*resources, context, data->ViewProjection, false, sceneView);
+                    RecordDebugLines(*resources, context, data->ViewProjection, true, sceneView);
                 });
             }
 
@@ -3171,6 +3222,7 @@ namespace xg {
             pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, true));
             AddGapFeature(pipeline, resources, external, XG_RenderGapBeforePost);
             pipeline.Add(xgMakeUnique<OutputTransformFeature>(resources));
+            pipeline.Add(xgMakeUnique<AntiAliasingFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
             pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, false));
             pipeline.Add(xgMakeUnique<LitWireframeFeature>(resources));

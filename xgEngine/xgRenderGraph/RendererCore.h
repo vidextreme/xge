@@ -122,6 +122,7 @@ namespace xg {
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
         void SetSoftShadows(uint32_t way) override;
+        void SetAntiAliasing(uint32_t way) override;
         void SetRenderViewTonemap(uint32_t viewKinds, int32_t curve) override;
         uint64_t GetRenderMoodAt(const char* type, const char* setting, const float* position) const override;
         uint32_t GetRenderViewDensity(uint64_t viewId, RenderViewDensity* info, RenderViewDensityItem* items, uint32_t capacity) override;
@@ -293,6 +294,11 @@ namespace xg {
         void ResolveSoftShadows();
         SoftShadows _softShadows = SoftShadows::ByQualityTier;
         bool _softShadowsFixed = false;
+        // Like the soft shadows: XG_RENDER_ANTI_ALIASING fixes it.
+        void ResolveAntiAliasing();
+        bool CreateSmaaTables();
+        AntiAliasing _antiAliasing = AntiAliasing::ByQualityTier;
+        bool _antiAliasingFixed = false;
         xgUniquePtr<rg::ReadbackStore> _readbacks;
         rg::Blackboard _frameBoard;
         std::vector<rg::Blackboard> _viewBoards;

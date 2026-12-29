@@ -32,6 +32,7 @@ namespace xgEditor.CoreCLR
                 LightShadowAtlas = PipelineRuntime.ProjectLightShadowAtlas,
                 ShadowResolution = PipelineRuntime.ProjectShadowResolution,
                 SoftShadows = PipelineRuntime.ProjectSoftShadows,
+                AntiAliasing = PipelineRuntime.ProjectAntiAliasing,
                 RenderMood = PipelineRuntime.ProjectMood,
                 PhysicsJSON = PhysicsRuntime.Current.ToConfigTable().ToJsonString(),
                 AudioJSON = AudioProjectSettings.Active.ToConfigTable().ToJsonString(),

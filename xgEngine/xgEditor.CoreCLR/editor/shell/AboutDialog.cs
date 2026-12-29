@@ -60,6 +60,7 @@ namespace xgEditor.CoreCLR
             new("Recast Navigation", "b4acaf0", "zlib", "recastnavigation/recastnavigation"),
             new("SDL", "3.5.0", "zlib", "libsdl-org/SDL"),
             new("SheenBidi", "3.1.0", "Apache-2.0", "Tehreer/SheenBidi"),
+            new("SMAA", "71c806a", "MIT", "iryoku/smaa"),
             new("stb (dxt, vorbis)", "1.13, 1.25", "MIT or Public Domain", "nothings/stb"),
             new("Tree-sitter", "", "MIT", "tree-sitter/tree-sitter"),
             new("Tree-sitter .NET Bindings", "1.3.0", "MIT", "mariusgreuel/tree-sitter-dotnet-bindings"),

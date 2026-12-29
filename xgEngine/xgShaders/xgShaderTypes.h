@@ -8,16 +8,18 @@
 
 namespace xg::shaders {
 
-    // src/scene.unlit.hlsl VSInput: POSITION (float3), COLOR0 (RGBA8 unorm).
-    struct SceneVertex
+    // The push constants of src/scene.lines.hlsl. HalfSize: half the view in pixels. Nearer: what brings a line nearer in clip
+    // space. Width in pixels. Buffer and Offset: where the lines are (xg::DebugLine).
+    struct LineConstants
     {
-        float X, Y, Z;
-        Color32 Color;
+        float ViewProjection[16];
+        float HalfSize[2];
+        float Nearer;
+        float Width;
+        uint32_t Buffer;
+        uint32_t Offset;
     };
-    static_assert(sizeof(SceneVertex) == 16, "SceneVertex must match the scene.unlit.hlsl input layout");
-
-    // Both shaders take one float4x4 in push constants (Vulkan) or root constants at b0 (DX12).
-    inline constexpr uint32_t ConstantsSize = 64;
+    static_assert(sizeof(LineConstants) == 88, "LineConstants must match scene.lines.hlsl");
 
     // src/scene.textured.hlsl VSInput: POSITION (float3), TEXCOORD0 (float2), COLOR0 (RGBA8 unorm).
     struct SceneTexturedVertex

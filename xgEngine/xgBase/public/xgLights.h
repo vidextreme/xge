@@ -55,6 +55,19 @@ namespace xg
         OPCF16 = 5,
     };
 
+    // How the edges in a view's finished picture are smoothed.
+    XG_ENUM()
+    enum class AntiAliasing : uint32_t
+    {
+        // Low: FXAA, medium and high: SMAA.
+        ByQualityTier = 0,
+        Off = 1,
+        // Fast Approximate Anti-Aliasing: one pass that blurs along the edges it finds.
+        FXAA = 2,
+        // Subpixel Morphological Anti-Aliasing (1x, highest preset): three passes that work out the shape of every edge.
+        SMAA = 3,
+    };
+
     // A light placed by its actor's transform. Color is linear; angles are full cone angles in degrees. A zero Range or
     // SpotAngle uses the engine default (10 units, 45). Lives in the "xg.Light" pool, so lights can be added from any
     // module (CoreCLR, NativeAOT, native).

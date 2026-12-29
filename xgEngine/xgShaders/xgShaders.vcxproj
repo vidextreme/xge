@@ -32,7 +32,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="src\ui.textured.hlsl" />
-    <None Include="src\scene.unlit.hlsl" />
+    <None Include="src\scene.lines.hlsl" />
     <None Include="src\scene.textured.hlsl" />
     <None Include="src\scene.lit.hlsl" />
     <None Include="src\scene.shadow.hlsl" />
@@ -48,6 +48,10 @@
     <None Include="src\pass.blur.hlsl" />
     <None Include="src\pass.downsample.hlsl" />
     <None Include="src\pass.upsample.hlsl" />
+    <None Include="src\pass.fxaa.hlsl" />
+    <None Include="src\pass.smaa.edges.hlsl" />
+    <None Include="src\pass.smaa.weights.hlsl" />
+    <None Include="src\pass.smaa.blend.hlsl" />
     <None Include="src\pass.deferred.hlsl" />
     <None Include="src\pass.sdao.hlsl" />
     <None Include="src\pass.sdao.blur.hlsl" />
@@ -76,6 +80,8 @@
     <None Include="include\surface.entry.hlsli" />
     <None Include="include\pass.common.hlsli" />
     <None Include="include\lighting.common.hlsli" />
+    <None Include="include\antialiasing.common.hlsli" />
+    <None Include="include\smaa.common.hlsli" />
     <None Include="include\sdao.common.hlsli" />
     <None Include="include\bounce.common.hlsli" />
     <None Include="include\compute.common.hlsli" />
@@ -84,8 +90,8 @@
     <ClInclude Include="xgShaderTypes.h" />
     <ClInclude Include="compiled\dxil.ui.textured.h" />
     <ClInclude Include="compiled\spv.ui.textured.h" />
-    <ClInclude Include="compiled\dxil.scene.unlit.h" />
-    <ClInclude Include="compiled\spv.scene.unlit.h" />
+    <ClInclude Include="compiled\dxil.scene.lines.h" />
+    <ClInclude Include="compiled\spv.scene.lines.h" />
     <ClInclude Include="compiled\dxil.scene.textured.h" />
     <ClInclude Include="compiled\spv.scene.textured.h" />
     <ClInclude Include="compiled\dxil.scene.lit.h" />

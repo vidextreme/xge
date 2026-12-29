@@ -65,6 +65,7 @@ namespace xg
         void SetRenderScale(float scale) override;
         void SetLightShadowAtlas(uint32_t size) override;
         void SetSoftShadows(uint32_t way) override;
+        void SetAntiAliasing(uint32_t way) override;
         void SetShadowResolution(uint32_t size) override { _shadowResolution = size; }
         void SetProjectMood(const ResourceGUID* mood) override { _projectMood = mood ? *mood : ResourceGUID{}; }
         bool GetRenderMoodAt(const char* type, const char* setting, const float* position, ResourceGUID* mood) const override;
@@ -196,6 +197,7 @@ namespace xg
         uint32_t _lightShadowAtlas = 4096;
         uint32_t _shadowResolution = 2048;
         uint32_t _softShadows = 0;
+        uint32_t _antiAliasing = 0;
         DataTypeID _cameraType = 0;
         DataTypeID _moodZoneType = 0;
         ResourceSystem* _moodResources = nullptr;

@@ -204,8 +204,9 @@
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\D3D12MemoryAllocator\LICENSE.txt" Library="D3D12MemoryAllocator" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\VulkanMemoryAllocator\LICENSE.txt" Library="VulkanMemoryAllocator" />
       <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\volk\LICENSE.md" Library="volk" />
+      <XgeSdkLicense Include="$(MSBuildThisFileDirectory)..\3rdparty\smaa\LICENSE.txt" Library="SMAA" />
       <XgeSdkTemplates Include="$(MSBuildThisFileDirectory)..\templates\**\*" Exclude="$(MSBuildThisFileDirectory)..\templates\sdk\**" />
-      <XgeSdkShaders Include="$(MSBuildThisFileDirectory)..\xgShaders\include\*.hlsli" />
+      <XgeSdkShaders Include="$(MSBuildThisFileDirectory)..\xgShaders\include\*.hlsli" Exclude="$(MSBuildThisFileDirectory)..\xgShaders\include\smaa.common.hlsli" />
       <XgeSdkDxc Include="$(MSBuildThisFileDirectory)..\3rdparty\dxc\bin\x64\*.exe;$(MSBuildThisFileDirectory)..\3rdparty\dxc\bin\x64\*.dll" Condition="'$(OS)' == 'Windows_NT'" />
     </ItemGroup>
     <Copy SourceFiles="@(XgeSdkFiles)" DestinationFolder="$(XgeSdkInstallDir)" SkipUnchangedFiles="true" />

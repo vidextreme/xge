@@ -95,6 +95,7 @@ xg.Forward                                xg.Deferred
   ── gap AfterOpaque ──                     (same gaps and tail)
   ── gap BeforePost ──
   View.OutputTransform  HDR → sRGB (exposure, tonemap)
+  View.AntiAliasing     smooths the edges (FXAA or SMAA)
   ── gap AfterPost ──
   View.Grid
   View.DebugLines   DebugDraw and Gizmos lines
@@ -104,6 +105,7 @@ xg.Forward                                xg.Deferred
 
 - Before the views, `LightShadows.Atlas` draws the shadow maps of point and spot lights (see [Light shadows](#light-shadows)).
 - The view colour is a transient `RGBA16F` (HDR) until `View.OutputTransform`, which applies the exposure of the [moods](#moods-and-mood-zones) at the camera and the tonemap curve of the mood or pipeline (Neutral, ACES, Reinhard or None) and encodes into the view's persistent sRGB output.
+- `View.AntiAliasing` smooths the edges in the finished picture (see [Anti-aliasing](#anti-aliasing)). Everything drawn after it stays as it is.
 - A **gap** is a named place where module features run. Each gap has a format class: `AfterOpaque` and `BeforePost` see the HDR colour, `AfterPost` and `Overlay` see the sRGB colour. `BeforeLighting` has no finished colour yet: only feature types that name it can go there.
 - The built-in **Ambient Occlusion** (`xg.AmbientOcclusion`, gap `BeforeLighting`) darkens the ambient light where surfaces are close together. It works in both pipelines. In `xg.Forward` the depth is drawn first (`View.Depth`), only while something runs in this gap; surfaces whose shader has its own vertex stage, cuts pixels out (`discard`, `clip`) or leaves `DepthOnly` out of its `//@tags` get no ambient occlusion there and cause none. It publishes `xg.View.AmbientOcclusion`, which the lighting reads.
 - **Bounce Light** (a setting of Ambient Occlusion, 0 by default) lets lit surfaces send their color on to the ones around them, up to **Bounce Radius** metres away: a red wall tints the floor in front of it. 1 is as much as they really send; only surfaces in the picture send any. Moods can change both settings. The view adds it right after its lighting (`View.BounceLight`). `xg.Forward` draws its surfaces once more for it (`View.Surfaces`), so it costs more there.
@@ -124,6 +126,24 @@ A point or spot light with **Cast Shadows** in its Flags throws shadows, in forw
 - A tile is kept until something it shows changes: its light moves or changes range or angle, a mesh in its view moves, appears, disappears or gets another shader, or the light needs another size. A still scene draws no shadow maps, and an actor that moves near one light costs only the tiles it touches. The Frame panel lists `LightShadows.Atlas` in frames that draw some, and its **Light shadows** tile shows how many tiles are in use. The tooltip adds how many lights cast, how many tiles this frame drew, how full the atlas is and its memory.
 - Changing a material's colours, selecting an actor or moving something out of reach of every light redraws nothing.
 - Only the first 8 lights of a scene light it, so at most 8 cast.
+
+### Anti-aliasing
+
+Project Settings > Rendering > **Anti-Aliasing** smooths the edges of objects in the Scene and Game views, previews, render textures and built games, in both pipelines. It applies at once. Pointing at an option in the open list shows a card with a picture.
+
+| Option | What it does |
+|---|---|
+| By Quality Tier | FXAA in the Low tier, SMAA in Medium and High. Off without a graphics card |
+| Off | Every pixel shows what lies at its middle |
+| Low (FXAA) | Fast Approximate Anti-Aliasing: one pass that finds edges and blends along them. 0.08 ms, softens fine textures a little |
+| Medium (SMAA) | Subpixel Morphological Anti-Aliasing: three passes that work out the shape of every edge. 0.2 ms, cleaner edges |
+
+The times are for 1920 x 1080 on an RTX 3070 Ti. A game's own graphics menu can call `RenderFeatures.SetAntiAliasing(AntiAliasing.FXAA)`.
+
+- Features in the gap `AfterPost`, world UI drawn after post effects, the game's UI, the grid and gizmos come later and stay sharp.
+- Both work on one picture at a time, so things thinner than a pixel still flicker when the camera moves.
+- Views that keep their picture (No Clear) and debug views that show surface data aren't smoothed.
+- The grid, gizmos and debug lines are always drawn with soft edges, one pixel wide at every angle. This is not part of the setting.
 
 ### Soft shadows
 
@@ -624,6 +644,7 @@ Only what is in view counts, and only the material's first texture. Tiling insid
 | `XG_RENDER_LIGHT_SHADOWS=<size>` | Size of the light shadow texture, 1024 to 8192, instead of the project's setting; 0 turns light shadows off |
 | `XG_RENDER_LIGHT_SHADOWS_KEEP=0` | Draws every light shadow again each frame instead of keeping those that didn't change |
 | `XG_RENDER_SOFT_SHADOWS=<n>` | How soft shadows are drawn, instead of the project's setting: 0 by quality tier, 1 Off, 2 PCSS 8, 3 PCSS 16, 4 O-PCF 8, 5 O-PCF 16 |
+| `XG_RENDER_ANTI_ALIASING=<n>` | How edges are smoothed, instead of the project's setting: 0 by quality tier, 1 Off, 2 FXAA, 3 SMAA |
 | `XG_RENDER_SUN_SHADOWS_KEEP=0` | Draws the sun's whole shadow again each frame |
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |

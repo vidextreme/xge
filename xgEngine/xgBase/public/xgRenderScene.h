@@ -420,6 +420,8 @@ namespace xg
         virtual void SetLightShadowAtlas(uint32_t size) = 0;
         // How the shadows of lights with a size are smoothed (a xg::SoftShadows), kept across renderer changes.
         virtual void SetSoftShadows(uint32_t way) = 0;
+        // How the edges in the views' pictures are smoothed (a xg::AntiAliasing), kept across renderer changes.
+        virtual void SetAntiAliasing(uint32_t way) = 0;
         // The project's default mood (.xpp, by asset GUID; null or zero = none): the lowest of the moods, under the scene's
         // and the zones'.
         virtual void SetProjectMood(const ResourceGUID* mood) = 0;

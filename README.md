@@ -390,7 +390,7 @@ XGE/
 │   └── sdk/                  # Game project SDK and template, installed by the build (generated)
 ├── samples/                  # SampleGame, and the kits it links (SampleKits)
 └── xgEngine/                 # Engine source (XGE.slnx)
-    ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, Recast Navigation, ufbx, D3D12MA, VMA, volk, DXC, Yoga, HarfBuzz, SheenBidi, ICU (Thai word list), miniaudio
+    ├── 3rdparty/             # SDL3, Dear ImGui (docking), FreeType, nlohmann/json, DirectXMath, Tree-sitter, Jolt Physics, Recast Navigation, ufbx, D3D12MA, VMA, volk, DXC, Yoga, HarfBuzz, SheenBidi, ICU (Thai word list), miniaudio, SMAA
     ├── templates/            # Game project template (GameProject/) and SDK props/targets (sdk/)
     ├── tools/xgReflectGen/   # Reflection code generator
     ├── tools/verify/         # Math test suites (native + managed), ImUIParity.ps1

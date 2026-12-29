@@ -3369,6 +3369,11 @@ internal static partial class Program
             GameSettingsData soft = settings with { SoftShadows = way };
             Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(soft)) == soft, $"round trip with soft shadows {way}");
         }
+        foreach (AntiAliasing way in Enum.GetValues<AntiAliasing>())
+        {
+            GameSettingsData smooth = settings with { AntiAliasing = way };
+            Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(smooth)) == smooth, $"round trip with anti-aliasing {way}");
+        }
         GameSettingsData moody = settings with { RenderMood = "787212615d8c4e49bbf0bf9a00000001" };
         Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(moody)) == moody, "round trip with a default mood");
         ChunkFile file = ChunkFile.Parse(bytes);

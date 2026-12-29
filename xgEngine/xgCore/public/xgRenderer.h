@@ -965,6 +965,9 @@ namespace xg {
         // The measured draws of a view with RenderViewDebugFlags::Density, a few frames late: fills up to capacity items by slot
         // and returns how many there are. info->Frame is 0 until the first measurement arrives.
         virtual uint32_t GetRenderViewDensity(uint64_t viewId, RenderViewDensity* info, RenderViewDensityItem* items, uint32_t capacity) = 0;
+
+        // How the edges in the views' pictures are smoothed, a xg::AntiAliasing. ByQualityTier until it is set.
+        virtual void SetAntiAliasing(uint32_t way) = 0;
     };
 
     // The label when there is no renderer.

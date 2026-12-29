@@ -39,7 +39,7 @@
 #include "dxil.scene.wireframe.lit.h"
 #include "dxil.scene.shadow.h"
 #include "dxil.scene.textured.h"
-#include "dxil.scene.unlit.h"
+#include "dxil.scene.lines.h"
 #include "spv.cull.compact.h"
 #include "spv.cull.count.h"
 #include "spv.cull.occlusion.h"
@@ -62,7 +62,9 @@
 #include "spv.scene.wireframe.lit.h"
 #include "spv.scene.shadow.h"
 #include "spv.scene.textured.h"
-#include "spv.scene.unlit.h"
+#include "spv.scene.lines.h"
+#include "../3rdparty/smaa/Textures/AreaTex.h"
+#include "../3rdparty/smaa/Textures/SearchTex.h"
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -81,7 +83,6 @@ namespace xg {
     {
         using shaders::SceneLitVertex;
         using shaders::SceneTexturedVertex;
-        using shaders::SceneVertex;
 
         constexpr Color32 Rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255)
         {
@@ -130,26 +131,26 @@ namespace xg {
 
         // One line per cell, not one across the grid: a long line that passes the camera is clipped to screen
         // coordinates so large that a software rasteriser can fill part of the view with it. Short ones beside the camera are culled.
-        void BuildTestLines(std::vector<SceneVertex>& vertices)
+        // 20 x 20 m of 1 m cells around the origin, with the axes in colour.
+        std::vector<DebugLine> BuildGrid()
         {
-            vertices.clear();
+            std::vector<DebugLine> lines;
+            const auto add = [&lines](float x0, float y0, float z0, float x1, float y1, float z1, Color32 color) {
+                DebugLine line = { { x0, y0, z0 }, 0, { x1, y1, z1 }, DebugLineFlags::None };
+                static_assert(sizeof(color) == sizeof(line.Color));
+                std::memcpy(&line.Color, &color, sizeof(color));
+                lines.push_back(line);
+            };
             constexpr int Extent = 10;
+            constexpr float End = static_cast<float>(Extent);
             for (int i = -Extent; i <= Extent; ++i)
             {
                 const float t = static_cast<float>(i);
-                const Color32 lineX = i == 0 ? Rgba(208, 72, 72) : Rgba(110, 110, 110, 160);
-                const Color32 lineZ = i == 0 ? Rgba(79, 135, 214) : Rgba(110, 110, 110, 160);
-                for (int cell = -Extent; cell < Extent; ++cell)
-                {
-                    const float start = static_cast<float>(cell);
-                    vertices.push_back({ start, 0.0f, t, lineX });
-                    vertices.push_back({ start + 1.0f, 0.0f, t, lineX });
-                    vertices.push_back({ t, 0.0f, start, lineZ });
-                    vertices.push_back({ t, 0.0f, start + 1.0f, lineZ });
-                }
+                add(-End, 0.0f, t, End, 0.0f, t, i == 0 ? Rgba(208, 72, 72) : Rgba(110, 110, 110, 160));
+                add(t, 0.0f, -End, t, 0.0f, End, i == 0 ? Rgba(79, 135, 214) : Rgba(110, 110, 110, 160));
             }
-            vertices.push_back({ 0.0f, 0.0f, 0.0f, Rgba(111, 160, 74) });
-            vertices.push_back({ 0.0f, 2.0f, 0.0f, Rgba(111, 160, 74) });
+            add(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, Rgba(111, 160, 74));
+            return lines;
         }
 
         RenderViewCamera DefaultCamera()
@@ -327,6 +328,8 @@ namespace xg {
         _lightShadowsFixed = EnvironmentNumber("XG_RENDER_LIGHT_SHADOWS", UINT32_MAX) != UINT32_MAX;
         SetSoftShadows(EnvironmentNumber("XG_RENDER_SOFT_SHADOWS", static_cast<uint32_t>(SoftShadows::ByQualityTier)));
         _softShadowsFixed = EnvironmentNumber("XG_RENDER_SOFT_SHADOWS", UINT32_MAX) != UINT32_MAX;
+        SetAntiAliasing(EnvironmentNumber("XG_RENDER_ANTI_ALIASING", static_cast<uint32_t>(AntiAliasing::ByQualityTier)));
+        _antiAliasingFixed = EnvironmentNumber("XG_RENDER_ANTI_ALIASING", UINT32_MAX) != UINT32_MAX;
         _sunShadows = xgMakeUnique<rg::SunShadows>(*_device);
         _sunShadows->Keep = EnvironmentNumber("XG_RENDER_SUN_SHADOWS_KEEP", 1) != 0;
         _resources.SunShadows = _sunShadows.get();
@@ -394,27 +397,17 @@ namespace xg {
 
     bool RendererCore::CreateBuiltinPipelines()
     {
-        const rhi::VertexAttribute lineAttributes[2] = {
-            { 0, rhi::Format::R32G32B32Float, static_cast<uint32_t>(offsetof(SceneVertex, X)), "POSITION" },
-            { 1, rhi::Format::RGBA8Unorm,     static_cast<uint32_t>(offsetof(SceneVertex, Color)), "COLOR0" },
-        };
         rhi::GraphicsPipelineDesc lines;
-        lines.VS = Bytecode(shaders::dxil::_sceneUnlitVS, sizeof(shaders::dxil::_sceneUnlitVS), shaders::spirv::_sceneUnlitVS, sizeof(shaders::spirv::_sceneUnlitVS));
-        lines.PS = Bytecode(shaders::dxil::_sceneUnlitPS, sizeof(shaders::dxil::_sceneUnlitPS), shaders::spirv::_sceneUnlitPS, sizeof(shaders::spirv::_sceneUnlitPS));
-        lines.VertexStride = sizeof(SceneVertex);
-        lines.Attributes = lineAttributes;
-        lines.AttributeCount = 2;
-        lines.Topology = rhi::Topology::LineList;
+        lines.VS = Bytecode(shaders::dxil::_sceneLinesVS, sizeof(shaders::dxil::_sceneLinesVS), shaders::spirv::_sceneLinesVS, sizeof(shaders::spirv::_sceneLinesVS));
+        lines.PS = Bytecode(shaders::dxil::_sceneLinesPS, sizeof(shaders::dxil::_sceneLinesPS), shaders::spirv::_sceneLinesPS, sizeof(shaders::spirv::_sceneLinesPS));
         lines.ColorFormat = RenderResources::ViewTargetFormat;
         lines.DepthFormat = RenderResources::DepthFormat;
         lines.DepthTest = true;
-        lines.DepthWrite = true;
-        lines.Blend = rhi::BlendMode::AlphaReplaceAlpha;
+        lines.Blend = rhi::BlendMode::Alpha;
         lines.DebugName = "Scene Lines";
         _resources.LinePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, lines);
         rhi::GraphicsPipelineDesc overlay = lines;
         overlay.DepthTest = false;
-        overlay.DepthWrite = false;
         overlay.DebugName = "Overlay Lines";
         _resources.OverlayLinePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, overlay);
 
@@ -429,7 +422,7 @@ namespace xg {
         textured.VertexStride = sizeof(SceneTexturedVertex);
         textured.Attributes = texturedAttributes;
         textured.AttributeCount = 3;
-        textured.Topology = rhi::Topology::TriangleList;
+        textured.DepthWrite = true;
         textured.Blend = rhi::BlendMode::Opaque;
         textured.ColorFormat = RenderResources::SceneColorFormat;
         textured.DebugName = "Scene Textured";
@@ -576,12 +569,12 @@ namespace xg {
         if (_resources.ShadowBlocksPipeline)
             _resources.Variants.Add(rg::PipelineSource::BuiltIn);
 
-        std::vector<SceneVertex> lineVertices;
-        BuildTestLines(lineVertices);
-        _resources.LineVertexCount = static_cast<uint32_t>(lineVertices.size());
-        if (!CreateStaticBuffer(lineVertices.data(), lineVertices.size() * sizeof(SceneVertex), rhi::BufferUsage::Vertex, rhi::BufferState::Vertex,
-                "Grid Vertices", _resources.LineVertices))
+        const std::vector<DebugLine> grid = BuildGrid();
+        _resources.GridLineCount = static_cast<uint32_t>(grid.size());
+        if (!CreateStaticBuffer(grid.data(), grid.size() * sizeof(DebugLine), rhi::BufferUsage::Storage, rhi::BufferState::ShaderRead, "Grid Lines", _resources.GridLines))
             return false;
+        if (!CreateSmaaTables())
+            xg::Log(xg::MessageType::Warning, "%s: SMAA's lookup textures failed to create; views aren't smoothed with it", _name);
 
         const uint8_t white[4] = { 255, 255, 255, 255 };
         const TextureMip mip{ white, sizeof(white), 4 };
@@ -2917,6 +2910,14 @@ namespace xg {
         ResolveSoftShadows();
     }
 
+    void RendererCore::SetAntiAliasing(uint32_t way)
+    {
+        if (_antiAliasingFixed)
+            return;
+        _antiAliasing = way <= static_cast<uint32_t>(AntiAliasing::SMAA) ? static_cast<AntiAliasing>(way) : AntiAliasing::ByQualityTier;
+        ResolveAntiAliasing();
+    }
+
     void RendererCore::SetRenderViewTonemap(uint32_t viewKinds, int32_t curve)
     {
         for (uint32_t kind = 0; kind < 4; ++kind)
@@ -2926,6 +2927,41 @@ namespace xg {
             _tonemaps[kind] = curve;
             ++_resourceVersion;
         }
+    }
+
+    void RendererCore::ResolveAntiAliasing()
+    {
+        AntiAliasing way = _antiAliasing;
+        if (way == AntiAliasing::ByQualityTier)
+            way = _device->GetCapabilities().Software ? AntiAliasing::Off : _pipeline.Tier() == rg::QualityTier::Low ? AntiAliasing::FXAA : AntiAliasing::SMAA;
+        if (way == _resources.AntiAliasing)
+            return;
+        ++_resourceVersion;
+        _resources.AntiAliasing = way;
+    }
+
+    bool RendererCore::CreateSmaaTables()
+    {
+        const auto create = [this](const uint8_t* pairs, uint32_t width, uint32_t height, const char* name) {
+            rhi::TextureDesc desc;
+            desc.Width = width;
+            desc.Height = height;
+            desc.Format = rhi::Format::RG8Unorm;
+            desc.Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::CopyDst;
+            desc.DebugName = name;
+            const rhi::TextureHandle texture = _device->CreateTexture(desc);
+            const TextureMip mip{ pairs, static_cast<uint64_t>(width) * height * 2, width * 2 };
+            if (texture && UploadTexture(texture, &mip, 1, width, height, true))
+                return texture;
+            _device->DestroyTexture(texture);
+            return rhi::TextureHandle{};
+        };
+        std::vector<uint8_t> search(SEARCHTEX_SIZE * 2);
+        for (uint32_t i = 0; i < SEARCHTEX_SIZE; ++i)
+            search[i * 2] = searchTexBytes[i];
+        _resources.SmaaArea = create(areaTexBytes, AREATEX_WIDTH, AREATEX_HEIGHT, "SMAA Areas");
+        _resources.SmaaSearch = create(search.data(), SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, "SMAA Searches");
+        return _resources.SmaaArea && _resources.SmaaSearch;
     }
 
     void RendererCore::ResolveSoftShadows()
@@ -3228,6 +3264,7 @@ namespace xg {
         _pipeline.SetTier(next);
         _deferred.SetTier(next);
         ResolveSoftShadows();
+        ResolveAntiAliasing();
         xg::Log(xg::MessageType::Info, "[Render] quality tier %u", static_cast<uint32_t>(next));
     }
 

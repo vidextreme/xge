@@ -8,7 +8,7 @@
 // occlusion culling on and off, and every frame has to look the same. Shadows of lights and the sun are compared with
 // rays cast on the CPU. Needs a GPU (or WARP for DX12).
 //
-//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows|sun|soft|ao|ao=tune]
+//   xgRenderDeviceVerify.exe [dx12|vulkan] [software|bench|meshlets|shadows|sun|soft|ao|ao=tune|aa]
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -73,6 +73,7 @@ bool RunShadowBench(rhi::Device& device, const char* name);
 bool RunSunBench(rhi::Device& device, const char* name);
 bool RunSoftBench(rhi::Device& device, const char* name);
 bool RunAoBench(rhi::Device& device, const char* name, bool tune);
+bool RunAntiAliasingBench(rhi::Device& device, const char* name);
 
 namespace {
 
@@ -2500,6 +2501,7 @@ namespace {
 
 #include "SoftShadowTest.inl"
 #include "OcclusionTest.inl"
+#include "AntiAliasingTest.inl"
 
     // What moods change in the picture of an open plain: exposure, sky, fog and tonemap, for the project's, a scene's, a
     // zone's and a script's mood, and for two cameras of which only one is in a zone.
@@ -3296,6 +3298,7 @@ int main(int argc, char** argv)
     bool soft = false;
     bool ao = false;
     bool tune = false;
+    bool aa = false;
     std::string only;
     for (int i = 1; i < argc; ++i)
     {
@@ -3320,16 +3323,19 @@ int main(int argc, char** argv)
             ao = true;
             tune = argv[i][2] == '=';
         }
+        else if (std::strcmp(argv[i], "aa") == 0)
+            aa = true;
         else if (std::strncmp(argv[i], "only=", 5) == 0)
             only = argv[i] + 5;
     }
+    _putenv_s("XG_RENDER_ANTI_ALIASING", "1");
     auto runs = [&only](const char* part) { return only.empty() || only == part; };
     CountingLogger logger;
     SetLogger(&logger);
-    if (meshlets || shadows || sun || soft || ao)
+    if (meshlets || shadows || sun || soft || ao || aa)
     {
         const auto run = [&](rhi::Device& device, const char* name) {
-            return ao ? RunAoBench(device, name, tune) : soft ? RunSoftBench(device, name) : sun ? RunSunBench(device, name) : shadows ? RunShadowBench(device, name) : RunMeshletBench(device, name);
+            return aa ? RunAntiAliasingBench(device, name) : ao ? RunAoBench(device, name, tune) : soft ? RunSoftBench(device, name) : sun ? RunSunBench(device, name) : shadows ? RunShadowBench(device, name) : RunMeshletBench(device, name);
         };
         bool same = true;
         if (dx12)
@@ -3400,6 +3406,10 @@ int main(int argc, char** argv)
             TestAmbientOcclusion<rhi::DX12Device>("RendererDX12", only.size() > 2 ? std::atoi(only.c_str() + 2) : -1);
         if (!software && runs("ui"))
             TestGameUI<rhi::DX12Device>("RendererDX12");
+        if (!software && runs("edges"))
+            TestAntiAliasing<rhi::DX12Device>("RendererDX12");
+        if (!software && runs("lines"))
+            TestLines<rhi::DX12Device>("RendererDX12");
     }
     if (vulkan)
     {
@@ -3431,6 +3441,10 @@ int main(int argc, char** argv)
             TestAmbientOcclusion<rhi::VulkanDevice>("RendererVulkan", only.size() > 2 ? std::atoi(only.c_str() + 2) : -1, window);
         if (!software && runs("ui"))
             TestGameUI<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && runs("edges"))
+            TestAntiAliasing<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && runs("lines"))
+            TestLines<rhi::VulkanDevice>("RendererVulkan", window);
     }
     SetLogger(nullptr);
     std::printf("xgRenderDeviceVerify: %d checks, %d failures\n", _checks, _failures);

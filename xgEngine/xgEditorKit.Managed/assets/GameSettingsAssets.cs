@@ -36,6 +36,7 @@ namespace xg.editor
         // The width in texels of the texture the sun's cascades share.
         public int ShadowResolution { get; init; } = GameSettingsFile.DefaultShadowResolution;
         public SoftShadows SoftShadows { get; init; } = SoftShadows.ByQualityTier;
+        public AntiAliasing AntiAliasing { get; init; } = AntiAliasing.ByQualityTier;
         // The project's default mood by asset GUID; empty = none.
         public string RenderMood { get; init; } = string.Empty;
     }
@@ -50,7 +51,7 @@ namespace xg.editor
     //   GSNV  the navigation settings table (JSON text; optional)
     //   GSUI  the UI settings: theme, reference size, fallback fonts (JSON text; optional)
     //   GSPL  how the window starts, the version, the build number, the light shadow atlas, the shadow
-    //         resolution, the soft shadows and the default mood (JSON text; optional)
+    //         resolution, the soft shadows, the anti-aliasing and the default mood (JSON text; optional)
     public static class GameSettingsFile
     {
         public const string FileName = "GameSettings.xgs";
@@ -105,7 +106,7 @@ namespace xg.editor
             bool ownAtlas = settings.LightShadowAtlas != DefaultLightShadowAtlas;
             bool ownResolution = settings.ShadowResolution != DefaultShadowResolution;
             if (settings.StartsAs != StartsAsWindow || settings.Version.Length > 0 || settings.BuildNumber != 0 || ownAtlas || ownResolution || settings.SoftShadows != SoftShadows.ByQualityTier
-                || settings.RenderMood.Length > 0)
+                || settings.AntiAliasing != AntiAliasing.ByQualityTier || settings.RenderMood.Length > 0)
             {
                 JsonObject player = new() { ["startsAs"] = settings.StartsAs, ["version"] = settings.Version, ["buildNumber"] = settings.BuildNumber };
                 if (ownAtlas)
@@ -114,6 +115,8 @@ namespace xg.editor
                     player["shadowResolution"] = settings.ShadowResolution;
                 if (settings.SoftShadows != SoftShadows.ByQualityTier)
                     player["softShadows"] = (int)settings.SoftShadows;
+                if (settings.AntiAliasing != AntiAliasing.ByQualityTier)
+                    player["antiAliasing"] = (int)settings.AntiAliasing;
                 if (settings.RenderMood.Length > 0)
                     player["renderMood"] = settings.RenderMood;
                 file.Chunks.Add(new ChunkData(PlayerChunk, Encoding.UTF8.GetBytes(player.ToJsonString())));
@@ -154,6 +157,7 @@ namespace xg.editor
                 LightShadowAtlas = player["lightShadowAtlas"]?.GetValue<int>() ?? DefaultLightShadowAtlas,
                 ShadowResolution = player["shadowResolution"]?.GetValue<int>() ?? DefaultShadowResolution,
                 SoftShadows = (SoftShadows)(player["softShadows"]?.GetValue<int>() ?? 0),
+                AntiAliasing = (AntiAliasing)(player["antiAliasing"]?.GetValue<int>() ?? 0),
                 RenderMood = player["renderMood"]?.GetValue<string>() ?? string.Empty,
             };
         }

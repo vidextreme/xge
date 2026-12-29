@@ -87,6 +87,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="AntiAliasingBench.cpp" />
     <ClCompile Include="AoBench.cpp" />
     <ClCompile Include="MeshletBench.cpp" />
     <ClCompile Include="ShadowBench.cpp" />
@@ -96,6 +97,7 @@
     <ClCompile Include="..\..\..\xgRenderGraph\features\ForwardFeatures.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ExternalFeatures.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\AmbientOcclusion.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\AntiAliasing.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\MoodZones.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderPipeline.cpp" />
@@ -188,6 +190,20 @@
     <VerifyShader Include="PSAoNormal" Profile="ps_6_0" Entry="PSMain" Source="device.ao.hlsl" />
     <VerifyShader Include="VSAoScene" Profile="vs_6_0" Entry="VSMain" Source="device.ao.hlsl" />
     <VerifyShader Include="VSAoScreen" Profile="vs_6_0" Entry="VSMain" Source="device.ao.hlsl" />
+    <VerifyShader Include="VSAaScene" Profile="vs_6_0" Entry="VSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="VSAaScreen" Profile="vs_6_0" Entry="VSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="PSAaScene" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="PSAaAdd" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="PSAaMean" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="PSAaShow" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="PSAaVelocity" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="PSAaTemporal" Profile="ps_6_0" Entry="PSMain" Source="device.aa.hlsl" />
+    <VerifyShader Include="VSSmaaEdgesHigh" Profile="vs_6_0" Entry="VSMain" Source="device.smaa.hlsl" />
+    <VerifyShader Include="PSSmaaEdgesHigh" Profile="ps_6_0" Entry="PSMain" Source="device.smaa.hlsl" />
+    <VerifyShader Include="VSSmaaWeightsHigh" Profile="vs_6_0" Entry="VSMain" Source="device.smaa.hlsl" />
+    <VerifyShader Include="PSSmaaWeightsHigh" Profile="ps_6_0" Entry="PSMain" Source="device.smaa.hlsl" />
+    <None Include="device.aa.hlsl" />
+    <None Include="device.smaa.hlsl" />
     <None Include="device.ao.hlsl" />
     <None Include="device.blocks.hlsl" />
     <None Include="device.shadow.hlsl" />
@@ -196,6 +212,8 @@
   </ItemGroup>
   <ItemGroup>
     <VerifyInclude Include="..\..\..\xgShaders\include\*.hlsli" />
+    <VerifyInclude Include="..\..\..\3rdparty\smaa\SMAA.hlsl" />
+    <VerifyInclude Include="device.smaa.hlsl" />
   </ItemGroup>
   <Target Name="CompileVerifyShaders" BeforeTargets="ClCompile" Inputs="$(MSBuildProjectFile);%(VerifyShader.Source);@(VerifyInclude)" Outputs="$(IntDir)dxil.%(VerifyShader.Identity).h;$(IntDir)spv.%(VerifyShader.Identity).h">
     <PropertyGroup>

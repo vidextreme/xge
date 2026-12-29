@@ -399,6 +399,11 @@ namespace xg {
         rg::ShadowAtlas* LightShadowAtlas = nullptr;
         // How the shadows of lights with a size are read (XGSoft* in softshadow.common.hlsli; 0: like those of the others).
         uint32_t SoftShadows = 0;
+        // How finished pictures are smoothed; never ByQualityTier.
+        xg::AntiAliasing AntiAliasing = xg::AntiAliasing::Off;
+        // The lookup textures of pass.smaa.weights.hlsl.
+        rhi::TextureHandle SmaaArea;
+        rhi::TextureHandle SmaaSearch;
         DrawCounts LightShadowDraws;
         uint32_t LightShadowGpuLists = 0;
         // The lights that cast last frame, their tiles, those of them it had to draw, and the texels they all cover.
@@ -422,6 +427,7 @@ namespace xg {
         uint64_t UISurfaceVersion = 0;
         float ClearColor[4] = { 0.1f, 0.2f, 0.4f, 1.0f };
 
+        // scene.lines.hlsl: soft strips from a buffer of DebugLine, tested against the depth, or over everything.
         rhi::PipelineHandle LinePipeline;
         rhi::PipelineHandle OverlayLinePipeline;
         rhi::PipelineHandle TexturedPipeline;
@@ -458,6 +464,17 @@ namespace xg {
         // target holds, for views that don't clear).
         rhi::PipelineHandle OutputPipeline;
         rhi::PipelineHandle OutputBlendPipeline;
+        // pass.fxaa.hlsl and pass.smaa.*.hlsl, made when a view first needs them (AntiAliasing.cpp).
+        struct AntiAliasingPipelines
+        {
+            rhi::PipelineHandle Fxaa;
+            rhi::PipelineHandle Edges;
+            rhi::PipelineHandle Weights;
+            rhi::PipelineHandle Blend;
+            bool AskedFxaa = false;
+            bool AskedSmaa = false;
+        };
+        AntiAliasingPipelines EdgeFilters;
         // pass.deferred.hlsl: lights the G-buffer into the HDR scene colour (View.DeferredLighting).
         rhi::PipelineHandle DeferredLightingPipeline;
         // pass.sdao.hlsl, pass.sdao.blur.hlsl and pass.sdao.grow.hlsl, made when a view first needs them (AmbientOcclusion.cpp).
@@ -494,8 +511,9 @@ namespace xg {
         // surface.meshlet.hlsl with scene.lit's pixel stage, and with its own (the Meshlets debug view).
         rhi::PipelineHandle LitMeshletPipeline;
         rhi::PipelineHandle MeshletViewPipeline;
-        rhi::BufferHandle LineVertices;
-        uint32_t LineVertexCount = 0;
+        // The grid's lines (DebugLine).
+        rhi::BufferHandle GridLines;
+        uint32_t GridLineCount = 0;
 
         uint64_t NextDrawVersion() { return ++DrawVersion; }
 
@@ -652,7 +670,8 @@ namespace xg {
         char Group[64] = {};
     };
 
-    // The view's targets: Color is the HDR scene colour up to View.OutputTransform, then the view's own sRGB texture
+    // The view's targets: Color is the HDR scene colour up to View.OutputTransform, then the view's own sRGB texture (with
+    // anti-aliasing: a texture like it until View.AntiAliasing)
     // (Output until then).
     struct ViewResources
     {
@@ -783,7 +802,7 @@ namespace xg {
 
     // The built-in pipeline: frame-scoped LightShadows (the shadow atlas of point and spot lights, before all views), view-scoped View.Cull (GPU culling of long draw lists), View.Shadow, View.Clear, View.Depth (only for a feature in the next gap),
     // the gap BeforeLighting, View.Lit, View.Materials, View.Scene,
-    // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, the
+    // the gaps AfterOpaque and BeforePost (render features of modules, on the HDR colour), View.OutputTransform, View.AntiAliasing, the
     // gap AfterPost, View.Grid, View.DebugLines, the gap Overlay, View.UI (the game's) and the frame-scoped UI (the editor's).
     void AddForwardFeatures(rg::RenderPipeline& pipeline, RenderResources& resources, ExternalFeatures& external);
 

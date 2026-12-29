@@ -97,6 +97,7 @@ namespace xg
             _renderScene->SetRenderScale(config->RenderScale);
         _renderScene->SetLightShadowAtlas(static_cast<uint32_t>((std::max)(config->LightShadowAtlas, 0)));
         _renderScene->SetSoftShadows(static_cast<uint32_t>((std::max)(config->SoftShadows, 0)));
+        _renderScene->SetAntiAliasing(static_cast<uint32_t>((std::max)(config->AntiAliasing, 0)));
         if (config->ShadowResolution > 0)
             _renderScene->SetShadowResolution(static_cast<uint32_t>(config->ShadowResolution));
         if (!config->RenderTier || !*config->RenderTier)

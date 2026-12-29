@@ -86,6 +86,8 @@ namespace xg::rhi {
             case Format::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
             case Format::R32G32B32A32Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
             case Format::RGBA16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+            case Format::RG8Unorm: return DXGI_FORMAT_R8G8_UNORM;
+            case Format::RG16Float: return DXGI_FORMAT_R16G16_FLOAT;
             default: return DXGI_FORMAT_UNKNOWN;
             }
         }
@@ -124,7 +126,7 @@ namespace xg::rhi {
                 return;
             }
             const uint32_t texel = format == DXGI_FORMAT_R32G32_FLOAT ? 8u : format == DXGI_FORMAT_R32G32B32_FLOAT ? 12u
-                : format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16u : 4u;
+                : format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16u : format == DXGI_FORMAT_R8G8_UNORM ? 2u : 4u;
             rowBytes = width * texel;
             rows = height;
         }

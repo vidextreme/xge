@@ -499,6 +499,7 @@ struct PlayerSettings
     std::optional<int> LightShadowAtlas;
     std::optional<int> ShadowResolution;
     std::optional<int> SoftShadows;
+    std::optional<int> AntiAliasing;
     std::string RenderMood;
 };
 
@@ -523,6 +524,8 @@ static PlayerSettings ReadPlayerSettings(std::string text)
         settings.ShadowResolution = size;
     if (const int way = table.GetInt("softShadows", -1); way >= 0)
         settings.SoftShadows = way;
+    if (const int way = table.GetInt("antiAliasing", -1); way >= 0)
+        settings.AntiAliasing = way;
     settings.RenderMood = table.GetString("renderMood", "");
     return settings;
 }
@@ -656,6 +659,8 @@ static int RunEngine(int argc, char** argv)
             config.ShadowResolution = *player.ShadowResolution;
         if (player.SoftShadows)
             config.SoftShadows = *player.SoftShadows;
+        if (player.AntiAliasing)
+            config.AntiAliasing = *player.AntiAliasing;
         renderPipeline = xg::IsZero(header.RenderPipeline) ? std::string() : FormatGUID(header.RenderPipeline);
         config.RenderPipeline = renderPipeline.empty() ? nullptr : renderPipeline.c_str();
         config.RenderMood = player.RenderMood.empty() ? nullptr : player.RenderMood.c_str();

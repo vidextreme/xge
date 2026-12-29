@@ -24,6 +24,8 @@ namespace xgEditor.CoreCLR
         public const string ShadowResolutionKey = "shadowResolution";
         // The SoftShadows name in lowercase; missing = by quality tier.
         public const string SoftShadowsKey = "softShadows";
+        // The AntiAliasing name in lowercase; missing = by quality tier.
+        public const string AntiAliasingKey = "antiAliasing";
         public const string MoodKey = "defaultMood";
         public const string DensityTargetKey = "textureDensityTarget";
         public const int DefaultBudget = 512;
@@ -53,6 +55,8 @@ namespace xgEditor.CoreCLR
         private static int _sentShadowResolution = GameSettingsFile.DefaultShadowResolution;
         private static SoftShadows _softShadows;
         private static SoftShadows _sentSoftShadows;
+        private static AntiAliasing _antiAliasing;
+        private static AntiAliasing _sentAntiAliasing;
         private static string _mood = string.Empty;
         private static string _sentMood = string.Empty;
         private static uint _budget = DefaultBudget;
@@ -68,6 +72,7 @@ namespace xgEditor.CoreCLR
         public static int ProjectLightShadowAtlas => _lightShadowAtlas;
         public static int ProjectShadowResolution => _shadowResolution;
         public static SoftShadows ProjectSoftShadows => _softShadows;
+        public static AntiAliasing ProjectAntiAliasing => _antiAliasing;
         // Texels per metre the project's textures aim for (Density Analysis).
         public static int ProjectDensityTarget => _densityTarget;
         // The project's default mood by asset GUID (empty: none).
@@ -156,6 +161,7 @@ namespace xgEditor.CoreCLR
             SendLightShadowAtlas(_lightShadowAtlas);
             SendShadowResolution(_shadowResolution);
             SendSoftShadows(_softShadows);
+            SendAntiAliasing(_antiAliasing);
             SendMood(_mood);
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, _default);
@@ -202,6 +208,8 @@ namespace xgEditor.CoreCLR
             SendShadowResolution(_shadowResolution);
             _softShadows = SoftShadows.ByQualityTier;
             SendSoftShadows(_softShadows);
+            _antiAliasing = AntiAliasing.ByQualityTier;
+            SendAntiAliasing(_antiAliasing);
             _mood = string.Empty;
             SendMood(_mood);
             _budget = DefaultBudget;
@@ -249,6 +257,14 @@ namespace xgEditor.CoreCLR
             _sentSoftShadows = way;
         }
 
+        private static void SendAntiAliasing(AntiAliasing way)
+        {
+            if (way == _sentAntiAliasing)
+                return;
+            RenderFeatures.SetAntiAliasing(way);
+            _sentAntiAliasing = way;
+        }
+
         private static void SendMood(string guid)
         {
             if (string.Equals(guid, _sentMood, StringComparison.OrdinalIgnoreCase))
@@ -264,6 +280,9 @@ namespace xgEditor.CoreCLR
 
         public static SoftShadows ParseSoftShadows(string text) =>
             Enum.TryParse(text, true, out SoftShadows way) && Enum.IsDefined(way) ? way : SoftShadows.ByQualityTier;
+
+        public static AntiAliasing ParseAntiAliasing(string text) =>
+            Enum.TryParse(text, true, out AntiAliasing way) && Enum.IsDefined(way) ? way : AntiAliasing.ByQualityTier;
 
         private static void SendBudget(uint budget)
         {
@@ -324,6 +343,7 @@ namespace xgEditor.CoreCLR
             _lightShadowAtlas = Math.Max(file.GetInt(LightShadowAtlasKey, GameSettingsFile.DefaultLightShadowAtlas), 0);
             _shadowResolution = Math.Max(file.GetInt(ShadowResolutionKey, GameSettingsFile.DefaultShadowResolution), 256);
             _softShadows = ParseSoftShadows(file.GetString(SoftShadowsKey));
+            _antiAliasing = ParseAntiAliasing(file.GetString(AntiAliasingKey));
             _mood = file.GetString(MoodKey);
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
             _densityTarget = Math.Max(file.GetInt(DensityTargetKey, DefaultDensityTarget), 1);

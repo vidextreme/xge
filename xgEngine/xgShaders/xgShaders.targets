@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <XgShaderSource Include="$(MSBuildThisFileDirectory)src\*.hlsl" />
-    <XgShaderInclude Include="$(MSBuildThisFileDirectory)include\*.hlsli" />
+    <XgShaderInclude Include="$(MSBuildThisFileDirectory)include\*.hlsli;$(MSBuildThisFileDirectory)..\3rdparty\smaa\SMAA.hlsl" />
   </ItemGroup>
   <Target Name="XgCompileShaders" BeforeTargets="PrepareForBuild"
           Inputs="@(XgShaderSource);@(XgShaderInclude);$(MSBuildThisFileDirectory)CompileShaders.ps1"

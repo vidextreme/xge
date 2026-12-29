@@ -392,6 +392,7 @@ View.BounceLight.*                 View.Scene       (ForwardOnly)
 Gap.AfterOpaque                    HDR colour
 Gap.BeforePost                     HDR colour
 View.OutputTransform               HDR -> view's sRGB texture
+View.AntiAliasing.*                edge filter, into the view's own texture
 Gap.AfterPost                      sRGB colour
 View.Grid
 View.DebugLines
@@ -579,9 +580,15 @@ The Ambient Occlusion debug mode (`RenderViewDebugMode::AmbientOcclusion`, `XGDe
 
 **View.OutputTransform.** Reads `Color` (HDR) and optionally the `xg.View.Exposure` entry published by a feature; writes `Output` with `DontCare` (or `Load` plus the blend pipeline for views that keep their contents). Constants: exposure and tonemap curve resolved for the view (`ResolveView`; previews use their world's environment), debug output mode. From here `Color = Output`, so later gaps see the sRGB texture. With the histogram debug flag it also adds `View.Histogram` (quarter-size luminance, read back through `ReadbackStore`).
 
+**View.AntiAliasing** (`features/AntiAliasing.cpp`). `WantsAntiAliasing` decides for a view: the setting resolved by `RendererCore::ResolveAntiAliasing`, no kept contents, a debug mode that shows the lit frame. Then the output transform writes the transient `View Jagged Color`, and the filter goes from there into `Output`; otherwise the output transform writes `Output` as before and nothing is added. The picture is read raw to find edges (sRGB values, as strong as the eye sees them) and blended as linear colour, weighted by alpha so see-through backgrounds don't darken edges (`antialiasing.common.hlsli`).
+
+- FXAA: `pass.fxaa.hlsl`, one pass.
+- SMAA 1x at its highest preset: `View.AntiAliasing.Edges` (`RG8Unorm`, cleared), `.Weights` (`RGBA8Unorm`) and the blend. The first two are the reference shader in `3rdparty/smaa` (`smaa.common.hlsli`), the blend is our own. `RendererCore::CreateSmaaTables` uploads its two lookup textures.
+- The pipelines are made when a view first needs them.
+
 **View.Density.** Only with `RenderViewDebugFlags::Density`, in every debug mode. Draws the view's scene list again into its own quarter-size `R32G32B32A32Float` target and depth with `scene.density.measure.hlsl`: draw slot + 1, texels per metre, depth, clip w. It is culled on the CPU, apart from the view, so it changes nothing in the picture. The result is read back and summed per draw slot: `Renderer::GetRenderViewDensity`, with one `RenderViewDensityItem` per draw. `SceneDriver::GetDrawOwners` turns slots into actors and `ResourceSystem::FindLoaded` turns textures into assets. What counts as too dense is decided in C# (`DensityAnalysis`).
 
-**View.Grid, View.DebugLines.** Overlays on the sRGB colour. Debug lines come from the frame's upload memory; `SceneOnly` lines only in Scene views.
+**View.Grid, View.DebugLines.** Overlays on the sRGB colour, blended, without writing depth. `scene.lines.hlsl` reads `DebugLine`s from a buffer and makes each a strip of six vertices, one pixel wide with a soft edge; it cuts lines at the near plane itself. `LineNearer` brings lines two pixels nearer, so a surface they lie on hides nothing of them up to about 60 degrees to the view; at steeper angles parts of a line can be hidden. Debug lines come from the frame's upload memory; `SceneOnly` lines only in Scene views.
 
 **UI (AfterViews).** Imports the colour of any view the surface's draw list shows that this graph didn't draw (secondary surfaces, views drawn earlier in the frame), reads every shown view colour, and writes the backbuffer with a clear. Pipelines are created lazily per surface format. The UI pass reading view colours is what keeps views alive through culling: **a view nobody shows and nobody samples is culled away**.
 
@@ -822,6 +829,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | `XG_RENDER_LIGHT_SHADOWS=<size>` | size of the light shadow atlas, 1024 to 8192, rounded down to a power of two; 0 for none. The project's setting is then ignored |
 | `XG_RENDER_LIGHT_SHADOWS_KEEP=0` | draw every light shadow tile each frame, in the same places: the reference for `TestHeldShadows` |
 | `XG_RENDER_SOFT_SHADOWS=<n>` | the `xg::SoftShadows` value to use; the project's setting is then ignored |
+| `XG_RENDER_ANTI_ALIASING=<n>` | the `xg::AntiAliasing` value to use; the project's setting is then ignored. `xgRenderDeviceVerify` sets 1 (off) for its picture checks |
 | `XG_RENDER_SUN_SHADOWS_KEEP=0` | draw every cascade of the sun whole each frame: the reference for `TestSunShadows` |
 | `XG_RENDER_LIST_ORDER=1` | CPU-culled draws keep their list order, to compare with the GPU |
 | `XG_RENDER_PARALLEL_CHUNKS=<n>` | force n chunks (even without workers) |

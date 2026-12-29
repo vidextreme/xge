@@ -223,6 +223,7 @@ namespace xg
         {
             renderer->SetLightShadowAtlas(_lightShadowAtlas);
             renderer->SetSoftShadows(_softShadows);
+            renderer->SetAntiAliasing(_antiAliasing);
             std::fill_n(_sentTonemaps, 4, -1);
         }
     }
@@ -239,6 +240,13 @@ namespace xg
         _softShadows = way;
         if (_renderer)
             _renderer->SetSoftShadows(way);
+    }
+
+    void RenderSceneSystemImpl::SetAntiAliasing(uint32_t way)
+    {
+        _antiAliasing = way;
+        if (_renderer)
+            _renderer->SetAntiAliasing(way);
     }
 
     void RenderSceneSystemImpl::SetRenderScale(float scale)

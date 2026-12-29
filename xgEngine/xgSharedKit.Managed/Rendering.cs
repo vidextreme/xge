@@ -138,7 +138,7 @@ namespace xg
     public static partial class RenderLayout
     {
         // The XG_Render* exports this assembly was written against.
-        public const int ApiVersion = 23;
+        public const int ApiVersion = 24;
 
         public static (RenderTypeId Id, string Name, int ManagedSize)[] ManagedSizes() =>
         [

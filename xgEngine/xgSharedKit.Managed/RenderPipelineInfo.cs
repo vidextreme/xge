@@ -172,6 +172,13 @@ namespace xg
                 XG_RenderSetSoftShadows(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)way);
         }
 
+        // How the edges in the 3D views are smoothed. The UI and what is drawn over a view stay as they are.
+        public static void SetAntiAliasing(AntiAliasing way)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                XG_RenderSetAntiAliasing(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)way);
+        }
+
         // A type's default value of a setting as floats (Int and Bool as one value), or null for none.
         public static float[]? GetTypeDefault(ulong type, RenderFeatureSettingInfo setting)
         {
@@ -260,6 +267,9 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetSoftShadows")]
         private static partial void XG_RenderSetSoftShadows(nint engine, uint moduleId, uint way);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_RenderSetAntiAliasing")]
+        private static partial void XG_RenderSetAntiAliasing(nint engine, uint moduleId, uint way);
     }
 
     // Which views an assigned pipeline runs for (xg::RenderPipelineSlot): Default covers every view kind without its own

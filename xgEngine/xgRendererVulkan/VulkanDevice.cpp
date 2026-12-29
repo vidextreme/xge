@@ -103,6 +103,8 @@ namespace xg::rhi {
             case Format::R32G32B32Float: return VK_FORMAT_R32G32B32_SFLOAT;
             case Format::R32G32B32A32Float: return VK_FORMAT_R32G32B32A32_SFLOAT;
             case Format::RGBA16Float: return VK_FORMAT_R16G16B16A16_SFLOAT;
+            case Format::RG8Unorm: return VK_FORMAT_R8G8_UNORM;
+            case Format::RG16Float: return VK_FORMAT_R16G16_SFLOAT;
             default: return VK_FORMAT_UNDEFINED;
             }
         }

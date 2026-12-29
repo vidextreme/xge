@@ -84,6 +84,10 @@ namespace xg
         XG_FIELD()
         int SoftShadows = 0;
 
+        // How the edges in the 3D views are smoothed (xg::AntiAliasing): 0 by quality tier, 1 off, 2 FXAA, 3 SMAA.
+        XG_FIELD()
+        int AntiAliasing = 0;
+
         // Draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU
         // driver for Vulkan. Without it the renderer, and so xge, doesn't start there.
         XG_FIELD()
