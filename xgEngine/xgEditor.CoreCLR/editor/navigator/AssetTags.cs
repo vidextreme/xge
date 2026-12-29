@@ -332,6 +332,11 @@ namespace xgEditor.CoreCLR
                 kind = AssetKind.Archetype;
                 return true;
             }
+            if (string.Equals(value, "profile", StringComparison.OrdinalIgnoreCase))
+            {
+                kind = AssetKind.Mood;
+                return true;
+            }
             if (string.Equals(value, ControlProfileAssets.ItemKind, StringComparison.OrdinalIgnoreCase))
             {
                 kind = AssetKind.ControlProfile;

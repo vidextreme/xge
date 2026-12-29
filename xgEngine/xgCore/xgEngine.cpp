@@ -38,7 +38,7 @@
 #include "TextureResources.h"
 #include "ModelResources.h"
 #include "ShaderResources.h"
-#include "ProfileResources.h"
+#include "MoodResources.h"
 #include "RenderPipelines.h"
 #include "MaterialResources.h"
 #include "LoggerImpl.h"
@@ -246,9 +246,9 @@ namespace xg
         _shaderType = 0;
         if (resources && _modelType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _modelType);
-        if (resources && _profileType != 0)
-            resources->UnregisterType(_rootModule->GetModuleId(), _profileType);
-        _profileType = 0;
+        if (resources && _moodType != 0)
+            resources->UnregisterType(_rootModule->GetModuleId(), _moodType);
+        _moodType = 0;
         if (resources && _textureType != 0)
             resources->UnregisterType(_rootModule->GetModuleId(), _textureType);
         _textureType = 0;
@@ -268,7 +268,7 @@ namespace xg
             _modelType = RegisterModelResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _shaderType = RegisterShaderResources(*resources, _rootModule->GetModuleId(), Renderer.get());
             _materialType = RegisterMaterialResources(*resources, _rootModule->GetModuleId(), Renderer.get(), _shaderType, _textureType);
-            _profileType = RegisterProfileResources(*resources, _rootModule->GetModuleId(), Renderer.get());
+            _moodType = RegisterMoodResources(*resources, _rootModule->GetModuleId(), Renderer.get());
         }
         FireFrame(FramePhase::RendererChanged, 0.0f, false);
         return true;
@@ -276,7 +276,7 @@ namespace xg
 
     Engine::RenderResourceTypes Engine::GetRenderResourceTypes() const
     {
-        return { _textureType, _shaderType, _materialType, _profileType };
+        return { _textureType, _shaderType, _materialType, _moodType };
     }
 
     xg::Renderer* Engine::GetRenderer() const

@@ -88,11 +88,11 @@ namespace xgEditor.CoreCLR
             Validate = nameof(HasProject), Tooltip = "Create a render texture (.xrt) a camera can render into, in the Navigator's folder")]
         public static void CreateRenderTexture() => AssetCreate.RenderTexture(NavigatorFolder);
 
-        [ToolButton("Create Profile", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Lighting), Priority = 39,
-            Validate = nameof(HasProject), Tooltip = "Create a settings profile (.xpp) that volumes blend over render feature settings, in the Navigator's folder")]
-        [ContextMenuButton("Create Profile", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Lighting), Priority = 39,
-            Validate = nameof(HasProject), Tooltip = "Create a settings profile (.xpp) that volumes blend over render feature settings, in the Navigator's folder")]
-        public static void CreateProfile() => AssetCreate.Profile(NavigatorFolder);
+        [ToolButton("Create Mood", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Lighting), Priority = 39,
+            Validate = nameof(HasProject), Tooltip = "Create a mood (.xpp) that mood zones blend over render feature settings, in the Navigator's folder")]
+        [ContextMenuButton("Create Mood", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Lighting), Priority = 39,
+            Validate = nameof(HasProject), Tooltip = "Create a mood (.xpp) that mood zones blend over render feature settings, in the Navigator's folder")]
+        public static void CreateMood() => AssetCreate.Mood(NavigatorFolder);
 
         [ToolButton("Create Physics Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,
             Validate = nameof(HasProject), Tooltip = "Create a physics material (.xpm): friction, bounce and density for colliders, in the Navigator's folder")]

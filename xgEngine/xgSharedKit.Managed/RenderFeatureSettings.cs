@@ -63,7 +63,7 @@ namespace xg
 
         // The instance's values: the renderer's copy once added, else the local one (passed to RenderFeatures.Add).
         // Out-of-range values are clamped by the renderer when set. Inside Setup it reads this view's values, with the
-        // settings volumes at the view's camera blended in.
+        // mood zones at the view's camera blended in.
         public TSettings Settings
         {
             get

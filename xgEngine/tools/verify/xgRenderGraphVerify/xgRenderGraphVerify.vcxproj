@@ -97,7 +97,7 @@
     <ClCompile Include="..\..\..\xgRenderGraph\scene\GpuCulling.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\scene\ShadowAtlas.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\scene\SunShadows.cpp" />
-    <ClCompile Include="..\..\..\xgRenderGraph\features\SettingVolumes.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\MoodZones.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

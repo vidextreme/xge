@@ -201,7 +201,7 @@ namespace xgEditor.CoreCLR
             MaterialAssets.Register(Pipeline);
             ArchetypeAssets.Register(Pipeline);
             RenderTextureAssets.Register(Pipeline);
-            ProfileAssets.Register(Pipeline);
+            MoodAssets.Register(Pipeline);
             PhysicsMaterialAssets.Register(Pipeline);
             AudioClipAssets.Register(Pipeline, DecodeAudio);
             ControlProfileAssets.Register(Pipeline);
@@ -622,7 +622,7 @@ namespace xgEditor.CoreCLR
                 foreach (string warning in update.Warnings)
                     Debug.LogWarning($"[Assets] {path}: {warning}");
                 meta.Items = update.Items;
-                if (AssetMetaStore.Write(FullPath(path), meta))
+                if (update.Changed && AssetMetaStore.Write(FullPath(path), meta))
                 {
                     SetMeta(path, new MetaInfo(meta.Guid, NormalizeTags(meta.Tags).ToList(), ItemTagsFrom(meta)));
                     if (_cache.ByPath.TryGetValue(path, out AssetCache.Record? record))
@@ -1040,7 +1040,7 @@ namespace xgEditor.CoreCLR
                     AssetKind.Prefab => Icon.Prefab,
                     AssetKind.Pipeline => Icon.Effects,
                     AssetKind.RenderTexture => Icon.Camera,
-                    AssetKind.Profile => Icon.Lighting,
+                    AssetKind.Mood => Icon.Lighting,
                     AssetKind.PhysicsMaterial => Icon.Physics,
                     AssetKind.ControlProfile => Icon.Game,
                     AssetKind.ChoreoGraph => Icon.Graph,

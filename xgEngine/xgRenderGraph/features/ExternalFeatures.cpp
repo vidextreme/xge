@@ -41,7 +41,7 @@ struct XG_RenderSetupContext
     xg::ViewResources* Targets = nullptr;
     xg::ExternalSlots* Slots = nullptr;
     std::vector<PassState> Passes;
-    // The instance's settings blended by the volumes at the view's camera (empty: its own block).
+    // The instance's settings blended by the zones at the view's camera (empty: its own block).
     std::vector<uint8_t> ViewSettings;
     char Error[256] = {};
 };
@@ -1414,55 +1414,55 @@ namespace xg {
         return 0;
     }
 
-    uint64_t ExternalFeatures::CreateProfile(const RenderProfileDesc* desc)
+    uint64_t ExternalFeatures::CreateMood(const RenderMoodDesc* desc)
     {
         ++_version;
-        if (!desc || desc->Size < sizeof(RenderProfileDesc) || (desc->OverrideCount != 0 && !desc->Overrides) || desc->OverrideCount > 4096)
+        if (!desc || desc->Size < sizeof(RenderMoodDesc) || (desc->OverrideCount != 0 && !desc->Overrides) || desc->OverrideCount > 4096)
         {
-            xg::Log(xg::MessageType::Warning, "[RenderFeatures] CreateRenderProfile: invalid desc");
+            xg::Log(xg::MessageType::Warning, "[RenderFeatures] CreateRenderMood: invalid desc");
             return 0;
         }
-        VolumeProfile profile;
-        profile.Id = _nextProfile++;
+        MoodOverrides mood;
+        mood.Id = _nextMood++;
         for (uint32_t i = 0; i < desc->OverrideCount; ++i)
         {
-            const RenderProfileOverride& in = desc->Overrides[i];
+            const RenderMoodOverride& in = desc->Overrides[i];
             if (!HasText(in.Type) || !HasText(in.Setting))
                 continue;
-            VolumeOverride entry;
+            MoodOverride entry;
             entry.Type = in.Type;
             entry.Setting = in.Setting;
             std::memcpy(entry.Value, in.Value, sizeof(entry.Value));
-            profile.Overrides.push_back(std::move(entry));
+            mood.Overrides.push_back(std::move(entry));
         }
-        _profiles.push_back(std::move(profile));
-        return _profiles.back().Id;
+        _moods.push_back(std::move(mood));
+        return _moods.back().Id;
     }
 
-    void ExternalFeatures::DestroyProfile(uint64_t profile)
+    void ExternalFeatures::DestroyMood(uint64_t mood)
     {
         ++_version;
-        _profiles.erase(std::remove_if(_profiles.begin(), _profiles.end(), [profile](const VolumeProfile& p) { return p.Id == profile; }), _profiles.end());
+        _moods.erase(std::remove_if(_moods.begin(), _moods.end(), [mood](const MoodOverrides& p) { return p.Id == mood; }), _moods.end());
     }
 
-    void ExternalFeatures::SetVolumes(const SceneVolume* volumes, uint32_t count)
+    void ExternalFeatures::SetMoodZones(const SceneMoodZone* zones, uint32_t count)
     {
-        std::vector<SceneVolume> next(volumes, volumes + (volumes ? count : 0));
-        SortVolumes(next);
-        if (next.size() != _volumes.size() || (!next.empty() && std::memcmp(next.data(), _volumes.data(), next.size() * sizeof(SceneVolume)) != 0))
+        std::vector<SceneMoodZone> next(zones, zones + (zones ? count : 0));
+        SortMoodZones(next);
+        if (next.size() != _moodZones.size() || (!next.empty() && std::memcmp(next.data(), _moodZones.data(), next.size() * sizeof(SceneMoodZone)) != 0))
             ++_version;
-        _volumes = std::move(next);
+        _moodZones = std::move(next);
     }
 
     bool ExternalFeatures::BlendAt(const ExternalFeature& feature, const float* position, std::vector<uint8_t>& out) const
     {
         out.clear();
-        if (_volumes.empty() || _profiles.empty() || feature.Settings.empty() || !position)
+        if (_moodZones.empty() || _moods.empty() || feature.Settings.empty() || !position)
             return false;
         const ExternalFeatureType* type = FindTypeOf(feature.Type);
         if (!type || type->Settings.empty())
             return false;
-        VolumeSettingInfo infos[MaxSettings];
+        MoodSettingInfo infos[MaxSettings];
         const uint32_t count = static_cast<uint32_t>((std::min)(type->Settings.size(), static_cast<size_t>(MaxSettings)));
         for (uint32_t i = 0; i < count; ++i)
         {
@@ -1470,7 +1470,7 @@ namespace xg {
             infos[i] = { setting.Name, setting.Type, setting.Offset, setting.Min, setting.Max };
         }
         out = feature.Settings;
-        if (!BlendVolumeSettings(type->Id, infos, count, out.data(), static_cast<uint32_t>(out.size()), position, _volumes, _profiles))
+        if (!BlendMoodSettings(type->Id, infos, count, out.data(), static_cast<uint32_t>(out.size()), position, _moodZones, _moods))
         {
             out.clear();
             return false;

@@ -9,11 +9,11 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The selected settings profile (.xpp) as a draft: Apply writes the file and rebuilds it, so every volume using it
+    // The selected mood (.xpp) as a draft: Apply writes the file and rebuilds it, so every zone using it
     // picks up the new overrides.
-    public sealed class ProfileDriver : IToolDriver, IUnsavedDraft
+    public sealed class MoodDriver : IToolDriver, IUnsavedDraft
     {
-        public ProfileDriver(string path)
+        public MoodDriver(string path)
         {
             Path = path;
             Tags = new TagDraft(() => Path);
@@ -22,8 +22,8 @@ namespace xgEditor.CoreCLR
         }
 
         public string Path { get; }
-        public ProfileAsset Saved { get; private set; } = new();
-        public ProfileAsset Draft { get; set; } = new();
+        public MoodAsset Saved { get; private set; } = new();
+        public MoodAsset Draft { get; set; } = new();
         public string? Error { get; private set; }
 
         public bool HasPendingChanges => Error is null && (!Draft.SameAs(Saved) || Tags.IsDirty);
@@ -39,22 +39,22 @@ namespace xgEditor.CoreCLR
             if (Draft.SameAs(Saved))
                 return;
             string full = assets.FullPath(Path);
-            ProfileAsset written = Draft.Clone();
+            MoodAsset written = Draft.Clone();
             try
             {
                 if (File.Exists(full))
-                    written.Meta = ProfileAsset.Read(full).Meta ?? written.Meta;
+                    written.Meta = MoodAsset.Read(full).Meta ?? written.Meta;
                 written.Write(full);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
-                Debug.LogError($"[Profiles] Could not save {Path}: {e.Message}");
+                Debug.LogError($"[Moods] Could not save {Path}: {e.Message}");
                 return;
             }
             Saved = written.Clone();
             Draft = written.Clone();
             assets.RequestBuild(Path);
-            Debug.Log($"[Profiles] Saved {Path} ({written.OverrideCount} override(s) of {written.Features.Count} feature type(s))");
+            Debug.Log($"[Moods] Saved {Path} ({written.OverrideCount} override(s) of {written.Features.Count} feature type(s))");
         }
 
         public void Revert()
@@ -69,7 +69,7 @@ namespace xgEditor.CoreCLR
         {
             try
             {
-                Saved = ProfileAsset.Read(ProjectService.Assets?.FullPath(Path) ?? Path);
+                Saved = MoodAsset.Read(ProjectService.Assets?.FullPath(Path) ?? Path);
                 Draft = Saved.Clone();
                 Error = null;
             }
@@ -80,14 +80,14 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // Per-Inspector UI state of the Profile tool.
-    public sealed class ProfileViewState
+    // Per-Inspector UI state of the Mood tool.
+    public sealed class MoodViewState
     {
-        private ProfileDriver? _shown;
+        private MoodDriver? _shown;
 
-        public TagField Tags { get; } = new("##profile_tags", TagFieldMode.Asset);
+        public TagField Tags { get; } = new("##mood_tags", TagFieldMode.Asset);
 
-        public void Show(ProfileDriver? driver)
+        public void Show(MoodDriver? driver)
         {
             if (ReferenceEquals(driver, _shown))
                 return;
@@ -96,27 +96,27 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // The overrides of the selected settings profile: a card per render feature type, each setting with its type's
+    // The overrides of the selected mood: a card per render feature type, each setting with its type's
     // default until it is edited (marked *), right-click a row to drop its override.
-    [InspectorTool("Profile", Icon = "Lighting", Priority = 0, Tooltip = "Render feature settings the selected profile overrides")]
-    public sealed class ProfileInspectorTool : IInspectorTool
+    [InspectorTool("Mood", Icon = "Lighting", Priority = 0, Tooltip = "Render feature settings the selected mood overrides")]
+    public sealed class MoodInspectorTool : IInspectorTool
     {
         private const float ActionRowHeight = 22.0f;
 
         public ToolUsability OnSelectItems(object[] selection) =>
-            selection.LastOrDefault() is AssetRef asset && ProfileAsset.IsProfile(asset.Path) ? ToolUsability.Usable : ToolUsability.NotApplicable;
+            selection.LastOrDefault() is AssetRef asset && MoodAsset.IsMood(asset.Path) ? ToolUsability.Usable : ToolUsability.NotApplicable;
 
         public object? DriverKey(ToolSelection selection) => selection.ActiveObject as AssetRef?;
 
         public IToolDriver? CreateDriver(ToolSelection selection) =>
-            selection.ActiveObject is AssetRef asset ? new ProfileDriver(asset.Path) : null;
+            selection.ActiveObject is AssetRef asset ? new MoodDriver(asset.Path) : null;
 
         public void OnInspectorGUI(InspectorToolContext context)
         {
-            ProfileViewState view = context.View.State<ProfileViewState>();
-            ProfileDriver? driver = context.Driver as ProfileDriver;
+            MoodViewState view = context.View.State<MoodViewState>();
+            MoodDriver? driver = context.Driver as MoodDriver;
             view.Show(driver);
-            using var area = Gui.ScrollArea("##profile", default, ScrollAreaFlags.Padded);
+            using var area = Gui.ScrollArea("##mood", default, ScrollAreaFlags.Padded);
             if (!area.IsOpen)
                 return;
             Vector2 avail = Gui.AvailableSize;
@@ -125,21 +125,21 @@ namespace xgEditor.CoreCLR
             using (Gui.Horizontal())
             {
                 using (Gui.Font(FontStyle.Bold))
-                    Gui.Label(driver is not null ? AssetNames.DisplayName(driver.Path) : "Profile");
+                    Gui.Label(driver is not null ? AssetNames.DisplayName(driver.Path) : "Mood");
                 Gui.FlexibleSpace();
                 context.DrawLock();
             }
             Gui.Space(2.0f);
             if (driver is null || driver.Error is not null)
             {
-                Gui.Label(driver?.Error ?? "This profile can't be read.");
+                Gui.Label(driver?.Error ?? "This mood can't be read.");
                 return;
             }
 
-            ProfileAsset draft = driver.Draft;
+            MoodAsset draft = driver.Draft;
             List<RenderFeatureTypeInfo> types = RenderFeatures.GetTypes();
             Color32 iconColor = Style.Color(StyleColor.Icon);
-            using (Gui.Card("##profile_summary", "Overrides", Icon.Lighting, null, AssetIndex.ProfileColor))
+            using (Gui.Card("##mood_summary", "Overrides", Icon.Lighting, null, AssetIndex.MoodColor))
             {
                 Gui.Label(draft.OverrideCount == 0 ? "No overrides yet: add a feature type, then edit its settings."
                     : $"{draft.OverrideCount} setting(s) of {draft.Features.Count} feature type(s)");
@@ -151,11 +151,11 @@ namespace xgEditor.CoreCLR
                     if (Gui.Combo("Add Feature Type", ref choice, choices) && choice > 0)
                         draft.GetOrAdd(addable[choice - 1].Id);
                 }
-                Gui.Tooltip(addable.Count == 0 ? "Every registered feature type with settings is in this profile" : "Adds a card for a render feature type's settings");
+                Gui.Tooltip(addable.Count == 0 ? "Every registered feature type with settings is in this mood" : "Adds a card for a render feature type's settings");
             }
 
             string? remove = null;
-            foreach (ProfileFeature feature in draft.Features)
+            foreach (MoodFeature feature in draft.Features)
             {
                 Gui.Space(2.0f);
                 RenderFeatureTypeInfo? type = types.Find(t => t.Id == feature.Type);
@@ -179,8 +179,8 @@ namespace xgEditor.CoreCLR
                 DrawPendingActions(driver);
         }
 
-        // Returns true when the feature type should be removed from the profile.
-        private static bool DrawFeature(ProfileFeature feature, RenderFeatureTypeInfo? type)
+        // Returns true when the feature type should be removed from the mood.
+        private static bool DrawFeature(MoodFeature feature, RenderFeatureTypeInfo? type)
         {
             ComponentIcon icon = PipelineEditorView.TypeIcon(type);
             using var card = Gui.Card("##feature_" + feature.Type, type?.DisplayName ?? feature.Type, icon.Icon, icon.Texture, icon.Color);
@@ -189,7 +189,7 @@ namespace xgEditor.CoreCLR
             if (type is null)
             {
                 Gui.Label("The type isn't registered, so its overrides are kept as they are:");
-                foreach (ProfileOverride entry in feature.Overrides)
+                foreach (MoodOverride entry in feature.Overrides)
                     Gui.PropertyLabel(entry.Setting, string.Join(", ", entry.Value.Select(v => v.ToString("0.###"))));
             }
             else
@@ -198,7 +198,7 @@ namespace xgEditor.CoreCLR
                 string? reset = null;
                 foreach (RenderFeatureSettingInfo setting in type.Settings)
                 {
-                    ProfileOverride? own = feature.Find(setting.Name);
+                    MoodOverride? own = feature.Find(setting.Name);
                     float[] shown = own?.Value ?? RenderFeatures.GetTypeDefault(type.Handle, setting) ?? new float[Math.Max((int)(setting.Size / 4), 1)];
                     int count = Math.Clamp((int)(setting.Size / 4), 1, 4);
                     for (int i = 0; i < count; i++)
@@ -210,7 +210,7 @@ namespace xgEditor.CoreCLR
                         if (own is not null)
                             own.Value = value;
                         else
-                            feature.Overrides.Add(new ProfileOverride(setting.Name, value));
+                            feature.Overrides.Add(new MoodOverride(setting.Name, value));
                     }
                     if (Gui.TakeRowRightClick() && own is not null)
                         reset = setting.Name;
@@ -262,7 +262,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawPendingActions(ProfileDriver driver)
+        private static void DrawPendingActions(MoodDriver driver)
         {
             float width = MathF.Max(Gui.AvailableSize.x, 90.0f);
             float cell = width * 0.5f;

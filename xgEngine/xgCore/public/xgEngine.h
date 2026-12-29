@@ -46,7 +46,7 @@ namespace xg
             uint32_t Texture = 0;
             uint32_t Shader = 0;
             uint32_t Material = 0;
-            uint32_t Profile = 0;
+            uint32_t Mood = 0;
         };
         RenderResourceTypes GetRenderResourceTypes() const;
 
@@ -155,7 +155,7 @@ namespace xg
         uint32_t _modelType = 0;
         uint32_t _shaderType = 0;
         uint32_t _materialType = 0;
-        uint32_t _profileType = 0;
+        uint32_t _moodType = 0;
         struct FrameCallbackEntry
         {
             uint32_t ModuleId = 0;

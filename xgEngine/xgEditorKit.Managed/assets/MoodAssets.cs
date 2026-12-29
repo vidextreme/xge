@@ -7,10 +7,10 @@ using System.Text.Json.Nodes;
 
 namespace xg.editor
 {
-    // One overridden setting of a profile: the setting's name and its value (1 to 4 floats; a bool is 0 or 1).
-    public sealed class ProfileOverride
+    // One overridden setting of a mood: the setting's name and its value (1 to 4 floats; a bool is 0 or 1).
+    public sealed class MoodOverride
     {
-        public ProfileOverride(string setting, params float[] value)
+        public MoodOverride(string setting, params float[] value)
         {
             Setting = setting;
             Value = value.Length is >= 1 and <= 4 ? value : new float[] { value.Length > 0 ? value[0] : 0.0f };
@@ -19,51 +19,51 @@ namespace xg.editor
         public string Setting { get; }
         public float[] Value { get; set; }
 
-        public ProfileOverride Clone() => new(Setting, (float[])Value.Clone());
+        public MoodOverride Clone() => new(Setting, (float[])Value.Clone());
     }
 
     // The overrides of one render feature type (its type id, e.g. "sample.ColorAdjust").
-    public sealed class ProfileFeature
+    public sealed class MoodFeature
     {
-        public ProfileFeature(string type) => Type = type;
+        public MoodFeature(string type) => Type = type;
 
         public string Type { get; }
-        public List<ProfileOverride> Overrides { get; } = new();
+        public List<MoodOverride> Overrides { get; } = new();
 
-        public ProfileOverride? Find(string setting) => Overrides.Find(o => o.Setting == setting);
+        public MoodOverride? Find(string setting) => Overrides.Find(o => o.Setting == setting);
 
-        public ProfileFeature Clone()
+        public MoodFeature Clone()
         {
-            ProfileFeature copy = new(Type);
+            MoodFeature copy = new(Type);
             copy.Overrides.AddRange(Overrides.Select(o => o.Clone()));
             return copy;
         }
     }
 
-    // A settings profile asset (.xpp): JSON with an embedded meta block and overrides of render feature settings by
-    // feature type id and setting name. Volumes blend it over every instance of those types. Unknown top-level keys are
+    // A mood asset (.xpp): JSON with an embedded meta block and overrides of render feature settings by
+    // feature type id and setting name. Zones blend it over every instance of those types. Unknown top-level keys are
     // kept.
-    public sealed class ProfileAsset
+    public sealed class MoodAsset
     {
         public const int CurrentVersion = 1;
         public const string Extension = ".xpp";
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
-        public List<ProfileFeature> Features { get; } = new();
+        public List<MoodFeature> Features { get; } = new();
         public JsonObject Extra { get; private set; } = new();
 
-        public static bool IsProfile(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
+        public static bool IsMood(string path) => Path.GetExtension(path).Equals(Extension, StringComparison.OrdinalIgnoreCase);
 
         public int OverrideCount => Features.Sum(f => f.Overrides.Count);
 
-        public ProfileFeature? Find(string type) => Features.Find(f => f.Type == type);
+        public MoodFeature? Find(string type) => Features.Find(f => f.Type == type);
 
-        public ProfileFeature GetOrAdd(string type)
+        public MoodFeature GetOrAdd(string type)
         {
             if (Find(type) is { } feature)
                 return feature;
-            feature = new ProfileFeature(type);
+            feature = new MoodFeature(type);
             Features.Add(feature);
             return feature;
         }
@@ -71,11 +71,11 @@ namespace xg.editor
         // Sets (or adds) an override.
         public void Set(string type, string setting, params float[] value)
         {
-            ProfileFeature feature = GetOrAdd(type);
+            MoodFeature feature = GetOrAdd(type);
             if (feature.Find(setting) is { } entry)
                 entry.Value = (float[])value.Clone();
             else
-                feature.Overrides.Add(new ProfileOverride(setting, (float[])value.Clone()));
+                feature.Overrides.Add(new MoodOverride(setting, (float[])value.Clone()));
         }
 
         // Removes an override; a feature left without overrides is removed too.
@@ -88,47 +88,47 @@ namespace xg.editor
             return true;
         }
 
-        public ProfileAsset Clone()
+        public MoodAsset Clone()
         {
-            ProfileAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject() };
+            MoodAsset copy = new() { Version = Version, Meta = Meta?.DeepClone().AsObject(), Extra = Extra.DeepClone().AsObject() };
             copy.Features.AddRange(Features.Select(f => f.Clone()));
             return copy;
         }
 
         // Same content, ignoring the meta block.
-        public bool SameAs(ProfileAsset other) => ContentJSON() == other.ContentJSON();
+        public bool SameAs(MoodAsset other) => ContentJSON() == other.ContentJSON();
 
-        public static ProfileAsset Read(string path) => Parse(File.ReadAllText(path));
+        public static MoodAsset Read(string path) => Parse(File.ReadAllText(path));
 
-        public static ProfileAsset Parse(string json)
+        public static MoodAsset Parse(string json)
         {
             JsonNode? root = JsonNode.Parse(json.TrimStart('﻿'), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             if (root is not JsonObject document)
-                throw new InvalidDataException("A profile is a JSON object");
-            ProfileAsset asset = new()
+                throw new InvalidDataException("A mood is a JSON object");
+            MoodAsset asset = new()
             {
                 Version = document["version"] is JsonValue version && version.TryGetValue(out int number) ? number : CurrentVersion,
                 Meta = document[AssetMetaStore.EmbeddedKey]?.DeepClone() as JsonObject,
             };
             if (asset.Version > CurrentVersion)
-                throw new InvalidDataException($"Profile version {asset.Version} is newer than {CurrentVersion}");
+                throw new InvalidDataException($"Mood version {asset.Version} is newer than {CurrentVersion}");
             if (document["features"] is JsonObject features)
             {
                 foreach ((string type, JsonNode? settings) in features)
                 {
                     if (type.Length == 0 || settings is not JsonObject list)
-                        throw new InvalidDataException($"Profile feature '{type}' needs an object of settings");
-                    ProfileFeature feature = asset.GetOrAdd(type);
+                        throw new InvalidDataException($"Mood feature '{type}' needs an object of settings");
+                    MoodFeature feature = asset.GetOrAdd(type);
                     foreach ((string setting, JsonNode? value) in list)
                     {
                         if (setting.Length == 0)
-                            throw new InvalidDataException($"Profile feature '{type}' has a setting without a name");
-                        feature.Overrides.Add(new ProfileOverride(setting, ReadValue(type, setting, value)));
+                            throw new InvalidDataException($"Mood feature '{type}' has a setting without a name");
+                        feature.Overrides.Add(new MoodOverride(setting, ReadValue(type, setting, value)));
                     }
                 }
             }
             else if (document["features"] is not null)
-                throw new InvalidDataException("A profile's \"features\" is an object");
+                throw new InvalidDataException("A mood's \"features\" is an object");
             foreach ((string key, JsonNode? value) in document)
                 if (key is not ("version" or "features") && key != AssetMetaStore.EmbeddedKey)
                     asset.Extra[key] = value?.DeepClone();
@@ -149,10 +149,10 @@ namespace xg.editor
             if (withMeta)
                 document[AssetMetaStore.EmbeddedKey] = Meta?.DeepClone() ?? new JsonObject();
             JsonObject features = new();
-            foreach (ProfileFeature feature in Features)
+            foreach (MoodFeature feature in Features)
             {
                 JsonObject settings = new();
-                foreach (ProfileOverride entry in feature.Overrides)
+                foreach (MoodOverride entry in feature.Overrides)
                     settings[entry.Setting] = WriteValue(entry.Value);
                 features[feature.Type] = settings;
             }
@@ -189,16 +189,16 @@ namespace xg.editor
             catch (Exception e) when (e is FormatException or InvalidOperationException)
             {
             }
-            throw new InvalidDataException($"Profile setting {type}.{setting} needs a number, a bool or 1 to 4 numbers");
+            throw new InvalidDataException($"Mood setting {type}.{setting} needs a number, a bool or 1 to 4 numbers");
         }
     }
 
     // Builds .xpp assets into Library/Data/Profiles/<guid>.xdp: one item with PFHD (layout version, override count), PFOV
     // (24-byte records: type and setting offsets into PFST, then 4 floats) and PFST (null-terminated UTF-8 strings), read
-    // by the engine's "profile" resource type.
-    public static class ProfileAssets
+    // by the engine's "mood" resource type.
+    public static class MoodAssets
     {
-        public const string ItemKind = "profile";
+        public const string ItemKind = "mood";
         public const string RawExtension = ".xpr";
         public const string ProcessedExtension = ".xdp";
         public const int LayoutVersion = 1;
@@ -217,12 +217,12 @@ namespace xg.editor
             pipeline.Register(new Processor());
         }
 
-        // The PFHD, PFOV and PFST chunks of a profile.
-        public static List<ChunkData> Chunks(ProfileAsset asset)
+        // The PFHD, PFOV and PFST chunks of a mood.
+        public static List<ChunkData> Chunks(MoodAsset asset)
         {
             List<(string Type, string Setting, float[] Value)> entries = new();
-            foreach (ProfileFeature feature in asset.Features)
-                foreach (ProfileOverride entry in feature.Overrides)
+            foreach (MoodFeature feature in asset.Features)
+                foreach (MoodOverride entry in feature.Overrides)
                     entries.Add((feature.Type, entry.Setting, entry.Value));
             Dictionary<string, int> offsets = new(StringComparer.Ordinal);
             using MemoryStream strings = new();
@@ -252,6 +252,8 @@ namespace xg.editor
             return new List<ChunkData> { new(HeaderChunk, header), new(OverridesChunk, records), new(StringsChunk, strings.ToArray()) };
         }
 
+        // The ids and the data folder keep their names from when moods were profiles: they are in the build keys of built
+        // data (the processor's in every asset's), so new ones would rebuild it.
         private sealed class Importer : IAssetImporter
         {
             public string Id => "profile.xpp";
@@ -259,13 +261,13 @@ namespace xg.editor
             public string DataFolder => "Profiles";
             public string DataExtension => ProcessedExtension;
 
-            public bool Accepts(string extension) => extension.Equals(ProfileAsset.Extension, StringComparison.OrdinalIgnoreCase);
+            public bool Accepts(string extension) => extension.Equals(MoodAsset.Extension, StringComparison.OrdinalIgnoreCase);
 
             public string? HashSource(string sourcePath)
             {
                 try
                 {
-                    ProfileAsset asset = ProfileAsset.Read(sourcePath);
+                    MoodAsset asset = MoodAsset.Read(sourcePath);
                     return Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(asset.ContentJSON())));
                 }
                 catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
@@ -279,11 +281,11 @@ namespace xg.editor
                 byte[] text = File.ReadAllBytes(sourcePath);
                 try
                 {
-                    ProfileAsset.Parse(Encoding.UTF8.GetString(text));
+                    MoodAsset.Parse(Encoding.UTF8.GetString(text));
                 }
                 catch (JsonException e)
                 {
-                    throw new InvalidDataException($"Invalid profile JSON: {e.Message}");
+                    throw new InvalidDataException($"Invalid mood JSON: {e.Message}");
                 }
                 AssetDataItem item = new(ItemKind, string.Empty, new List<ChunkData> { new(SourceChunk, text) });
                 return new[] { new AssetDataFile(RawExtension, RawKind, new List<AssetDataItem> { item }, Store: false) };
@@ -303,10 +305,10 @@ namespace xg.editor
                 List<string> tags = new();
                 foreach (AssetDataItem item in raw.Items)
                 {
-                    ProfileAsset asset = ProfileAsset.Parse(Encoding.UTF8.GetString(item.Chunks.First(c => c.Type == SourceChunk).Data));
+                    MoodAsset asset = MoodAsset.Parse(Encoding.UTF8.GetString(item.Chunks.First(c => c.Type == SourceChunk).Data));
                     items.Add(new AssetDataItem(item.Kind, item.Path, Chunks(asset)));
-                    foreach (ProfileFeature feature in asset.Features)
-                        tags.Add("@profile:" + feature.Type.ToLowerInvariant());
+                    foreach (MoodFeature feature in asset.Features)
+                        tags.Add("@mood:" + feature.Type.ToLowerInvariant());
                 }
                 return new AssetDataFile(ProcessedExtension, ProcessedKind, items, Tags: tags);
             }

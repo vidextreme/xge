@@ -121,7 +121,7 @@ The API supports:
 - Transient textures and versioned outputs
 - Raster and compute passes
 - Copy, downsample, blur, and upsample operations
-- Per-view settings, including volume-blended values
+- Per-view settings, including values blended by Mood Zones
 
 This connects the editor-facing workflow to the underlying rendering architecture.
 

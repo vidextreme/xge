@@ -95,7 +95,7 @@ extern "C" {
 
     // The value kind of a setting and its size in the block: Float, Int and Bool (0 or 1) are 4 bytes, Float2..4 are 8, 12
     // and 16, Color is 4 floats (linear RGBA), Asset is an asset GUID (16 bytes, Hi then Lo as in xg::ResourceGUID; zero =
-    // none), never clamped or blended by volumes, whose kind is in the setting's Flags (XG_RenderAssetKind). Every setting
+    // none), never clamped or blended by mood zones, whose kind is in the setting's Flags (XG_RenderAssetKind). Every setting
     // is 4-byte aligned.
     enum XG_RenderSettingType : uint32_t
     {

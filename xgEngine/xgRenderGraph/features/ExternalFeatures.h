@@ -7,7 +7,7 @@
 // so it never breaks the frame.
 #pragma once
 #include "features/RenderResources.h"
-#include "features/SettingVolumes.h"
+#include "features/MoodZones.h"
 #include "xgRenderPass.h"
 #include <string>
 #include <unordered_set>
@@ -134,16 +134,16 @@ namespace xg {
         // Writes size bytes at offset into an instance's settings, clamping the settings it touches to their range.
         bool SetSettings(uint64_t id, uint32_t offset, const void* data, uint32_t size);
 
-        // Settings profiles and the scene's volumes (SettingVolumes.h). Scene views (world 0) run their instances with
+        // Moods and the scene's zones (MoodZones.h). Scene views (world 0) run their instances with
         // the settings blended at their camera.
-        uint64_t CreateProfile(const RenderProfileDesc* desc);
-        void DestroyProfile(uint64_t profile);
-        void SetVolumes(const SceneVolume* volumes, uint32_t count);
-        // Changes when anything that decides what features draw does: types, instances, settings, profiles, volumes.
+        uint64_t CreateMood(const RenderMoodDesc* desc);
+        void DestroyMood(uint64_t mood);
+        void SetMoodZones(const SceneMoodZone* zones, uint32_t count);
+        // Changes when anything that decides what features draw does: types, instances, settings, moods, zones.
         uint64_t Version() const { return _version; }
-        // Like GetSettings, blended by the volumes at position.
+        // Like GetSettings, blended by the zones at position.
         uint32_t GetSettingsAt(uint64_t id, const float* position, void* data, uint32_t size) const;
-        // The instance's settings blended at position into out; false when no volume changes them (out is left empty).
+        // The instance's settings blended at position into out; false when no zone changes them (out is left empty).
         bool BlendAt(const ExternalFeature& feature, const float* position, std::vector<uint8_t>& out) const;
 
         // The renderer's frame counter, given to features (XG_RenderViewInfo::Frame).
@@ -164,10 +164,10 @@ namespace xg {
 
         std::vector<ExternalFeatureType> _types;
         std::vector<ExternalFeature> _features;
-        std::vector<VolumeProfile> _profiles;
-        std::vector<SceneVolume> _volumes;
+        std::vector<MoodOverrides> _moods;
+        std::vector<SceneMoodZone> _moodZones;
         uint64_t _version = 0;
-        uint64_t _nextProfile = 1;
+        uint64_t _nextMood = 1;
         uint64_t _nextType = 1;
         uint64_t _nextId = 1;
         uint64_t _nextSequence = 0;

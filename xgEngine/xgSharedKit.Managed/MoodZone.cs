@@ -5,12 +5,12 @@ using xg.math;
 
 namespace xg
 {
-    // The fields and VolumeShape are generated from xgRenderScene.h (Generated/xgRenderScene.generated.cs).
-    public partial struct VolumeData
+    // The fields and MoodZoneShape are generated from xgRenderScene.h (Generated/xgRenderScene.generated.cs).
+    public partial struct MoodZoneData
     {
-        public static VolumeData Default => new()
+        public static MoodZoneData Default => new()
         {
-            Shape = VolumeShape.Global,
+            Shape = MoodZoneShape.Global,
             Priority = 0,
             Weight = 1.0f,
             BlendDistance = 1.0f,
@@ -18,29 +18,30 @@ namespace xg
         };
     }
 
-    // A settings volume: where its profile (.xpp) overrides render feature settings. Global applies everywhere; Box and
+    // A mood zone: where its mood (.xpp) overrides render feature settings. Global applies everywhere; Box and
     // Sphere apply inside their shape (Size scaled by the actor's transform; a sphere's radius is half of Size.x),
-    // fading out over BlendDistance. Volumes blend per camera in Priority order (higher last), each by Weight.
+    // fading out over BlendDistance. Zones blend per camera in Priority order (higher last), each by Weight.
     [ComponentIcon("Lighting", Color = "#7FD1A8")]
     [RequireComponent(typeof(Transform))]
-    public sealed class Volume : ComponentDataSet<VolumeData>, IDrawGizmos
+    [FormerlyNamed("xg.Volume")]
+    public sealed class MoodZone : ComponentDataSet<MoodZoneData>, IDrawGizmos
     {
         private const float GlobalMarkerRadius = 0.5f;
 
         protected override void OnAttached()
         {
-            ref VolumeData data = ref Data1;
-            if (data.Weight <= 0.0f && data.Size.x == 0.0f && data.Size.y == 0.0f && data.Size.z == 0.0f && data.Profile.IsNone)
-                data = VolumeData.Default;
+            ref MoodZoneData data = ref Data1;
+            if (data.Weight <= 0.0f && data.Size.x == 0.0f && data.Size.y == 0.0f && data.Size.z == 0.0f && data.Mood.IsNone)
+                data = MoodZoneData.Default;
         }
 
-        public AssetReference Profile
+        public AssetReference Mood
         {
-            get => Data1.Profile;
-            set => Data1.Profile = value;
+            get => Data1.Mood;
+            set => Data1.Mood = value;
         }
 
-        public VolumeShape Shape
+        public MoodZoneShape Shape
         {
             get => Data1.Shape;
             set => Data1.Shape = value;
@@ -70,14 +71,14 @@ namespace xg
             set => Data1.Size = value;
         }
 
-        // The shape in the Scene view: faint for every Box or Sphere volume; the selected one at full strength with the
-        // shell where it fades out (Blend Distance); a Global volume only while selected, as a small sphere at its actor.
+        // The shape in the Scene view: faint for every Box or Sphere zone; the selected one at full strength with the
+        // shell where it fades out (Blend Distance); a Global zone only while selected, as a small sphere at its actor.
         public void OnDrawGizmos(in GizmoContext context)
         {
             if (!context.HasTransform)
                 return;
-            VolumeData data = Data1;
-            if (data.Shape == VolumeShape.Global && !context.IsSelected)
+            MoodZoneData data = Data1;
+            if (data.Shape == MoodZoneShape.Global && !context.IsSelected)
                 return;
             TransformData world = context.World;
             TransformData unscaled = world;
@@ -88,7 +89,7 @@ namespace xg
             Vector3 zero = new(0.0f, 0.0f, 0.0f);
             switch (data.Shape)
             {
-                case VolumeShape.Box:
+                case MoodZoneShape.Box:
                 {
                     Vector3 extents = new(MathF.Abs(data.Size.x * 0.5f * world.ScaleX), MathF.Abs(data.Size.y * 0.5f * world.ScaleY), MathF.Abs(data.Size.z * 0.5f * world.ScaleZ));
                     using (Gizmos.Local(unscaled))
@@ -103,7 +104,7 @@ namespace xg
                     }
                     break;
                 }
-                case VolumeShape.Sphere:
+                case MoodZoneShape.Sphere:
                 {
                     float scale = MathF.Max(MathF.Abs(world.ScaleX), MathF.Max(MathF.Abs(world.ScaleY), MathF.Abs(world.ScaleZ)));
                     float radius = MathF.Abs(data.Size.x) * 0.5f * scale;

@@ -65,25 +65,25 @@ namespace xg
         Once = 2,
     };
 
-    // Where a volume (xg::VolumeData) applies: everywhere, inside a box (Size along the actor's axes) or a sphere
+    // Where a mood zone (xg::MoodZoneData) applies: everywhere, inside a box (Size along the actor's axes) or a sphere
     // (diameter Size.x), scaled by the actor's transform.
-    XG_ENUM()
-    enum class VolumeShape : uint32_t
+    XG_ENUM(former = "xg.VolumeShape")
+    enum class MoodZoneShape : uint32_t
     {
         Global = 0,
         Box = 1,
         Sphere = 2,
     };
 
-    // A settings volume in the "xg.Volume" pool (one per actor): its profile (a .xpp asset) overrides render feature
-    // settings for cameras inside the shape, fading in over BlendDistance world units outside it. Volumes apply in
+    // A mood zone in the "xg.MoodZone" pool (one per actor): its mood (a .xpp asset) overrides render feature
+    // settings for cameras inside the shape, fading in over BlendDistance world units outside it. Zones apply in
     // Priority order (higher last, so it wins), each scaled by Weight. 8-byte aligned.
-    XG_SERIALIZABLE(managed, key = "xg.Volume")
-    struct VolumeData
+    XG_SERIALIZABLE(managed, key = "xg.MoodZone", former = "xg.VolumeData")
+    struct MoodZoneData
     {
-        XG_FIELD(type = AssetReference, asset = profile)
-        ResourceGUID Profile;
-        VolumeShape Shape;
+        XG_FIELD(type = AssetReference, asset = mood, former = Profile)
+        ResourceGUID Mood;
+        MoodZoneShape Shape;
         int32_t Priority;
         XG_FIELD(min = 0, max = 1)
         float Weight;
@@ -93,9 +93,9 @@ namespace xg
         XG_FIELD(type = Vector3)
         float Size[4];
     };
-    static_assert(sizeof(VolumeData) == 48, "VolumeData is mirrored in managed code");
+    static_assert(sizeof(MoodZoneData) == 48, "MoodZoneData is mirrored in managed code");
 
-    inline constexpr const char* VolumeDataKey = "xg.Volume";
+    inline constexpr const char* MoodZoneDataKey = "xg.MoodZone";
 
     // Camera settings in the "xg.Camera" pool (one per actor). The camera looks down its actor's +Z with +Y up, from the
     // actor's world position. Background is linear RGBA. 8-byte aligned like the managed struct.
@@ -327,7 +327,7 @@ namespace xg
         RenderSettingDesc = 15,
         RenderPipelineEntry = 16,
         RenderFeatureInfo = 17,
-        VolumeData = 18,
+        MoodZoneData = 18,
         RenderDrawObjectsDesc = 19,
         RenderTexture = 20,
     };
@@ -386,9 +386,9 @@ namespace xg
         virtual void SetRenderQualityTier(uint32_t tier) = 0;
         // Copies up to size bytes of a type's default settings into data; returns the block's size (0: no settings).
         virtual uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const = 0;
-        // The "xg.Volume" pool (VolumeData), and an instance's settings as a camera at position (3 floats) sees them
-        // through the volumes (0 without a renderer).
-        virtual DataTypeID GetVolumeType() const = 0;
+        // The "xg.MoodZone" pool (MoodZoneData), and an instance's settings as a camera at position (3 floats) sees them
+        // through the zones (0 without a renderer).
+        virtual DataTypeID GetMoodZoneType() const = 0;
         virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
         // Render pipelines (.xrp, by asset GUID; RenderPipelineSlot): the engine adds each assigned pipeline's features as
         // its own instances and keeps them in step with the pipeline's data and the quality tier. Null unassigns a slot;

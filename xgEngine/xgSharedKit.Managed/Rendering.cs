@@ -148,7 +148,7 @@ namespace xg
             (RenderTypeId.RenderStats, nameof(RenderStats), Unsafe.SizeOf<RenderStats>()),
             (RenderTypeId.MeshRendererData, nameof(MeshRendererData), Unsafe.SizeOf<MeshRendererData>()),
             (RenderTypeId.EnvironmentData, nameof(EnvironmentData), Unsafe.SizeOf<EnvironmentData>()),
-            (RenderTypeId.VolumeData, nameof(VolumeData), Unsafe.SizeOf<VolumeData>()),
+            (RenderTypeId.MoodZoneData, nameof(MoodZoneData), Unsafe.SizeOf<MoodZoneData>()),
         ];
 
         // Throws InvalidOperationException naming every mismatch.

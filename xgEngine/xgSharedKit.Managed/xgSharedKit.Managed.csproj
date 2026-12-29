@@ -97,7 +97,7 @@
     <Compile Include="MeshRenderer.cs" />
     <Compile Include="ArchetypeDriver.cs" />
     <Compile Include="Camera.cs" />
-    <Compile Include="Volume.cs" />
+    <Compile Include="MoodZone.cs" />
     <Compile Include="Gizmos.cs" />
     <Compile Include="Light.cs" />
     <Compile Include="Physics.cs" />

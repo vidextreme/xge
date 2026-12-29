@@ -18,7 +18,7 @@ namespace xgEditor.CoreCLR
         Archetype,
         Pipeline,
         RenderTexture,
-        Profile,
+        Mood,
         PhysicsMaterial,
         ControlProfile,
         ChoreoGraph,
@@ -98,8 +98,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 PrefabColor = new(232, 100, 154, 255);
         // The icon colour of render textures (.xrt), the Camera component's colour.
         public static readonly Color32 RenderTextureColor = new(111, 179, 232, 255);
-        // The icon colour of settings profiles (.xpp), the Volume component's colour.
-        public static readonly Color32 ProfileColor = new(127, 209, 168, 255);
+        // The icon colour of moods (.xpp), the Mood Zone component's colour.
+        public static readonly Color32 MoodColor = new(127, 209, 168, 255);
         // The icon colour of physics materials (.xpm), the collider components' colour.
         public static readonly Color32 PhysicsMaterialColor = new(124, 196, 127, 255);
         // The icon colour of audio clips, also used by the clip Inspector and the Audio Events editor.
@@ -130,7 +130,7 @@ namespace xgEditor.CoreCLR
             ["xcf"] = AssetKind.Prefab,
             ["xrp"] = AssetKind.Pipeline,
             ["xrt"] = AssetKind.RenderTexture,
-            ["xpp"] = AssetKind.Profile,
+            ["xpp"] = AssetKind.Mood,
             ["xpm"] = AssetKind.PhysicsMaterial,
             ["xcc"] = AssetKind.ControlProfile,
             ["xcg"] = AssetKind.ChoreoGraph, ["xct"] = AssetKind.Step,
@@ -239,7 +239,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Prefab => Icon.Prefab,
             AssetKind.Pipeline => Icon.Effects,
             AssetKind.RenderTexture => Icon.Camera,
-            AssetKind.Profile => Icon.Lighting,
+            AssetKind.Mood => Icon.Lighting,
             AssetKind.PhysicsMaterial => Icon.Physics,
             AssetKind.ControlProfile => Icon.Game,
             AssetKind.ChoreoGraph => Icon.Graph,
@@ -266,7 +266,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Prefab => PrefabColor,
             AssetKind.Pipeline => PipelineColor,
             AssetKind.RenderTexture => RenderTextureColor,
-            AssetKind.Profile => ProfileColor,
+            AssetKind.Mood => MoodColor,
             AssetKind.PhysicsMaterial => PhysicsMaterialColor,
             AssetKind.ControlProfile => ControlProfileColor,
             AssetKind.ChoreoGraph => ChoreoGraphColor,
@@ -294,7 +294,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Prefab => "Prefab",
             AssetKind.Pipeline => "Pipeline",
             AssetKind.RenderTexture => "Render Texture",
-            AssetKind.Profile => "Profile",
+            AssetKind.Mood => "Mood",
             AssetKind.PhysicsMaterial => "Physics Material",
             AssetKind.ControlProfile => "Control Profile",
             AssetKind.ChoreoGraph => "Choreo Graph",
@@ -322,7 +322,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Prefab => "Prefabs",
             AssetKind.Pipeline => "Pipelines",
             AssetKind.RenderTexture => "Render Textures",
-            AssetKind.Profile => "Profiles",
+            AssetKind.Mood => "Moods",
             AssetKind.PhysicsMaterial => "Physics Materials",
             AssetKind.ControlProfile => "Control Profiles",
             AssetKind.ChoreoGraph => "Choreo Graphs",

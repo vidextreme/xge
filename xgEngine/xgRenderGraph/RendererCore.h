@@ -102,9 +102,9 @@ namespace xg {
         uint32_t GetRenderFeatureTypeDefaults(uint64_t type, void* data, uint32_t size) const override;
         uint64_t CreateRenderTarget(const RenderTargetDesc* desc) override;
         void SetRenderTargetCamera(uint64_t id, uint64_t cameraActor) override;
-        uint64_t CreateRenderProfile(const RenderProfileDesc* desc) override;
-        void DestroyRenderProfile(uint64_t profile) override;
-        void SetSceneVolumes(const SceneVolume* volumes, uint32_t count) override;
+        uint64_t CreateRenderMood(const RenderMoodDesc* desc) override;
+        void DestroyRenderMood(uint64_t mood) override;
+        void SetSceneMoodZones(const SceneMoodZone* zones, uint32_t count) override;
         uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const override;
         bool SetRenderBasePipeline(uint32_t viewKinds, const char* base) override;
         const char* GetRenderBasePipeline(uint32_t index) const override;

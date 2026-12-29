@@ -75,8 +75,8 @@ namespace xg
                 _renderScene->SetTextureResources(resources, types.Texture);
             if (types.Shader != 0 && types.Material != 0)
                 _renderScene->SetPassResources(resources, types.Shader, types.Material);
-            if (types.Profile != 0)
-                _renderScene->SetProfileResources(resources, types.Profile);
+            if (types.Mood != 0)
+                _renderScene->SetMoodResources(resources, types.Mood);
         }
 
         const EngineConfig* config = _engine->GetEngineConfig();
@@ -106,7 +106,7 @@ namespace xg
         {
             _renderScene->SetPassResources(nullptr, 0, 0);
             _renderScene->SetTextureResources(nullptr, 0);
-            _renderScene->SetProfileResources(nullptr, 0);
+            _renderScene->SetMoodResources(nullptr, 0);
             _renderScene->SetRenderer(nullptr);
         }
         if (_meshes)

@@ -200,7 +200,7 @@ namespace xg
         // Declares this view's passes. Throwing (or misusing the builder) disables the instance and logs once.
         protected internal abstract void Setup(RenderFeatureBuilder builder);
 
-        // True while Setup runs on the view's settings (the instance's values with the volumes at the camera blended in).
+        // True while Setup runs on the view's settings (the instance's values with the mood zones at the camera blended in).
         internal bool InSetup { get; set; }
 
         internal virtual RenderSettingsLayout? SettingsLayout => null;
@@ -934,7 +934,7 @@ namespace xg
         public static bool SetSetting(ulong feature, string name, Vector3 value) => SetSetting(feature, name, value.x, value.y, value.z);
         public static bool SetSetting(ulong feature, string name, Vector4 value) => SetSetting(feature, name, value.x, value.y, value.z, value.w);
 
-        // A copy of an instance's settings block as a camera at position sees it through the settings volumes (Volume).
+        // A copy of an instance's settings block as a camera at position sees it through the mood zones (MoodZone).
         public static byte[] GetSettingsDataAt(ulong feature, Vector3 position)
         {
             if (feature == 0 || ScriptRuntime._enginePtr == 0)
@@ -948,7 +948,7 @@ namespace xg
         // One setting of any instance as floats (Int and Bool as one value), or null when there is no such setting.
         public static float[]? GetSetting(ulong feature, string name) => ReadSetting(feature, name, GetSettingsData(feature));
 
-        // GetSetting as a camera at position sees it through the settings volumes.
+        // GetSetting as a camera at position sees it through the mood zones.
         public static float[]? GetSettingAt(ulong feature, string name, Vector3 position) => ReadSetting(feature, name, GetSettingsDataAt(feature, position));
 
         private static float[]? ReadSetting(ulong feature, string name, byte[] data)

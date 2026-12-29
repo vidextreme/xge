@@ -2009,11 +2009,11 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // XG_RENDER_POST_TEST=<global .xpp>:<zone .xpp>: at frame 60 creates "Post Test Global" (a Global volume with the first
-        // profile at Weight 0.5), "Post Test Zone" (a 4 m Box volume at (30, 1.5, 0) with the second profile, Blend Distance 2,
+        // XG_RENDER_POST_TEST=<global .xpp>:<zone .xpp>: at frame 60 creates "Post Test Global" (a Global zone with the first
+        // mood at Weight 0.5), "Post Test Zone" (a 4 m Box zone at (30, 1.5, 0) with the second mood, Blend Distance 2,
         // Priority 1) and "Post Test Camera" (the Main camera, Priority 100, looking back at the stage). The camera starts outside the zone (x = 24),
         // moves to its blend edge (x = 27, half way) at 150 and inside it (x = 30) at 240; 30 frames after each stop it
-        // logs every setting both profiles override, blended at the camera, for each instance of that type.
+        // logs every setting both moods override, blended at the camera, for each instance of that type.
         private static ActorID _postTestCamera;
 
         private static void PostTest(int frame, string options)
@@ -2033,20 +2033,20 @@ namespace xgEditor.CoreCLR
                 if (globalActor is not null)
                 {
                     globalActor.AddTransform();
-                    Volume volume = globalActor.AddComponent<Volume>();
-                    volume.Profile = AssetReference.FromText(global);
-                    volume.Weight = 0.5f;
+                    MoodZone moodZone = globalActor.AddComponent<MoodZone>();
+                    moodZone.Mood = AssetReference.FromText(global);
+                    moodZone.Weight = 0.5f;
                 }
                 Actor? zoneActor = SceneManager.CreateActor("Post Test Zone");
                 if (zoneActor is not null)
                 {
                     zoneActor.AddTransform().LocalPosition = new Vector3(30.0f, 1.5f, 0.0f);
-                    Volume volume = zoneActor.AddComponent<Volume>();
-                    volume.Profile = AssetReference.FromText(zone);
-                    volume.Shape = VolumeShape.Box;
-                    volume.Size = new Vector3(4.0f, 4.0f, 4.0f);
-                    volume.BlendDistance = 2.0f;
-                    volume.Priority = 1;
+                    MoodZone moodZone = zoneActor.AddComponent<MoodZone>();
+                    moodZone.Mood = AssetReference.FromText(zone);
+                    moodZone.Shape = MoodZoneShape.Box;
+                    moodZone.Size = new Vector3(4.0f, 4.0f, 4.0f);
+                    moodZone.BlendDistance = 2.0f;
+                    moodZone.Priority = 1;
                 }
                 Actor? camera = SceneManager.CreateCamera();
                 if (camera is null)
@@ -2056,7 +2056,7 @@ namespace xgEditor.CoreCLR
                 camera.Transform!.LocalPosition = new Vector3(24.0f, 1.5f, 0.0f);
                 camera.Transform.LocalEulerAngles = new Vector3(8.0f, 270.0f, 0.0f);
                 _postTestCamera = camera.ID;
-                Debug.Log($"[Post] created the volumes: global {parts[0]} at weight 0.5, zone {parts[1]} at (30, 1.5, 0)");
+                Debug.Log($"[Post] created the mood zones: global {parts[0]} at weight 0.5, zone {parts[1]} at (30, 1.5, 0)");
             }
             else if ((frame == 150 || frame == 240) && _postTestCamera.Value != 0)
             {
@@ -2072,10 +2072,10 @@ namespace xgEditor.CoreCLR
                 {
                     if (assets.FullPath(part) is not { } full || !File.Exists(full))
                         continue;
-                    xg.editor.ProfileAsset profile = xg.editor.ProfileAsset.Read(full);
-                    foreach (xg.editor.ProfileFeature feature in profile.Features)
+                    xg.editor.MoodAsset mood = xg.editor.MoodAsset.Read(full);
+                    foreach (xg.editor.MoodFeature feature in mood.Features)
                         foreach (ulong handle in RenderFeatures.GetInstances().Where(i => i.Type == RenderFeatures.FindType(feature.Type)).Select(i => i.Handle))
-                            foreach (xg.editor.ProfileOverride entry in feature.Overrides)
+                            foreach (xg.editor.MoodOverride entry in feature.Overrides)
                             {
                                 if (!logged.Add($"{handle}/{entry.Setting}"))
                                     continue;

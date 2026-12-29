@@ -68,10 +68,15 @@ namespace xg.editor
             meta.Tags ??= new List<string>();
             meta.Importer ??= new JsonObject();
             meta.Items ??= new List<AssetItem>();
+            foreach (AssetItem item in meta.Items)
+                item.Kind = CurrentKind(item.Kind);
             meta.Guid ??= string.Empty;
             meta.Upgrade();
             return meta;
         }
+
+        // Item kinds saved before a rename: a mood (.xpp) was a "profile".
+        private static string CurrentKind(string kind) => kind == "profile" ? "mood" : kind;
 
         public static AssetMeta Read(string path) => Parse(File.ReadAllText(path));
 

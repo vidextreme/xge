@@ -101,7 +101,7 @@
     <ClInclude Include="graph\RenderPipeline.h" />
     <ClInclude Include="features\RenderResources.h" />
     <ClInclude Include="features\ExternalFeatures.h" />
-    <ClInclude Include="features\SettingVolumes.h" />
+    <ClInclude Include="features\MoodZones.h" />
     <ClInclude Include="features\StageCut.h" />
     <ClInclude Include="features\ViewFingerprint.h" />
     <ClInclude Include="graph\PipelineVariants.h" />
@@ -123,7 +123,7 @@
     <ClCompile Include="graph\RenderPipeline.cpp" />
     <ClCompile Include="features\ForwardFeatures.cpp" />
     <ClCompile Include="features\ExternalFeatures.cpp" />
-    <ClCompile Include="features\SettingVolumes.cpp" />
+    <ClCompile Include="features\MoodZones.cpp" />
     <ClCompile Include="features\ViewFingerprint.cpp" />
     <ClCompile Include="graph\DrawSource.cpp" />
     <ClCompile Include="scene\GpuScene.cpp" />

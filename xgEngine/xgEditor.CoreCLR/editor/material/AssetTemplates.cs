@@ -98,12 +98,12 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, texture.ToJSON());
         }
 
-        public static string? CreateProfile(string folder, string name = "New Profile.xpp")
+        public static string? CreateMood(string folder, string name = "New Mood.xpp")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
-            ProfileAsset profile = new() { Meta = NewMeta() };
-            return assets.CreateAsset(folder, name, profile.ToJSON());
+            MoodAsset mood = new() { Meta = NewMeta() };
+            return assets.CreateAsset(folder, name, mood.ToJSON());
         }
 
         public static string? CreatePhysicsMaterial(string folder, string name = "New Physics Material.xpm")

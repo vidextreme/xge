@@ -91,7 +91,7 @@ namespace xg.editor
         }
 
         // Built-in assets of a Navigator kind name ("material", "mesh", "shader", "image"; "other" or empty lists all, a kind
-        // no built-in has, like "profile", none), sorted by path, without the internal assets.
+        // no built-in has, like "mood", none), sorted by path, without the internal assets.
         public static IReadOnlyList<AssetChoice> List(string kind)
         {
             if (kind.Equals("texture", StringComparison.OrdinalIgnoreCase))

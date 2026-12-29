@@ -57,7 +57,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ArchetypePhysics.cs" Link="assets\ArchetypePhysics.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PipelineAssets.cs" Link="assets\PipelineAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\RenderTextureAssets.cs" Link="assets\RenderTextureAssets.cs" />
-    <Compile Include="..\..\..\xgEditorKit.Managed\assets\ProfileAssets.cs" Link="assets\ProfileAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\MoodAssets.cs" Link="assets\MoodAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioClipAssets.cs" Link="assets\AudioClipAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioEventFiles.cs" Link="assets\AudioEventFiles.cs" />

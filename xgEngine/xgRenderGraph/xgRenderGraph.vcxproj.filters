@@ -52,7 +52,7 @@
     <ClInclude Include="features\ExternalFeatures.h">
       <Filter>features</Filter>
     </ClInclude>
-    <ClInclude Include="features\SettingVolumes.h">
+    <ClInclude Include="features\MoodZones.h">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="features\RenderResources.h">
@@ -97,7 +97,7 @@
     <ClCompile Include="features\ExternalFeatures.cpp">
       <Filter>features</Filter>
     </ClCompile>
-    <ClCompile Include="features\SettingVolumes.cpp">
+    <ClCompile Include="features\MoodZones.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="features\ViewFingerprint.cpp">

@@ -78,9 +78,9 @@ namespace verify
         uint32_t GetRenderFeatureTypeDefaults(uint64_t, void*, uint32_t) const override { return {}; }
         uint64_t CreateRenderTarget(const xg::RenderTargetDesc*) override { return {}; }
         void SetRenderTargetCamera(uint64_t, uint64_t) override {}
-        uint64_t CreateRenderProfile(const xg::RenderProfileDesc*) override { return {}; }
-        void DestroyRenderProfile(uint64_t) override {}
-        void SetSceneVolumes(const xg::SceneVolume*, uint32_t) override {}
+        uint64_t CreateRenderMood(const xg::RenderMoodDesc*) override { return {}; }
+        void DestroyRenderMood(uint64_t) override {}
+        void SetSceneMoodZones(const xg::SceneMoodZone*, uint32_t) override {}
         uint32_t GetRenderFeatureSettingsAt(uint64_t, const float*, void*, uint32_t) const override { return {}; }
         bool SetRenderBasePipeline(uint32_t, const char*) override { return {}; }
         const char* GetRenderBasePipeline(uint32_t) const override { return {}; }

@@ -48,7 +48,7 @@ XG_MODULE_EXPORT int32_t XG_RenderSizeOf(int32_t typeId)
     case xg::RenderTypeId::RenderSettingDesc: return sizeof(XG_RenderSettingDesc);
     case xg::RenderTypeId::RenderPipelineEntry: return sizeof(XG_RenderPipelineEntry);
     case xg::RenderTypeId::RenderFeatureInfo: return sizeof(XG_RenderFeatureInfo);
-    case xg::RenderTypeId::VolumeData:       return sizeof(xg::VolumeData);
+    case xg::RenderTypeId::MoodZoneData:     return sizeof(xg::MoodZoneData);
     case xg::RenderTypeId::RenderDrawObjectsDesc: return sizeof(XG_RenderDrawObjectsDesc);
     case xg::RenderTypeId::RenderTexture:    return sizeof(XG_RenderTexture);
     default:                                 return 0;
@@ -245,7 +245,7 @@ XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureTypeDefaults(xg::ScriptEngine* engi
     return scene ? scene->GetRenderFeatureTypeDefaults(type, data, size) : 0;
 }
 
-// An instance's settings as a camera at position (3 floats) sees them through the settings volumes.
+// An instance's settings as a camera at position (3 floats) sees them through the mood zones.
 XG_MODULE_EXPORT uint32_t XG_RenderGetFeatureSettingsAt(xg::ScriptEngine* engine, uint32_t moduleId, uint64_t feature, const float* position, void* data, uint32_t size)
 {
     xg::RenderSceneSystem* scene = RenderSceneOf(engine, moduleId);

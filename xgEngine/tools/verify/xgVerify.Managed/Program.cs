@@ -118,7 +118,7 @@ internal static partial class Program
         Run(nameof(TestMemberOrder), TestMemberOrder);
         Run(nameof(TestPipelineAsset), TestPipelineAsset);
         Run(nameof(TestRenderTextureAsset), TestRenderTextureAsset);
-        Run(nameof(TestProfileAsset), TestProfileAsset);
+        Run(nameof(TestMoodAsset), TestMoodAsset);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestActorClip), TestActorClip);
@@ -1338,6 +1338,24 @@ internal static partial class Program
         ArchetypeDriverData data = (ArchetypeDriverData)boxed;
         Check(skipped.Count == 0 && data.Archetype.Guid.Hi == 0x0f2fa22886f649f7UL && data.Flags == ArchetypeDriverFlags.Hidden,
             "data saved under the old field name (Object) and enum name (ObjectDriverFlags) applies to the renamed ones");
+
+        Check(ComponentTypeKeys.Current("xg.Volume, xgSharedKit.Managed") == "xg.MoodZone, xgSharedKit.Managed", "a Volume component is a Mood Zone now");
+        System.Text.Json.Nodes.JsonObject volume = System.Text.Json.Nodes.JsonNode.Parse("""
+            {
+              "Profile": { "type": "xg.AssetReference", "value": { "Guid": { "Hi": 2869098062145736295, "Lo": 11001234497638878460 } } },
+              "Shape": { "type": "xg.VolumeShape", "value": "Box" },
+              "Priority": { "type": "System.Int32", "value": 3 },
+              "Weight": { "type": "System.Single", "value": 0.5 },
+              "BlendDistance": { "type": "System.Single", "value": 2 },
+              "Size": { "type": "xg.math.Vector3", "value": { "x": 3, "y": 4, "z": 5 } }
+            }
+            """)!.AsObject();
+        object zone = MoodZoneData.Default;
+        skipped = ReloadState.ApplyFields(zone, volume);
+        MoodZoneData moodZone = (MoodZoneData)zone;
+        Check(skipped.Count == 0 && moodZone.Mood.ToString() == "27d1157c83f54e6798ac3c7d1289ccfc" && moodZone.Shape == MoodZoneShape.Box
+            && moodZone is { Priority: 3, Weight: 0.5f, BlendDistance: 2.0f } && moodZone.Size is { x: 3.0f, y: 4.0f, z: 5.0f },
+            $"a Volume's saved values apply to a Mood Zone ({string.Join(", ", skipped)})");
     }
 
 #pragma warning disable CS0649
@@ -1472,10 +1490,10 @@ internal static partial class Program
             PipelineAsset renamed = PipelineAsset.Parse($"{{ \"base\": \"{old}\", \"features\": [] }}");
             Check(renamed.Base == current && renamed.ToJSON().Contains($"\"base\": \"{current}\"") && renamed.Problems(null).Count == 0, $"the old base name {old} reads and saves as {current}");
         }
-        Check(new[] { PhysicsMaterialAssets.ProcessedExtension, RenderTextureAssets.ProcessedExtension, ProfileAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
+        Check(new[] { PhysicsMaterialAssets.ProcessedExtension, RenderTextureAssets.ProcessedExtension, MoodAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
                 ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension, CollisionAssets.ProcessedExtension }
                 .All(e => !e.Equals(PipelineAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase))
-            && new[] { PhysicsMaterialAssets.RawExtension, RenderTextureAssets.RawExtension, ProfileAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
+            && new[] { PhysicsMaterialAssets.RawExtension, RenderTextureAssets.RawExtension, MoodAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
                 ShaderAssets.RawExtension, ArchetypeAssets.RawExtension, MeshAssets.RawMeshExtension, MeshAssets.RawHierarchyExtension, CollisionAssets.RawExtension }
                 .All(e => !e.Equals(PipelineAssets.RawExtension, StringComparison.OrdinalIgnoreCase)),
             "pipeline data has extensions of its own");
@@ -1580,42 +1598,48 @@ internal static partial class Program
             "update labels and keys");
     }
 
-    private static void TestProfileAsset()
+    private static void TestMoodAsset()
     {
-        Check(ProfileAsset.IsProfile("Assets/Warm.XPP") && AssetMetaStore.IsEmbedded("Assets/Warm.xpp"), "the .xpp extension embeds its meta");
-        ProfileAsset empty = ProfileAsset.Parse("{}");
-        Check(empty.Features.Count == 0 && empty.OverrideCount == 0 && empty.Meta is null, "an empty profile");
+        const string itemGuid = "e3829f95a80545539b818156b9f0f260";
+        AssetMeta saved = AssetMeta.FromJSON(System.Text.Json.Nodes.JsonNode.Parse(
+            "{ \"guid\": \"27d1157c83f54e6798ac3c7d1289ccfc\", \"items\": [ { \"kind\": \"profile\", \"path\": \"\", \"guid\": \"" + itemGuid + "\" } ] }")!.AsObject());
+        AssetItemUpdate kept = AssetItemTable.Update(saved.Items, new[] { new ImportedAssetItem(MoodAssets.ItemKind, string.Empty) });
+        Check(!kept.Changed && kept.Items.Count == 1 && kept.Assigned.Single().Guid == itemGuid, "a meta saved with the kind profile keeps its GUID as a mood, unwritten");
 
-        ProfileAsset asset = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid() } };
+        Check(MoodAsset.IsMood("Assets/Warm.XPP") && AssetMetaStore.IsEmbedded("Assets/Warm.xpp"), "the .xpp extension embeds its meta");
+        MoodAsset empty = MoodAsset.Parse("{}");
+        Check(empty.Features.Count == 0 && empty.OverrideCount == 0 && empty.Meta is null, "an empty mood");
+
+        MoodAsset asset = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = AssetMeta.NewGuid() } };
         asset.Set("sample.ColorAdjust", "Saturation", 0.25f);
         asset.Set("sample.ColorAdjust", "Tint", 1.0f, 0.8f, 0.6f, 1.0f);
         asset.Set("sample.Vignette", "Enabled", 1.0f);
         asset.Set("sample.ColorAdjust", "Saturation", 0.5f);
         Check(asset.Features.Count == 2 && asset.OverrideCount == 3 && asset.Find("sample.ColorAdjust")!.Find("Saturation")!.Value[0] == 0.5f, "Set adds and replaces overrides");
         string json = asset.ToJSON();
-        ProfileAsset parsed = ProfileAsset.Parse(json);
+        MoodAsset parsed = MoodAsset.Parse(json);
         Check(parsed.SameAs(asset) && parsed.Find("sample.ColorAdjust")!.Find("Tint")!.Value.Length == 4, "JSON round trip");
         Check(json.IndexOf("\"meta\"") < json.IndexOf("\"features\"") && !asset.ContentJSON().Contains("\"meta\""), "the meta block comes first; the content hash ignores it");
         Check(json.Contains("\"Saturation\": 0.5"), "a single value is written as a number");
 
-        ProfileAsset loose = ProfileAsset.Parse("{ \"features\": { \"game.Look\": { \"On\": true, \"Steps\": [3] } }, \"note\": 1 }");
+        MoodAsset loose = MoodAsset.Parse("{ \"features\": { \"game.Look\": { \"On\": true, \"Steps\": [3] } }, \"note\": 1 }");
         Check(loose.Find("game.Look")!.Find("On")!.Value[0] == 1.0f && loose.Find("game.Look")!.Find("Steps")!.Value[0] == 3.0f, "bools and arrays read as floats");
         Check(loose.ToJSON().Contains("\"note\": 1"), "unknown keys are kept");
         Check(asset.Remove("sample.Vignette", "Enabled") && asset.Find("sample.Vignette") is null && !asset.Remove("sample.Vignette", "Enabled"), "removing the last override drops the feature");
         bool rejected = false;
-        try { ProfileAsset.Parse("{ \"features\": { \"game.Look\": { \"Bad\": [1, 2, 3, 4, 5] } } }"); }
+        try { MoodAsset.Parse("{ \"features\": { \"game.Look\": { \"Bad\": [1, 2, 3, 4, 5] } } }"); }
         catch (InvalidDataException) { rejected = true; }
         Check(rejected, "more than 4 values are refused");
 
-        List<ChunkData> chunks = ProfileAssets.Chunks(parsed);
-        Check(chunks.Count == 3 && chunks[0].Type == ProfileAssets.HeaderChunk && BitConverter.ToInt32(chunks[0].Data, 0) == ProfileAssets.LayoutVersion
+        List<ChunkData> chunks = MoodAssets.Chunks(parsed);
+        Check(chunks.Count == 3 && chunks[0].Type == MoodAssets.HeaderChunk && BitConverter.ToInt32(chunks[0].Data, 0) == MoodAssets.LayoutVersion
             && BitConverter.ToInt32(chunks[0].Data, 4) == 3, "PFHD: layout version and override count");
         byte[] records = chunks[1].Data;
         byte[] strings = chunks[2].Data;
         string At(int offset) => System.Text.Encoding.UTF8.GetString(strings, offset, Array.IndexOf(strings, (byte)0, offset) - offset);
-        Check(records.Length == 3 * ProfileAssets.RecordSize && At(BitConverter.ToInt32(records, 0)) == "sample.ColorAdjust" && At(BitConverter.ToInt32(records, 4)) == "Saturation"
+        Check(records.Length == 3 * MoodAssets.RecordSize && At(BitConverter.ToInt32(records, 0)) == "sample.ColorAdjust" && At(BitConverter.ToInt32(records, 4)) == "Saturation"
             && BitConverter.ToSingle(records, 8) == 0.5f && BitConverter.ToSingle(records, 12) == 0.0f, "PFOV records point into PFST");
-        Check(BitConverter.ToInt32(records, ProfileAssets.RecordSize) == BitConverter.ToInt32(records, 0) && BitConverter.ToSingle(records, ProfileAssets.RecordSize + 16) == 0.6f,
+        Check(BitConverter.ToInt32(records, MoodAssets.RecordSize) == BitConverter.ToInt32(records, 0) && BitConverter.ToSingle(records, MoodAssets.RecordSize + 16) == 0.6f,
             "strings are shared and vectors keep every component");
     }
 

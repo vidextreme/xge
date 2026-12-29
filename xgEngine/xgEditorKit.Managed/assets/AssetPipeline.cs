@@ -473,6 +473,10 @@ namespace xg.editor
         private static bool AllExist(string folder, IEnumerable<string> names) =>
             names.All(name => File.Exists(Path.Combine(folder, name)));
 
+        // Import tags stored before a rename: "@mood:" was "@profile:".
+        private static string CurrentTag(string tag) =>
+            tag.StartsWith("@profile:", StringComparison.Ordinal) ? "@mood:" + tag["@profile:".Length..] : tag;
+
         private static AssetBuildManifest? LoadManifest(string path)
         {
             if (!File.Exists(path))
@@ -480,7 +484,10 @@ namespace xg.editor
             try
             {
                 AssetBuildManifest? manifest = JSONFile.Read<AssetBuildManifest>(path);
-                return manifest?.Version == AssetBuildManifest.CurrentVersion ? manifest : null;
+                if (manifest?.Version != AssetBuildManifest.CurrentVersion)
+                    return null;
+                manifest.Tags = (manifest.Tags ?? new List<string>()).Select(CurrentTag).ToList();
+                return manifest;
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
             {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
-#include "ProfileResources.h"
+#include "MoodResources.h"
 #include <cstring>
 #include <string>
 #include <vector>
@@ -18,7 +18,7 @@ namespace xg
         constexpr uint32_t LayoutVersion = 1;
         constexpr uint64_t OverrideRecordSize = 24;
 
-        struct ProfileContext
+        struct MoodContext
         {
             ResourceSystem* Resources = nullptr;
             Renderer* Target = nullptr;
@@ -31,7 +31,7 @@ namespace xg
             float Value[4] = {};
         };
 
-        ProfileContext _context;
+        MoodContext _context;
 
         uint32_t ReadU32(const uint8_t* data, uint64_t offset)
         {
@@ -52,7 +52,7 @@ namespace xg
             return true;
         }
 
-        bool ReadProfile(const uint8_t* data, uint64_t size, std::vector<LoadedOverride>& overrides)
+        bool ReadMood(const uint8_t* data, uint64_t size, std::vector<LoadedOverride>& overrides)
         {
             uint64_t cursor = sizeof(ChunkFileHeader);
             while (cursor < size)
@@ -99,24 +99,24 @@ namespace xg
             return false;
         }
 
-        bool LoadProfile(const ResourceID* id, void* user, void** outData)
+        bool LoadMood(const ResourceID* id, void* user, void** outData)
         {
-            auto* context = static_cast<ProfileContext*>(user);
+            auto* context = static_cast<MoodContext*>(user);
             char text[ResourceIDTextCapacity] = {};
             FormatResourceID(id, text, ResourceIDTextCapacity);
             ResourceBlob blob = {};
             if (!context->Resources->ReadFile(&id->File, "xdp", &blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Profiles] %s: no .xdp in the resource sources", text);
+                xg::Log(xg::MessageType::Warning, "[Moods] %s: no .xdp in the resource sources", text);
                 return false;
             }
             auto* overrides = new std::vector<LoadedOverride>();
             const auto* data = static_cast<const uint8_t*>(blob.Data);
-            const bool valid = ValidateChunkFile(data, blob.Size) == ChunkFileStatus::Valid && ReadProfile(data, blob.Size, *overrides);
+            const bool valid = ValidateChunkFile(data, blob.Size) == ChunkFileStatus::Valid && ReadMood(data, blob.Size, *overrides);
             context->Resources->FreeBlob(&blob);
             if (!valid)
             {
-                xg::Log(xg::MessageType::Warning, "[Profiles] %s: not a valid settings profile", text);
+                xg::Log(xg::MessageType::Warning, "[Moods] %s: not a valid mood", text);
                 delete overrides;
                 return false;
             }
@@ -124,50 +124,50 @@ namespace xg
             return true;
         }
 
-        bool FinalizeProfile(void* data, void* user, void** outData)
+        bool FinalizeMood(void* data, void* user, void** outData)
         {
-            auto* context = static_cast<ProfileContext*>(user);
+            auto* context = static_cast<MoodContext*>(user);
             auto* overrides = static_cast<std::vector<LoadedOverride>*>(data);
-            std::vector<RenderProfileOverride> records;
+            std::vector<RenderMoodOverride> records;
             records.reserve(overrides->size());
             for (const LoadedOverride& entry : *overrides)
             {
-                RenderProfileOverride record = {};
+                RenderMoodOverride record = {};
                 record.Type = entry.Type.c_str();
                 record.Setting = entry.Setting.c_str();
                 std::memcpy(record.Value, entry.Value, sizeof(record.Value));
                 records.push_back(record);
             }
-            RenderProfileDesc desc = {};
-            desc.Size = sizeof(RenderProfileDesc);
+            RenderMoodDesc desc = {};
+            desc.Size = sizeof(RenderMoodDesc);
             desc.OverrideCount = static_cast<uint32_t>(records.size());
             desc.Overrides = records.data();
-            const uint64_t profile = context->Target->CreateRenderProfile(&desc);
-            ProfileResourceInfo* info = nullptr;
-            if (profile != 0)
-                info = new ProfileResourceInfo{ profile, desc.OverrideCount, 0 };
+            const uint64_t mood = context->Target->CreateRenderMood(&desc);
+            MoodResourceInfo* info = nullptr;
+            if (mood != 0)
+                info = new MoodResourceInfo{ mood, desc.OverrideCount, 0 };
             delete overrides;
             *outData = info;
             return info != nullptr;
         }
 
-        void UnloadProfile(void* data, void* user)
+        void UnloadMood(void* data, void* user)
         {
-            auto* context = static_cast<ProfileContext*>(user);
-            auto* info = static_cast<ProfileResourceInfo*>(data);
-            if (context->Target && info->ProfileId != 0)
-                context->Target->DestroyRenderProfile(info->ProfileId);
+            auto* context = static_cast<MoodContext*>(user);
+            auto* info = static_cast<MoodResourceInfo*>(data);
+            if (context->Target && info->MoodId != 0)
+                context->Target->DestroyRenderMood(info->MoodId);
             delete info;
         }
     }
 
-    ResourceTypeID RegisterProfileResources(ResourceSystem& resources, uint32_t moduleId, Renderer* renderer)
+    ResourceTypeID RegisterMoodResources(ResourceSystem& resources, uint32_t moduleId, Renderer* renderer)
     {
         if (!renderer)
             return 0;
         _context.Resources = &resources;
         _context.Target = renderer;
-        const ResourceTypeDesc desc{ ProfileResourceType, &LoadProfile, &UnloadProfile, &_context, &FinalizeProfile, ResourceTypeFlags::Async };
+        const ResourceTypeDesc desc{ MoodResourceType, &LoadMood, &UnloadMood, &_context, &FinalizeMood, ResourceTypeFlags::Async };
         return resources.RegisterType(moduleId, &desc);
     }
 }

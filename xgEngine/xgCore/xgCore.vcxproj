@@ -117,7 +117,7 @@
     <ClInclude Include="TextureResources.h" />
     <ClInclude Include="ModelResources.h" />
     <ClInclude Include="ShaderResources.h" />
-    <ClInclude Include="ProfileResources.h" />
+    <ClInclude Include="MoodResources.h" />
     <ClInclude Include="RenderPipelines.h" />
     <ClInclude Include="NoCodeFeatures.h" />
     <ClInclude Include="EngineAssets.h" />
@@ -175,7 +175,7 @@
     <ClCompile Include="TextureResources.cpp" />
     <ClCompile Include="ModelResources.cpp" />
     <ClCompile Include="ShaderResources.cpp" />
-    <ClCompile Include="ProfileResources.cpp" />
+    <ClCompile Include="MoodResources.cpp" />
     <ClCompile Include="RenderPipelines.cpp" />
     <ClCompile Include="NoCodeFeatures.cpp" />
     <ClCompile Include="MaterialResources.cpp" />

@@ -25,7 +25,7 @@ namespace xg
 
         DataTypeID GetCameraType() const override { return _cameraType; }
         DataTypeID GetEnvironmentType() const override { return _environmentType; }
-        DataTypeID GetVolumeType() const override { return _volumeType; }
+        DataTypeID GetMoodZoneType() const override { return _moodZoneType; }
         bool AddDebugLines(const DebugLine* lines, uint32_t count) override;
         uint32_t GetDebugLineCount() const override { return static_cast<uint32_t>(_lines.size()); }
         bool GetRenderStats(RenderStats* stats) const override;
@@ -69,8 +69,8 @@ namespace xg
         // Where cameras with a render texture target find it (the "texture" resource type). Null releases every target
         // (before the type goes away).
         void SetTextureResources(ResourceSystem* resources, ResourceTypeID textureType);
-        // Where volumes find their profiles (the "profile" resource type). Null releases them (before the type goes away).
-        void SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType);
+        // Where zones find their moods (the "mood" resource type). Null releases them (before the type goes away).
+        void SetMoodResources(ResourceSystem* resources, ResourceTypeID moodType);
         // Where the assigned render pipelines load from (the "pipeline" resource type). Null releases them.
         void SetPipelineResources(ResourceSystem* resources, ResourceTypeID pipelineType);
         // Where the no-code feature types (xg.FullscreenPass, xg.DrawObjects) find the shaders and materials their
@@ -103,18 +103,18 @@ namespace xg
             bool Seen = false;
         };
 
-        // A profile volumes use, with the resource it holds.
-        struct ProfileUse
+        // A mood zones use, with the resource it holds.
+        struct MoodUse
         {
-            ResourceGUID Profile = {};
+            ResourceGUID Mood = {};
             ResourceHandle Handle = 0;
             bool Seen = false;
         };
 
         void CollectCameras();
-        void CollectVolumes();
-        ResourceHandle UseProfile(const ResourceGUID& profile);
-        void ReleaseProfiles();
+        void CollectMoodZones();
+        ResourceHandle UseMood(const ResourceGUID& mood);
+        void ReleaseMoods();
         bool CollectEnvironment(const LightSystemImpl* lights);
         void UseTarget(ActorID actor, const ResourceGUID& texture);
         void ReleaseTargets();
@@ -130,14 +130,14 @@ namespace xg
         uint32_t _softShadows = 0;
         DataTypeID _cameraType = 0;
         DataTypeID _environmentType = 0;
-        DataTypeID _volumeType = 0;
-        ResourceSystem* _profileResources = nullptr;
-        ResourceTypeID _profileType = 0;
-        std::vector<ProfileUse> _profiles;
+        DataTypeID _moodZoneType = 0;
+        ResourceSystem* _moodResources = nullptr;
+        ResourceTypeID _moodType = 0;
+        std::vector<MoodUse> _moods;
         RenderPipelines _pipelines;
         NoCodeFeatures _noCode;
-        std::vector<SceneVolume> _volumes;
-        bool _volumesSubmitted = false;
+        std::vector<SceneMoodZone> _moodZones;
+        bool _moodZonesSubmitted = false;
         uint32_t _moduleId = 0;
         ResourceSystem* _resources = nullptr;
         ResourceTypeID _textureType = 0;

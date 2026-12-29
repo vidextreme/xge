@@ -3017,19 +3017,19 @@ namespace xg {
         return _external.GetTypeDefaults(type, data, size);
     }
 
-    uint64_t RendererCore::CreateRenderProfile(const RenderProfileDesc* desc)
+    uint64_t RendererCore::CreateRenderMood(const RenderMoodDesc* desc)
     {
-        return _external.CreateProfile(desc);
+        return _external.CreateMood(desc);
     }
 
-    void RendererCore::DestroyRenderProfile(uint64_t profile)
+    void RendererCore::DestroyRenderMood(uint64_t mood)
     {
-        _external.DestroyProfile(profile);
+        _external.DestroyMood(mood);
     }
 
-    void RendererCore::SetSceneVolumes(const SceneVolume* volumes, uint32_t count)
+    void RendererCore::SetSceneMoodZones(const SceneMoodZone* zones, uint32_t count)
     {
-        _external.SetVolumes(volumes, count);
+        _external.SetMoodZones(zones, count);
     }
 
     uint32_t RendererCore::GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const

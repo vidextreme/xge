@@ -62,32 +62,32 @@ namespace xg {
     };
     static_assert(sizeof(RenderTargetDesc) == 24, "RenderTargetDesc is a stable renderer ABI record");
 
-    // One override of a settings profile: the setting Setting (by name) of every instance of the feature type Type
+    // One override of a mood: the setting Setting (by name) of every instance of the feature type Type
     // (by id). Value holds the setting's components (Int and Bool settings read Value[0]).
-    struct RenderProfileOverride
+    struct RenderMoodOverride
     {
         const char* Type;
         const char* Setting;
         float Value[4];
     };
-    static_assert(sizeof(RenderProfileOverride) == 32, "RenderProfileOverride is a stable renderer ABI record");
+    static_assert(sizeof(RenderMoodOverride) == 32, "RenderMoodOverride is a stable renderer ABI record");
 
-    // A settings profile (CreateRenderProfile). Size is sizeof(RenderProfileDesc); fields are only appended. The renderer
+    // A mood (CreateRenderMood). Size is sizeof(RenderMoodDesc); fields are only appended. The renderer
     // copies the overrides and matches them to feature types by name every frame, so types may register later.
-    struct RenderProfileDesc
+    struct RenderMoodDesc
     {
         uint32_t Size;
         uint32_t OverrideCount;
-        const RenderProfileOverride* Overrides;
+        const RenderMoodOverride* Overrides;
     };
-    static_assert(sizeof(RenderProfileDesc) == 16, "RenderProfileDesc is a stable renderer ABI record");
+    static_assert(sizeof(RenderMoodDesc) == 16, "RenderMoodDesc is a stable renderer ABI record");
 
-    // A settings volume of the scene in world space (SetSceneVolumes): Profile is a CreateRenderProfile id; Axes are the
+    // A mood zone of the scene in world space (SetSceneMoodZones): Mood is a CreateRenderMood id; Axes are the
     // unit X, Y and Z axes of the shape (rows), Extents its half sizes along them (a sphere's radius in Extents[0]).
-    struct SceneVolume
+    struct SceneMoodZone
     {
-        uint64_t Profile;
-        VolumeShape Shape;
+        uint64_t Mood;
+        MoodZoneShape Shape;
         int32_t Priority;
         float Weight;
         float BlendDistance;
@@ -96,7 +96,7 @@ namespace xg {
         float Axes[9];
         uint32_t Reserved;
     };
-    static_assert(sizeof(SceneVolume) == 88, "SceneVolume is a stable renderer ABI record");
+    static_assert(sizeof(SceneMoodZone) == 88, "SceneMoodZone is a stable renderer ABI record");
 
     struct TextureDesc
     {
@@ -796,11 +796,11 @@ namespace xg {
         // The scene camera (SetSceneCameras, by actor) that renders into it; 0 = none, the texture keeps its contents.
         virtual void SetRenderTargetCamera(uint64_t id, uint64_t cameraActor) = 0;
 
-        // Settings profiles and volumes: each scene view (world 0) runs its render features with their settings blended
-        // by the volumes at its camera. Returns 0 on failure.
-        virtual uint64_t CreateRenderProfile(const RenderProfileDesc* desc) = 0;
-        virtual void DestroyRenderProfile(uint64_t profile) = 0;
-        virtual void SetSceneVolumes(const SceneVolume* volumes, uint32_t count) = 0;
+        // Moods and zones: each scene view (world 0) runs its render features with their settings blended
+        // by the zones at its camera. Returns 0 on failure.
+        virtual uint64_t CreateRenderMood(const RenderMoodDesc* desc) = 0;
+        virtual void DestroyRenderMood(uint64_t mood) = 0;
+        virtual void SetSceneMoodZones(const SceneMoodZone* zones, uint32_t count) = 0;
         // An instance's settings as a camera at position (3 floats) would see them; returns the block's size.
         virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
 

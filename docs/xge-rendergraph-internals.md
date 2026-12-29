@@ -28,7 +28,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 | Scene data | `graph/DrawSource.*`, `scene/GpuScene.*`, `scene/GpuCulling.*` |
 | Renderer | `RendererCore.*`, `features/RenderResources.h` |
 | Built-in features | `features/ForwardFeatures.cpp` |
-| Module features | `features/ExternalFeatures.*`, `features/SettingVolumes.*`, `features/StageCut.h`, `xgBase/public/xgRenderPass.h` (+ `.hpp`) |
+| Module features | `features/ExternalFeatures.*`, `features/MoodZones.*`, `features/StageCut.h`, `xgBase/public/xgRenderPass.h` (+ `.hpp`) |
 | Engine side | `xgCore/RenderSceneSystemImpl.*`, `xgCore/RenderPipelines.*`, `xgCore/NoCodeFeatures.*` |
 | Checks | `tools/verify/xgRenderGraphVerify` (compiles the graph sources directly, no GPU), `tools/verify/xgRenderDeviceVerify` (both devices on a GPU, no engine) |
 
@@ -46,7 +46,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 4. `RenderSceneSystemImpl::Submit`:
    - `NoCodeFeatures::Collect` releases shader/material resources nobody asked for lately.
    - `RenderPipelines::Update` keeps the renderer's feature registry in step with the assigned `.xrp` pipelines (section 17).
-   - Environment, cameras (`SetSceneCameras`), render texture camera bindings (`SetRenderTargetCamera`), volumes (`SetSceneVolumes`) and debug lines (`SubmitDebugDraw`) are pushed, each only when it changed or was non-empty last time.
+   - Environment, cameras (`SetSceneCameras`), render texture camera bindings (`SetRenderTargetCamera`), Mood Zones (`SetSceneMoodZones`) and debug lines (`SubmitDebugDraw`) are pushed, each only when it changed or was non-empty last time.
 5. `Renderer::Render()`: everything in this document.
 6. `RenderSceneSystemImpl::ReadStats` copies `RenderStats` for scripts.
 
@@ -601,7 +601,7 @@ for each id:
     every required read slot must resolve to an entry, else Fail("setup")
     checkpoint = graph.Save(); saved ViewResources; saved ExternalSlots
     context: feature, type, setup, resources, view, targets, slots
-    world-0 views: ViewSettings = settings blended by volumes at the camera eye
+    world-0 views: ViewSettings = settings blended by Mood Zones at the camera eye
     result = type.Setup(user, &_setupApi, context)
     instance gone -> Restore, continue
     post-checks: every pass writes something and has an execute;
@@ -643,11 +643,11 @@ Filter pipelines come in pairs (`[0]` LDR target, `[1]` HDR target), chosen by t
 
 `GetHistory(desc, &current, &previous)`: the key is FNV of instance id, view id and `desc->Name`. The pair comes from `HistoryStore` (section 12.1) and is imported into the graph: `current` with its real start state and a final state of `ShaderRead`, `previous` read-only. Writing `current` makes the pass non-cullable, since it's an import write.
 
-### 11.7 Settings and volumes
+### 11.7 Settings and Mood Zones
 
-Each instance owns its settings block; `SetSettings(id, offset, data, size)` clamps every setting it touches to the type's range (asset GUID settings aren't clamped). `GetSettings` inside setup returns `ViewSettings` when volumes changed anything for this view, else the instance's block.
+Each instance owns its settings block; `SetSettings(id, offset, data, size)` clamps every setting it touches to the type's range (asset GUID settings aren't clamped). `GetSettings` inside setup returns `ViewSettings` when Mood Zones changed anything for this view, else the instance's block.
 
-`SettingVolumes` (pure math, tested headless): `VolumeInfluence` is 1 inside the shape (box or sphere), falling linearly to 0 over `BlendDistance`. `SortVolumes` orders by priority, stable. `BlendVolumeSettings` applies, in that order, each volume's profile overrides for this type: floats, vectors and colours lerp by `Weight × influence`, ints lerp and round, bools take the override when it applies at all, asset settings are never blended. Global volumes have influence 1 everywhere. Only world-0 views (the scene) blend; previews use the instance's own values.
+`MoodZones` (pure math, tested headless): `MoodZoneInfluence` is 1 inside the shape (box or sphere), falling linearly to 0 over `BlendDistance`. `SortMoodZones` orders by priority, stable. `BlendMoodSettings` applies, in that order, each zone's mood overrides for this type: floats, vectors and colours lerp by `Weight × influence`, ints lerp and round, bools take the override when it applies at all, asset settings are never blended. Global zones have influence 1 everywhere. Only world-0 views (the scene) blend; previews use the instance's own values.
 
 ### 11.8 Stage cuts (`features/StageCut.h`)
 
@@ -714,7 +714,7 @@ An element is looked at again when something it depends on may have changed:
 
 A new input to these draws needs a signal here, or the change shows up only when something else touches the element. `TransformSystemImpl::Update` works from a list of dirty actors as well, so a still scene doesn't walk the hierarchy.
 
-**RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the environment and volumes, and hands them over each frame (section 2).
+**RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the environment and mood zones, and hands them over each frame (section 2).
 
 **RenderPipelines** (`xgCore/RenderPipelines.*`) applies `.xrp` pipeline data (`.xdl`, an Async `pipeline` resource) to the renderer's registry:
 - Scene and Game views run their assigned pipeline, else the default; Preview and Thumbnail run the default; an unassigned default is `engine/assets/pipelines/forward.xrp`.
@@ -828,7 +828,7 @@ Rules that keep it safe: executes only read state that doesn't change during `Ex
 | Executor | `TestExecutor`, `TestTransientReuse`, `TestAliasingPlan`, `TestAliasedExecutor`, `TestCommandStream`, `TestParallelRecording`, `TestFrameTiming` |
 | Model | `TestPipeline`, `TestBlackboard`, `TestStageCut` |
 | Stores | `TestHistoryStore`, `TestReadbackStore`, `TestPipelineVariants` |
-| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestDepthPyramid`, `TestCullBuffers`, `TestPackMeshlets`, `TestShadowTiles`, `TestSunCascades`, `TestSettingVolumes` |
+| Scene | `TestDrawSort`, `TestInstanceBatches`, `TestGpuScene`, `TestInstanceBins`, `TestChangedInstances`, `TestCullPlanes`, `TestDepthPyramid`, `TestCullBuffers`, `TestPackMeshlets`, `TestShadowTiles`, `TestSunCascades`, `TestMoodZones` |
 | Support | `TestHandles`, `TestPointers` (xgBase handle types and smart pointers) |
 
 `TestParallelRecording` compares the joined command logs of a one-list and a chunked execute with handles renumbered, since each executor allocates its own transients.

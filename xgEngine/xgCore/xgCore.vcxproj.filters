@@ -126,7 +126,7 @@
     <ClInclude Include="ShaderResources.h">
       <Filter>private\headers</Filter>
     </ClInclude>
-    <ClInclude Include="ProfileResources.h">
+    <ClInclude Include="MoodResources.h">
       <Filter>private\headers</Filter>
     </ClInclude>
     <ClInclude Include="RenderPipelines.h">
@@ -278,7 +278,7 @@
     <ClCompile Include="ShaderResources.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
-    <ClCompile Include="ProfileResources.cpp">
+    <ClCompile Include="MoodResources.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="RenderPipelines.cpp">

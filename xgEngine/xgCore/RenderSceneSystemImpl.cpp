@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "RenderSceneSystemImpl.h"
-#include "ProfileResources.h"
+#include "MoodResources.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -13,7 +13,7 @@ namespace xg
     {
         constexpr uint64_t CameraLayoutHash = 0x6361'0002'0058ull;
         constexpr uint64_t EnvironmentLayoutHash = 0x656e'0004'0078ull;
-        constexpr uint64_t VolumeLayoutHash = 0x766f'0002'0030ull;
+        constexpr uint64_t MoodZoneLayoutHash = 0x766f'0002'0030ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
         constexpr float DefaultShadowNormalBias = 0.02f;
@@ -30,8 +30,8 @@ namespace xg
         _cameraType = registry ? registry->RegisterType(ownerModuleId, &desc) : 0;
         const DataTypeDesc environment = { EnvironmentDataKey, sizeof(EnvironmentData), alignof(EnvironmentData), EnvironmentLayoutHash, DataTypeFlags::None };
         _environmentType = registry ? registry->RegisterType(ownerModuleId, &environment) : 0;
-        const DataTypeDesc volume = { VolumeDataKey, sizeof(VolumeData), alignof(VolumeData), VolumeLayoutHash, DataTypeFlags::None };
-        _volumeType = registry ? registry->RegisterType(ownerModuleId, &volume) : 0;
+        const DataTypeDesc zone = { MoodZoneDataKey, sizeof(MoodZoneData), alignof(MoodZoneData), MoodZoneLayoutHash, DataTypeFlags::None };
+        _moodZoneType = registry ? registry->RegisterType(ownerModuleId, &zone) : 0;
     }
 
     RenderSceneSystemImpl::~RenderSceneSystemImpl() = default;
@@ -44,15 +44,15 @@ namespace xg
     void RenderSceneSystemImpl::Detach()
     {
         ReleaseTargets();
-        ReleaseProfiles();
+        ReleaseMoods();
         _pipelines.Forget();
         _pipelines.SetResources(nullptr, 0, 0);
         _noCode.SetResources(nullptr, 0, 0, 0);
         _resources = nullptr;
         _textureType = 0;
-        _profileResources = nullptr;
-        _profileType = 0;
-        _volumes.clear();
+        _moodResources = nullptr;
+        _moodType = 0;
+        _moodZones.clear();
         _lines.clear();
         _lines.shrink_to_fit();
         _cameras.clear();
@@ -269,72 +269,72 @@ namespace xg
         _pipelines.SetResources(resources, pipelineType, _moduleId);
     }
 
-    void RenderSceneSystemImpl::SetProfileResources(ResourceSystem* resources, ResourceTypeID profileType)
+    void RenderSceneSystemImpl::SetMoodResources(ResourceSystem* resources, ResourceTypeID moodType)
     {
-        ReleaseProfiles();
-        _profileResources = resources;
-        _profileType = profileType;
+        ReleaseMoods();
+        _moodResources = resources;
+        _moodType = moodType;
     }
 
-    void RenderSceneSystemImpl::ReleaseProfiles()
+    void RenderSceneSystemImpl::ReleaseMoods()
     {
-        if (_profileResources)
-            for (const ProfileUse& use : _profiles)
+        if (_moodResources)
+            for (const MoodUse& use : _moods)
                 if (use.Handle != 0)
-                    _profileResources->Release(_moduleId, use.Handle);
-        _profiles.clear();
+                    _moodResources->Release(_moduleId, use.Handle);
+        _moods.clear();
     }
 
-    ResourceHandle RenderSceneSystemImpl::UseProfile(const ResourceGUID& profile)
+    ResourceHandle RenderSceneSystemImpl::UseMood(const ResourceGUID& mood)
     {
-        if (!_profileResources || _profileType == 0 || IsZero(profile))
+        if (!_moodResources || _moodType == 0 || IsZero(mood))
             return 0;
-        for (ProfileUse& use : _profiles)
+        for (MoodUse& use : _moods)
         {
-            if (use.Profile.Hi != profile.Hi || use.Profile.Lo != profile.Lo)
+            if (use.Mood.Hi != mood.Hi || use.Mood.Lo != mood.Lo)
                 continue;
-            if (!use.Seen && use.Handle != 0 && _profileResources->IsStale(use.Handle))
+            if (!use.Seen && use.Handle != 0 && _moodResources->IsStale(use.Handle))
             {
-                _profileResources->Release(_moduleId, use.Handle);
-                const ResourceID id = { profile, {} };
-                use.Handle = _profileResources->Acquire(_moduleId, _profileType, &id);
+                _moodResources->Release(_moduleId, use.Handle);
+                const ResourceID id = { mood, {} };
+                use.Handle = _moodResources->Acquire(_moduleId, _moodType, &id);
             }
             use.Seen = true;
             return use.Handle;
         }
-        ProfileUse use;
-        use.Profile = profile;
-        const ResourceID id = { profile, {} };
-        use.Handle = _profileResources->Acquire(_moduleId, _profileType, &id);
+        MoodUse use;
+        use.Mood = mood;
+        const ResourceID id = { mood, {} };
+        use.Handle = _moodResources->Acquire(_moduleId, _moodType, &id);
         use.Seen = true;
-        _profiles.push_back(use);
+        _moods.push_back(use);
         return use.Handle;
     }
 
-    void RenderSceneSystemImpl::CollectVolumes()
+    void RenderSceneSystemImpl::CollectMoodZones()
     {
-        _volumes.clear();
-        for (ProfileUse& use : _profiles)
+        _moodZones.clear();
+        for (MoodUse& use : _moods)
             use.Seen = false;
         const ActorID* owners = nullptr;
         uint32_t count = 0;
-        const auto* elements = _registry && _volumeType != 0 ? static_cast<const VolumeData*>(_registry->GetDenseActive(_volumeType, &owners, &count)) : nullptr;
+        const auto* elements = _registry && _moodZoneType != 0 ? static_cast<const MoodZoneData*>(_registry->GetDenseActive(_moodZoneType, &owners, &count)) : nullptr;
         for (uint32_t i = 0; i < count && elements; ++i)
         {
-            const VolumeData& data = elements[i];
-            const ResourceHandle handle = UseProfile(data.Profile);
-            if (handle == 0 || data.Weight <= 0.0f || _profileResources->GetState(handle) != ResourceState::Ready)
+            const MoodZoneData& data = elements[i];
+            const ResourceHandle handle = UseMood(data.Mood);
+            if (handle == 0 || data.Weight <= 0.0f || _moodResources->GetState(handle) != ResourceState::Ready)
                 continue;
-            const auto* info = static_cast<const ProfileResourceInfo*>(_profileResources->GetData(handle));
-            if (!info || info->ProfileId == 0)
+            const auto* info = static_cast<const MoodResourceInfo*>(_moodResources->GetData(handle));
+            if (!info || info->MoodId == 0)
                 continue;
-            SceneVolume volume = {};
-            volume.Profile = info->ProfileId;
-            volume.Shape = data.Shape;
-            volume.Priority = data.Priority;
-            volume.Weight = data.Weight;
-            volume.BlendDistance = std::fmax(data.BlendDistance, 0.0f);
-            volume.Axes[0] = volume.Axes[4] = volume.Axes[8] = 1.0f;
+            SceneMoodZone zone = {};
+            zone.Mood = info->MoodId;
+            zone.Shape = data.Shape;
+            zone.Priority = data.Priority;
+            zone.Weight = data.Weight;
+            zone.BlendDistance = std::fmax(data.BlendDistance, 0.0f);
+            zone.Axes[0] = zone.Axes[4] = zone.Axes[8] = 1.0f;
             float scale[3] = { 1.0f, 1.0f, 1.0f };
             TransformData world;
             if (_transforms && _transforms->Has(owners[i]) && _transforms->GetWorld(owners[i], &world))
@@ -345,27 +345,27 @@ namespace xg
                     2.0f * (x * y - w * z), 1.0f - 2.0f * (x * x + z * z), 2.0f * (y * z + w * x),
                     2.0f * (x * z + w * y), 2.0f * (y * z - w * x), 1.0f - 2.0f * (x * x + y * y),
                 };
-                std::memcpy(volume.Axes, axes, sizeof(axes));
+                std::memcpy(zone.Axes, axes, sizeof(axes));
                 for (int c = 0; c < 3; ++c)
                 {
-                    volume.Center[c] = world.Position[c];
+                    zone.Center[c] = world.Position[c];
                     scale[c] = std::fabs(world.Scale[c]);
                 }
             }
-            if (data.Shape == VolumeShape::Sphere)
-                volume.Extents[0] = std::fabs(data.Size[0]) * 0.5f * std::fmax(scale[0], std::fmax(scale[1], scale[2]));
+            if (data.Shape == MoodZoneShape::Sphere)
+                zone.Extents[0] = std::fabs(data.Size[0]) * 0.5f * std::fmax(scale[0], std::fmax(scale[1], scale[2]));
             else
                 for (int c = 0; c < 3; ++c)
-                    volume.Extents[c] = std::fabs(data.Size[c]) * 0.5f * scale[c];
-            _volumes.push_back(volume);
+                    zone.Extents[c] = std::fabs(data.Size[c]) * 0.5f * scale[c];
+            _moodZones.push_back(zone);
         }
-        for (size_t i = _profiles.size(); i > 0; --i)
+        for (size_t i = _moods.size(); i > 0; --i)
         {
-            if (_profiles[i - 1].Seen)
+            if (_moods[i - 1].Seen)
                 continue;
-            if (_profileResources && _profiles[i - 1].Handle != 0)
-                _profileResources->Release(_moduleId, _profiles[i - 1].Handle);
-            _profiles.erase(_profiles.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            if (_moodResources && _moods[i - 1].Handle != 0)
+                _moodResources->Release(_moduleId, _moods[i - 1].Handle);
+            _moods.erase(_moods.begin() + static_cast<std::ptrdiff_t>(i - 1));
         }
     }
 
@@ -557,11 +557,11 @@ namespace xg
         }
         if (!_targets.empty() || !_boundTextures.empty())
             SubmitTargets(renderer);
-        CollectVolumes();
-        if (renderer && (!_volumes.empty() || _volumesSubmitted))
+        CollectMoodZones();
+        if (renderer && (!_moodZones.empty() || _moodZonesSubmitted))
         {
-            renderer->SetSceneVolumes(_volumes.data(), static_cast<uint32_t>(_volumes.size()));
-            _volumesSubmitted = !_volumes.empty();
+            renderer->SetSceneMoodZones(_moodZones.data(), static_cast<uint32_t>(_moodZones.size()));
+            _moodZonesSubmitted = !_moodZones.empty();
         }
         if (renderer && (!_lines.empty() || _submitted))
         {

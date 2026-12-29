@@ -13,7 +13,7 @@ Every frame xge draws goes through one render graph. Renderer features declare p
 | Render features from C++ and C# (slots, settings, raster and compute passes, history) | Working |
 | No-code features (`xg.FullscreenPass`, `xg.DrawObjects`) | Working |
 | Pipeline assets (`.xrp`), quality tiers, Pipeline Editor | Working |
-| Setting profiles (`.xpp`) and volumes | Working |
+| Moods (`.xpp`) and Mood Zones | Working |
 | Render textures (`.xrt`), drawn only when read | Working, 2D RGBA8 sRGB |
 | Frame panel (passes, GPU timings, resources, frame graph), view debug modes | Working |
 | Instancing (draws sharing pipeline, material and mesh become one draw over the GPU scene) | Working |
@@ -43,7 +43,7 @@ xgCore (engine)                                   renderer DLL (xgRendererDX12 /
   TransformSystem, MeshRenderSystem,              ┌──────────── xgRenderGraph (static lib) ─────────────┐
   ArchetypeDriveSystem, LightSystem,              │ RendererCore   implements xg::Renderer               │
   RenderSceneSystem (cameras, environment,        │ features/      base passes, external (module) gaps   │
-  volumes, pipelines)                             │ graph/         RenderGraph → compile → GraphExecutor │
+  mood zones, pipelines)                          │ graph/         RenderGraph → compile → GraphExecutor │
         │  draws, lights, cameras, views          │ scene/         GpuScene (instances), GPU culling     │
         └────────────── xg::Renderer ───────────> │ rhi/           Device, CommandList, handles          │
                          (C types only)           └───────────────────────┬──────────────────────────────┘
@@ -238,7 +238,7 @@ public static RenderTexture Add(RenderFeatureBuilder builder, RenderTexture sour
 
 - `[RenderFeature]` registers the type when the scripts load (`GameScriptHost` does it before `[GameInit]` and `[GameReload]`), so it appears in the Pipeline Editor's Add Feature picker. `RenderFeatures.Add(instance, options)` adds an instance from code, as SampleGame's `PostEffects.cs` does.
 - Writing a texture returns a new **version** of it (`RenderTexture` is an index plus a version). Passes that read the old version run before the writer; `builder.Set(slot, version)` publishes the result for the features after this one.
-- `Settings` inside `Setup` is the view's blended block (pipeline asset, then volumes), otherwise the instance's own. `RenderFeatures.SetSetting(handle, "Contrast", 0.2f)` changes one by name from any module.
+- `Settings` inside `Setup` is the view's blended block (pipeline asset, then Mood Zones), otherwise the instance's own. `RenderFeatures.SetSetting(handle, "Contrast", 0.2f)` changes one by name from any module.
 - A throwing setup or execute disables the feature, logs once and rolls the graph back to what it was before that feature (`RenderFeatureState.Failed`). Setting `Enabled = true` retries it.
 - Instances of a project's types go away with the scripts, so a hot reload adds them again (`[GameReload]`).
 
@@ -347,9 +347,9 @@ Double-click an `.xrp` in the Navigator (or Scene > Assets > Edit Pipeline). The
 
 ---
 
-## Profiles and volumes
+## Moods and Mood Zones
 
-A setting profile (`.xpp`) overrides render feature settings by feature type and setting name. A `Volume` component on an actor applies a profile globally or inside a box or sphere, fading in over its blend distance, in priority order and scaled by its weight. Every frame, each world view blends the volumes at its camera's position into the feature settings of that view. SampleGame's "Global Look" applies `Warm.xpp` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Volumes draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)).
+A mood (`.xpp`) overrides render feature settings by feature type and setting name. A Mood Zone component (`MoodZone`) on an actor applies a mood globally or inside a box or sphere, fading in over its blend distance, in priority order and scaled by its weight. Every frame, each world view blends the zones at its camera's position into the feature settings of that view. SampleGame's "Global Look" applies `Warm.xpp` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Zones draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)). Projects saved when these were called setting profiles and the `Volume` component still load; scripts that use `Volume` need the new name.
 
 ## Render textures
 
@@ -556,7 +556,7 @@ The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Ro
 | `XG_RENDER_PIPELINE_CACHE=0`, `XG_RENDER_SYNC_PIPELINES=1` | No pipeline cache file, or compile material pipelines on the render thread |
 | `XG_RENDER_FEATURES=0` | Skips every module feature |
 
-GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, shadow tiles, the compile cache, command streams, history, readbacks, setting volumes and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. It also compares light and sun shadows with rays traced on the CPU. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
+GPU captures (PIX, RenderDoc) show named passes and named resources. The headless suite `tools/verify/xgRenderGraphVerify` checks the compiler, aliasing, shadow tiles, the compile cache, command streams, history, readbacks, mood zones and the asset formats without a GPU. `tools/verify/xgRenderDeviceVerify` checks compute-written buffers, indirect draws and GPU culling on the DX12 and Vulkan devices, and that every frame of a turning camera looks the same with and without occlusion culling and meshlets. It also compares light and sun shadows with rays traced on the CPU. `tools/verify/RenderParity.ps1` checks that the native exports, the C# `LibraryImport`s and the ABI struct sizes agree.
 
 ---
 
@@ -567,13 +567,13 @@ GPU captures (PIX, RenderDoc) show named passes and named resources. The headles
 | RHI and backends | `xgRenderGraph/rhi/`, `xgRendererDX12/DX12Device.*`, `xgRendererVulkan/VulkanDevice.*` |
 | Graph, executor, aliasing, cache, history, readback | `xgRenderGraph/graph/` |
 | GPU scene, culling, light shadow tiles | `xgRenderGraph/scene/`, `xgShaders/src/cull.*.hlsl` |
-| Base features and gaps | `xgRenderGraph/features/ForwardFeatures.cpp`, `ExternalFeatures.*`, `SettingVolumes.*` |
+| Base features and gaps | `xgRenderGraph/features/ForwardFeatures.cpp`, `ExternalFeatures.*`, `MoodZones.*` |
 | Renderer ABI | `xgCore/public/xgRenderer.h`, `xgBase/public/xgRenderPass.h`, `xgRenderPass.hpp` |
-| Engine side (pipelines, no-code features, volumes, cameras) | `xgCore/RenderSceneSystemImpl.*`, `RenderPipelines.*`, `NoCodeFeatures.*` |
+| Engine side (pipelines, no-code features, mood zones, cameras) | `xgCore/RenderSceneSystemImpl.*`, `RenderPipelines.*`, `NoCodeFeatures.*` |
 | C# API | `xgSharedKit.Managed/RenderFeatures.cs`, `RenderFeatureSettings.cs`, `RenderPipelineInfo.cs`, `Rendering.cs`, `RuntimeGeometry.cs` |
 | Built-in shaders | `xgShaders/src/` (`pass.*.hlsl`, `scene.*.hlsl`), engine pass shader assets in `gameroot/engine/assets/shaders/` |
 | Editor | `xgEditor.CoreCLR/editor/pipeline/`, `editor/frame/`, `editor/scene/ViewDebug.cs`, `SelectionOutline.cs` |
-| Assets | `xgEditorKit.Managed/assets/PipelineAssets.cs`, `ProfileAssets.cs`, `RenderTextureAssets.cs` |
+| Assets | `xgEditorKit.Managed/assets/PipelineAssets.cs`, `MoodAssets.cs`, `RenderTextureAssets.cs` |
 
 ---
 

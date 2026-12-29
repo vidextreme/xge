@@ -1,6 +1,6 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
-#include "features/SettingVolumes.h"
+#include "features/MoodZones.h"
 #include "xgRenderPass.h"
 #include <algorithm>
 #include <cmath>
@@ -25,15 +25,15 @@ namespace xg {
             return 0;
         }
 
-        const VolumeProfile* FindProfile(const std::vector<VolumeProfile>& profiles, uint64_t id)
+        const MoodOverrides* FindMood(const std::vector<MoodOverrides>& moods, uint64_t id)
         {
-            for (const VolumeProfile& profile : profiles)
-                if (profile.Id == id)
-                    return &profile;
+            for (const MoodOverrides& mood : moods)
+                if (mood.Id == id)
+                    return &mood;
             return nullptr;
         }
 
-        void Apply(const VolumeSettingInfo& setting, const float* value, float t, uint8_t* block)
+        void Apply(const MoodSettingInfo& setting, const float* value, float t, uint8_t* block)
         {
             uint8_t* target = block + setting.Offset;
             if (setting.Type == XG_RenderSettingBool)
@@ -62,67 +62,67 @@ namespace xg {
         }
     }
 
-    float VolumeInfluence(const SceneVolume& volume, const float* position)
+    float MoodZoneInfluence(const SceneMoodZone& zone, const float* position)
     {
         float outside = 0.0f;
-        const float d[3] = { position[0] - volume.Center[0], position[1] - volume.Center[1], position[2] - volume.Center[2] };
-        switch (volume.Shape)
+        const float d[3] = { position[0] - zone.Center[0], position[1] - zone.Center[1], position[2] - zone.Center[2] };
+        switch (zone.Shape)
         {
-        case VolumeShape::Global:
+        case MoodZoneShape::Global:
             return 1.0f;
-        case VolumeShape::Box:
+        case MoodZoneShape::Box:
         {
             float sum = 0.0f;
             for (int axis = 0; axis < 3; ++axis)
             {
-                const float* a = volume.Axes + axis * 3;
+                const float* a = zone.Axes + axis * 3;
                 const float local = std::fabs(d[0] * a[0] + d[1] * a[1] + d[2] * a[2]);
-                const float past = (std::max)(local - volume.Extents[axis], 0.0f);
+                const float past = (std::max)(local - zone.Extents[axis], 0.0f);
                 sum += past * past;
             }
             outside = std::sqrt(sum);
             break;
         }
-        case VolumeShape::Sphere:
-            outside = (std::max)(std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - volume.Extents[0], 0.0f);
+        case MoodZoneShape::Sphere:
+            outside = (std::max)(std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - zone.Extents[0], 0.0f);
             break;
         default:
             return 0.0f;
         }
         if (outside <= 0.0f)
             return 1.0f;
-        if (volume.BlendDistance <= 0.0f || outside >= volume.BlendDistance)
+        if (zone.BlendDistance <= 0.0f || outside >= zone.BlendDistance)
             return 0.0f;
-        return 1.0f - outside / volume.BlendDistance;
+        return 1.0f - outside / zone.BlendDistance;
     }
 
-    void SortVolumes(std::vector<SceneVolume>& volumes)
+    void SortMoodZones(std::vector<SceneMoodZone>& zones)
     {
-        std::stable_sort(volumes.begin(), volumes.end(), [](const SceneVolume& a, const SceneVolume& b) { return a.Priority < b.Priority; });
+        std::stable_sort(zones.begin(), zones.end(), [](const SceneMoodZone& a, const SceneMoodZone& b) { return a.Priority < b.Priority; });
     }
 
-    bool BlendVolumeSettings(std::string_view typeId, const VolumeSettingInfo* settings, uint32_t settingCount, uint8_t* block,
-        uint32_t blockSize, const float* position, const std::vector<SceneVolume>& volumes, const std::vector<VolumeProfile>& profiles)
+    bool BlendMoodSettings(std::string_view typeId, const MoodSettingInfo* settings, uint32_t settingCount, uint8_t* block,
+        uint32_t blockSize, const float* position, const std::vector<SceneMoodZone>& zones, const std::vector<MoodOverrides>& moods)
     {
         bool touched = false;
-        for (const SceneVolume& volume : volumes)
+        for (const SceneMoodZone& zone : zones)
         {
-            const float weight = (std::min)((std::max)(volume.Weight, 0.0f), 1.0f);
+            const float weight = (std::min)((std::max)(zone.Weight, 0.0f), 1.0f);
             if (weight <= 0.0f)
                 continue;
-            const VolumeProfile* profile = FindProfile(profiles, volume.Profile);
-            if (!profile)
+            const MoodOverrides* mood = FindMood(moods, zone.Mood);
+            if (!mood)
                 continue;
-            const float t = weight * VolumeInfluence(volume, position);
+            const float t = weight * MoodZoneInfluence(zone, position);
             if (t <= 0.0f)
                 continue;
-            for (const VolumeOverride& entry : profile->Overrides)
+            for (const MoodOverride& entry : mood->Overrides)
             {
                 if (entry.Type != typeId)
                     continue;
                 for (uint32_t i = 0; i < settingCount; ++i)
                 {
-                    const VolumeSettingInfo& setting = settings[i];
+                    const MoodSettingInfo& setting = settings[i];
                     if (setting.Name != entry.Setting || setting.Offset + ComponentCount(setting.Type) * 4 > blockSize)
                         continue;
                     Apply(setting, entry.Value, t, block);
