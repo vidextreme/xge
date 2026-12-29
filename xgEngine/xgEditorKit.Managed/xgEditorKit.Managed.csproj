@@ -125,6 +125,7 @@
     <Compile Include="ComponentCatalog.cs" />
     <Compile Include="ValueProperty.cs" />
     <Compile Include="ComponentOrderModel.cs" />
+    <Compile Include="DensityAnalysis.cs" />
     <Compile Include="picker\PickerModel.cs" />
     <Compile Include="picker\PickerHistory.cs" />
     <Compile Include="picker\ItemPicker.cs" />

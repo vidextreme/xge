@@ -20,14 +20,15 @@ namespace xg
             _free.clear();
             _slots.clear();
             _draws.clear();
+            _owners.clear();
             _total = 0;
             _live = 0;
             _resized = true;
         }
 
         // Makes slots hold exactly these draws, in order: the first ones keep their slot, more are added at the end and what
-        // is left over is freed.
-        void Assign(std::vector<uint32_t>& slots, const SceneDraw* draws, size_t count)
+        // is left over is freed. owner: the actor they belong to (0: none).
+        void Assign(std::vector<uint32_t>& slots, const SceneDraw* draws, size_t count, uint64_t owner = 0)
         {
             while (slots.size() > count)
             {
@@ -37,11 +38,16 @@ namespace xg
             while (slots.size() < count)
                 slots.push_back(Allocate());
             for (size_t i = 0; i < count; ++i)
+            {
                 Set(slots[i], draws[i]);
+                _owners[slots[i]] = owner;
+            }
         }
 
         uint32_t Live() const { return _live; }
         uint32_t Total() const { return _total; }
+        // The actor a slot's draw belongs to (0: none).
+        uint64_t OwnerOf(uint32_t slot) const { return slot < _owners.size() ? _owners[slot] : 0; }
         // The changes since the last Submit, in the order they were made (a slot can come up more than once).
         const std::vector<uint32_t>& ChangedSlots() const { return _slots; }
         const std::vector<SceneDraw>& ChangedDraws() const { return _draws; }
@@ -71,6 +77,7 @@ namespace xg
             if (_free.empty())
             {
                 _resized = true;
+                _owners.push_back(0);
                 return _total++;
             }
             const uint32_t slot = _free.back();
@@ -82,6 +89,7 @@ namespace xg
         {
             --_live;
             _free.push_back(slot);
+            _owners[slot] = 0;
             Set(slot, SceneDraw{});
         }
 
@@ -94,6 +102,7 @@ namespace xg
         std::vector<uint32_t> _free;
         std::vector<uint32_t> _slots;
         std::vector<SceneDraw> _draws;
+        std::vector<uint64_t> _owners;
         uint32_t _total = 0;
         uint32_t _live = 0;
         bool _resized = false;

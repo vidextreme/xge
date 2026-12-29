@@ -249,6 +249,7 @@ namespace
         }
         scene.Settle(recorder);
         uint32_t wrong = Recorded(recorder) == Expected(actors) ? 0u : 1u;
+        uint32_t misowned = 0;
         for (int step = 0; step < 600; ++step)
         {
             for (uint32_t change = random() % 5; change > 0; --change)
@@ -296,7 +297,16 @@ namespace
             scene.Frame(&recorder);
             const std::vector<DrawKey> expected = Expected(actors);
             wrong += Recorded(recorder) != expected || scene.Meshes->GetDrawCount() != static_cast<int32_t>(expected.size()) ? 1u : 0u;
+            for (uint32_t slot = 0; slot < recorder.Draws.size(); ++slot)
+            {
+                uint64_t owner = UINT64_MAX;
+                scene.Rig.Get<SceneDriver>()->GetDrawOwners(&slot, &owner, 1);
+                const auto actor = std::find_if(actors.begin(), actors.end(), [&](const TestActor& a) { return a.Id == owner; });
+                const uint64_t mesh = recorder.Draws[slot].Mesh;
+                misowned += mesh == 0 ? (owner != 0 ? 1u : 0u) : actor == actors.end() || actor->Model != mesh / 10 ? 1u : 0u;
+            }
         }
+        XG_VERIFY("every draw knows its actor", misowned == 0);
         XG_VERIFY("600 frames of random changes give the scene's draws", wrong == 0 && recorder.Valid);
         if (wrong != 0)
             printf("     %u frames differ\n", wrong);

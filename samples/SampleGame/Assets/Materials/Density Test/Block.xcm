@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "b3ec9171b1c2534fa4be0559a43bace3",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "c2cbd1f05b7c5f72bb6d908f9ec2072e"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "5b048535f3805bfb834b74fede019f7b": "Assets/Materials/Density Test/Block.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "5b048535f3805bfb834b74fede019f7b"
+  }
+}

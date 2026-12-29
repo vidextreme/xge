@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "e8f6b0786c8f5ee98f59630e6b59ca35",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "6d9a8ae6e5925299ba84fcd8b0ee984c"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "411b77e10be65e5c852a4dd1ec514601": "Assets/Materials/Density Test/Floor.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "411b77e10be65e5c852a4dd1ec514601"
+  }
+}

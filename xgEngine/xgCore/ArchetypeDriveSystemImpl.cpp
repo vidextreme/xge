@@ -489,7 +489,7 @@ namespace xg
                 CollectDraws(state, *object, actor, meshes ? meshes->EditorFlagsOf(actor) : SceneDrawFlags::None);
         }
         _drawCount += static_cast<int32_t>(_draws.size()) - static_cast<int32_t>(state.Draws.size());
-        list.Assign(state.Draws, _draws.data(), _draws.size());
+        list.Assign(state.Draws, _draws.data(), _draws.size(), actor);
     }
 
     void ArchetypeDriveSystemImpl::Update(Renderer* renderer, SceneDrawList& list, const MeshRenderSystemImpl* meshes)

@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "6a51ec4beb215a2c95f52ef157191bae",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "1fc3ea3d651651808fa207cef5050103"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "c40807c00b805bf5b873897e3ac8fe67": "Assets/Materials/Density Test/Pillar.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "c40807c00b805bf5b873897e3ac8fe67"
+  }
+}

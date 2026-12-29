@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using xg;
+using xg.editor;
 using xg.imui;
 using xg.math;
 
@@ -66,13 +67,31 @@ namespace xgEditor.CoreCLR
         public bool Histogram;
         // The ground grid with the axis lines (remembered with the layout).
         public bool Grid = true;
+        // Marks the textures with far more texels than their distance needs, compared with DensityReference (both remembered with the
+        // layout).
+        public bool Density;
+        public DensityReference DensityReference;
         public bool Split;
         // With the split on, the popup edits B instead of A.
         public bool EditB;
         // The split line, 0..1 across the view.
         public float SplitPosition = 0.5f;
 
-        public bool Active => !A.IsDefault || Histogram || Split;
+        public void Save(System.Text.Json.Nodes.JsonObject state)
+        {
+            state["grid"] = Grid;
+            state["density"] = Density;
+            state["densityNeighbours"] = DensityReference == DensityReference.Neighbours;
+        }
+
+        public void Load(System.Text.Json.Nodes.JsonObject state)
+        {
+            Grid = LayoutState.Flag(state, "grid", true);
+            Density = LayoutState.Flag(state, "density", false);
+            DensityReference = LayoutState.Flag(state, "densityNeighbours", false) ? DensityReference.Neighbours : DensityReference.Target;
+        }
+
+        public bool Active => !A.IsDefault || Histogram || Density || Split;
     }
 
     internal static class ViewDebug
@@ -121,7 +140,7 @@ namespace xgEditor.CoreCLR
             ViewDebugSide side = options.EditB ? options.B : options.A;
             float headerHeight = Gui.MeasureText("A").y + 6.0f;
             int Grid(int count) => (count + 1) / 2;
-            int rows = Grid(ModeNames.Length) + Grid(FilterOrder.Length) + 2;
+            int rows = Grid(ModeNames.Length) + Grid(FilterOrder.Length) + (options.Density ? 4 : 3);
             int headers = 4;
             if (options.Split)
             {
@@ -207,6 +226,18 @@ namespace xgEditor.CoreCLR
             if (Cell("##debug_histogram", 1, Icon.Stats, "Histogram", "Show the exposed luminance of the view in stops around middle grey",
                 options.Histogram, ToggleDot.Check))
                 options.Histogram = !options.Histogram;
+            if (Cell("##debug_density", 0, Icon.None, "Density Analysis", "Mark the textures with far more texels than they need at their distance",
+                options.Density, ToggleDot.Check, true))
+                options.Density = !options.Density;
+            else if (options.Density)
+            {
+                if (Cell("##debug_density_target", 0, Icon.None, "Target", "Compare with the Texture Density Target of Project Settings > Rendering",
+                    options.DensityReference == DensityReference.Target, ToggleDot.Radio))
+                    options.DensityReference = DensityReference.Target;
+                if (Cell("##debug_density_neighbours", 1, Icon.None, "Neighbours", "Compare with the other textures around the same distance",
+                    options.DensityReference == DensityReference.Neighbours, ToggleDot.Radio))
+                    options.DensityReference = DensityReference.Neighbours;
+            }
             Header("A/B Split");
             if (Cell("##debug_split", 0, Icon.Split, "Split", "Show a second version of the view right of a split line you can drag",
                 options.Split, ToggleDot.Check, true))

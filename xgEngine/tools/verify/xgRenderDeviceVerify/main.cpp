@@ -1201,6 +1201,145 @@ namespace {
         XG_CHECK(_problems == problems);
     }
 
+    // Boxes with textures of known sizes on every side: what GetRenderViewDensity measures of them in every debug view mode, with a
+    // perspective and an orthographic camera, and that measuring leaves the picture as it is.
+    template <typename DeviceType, typename... Arguments>
+    void TestDensity(const char* name, Arguments&&... arguments)
+    {
+        const int problems = _problems;
+        HiddenWindow window;
+        RendererCore renderer(xgMakeUnique<DeviceType>(std::forward<Arguments>(arguments)...), name);
+        const bool ready = renderer.Initialize(window);
+        XG_CHECK(ready);
+        if (!ready)
+            return;
+        const uint64_t shader = CreateSurface(renderer);
+        auto material = [&](int32_t width, int32_t height) {
+            MaterialDesc desc = {};
+            desc.Shader = shader;
+            desc.Params[0] = desc.Params[1] = desc.Params[2] = 0.6f;
+            if (width > 0)
+            {
+                const std::vector<uint8_t> texels(static_cast<size_t>(width) * height * 4, 200);
+                const TextureMip mip = { texels.data(), texels.size(), static_cast<uint32_t>(width) * 4 };
+                TextureDesc picture = {};
+                picture.Width = width;
+                picture.Height = height;
+                picture.Format = TextureFormat::RGBA8;
+                picture.MipCount = 1;
+                desc.Textures[0] = renderer.CreateTexture(&picture, &mip);
+                XG_CHECK(desc.Textures[0] != 0);
+            }
+            return renderer.CreateMaterial(&desc);
+        };
+        struct Expected
+        {
+            uint64_t Material;
+            float Position[3];
+            float Size;
+            float Turn;
+            bool Hidden;
+            // 0: not in the results.
+            float TexelsPerMetre;
+            int32_t Width;
+        };
+        const uint64_t square = material(512, 512);
+        const Expected boxes[] = {
+            { square, { -3.0f, 0.0f, 0.0f }, 1.0f, 0.0f, false, 512.0f, 512 },
+            { material(256, 256), { 0.0f, 0.0f, 10.0f }, 2.0f, 0.0f, false, 128.0f, 256 },
+            { material(1024, 256), { 3.0f, 0.0f, 0.0f }, 1.0f, 0.0f, false, 512.0f, 1024 },
+            { square, { 0.0f, 0.0f, -4.0f }, 1.0f, 0.0f, true, 0.0f, 0 },
+            { 0, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, false, 0.0f, 0 },
+            { square, { 0.0f, 2.5f, 2.0f }, 1.0f, 0.9f, false, 512.0f, 512 },
+            { material(0, 0), { 0.0f, -2.5f, 2.0f }, 1.0f, 0.0f, false, 1.0f, 0 },
+            { square, { 0.0f, 0.0f, 20.0f }, 1.0f, 0.0f, false, 0.0f, 0 },
+        };
+        constexpr uint32_t count = static_cast<uint32_t>(std::size(boxes));
+        const uint64_t box = CreateBox(renderer, true);
+        std::vector<SceneDraw> draws(count);
+        std::vector<uint32_t> slots(count);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            slots[i] = i;
+            SceneDraw& draw = draws[i];
+            if (boxes[i].Size == 0.0f)
+                continue;
+            draw.Mesh = box;
+            draw.Material = boxes[i].Material;
+            draw.World[0] = draw.World[10] = std::cos(boxes[i].Turn) * boxes[i].Size;
+            draw.World[2] = -std::sin(boxes[i].Turn) * boxes[i].Size;
+            draw.World[8] = -draw.World[2];
+            draw.World[5] = boxes[i].Size;
+            for (int k = 0; k < 3; ++k)
+                draw.World[12 + k] = boxes[i].Position[k];
+            draw.World[15] = 1.0f;
+            draw.Flags = boxes[i].Hidden ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+        }
+        renderer.UpdateSceneDraws(slots.data(), draws.data(), count, count);
+        const uint64_t view = renderer.CreateRenderView(480, 270);
+        renderer.SetRenderViewFlags(view, static_cast<RenderViewFlags>(static_cast<uint32_t>(RenderViewFlags::PlayerView) | static_cast<uint32_t>(RenderViewFlags::HideEditorHidden)));
+        RenderViewCamera camera = {};
+        camera.Eye = Vec3(0.0f, 0.0f, -10.0f);
+        camera.Up = Vec3(0.0f, 1.0f, 0.0f);
+        camera.FovY = 0.9f;
+        camera.NearZ = 0.1f;
+        camera.FarZ = 200.0f;
+        renderer.SetRenderViewCamera(view, &camera);
+        std::vector<uint8_t> plain(480 * 270 * 4);
+        std::vector<uint8_t> measuredPicture(plain.size());
+        float worst = 0.0f;
+        for (uint32_t run = 0; run <= static_cast<uint32_t>(RenderViewDebugMode::LitEdges) + 2; ++run)
+        {
+            const uint32_t mode = run <= static_cast<uint32_t>(RenderViewDebugMode::LitEdges) ? run : 0;
+            const bool orthographic = run == static_cast<uint32_t>(RenderViewDebugMode::LitEdges) + 1;
+            XG_CHECK(renderer.SetRenderBasePipeline(rg::AllViewKinds, run == static_cast<uint32_t>(RenderViewDebugMode::LitEdges) + 2 ? "xg.Deferred" : "xg.Forward"));
+            renderer.SetRenderViewProjection(view, orthographic ? 5.0f : 0.0f);
+            RenderViewDensity info = {};
+            info.Size = sizeof(info);
+            RenderViewDensityItem items[count] = {};
+            uint32_t found = 0;
+            for (const RenderViewDebugFlags flags : { RenderViewDebugFlags::None, RenderViewDebugFlags::Density })
+            {
+                const RenderViewDebug debug = { sizeof(RenderViewDebug), mode, static_cast<uint32_t>(flags), 0, 0 };
+                renderer.SetRenderViewDebug(view, &debug);
+                for (int frame = 0; frame < 4; ++frame)
+                {
+                    renderer.SubmitUI(nullptr);
+                    renderer.Render();
+                }
+                XG_CHECK(renderer.ReadRenderView(view, flags == RenderViewDebugFlags::None ? plain.data() : measuredPicture.data(), plain.size()));
+                found = renderer.GetRenderViewDensity(view, &info, items, count);
+                XG_CHECK(flags != RenderViewDebugFlags::None || (found == 0 && info.Frame == 0));
+            }
+            XG_CHECK(plain == measuredPicture);
+            uint32_t expected = 0;
+            for (const Expected& e : boxes)
+                expected += e.TexelsPerMetre > 0.0f ? 1 : 0;
+            XG_CHECK(found == expected && info.Frame != 0 && info.Width == 480 && info.Height == 270 && info.Orthographic == (orthographic ? 1u : 0u));
+            XG_CHECK(std::fabs(info.MetresPerPixel - (orthographic ? 10.0f : 2.0f * std::tan(0.45f)) / 270.0f) < 1e-5f);
+            for (uint32_t i = 0; i < (std::min)(found, count); ++i)
+            {
+                const RenderViewDensityItem& item = items[i];
+                XG_CHECK(item.Slot < count);
+                const Expected& e = boxes[(std::min)(item.Slot, count - 1)];
+                XG_CHECK(e.TexelsPerMetre > 0.0f && item.Material == e.Material && item.Width == e.Width && (item.Texture != 0) == (e.Width != 0));
+                if (e.Width == 0)
+                    continue;
+                worst = (std::max)(worst, std::fabs(item.TexelsPerMetre / e.TexelsPerMetre - 1.0f));
+                const float distance = e.Position[2] + 10.0f;
+                XG_CHECK(item.Distance > distance - e.Size && item.Distance < distance + e.Size * 0.6f);
+                const float scale = orthographic ? 5.0f : std::tan(0.45f) * distance;
+                const float middle[2] = { 0.5f + e.Position[0] / (scale * 480.0f / 270.0f) * 0.5f, 0.5f - e.Position[1] / scale * 0.5f };
+                XG_CHECK(std::fabs((item.Rect[0] + item.Rect[2]) * 0.5f - middle[0]) < 0.03f && std::fabs((item.Rect[1] + item.Rect[3]) * 0.5f - middle[1]) < 0.03f);
+                const float height = e.Size * 0.5f / scale;
+                XG_CHECK(item.Rect[3] - item.Rect[1] > height * 0.8f && item.Rect[3] - item.Rect[1] < height * 1.6f);
+            }
+        }
+        std::printf("  %s: texels per metre at most %.2f%% off\n", name, worst * 100.0f);
+        XG_CHECK(worst < 0.01f);
+        XG_CHECK(_problems == problems);
+    }
+
     // A box of the shadow scene: a unit cube turned and stretched by World, and the way back for rays.
     struct SolidBox
     {
@@ -3251,6 +3390,8 @@ int main(int argc, char** argv)
             TestMoodPictures<rhi::DX12Device>("RendererDX12");
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::DX12Device>("RendererDX12");
+        if (!software && runs("density"))
+            TestDensity<rhi::DX12Device>("RendererDX12");
         if (!software && (only.empty() || only.rfind("soft", 0) == 0))
             TestSoftShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
         if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))
@@ -3280,6 +3421,8 @@ int main(int argc, char** argv)
             TestMoodPictures<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && runs("cascadeview"))
             TestCascadeView<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && runs("density"))
+            TestDensity<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && (only.empty() || only.rfind("soft", 0) == 0))
             TestSoftShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
         if (!software && (only.empty() || only.rfind("keptsoft", 0) == 0))

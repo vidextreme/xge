@@ -297,6 +297,12 @@ namespace xg {
         return 0x4869737400000000ull ^ viewId;
     }
 
+    // The ReadbackStore key of a view's texture density samples.
+    inline uint64_t DensityReadbackKey(uint64_t viewId)
+    {
+        return 0x44656E7300000000ull ^ viewId;
+    }
+
     // The draw lists of a view that can be culled on the GPU: its scene and material draws against the camera, and the
     // scene's against the sun shadow.
     // SceneLate: the scene draws the occlusion test adds after the depth of Scene's.
@@ -435,6 +441,9 @@ namespace xg {
         rhi::PipelineHandle WireframePipeline;
         // The texture density debug view (scene.density.hlsl).
         rhi::PipelineHandle DensityPipeline;
+        // Measures texture density (scene.density.measure.hlsl) into DensityFormat.
+        static constexpr rhi::Format DensityFormat = rhi::Format::R32G32B32A32Float;
+        rhi::PipelineHandle DensityMeasurePipeline;
         // The wireframe's lines over the finished view (scene.wireframe.lit.hlsl).
         rhi::PipelineHandle LitWireframePipeline;
         // LitPipeline as edges, for the lit edges debug view and what has no RenderShader::Edges yet.

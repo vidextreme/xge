@@ -8,6 +8,7 @@
 #include "xgMeshRenderer.h"
 #include "xgLights.h"
 #include "xgArchetypeDriver.h"
+#include "xgSceneDriver.h"
 #include <cstring>
 #include "xgScriptEngine.h"
 
@@ -310,6 +311,31 @@ XG_MODULE_EXPORT bool XG_ResourceGetTexture(xg::ScriptEngine* engine, uint64_t h
         return false;
     *outInfo = *info;
     return true;
+}
+
+// The loaded "texture" resource with this renderer texture: its ID and its info. False when no resource made the texture.
+XG_MODULE_EXPORT bool XG_ResourceFindTexture(xg::ScriptEngine* engine, uint64_t textureId, xg::ResourceID* outId, xg::TextureResourceInfo* outInfo)
+{
+    xg::ResourceSystem* resources = ResourcesOf(engine);
+    if (!resources || textureId == 0 || !outId || !outInfo)
+        return false;
+    const auto matches = [](const void* data, const void* user) {
+        return static_cast<const xg::TextureResourceInfo*>(data)->TextureId == *static_cast<const uint64_t*>(user);
+    };
+    const xg::ResourceTypeID type = resources->FindType(xg::TextureResourceType);
+    const xg::ResourceHandle handle = type != 0 ? resources->FindLoaded(type, matches, &textureId, outId) : 0;
+    const auto* info = handle != 0 ? static_cast<const xg::TextureResourceInfo*>(resources->GetData(handle)) : nullptr;
+    if (!info)
+        return false;
+    *outInfo = *info;
+    return true;
+}
+
+// The actors that own slots of the scene's draws (0 for one without).
+XG_MODULE_EXPORT void XG_SceneDrawOwners(xg::ScriptEngine* engine, uint32_t moduleId, const uint32_t* slots, uint64_t* actors, uint32_t count)
+{
+    if (const xg::SceneDriver* driver = engine ? engine->GetSubsystem<xg::SceneDriver>(moduleId) : nullptr)
+        driver->GetDrawOwners(slots, actors, count);
 }
 
 // Copies the summary of a Ready "model" resource. False for other types or states.

@@ -272,7 +272,7 @@ namespace xg
         _drawCount += static_cast<int32_t>(_draws.size()) - static_cast<int32_t>(state.Draws.size());
         _materialDrawCount += materialDraws - state.MaterialDraws;
         state.MaterialDraws = materialDraws;
-        list.Assign(state.Draws, _draws.data(), _draws.size());
+        list.Assign(state.Draws, _draws.data(), _draws.size(), owner);
     }
 
     void MeshRenderSystemImpl::Update(Renderer* renderer, SceneDrawList& list)

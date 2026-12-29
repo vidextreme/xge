@@ -80,22 +80,23 @@ namespace xgEditor.CoreCLR
             UpdateCamera();
         }
 
-        public System.Text.Json.Nodes.JsonObject? SaveState() => new()
+        public System.Text.Json.Nodes.JsonObject? SaveState()
         {
-            ["eye"] = new System.Text.Json.Nodes.JsonObject
+            System.Text.Json.Nodes.JsonObject state = new() { ["eye"] = new System.Text.Json.Nodes.JsonObject
             {
                 ["pivot"] = new System.Text.Json.Nodes.JsonArray(MathF.Round(_pivot.x, 4), MathF.Round(_pivot.y, 4), MathF.Round(_pivot.z, 4)),
                 ["yaw"] = MathF.Round(_yaw, 4),
                 ["pitch"] = MathF.Round(_pitch, 4),
                 ["distance"] = MathF.Round(_distance, 4),
                 ["orthographic"] = Orthographic,
-            },
-            ["grid"] = DebugView.Grid,
-        };
+            } };
+            DebugView.Save(state);
+            return state;
+        }
 
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
         {
-            DebugView.Grid = LayoutState.Flag(state, "grid", true);
+            DebugView.Load(state);
             if (state["eye"] is not System.Text.Json.Nodes.JsonObject eye)
                 return;
             if (eye["pivot"] is System.Text.Json.Nodes.JsonArray { Count: 3 } pivot)

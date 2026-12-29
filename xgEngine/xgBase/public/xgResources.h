@@ -199,5 +199,9 @@ namespace xg
         // Goes up whenever a held resource may answer differently: one finished loading or failed, went stale, or a type was
         // registered or unregistered. While it stays the same, so do GetState, GetData and IsStale of the handles you hold.
         virtual uint64_t GetChangeVersion() const = 0;
+
+        // The first Ready resource of a type whose data matches (0: none), and its ID (id may be null). Adds no reference. Main
+        // thread only.
+        virtual ResourceHandle FindLoaded(ResourceTypeID type, bool (*matches)(const void* data, const void* user), const void* user, ResourceID* id) const = 0;
     };
 }

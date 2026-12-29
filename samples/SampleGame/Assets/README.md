@@ -73,6 +73,14 @@ Open [Scenes/ChoreoGraph](Scenes/ChoreoGraph.xcs), double-click [GateShow](Chore
 - **Walk Through** shows its Halfway signal, which starts Lower the Lantern.
 - Press **Preview** in the panel to try it without Play. Move By really runs there, Open Gate is acted out.
 
+## Texture density
+
+Open [Scenes/DensityTest](Scenes/DensityTest.xcs) and turn on **Density Analysis** in the view popup of the Scene or Game panel. It works in every view mode, and without Play.
+
+- Die and Die 2 (8 times the project's target), Block and Block 2, and Pillar get boxes: their textures are larger than they need. Ground, Crate, Wood Box, Stone and Tile are fine, and Plain has no texture.
+- Switch between **Target** and **Neighbours** to compare with the project's target or with the objects around the same distance.
+- The target is in **Project Settings > Rendering > Texture Density Target**. Set it to 1024 and only the dice stay marked.
+
 ## Render features
 
 These show in the Scene and Game panels; there is no actor to select.

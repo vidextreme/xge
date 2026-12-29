@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "a030ba3fc3c35ada92244d809911ff0f",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "9fbfd8a475625626b9842eb750fc47be"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "b3d9463eea355e52aec15f7951db42ab": "Assets/Materials/Density Test/Die.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "b3d9463eea355e52aec15f7951db42ab"
+  }
+}

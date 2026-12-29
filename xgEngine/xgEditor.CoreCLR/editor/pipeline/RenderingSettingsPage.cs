@@ -179,7 +179,13 @@ namespace xgEditor.CoreCLR
                     value => file.Set(PipelineRuntime.BudgetKey, value),
                     value => value < 0 ? "Can't be negative" : null,
                     "Pipeline variants the project may have before the renderer warns (0 = no budget); the Frame panel shows the count",
-                    "pipeline variants budget shaders permutations"));
+                    "pipeline variants budget shaders permutations"))
+                .Add(Setting.Int(PipelineRuntime.DensityTargetKey, "Texture Density Target",
+                    () => file.GetInt(PipelineRuntime.DensityTargetKey, PipelineRuntime.DefaultDensityTarget),
+                    value => file.Set(PipelineRuntime.DensityTargetKey, value),
+                    value => value < 1 ? "Has to be at least 1" : null,
+                    "Texels per metre the project's textures aim for. Density Analysis in the Scene and Game views marks textures with more than twice as many",
+                    "texture density texel texels per metre meter target analysis size memory"));
             return BuildProfiles.Active is { } active ? [pipelines, moods, quality, Textures(driver, active)] : [pipelines, moods, quality];
         }
 

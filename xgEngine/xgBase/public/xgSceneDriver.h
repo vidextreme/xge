@@ -30,5 +30,9 @@ namespace xg
 
         // Loads the navigation backend module (empty or null unloads it).
         virtual bool SetNavigationBackend(const char* path) = 0;
+
+        // The actors whose mesh renderers or object drivers own these slots of the scene's draws (Renderer::UpdateSceneDraws); 0 for
+        // a slot without one. Main thread only.
+        virtual void GetDrawOwners(const uint32_t* slots, uint64_t* actors, uint32_t count) const = 0;
     };
 }

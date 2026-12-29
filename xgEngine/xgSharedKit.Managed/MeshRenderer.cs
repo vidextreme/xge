@@ -160,6 +160,17 @@ namespace xg
                 Native.SetEditorSelected(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
         }
 
+        // The actors that own slots of the scene's draws, by a mesh renderer or an object (0 for a slot without one).
+        public static unsafe void GetDrawOwners(ReadOnlySpan<uint> slots, Span<ulong> actors)
+        {
+            actors.Clear();
+            if (ScriptRuntime._enginePtr == 0)
+                return;
+            fixed (uint* s = slots)
+            fixed (ulong* a = actors)
+                Native.DrawOwners(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, s, a, (uint)Math.Min(slots.Length, actors.Length));
+        }
+
         // Editor preview of an unsaved material: the actor's parts drawing this material draw rendererMaterial instead
         // (0 removes the override).
         public static unsafe void SetEditorMaterialOverride(ActorID actor, ResourceGUID material, ulong rendererMaterial)
@@ -172,6 +183,9 @@ namespace xg
         {
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderSetEditorOverride")]
             public static unsafe partial void SetEditorOverride(nint engine, uint moduleId, ulong actor, ResourceGUID* material, ulong rendererMaterial);
+
+            [LibraryImport("xgScriptNative", EntryPoint = "XG_SceneDrawOwners")]
+            public static unsafe partial void DrawOwners(nint engine, uint moduleId, uint* slots, ulong* actors, uint count);
 
             [LibraryImport("xgScriptNative", EntryPoint = "XG_MeshRenderStats")]
             public static partial int Stats(nint engine, uint moduleId, out int materialDraws);

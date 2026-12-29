@@ -43,6 +43,7 @@ namespace xg
         uint32_t Invalidate(const ResourceGUID* file) override;
         bool IsStale(ResourceHandle handle) const override;
         uint64_t GetChangeVersion() const override { return _changeVersion; }
+        ResourceHandle FindLoaded(ResourceTypeID type, bool (*matches)(const void* data, const void* user), const void* user, ResourceID* id) const override;
 
     private:
         bool FindFile(const ResourceGUID& file, const char* extension, std::filesystem::path& out);

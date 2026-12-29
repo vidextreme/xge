@@ -32,9 +32,14 @@ namespace xgEditor.CoreCLR
             ClearColor = _fixedClear;
         }
 
-        public System.Text.Json.Nodes.JsonObject? SaveState() => new() { ["grid"] = DebugView.Grid };
+        public System.Text.Json.Nodes.JsonObject? SaveState()
+        {
+            System.Text.Json.Nodes.JsonObject state = new();
+            DebugView.Save(state);
+            return state;
+        }
 
-        public void LoadState(System.Text.Json.Nodes.JsonObject state) => DebugView.Grid = LayoutState.Flag(state, "grid", true);
+        public void LoadState(System.Text.Json.Nodes.JsonObject state) => DebugView.Load(state);
 
         public override string Title => "Game";
         public override string? MenuPath => "General/Game";
@@ -48,6 +53,9 @@ namespace xgEditor.CoreCLR
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
         protected override uint ViewFlags => SceneViews.FlagUseMainCamera;
+        // Above the camera's name.
+        protected override float OverlayBottom => 30.0f;
+        protected override bool ClickSelects => PlayMode.State != PlayState.Playing;
 
         protected override void UpdateView()
         {

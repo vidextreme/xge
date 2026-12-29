@@ -25,7 +25,9 @@ namespace xgEditor.CoreCLR
         // The SoftShadows name in lowercase; missing = by quality tier.
         public const string SoftShadowsKey = "softShadows";
         public const string MoodKey = "defaultMood";
+        public const string DensityTargetKey = "textureDensityTarget";
         public const int DefaultBudget = 512;
+        public const int DefaultDensityTarget = 512;
 
         private sealed class DraftState
         {
@@ -55,6 +57,7 @@ namespace xgEditor.CoreCLR
         private static string _sentMood = string.Empty;
         private static uint _budget = DefaultBudget;
         private static uint? _sentBudget;
+        private static int _densityTarget = DefaultDensityTarget;
 
         // The tier the Pipeline Editor previews (not saved); null runs the project's tier.
         public static RenderQualityTier? EditorTier { get; set; }
@@ -65,6 +68,8 @@ namespace xgEditor.CoreCLR
         public static int ProjectLightShadowAtlas => _lightShadowAtlas;
         public static int ProjectShadowResolution => _shadowResolution;
         public static SoftShadows ProjectSoftShadows => _softShadows;
+        // Texels per metre the project's textures aim for (Density Analysis).
+        public static int ProjectDensityTarget => _densityTarget;
         // The project's default mood by asset GUID (empty: none).
         public static string ProjectMood => _mood;
         public static RenderQualityTier Tier => EditorTier ?? _tier;
@@ -200,6 +205,7 @@ namespace xgEditor.CoreCLR
             _mood = string.Empty;
             SendMood(_mood);
             _budget = DefaultBudget;
+            _densityTarget = DefaultDensityTarget;
             SendBudget(_budget);
             Assign(RenderPipelineSlot.Default, string.Empty);
             Assign(RenderPipelineSlot.Scene, string.Empty);
@@ -320,6 +326,7 @@ namespace xgEditor.CoreCLR
             _softShadows = ParseSoftShadows(file.GetString(SoftShadowsKey));
             _mood = file.GetString(MoodKey);
             _budget = (uint)Math.Max(file.GetInt(BudgetKey, DefaultBudget), 0);
+            _densityTarget = Math.Max(file.GetInt(DensityTargetKey, DefaultDensityTarget), 1);
         }
     }
 }

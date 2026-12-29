@@ -177,6 +177,14 @@ namespace xg
             return ScriptRuntime._enginePtr != 0 && XG_ResourceGetTexture(ScriptRuntime._enginePtr, handle.Value, out info);
         }
 
+        // The loaded texture resource a renderer texture belongs to. False when no resource made it (runtime and render textures).
+        public static bool FindTexture(ulong textureId, out ResourceID id, out TextureInfo info)
+        {
+            id = default;
+            info = default;
+            return ScriptRuntime._enginePtr != 0 && XG_ResourceFindTexture(ScriptRuntime._enginePtr, textureId, out id, out info);
+        }
+
         // The engine's texture resource type (registered when a renderer exists): breadcrumb <asset guid>/<texture item guid>.
         public const string TextureType = "texture";
 
@@ -339,6 +347,10 @@ namespace xg
         [LibraryImport(NativeLib, EntryPoint = "XG_ResourceGetModelPart")]
         [return: MarshalAs(UnmanagedType.U1)]
         private static partial bool XG_ResourceGetModelPart(nint engine, ulong handle, int index, out ModelPartInfo part);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_ResourceFindTexture")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool XG_ResourceFindTexture(nint engine, ulong textureId, out ResourceID id, out TextureInfo info);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_ResourceGetTexture")]
         [return: MarshalAs(UnmanagedType.U1)]

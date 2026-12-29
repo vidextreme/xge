@@ -655,7 +655,8 @@ namespace xg {
             if (list.Draws.empty() || !resources.LitPipeline)
                 return;
             const rhi::PipelineHandle debug = with ? with : mode == DrawMode::GBuffer ? rhi::PipelineHandle{} : DebugPipeline(resources, counts.DebugMode);
-            const bool density = debug && debug == resources.DensityPipeline;
+            const bool measure = debug && debug == resources.DensityMeasurePipeline;
+            const bool density = measure || (debug && debug == resources.DensityPipeline);
             uint32_t drawn = 0;
             uint32_t culled = 0;
             rhi::PipelineHandle bound;
@@ -686,8 +687,9 @@ namespace xg {
                     return true;
                 const RenderMaterial* material = resources.FindMaterial(draw.Material);
                 MaterialConstants constants = {};
-                constants.Textures[0] = resources.TextureIndex(counts.DebugTexture);
-                constants.Textures[1] = resources.TextureIndex(material ? SampledTexture(material->Textures[0], counts) : 0);
+                const uint32_t own = resources.TextureIndex(material ? SampledTexture(material->Textures[0], counts) : 0);
+                constants.Textures[0] = measure ? own : resources.TextureIndex(counts.DebugTexture);
+                constants.Textures[1] = own;
                 return commands.SetConstants(&constants, sizeof(constants));
             }, drawn, culled);
             CountDraws(counts, drawn, culled);
@@ -2520,6 +2522,49 @@ namespace xg {
             RenderResources& _resources;
         };
 
+        // View.Density: the scene draws measured for Renderer::GetRenderViewDensity (RenderViewDebugFlags::Density) in a quarter-size
+        // target with its own depth, read back. Culled apart from the view, so it is the same in every debug view mode.
+        class DensityFeature final : public rg::RenderFeature
+        {
+        public:
+            explicit DensityFeature(RenderResources& resources) : RenderFeature("View.Density", rg::FeatureScope::View), _resources(resources) {}
+
+            void SetupView(rg::ViewSetup& setup) override
+            {
+                ViewData& view = *setup.View.Find<ViewData>();
+                RenderViewState* state = view.View;
+                if ((static_cast<uint32_t>(state->DebugFlags) & static_cast<uint32_t>(RenderViewDebugFlags::Density)) == 0 || !_resources.DensityMeasurePipeline
+                    || !_resources.Readbacks || state->Width == 0 || state->Height == 0 || !ShowsSceneDraws(_resources, *state))
+                    return;
+                rg::PassBuilder pass = setup.Graph.AddPass("View.Density");
+                pass.SetGroup(view.Group);
+                rg::TextureInfo info;
+                info.Name = "Density Samples";
+                info.Size = rg::SizeMode::Absolute;
+                info.Width = (state->Width + 3) / 4;
+                info.Height = (state->Height + 3) / 4;
+                info.Format = RenderResources::DensityFormat;
+                const float none[4] = {};
+                const rg::TextureRef samples = pass.WriteColor(pass.CreateTexture(info), rhi::LoadOp::Clear, none);
+                rg::TextureInfo depth = info;
+                depth.Name = "Density Depth";
+                depth.Format = RenderResources::DepthFormat;
+                pass.WriteDepth(pass.CreateTexture(depth), rhi::LoadOp::Clear, 1.0f);
+                RenderResources* resources = &_resources;
+                const ViewData* data = &view;
+                pass.SetExecute([resources, state, data](rg::PassContext& context) {
+                    const RenderWorld& world = resources->WorldOf(*state);
+                    RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, {} }, data->ViewProjection,
+                        HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, {}, DrawMode::Forward, resources->DensityMeasurePipeline);
+                });
+                _resources.Readbacks->Request(setup.Graph, DensityReadbackKey(state->Id), samples, RenderResources::DensityFormat, info.Width, info.Height,
+                    0, 0, info.Width, info.Height, "View.Density Readback");
+            }
+
+        private:
+            RenderResources& _resources;
+        };
+
         class GridFeature final : public rg::RenderFeature
         {
         public:
@@ -3129,6 +3174,7 @@ namespace xg {
             AddGapFeature(pipeline, resources, external, XG_RenderGapAfterPost);
             pipeline.Add(xgMakeUnique<SurfaceUIFeature>(resources, false));
             pipeline.Add(xgMakeUnique<LitWireframeFeature>(resources));
+            pipeline.Add(xgMakeUnique<DensityFeature>(resources));
             pipeline.Add(xgMakeUnique<GridFeature>(resources));
             pipeline.Add(xgMakeUnique<DebugLinesFeature>(resources));
             AddGapFeature(pipeline, resources, external, XG_RenderGapOverlay);

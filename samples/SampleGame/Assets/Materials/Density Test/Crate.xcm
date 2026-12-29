@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "14e4b9c1b0a1553492d5645e2effca63",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "37376e87783c5a459cf5558dcbf9bb17"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "eb1a919c048a587cb74b53e7993467be": "Assets/Materials/Density Test/Crate.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "eb1a919c048a587cb74b53e7993467be"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "403bfb5e09a456b0bf719e9e610799b2",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "13f25b86d0f656f0a4093d1a508fb2a6"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "ca9c2b76b5d758baaf3fd04b961890c8": "Assets/Materials/Density Test/Wood.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "ca9c2b76b5d758baaf3fd04b961890c8"
+  }
+}

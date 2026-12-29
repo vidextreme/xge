@@ -681,6 +681,8 @@ namespace xg {
         None = 0,
         // Read the view's exposed luminance back each frame for GetRenderViewHistogram.
         Histogram = 1,
+        // Measure the texture density of the scene's draws each frame for GetRenderViewDensity, in any debug view mode.
+        Density = 2,
     };
 
     struct RenderViewDebug
@@ -718,6 +720,44 @@ namespace xg {
         uint32_t Bins[RenderViewHistogramBins];
     };
     static_assert(sizeof(RenderViewHistogram) == 296, "RenderViewHistogram is mirrored in managed code");
+
+    // What a view's texture density was measured with.
+    struct RenderViewDensity
+    {
+        // Set by the caller (sizeof(RenderViewDensity)).
+        uint32_t Size;
+        // 1 for an orthographic camera.
+        uint32_t Orthographic;
+        // The frame it was measured in.
+        uint64_t Frame;
+        // The view's size in pixels.
+        uint32_t Width;
+        uint32_t Height;
+        // Metres one pixel covers: at any distance of an orthographic camera, else at a distance of one metre.
+        float MetresPerPixel;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(RenderViewDensity) == 32, "RenderViewDensity is mirrored in managed code");
+
+    // A scene draw a view shows, measured over the pixels it covers.
+    struct RenderViewDensityItem
+    {
+        // The draw's slot (UpdateSceneDraws).
+        uint32_t Slot;
+        // Pixels counted (a quarter of the view's in each direction).
+        uint32_t Samples;
+        uint64_t Material;
+        // The material's first texture (0: it has none) and its size.
+        uint64_t Texture;
+        int32_t Width;
+        int32_t Height;
+        // Texels of the full-size texture per metre of surface (the log average), and the mean distance along the view.
+        float TexelsPerMetre;
+        float Distance;
+        // The part of the view it covers: left, top, right, bottom in 0..1.
+        float Rect[4];
+    };
+    static_assert(sizeof(RenderViewDensityItem) == 56, "RenderViewDensityItem is mirrored in managed code");
 
     class Renderer : public UIRenderTarget {
     public:
@@ -921,6 +961,10 @@ namespace xg {
         virtual void SetRenderViewTonemap(uint32_t viewKinds, int32_t curve) = 0;
         // The mood on top of a setting (by type id and setting name) for a camera at position (3 floats); 0 = none there.
         virtual uint64_t GetRenderMoodAt(const char* type, const char* setting, const float* position) const = 0;
+
+        // The measured draws of a view with RenderViewDebugFlags::Density, a few frames late: fills up to capacity items by slot
+        // and returns how many there are. info->Frame is 0 until the first measurement arrives.
+        virtual uint32_t GetRenderViewDensity(uint64_t viewId, RenderViewDensity* info, RenderViewDensityItem* items, uint32_t capacity) = 0;
     };
 
     // The label when there is no renderer.

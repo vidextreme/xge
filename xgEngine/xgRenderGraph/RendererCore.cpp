@@ -34,6 +34,7 @@
 #include "dxil.scene.lit.h"
 #include "dxil.scene.overdraw.h"
 #include "dxil.scene.density.h"
+#include "dxil.scene.density.measure.h"
 #include "dxil.scene.wireframe.h"
 #include "dxil.scene.wireframe.lit.h"
 #include "dxil.scene.shadow.h"
@@ -56,6 +57,7 @@
 #include "spv.scene.lit.h"
 #include "spv.scene.overdraw.h"
 #include "spv.scene.density.h"
+#include "spv.scene.density.measure.h"
 #include "spv.scene.wireframe.h"
 #include "spv.scene.wireframe.lit.h"
 #include "spv.scene.shadow.h"
@@ -462,6 +464,13 @@ namespace xg {
         _resources.DensityPipeline = CreatePipeline(rg::PipelineSource::BuiltIn, density);
         if (!_resources.DensityPipeline)
             xg::Log(xg::MessageType::Warning, "%s: the texture density pipeline failed to create; that view shows the materials", _name);
+        density.VS = Bytecode(shaders::dxil::_sceneDensityMeasureVS, sizeof(shaders::dxil::_sceneDensityMeasureVS), shaders::spirv::_sceneDensityMeasureVS, sizeof(shaders::spirv::_sceneDensityMeasureVS));
+        density.PS = Bytecode(shaders::dxil::_sceneDensityMeasurePS, sizeof(shaders::dxil::_sceneDensityMeasurePS), shaders::spirv::_sceneDensityMeasurePS, sizeof(shaders::spirv::_sceneDensityMeasurePS));
+        density.ColorFormat = RenderResources::DensityFormat;
+        density.DebugName = "Scene Density Samples";
+        _resources.DensityMeasurePipeline = CreatePipeline(rg::PipelineSource::BuiltIn, density);
+        if (!_resources.DensityMeasurePipeline)
+            xg::Log(xg::MessageType::Warning, "%s: the density samples pipeline failed to create; there is no density analysis", _name);
         rhi::GraphicsPipelineDesc edges = lit;
         edges.Wireframe = true;
         edges.DebugName = "Scene Lit Edges";
@@ -2592,7 +2601,8 @@ namespace xg {
         if (!view || !debug || debug->Size < offsetof(RenderViewDebug, Texture))
             return;
         view->DebugMode = debug->Mode <= static_cast<uint32_t>(RenderViewDebugMode::LitEdges) ? static_cast<RenderViewDebugMode>(debug->Mode) : RenderViewDebugMode::None;
-        view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags & static_cast<uint32_t>(RenderViewDebugFlags::Histogram));
+        view->DebugFlags = static_cast<RenderViewDebugFlags>(debug->Flags
+            & (static_cast<uint32_t>(RenderViewDebugFlags::Histogram) | static_cast<uint32_t>(RenderViewDebugFlags::Density)));
         view->DebugTexture = debug->Size >= sizeof(RenderViewDebug) ? debug->Texture : 0;
     }
 
@@ -2631,6 +2641,90 @@ namespace xg {
         histogram->Frame = result->Frame;
         histogram->Valid = histogram->Samples > 0 ? 1u : 0u;
         return histogram->Valid != 0;
+    }
+
+    uint32_t RendererCore::GetRenderViewDensity(uint64_t viewId, RenderViewDensity* info, RenderViewDensityItem* items, uint32_t capacity)
+    {
+        if (!info || info->Size < sizeof(RenderViewDensity))
+            return 0;
+        const uint32_t size = info->Size;
+        *info = {};
+        info->Size = size;
+        const RenderViewState* view = _resources.FindView(viewId);
+        if (!view || !_readbacks || (static_cast<uint32_t>(view->DebugFlags) & static_cast<uint32_t>(RenderViewDebugFlags::Density)) == 0)
+            return 0;
+        const rg::ReadbackStore::Result* result = _readbacks->Latest(DensityReadbackKey(viewId));
+        if (!result || result->Data.empty() || result->Format != RenderResources::DensityFormat)
+            return 0;
+        const bool orthographic = view->OrthographicSize > 0.0f;
+        const float fovY = view->Camera.FovY > 0.0f ? view->Camera.FovY : 1.0471976f;
+        const float nearZ = view->Camera.NearZ > 0.0f ? view->Camera.NearZ : 0.1f;
+        const float farZ = view->Camera.FarZ > nearZ ? view->Camera.FarZ : 100.0f;
+        info->Orthographic = orthographic ? 1u : 0u;
+        info->Frame = result->Frame;
+        info->Width = static_cast<uint32_t>(view->Width);
+        info->Height = static_cast<uint32_t>(view->Height);
+        info->MetresPerPixel = 2.0f * (orthographic ? view->OrthographicSize : std::tan(fovY * 0.5f)) / static_cast<float>((std::max)(info->Height, 1u));
+
+        struct Measured
+        {
+            uint32_t Samples = 0;
+            double Density = 0.0;
+            double Distance = 0.0;
+            uint32_t MinX = UINT32_MAX;
+            uint32_t MinY = UINT32_MAX;
+            uint32_t MaxX = 0;
+            uint32_t MaxY = 0;
+        };
+        const std::vector<SceneDraw>& draws = _resources.WorldOf(*view).Draws;
+        std::vector<Measured> measured(draws.size());
+        const float* texels = reinterpret_cast<const float*>(result->Data.data());
+        for (uint32_t y = 0; y < result->Height; ++y)
+            for (uint32_t x = 0; x < result->Width; ++x)
+            {
+                const float* texel = texels + (static_cast<size_t>(y) * result->Width + x) * 4;
+                const uint32_t slot = static_cast<uint32_t>(texel[0]);
+                if (slot == 0 || slot > measured.size() || !(texel[1] > 0.0f))
+                    continue;
+                Measured& entry = measured[slot - 1];
+                ++entry.Samples;
+                entry.Density += std::log(static_cast<double>(texel[1]));
+                entry.Distance += orthographic ? nearZ + texel[2] * (farZ - nearZ) : texel[3];
+                entry.MinX = (std::min)(entry.MinX, x);
+                entry.MinY = (std::min)(entry.MinY, y);
+                entry.MaxX = (std::max)(entry.MaxX, x);
+                entry.MaxY = (std::max)(entry.MaxY, y);
+            }
+        uint32_t count = 0;
+        for (uint32_t slot = 0; slot < measured.size(); ++slot)
+        {
+            const Measured& entry = measured[slot];
+            if (entry.Samples == 0)
+                continue;
+            if (items && count < capacity)
+            {
+                RenderViewDensityItem& item = items[count];
+                item = {};
+                item.Slot = slot;
+                item.Samples = entry.Samples;
+                item.Material = draws[slot].Material;
+                if (const RenderMaterial* material = _resources.FindMaterial(item.Material))
+                    if (const RenderTextureSlot* texture = _resources.FindTexture(material->Textures[0]))
+                    {
+                        item.Texture = material->Textures[0];
+                        item.Width = texture->Width;
+                        item.Height = texture->Height;
+                    }
+                item.TexelsPerMetre = static_cast<float>(std::exp(entry.Density / entry.Samples));
+                item.Distance = static_cast<float>(entry.Distance / entry.Samples);
+                item.Rect[0] = static_cast<float>(entry.MinX) / static_cast<float>(result->Width);
+                item.Rect[1] = static_cast<float>(entry.MinY) / static_cast<float>(result->Height);
+                item.Rect[2] = static_cast<float>(entry.MaxX + 1) / static_cast<float>(result->Width);
+                item.Rect[3] = static_cast<float>(entry.MaxY + 1) / static_cast<float>(result->Height);
+            }
+            ++count;
+        }
+        return count;
     }
 
     void RendererCore::SetSceneCameras(const SceneCamera* cameras, uint32_t count)

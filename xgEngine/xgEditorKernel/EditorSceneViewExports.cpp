@@ -135,6 +135,11 @@ XG_MODULE_EXPORT int32_t XG_EditorGetSceneViewHistogram(uint64_t id, void* histo
     return _sceneRenderer && histogram && _sceneRenderer->GetRenderViewHistogram(id, static_cast<xg::RenderViewHistogram*>(histogram)) ? 1 : 0;
 }
 
+XG_MODULE_EXPORT uint32_t XG_EditorGetSceneViewDensity(uint64_t id, void* info, void* items, uint32_t capacity)
+{
+    return _sceneRenderer && info ? _sceneRenderer->GetRenderViewDensity(id, static_cast<xg::RenderViewDensity*>(info), static_cast<xg::RenderViewDensityItem*>(items), capacity) : 0;
+}
+
 XG_MODULE_EXPORT uint64_t XG_EditorCreateMesh(const void* desc)
 {
     return _sceneRenderer && desc ? _sceneRenderer->CreateMesh(static_cast<const xg::MeshDesc*>(desc)) : 0;

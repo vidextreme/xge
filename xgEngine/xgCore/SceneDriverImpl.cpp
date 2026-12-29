@@ -230,6 +230,12 @@ namespace xg
         return _navigation && _navigation->SetBackendModule(path);
     }
 
+    void SceneDriverImpl::GetDrawOwners(const uint32_t* slots, uint64_t* actors, uint32_t count) const
+    {
+        for (uint32_t i = 0; slots && actors && i < count; ++i)
+            actors[i] = _sceneDraws.OwnerOf(slots[i]);
+    }
+
     bool SceneDriverImpl::GetCamera(ui::UICamera* camera)
     {
         const SceneCamera* main = _renderScene ? _renderScene->GetMainCamera() : nullptr;

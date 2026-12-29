@@ -591,6 +591,22 @@ View > Tool Windows > Frame (or the Pipeline Editor's Frame Graph button) opens 
 
 The Scene and Game panels have a view-debug popup: Lighting, Albedo, Normals, Roughness, Overdraw, False Color, Meshlets, Shadow Cascades, Ambient Occlusion, Wireframe, Lit Wireframe, Texture Density and Lit Edges modes, a luminance histogram, solo/without/before/after a feature, and an A/B split that compares two modes side by side. Ambient Occlusion shows how much ambient light corners and gaps leave: white is all of it, and everything is white without the feature in the pipeline. Wireframe draws the edges of every triangle, also those behind others; Lit Wireframe draws them over the lit frame, without the hidden ones; Lit Edges shows only the edges, in the colours of their materials and lights. Texture Density puts a coloured grid (A1 to H8, arrows up) on every surface: a cell is 128 texels of the material's first texture, or an eighth of the UV square without one, so even cell sizes mean even density. Tiling inside a surface shader isn't counted. **Grid** in the same popup hides the ground grid and the axis lines.
 
+#### Density Analysis
+
+**Density Analysis**, under Overlay in the same popup, finds textures that have more detail than their object needs. It works in every mode, Lit included, in the Scene and Game panels.
+
+- **Boxes** go around objects whose texture is too dense, with a number and how many times over it is. Yellow is more than 2 times, red is 4 times or more. Objects that share a texture share its number, and everything else is dimmed.
+- **Chart**: texels per pixel by distance. The line is what is expected at each distance, the band is half to twice that, and the dots are the objects.
+- **List**: the worst first, with the texture's size now and the size that would fit. "Keep" means that another object in view needs the size.
+- Point at a box or a row for the numbers. Click a row or a box to select the actor (in the Scene panel, click the box's label).
+
+| Compare with | An object is too dense when it has more than twice |
+|---|---|
+| **Target** | the project's texels per metre: Project Settings > Rendering > **Texture Density Target**, 512 at first |
+| **Neighbours** | the usual density of the objects around the same distance that use other textures. It needs at least 4 of them, otherwise the object isn't judged |
+
+Only what is in view counts, and only the material's first texture. Tiling inside a surface shader isn't counted, and materials without a texture are left out. Open `Scenes/DensityTest` in SampleGame to try it.
+
 ---
 
 ## Diagnostics

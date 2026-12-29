@@ -33,6 +33,7 @@ namespace xgEditor.CoreCLR
         private DebugSent _sentSplitDebug;
         private SceneViews.Histogram _histogram;
         private bool _histogramValid;
+        private readonly DensityOverlay _density = new();
         private ResourceHandle _densityGrid;
 
         private readonly record struct DebugSent(ulong View, uint Mode, uint Flags, ulong Feature, uint Filter, ulong Texture);
@@ -82,6 +83,12 @@ namespace xgEditor.CoreCLR
 
         // SceneViews.Flag* bits sent to the view (re-sent when they change).
         protected virtual uint ViewFlags => 0;
+
+        // Room at the bottom right of the view the density analysis leaves free.
+        protected virtual float OverlayBottom => 8.0f;
+
+        // Whether a click on a box of the density analysis selects its actor (the Scene view selects by its own click).
+        protected virtual bool ClickSelects => false;
 
         // Draws over the view (rect = the view in draw space).
         protected virtual void DrawOverlay(Rect rect)
@@ -174,7 +181,11 @@ namespace xgEditor.CoreCLR
                     SceneViews.SetDraws(_view, draws, (uint)_draws.Length);
                 _drawsView = _view;
             }
-            SendDebug(_view, DebugView.A, DebugView.Histogram, ref _sentDebug);
+            SendDebug(_view, DebugView.A, (DebugView.Histogram ? SceneViews.DebugHistogram : 0u) | (DebugView.Density ? SceneViews.DebugDensity : 0u), ref _sentDebug);
+            if (DebugView.Density)
+                _density.Update(_view, DebugView.DensityReference, PipelineRuntime.ProjectDensityTarget);
+            else
+                _density.Clear();
             _histogramValid = false;
             if (DebugView.Histogram)
             {
@@ -209,10 +220,10 @@ namespace xgEditor.CoreCLR
             return _densityGrid.Value != 0 && _densityGrid.State == ResourceState.Ready && Resources.GetTexture(_densityGrid, out TextureInfo info) ? info.TextureId : 0;
         }
 
-        private void SendDebug(ulong view, ViewDebugSide side, bool histogram, ref DebugSent sent)
+        private void SendDebug(ulong view, ViewDebugSide side, uint flags, ref DebugSent sent)
         {
             ulong feature = side.Filter == ViewFeatureFilter.All ? 0 : side.Feature;
-            var next = new DebugSent(view, (uint)side.Mode, histogram ? SceneViews.DebugHistogram : 0u, feature, feature == 0 ? 0u : (uint)side.Filter, ModeTexture(side.Mode));
+            var next = new DebugSent(view, (uint)side.Mode, flags, feature, feature == 0 ? 0u : (uint)side.Filter, ModeTexture(side.Mode));
             if (next == sent)
                 return;
             if (next.Mode != sent.Mode || next.Flags != sent.Flags || next.Texture != sent.Texture || next.View != sent.View)
@@ -257,7 +268,7 @@ namespace xgEditor.CoreCLR
                 _splitSetup = _splitView;
                 _splitDirty = false;
             }
-            SendDebug(_splitView, DebugView.B, false, ref _sentSplitDebug);
+            SendDebug(_splitView, DebugView.B, 0, ref _sentSplitDebug);
         }
 
         private void DestroySplitView()
@@ -297,9 +308,11 @@ namespace xgEditor.CoreCLR
             if (rect.Width < 120.0f || rect.Height < 80.0f || SceneViews.HasRenderer() == 0)
                 return;
             Painter draw = Gui.Draw;
+            if (DebugView.Density)
+                _density.Draw(draw, rect, rect.max.y - (DebugView.Histogram ? 112.0f : 8.0f), rect.max.y - OverlayBottom, ClickSelects, (_state.Flags & SceneViewFlags.Hovered) != 0);
             Rect button = Rect.FromXYWH(rect.max.x - 32.0f, rect.min.y + 6.0f, 26.0f, 24.0f);
             if (ToggleButton.Draw(draw, "##view_debug", button, Icon.View, null, null, null,
-                "Debug view, render features, luminance histogram and A/B split", DebugView.Active, true, ToggleDot.None).Clicked() || _openDebugPopup)
+                "Debug view, render features, luminance histogram, density analysis and A/B split", DebugView.Active, true, ToggleDot.None).Clicked() || _openDebugPopup)
                 Gui.OpenPopup("##view_debug_popup");
             _openDebugPopup = false;
             using (var popup = Gui.Popup("##view_debug_popup", new Vector2(MathF.Max(rect.max.x - ViewDebug.PopupWidth - 6.0f, rect.min.x), button.max.y + 4.0f), new Vector2(ViewDebug.PopupWidth, 0.0f)))
@@ -316,7 +329,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // XG_UI_TEST_VIEW_DEBUG=scene|game[:mode=<ViewDebugMode>][:histogram][:nogrid][:solo|without|before|after=<feature key>]
+        // XG_UI_TEST_VIEW_DEBUG=scene|game[:mode=<ViewDebugMode>][:histogram][:density|density=neighbours][:nogrid][:solo|without|before|after=<feature key>]
         // [:split=<ViewDebugMode>][:bsolo|bwithout|bbefore|bafter=<feature key>][:at=<0..1>][:popup]: applies at frame 60,
         // opens the options popup at 200 (popup) and logs the view's settings and histogram at 240.
         public static void Test(string spec, int frame)
@@ -347,6 +360,8 @@ namespace xgEditor.CoreCLR
                     debug.A.Mode = parsed;
                 debug.Histogram = options.Contains("histogram");
                 debug.Grid = !options.Contains("nogrid");
+                debug.Density = options.Contains("density") || Option("density") is not null;
+                debug.DensityReference = Option("density") == "neighbours" ? DensityReference.Neighbours : DensityReference.Target;
                 List<RenderFeatureInstanceInfo> features = RenderFeatures.GetInstances();
                 void Pick(ViewDebugSide side, string prefix)
                 {
@@ -387,6 +402,8 @@ namespace xgEditor.CoreCLR
                     filled += h.Bins[i] != 0 ? 1 : 0;
                 histogram = panel._histogramValid ? $"{h.Samples} samples in {filled} bins, average {h.AverageEV:0.00} EV (frame {h.Frame})" : "not read yet";
             }
+            if (debug.Density)
+                Debug.Log($"[Debug] Density {panel.Title}: {panel._density.Describe()}");
             Debug.Log($"[Debug] View debug {panel.Title}: view {panel.ViewId} A {panel.DebugView.A.Describe()}, histogram {histogram}, "
                 + $"split {(debug.Split ? $"view {panel._splitView} at {debug.SplitPosition:0.00} B {debug.B.Describe()}" : "off")}");
         }

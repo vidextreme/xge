@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "08d76851a07a5f00a08968b5abf36845",
+    "tags": [],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "8b191f14d24d527b9faac12bdd633774"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl",
+      "88e4f7213666565dbeedb43ca0422365": "Assets/Materials/Density Test/Stone.png"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "textures": {
+    "Albedo": "88e4f7213666565dbeedb43ca0422365"
+  }
+}

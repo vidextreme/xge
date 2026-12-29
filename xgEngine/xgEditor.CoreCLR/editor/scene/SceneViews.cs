@@ -119,6 +119,7 @@ namespace xgEditor.CoreCLR
         public static partial void SetStage(ulong id, ulong feature, uint mode);
 
         public const uint DebugHistogram = 1;
+        public const uint DebugDensity = 2;
 
         // Mirrors xg::RenderViewDebug.
         [StructLayout(LayoutKind.Sequential)]
@@ -149,13 +150,49 @@ namespace xgEditor.CoreCLR
             public fixed uint Bins[HistogramBins];
         }
 
-        // The view's debug view mode (ViewDebugMode) and DebugHistogram.
+        // Mirrors xg::RenderViewDensity.
+        [StructLayout(LayoutKind.Sequential)]
+        public struct DensityInfo
+        {
+            public uint Size;
+            public uint Orthographic;
+            public ulong Frame;
+            public uint Width;
+            public uint Height;
+            public float MetresPerPixel;
+            public uint Reserved;
+        }
+
+        // Mirrors xg::RenderViewDensityItem.
+        [StructLayout(LayoutKind.Sequential)]
+        public struct DensityItem
+        {
+            public uint Slot;
+            public uint Samples;
+            public ulong Material;
+            public ulong Texture;
+            public int Width;
+            public int Height;
+            public float TexelsPerMetre;
+            public float Distance;
+            public float Left;
+            public float Top;
+            public float Right;
+            public float Bottom;
+        }
+
+        // The view's debug view mode (ViewDebugMode), DebugHistogram and DebugDensity.
         [LibraryImport(DLL, EntryPoint = "XG_EditorSetSceneViewDebug")]
         public static partial void SetDebug(ulong id, DebugDesc* debug);
 
         // The luminance histogram of a view with DebugHistogram (a few frames late); 0 until it arrives.
         [LibraryImport(DLL, EntryPoint = "XG_EditorGetSceneViewHistogram")]
         public static partial int GetHistogram(ulong id, Histogram* histogram);
+
+        // The measured scene draws of a view with DebugDensity (a few frames late): returns how many there are and fills up to
+        // capacity items; info's Frame is 0 until they arrive.
+        [LibraryImport(DLL, EntryPoint = "XG_EditorGetSceneViewDensity")]
+        public static partial uint GetDensity(ulong id, DensityInfo* info, DensityItem* items, uint capacity);
 
         [LibraryImport(DLL, EntryPoint = "XG_EditorCreateMesh")]
         public static partial ulong CreateMesh(MeshDesc* desc);

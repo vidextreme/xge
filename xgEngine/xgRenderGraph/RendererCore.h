@@ -124,6 +124,7 @@ namespace xg {
         void SetSoftShadows(uint32_t way) override;
         void SetRenderViewTonemap(uint32_t viewKinds, int32_t curve) override;
         uint64_t GetRenderMoodAt(const char* type, const char* setting, const float* position) const override;
+        uint32_t GetRenderViewDensity(uint64_t viewId, RenderViewDensity* info, RenderViewDensityItem* items, uint32_t capacity) override;
         void SetRenderViewUI(uint64_t viewId, const UIRenderList* list) override;
         uint32_t GetRenderViews(RenderViewSize* views, uint32_t capacity) const override;
         void SetUISurface(uint64_t id, const UIRenderList* list, const UISurfacePlace* place) override;

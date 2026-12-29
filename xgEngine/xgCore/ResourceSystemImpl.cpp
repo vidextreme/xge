@@ -558,6 +558,21 @@ namespace xg
         return !slot || slot->Stale;
     }
 
+    ResourceHandle ResourceSystemImpl::FindLoaded(ResourceTypeID type, bool (*matches)(const void* data, const void* user), const void* user, ResourceID* id) const
+    {
+        CheckThread();
+        for (uint32_t i = 0; matches && i < _slots.size(); ++i)
+        {
+            const Slot& slot = _slots[i];
+            if (!slot.Used || slot.Type != type || slot.State != ResourceState::Ready || !slot.Data || !matches(slot.Data, user))
+                continue;
+            if (id)
+                *id = slot.Id;
+            return MakeHandle(i, slot.Generation);
+        }
+        return 0;
+    }
+
     void ResourceSystemImpl::Collect()
     {
         CheckThread();

@@ -579,6 +579,8 @@ The Ambient Occlusion debug mode (`RenderViewDebugMode::AmbientOcclusion`, `XGDe
 
 **View.OutputTransform.** Reads `Color` (HDR) and optionally the `xg.View.Exposure` entry published by a feature; writes `Output` with `DontCare` (or `Load` plus the blend pipeline for views that keep their contents). Constants: exposure and tonemap curve resolved for the view (`ResolveView`; previews use their world's environment), debug output mode. From here `Color = Output`, so later gaps see the sRGB texture. With the histogram debug flag it also adds `View.Histogram` (quarter-size luminance, read back through `ReadbackStore`).
 
+**View.Density.** Only with `RenderViewDebugFlags::Density`, in every debug mode. Draws the view's scene list again into its own quarter-size `R32G32B32A32Float` target and depth with `scene.density.measure.hlsl`: draw slot + 1, texels per metre, depth, clip w. It is culled on the CPU, apart from the view, so it changes nothing in the picture. The result is read back and summed per draw slot: `Renderer::GetRenderViewDensity`, with one `RenderViewDensityItem` per draw. `SceneDriver::GetDrawOwners` turns slots into actors and `ResourceSystem::FindLoaded` turns textures into assets. What counts as too dense is decided in C# (`DensityAnalysis`).
+
 **View.Grid, View.DebugLines.** Overlays on the sRGB colour. Debug lines come from the frame's upload memory; `SceneOnly` lines only in Scene views.
 
 **UI (AfterViews).** Imports the colour of any view the surface's draw list shows that this graph didn't draw (secondary surfaces, views drawn earlier in the frame), reads every shown view colour, and writes the backbuffer with a clear. Pipelines are created lazily per surface format. The UI pass reading view colours is what keeps views alive through culling: **a view nobody shows and nobody samples is culled away**.
@@ -684,7 +686,7 @@ GPU → CPU copies that never wait.
 - `Request(graph, key, texture, format, texW, texH, x, y, w, h, name)`: clips the region; picks the slot `FrameIndex % FramesInFlight` of the key's entry (unpacking it first if it still held a pending result); grows its readback buffer if needed; imports the buffer (`Undefined → HostRead`) and adds a `Copy` pass (`CopySrc` read, `CopyDst` write, `CopyTextureRegionToBuffer` with a 256-aligned pitch). Writing an imported buffer makes the pass live.
 - `RequestBuffer(graph, key, buffer, offset, size, name)`: the same for a range of a graph buffer (created with `CopySrc`). The result is its bytes: format `Unknown`, width = the byte count, height 1.
 - `Harvest()` after `Device::EndFrame`: slots whose frame is at least `FramesInFlight` old are unpacked oldest first into `Latest` (tightly packed rows; an older result never overwrites a newer one). Keys unused for 240 frames are freed.
-- Results arrive `FramesInFlight` frames after the request. Users: the histogram, the resource viewer's probe and min/max stats.
+- Results arrive `FramesInFlight` frames after the request. Users: the histogram, Density Analysis, the resource viewer's probe and min/max stats.
 
 `ReadRenderView` (thumbnails, captures) is the one blocking path: it builds a tiny graph in `_readbackGraph` (import the view colour, import a readback buffer, one copy pass), executes it into the upload list and `Flush`es, then copies the mapped data.
 

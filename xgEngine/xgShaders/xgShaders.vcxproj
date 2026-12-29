@@ -40,6 +40,7 @@
     <None Include="src\pass.inspect.hlsl" />
     <None Include="src\pass.luminance.hlsl" />
     <None Include="src\scene.density.hlsl" />
+    <None Include="src\scene.density.measure.hlsl" />
     <None Include="src\scene.overdraw.hlsl" />
     <None Include="src\scene.wireframe.hlsl" />
     <None Include="src\scene.wireframe.lit.hlsl" />

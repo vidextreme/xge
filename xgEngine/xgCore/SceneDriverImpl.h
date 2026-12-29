@@ -30,6 +30,7 @@ namespace xg
         bool SetPhysicsBackend(const char* path) override;
         bool SetAudioBackend(const char* path) override;
         bool SetNavigationBackend(const char* path) override;
+        void GetDrawOwners(const uint32_t* slots, uint64_t* actors, uint32_t count) const override;
 
         bool GetCamera(ui::UICamera* camera) override;
         bool IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor) override;
