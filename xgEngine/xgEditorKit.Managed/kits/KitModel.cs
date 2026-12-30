@@ -42,20 +42,20 @@ namespace xg.editor
     }
 
     // What the editor shows for a kit; never a file. A folder kit is named after its folder, a DLL kit after its DLL;
-    // versions and descriptions come from the .xam files (the DLL's assembly info for DLL kits).
+    // versions and descriptions come from the .xgk files (the DLL's assembly info for DLL kits).
     public sealed class KitInfo
     {
         public string Name { get; set; } = string.Empty;
         public string Version { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public KitPlatform Platform { get; set; } = KitPlatform.Runtime;
-        // The kit's .xam files, relative to the kit folder ("Runtime/Weather.Runtime.xam").
+        // The kit's .xgk files, relative to the kit folder ("Runtime/Weather.Runtime.xgk").
         public List<string> Assemblies { get; set; } = new();
 
-        // A folder kit: its name, the version its .xam files share (empty when they differ) and the first description.
-        public static KitInfo From(string name, IEnumerable<(string Path, KitAssembly Assembly)> xams)
+        // A folder kit: its name, the version its .xgk files share (empty when they differ) and the first description.
+        public static KitInfo From(string name, IEnumerable<(string Path, KitAssembly Assembly)> assemblies)
         {
-            List<(string Path, KitAssembly Assembly)> list = xams.OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            List<(string Path, KitAssembly Assembly)> list = assemblies.OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToList();
             List<string> versions = list.Select(x => x.Assembly.Version).Where(v => v.Length > 0).Distinct(StringComparer.Ordinal).ToList();
             return new KitInfo
             {
@@ -67,21 +67,21 @@ namespace xg.editor
             };
         }
 
-        // A DLL kit: the .xam its build embedded (or the one next to a native DLL).
-        public static KitInfo From(KitAssembly xam) => new()
+        // A DLL kit: the .xgk its build embedded (or the one next to a native DLL).
+        public static KitInfo From(KitAssembly xgk) => new()
         {
-            Name = xam.Name,
-            Version = xam.Version,
-            Description = xam.Description,
-            Platform = xam.Platform,
+            Name = xgk.Name,
+            Version = xgk.Version,
+            Description = xgk.Description,
+            Platform = xgk.Platform,
         };
     }
 
-    // A .xam file: one assembly of a kit folder, built from every script in the folder the .xam is in and its subfolders,
-    // except subfolders that have their own .xam. Its name is the built DLL's name, like a Unity .asmdef.
+    // A .xgk file: one assembly of a kit folder, built from every script in the folder the .xgk is in and its subfolders,
+    // except subfolders that have their own .xgk. Its name is the built DLL's name, like a Unity .asmdef.
     public sealed class KitAssembly
     {
-        public const string Extension = ".xam";
+        public const string Extension = ".xgk";
 
         public string Name { get; set; } = string.Empty;
         // The built DLL's assembly version and description.
@@ -89,7 +89,7 @@ namespace xg.editor
         public string Description { get; set; } = string.Empty;
         // Runtime or Editor (Both is not an assembly platform).
         public KitPlatform Platform { get; set; } = KitPlatform.Runtime;
-        // Not stored: the folder of the .xam relative to the kit folder ("" = the kit root), which it compiles.
+        // Not stored: the folder of the .xgk relative to the kit folder ("" = the kit root), which it compiles.
         [JsonIgnore]
         public string IncludeFolder { get; set; } = string.Empty;
         // Referenced by the project's scripts without asking (runtime assemblies by the runtime scripts, editor ones by
@@ -232,7 +232,7 @@ namespace xg.editor
         public bool Write(string path) => KitJSON.Write(path, this);
     }
 
-    // The checks shared by the Create Kit Folder dialog, the .xam property view and the build.
+    // The checks shared by the Create Kit Folder dialog, the .xgk property view and the build.
     public static partial class KitRules
     {
         // The SDK assemblies only the editor has.

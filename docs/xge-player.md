@@ -47,7 +47,7 @@ They go into `gameroot/player` and leave the editor's own files alone. Without t
 
 ## Build profiles
 
-A build profile is a named set of build settings, such as "Windows Release" or "Windows Development". Each is a file, `ProjectSettings/BuildProfiles/<name>.xbp`, that you share with the project. A new project starts with a Release profile for your system; it becomes a file when you save it.
+A build profile is a named set of build settings, such as "Windows Release" or "Windows Development". Each is a file, `ProjectSettings/BuildProfiles/<name>.xgb`, that you share with the project. A new project starts with a Release profile for your system; it becomes a file when you save it.
 
 | Setting | What |
 |---|---|

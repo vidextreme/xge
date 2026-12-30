@@ -11,7 +11,7 @@ A scene (`.xcs`) records the actors a user sets up in the editor: their names, h
 | Scene authoring in the Hierarchy (create, rename, delete, add an object) | Working |
 | Composition overrides (per instance, by node and component id) | Working (field overrides and added components) |
 | Several scenes loaded at once | Data model ready; one scene is opened at a time |
-| Runtime data (`Library/Data/Scenes/<guid>.xdn`) and loading (`xg.SceneLoader.Load(guid)`) | Working (Play Standalone opens the start scene); composition overrides not applied yet |
+| Runtime data (`Library/Data/Scenes/<guid>.xds`) and loading (`xg.SceneLoader.Load(guid)`) | Working (Play Standalone opens the start scene); composition overrides not applied yet |
 | Packing scenes into a player build | Planned |
 
 ---
@@ -107,7 +107,7 @@ On load, the overrides wait until the driver's object has loaded and its Composi
 Click a scene's row in the Hierarchy to set its **Pipeline** and **Mood** in the Inspector. None keeps the project's. The assigned mood can be edited right there (see [Moods and Mood Zones](xge-rendergraph.md#moods-and-mood-zones)). Changes are undoable and saved with the scene:
 
 ```json
-"settings": { "pipeline": "<.xrp guid>", "mood": "<.xpp guid>", "behavior": "retainCurrent", "priority": 1, "blendDuration": 2 }
+"settings": { "pipeline": "<.xgp guid>", "mood": "<.xcl guid>", "behavior": "retainCurrent", "priority": 1, "blendDuration": 2 }
 ```
 
 Only values that differ from the defaults are written (`behavior` "override", `priority` 0, `blendDuration` 1 second). **When Added** says what happens next to other loaded scenes. Only one scene's pipeline and mood are in use at a time, and only scenes that set one of them count:
@@ -165,7 +165,7 @@ Self is a mode, not an id: it saves as `{"$actorRef": "self"}` everywhere, so a 
 
 Drag an asset from the Navigator (a file tile, a Details row or a model's item) into the Scene view, onto a Hierarchy row or onto an asset field in the Inspector. A chip follows the mouse with the asset's thumbnail, its name and what a release would do there. Its edge is green when the drop is allowed and red with the reason when it isn't, and the cursor turns into a "not allowed" sign. Escape cancels.
 
-- **Prefabs, archetypes and models** (`.fbx`, `.xcp`) are placeable. A model becomes an actor with a Transform and a Mesh Renderer, with its submesh materials filled in from the model's import settings.
+- **Prefabs, archetypes and models** (`.fbx`, `.xcv`) are placeable. A model becomes an actor with a Transform and a Mesh Renderer, with its submesh materials filled in from the model's import settings.
 - **Scene view:** a preview of the actor follows the mouse, resting upright with the bottom of its bounds on the surface under the cursor. It looks for, in order: a physics collider, an actor's bounds, the ground plane (y = 0), and finally a point 10 units along the ray. Hold Alt to turn the actor so its up axis follows the surface normal. A ring and a short tick mark the hit point and the normal. Releasing keeps and selects the actor; leaving the view removes the preview.
 - **Materials in the Scene view** show on the submesh under the cursor while you hover, and Shift puts them on the whole actor. Moving away puts the old material back. Only a release changes the scene, so hovering never marks it unsaved. Archetype parts take materials in the Archetype Editor instead.
 - **Hierarchy:** drop above or below a row to place the actor beside it, or onto a row to place it under that actor, in that group or at the scene's root. A material dropped onto a row with a Mesh Renderer goes on the whole actor; it previews while you hover.
@@ -214,7 +214,7 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 
 ## Runtime loading
 
-Each scene builds to `Library/Data/Scenes/<guid>.xdn`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline and mood are built with it and come into use when it loads (`Moods.AddScene`).
+Each scene builds to `Library/Data/Scenes/<guid>.xds`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline and mood are built with it and come into use when it loads (`Moods.AddScene`).
 
 `SceneLoader.Unload(guid)` destroys a loaded scene's actors and takes its pipeline and mood away; for a scene that is still loading it cancels the load. `SceneLoader.Scenes` lists what is loaded and `IsLoaded(guid)` asks for one. This covers the scenes the module loaded itself: in a built game that includes the start scene, in play mode not the scenes open in the editor.
 

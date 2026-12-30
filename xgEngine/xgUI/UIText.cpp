@@ -349,9 +349,9 @@ namespace xg::ui
         char text[ResourceIDTextCapacity] = {};
         const ResourceID id = { font.Asset, {} };
         FormatResourceID(&id, text, ResourceIDTextCapacity);
-        if (!_resources->ReadFile(&font.Asset, "xde", &blob))
+        if (!_resources->ReadFile(&font.Asset, "xdz", &blob))
         {
-            xg::Log(MessageType::Warning, "[UI] %s: no .xde font in the resource sources", text);
+            xg::Log(MessageType::Warning, "[UI] %s: no .xdz font in the resource sources", text);
             return nullptr;
         }
         const auto* data = static_cast<const uint8_t*>(blob.Data);

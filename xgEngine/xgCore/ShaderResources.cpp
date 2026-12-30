@@ -126,9 +126,9 @@ namespace xg
             if (format == ShaderFormat::None)
                 return false;
             ResourceBlob blob = {};
-            if (!context->Resources->ReadFile(&id->File, "xds", &blob))
+            if (!context->Resources->ReadFile(&id->File, "xdb", &blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Shaders] %s: no .xds in the resource sources", text);
+                xg::Log(xg::MessageType::Warning, "[Shaders] %s: no .xdb in the resource sources", text);
                 return false;
             }
             auto* shader = new LoadedShader();

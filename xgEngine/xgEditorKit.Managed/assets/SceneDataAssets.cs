@@ -78,7 +78,7 @@ namespace xg.editor
         private static JsonArray Floats(float[] values) => new(values.Select(v => JSONNumber.Write(v)).ToArray());
     }
 
-    // Builds .xcs scenes into Library/Data/Scenes/<guid>.xdn: one item with SCHD (layout version, actor count,
+    // Builds .xcs scenes into Library/Data/Scenes/<guid>.xds: one item with SCHD (layout version, actor count,
     // component count, skipped composition overrides), SCAC (the SceneData actors as UTF-8 JSON) and, when the scene has a
     // pipeline or a mood, SCST (a SceneRenderSettings), read by the
     // runtime SceneLoader (xgSharedKit.Managed). The importer flattens prefab instances (it can read the project's
@@ -86,13 +86,13 @@ namespace xg.editor
     public static class SceneDataAssets
     {
         public const string ItemKind = "scene";
-        public const string RawExtension = ".xrn";
-        public const string ProcessedExtension = ".xdn";
+        public const string RawExtension = ".xrs";
+        public const string ProcessedExtension = ".xds";
         public const int LayoutVersion = 1;
         public const int HeaderSize = 16;
 
-        public static readonly uint RawKind = ChunkTag.Make("XRN ");
-        public static readonly uint ProcessedKind = ChunkTag.Make("XDN ");
+        public static readonly uint RawKind = ChunkTag.Make("XRS ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDS ");
         public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
         public static readonly uint HeaderChunk = ChunkTag.Make("SCHD");
         public static readonly uint ActorsChunk = ChunkTag.Make("SCAC");

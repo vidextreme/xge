@@ -12,9 +12,9 @@ Every frame xge draws goes through one render graph. Renderer features declare p
 | Base pipelines `xg.Forward` and `xg.Deferred` (shadows, HDR, output transform) | Working |
 | Render features from C++ and C# (slots, settings, raster and compute passes, history) | Working |
 | No-code features (`xg.FullscreenPass`, `xg.DrawObjects`) | Working |
-| Pipeline assets (`.xrp`), quality tiers, Pipeline Editor | Working |
-| Moods (`.xpp`) and Mood Zones | Working |
-| Render textures (`.xrt`), drawn only when read | Working, 2D RGBA8 sRGB |
+| Pipeline assets (`.xgp`), quality tiers, Pipeline Editor | Working |
+| Moods (`.xcl`) and Mood Zones | Working |
+| Render textures (`.xcr`), drawn only when read | Working, 2D RGBA8 sRGB |
 | Frame panel (passes, GPU timings, resources, frame graph), view debug modes | Working |
 | Instancing (draws sharing pipeline, material and mesh become one draw over the GPU scene) | Working |
 | GPU frustum culling with indirect draws (long draw lists) | Working |
@@ -371,7 +371,7 @@ The editor's selection outline is built from them: a mask through `DrawObjects` 
 
 ## Pipeline assets
 
-A pipeline asset (`.xrp`) stores only what a project changes on top of a base: which feature instances run, in which gap and order, in which view kinds, from which tier, with which slot bindings and settings. SampleGame's `Pipelines/Showcase.xrp`:
+A pipeline asset (`.xgp`) stores only what a project changes on top of a base: which feature instances run, in which gap and order, in which view kinds, from which tier, with which slot bindings and settings. SampleGame's `Pipelines/Showcase.xgp`:
 
 ```json
 {
@@ -403,7 +403,7 @@ A pipeline asset (`.xrp`) stores only what a project changes on top of a base: w
 - **Base** picks `xg.Forward` or `xg.Deferred`. Surface shaders compile a G-buffer stage, so the same materials work in both.
 - **Tiers**: Low, Medium and High. A feature can start at a tier (`minTier`) and override its settings or turn off per tier.
 - **Code instances**: features that code adds show as "Added by Code". The asset can store setting overrides for them and hold them on or off; right-clicking a setting goes back to the code's value.
-- The engine applies the assigned pipeline every frame (`xgCore/RenderPipelines.*`), so Play Standalone and the player run it too. Project Settings > Rendering assigns a default, a Scene and a Game pipeline and the tier (`ProjectSettings/Rendering.json`). Without one, `gameroot/engine/assets/pipelines/forward.xrp` is used; previews and thumbnails use `preview.xrp`.
+- The engine applies the assigned pipeline every frame (`xgCore/RenderPipelines.*`), so Play Standalone and the player run it too. Project Settings > Rendering assigns a default, a Scene and a Game pipeline and the tier (`ProjectSettings/Rendering.json`). Without one, `gameroot/engine/assets/pipelines/forward.xgp` is used; previews and thumbnails use `preview.xgp`.
 - A feature whose type isn't loaded (its module is gone, or its C# didn't compile) stays in the asset, shows greyed and is skipped.
 - At run time, `RenderPipeline.Active.Get<T>(name)` returns a live instance, and Stop restores the pipelines as they were before Play.
 
@@ -421,13 +421,13 @@ A pass then has a fixed price of its own, about 0.5 to 2 ms, however little it d
 
 ![Pipeline Editor](images/pipeline-editor.png)
 
-Double-click an `.xrp` in the Navigator (or Scene > Assets > Edit Pipeline). The left column has the tools (Auto Apply, Preview, Save, Revert, Save As, Add Feature, Remove, Move Up/Down, Frame Graph) and the feature tree: the base's locked rows, each gap with its instances, and an eye per row that says whether it runs for the preview's view kind and tier (Runs, Skipped or Failed; skipped rows are greyed). The preview renders the draft with its own camera, following the Scene camera until it's dragged, with tier buttons and Scene/Game kind. **Stage Preview** cuts the frame before or after the selected feature, to see exactly what it changes. The right side shows the selected feature: where it came from, its gap and views, its slot bindings and its settings, drawn with the usual property fields.
+Double-click an `.xgp` in the Navigator (or Scene > Assets > Edit Pipeline). The left column has the tools (Auto Apply, Preview, Save, Revert, Save As, Add Feature, Remove, Move Up/Down, Frame Graph) and the feature tree: the base's locked rows, each gap with its instances, and an eye per row that says whether it runs for the preview's view kind and tier (Runs, Skipped or Failed; skipped rows are greyed). The preview renders the draft with its own camera, following the Scene camera until it's dragged, with tier buttons and Scene/Game kind. **Stage Preview** cuts the frame before or after the selected feature, to see exactly what it changes. The right side shows the selected feature: where it came from, its gap and views, its slot bindings and its settings, drawn with the usual property fields.
 
 ---
 
 ## Moods and Mood Zones
 
-A mood (`.xpp`) is a look you can switch: it overrides values that a pipeline or the engine would otherwise supply. It can hold:
+A mood (`.xcl`) is a look you can switch: it overrides values that a pipeline or the engine would otherwise supply. It can hold:
 
 - **Environment** (Mood Only): ambient, sky colour, fog and exposure. No pipeline step has these.
 - **Output Transform**: the tonemap curve. The pipeline has the default, also per quality tier (select `View.OutputTransform` in the Pipeline Editor).
@@ -466,7 +466,7 @@ Until then those scenes show the default look, and saving one drops its old valu
 **From scripts.** Push a mood over everything else and pop it again, with fades in seconds. A mood can also be made in memory:
 
 ```csharp
-MoodHandle storm = Moods.Push(stormMood, fadeSeconds: 5.0f);   // an AssetReference to a .xpp
+MoodHandle storm = Moods.Push(stormMood, fadeSeconds: 5.0f);   // an AssetReference to a .xcl
 storm.Pop(fadeSeconds: 3.0f);
 
 using Mood flash = Mood.Create().Set(Moods.EnvironmentSection, "Exposure", 4.0f);
@@ -478,11 +478,11 @@ hit.Pop(0.3f);                                                 // still fades ou
 
 `Moods.At(type, setting, position)` gives the mood on top of a setting (all zeros for one made by a script) and `Moods.ValueAt(section, setting, position)` an environment value.
 
-SampleGame's "Global Look" applies `Warm.xpp` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Zones draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)). Projects saved when these were called setting profiles and the `Volume` component still load; scripts that use `Volume` need the new name.
+SampleGame's "Global Look" applies `Warm.xcl` everywhere, and "Noir Zone" turns the room black and white around the mirror camera. Zones draw their shape in the Scene view through `IDrawGizmos` (see [Actors and components](xge-components.md#gizmos)). Projects saved when these were called setting profiles and the `Volume` component still load; scripts that use `Volume` need the new name.
 
 ## Render textures
 
-A render texture asset (`.xrt`) is a camera target: set a `Camera`'s Target to it and sample it from a material. The renderer plans render textures before setup and only renders those that something on screen reads (shown in UI, sampled by a drawn material, or fixed to update always). A material that samples the texture its own camera draws gets white instead of a feedback loop. SampleGame's Mirror uses one.
+A render texture asset (`.xcr`) is a camera target: set a `Camera`'s Target to it and sample it from a material. The renderer plans render textures before setup and only renders those that something on screen reads (shown in UI, sampled by a drawn material, or fixed to update always). A material that samples the texture its own camera draws gets white instead of a feedback loop. SampleGame's Mirror uses one.
 
 ---
 

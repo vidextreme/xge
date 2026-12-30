@@ -140,12 +140,12 @@ namespace xg.editor
         }
     }
 
-    // Primitive meshes as assets: a ".xcp" composition { "version": 1, "meta": {...}, "shape": "sphere", "size": 1,
+    // Primitive meshes as assets: a ".xcv" composition { "version": 1, "meta": {...}, "shape": "sphere", "size": 1,
     // "segments": 48, "rings": 24 } (embedded meta, like every .xc* file) builds to the same model data as an FBX (one
     // node, one part), so MeshRenderer and the model resource use it unchanged.
     public static class PrimitiveAssets
     {
-        public const string Extension = ".xcp";
+        public const string Extension = ".xcv";
 
         public static void Register(AssetPipeline pipeline) => pipeline.Register(new Importer());
 

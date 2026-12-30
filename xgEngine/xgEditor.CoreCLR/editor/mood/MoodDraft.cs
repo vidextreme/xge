@@ -8,7 +8,7 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // The unsaved values of one mood file (.xpp). Every Inspector showing the mood shares it: a zone, a scene and the mood
+    // The unsaved values of one mood file (.xcl). Every Inspector showing the mood shares it: a zone, a scene and the mood
     // asset itself. It lives as long as the project, so edits stay when the selection changes; Apply writes and rebuilds
     // the file, Revert drops the edits. Without edits it follows the file.
     public sealed class MoodDraft : IUnsavedDraft

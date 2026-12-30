@@ -8,7 +8,7 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // One .xcg being edited: the saved graph and the draft, its tags, and the Step assets changed from here (Apply to
+    // One .xgg being edited: the saved graph and the draft, its tags, and the Step assets changed from here (Apply to
     // Asset), which are saved and reverted with it. Call Changed after every edit of the draft. No UI.
     public sealed class ChoreoGraphDriver : IAssetDriver
     {
@@ -387,7 +387,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // One .xct being edited: a Step type with its values.
+    // One .xgo being edited: a Step type with its values.
     public sealed class ChoreoStepDriver : IAssetDriver
     {
         private string _saved = string.Empty;

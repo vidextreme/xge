@@ -3,7 +3,7 @@ using xg.math;
 
 namespace SampleGame
 {
-    // The controls of the ball game, bound in Controls/Ball.xcc. Drag is held to look around with the mouse; Turn does the
+    // The controls of the ball game, bound in Controls/Ball.xck. Drag is held to look around with the mouse; Turn does the
     // same with the right stick or the arrow keys.
     [Controls]
     public enum BallControlID
@@ -19,7 +19,7 @@ namespace SampleGame
     // floor's physics material matters: Ice is slippery. A smaller direct push keeps some control in the air. See Ball in
     // Scenes/KatamariDemoSee.
     [ComponentIcon("Game")]
-    [ComponentDescription("Rolls its Rigid Body with a Control Profile (.xcc) for BallControlID, and puts it back at the last checkpoint.")]
+    [ComponentDescription("Rolls its Rigid Body with a Control Profile (.xck) for BallControlID, and puts it back at the last checkpoint.")]
     [RequireComponent(typeof(RigidBody))]
     [RequireComponent(typeof(ColliderShape))]
     [RequireComponent(typeof(AudioSource))]

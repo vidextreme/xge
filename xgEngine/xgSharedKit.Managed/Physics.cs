@@ -227,7 +227,7 @@ namespace xg
             set => Data1.Height = MathF.Max(value, 0.0f);
         }
 
-        // A physics material (.xpm): friction, bounce and density. None uses the project's default material.
+        // A physics material (.xcy): friction, bounce and density. None uses the project's default material.
         public AssetReference Material
         {
             get => Data1.Material;
@@ -301,7 +301,7 @@ namespace xg
             set => Data1.MeshItem = value;
         }
 
-        // A physics material (.xpm): friction, bounce and density. None uses the project's default material.
+        // A physics material (.xcy): friction, bounce and density. None uses the project's default material.
         public AssetReference Material
         {
             get => Data1.Material;

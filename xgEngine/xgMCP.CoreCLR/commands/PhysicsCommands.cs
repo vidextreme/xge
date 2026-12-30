@@ -45,7 +45,7 @@ namespace xgMCP.CoreCLR
                     ("velocitySteps", "integer", "Solver steps, 1 to 64."),
                     ("positionSteps", "integer", "Solver steps, 1 to 64."),
                     ("allowSleep", "boolean", "Whether resting bodies may sleep."),
-                    ("defaultMaterial", "string", "The .xpm for colliders without one; empty for none."),
+                    ("defaultMaterial", "string", "The .xcy for colliders without one; empty for none."),
                     ("layers", "object", "Layer names by number: {\"8\": \"Player\"}. An empty name clears it."),
                     ("collisions", "array", "Pairs: [{a, b, collide: true|false}], layers by number or name (as they are after this call).")),
                 Edit) { Preview = arguments => Change(arguments).Text });
@@ -207,7 +207,7 @@ namespace xgMCP.CoreCLR
                 {
                     (string path, guid) = SceneEditCommands.AssetGuid(JSONRPC.Text(material)!);
                     if (!PhysicsMaterialAsset.IsPhysicsMaterial(path))
-                        throw new MCPException($"{path} isn't a physics material (.xpm).");
+                        throw new MCPException($"{path} isn't a physics material (.xcy).");
                 }
                 Changed("defaultMaterial", MaterialName(settings.DefaultMaterial) ?? "none", MaterialName(guid) ?? "none");
                 settings.DefaultMaterial = guid;

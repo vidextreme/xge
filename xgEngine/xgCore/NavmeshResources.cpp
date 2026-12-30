@@ -44,9 +44,9 @@ namespace xg
             char text[ResourceIDTextCapacity] = {};
             FormatResourceID(id, text, ResourceIDTextCapacity);
             ResourceBlob blob = {};
-            if (!_resources->ReadFile(&id->File, "xda", &blob))
+            if (!_resources->ReadFile(&id->File, "xdn", &blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Navigation] %s: no .xda navmesh in the resource sources", text);
+                xg::Log(xg::MessageType::Warning, "[Navigation] %s: no .xdn navmesh in the resource sources", text);
                 return false;
             }
             const auto* data = static_cast<const uint8_t*>(blob.Data);

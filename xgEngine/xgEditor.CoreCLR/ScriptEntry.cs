@@ -346,7 +346,7 @@ namespace xgEditor.CoreCLR
     // ball rests on the ground, the fixed-update count, the contact callback and a ray cast, stops play and checks the
     // ball's pose came back; logs [PhysicsManaged] lines.
     // XG_PHYSICS_TEST=material with XG_UI_TEST_PLAY=play on SampleGame: once play starts, slides a box with
-    // Assets/Physics/Ice.xpm and a plain one across the floor and drops a sphere with Bouncy.xpm next to a plain one;
+    // Assets/Physics/Ice.xcy and a plain one across the floor and drops a sphere with Bouncy.xcy next to a plain one;
     // 3 s later logs how far each slid and how high each bounced.
     internal static class PhysicsMaterialSmoke
     {
@@ -389,9 +389,9 @@ namespace xgEditor.CoreCLR
                 Actor floor = Actor.Create("MaterialFloor");
                 floor.AddTransform().LocalPosition = new Vector3(0, -0.5f, 0);
                 floor.AddComponent<ColliderShape>().Size = new Vector3(60, 1, 60);
-                _iceBox = Body("IceBox", new Vector3(-3, 0.5f, 0), c => c.Size = new Vector3(1, 1, 1), "Assets/Physics/Ice.xpm");
+                _iceBox = Body("IceBox", new Vector3(-3, 0.5f, 0), c => c.Size = new Vector3(1, 1, 1), "Assets/Physics/Ice.xcy");
                 _plainBox = Body("PlainBox", new Vector3(3, 0.5f, 0), c => c.Size = new Vector3(1, 1, 1), null);
-                _bouncy = Body("BouncyBall", new Vector3(-3, 3, 8), c => { c.Shape = ColliderPrimitive.Sphere; c.Radius = 0.5f; }, "Assets/Physics/Bouncy.xpm");
+                _bouncy = Body("BouncyBall", new Vector3(-3, 3, 8), c => { c.Shape = ColliderPrimitive.Sphere; c.Radius = 0.5f; }, "Assets/Physics/Bouncy.xcy");
                 _plainBall = Body("PlainBall", new Vector3(3, 3, 8), c => { c.Shape = ColliderPrimitive.Sphere; c.Radius = 0.5f; }, null);
                 Debug.Log($"[PhysicsMaterial] Ice {_iceBox.GetComponent<ColliderShape>()?.Material.IsNone == false}, Bouncy {_bouncy.GetComponent<ColliderShape>()?.Material.IsNone == false}");
             }
@@ -1943,8 +1943,8 @@ namespace xgEditor.CoreCLR
                 $"ortho {data.OrthographicSize}, far {data.Far}, viewport {data.Viewport.x},{data.Viewport.y},{data.Viewport.z},{data.Viewport.w}");
         }
 
-        // XG_RENDER_TARGET_TEST=<.xrt>:<.xcm>[:keep]: at frame 60 creates "Mirror Camera" (Target Render Texture into the .xrt, at
-        // (0, 1.5, 4) looking back at the origin), "Mirror" (a quad with the .xcm, which samples the .xrt, at (0, 1.5, 1.5))
+        // XG_RENDER_TARGET_TEST=<.xcr>:<.xcm>[:keep]: at frame 60 creates "Mirror Camera" (Target Render Texture into the .xcr, at
+        // (0, 1.5, 4) looking back at the origin), "Mirror" (a quad with the .xcm, which samples the .xcr, at (0, 1.5, 1.5))
         // and "Mirror Subject" (a built-in sphere at the origin); logs the render stats at 180, hides the Mirror's draw at 200
         // (nothing reads the render texture any more, so its camera is skipped; not with keep) and logs them again at 320.
         private static MeshRenderer? _mirrorRenderer;
@@ -1960,7 +1960,7 @@ namespace xgEditor.CoreCLR
                 string? material = parts.Length > 1 ? assets?.GuidOf(parts[1]) : null;
                 if (target is null || material is null)
                 {
-                    Debug.LogWarning($"[RenderTarget] Needs <.xrt>:<.xcm> of the open project ({options})");
+                    Debug.LogWarning($"[RenderTarget] Needs <.xcr>:<.xcm> of the open project ({options})");
                     return;
                 }
                 Actor? camera = SceneManager.CreateCamera();
@@ -2003,7 +2003,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // XG_RENDER_POST_TEST=<global .xpp>:<zone .xpp>: at frame 60 creates "Post Test Global" (a Global zone with the first
+        // XG_RENDER_POST_TEST=<global .xcl>:<zone .xcl>: at frame 60 creates "Post Test Global" (a Global zone with the first
         // mood at Weight 0.5), "Post Test Zone" (a 4 m Box zone at (30, 1.5, 0) with the second mood, Blend Distance 2,
         // Priority 1) and "Post Test Camera" (the Main camera, Priority 100, looking back at the stage). The camera starts outside the zone (x = 24),
         // moves to its blend edge (x = 27, half way) at 150 and inside it (x = 30) at 240; 30 frames after each stop it
@@ -2020,7 +2020,7 @@ namespace xgEditor.CoreCLR
                 string? zone = parts.Length > 1 ? assets?.GuidOf(parts[1]) : null;
                 if (global is null || zone is null)
                 {
-                    Debug.LogWarning($"[Post] Needs <global .xpp>:<zone .xpp> of the open project ({options})");
+                    Debug.LogWarning($"[Post] Needs <global .xcl>:<zone .xcl> of the open project ({options})");
                     return;
                 }
                 Actor? globalActor = SceneManager.CreateActor("Post Test Global");
@@ -2178,7 +2178,6 @@ namespace xgEditor.CoreCLR
             ShortcutsSettingsPage.Load();
             SceneCommands.RegisterMenus();
             SceneManager.Initialize();
-            SceneUpgradePrompt.Check();
 
             // Example: register a managed log callback
             ScriptRuntime.AddLogCallback(OnLog);

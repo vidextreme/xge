@@ -8,7 +8,7 @@ using xg.ui;
 
 namespace xg.editor
 {
-    // The files of UI Documents (.xui) and UI Themes (.xut): JSON with an embedded meta.
+    // The files of UI Documents (.xui) and UI Themes (.xuw): JSON with an embedded meta.
     public static class UIAssetFiles
     {
         public static bool IsDocument(string path) => Path.GetExtension(path).Equals(UIFiles.DocumentExtension, StringComparison.OrdinalIgnoreCase);
@@ -17,7 +17,7 @@ namespace xg.editor
         public static string ToText(JsonObject json) => json.ToJsonString(JSONFile.Options) + "\r\n";
     }
 
-    // Builds .xui into Library/Data/UIDocuments/<guid>.xdi and .xut into Library/Data/UIThemes/<guid>.xdw: one item with the
+    // Builds .xui into Library/Data/UIDocuments/<guid>.xdi and .xuw into Library/Data/UIThemes/<guid>.xdw: one item with the
     // JSON the game reads (no meta).
     public static class UIAssets
     {
@@ -35,7 +35,7 @@ namespace xg.editor
                 return (data.Write(false), UICheck.Issues(data));
             }));
             pipeline.Register(new Processor("uidocument.pack", ".xri", "." + UIFiles.DocumentDataExtension, "XDI "));
-            pipeline.Register(new Importer("uitheme.xut", "UIThemes", UIFiles.ThemeExtension, ".xrw", "XRW ", "." + UIFiles.ThemeDataExtension, ThemeItemKind, text =>
+            pipeline.Register(new Importer("uitheme.xuw", "UIThemes", UIFiles.ThemeExtension, ".xrw", "XRW ", "." + UIFiles.ThemeDataExtension, ThemeItemKind, text =>
             {
                 UIThemeData data = UIThemeData.Parse(text);
                 return (data.Write(false), UICheck.Issues(data, UITheme.Create(data, _ => null)));
@@ -95,7 +95,7 @@ namespace xg.editor
         }
     }
 
-    // Builds .ttf into Library/Data/Fonts/<guid>.xde: FNHD (layout version, FontLetters, the GUID of its bold font or zero) and
+    // Builds .ttf into Library/Data/Fonts/<guid>.xdz: FNHD (layout version, FontLetters, the GUID of its bold font or zero) and
     // FNTF (the file), read by the game's UI.
     // How a font's letters are kept on the graphics card.
     public enum FontLetters
@@ -162,7 +162,7 @@ namespace xg.editor
             public string Id => "font.ttf";
             public int Version => 1;
             public string DataFolder => "Fonts";
-            public string DataExtension => ".xde";
+            public string DataExtension => ".xdz";
             public bool Accepts(string extension) => extension.Equals(Extension, StringComparison.OrdinalIgnoreCase);
 
             public void WriteDefaultSettings(JsonObject import, JsonObject process) => new FontSettings(string.Empty, FontLetters.Automatic).WriteTo(process);
@@ -172,7 +172,7 @@ namespace xg.editor
                 byte[] file = File.ReadAllBytes(sourcePath);
                 if (Problem(file) is { } problem)
                     throw new InvalidDataException(problem);
-                return new[] { new AssetDataFile(".xre", ChunkTag.Make("XRE "), new List<AssetDataItem> { new(ItemKind, string.Empty, new List<ChunkData> { new(FileChunk, file) }) }, Store: false) };
+                return new[] { new AssetDataFile(".xrz", ChunkTag.Make("XRZ "), new List<AssetDataItem> { new(ItemKind, string.Empty, new List<ChunkData> { new(FileChunk, file) }) }, Store: false) };
             }
         }
 
@@ -180,7 +180,7 @@ namespace xg.editor
         {
             public string Id => "font.pack";
             public int Version => 2;
-            public bool Accepts(string rawExtension) => rawExtension.Equals(".xre", StringComparison.OrdinalIgnoreCase);
+            public bool Accepts(string rawExtension) => rawExtension.Equals(".xrz", StringComparison.OrdinalIgnoreCase);
 
             public AssetDataFile Process(AssetDataFile raw, JsonObject settings)
             {
@@ -192,7 +192,7 @@ namespace xg.editor
                     BitConverter.TryWriteBytes(header.AsSpan(8), bold.File.Hi);
                     BitConverter.TryWriteBytes(header.AsSpan(16), bold.File.Lo);
                 }
-                return new AssetDataFile(".xde", ChunkTag.Make("XDE "), raw.Items.Select(item => new AssetDataItem(item.Kind, item.Path,
+                return new AssetDataFile(".xdz", ChunkTag.Make("XDZ "), raw.Items.Select(item => new AssetDataItem(item.Kind, item.Path,
                     new List<ChunkData> { new(HeaderChunk, header), new(FileChunk, item.Chunks.First(c => c.Type == FileChunk).Data) })).ToList(), Tags: new List<string>());
             }
         }

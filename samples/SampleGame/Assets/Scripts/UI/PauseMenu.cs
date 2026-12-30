@@ -3,7 +3,7 @@ using xg.ui;
 
 namespace SampleGame
 {
-    // The controls the pause menu listens to, see Controls/Menu.xcc. A control sends the menu's Choreo Graph the signal
+    // The controls the pause menu listens to, see Controls/Menu.xck. A control sends the menu's Choreo Graph the signal
     // that has its name.
     [Controls]
     public enum MenuControlID
@@ -11,7 +11,7 @@ namespace SampleGame
         [Bind("Keyboard/Escape", "Keyboard/P", "Gamepad/Start", "Gamepad/East")] Back,
     }
 
-    // What the pause menu's buttons and controls tell its Choreo Graph (Choreo/PauseMenu.xcg).
+    // What the pause menu's buttons and controls tell its Choreo Graph (Choreo/PauseMenu.xgg).
     [Signal]
     public enum MenuSignalID
     {

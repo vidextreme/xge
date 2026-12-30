@@ -8,24 +8,24 @@ A tour of the engine's features. Open [Scenes/Circus](Scenes/Circus.xcs), press 
 - **Archetypes**: Tower Ring is five actors driven by [Archetypes/Tower](Archetypes/Tower.xco), spun by their parent (`RingSpinner`). Blocky is a character archetype ([Characters/Blocky](Characters/Blocky/Blocky.xco)) that also has a `Bobber`.
 - **Mesh Renderers**: built-in meshes with the default material, Red (from the DLCFun kit), [Blue](Materials/Blue.xcm) and [Tinted](Materials/Tinted.xcm). Tinted uses the project's own shader, [surface.tinted.hlsl](Shaders/surface.tinted.hlsl).
 - **Scripts**: Spinning Cube (`OnUpdate`) and Bobbers (`OnDataUpdate`).
-- **Render Textures**: Mirror Camera draws into [Mirror.xrt](RenderTextures/Mirror.xrt) (its Target is Render texture), and Mirror shows it through [Mirror.xcm](Materials/Mirror.xcm), whose shader ([surface.mirror.hlsl](Shaders/surface.mirror.hlsl)) flips it like a mirror.
+- **Render Textures**: Mirror Camera draws into [Mirror.xcr](RenderTextures/Mirror.xcr) (its Target is Render texture), and Mirror shows it through [Mirror.xcm](Materials/Mirror.xcm), whose shader ([surface.mirror.hlsl](Shaders/surface.mirror.hlsl)) flips it like a mirror.
   - The camera renders only while something reads the texture: clear the Mirror's Model and nothing does, so the camera is skipped.
-  - Select Mirror.xrt to change its size or update mode and to see a live preview.
-- **Mood Zones**: Global Look applies [Warm.xpp](Profiles/Warm.xpp) everywhere; Noir Zone is a box around the Mirror Camera with [Noir.xpp](Profiles/Noir.xpp) at a higher priority, so the mirror shows the room in black and white with a stronger, softer bloom.
+  - Select Mirror.xcr to change its size or update mode and to see a live preview.
+- **Mood Zones**: Global Look applies [Warm.xcl](Profiles/Warm.xcl) everywhere; Noir Zone is a box around the Mirror Camera with [Noir.xcl](Profiles/Noir.xcl) at a higher priority, so the mirror shows the room in black and white with a stronger, softer bloom.
   - A mood sets the look and the echo; select one to edit it. Window > General > Mood Map shows which moods are in use.
   - Volumes blend per camera.
-- **Lights**: one of each type. Sunlight is Directional and Warm Light is a Point light, both with shadows; Cool Light is a Point light without. Tent Spot is a Spot light with shadows on Blocky, and Fill is Ambient. The scene's mood, [Circus.xpp](Moods/Circus.xpp), sets the sky, the ambient light and the fog.
+- **Lights**: one of each type. Sunlight is Directional and Warm Light is a Point light, both with shadows; Cool Light is a Point light without. Tent Spot is a Spot light with shadows on Blocky, and Fill is Ambient. The scene's mood, [Circus.xcl](Moods/Circus.xcl), sets the sky, the ambient light and the fog.
 - **Main Camera**: the Game panel and Standalone play render through it.
 
 ## Katamari Demo-see
 
 Open [Scenes/MainMenu](Scenes/MainMenu.xcs) (the project's Start Scene) and press **Play** for the whole game, or [Scenes/KatamariDemoSee](Scenes/KatamariDemoSee.xcs) to start in level 1. Roll the ball over things smaller than it. They stick, the ball grows, and the gates open for a bigger ball.
 
-- **Controls** ([Controls/Ball](Controls/Ball.xcc)): WASD or the left stick rolls. Hold the right mouse button and move the mouse to look around, or use the arrow keys or the right stick. R or North goes back to the last checkpoint. Esc, P or Start pauses.
+- **Controls** ([Controls/Ball](Controls/Ball.xck)): WASD or the left stick rolls. Hold the right mouse button and move the mouse to look around, or use the arrow keys or the right stick. R or North goes back to the last checkpoint. Esc, P or Start pauses.
 - **Course**: Play Mat, Climb, Gate A (1.6 m), Bumper Yard, Dark Hall, Gate B (2.4 m), Goal. The lamps on a gate turn green when the ball is large enough.
-- **Dark Hall Mood** (group Lights) is a Mood Zone around the Dark Hall with the mood [Dark Hall](Moods/Dark%20Hall.xpp): violet fog, a stronger glow, darker edges and a long echo. It fades in over the last 3 m before the entrance. Select it to change the mood, and open Window > General > Mood Map to watch it take over.
+- **Dark Hall Mood** (group Lights) is a Mood Zone around the Dark Hall with the mood [Dark Hall](Moods/Dark%20Hall.xcl): violet fog, a stronger glow, darker edges and a long echo. It fades in over the last 3 m before the entrance. Select it to change the mood, and open Window > General > Mood Map to watch it take over.
 - Hitting a wall hard knocks the last things off the ball. Falling puts it back at the checkpoint.
-- **Game UI**: [Mainmenu](UI/Mainmenu.xui) is the title and the menu. The size, clock, messages, pause menu and results are in `UI/Ball`, on the actors of [Scenes/BallUI](Scenes/BallUI.xcs), which GameRunner loads next to every level. The look comes from [BallTheme](UI/BallTheme.xut), the animations and buttons from the Choreo Graphs in `Choreo`.
+- **Game UI**: [Mainmenu](UI/Mainmenu.xui) is the title and the menu. The size, clock, messages, pause menu and results are in `UI/Ball`, on the actors of [Scenes/BallUI](Scenes/BallUI.xcs), which GameRunner loads next to every level. The look comes from [BallTheme](UI/BallTheme.xuw), the animations and buttons from the Choreo Graphs in `Choreo`.
 - **UI sounds** are audio events on the UI bus (`UIMove`, `UIClick`, `UIOpen` and so on, clips in `Sounds/UI`). The graphs play them with the Steps Button Sounds and Play UI Sound. The pause menu holds the level's Audio Sources, so its own sounds are still heard.
 - **Level 2**, Sky Factory, comes from the DLCFun kit and starts with Next Level. Without the kit the game ends after level 1.
 - **Music**: each level has a Music actor (group Player), an Audio Source that plays a looping, streamed 2D event on the Music bus. Turn it down in the Audio Mixer.
@@ -58,15 +58,15 @@ Open [Scenes/LightsAndShadows](Scenes/LightsAndShadows.xcs) and press **Play**: 
 
 Open [Scenes/AudioRooms](Scenes/AudioRooms.xcs) and press **Play** with the sound on. Walker walks from a concrete hall into a small closet and back, and carries the Audio Listener.
 
-- **Mood Zones**: [Hall Reverb](Moods/Hall%20Reverb.xpp) has a long echo and [Closet Reverb](Moods/Closet%20Reverb.xpp) a very short one. Listen to the footsteps change at the door.
+- **Mood Zones**: [Hall Reverb](Moods/Hall%20Reverb.xcl) has a long echo and [Closet Reverb](Moods/Closet%20Reverb.xcl) a very short one. Listen to the footsteps change at the door.
 - **Audio Portal**: Doorway marks the opening. Door (`SoundDoor`) slides aside when Walker is near, and Radio behind it goes from muffled to clear. Select Radio during play to see its rays.
-- **Walls**: Generator hums outside. The hall's red wall is [Wood](Physics/Wood.xpm), the others are [Stone](Physics/Stone.xpm) (Concrete), so it is heard best next to the red one.
+- **Walls**: Generator hums outside. The hall's red wall is [Wood](Physics/Wood.xcy), the others are [Stone](Physics/Stone.xcy) (Concrete), so it is heard best next to the red one.
 - **Audio events**: SampleRadio and SampleGenerator are clips. SampleSteps picks one of three clips with a random pitch (Tools > Audio > Audio Events).
 - **Mixer**: Radio plays on Music, the rest on Effects. Watch them in the Audio panel, or the total in the status bar.
 
 ## Choreo Graph
 
-Open [Scenes/ChoreoGraph](Scenes/ChoreoGraph.xcs), double-click [GateShow](Choreo/GateShow.xcg) and press **Play**: two lanterns rise, the gate opens and Performer walks through while a lantern sinks again.
+Open [Scenes/ChoreoGraph](Scenes/ChoreoGraph.xcs), double-click [GateShow](Choreo/GateShow.xgg) and press **Play**: two lanterns rise, the gate opens and Performer walks through while a lantern sinks again.
 
 - **Performer** has the Choreo Driver: it fills the graph's slots with actors, and sets Gate Time to 1.5 instead of the graph's 1.
 - **Finale** is a subpage: double-click it. Its Pick asks whether the gate is open.
@@ -91,7 +91,7 @@ These show in the Scene and Game panels; there is no actor to select.
 
 All three are added by [PostEffects.cs](Scripts/Rendering/PostEffects.cs) when the scripts load.
 
-[Pipelines/Showcase](Pipelines/Showcase.xrp) is the project's pipeline (**Project Settings > Rendering**): double-click it for the Pipeline Editor.
+[Pipelines/Showcase](Pipelines/Showcase.xgp) is the project's pipeline (**Project Settings > Rendering**): double-click it for the Pipeline Editor.
 - The three effects from PostEffects.cs show there as "Added by Code". Select one to change its settings, which the pipeline stores and applies each time the scripts add the instance (right-click a setting to go back to the code's value).
 - The pipeline also arranges two features of its own, turned off so they don't stack on PostEffects.cs: "Game Grade" runs in Game views only and turns off at the Low tier; "Soft Vignette" needs the Medium tier and is stronger at High.
 - The engine runs the pipeline, so Play Standalone runs it too.
@@ -106,7 +106,7 @@ Runtime scripts are everything under Assets except Editor folders. Gameplay scri
 - [Orbiter.cs](Scripts/Motion/Orbiter.cs): orbits around the parent. `[InspectorButton]` methods, an `[Angle]` field and `IDrawGizmos` (draws its orbit in the Scene view). See Planet and Moon.
 - [Bobber.cs](Scripts/Motion/Bobber.cs): `ComponentDataSet` + `IComponentDataUpdate`, ECS-style `OnDataUpdate`. See Bobbers and Blocky.
 - The ball game (see Katamari Demo-see):
-  - [RollingBall.cs](Scripts/RollingBall.cs): reads [Controls/Ball](Controls/Ball.xcc) and pushes the ball in `OnFixedUpdate`.
+  - [RollingBall.cs](Scripts/RollingBall.cs): reads [Controls/Ball](Controls/Ball.xck) and pushes the ball in `OnFixedUpdate`.
   - [StickyBall.cs](Scripts/StickyBall.cs) and [Sticky.cs](Scripts/Sticky.cs): picking things up, growing, and losing things in a crash.
   - [BallCamera.cs](Scripts/BallCamera.cs): the 3rd person camera. It reads the look input every frame and follows in `OnFixedUpdate`, at the rate the ball moves.
   - [Checkpoint.cs](Scripts/Checkpoint.cs), [FallZone.cs](Scripts/FallZone.cs), [SizeGate.cs](Scripts/SizeGate.cs) and [Goal.cs](Scripts/Goal.cs): triggers.
@@ -114,7 +114,7 @@ Runtime scripts are everything under Assets except Editor folders. Gameplay scri
   - [BallHUD.cs](Scripts/UI/BallHUD.cs) and [MainMenu.cs](Scripts/UI/MainMenu.cs): the values the UI Documents show.
   - [BallMenus.cs](Scripts/UI/BallMenus.cs): the Steps and signals of their Choreo Graphs.
   - [NearestLights.cs](Scripts/Rendering/NearestLights.cs): keeps only the lights near the ball on, because a view uses at most 8 lights besides ambient ones.
-- [PlayerMover.cs](Scripts/PlayerMover.cs): game input. A `[Controls]` enum with `[Bind]` defaults and a component that reads [Controls/Player](Controls/Player.xcc) through `ControlProfile<T>` (polling plus a Jump callback). In play, WASD, the left stick or the D-pad move Player, Space or South jumps, Shift or Right Trigger sprints. Double-click the profile to open the Control Profile Editor. For local multiplayer, load the profile once per player and set `Gamepad` (0-3) on each, with `UseKeyboardMouse = false` for players without the keyboard; `Input.JoinPressed()` finds the pad that pressed a button.
+- [PlayerMover.cs](Scripts/PlayerMover.cs): game input. A `[Controls]` enum with `[Bind]` defaults and a component that reads [Controls/Player](Controls/Player.xck) through `ControlProfile<T>` (polling plus a Jump callback). In play, WASD, the left stick or the D-pad move Player, Space or South jumps, Shift or Right Trigger sprints. Double-click the profile to open the Control Profile Editor. For local multiplayer, load the profile once per player and set `Gamepad` (0-3) on each, with `UseKeyboardMouse = false` for players without the keyboard; `Input.JoinPressed()` finds the pad that pressed a button.
 - [AngleAttribute.cs](Scripts/Common/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
 - [Wave.cs](Scripts/Motion/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).
 - [Launcher.cs](Scripts/Physics/Launcher.cs): physics from code: pushes its body in `OnFixedUpdate` and logs its contacts. See Ball in Physics.
@@ -168,7 +168,7 @@ The star in the Navigator's toolbar has a few saved searches:
 
 ## Kits
 
-The project links two folder kits from `samples/SampleKits` (the Kits panel, Tools > View > Tool Windows > Kits, lists them; `ProjectSettings/Kits.json` records them). Each kit folder holds one `.xam`, which builds that folder into a DLL named after it.
+The project links two folder kits from `samples/SampleKits` (the Kits panel, Tools > View > Tool Windows > Kits, lists them; `ProjectSettings/Kits.json` records them). Each kit folder holds one `.xgk`, which builds that folder into a DLL named after it.
 
 - `xg.SampleKits.EditorTools` (Editor): adds the Track Builder (builds a course piece by piece), Drop to Ground and Randomize to Tools > Sample Kits > Level, and Count Selected to Tools > Sample Kits > Editor Kit.
 - `xg.SampleKits.DLCFun` (Runtime): extras for the game, as a DLC would add them. Level 2 of Katamari Demo-see (`Scenes/Level2` in the kit), its components (`BoostPad`, `Magnet`, `CrumblingTile`, `Shuttle`, `Pulse`) with their sounds, and the Red material, which Circus and Physics use. To build the game without it, turn the kit off in the build profile: the game then ends after level 1.

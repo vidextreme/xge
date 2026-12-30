@@ -36,13 +36,13 @@ namespace xg.editor
         }
     }
 
-    // A physics material (.xpm): JSON with an embedded meta. Friction and restitution (0..1, restitution = bounciness),
+    // A physics material (.xcy): JSON with an embedded meta. Friction and restitution (0..1, restitution = bounciness),
     // density (kg/m^3), how friction and restitution combine with the other collider's material, and how much sound gets
     // through ("acoustics"; Generic when missing). Unknown top-level keys are kept.
     public sealed class PhysicsMaterialAsset
     {
         public const int CurrentVersion = 1;
-        public const string Extension = ".xpm";
+        public const string Extension = ".xcy";
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -231,18 +231,18 @@ namespace xg.editor
         }
     }
 
-    // Builds .xpm assets into Library/Data/PhysicsMaterials/<guid>.xdf: one item with PMHD (layout version, friction,
+    // Builds .xcy assets into Library/Data/PhysicsMaterials/<guid>.xdy: one item with PMHD (layout version, friction,
     // restitution, density, friction combine, restitution combine, transmission low, mid, high), read by the engine's "physicsmaterial" resource type.
     public static class PhysicsMaterialAssets
     {
         public const string ItemKind = "physicsmaterial";
-        public const string RawExtension = ".xrf";
-        public const string ProcessedExtension = ".xdf";
+        public const string RawExtension = ".xry";
+        public const string ProcessedExtension = ".xdy";
         public const int LayoutVersion = 2;
         public const int HeaderSize = 36;
 
-        public static readonly uint RawKind = ChunkTag.Make("XRF ");
-        public static readonly uint ProcessedKind = ChunkTag.Make("XDF ");
+        public static readonly uint RawKind = ChunkTag.Make("XRY ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDY ");
         public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
         public static readonly uint HeaderChunk = ChunkTag.Make("PMHD");
 
@@ -268,7 +268,7 @@ namespace xg.editor
 
         private sealed class Importer : IAssetImporter
         {
-            public string Id => "physicsmaterial.xpm";
+            public string Id => "physicsmaterial.xcy";
             public int Version => 1;
             public string DataFolder => "PhysicsMaterials";
             public string DataExtension => ProcessedExtension;

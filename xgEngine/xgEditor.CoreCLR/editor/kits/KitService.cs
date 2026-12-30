@@ -9,11 +9,11 @@ using Debug = xg.Debug;
 
 namespace xgEditor.CoreCLR
 {
-    // One assembly of a kit: a folder kit's .xam, or a DLL of a DLL kit.
+    // One assembly of a kit: a folder kit's .xgk, or a DLL of a DLL kit.
     public sealed class KitAssemblyInfo
     {
         public required KitAssembly Assembly { get; init; }
-        // Folder kits: the .xam file. DLL kits: the DLL in the kit's store folder.
+        // Folder kits: the .xgk file. DLL kits: the DLL in the kit's store folder.
         public required string File { get; init; }
         // Folder kits: the include folder. DLL kits: where its assets are extracted.
         public required string IncludeFull { get; init; }
@@ -255,34 +255,34 @@ namespace xgEditor.CoreCLR
                 string rel = AssetIndex.KitsFolder + "/" + entry.Id;
                 if (!Directory.Exists(full))
                     return new Kit { User = user, OffHere = user && _switches.IsOff(entry.Id), Entry = entry, Manifest = new KitInfo { Name = entry.Id }, RelRoot = rel, RootFull = full, Error = $"The kit folder {full} is missing" };
-                List<string> xams = FindAssemblyFiles(full);
+                List<string> files = FindAssemblyFiles(full);
                 List<(string, KitAssembly)> read = new();
                 List<string> problems = new();
-                foreach (string xam in xams)
+                foreach (string xgk in files)
                 {
                     try
                     {
-                        read.Add((Path.GetRelativePath(full, xam).Replace('\\', '/'), KitAssembly.Read(xam)));
+                        read.Add((Path.GetRelativePath(full, xgk).Replace('\\', '/'), KitAssembly.Read(xgk)));
                     }
                     catch (Exception e) when (e is IOException or System.Text.Json.JsonException)
                     {
-                        problems.Add($"Can't read {Path.GetFileName(xam)}: {e.Message}");
+                        problems.Add($"Can't read {Path.GetFileName(xgk)}: {e.Message}");
                     }
                 }
                 Kit kit = new() { User = user, OffHere = user && _switches.IsOff(entry.Id), Entry = entry, Manifest = KitInfo.From(entry.Id, read), RelRoot = rel, RootFull = full };
                 kit.Warnings.AddRange(problems);
-                if (xams.Count == 0)
+                if (files.Count == 0)
                     kit.Error = $"No {KitAssembly.Extension} files in {full}";
-                foreach ((string relXam, KitAssembly assembly) in read)
+                foreach ((string relFile, KitAssembly assembly) in read)
                 {
-                    string xam = Path.Combine(full, relXam.Replace('/', Path.DirectorySeparatorChar));
-                    string include = KitRules.NormalizeFolder(Path.GetDirectoryName(relXam) ?? string.Empty);
+                    string xgk = Path.Combine(full, relFile.Replace('/', Path.DirectorySeparatorChar));
+                    string include = KitRules.NormalizeFolder(Path.GetDirectoryName(relFile) ?? string.Empty);
                     assembly.IncludeFolder = include;
                     kit.Assemblies.Add(new KitAssemblyInfo
                     {
                         Assembly = assembly,
-                        File = xam,
-                        IncludeFull = Path.GetDirectoryName(xam)!,
+                        File = xgk,
+                        IncludeFull = Path.GetDirectoryName(xgk)!,
                         IncludeRel = include.Length > 0 ? rel + "/" + include : rel,
                         Output = Path.Combine(OutputFolder(entry.Id), assembly.Name + ".dll"),
                     });
@@ -373,7 +373,7 @@ namespace xgEditor.CoreCLR
             return source.Replace('\\', '/');
         }
 
-        // The .xam files under a kit folder, skipping bin, obj and hidden folders.
+        // The .xgk files under a kit folder, skipping bin, obj and hidden folders.
         public static List<string> FindAssemblyFiles(string folder)
         {
             List<string> found = new();
@@ -618,7 +618,7 @@ namespace xgEditor.CoreCLR
             return manifest;
         }
 
-        // The files whose changes need a script build: kit scripts, .xam files, asset manifests, imported DLLs and the registry.
+        // The files whose changes need a script build: kit scripts, .xgk files, asset manifests, imported DLLs and the registry.
         public static IEnumerable<string> ScriptInputs()
         {
             if (_project is null)
@@ -809,7 +809,7 @@ namespace xgEditor.CoreCLR
             return null;
         }
 
-        // Creates <destination>/<name>/ (destination: a folder outside the project) with each include folder and its .xam,
+        // Creates <destination>/<name>/ (destination: a folder outside the project) with each include folder and its .xgk,
         // then links the kit in place, for the project or (user) for this person. Returns null on success, otherwise the reason.
         public static string? CreateFolderKit(string name, IReadOnlyList<KitAssembly> assemblies, string destination, string? mount = null, bool user = false)
         {
@@ -878,7 +878,7 @@ namespace xgEditor.CoreCLR
             return null;
         }
 
-        // What From Folder... would add: the folder as a kit named after it, linked in place with the .xam files found
+        // What From Folder... would add: the folder as a kit named after it, linked in place with the .xgk files found
         // under it. Error is set when it can't be added.
         public sealed class FolderKitInfo
         {
@@ -898,12 +898,12 @@ namespace xgEditor.CoreCLR
                 return new FolderKitInfo { Folder = folder, Error = "The folder doesn't exist" };
             List<(string, KitAssembly)> assemblies = new();
             List<string> unreadable = new();
-            foreach (string xam in FindAssemblyFiles(folder))
+            foreach (string xgk in FindAssemblyFiles(folder))
             {
-                string rel = Path.GetRelativePath(folder, xam).Replace('\\', '/');
+                string rel = Path.GetRelativePath(folder, xgk).Replace('\\', '/');
                 try
                 {
-                    assemblies.Add((rel, KitAssembly.Read(xam)));
+                    assemblies.Add((rel, KitAssembly.Read(xgk)));
                 }
                 catch (Exception e) when (e is IOException or System.Text.Json.JsonException)
                 {
@@ -948,7 +948,7 @@ namespace xgEditor.CoreCLR
             return null;
         }
 
-        // Copies a DLL (and its PDB, plus a native DLL's .xam) into Library/Kits/<id>/ and installs or updates the kit.
+        // Copies a DLL (and its PDB, plus a native DLL's .xgk) into Library/Kits/<id>/ and installs or updates the kit.
         // user: into the user's list, with the copy in their own kit folder, or no copy at all (inPlace).
         public static string? ImportDll(KitDllInfo info, KitPlatform platform, bool attachModule, string parent, string? id = null, bool user = false, bool inPlace = false)
         {
@@ -1169,7 +1169,7 @@ namespace xgEditor.CoreCLR
         }
 
         // Reloads the kits, rescans the assets and, when scripts may change, regenerates the projects and rebuilds.
-        // Rereads the registry, manifests and .xam files; rebuild also regenerates the kit projects and builds the scripts.
+        // Rereads the registry, manifests and .xgk files; rebuild also regenerates the kit projects and builds the scripts.
         public static void Reload(bool rebuild) => Changed(rebuild);
 
         // Runs body with one reload (and at most one script build) at the end instead of one per change.

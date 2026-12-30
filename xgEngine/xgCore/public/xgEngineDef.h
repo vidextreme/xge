@@ -52,11 +52,11 @@ namespace xg
         XG_FIELD()
         const char* DataPath = nullptr;
 
-        // The default render pipeline (RenderPipelineSlot::Default) by asset GUID; empty runs the engine's forward.xrp.
+        // The default render pipeline (RenderPipelineSlot::Default) by asset GUID; empty runs the engine's forward.xgp.
         XG_FIELD()
         const char* RenderPipeline = nullptr;
 
-        // The default mood (.xpp) by asset GUID; empty = none.
+        // The default mood (.xcl) by asset GUID; empty = none.
         XG_FIELD()
         const char* RenderMood = nullptr;
 

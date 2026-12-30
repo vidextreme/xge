@@ -233,11 +233,11 @@ namespace xg.ui
 
         public int Version = CurrentVersion;
         public JsonObject? Meta;
-        // A .xut's GUID; empty for the project's theme.
+        // A .xuw's GUID; empty for the project's theme.
         public string Theme = string.Empty;
-        // A .xcg's GUID: the Choreo Graph that runs while the document is open; empty for none.
+        // A .xgg's GUID: the Choreo Graph that runs while the document is open; empty for none.
         public string Graph = string.Empty;
-        // A .xcc's GUID: its controls send the graph's signals of the same name; empty for none.
+        // A .xck's GUID: its controls send the graph's signals of the same name; empty for none.
         public string Controls = string.Empty;
         public UIScaling Scaling;
         // The size it was made for; 0 for the project's.

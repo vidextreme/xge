@@ -8,14 +8,14 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Edits the selected .xam (a kit assembly) with the same rows as the Kits panel's Assembly Settings. The draft lives
-    // in a XamDriver, so it survives selection changes that keep the file selected; Apply checks it against the kit's
-    // other assemblies, writes the file and rebuilds the kit. The folder is read-only: a .xam compiles the folder it's in.
-    [InspectorTool("Kit Assembly", Icon = "Puzzle", Priority = 0, Tooltip = "Edits the selected kit assembly (.xam)")]
-    public sealed class XamInspectorTool : IInspectorTool
+    // Edits the selected .xgk (a kit assembly) with the same rows as the Kits panel's Assembly Settings. The draft lives
+    // in a KitAssemblyDriver, so it survives selection changes that keep the file selected; Apply checks it against the kit's
+    // other assemblies, writes the file and rebuilds the kit. The folder is read-only: a .xgk compiles the folder it's in.
+    [InspectorTool("Kit Assembly", Icon = "Puzzle", Priority = 0, Tooltip = "Edits the selected kit assembly (.xgk)")]
+    public sealed class KitAssemblyInspectorTool : IInspectorTool
     {
         private const float ActionRowHeight = 22.0f;
-        private static string? _hook = Environment.GetEnvironmentVariable("XG_UI_TEST_XAM_EDIT");
+        private static string? _hook = Environment.GetEnvironmentVariable("XG_UI_TEST_KIT_ASSEMBLY_EDIT");
 
         public ToolUsability OnSelectItems(object[] selection) =>
             selection.LastOrDefault() is AssetRef asset && ProjectService.Current is not null
@@ -26,12 +26,12 @@ namespace xgEditor.CoreCLR
         public object? DriverKey(ToolSelection selection) => selection.ActiveObject as AssetRef?;
 
         public IToolDriver? CreateDriver(ToolSelection selection) =>
-            selection.ActiveObject is AssetRef asset ? new XamDriver(asset.Path, asset.FullPath) : null;
+            selection.ActiveObject is AssetRef asset ? new KitAssemblyDriver(asset.Path, asset.FullPath) : null;
 
         public void OnInspectorGUI(InspectorToolContext context)
         {
-            XamDriver? driver = context.Driver as XamDriver;
-            using var area = Gui.ScrollArea("##xam", default, ScrollAreaFlags.Padded);
+            KitAssemblyDriver? driver = context.Driver as KitAssemblyDriver;
+            using var area = Gui.ScrollArea("##xgk", default, ScrollAreaFlags.Padded);
             if (!area.IsOpen)
                 return;
             Vector2 avail = Gui.AvailableSize;
@@ -59,20 +59,20 @@ namespace xgEditor.CoreCLR
             Gui.Space(4.0f);
             RunHook(driver);
             if (driver.ReadOnly)
-                KitGui.Message("##xam_readonly", "DLL kits are read-only", KitGui.WarnColor, Icon.Lock);
+                KitGui.Message("##xgk_readonly", "DLL kits are read-only", KitGui.WarnColor, Icon.Lock);
             using (Gui.Disabled(driver.ReadOnly))
                 driver.Editor.OnGUI();
             if (driver.Problem is string problem)
-                KitGui.Message("##xam_problem", problem, KitGui.ErrorText, Icon.Error);
+                KitGui.Message("##xgk_problem", problem, KitGui.ErrorText, Icon.Error);
             if (driver.HasPendingChanges)
             {
                 Gui.Space(6.0f);
                 float width = MathF.Max(Gui.AvailableSize.x, 90.0f);
                 float cell = width * 0.5f;
-                using var canvas = Gui.Canvas("##xam_actions", new Vector2(width, ActionRowHeight));
+                using var canvas = Gui.Canvas("##xgk_actions", new Vector2(width, ActionRowHeight));
                 bool revert = ToggleButton.Draw(canvas.Draw, "##revert", Rect.FromXYWH(1.0f, 0.0f, cell - 2.0f, ActionRowHeight), Icon.None, null, "Revert", null, null, false, true, ToggleDot.None).Clicked();
                 bool apply = ToggleButton.Draw(canvas.Draw, "##apply", Rect.FromXYWH(cell + 1.0f, 0.0f, cell - 2.0f, ActionRowHeight), Icon.None, null, "Apply", null,
-                    "Save the .xam and rebuild the kit", true, true, ToggleDot.None).Clicked();
+                    "Save the .xgk and rebuild the kit", true, true, ToggleDot.None).Clicked();
                 if (revert)
                     driver.Revert();
                 else if (apply)
@@ -80,8 +80,8 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // XG_UI_TEST_XAM_EDIT=version=<v>|description=<text>[:apply]: edits the shown .xam once and logs the result.
-        private static void RunHook(XamDriver driver)
+        // XG_UI_TEST_KIT_ASSEMBLY_EDIT=version=<v>|description=<text>[:apply]: edits the shown .xgk once and logs the result.
+        private static void RunHook(KitAssemblyDriver driver)
         {
             if (string.IsNullOrEmpty(_hook))
                 return;
@@ -97,21 +97,21 @@ namespace xgEditor.CoreCLR
             }
             value.IncludeFolder = driver.Editor.Value.IncludeFolder;
             driver.Editor.Load(value);
-            Debug.Log($"[Kits] .xam inspector edit: pending {driver.HasPendingChanges}");
+            Debug.Log($"[Kits] .xgk inspector edit: pending {driver.HasPendingChanges}");
             if (parts.Contains("apply"))
             {
                 driver.Apply();
-                Debug.Log($"[Kits] .xam inspector apply: {driver.Problem ?? "saved"}");
+                Debug.Log($"[Kits] .xgk inspector apply: {driver.Problem ?? "saved"}");
             }
         }
     }
 
-    // One .xam being edited: the saved text, the editor holding the draft, and the kit it belongs to.
-    public sealed class XamDriver : IToolDriver, IUnsavedDraft
+    // One .xgk being edited: the saved text, the editor holding the draft, and the kit it belongs to.
+    public sealed class KitAssemblyDriver : IToolDriver, IUnsavedDraft
     {
         private string _saved = string.Empty;
 
-        public XamDriver(string path, string fullPath)
+        public KitAssemblyDriver(string path, string fullPath)
         {
             Path = path;
             FullPath = fullPath;

@@ -45,7 +45,6 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMetaStore.cs" Link="assets\AssetMetaStore.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetReconciler.cs" Link="assets\AssetReconciler.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetItems.cs" Link="assets\AssetItems.cs" />
-    <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetMetaMigration.cs" Link="assets\AssetMetaMigration.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ChunkFile.cs" Link="assets\ChunkFile.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AssetPipeline.cs" Link="assets\AssetPipeline.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\TextureFormats.cs" Link="assets\TextureFormats.cs" />
@@ -63,7 +62,6 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\RenderTextureAssets.cs" Link="assets\RenderTextureAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\MoodAssets.cs" Link="assets\MoodAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\ColorDecision.cs" Link="assets\ColorDecision.cs" />
-    <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneUpgrade.cs" Link="assets\SceneUpgrade.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\NavmeshAssets.cs" Link="assets\NavmeshAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\AudioClipAssets.cs" Link="assets\AudioClipAssets.cs" />

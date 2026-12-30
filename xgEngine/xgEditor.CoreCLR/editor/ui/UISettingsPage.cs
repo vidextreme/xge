@@ -95,7 +95,7 @@ namespace xgEditor.CoreCLR
                     if (driver.Theme.Field(ThemeKey, "Default Theme", "uitheme", ref guid))
                         SetOrRemove(file, ThemeKey, guid);
                     Gui.Tooltip("None = the engine's own look");
-                }) { Tooltip = "The UI Theme (.xut) of documents that don't pick one", Keywords = "theme style look xut" });
+                }) { Tooltip = "The UI Theme (.xuw) of documents that don't pick one", Keywords = "theme style look xuw" });
             for (int i = 0; i < UIProjectSettings.MaxFonts; i++)
             {
                 int index = i;

@@ -16,7 +16,7 @@ namespace xg.editor
         public string AssemblyVersion { get; init; } = string.Empty;
         public IReadOnlyList<string> References { get; init; } = Array.Empty<string>();
         public IReadOnlyList<string> Exports { get; init; } = Array.Empty<string>();
-        // Managed: the assembly's name, version and description. Native: the .xam next to the DLL, if any.
+        // Managed: the assembly's name, version and description. Native: the .xgk next to the DLL, if any.
         public KitInfo? Manifest { get; init; }
         public KitAssetManifest? Assets { get; init; }
         public IReadOnlyList<string> Resources { get; init; } = Array.Empty<string>();
@@ -173,7 +173,7 @@ namespace xg.editor
             return reader.ReadBytes(length);
         }
 
-        // The .xam next to a native DLL kit that describes it ("Weather.dll" -> "Weather.xam").
+        // The .xgk next to a native DLL kit that describes it ("Weather.dll" -> "Weather.xgk").
         public static string SidecarOf(string dllPath) => System.IO.Path.ChangeExtension(dllPath, KitAssembly.Extension);
 
         private static KitDllInfo InspectNative(string path, PEReader pe)

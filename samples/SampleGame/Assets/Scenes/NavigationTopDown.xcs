@@ -16,14 +16,14 @@
       "48963df515185b2eb80f7854cc4aab6b": "Assets/Materials/Toy Room/Wood.xcm",
       "5f01602b487f5c588f98a8fb9870da17": "Assets/Materials/Toy Room/Mint.xcm",
       "6819e9cd7182585f8177c77206c61c4a": "Assets/Materials/Toy Room/Grape.xcm",
-      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
-      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcv",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcv",
       "93402cdf4dbc5838b22bb94675a0b0c4": "Assets/Materials/Toy Room/Coral.xcm",
       "97328d7ebc56521ea6429255b68d8416": "Assets/Materials/Toy Room/Charcoal.xcm",
       "b8bcbcf1a87f538e8b9cdbcb2f5576ca": "Assets/Materials/Toy Room/White.xcm",
       "c8315eb64e7d549e81044e3e48014ddd": "Assets/Materials/Toy Room/Cream.xcm",
-      "cd4312f050a9448db19c0e61fcfa9369": "Assets/Scenes/NavigationTopDown/NavigationTopDown Navmesh.xnm",
-      "f0332ba7dc3c4d4ca77ecf51b9836528": "Assets/Moods/Physics.xpp"
+      "cd4312f050a9448db19c0e61fcfa9369": "Assets/Scenes/NavigationTopDown/NavigationTopDown Navmesh.xcn",
+      "f0332ba7dc3c4d4ca77ecf51b9836528": "Assets/Moods/Physics.xcl"
     }
   },
   "settings": {

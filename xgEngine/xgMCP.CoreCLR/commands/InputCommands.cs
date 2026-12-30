@@ -18,7 +18,7 @@ namespace xgMCP.CoreCLR
         public static void Register(CommandHost host)
         {
             host.Add(new MCPTool("input_get",
-                "What control profiles (.xcc) are made of. A script declares an enum marked [Controls]; a profile binds its members to keys, buttons and sticks. asset_edit creates and changes profiles, asset_find shows one.",
+                "What control profiles (.xck) are made of. A script declares an enum marked [Controls]; a profile binds its members to keys, buttons and sticks. asset_edit creates and changes profiles, asset_find shows one.",
                 CommandKind.Read, MCPTool.Arguments(
                     ("action", "string",
                         "enums: the project's control enums with their members, default bindings and profiles. " +

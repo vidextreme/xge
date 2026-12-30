@@ -40,7 +40,7 @@ namespace xgMCP.CoreCLR
             host.Add(new MCPTool("ui_settings_edit",
                 "Changes the project's UI settings (ProjectSettings/UI.json, shared with the team). Arabic, Hebrew, Thai, Hindi and other scripts need a font that has their letters among fallbackFonts; mirrored pages also need rightToLeft on the document. Only what is given changes.",
                 CommandKind.AssetEdit, MCPTool.Arguments(
-                    ("theme", "string", "The UI Theme (.xut) of documents without one; empty for the engine's own look."),
+                    ("theme", "string", "The UI Theme (.xuw) of documents without one; empty for the engine's own look."),
                     ("reference", "array", "The screen size documents are made for, [width, height], at least 320 x 200."),
                     ("fallbackFonts", "array", "Fonts (.ttf) in the order they are tried, up to 6. Replaces the list.")),
                 EditSettings) { Preview = arguments => ChangeSettings(arguments).Text });
@@ -111,9 +111,9 @@ namespace xgMCP.CoreCLR
                 string guid = string.Empty;
                 if (!SceneEditCommands.IsEmpty(theme))
                 {
-                    (string path, guid) = SceneEditCommands.AssetGuid(JSONRPC.Text(theme) ?? throw SceneEditCommands.Wrong("theme", "a UI Theme (.xut)"));
+                    (string path, guid) = SceneEditCommands.AssetGuid(JSONRPC.Text(theme) ?? throw SceneEditCommands.Wrong("theme", "a UI Theme (.xuw)"));
                     if (!UIAssetFiles.IsTheme(path))
-                        throw new MCPException($"{path} isn't a UI Theme (.xut).");
+                        throw new MCPException($"{path} isn't a UI Theme (.xuw).");
                 }
                 now = now with { Theme = guid };
             }

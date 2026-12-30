@@ -11,12 +11,12 @@ namespace xg.editor
     // One variation of an event: the clip's asset GUID, its name as a hint for reviewers, and its weight.
     public sealed record AudioVariationEntry(string Clip, string Name, float Weight = 1.0f);
 
-    // An audio event with variations: one ProjectSettings/AudioEvents/<Event ID>.xcu. Not an asset (no meta, never listed);
+    // An audio event with variations: one ProjectSettings/AudioEvents/<Event ID>.xge. Not an asset (no meta, never listed);
     // the Audio Events editor is the only place that edits it. The GUID inside is its identity; unknown keys are kept.
     public sealed class AudioEventFile
     {
         public const int CurrentVersion = 1;
-        public const string Extension = ".xcu";
+        public const string Extension = ".xge";
         public const string FolderName = "AudioEvents";
 
         public string Guid { get; set; } = string.Empty;

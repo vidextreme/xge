@@ -12,7 +12,7 @@ namespace xg.ui
     {
         public const string DocumentExtension = ".xui";
         public const string DocumentDataExtension = "xdi";
-        public const string ThemeExtension = ".xut";
+        public const string ThemeExtension = ".xuw";
         public const string ThemeDataExtension = "xdw";
         public const string JSONChunkName = "UIJS";
 
@@ -75,7 +75,7 @@ namespace xg.ui
         public override readonly string ToString() => IsNone ? string.Empty : Guid.ToString();
     }
 
-    // A UI Theme asset field: the .xut's GUID (zero = the document's, else the project's).
+    // A UI Theme asset field: the .xuw's GUID (zero = the document's, else the project's).
     [StructLayout(LayoutKind.Sequential)]
     public struct UIThemeRef : IEquatable<UIThemeRef>
     {

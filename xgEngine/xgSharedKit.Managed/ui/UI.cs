@@ -368,7 +368,7 @@ namespace xg.ui
             return text.ToString();
         }
 
-        // A .xui or .xut was built again or is being edited: what shows it is made again.
+        // A .xui or .xuw was built again or is being edited: what shows it is made again.
         public static void AssetChanged(ResourceGUID guid)
         {
             string text = guid.ToString();

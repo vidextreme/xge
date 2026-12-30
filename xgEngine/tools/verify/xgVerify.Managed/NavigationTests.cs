@@ -53,11 +53,11 @@ internal static partial class Program
         Directory.CreateDirectory(folder);
         try
         {
-            string path = Path.Combine(folder, "Level Navmesh.xnm");
+            string path = Path.Combine(folder, "Level Navmesh.xcn");
             File.WriteAllBytes(path, bytes);
             AssetPipeline pipeline = new(folder);
             NavmeshAssets.Register(pipeline);
-            Check(pipeline.CanImport(path) && NavmeshAssets.IsNavmesh("a/B.XNM") && !AssetMetaStore.IsEmbedded(path), "a navmesh imports and has a meta file of its own");
+            Check(pipeline.CanImport(path) && NavmeshAssets.IsNavmesh("a/B.XCN") && !AssetMetaStore.IsEmbedded(path), "a navmesh imports and has a meta file of its own");
         }
         finally
         {

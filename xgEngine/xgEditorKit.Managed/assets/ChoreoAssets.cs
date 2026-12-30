@@ -44,7 +44,7 @@ namespace xg.editor
         }
     }
 
-    // A Choreo Graph (.xcg).
+    // A Choreo Graph (.xgg).
     public sealed class ChoreoGraphAsset
     {
         public const string Extension = ChoreoFiles.GraphExtension;
@@ -93,7 +93,7 @@ namespace xg.editor
         public bool Write(string path) => JSONFile.WriteText(path, ToJSON());
     }
 
-    // A Step asset (.xct): one Step type with its values.
+    // A Step asset (.xgo): one Step type with its values.
     public sealed class ChoreoStepAsset
     {
         public const string Extension = ChoreoFiles.StepExtension;
@@ -122,7 +122,7 @@ namespace xg.editor
         public bool Write(string path) => JSONFile.WriteText(path, ToJSON());
     }
 
-    // Builds .xcg into Library/Data/ChoreoGraphs/<guid>.xdg and .xct into Library/Data/Steps/<guid>.xdj: one item with the
+    // Builds .xgg into Library/Data/ChoreoGraphs/<guid>.xdg and .xgo into Library/Data/Steps/<guid>.xdj: one item with the
     // JSON the game reads (no meta, positions, notes or comments).
     public static class ChoreoAssets
     {
@@ -134,14 +134,14 @@ namespace xg.editor
 
         public static void Register(AssetPipeline pipeline)
         {
-            pipeline.Register(new Importer("choreograph.xcg", "ChoreoGraphs", ChoreoFiles.GraphExtension, ".xrg", "XRG ", "." + ChoreoFiles.GraphDataExtension, GraphItemKind,
+            pipeline.Register(new Importer("choreograph.xgg", "ChoreoGraphs", ChoreoFiles.GraphExtension, ".xrg", "XRG ", "." + ChoreoFiles.GraphDataExtension, GraphItemKind,
                 path =>
                 {
                     ChoreoGraphAsset asset = ChoreoGraphAsset.Read(path);
                     return ChoreoGraphAsset.RuntimeJSON(asset.Data, Path.GetFileNameWithoutExtension(path));
                 }));
             pipeline.Register(new Processor("choreograph.pack", ".xrg", "." + ChoreoFiles.GraphDataExtension, "XDG "));
-            pipeline.Register(new Importer("step.xct", "Steps", ChoreoFiles.StepExtension, ".xrj", "XRJ ", "." + ChoreoFiles.StepDataExtension, StepItemKind,
+            pipeline.Register(new Importer("step.xgo", "Steps", ChoreoFiles.StepExtension, ".xrj", "XRJ ", "." + ChoreoFiles.StepDataExtension, StepItemKind,
                 path => ChoreoStepAsset.Read(path).Data.ToJSON().ToJsonString()));
             pipeline.Register(new Processor("step.pack", ".xrj", "." + ChoreoFiles.StepDataExtension, "XDJ "));
         }

@@ -86,7 +86,6 @@ internal static partial class Program
         Run(nameof(TestAssetItemTags), TestAssetItemTags);
         Run(nameof(TestModelImportSettings), TestModelImportSettings);
         Run(nameof(TestEditorLayout), TestEditorLayout);
-        Run(nameof(TestAssetMetaMigration), TestAssetMetaMigration);
         Run(nameof(TestChunkFile), TestChunkFile);
         Run(nameof(TestAssetPipeline), TestAssetPipeline);
         Run(nameof(TestTextureImport), TestTextureImport);
@@ -185,7 +184,6 @@ internal static partial class Program
         Run(nameof(TestRenderFeatureDescriptor), TestRenderFeatureDescriptor);
         Run(nameof(TestRenderFeatureSettings), TestRenderFeatureSettings);
         Run(nameof(TestSunCascadeSettings), TestSunCascadeSettings);
-        Run(nameof(TestSceneUpgrade), TestSceneUpgrade);
         Run(nameof(TestLightSizes), TestLightSizes);
 
         Console.WriteLine($"{_checks} checks, {_failures} failures");
@@ -675,13 +673,13 @@ internal static partial class Program
         string json = meta.ToJSON();
         string expected = "{\r\n  \"version\": 2,\r\n  \"guid\": \"0123456789abcdef0123456789abcdef\",\r\n  \"tags\": [\r\n    \"enemy\",\r\n    \"forest\"\r\n  ],\r\n  \"importer\": {\r\n    \"import\": {},\r\n    \"process\": {}\r\n  },\r\n  \"items\": []\r\n}\r\n";
         Check(json == expected, "meta JSON is pretty-printed with sorted, distinct tags:\n" + json);
-        AssetMeta parsed = AssetMeta.Parse("{ \"guid\": \"0123456789abcdef0123456789abcdef\", \"tags\": [\"a\"], \"importer\": { \"scale\": 2 }, \"custom\": true }");
-        Check(parsed.ImportSettings["scale"]!.GetValue<int>() == 2 && parsed.Importer["scale"] is null, "version 1 importer settings move into import");
+        AssetMeta parsed = AssetMeta.Parse("{ \"guid\": \"0123456789abcdef0123456789abcdef\", \"tags\": [\"a\"], \"importer\": { \"import\": { \"scale\": 2 } }, \"custom\": true }");
+        Check(parsed.ImportSettings["scale"]!.GetValue<int>() == 2 && parsed.ProcessSettings.Count == 0 && parsed.Version == AssetMeta.CurrentVersion, "importer settings are read, and missing parts are added");
         string round = parsed.ToJSON();
         Check(round.Contains("\"custom\": true") && round.Contains("\"scale\": 2"), "unknown keys and importer kept on rewrite");
         Check(AssetMeta.Parse(round).ToJSON() == round, "meta round trip is stable");
         Check(AssetMeta.IsValidGuid(AssetMeta.NewGuid()) && !AssetMeta.IsValidGuid("xyz") && !AssetMeta.IsValidGuid(null), "GUID validation");
-        Check(AssetMeta.AssetPathOf("Assets/a.png.xmd") == "Assets/a.png" && AssetMeta.IsMetaPath("A.PNG.XMD") && !AssetMeta.IsMetaPath("a.png.xgm") && AssetMeta.IsLegacyMetaPath("A.PNG.XGM"), "meta paths");
+        Check(AssetMeta.AssetPathOf("Assets/a.png.xmd") == "Assets/a.png" && AssetMeta.IsMetaPath("A.PNG.XMD") && !AssetMeta.IsMetaPath("a.png"), "meta paths");
 
         AssetMove folder = new("Assets/A", "Assets/B", true);
         Check(folder.Apply("Assets/A") == "Assets/B" && folder.Apply("Assets/A/x.png") == "Assets/B/x.png", "folder move applies inside");
@@ -986,7 +984,7 @@ internal static partial class Program
         try
         {
             const string guid = "abcdef00000000000000000000000009";
-            string source = Path.Combine(root, "ball.xcp");
+            string source = Path.Combine(root, "ball.xcv");
             File.WriteAllText(source, "{ \"shape\": \"sphere\", \"size\": 1, \"segments\": 8, \"rings\": 4 }");
             AssetMeta meta = new() { Guid = guid };
             AssetPipeline pipeline = new(Path.Combine(root, "data")) { LowerCaseFolders = true };
@@ -998,7 +996,7 @@ internal static partial class Program
                 meta.Items = update.Items;
                 return update;
             });
-            Check(pipeline.Build(request).Status == AssetBuildStatus.Imported, "a .xcp primitive builds");
+            Check(pipeline.Build(request).Status == AssetBuildStatus.Imported, "a .xcv primitive builds");
             string? xdv = pipeline.FindFile(guid, ".xdv");
             Check(xdv is not null && Path.GetFileName(Path.GetDirectoryName(xdv)) == "models", "the model data goes in the lower-case models folder");
             Check(xdv is not null && Resources.ValidateChunkFile(File.ReadAllBytes(xdv)) == ChunkFileStatus.Valid, "the primitive's model data is valid for the native reader");
@@ -1299,16 +1297,16 @@ internal static partial class Program
             string shaderPath = Path.Combine(root, "surface.sample.hlsl");
             File.WriteAllText(shaderPath, SampleShader);
             Check(BuildAsset(shader, shaderPath).Status == AssetBuildStatus.Imported && compiler.Calls == 6, "a shader compiles six times (VS, PS, shadow VS x DXIL, SPIR-V)");
-            string xds = pipeline.FindFile(shader, ShaderAssets.ProcessedExtension)!;
-            Check(Path.GetFileName(Path.GetDirectoryName(xds)) == "Shaders" && Resources.ValidateChunkFile(File.ReadAllBytes(xds)) == ChunkFileStatus.Valid, "the .xds lands in Shaders and the native reader accepts it");
-            List<ChunkData> chunks = ChunkFile.Parse(File.ReadAllBytes(xds)).Items.Single().Chunks;
+            string xdb = pipeline.FindFile(shader, ShaderAssets.ProcessedExtension)!;
+            Check(Path.GetFileName(Path.GetDirectoryName(xdb)) == "Shaders" && Resources.ValidateChunkFile(File.ReadAllBytes(xdb)) == ChunkFileStatus.Valid, "the .xdb lands in Shaders and the native reader accepts it");
+            List<ChunkData> chunks = ChunkFile.Parse(File.ReadAllBytes(xdb)).Items.Single().Chunks;
             Check(chunks.Where(c => c.Type == ShaderAssets.BytecodeChunk).Select(c => c.Extra).Order().SequenceEqual([0x100UL, 0x101UL, 0x102UL, 0x200UL, 0x201UL, 0x202UL]), "SHBC Extra = stage | backend << 8");
             Check(BitConverter.ToUInt32(chunks.Single(c => c.Type == ShaderAssets.TagsChunk).Data) == (uint)ShaderPassTags.Default, "SHTG holds the default pass tags");
             Check(pipeline.ManifestOf(shader)!.Tags.SequenceEqual(["@shader:3params", "@shader:2textures"]), "shader import tags count params and textures");
 
             File.WriteAllText(shaderPath, SampleShader + "\nSYNTAX ERROR");
             AssetBuildResult failed = BuildAsset(shader, shaderPath);
-            Check(failed.Status == AssetBuildStatus.Failed && failed.Error!.Contains("syntax error") && File.Exists(xds), "a compile error fails the build with dxc's message and keeps the last .xds");
+            Check(failed.Status == AssetBuildStatus.Failed && failed.Error!.Contains("syntax error") && File.Exists(xdb), "a compile error fails the build with dxc's message and keeps the last .xdb");
 
             const string passGuid = "0000000000000000000000000000e002";
             string passPath = Path.Combine(root, "pass.sample.hlsl");
@@ -1345,7 +1343,7 @@ internal static partial class Program
             FakeShaderCompiler missing = new() { Problem = "not installed" };
             string uncompiled = Path.Combine(missingLibrary, "Shaders", surfaceGuid + ShaderAssets.ProcessedExtension);
             Check(BuildWith(missing).Status == AssetBuildStatus.Imported && missing.Calls == 0 && Resources.ValidateChunkFile(File.ReadAllBytes(uncompiled)) == ChunkFileStatus.Valid,
-                "without a compiler a shader still builds a valid .xds");
+                "without a compiler a shader still builds a valid .xdb");
             List<ChunkData> bare = ChunkFile.Parse(File.ReadAllBytes(uncompiled)).Items.Single().Chunks;
             Check(bare.All(c => c.Type != ShaderAssets.BytecodeChunk) && bare.Single(c => c.Type == ShaderAssets.ParamsChunk).Data.Length == 3 * ShaderAssets.ParamRecordSize
                 && bare.Single(c => c.Type == ShaderAssets.TexturesChunk).Data.Length == 2 * ShaderAssets.TextureRecordSize, "it holds the params and textures, and no bytecode");
@@ -1649,7 +1647,7 @@ internal static partial class Program
 
     private static void TestRenderTextureAsset()
     {
-        Check(RenderTextureAsset.IsRenderTexture("Assets/Mirror.XRT") && AssetMetaStore.IsEmbedded("Assets/Mirror.xrt"), "the .xrt extension embeds its meta");
+        Check(RenderTextureAsset.IsRenderTexture("Assets/Mirror.XCR") && AssetMetaStore.IsEmbedded("Assets/Mirror.xcr"), "the .xcr extension embeds its meta");
         RenderTextureAsset fresh = RenderTextureAsset.Parse("{}");
         Check(fresh.Width == 512 && fresh.Height == 512 && fresh.Update == RenderTextureUpdate.WhenRead && fresh.Meta is null, "defaults: 512 x 512, When Read");
 
@@ -1680,13 +1678,7 @@ internal static partial class Program
 
     private static void TestMoodAsset()
     {
-        const string itemGuid = "e3829f95a80545539b818156b9f0f260";
-        AssetMeta saved = AssetMeta.FromJSON(System.Text.Json.Nodes.JsonNode.Parse(
-            "{ \"guid\": \"27d1157c83f54e6798ac3c7d1289ccfc\", \"items\": [ { \"kind\": \"profile\", \"path\": \"\", \"guid\": \"" + itemGuid + "\" } ] }")!.AsObject());
-        AssetItemUpdate kept = AssetItemTable.Update(saved.Items, new[] { new ImportedAssetItem(MoodAssets.ItemKind, string.Empty) });
-        Check(!kept.Changed && kept.Items.Count == 1 && kept.Assigned.Single().Guid == itemGuid, "a meta saved with the kind profile keeps its GUID as a mood, unwritten");
-
-        Check(MoodAsset.IsMood("Assets/Warm.XPP") && AssetMetaStore.IsEmbedded("Assets/Warm.xpp"), "the .xpp extension embeds its meta");
+        Check(MoodAsset.IsMood("Assets/Warm.XCL") && AssetMetaStore.IsEmbedded("Assets/Warm.xcl"), "the .xcl extension embeds its meta");
         MoodAsset empty = MoodAsset.Parse("{}");
         Check(empty.Features.Count == 0 && empty.OverrideCount == 0 && empty.Meta is null, "an empty mood");
 
@@ -2006,7 +1998,7 @@ internal static partial class Program
 
     private static void TestPhysicsMaterialAsset()
     {
-        Check(PhysicsMaterialAsset.IsPhysicsMaterial("Assets/Ice.XPM") && AssetMetaStore.IsEmbedded("Assets/Ice.xpm"), "the .xpm extension embeds its meta");
+        Check(PhysicsMaterialAsset.IsPhysicsMaterial("Assets/Ice.XCY") && AssetMetaStore.IsEmbedded("Assets/Ice.xcy"), "the .xcy extension embeds its meta");
         PhysicsMaterialAsset empty = PhysicsMaterialAsset.Parse("{}");
         Check(empty.Friction == 0.5f && empty.Restitution == 0.0f && empty.Density == 1000.0f && empty.FrictionCombine == PhysicsCombineMode.Average && empty.Problem() is null, "defaults");
         PhysicsMaterialAsset ice = new() { Meta = new JsonObject { ["guid"] = AssetMeta.NewGuid() }, Friction = 0.02f, Restitution = 0.1f, Density = 917.0f, FrictionCombine = PhysicsCombineMode.Minimum };
@@ -2631,90 +2623,6 @@ internal static partial class Program
     }
 
     // A scene from before moods held the environment: two lights, an Environment actor and three Reverb Zones.
-    private static void TestSceneUpgrade()
-    {
-        const string scene = """
-            {
-              "version": 1,
-              "meta": { "guid": "5c0e0cb82d9d4f0f9a68461829bddb19", "names": {} },
-              "groups": [],
-              "actors": [
-                { "id": "a1", "name": "Sun", "parent": null, "components": [ { "id": "c1", "type": "xg.Light, xgSharedKit.Managed", "fields": {},
-                  "data": [ { "Type": { "type": "xg.LightType", "value": "Directional" }, "Flags": { "type": "xg.LightFlags", "value": "CastShadows" }, "Intensity": { "type": "System.Single", "value": 1.2500 } } ] } ] },
-                { "id": "a2", "name": "Lamp", "parent": null, "components": [ { "id": "c2", "type": "xg.Light, xgSharedKit.Managed", "fields": {},
-                  "data": [ { "Type": { "type": "xg.LightType", "value": "Point" }, "Flags": { "type": "xg.LightFlags", "value": "CastShadows" } } ] } ] },
-                { "id": "sky-actor", "name": "Environment", "parent": null, "components": [ { "id": "c3", "type": "xg.SceneEnvironment, xgSharedKit.Managed", "fields": {},
-                  "data": [ { "Flags": { "type": "xg.EnvironmentFlags", "value": "Fog, SunShadows" }, "Exposure": { "type": "System.Single", "value": 1.5 },
-                    "SkyColor": { "type": "xg.math.Color", "value": { "r": 0.1, "g": 0.2, "b": 0.3, "a": 1 } }, "ShadowDistance": { "type": "System.Single", "value": 36 },
-                    "ShadowCascades": { "type": "System.UInt32", "value": 2 }, "ShadowResolution": { "type": "System.UInt32", "value": 4096 }, "Tonemap": { "type": "xg.TonemapCurve", "value": "ACES" } } ] } ] },
-                { "id": "a4", "name": "Hall", "parent": null, "components": [ { "id": "c4", "type": "xg.ReverbZone, xgSharedKit.Managed", "fields": {},
-                  "data": [ { "Shape": { "type": "xg.ReverbZoneShape", "value": "Sphere" }, "Wet": { "type": "System.Single", "value": 0.5 }, "Decay": { "type": "System.Single", "value": 3 }, "Priority": { "type": "System.Int32", "value": 2 } } ] } ] },
-                { "id": "a5", "name": "Porch", "parent": null, "components": [ { "id": "c5", "type": "xg.ReverbZone, xgSharedKit.Managed", "fields": {},
-                  "data": [ { "Wet": { "type": "System.Single", "value": 0.5 }, "Decay": { "type": "System.Single", "value": 3 } } ] } ] },
-                { "id": "a6", "name": "Closet", "parent": null, "components": [ { "id": "c6", "type": "xg.ReverbZone, xgSharedKit.Managed", "fields": {}, "data": [ {} ] } ] }
-              ]
-            }
-            """;
-        static System.Text.Json.Nodes.JsonArray Actors(string text) => System.Text.Json.Nodes.JsonNode.Parse(text)!["actors"]!.AsArray();
-        static System.Text.Json.Nodes.JsonNode Data(string text, string id) => Actors(text).Single(a => a!["id"]!.GetValue<string>() == id)!["components"]![0]!["data"]![0]!;
-
-        Check(SceneUpgrade.IsOld(scene) && !SceneUpgrade.IsOld(scene.Replace("xg.SceneEnvironment", "xg.MoodZone").Replace("xg.ReverbZone", "xg.MoodZone")), "old scenes are found");
-        SceneUpgrade upgrade = new(_ => null, path => path == "Assets/Moods/Yard.xpp");
-        string made = upgrade.Convert("Assets/Scenes/Yard.xcs", scene, "Assets")!;
-        Check(!SceneUpgrade.IsOld(made) && upgrade.Convert("Assets/Scenes/Yard.xcs", made, "Assets") is null, "a converted scene has nothing left to convert");
-        Check(upgrade.Notes.Count == 0 && upgrade.ShadowResolution == 4096, "the largest Shadow Resolution is reported");
-        Check(string.Join(",", upgrade.Moods.Select(m => Path.GetFileName(m.Path)).OrderBy(n => n, StringComparer.Ordinal)) == "Closet.xpp,Hall.xpp,Yard 2.xpp", "a mood for the scene and each echo, never over a file");
-
-        MoodAsset look = MoodAsset.Parse(upgrade.Moods.Single(m => m.Path.Contains("Yard")).Mood.ToJSON());
-        MoodFeature environment = look.Find(Moods.EnvironmentSection)!;
-        Check(environment.Overrides.Count == 8 && environment.Find("Exposure")!.Value[0] == 1.5f && environment.Find("Fog")!.Value[0] == 1.0f && environment.Find("SkyColor")!.Value[2] == 0.3f
-            && environment.Find("AmbientIntensity")!.Value[0] == 0.25f && environment.Find("FogStart")!.Value[0] == 10.0f, "the mood has every environment value, the old defaults where none was saved");
-        Check(look.Find(Moods.OutputSection)!.Find("Tonemap")!.Value[0] == (float)TonemapCurve.ACES && !look.Audio, "and a tonemap other than Neutral");
-        Check(System.Text.Json.Nodes.JsonNode.Parse(made)!["settings"]!["mood"]!.GetValue<string>() == look.Meta!["guid"]!.GetValue<string>(), "the scene uses it");
-        Check(SceneAsset.Parse(made).Settings.Mood == look.Meta!["guid"]!.GetValue<string>() && SceneAsset.Parse(made).Actors.Count == 5, "the empty Environment actor is gone and the scene still reads");
-
-        LightData sun = LightData.Default;
-        object read = sun;
-        Check(ReloadState.ApplyFields(read, Data(made, "a1").AsObject()).Count == 0, "the sun's fields fit the light");
-        sun = (LightData)read;
-        Check(sun.ShadowDistance == 36.0f && sun.ShadowCascades == 2 && sun.ShadowStrength == 1.0f && Data(made, "a2")["ShadowDistance"] is null, "the directional light has the shadow, a lamp doesn't");
-        Check(made.Contains("1.2500"), "numbers keep their text");
-
-        MoodZoneData Zone(string id)
-        {
-            object zone = MoodZoneData.Default;
-            Check(ReloadState.ApplyFields(zone, Data(made, id).AsObject()).Count == 0, "the zone's fields fit");
-            return (MoodZoneData)zone;
-        }
-        MoodZoneData hall = Zone("a4");
-        MoodAsset echo = upgrade.Moods.Single(m => m.Path.Contains("Hall")).Mood;
-        Check(hall.Shape == MoodZoneShape.Sphere && hall.Priority == 2 && hall.Weight == 1.0f && hall.Mood.ToString() == echo.Meta!["guid"]!.GetValue<string>(), "a zone keeps its place and names its mood");
-        Check(echo.Audio && echo.Wet == 0.5f && echo.Decay == 3.0f && echo.OverrideCount == 0, "whose echo is the old one");
-        Check(Zone("a5").Mood.ToString() == hall.Mood.ToString() && Zone("a5").Shape == MoodZoneShape.Box, "zones that sound the same share a mood");
-        MoodZoneData closet = Zone("a6");
-        Check(closet.BlendDistance == 2.0f && closet.Size == new Vector3(10.0f, 5.0f, 10.0f), "unsaved fields take the old defaults");
-
-        MoodAsset had = new() { Meta = new System.Text.Json.Nodes.JsonObject { ["guid"] = "27d1157c83f54e6798ac3c7d1289ccfc" } };
-        had.Set("sample.Vignette", "Intensity", 0.3f);
-        had.Set(Moods.EnvironmentSection, "Exposure", 4.0f);
-        string dark = scene.Replace("\"groups\": []", "\"settings\": { \"mood\": \"27d1157c83f54e6798ac3c7d1289ccfc\", \"priority\": 3 }").Replace("Fog, SunShadows", "None")
-            .Replace("\"parent\": null, \"components\": [ { \"id\": \"c1\"", "\"parent\": \"sky-actor\", \"components\": [ { \"id\": \"c1\"");
-        upgrade = new SceneUpgrade(_ => had, _ => false);
-        made = upgrade.Convert("Assets/Kits/x/Scenes/Yard.xcs", dark, "Assets/Kits/x")!;
-        look = upgrade.Moods.Single(m => m.Path == "Assets/Kits/x/Moods/Yard.xpp").Mood;
-        Check(look.Find(Moods.EnvironmentSection)!.Find("Exposure")!.Value[0] == 4.0f && look.Find("sample.Vignette") is not null && had.OverrideCount == 2, "a scene that had a mood gets a copy with the rest added");
-        Check(SceneAsset.Parse(made).Settings.Priority == 3 && look.Find(Moods.EnvironmentSection)!.Find("Fog")!.Value[0] == 0.0f, "and keeps its other settings");
-        Check(Data(made, "a1")["Flags"]!["value"]!.GetValue<string>() == "None" && upgrade.ShadowResolution == 0, "without Sun Shadows the light casts none");
-        Check(Actors(made).Any(a => a!["id"]!.GetValue<string>() == "sky-actor"), "an actor with children stays");
-
-        upgrade = new SceneUpgrade(_ => null, _ => false);
-        string off = upgrade.Convert("Assets/Yard.xcs", scene.Replace("\"name\": \"Environment\",", "\"name\": \"Environment\", \"active\": false,"), "Assets")!;
-        Check(!off.Contains("\"settings\"") && upgrade.Notes.Count == 1, "an environment that was off leaves no mood, and is reported");
-        upgrade = new SceneUpgrade(_ => null, _ => false);
-        string prefab = upgrade.Convert("Assets/Yard.xcf", scene, "Assets")!;
-        Check(prefab.Contains("xg.SceneEnvironment") && prefab.Contains("xg.MoodZone") && upgrade.Notes.Count == 1, "in a prefab only the zones are converted");
-    }
-
     private static void TestRenderFeatureSettings()
     {
         RenderFeatureDescriptor bloom = RenderFeatures.Describe(typeof(BloomFeature));
@@ -3565,6 +3473,8 @@ internal static partial class Program
     {
         Check(AssetMetaStore.IsEmbedded("Assets/Bear.xcm") && AssetMetaStore.IsEmbedded("a/b.XCO") && !AssetMetaStore.IsEmbedded("a/b.png") && !AssetMetaStore.IsEmbedded("a/b.xc"),
             "compositions (.xc*) embed their meta, other assets don't");
+        Check(new[] { "a.xgp", "a.xgg", "a.xgo", "a.xui", "a.xuw", "a.xcl", "a.xcy", "a.xcr", "a.xck", "a.xcv" }.All(AssetMetaStore.IsEmbedded), "every authored JSON asset embeds its meta");
+        Check(!new[] { "a.xcn", "a.xge", "a.xgb", "a.xgk", "a.ttf" }.Any(AssetMetaStore.IsEmbedded), "navmeshes, audio events, build profiles and kit assemblies don't");
 
         string root = Path.Combine(Path.GetTempPath(), "xge-embedded-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -3613,18 +3523,6 @@ internal static partial class Program
             AssetMetaStore.Write(file, tagged);
             Check(Build() == AssetBuildStatus.UpToDate, "a tag edit rebuilds nothing (the build hashes the content without the meta)");
 
-            string legacy = Path.Combine(root, "Old.xcm");
-            File.WriteAllText(legacy, "{\r\n  \"version\": 1,\r\n  \"shader\": \"\",\r\n  \"params\": {},\r\n  \"textures\": {}\r\n}\r\n");
-            AssetMeta sidecar = AssetMeta.Create();
-            sidecar.Tags = ["legacy"];
-            sidecar.Extra = new() { ["names"] = System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, string> { [shader] = "Assets/x.hlsl" }) };
-            sidecar.Write(AssetMeta.PathFor(legacy));
-            List<(string Asset, string? Problem)> moved = AssetMetaMigration.EmbedSidecars(root);
-            MaterialAsset migrated = MaterialAsset.Read(legacy);
-            Check(moved.Count == 1 && moved[0].Problem is null && !File.Exists(AssetMeta.PathFor(legacy)), "migration moves a composition's sidecar into the file and deletes it");
-            Check(AssetMetaStore.Read(legacy).Guid == sidecar.Guid && migrated.Names()[shader] == "Assets/x.hlsl" && File.ReadAllText(legacy).Contains("\"version\": 2"),
-                "the migrated file keeps the GUID, tags and name tree and becomes version 2");
-            Check(AssetMetaMigration.EmbedSidecars(root).Count == 0, "migration is idempotent");
         }
         finally
         {
@@ -4041,41 +3939,6 @@ internal static partial class Program
         int offset = normalPixels.Data.Length - 4;
         Vector3 last = V(normalPixels.Data[offset] / 255.0f * 2.0f - 1.0f, normalPixels.Data[offset + 1] / 255.0f * 2.0f - 1.0f, normalPixels.Data[offset + 2] / 255.0f * 2.0f - 1.0f);
         Near(last.Length(), 1.0, 0.02);
-    }
-
-    private static void TestAssetMetaMigration()
-    {
-        string root = Path.Combine(Path.GetTempPath(), "xge-meta-migration-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            string folder = Path.Combine(root, "Models");
-            Directory.CreateDirectory(folder);
-            const string g1 = "11111111111111111111111111111111";
-            const string g2 = "22222222222222222222222222222222";
-            string V1(string guid) => $"{{ \"version\": 1, \"guid\": \"{guid}\", \"tags\": [\"a\"], \"importer\": {{ \"scale\": 2 }}, \"custom\": true }}";
-            File.WriteAllText(Path.Combine(folder, "dog.fbx.xgm"), V1(g1));
-            File.WriteAllText(Path.Combine(folder, "same.png.xgm"), V1(g1));
-            File.WriteAllText(Path.Combine(folder, "same.png.xmd"), V1(g1));
-            File.WriteAllText(Path.Combine(folder, "clash.png.xgm"), V1(g1));
-            File.WriteAllText(Path.Combine(folder, "clash.png.xmd"), V1(g2));
-            File.WriteAllText(Path.Combine(folder, "broken.png.xgm"), "{ not json");
-
-            AssetMetaMigrationResult result = AssetMetaMigration.Run(root);
-            Check(result.Migrated == 2 && result.Unreadable == 1 && result.Problems.Count == 1, $"migration counts {result.Migrated}/{result.Unreadable}/{result.Problems.Count}");
-            AssetMeta dog = AssetMeta.Read(Path.Combine(folder, "dog.fbx.xmd"));
-            Check(!File.Exists(Path.Combine(folder, "dog.fbx.xgm")) && dog.Guid == g1 && dog.Tags.SequenceEqual(["a"]), "GUID and tags survive migration");
-            Check(dog.Version == AssetMeta.CurrentVersion && dog.ImportSettings["scale"]!.GetValue<int>() == 2 && dog.ProcessSettings.Count == 0, "settings move into import");
-            Check(dog.ToJSON().Contains("\"custom\": true"), "unknown keys survive migration");
-            Check(!File.Exists(Path.Combine(folder, "same.png.xgm")), "repeated run removes a finished legacy file");
-            Check(File.Exists(Path.Combine(folder, "clash.png.xgm")) && AssetMeta.Read(Path.Combine(folder, "clash.png.xmd")).Guid == g2, "conflict leaves both files");
-            Check(File.ReadAllText(Path.Combine(folder, "broken.png.xmd")) == "{ not json", "unreadable meta moves unchanged");
-            Check(AssetMetaMigration.Run(root) is { Migrated: 0, Unreadable: 0 }, "second run has nothing to do");
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-                Directory.Delete(root, true);
-        }
     }
 
     // ------------------------------------------------------------

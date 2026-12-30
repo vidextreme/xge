@@ -247,7 +247,7 @@ namespace xgEditor.CoreCLR
             Painter draw = canvas.Draw;
             float y = 0.0f;
             bool save = ToggleButton.Draw(draw, "##save", Rect.FromXYWH(1.0f, y, half - 2.0f, ToolRow), Icon.Save, null, "Save", null,
-                dirty ? "Write every changed event to its .xcu" : "No unsaved changes", false, dirty, dirty ? ToggleDot.Accent : ToggleDot.None).Clicked();
+                dirty ? "Write every changed event to its .xge" : "No unsaved changes", false, dirty, dirty ? ToggleDot.Accent : ToggleDot.None).Clicked();
             bool revert = ToggleButton.Draw(draw, "##revert", Rect.FromXYWH(half + 1.0f, y, half - 2.0f, ToolRow), Icon.Undo, null, "Revert", null,
                 "Drop the unsaved changes", false, dirty, ToggleDot.None).Clicked();
             y += step;

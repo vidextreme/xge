@@ -769,17 +769,17 @@ namespace xgEditor.CoreCLR
                 case "mat": case "materials": case "xcm": kind = AssetKind.Material; return true;
                 case "archetype": case "archetypes": case "objects": case "xco": kind = AssetKind.Archetype; return true;
                 case "prefabs": case "xcf": kind = AssetKind.Prefab; return true;
-                case "pipeline": case "pipelines": case "xrp": kind = AssetKind.Pipeline; return true;
-                case "rendertextures": case "rt": case "xrt": kind = AssetKind.RenderTexture; return true;
-                case "moods": case "profile": case "profiles": case "xpp": kind = AssetKind.Mood; return true;
-                case "physics": case "physicsmaterials": case "xpm": kind = AssetKind.PhysicsMaterial; return true;
-                case "navigation": case "navmesh": case "navmeshes": case "xnm": kind = AssetKind.Navmesh; return true;
-                case "controls": case "controlprofile": case "controlprofiles": case "xcc": kind = AssetKind.ControlProfile; return true;
+                case "pipeline": case "pipelines": case "xgp": kind = AssetKind.Pipeline; return true;
+                case "rendertextures": case "rt": case "xcr": kind = AssetKind.RenderTexture; return true;
+                case "moods": case "profile": case "profiles": case "xcl": kind = AssetKind.Mood; return true;
+                case "physics": case "physicsmaterials": case "xcy": kind = AssetKind.PhysicsMaterial; return true;
+                case "navigation": case "navmesh": case "navmeshes": case "xcn": kind = AssetKind.Navmesh; return true;
+                case "controls": case "controlprofile": case "controlprofiles": case "xck": kind = AssetKind.ControlProfile; return true;
                 case "ui": case "uidocument": case "uidocuments": case "xui": kind = AssetKind.UIDocument; return true;
-                case "uitheme": case "uithemes": case "xut": kind = AssetKind.UITheme; return true;
+                case "uitheme": case "uithemes": case "xuw": kind = AssetKind.UITheme; return true;
                 case "font": case "fonts": case "ttf": kind = AssetKind.Font; return true;
-                case "choreo": case "choreographs": case "graph": case "graphs": case "xcg": kind = AssetKind.ChoreoGraph; return true;
-                case "steps": case "xct": kind = AssetKind.Step; return true;
+                case "choreo": case "choreographs": case "graph": case "graphs": case "xgg": kind = AssetKind.ChoreoGraph; return true;
+                case "steps": case "xgo": kind = AssetKind.Step; return true;
                 case "shaders": case "hlsl": kind = AssetKind.Shader; return true;
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
                 case "scenes": kind = AssetKind.Scene; return true;
@@ -965,7 +965,7 @@ namespace xgEditor.CoreCLR
                     draw.Icon(Icon.Puzzle, new Vector2(11.0f, RowHeight * 0.5f + 3.0f), 6.5f, assemblyRoot.Assembly.IsEditor ? KitGui.EditorColor : KitGui.RuntimeColor);
                     KitGui.Pill(draw, assemblyRoot.Assembly.IsEditor ? KitPlatform.Editor : KitPlatform.Runtime, chipX + 15.0f, RowHeight * 0.5f);
                     if (scope.Interaction.Hovered())
-                        Gui.Tooltip($"{assemblyRoot.Assembly.Name}.xam · {(assemblyRoot.Assembly.IsEditor ? "Editor" : "Runtime")} assembly");
+                        Gui.Tooltip($"{assemblyRoot.Assembly.Name}.xgk · {(assemblyRoot.Assembly.IsEditor ? "Editor" : "Runtime")} assembly");
                 }
                 else if (AssetScope.IsEditorOnly(row.Path, true) && AssetScope.IsEditorFolderName(row.Name))
                     DrawEditorChip(draw, new Vector2(chipX, MathF.Round((RowHeight - EditorChipSize) * 0.5f)));

@@ -21,7 +21,7 @@ namespace xg.editor
         public bool Changed => Added.Count > 0 || Renamed.Count > 0;
     }
 
-    // A Control Profile asset (.xcc): JSON with an embedded meta block, the enum's full name and the bindings of each
+    // A Control Profile asset (.xck): JSON with an embedded meta block, the enum's full name and the bindings of each
     // control ID by member name. Unknown top-level keys are kept.
     public sealed class ControlProfileAsset
     {
@@ -154,7 +154,7 @@ namespace xg.editor
         }
     }
 
-    // Builds .xcc assets into Library/Data/Controls/<guid>.xdk: one item with a CCJS chunk (the runtime JSON, no meta),
+    // Builds .xck assets into Library/Data/Controls/<guid>.xdk: one item with a CCJS chunk (the runtime JSON, no meta),
     // read by ControlProfile<T>.Load.
     public static class ControlProfileAssets
     {
@@ -175,7 +175,7 @@ namespace xg.editor
 
         private sealed class Importer : IAssetImporter
         {
-            public string Id => "controls.xcc";
+            public string Id => "controls.xck";
             public int Version => 2;
             public string DataFolder => "Controls";
             public string DataExtension => ProcessedExtension;

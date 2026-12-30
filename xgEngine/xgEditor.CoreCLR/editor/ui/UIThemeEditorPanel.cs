@@ -11,9 +11,9 @@ using Row = xgEditor.CoreCLR.ChoreoRows.Row;
 
 namespace xgEditor.CoreCLR
 {
-    // The UI Theme Editor (Center slot): one .xut at a time. Left its tokens and styles, in the middle the chosen style in
+    // The UI Theme Editor (Center slot): one .xuw at a time. Left its tokens and styles, in the middle the chosen style in
     // every state as the game draws it, right the values of the state that is picked.
-    [PanelTool("UI Theme Editor", Icon = "UITheme", Unique = true, Priority = 9, Tooltip = "Edit .xut UI Themes")]
+    [PanelTool("UI Theme Editor", Icon = "UITheme", Unique = true, Priority = 9, Tooltip = "Edit .xuw UI Themes")]
     public sealed unsafe partial class UIThemeEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 22.0f;
@@ -508,7 +508,7 @@ namespace xgEditor.CoreCLR
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, size.x, size.y), Style.Color(StyleColor.AreaBg));
             if (Driver is not { Error: null })
             {
-                draw.Text(new Vector2(14.0f, 12.0f), Style.Color(StyleColor.TextDim), Driver?.Error ?? "Open a UI Theme (.xut): double-click one in the Navigator, or use Create UI Theme");
+                draw.Text(new Vector2(14.0f, 12.0f), Style.Color(StyleColor.TextDim), Driver?.Error ?? "Open a UI Theme (.xuw): double-click one in the Navigator, or use Create UI Theme");
                 return;
             }
             UpdateView(size);

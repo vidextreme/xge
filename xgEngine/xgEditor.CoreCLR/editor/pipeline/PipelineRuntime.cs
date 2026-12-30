@@ -10,7 +10,7 @@ namespace xgEditor.CoreCLR
     // assigns (a default plus optional Scene and Game ones), the quality tier (the Pipeline Editor's preview tier wins),
     // and the drafts the Pipeline Editor runs with Auto Apply, sent as the generated data they would build to. The engine
     // adds the features, writes their settings and applies the settings stored for instances added from code; without a
-    // project it runs its forward.xrp.
+    // project it runs its forward.xgp.
     public static class PipelineRuntime
     {
         public const string SettingsId = "Rendering";
@@ -81,9 +81,9 @@ namespace xgEditor.CoreCLR
         public static string DefaultPipeline => _default;
         // The pipeline of the open scene in use (Scene Settings, empty: none); the Scene and Game views run it.
         public static string OpenScenePipeline { get; internal set; } = string.Empty;
-        // The pipeline the Scene view runs (empty: the engine's forward.xrp).
+        // The pipeline the Scene view runs (empty: the engine's forward.xgp).
         public static string ScenePipeline => OpenScenePipeline.Length > 0 ? OpenScenePipeline : _scene.Length > 0 ? _scene : _default;
-        // The pipeline the Game view runs (empty: the engine's forward.xrp).
+        // The pipeline the Game view runs (empty: the engine's forward.xgp).
         public static string GamePipeline => OpenScenePipeline.Length > 0 ? OpenScenePipeline : ProjectGamePipeline;
         // The project's pipeline for the game; the standalone player runs it as its default.
         public static string ProjectGamePipeline => _game.Length > 0 ? _game : _default;
@@ -189,7 +189,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Unassigns the project's pipelines and drops the drafts (the engine goes back to its forward.xrp).
+        // Unassigns the project's pipelines and drops the drafts (the engine goes back to its forward.xgp).
         public static void Clear()
         {
             foreach (string guid in _drafts.Keys)

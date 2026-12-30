@@ -4,7 +4,7 @@
 
 A Choreo Graph plays a performance of actors: a boss intro, a door that opens, a cutscene. The graph says **which Steps run and when**. What a Step does is C# code, so the graph stays small and readable.
 
-Try it: open `samples/SampleGame`, load `Assets/Scenes/ChoreoGraph.xcs`, double-click `Assets/Choreo/GateShow.xcg` and press **Play**.
+Try it: open `samples/SampleGame`, load `Assets/Scenes/ChoreoGraph.xcs`, double-click `Assets/Choreo/GateShow.xgg` and press **Play**.
 
 ![The sample while it plays: the lanterns are up, the gate is open and the performer walks through](images/choreo-show.png)
 
@@ -22,10 +22,10 @@ Try it: open `samples/SampleGame`, load `Assets/Scenes/ChoreoGraph.xcs`, double-
 
 | Piece | What it is |
 | --- | --- |
-| Choreo Graph (`.xcg`) | The asset: pages, nodes, wires, slots, Blackboard and signals |
+| Choreo Graph (`.xgg`) | The asset: pages, nodes, wires, slots, Blackboard and signals |
 | Choreo Driver | The component that plays a graph on its actor. It says which actors fill the slots, and which Blackboard values differ here |
 | Step | A node that does work: a C# class, or a function marked `[Step]` |
-| Step asset (`.xct`) | A Step with its values saved under a name, used by many nodes. A node can override single values |
+| Step asset (`.xgo`) | A Step with its values saved under a name, used by many nodes. A node can override single values |
 | Slot | A named actor the graph directs. **Self** is the driver's actor and always the first. A slot can ask for a component |
 | Blackboard | Named values of the graph that Steps read, and Set Value writes |
 
@@ -333,8 +333,8 @@ public sealed class LanternBell : Component
 
 | Source | Built |
 | --- | --- |
-| `.xcg` | `Library/Data/ChoreoGraphs/<guid>.xdg` |
-| `.xct` | `Library/Data/Steps/<guid>.xdj` |
+| `.xgg` | `Library/Data/ChoreoGraphs/<guid>.xdg` |
+| `.xgo` | `Library/Data/Steps/<guid>.xdj` |
 
 Built games play the same files.
 

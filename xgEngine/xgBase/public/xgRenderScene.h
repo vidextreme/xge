@@ -75,7 +75,7 @@ namespace xg
         Sphere = 2,
     };
 
-    // A mood zone in the "xg.MoodZone" pool (one per actor): its mood (a .xpp asset) overrides render feature
+    // A mood zone in the "xg.MoodZone" pool (one per actor): its mood (a .xcl asset) overrides render feature
     // settings for cameras inside the shape, fading in over BlendDistance world units outside it. Zones apply in
     // Priority order (higher last, so it wins), each scaled by Weight. 8-byte aligned.
     XG_SERIALIZABLE(managed, key = "xg.MoodZone", former = "xg.VolumeData")
@@ -386,9 +386,9 @@ namespace xg
         // through the zones (0 without a renderer).
         virtual DataTypeID GetMoodZoneType() const = 0;
         virtual uint32_t GetRenderFeatureSettingsAt(uint64_t feature, const float* position, void* data, uint32_t size) const = 0;
-        // Render pipelines (.xrp, by asset GUID; RenderPipelineSlot): the engine adds each assigned pipeline's features as
+        // Render pipelines (.xgp, by asset GUID; RenderPipelineSlot): the engine adds each assigned pipeline's features as
         // its own instances and keeps them in step with the pipeline's data and the quality tier. Null unassigns a slot;
-        // an unassigned default runs the engine's forward.xrp. A draft (a whole .xdl file, null to drop it) runs in place
+        // an unassigned default runs the engine's forward.xgp. A draft (a whole .xdp file, null to drop it) runs in place
         // of a pipeline's data. GetRenderPipelineFeature gives the instance a pipeline feature (by id) runs as (0 = not
         // running), IsRenderPipelineFeature whether an instance came from a pipeline, and the version changes whenever
         // the pipelines' instances are rebuilt.
@@ -397,7 +397,7 @@ namespace xg
         virtual uint64_t GetRenderPipelineFeature(const ResourceGUID* pipeline, const char* featureId) const = 0;
         virtual bool IsRenderPipelineFeature(uint64_t feature) const = 0;
         virtual uint32_t GetRenderPipelineVersion() const = 0;
-        // Base pipelines ("xg.Forward", "xg.Deferred"; an .xrp's base picks one for the views it's assigned to): the
+        // Base pipelines ("xg.Forward", "xg.Deferred"; an .xgp's base picks one for the views it's assigned to): the
         // views of viewKinds (XG_RenderView* bits) run base; GetRenderBasePipeline lists them (null past the last),
         // GetRenderBasePipelineLayout is GetRenderPipelineLayout for one, GetRenderBasePipelineOf the base one view kind
         // runs (null without a renderer).
@@ -422,7 +422,7 @@ namespace xg
         virtual void SetSoftShadows(uint32_t way) = 0;
         // How the edges in the views' pictures are smoothed (a xg::AntiAliasing), kept across renderer changes.
         virtual void SetAntiAliasing(uint32_t way) = 0;
-        // The project's default mood (.xpp, by asset GUID; null or zero = none): the lowest of the moods, under the scene's
+        // The project's default mood (.xcl, by asset GUID; null or zero = none): the lowest of the moods, under the scene's
         // and the zones'.
         virtual void SetProjectMood(const ResourceGUID* mood) = 0;
         // The mood on top of a setting (by feature type id and setting name) for a camera at position (3 floats): a zero

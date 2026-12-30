@@ -77,7 +77,7 @@ namespace
         const ResourceID resource = { guid, {} };
         char name[ResourceIDTextCapacity] = {};
         FormatResourceID(&resource, name, ResourceIDTextCapacity);
-        std::ofstream(folder / (std::string(name) + ".xde"), std::ios::binary).write(file.data(), static_cast<std::streamsize>(file.size()));
+        std::ofstream(folder / (std::string(name) + ".xdz"), std::ios::binary).write(file.data(), static_cast<std::streamsize>(file.size()));
         return true;
     }
 

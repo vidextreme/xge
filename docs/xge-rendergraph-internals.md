@@ -13,7 +13,7 @@ xgCore (engine)                      xgRenderGraph (static lib, xgBase only)    
 -------------------------------      ---------------------------------------------      ----------------------
 Engine::Run                          RendererCore : xg::Renderer                        xgRendererDX12
   RenderSceneSystemImpl::Submit  -->   RenderPipeline xg.Forward / xg.Deferred            DX12Device : rhi::Device
-    RenderPipelines (.xrp)             ExternalFeatures (C ABI registry, gaps)          xgRendererVulkan
+    RenderPipelines (.xgp)             ExternalFeatures (C ABI registry, gaps)          xgRendererVulkan
     NoCodeFeatures                     RenderGraph (declare, validate, cull, plan)        VulkanDevice : rhi::Device
   Renderer::Render()            -->    GraphExecutor (memory, barriers, recording)
                                        HistoryStore, ReadbackStore, GpuScene
@@ -45,7 +45,7 @@ Engine::Run                          RendererCore : xg::Renderer                
 3. `LightSystemImpl::Update` (`SetSceneLights`).
 4. `RenderSceneSystemImpl::Submit`:
    - `NoCodeFeatures::Collect` releases shader/material resources nobody asked for lately.
-   - `RenderPipelines::Update` keeps the renderer's feature registry in step with the assigned `.xrp` pipelines (section 17).
+   - `RenderPipelines::Update` keeps the renderer's feature registry in step with the assigned `.xgp` pipelines (section 17).
    - The sun's shadow (`SetSceneEnvironment` with `SceneEnvironmentFlags::SunOnly`; the look comes from the moods), cameras (`SetSceneCameras`), render texture camera bindings (`SetRenderTargetCamera`), Mood Zones (`SetSceneMoodZones`) and debug lines (`SubmitDebugDraw`) are pushed, each only when it changed or was non-empty last time.
 5. `Renderer::Render()`: everything in this document.
 6. `RenderSceneSystemImpl::ReadStats` copies `RenderStats` for scripts.
@@ -402,7 +402,7 @@ Gap.Overlay
 UI                                 (AfterViews: the surface)
 ```
 
-`RendererCore` keeps both pipelines; `_pipeline` (forward) also runs the frame-scoped features (`UI`). `_viewBases[kind]` picks per view kind (set by `SetRenderBasePipeline`, from the `.xrp` `base`).
+`RendererCore` keeps both pipelines; `_pipeline` (forward) also runs the frame-scoped features (`UI`). `_viewBases[kind]` picks per view kind (set by `SetRenderBasePipeline`, from the `.xgp` `base`).
 
 ---
 
@@ -754,8 +754,8 @@ A new input to these draws needs a signal here, or the change shows up only when
 
 **RenderSceneSystemImpl** collects cameras (`Main` = the flagged camera with the highest priority that doesn't target a render texture), render texture bindings, the sun's shadow settings (`LightSystemImpl::GetSun`) and mood zones, and hands them over each frame (section 2).
 
-**RenderPipelines** (`xgCore/RenderPipelines.*`) applies `.xrp` pipeline data (`.xdl`, an Async `pipeline` resource) to the renderer's registry:
-- Scene and Game views run their assigned pipeline, else the default; Preview and Thumbnail run the default; an unassigned default is `engine/assets/pipelines/forward.xrp`.
+**RenderPipelines** (`xgCore/RenderPipelines.*`) applies `.xgp` pipeline data (`.xdp`, an Async `pipeline` resource) to the renderer's registry:
+- Scene and Game views run their assigned pipeline, else the default; Preview and Thumbnail run the default; an unassigned default is `engine/assets/pipelines/forward.xgp`.
 - Each enabled feature that runs at the current tier becomes an engine-owned instance. A **structural** change (types, gaps, order, views, names, bindings, which settings are set, a type appearing or disappearing) rebuilds the instances; a **value** change only rewrites settings.
 - `ApplyCode`: instances that other modules add from code get the settings stored for their key in the pipeline (Game over Scene over default), over the values their code gave them; removing a stored value restores the code's. A stored Enabled state holds the instance on or off while stored; the code's own latest state comes back when it's removed.
 - The editor's unsaved draft runs in place of the data; a dropped draft keeps running until the data is current, so saving doesn't flash the old state.

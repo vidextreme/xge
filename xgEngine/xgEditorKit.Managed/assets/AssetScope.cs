@@ -12,7 +12,7 @@ namespace xg.editor
         // Built-in engine asset paths start with this (EngineAssets.Prefix).
         public const string BuiltInPrefix = "engine/";
 
-        // Decides paths the folder rule can't (a kit's Editor .xam folder, an Editor DLL kit): true or false settles it,
+        // Decides paths the folder rule can't (a kit's Editor .xgk folder, an Editor DLL kit): true or false settles it,
         // null falls back to the folder rule.
         public static Func<string, bool?>? Resolver { get; set; }
 

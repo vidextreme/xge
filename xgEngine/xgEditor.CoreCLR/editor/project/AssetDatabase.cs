@@ -174,7 +174,6 @@ namespace xgEditor.CoreCLR
         public AssetDatabase(string projectRoot)
         {
             ProjectRoot = projectRoot;
-            MigrateMetas(projectRoot);
             Index = new AssetIndex(projectRoot);
             _cache = AssetCache.Load(Path.Combine(projectRoot, "Library", "AssetCache.json"));
             string legacyArchetypes = Path.Combine(projectRoot, "Library", "Data", "Objects");
@@ -220,23 +219,6 @@ namespace xgEditor.CoreCLR
             AssetRef.GuidResolver = path => GuidOf(path) ?? EngineAssets.GuidOf(path);
             AssetRef.PathResolver = FullPath;
             SaveCache();
-        }
-
-        private static void MigrateMetas(string projectRoot)
-        {
-            string root = Path.Combine(projectRoot, AssetIndex.RootFolder);
-            AssetMetaMigrationResult result = AssetMetaMigration.Run(root);
-            if (result.Migrated + result.Unreadable > 0)
-                Debug.Log($"[Assets] Migrated {result.Migrated + result.Unreadable} meta file(s) from {AssetMeta.LegacyExtension} to {AssetMeta.Extension}");
-            foreach (string problem in result.Problems)
-                Debug.LogWarning($"[Assets] Meta migration: {problem}");
-            foreach ((string asset, string? problem) in AssetMetaMigration.EmbedSidecars(root))
-            {
-                if (problem is null)
-                    Debug.Log($"[Assets] Moved the meta of {Path.GetRelativePath(projectRoot, asset).Replace('\\', '/')} into the file");
-                else
-                    Debug.LogWarning($"[Assets] Could not move the meta of {asset} into the file: {problem}");
-            }
         }
 
         public string ProjectRoot { get; }
@@ -684,8 +666,8 @@ namespace xgEditor.CoreCLR
                 return "Names starting with '.' are hidden";
             if (name.EndsWith(' ') || name.EndsWith('.'))
                 return "A name can't end with a space or a dot";
-            if (AssetMeta.IsMetaPath(name) || AssetMeta.IsLegacyMetaPath(name))
-                return $"'{AssetMeta.Extension}' and '{AssetMeta.LegacyExtension}' are reserved for meta files";
+            if (AssetMeta.IsMetaPath(name))
+                return $"'{AssetMeta.Extension}' is reserved for meta files";
             if (name.EndsWith('~') || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
                 return "Names ending with '~' or '.tmp' are treated as temporary files";
             return null;
@@ -822,7 +804,7 @@ namespace xgEditor.CoreCLR
                     }
         }
 
-        // Files that are settings rather than assets and never get a meta: a kit's .xam files.
+        // Files that are settings rather than assets and never get a meta: a kit's .xgk files.
         private static bool IsMetaless(string path) => path.EndsWith(xg.editor.KitAssembly.Extension, StringComparison.OrdinalIgnoreCase);
 
         private void Sync()

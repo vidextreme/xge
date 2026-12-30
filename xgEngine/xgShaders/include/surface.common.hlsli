@@ -1,7 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 //
-// The surface shader contract for project shaders (.hlsl assets compiled to .xds). The dialect is HLSL 2021
+// The surface shader contract for project shaders (.hlsl assets compiled to .xdb). The dialect is HLSL 2021
 // (every compile passes -HV 2021). Include it, then write one pure function:
 //
 //   XGSurface EvaluateSurface(XGSurfaceInput input)

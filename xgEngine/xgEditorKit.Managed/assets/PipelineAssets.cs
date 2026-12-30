@@ -79,13 +79,13 @@ namespace xg.editor
         Deferred,
     }
 
-    // A render pipeline asset (.xrp): JSON with an embedded meta block, the base pipeline it fills ("xg.Forward") and
+    // A render pipeline asset (.xgp): JSON with an embedded meta block, the base pipeline it fills ("xg.Forward") and
     // its feature instances in run order. Quality tiers are overrides inside each feature, so one asset covers every
     // tier. Unknown top-level keys are kept.
     public sealed class PipelineAsset
     {
         public const int CurrentVersion = 1;
-        public const string Extension = ".xrp";
+        public const string Extension = ".xgp";
         public static readonly string DefaultBase = PipelineBase.Forward.GetDescription();
         public static readonly string DeferredBase = PipelineBase.Deferred.GetDescription();
         // The key of the base pipeline's locked output transform among the Code settings, and its one setting.
@@ -694,7 +694,7 @@ namespace xg.editor
             node is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
     }
 
-    // The generated data of a pipeline (Library/Data/Pipelines/<guid>.xdl), read by the engine (xgCore/RenderPipelines.*),
+    // The generated data of a pipeline (Library/Data/Pipelines/<guid>.xdp), read by the engine (xgCore/RenderPipelines.*),
     // which adds the features to the renderer. One item with these chunks, little-endian, strings as offsets into PLST
     // (NoString for an empty one):
     //   PLHD  version, feature count, setting count, binding count, code count, base (6 x u32; the base is a PLST
@@ -710,8 +710,8 @@ namespace xg.editor
     public static class PipelineAssets
     {
         public const string ItemKind = "pipeline";
-        public const string RawExtension = ".xrl";
-        public const string ProcessedExtension = ".xdl";
+        public const string RawExtension = ".xrp";
+        public const string ProcessedExtension = ".xdp";
         public const int LayoutVersion = 1;
         public const int FeatureRecordSize = 48;
         public const int SettingRecordSize = 28;
@@ -719,8 +719,8 @@ namespace xg.editor
         public const int CodeRecordSize = 12;
         public const uint NoString = uint.MaxValue;
 
-        public static readonly uint RawKind = ChunkTag.Make("XRL ");
-        public static readonly uint ProcessedKind = ChunkTag.Make("XDL ");
+        public static readonly uint RawKind = ChunkTag.Make("XRP ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDP ");
         public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
         public static readonly uint HeaderChunk = ChunkTag.Make("PLHD");
         public static readonly uint FeaturesChunk = ChunkTag.Make("PLFT");
@@ -864,7 +864,7 @@ namespace xg.editor
 
         private sealed class Importer : IAssetImporter
         {
-            public string Id => "pipeline.xrp";
+            public string Id => "pipeline.xgp";
             public int Version => 2;
             public string DataFolder => "Pipelines";
             public string DataExtension => ProcessedExtension;

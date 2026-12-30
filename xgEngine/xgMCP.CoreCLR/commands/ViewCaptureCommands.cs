@@ -60,7 +60,7 @@ namespace xgMCP.CoreCLR
                     ("target", "array", "What to look at, [x,y,z]."),
                     ("fov", "number", "Vertical field of view in degrees, 10 to 120 (default 45). Not for a camera."),
                     ("ui", "string", "Draws this UI Document (.xui path or GUID) in place of the scene. With camera, actor or position it is drawn over the scene."),
-                    ("theme", "string", "With ui: another UI Theme (.xut) than the document's."),
+                    ("theme", "string", "With ui: another UI Theme (.xuw) than the document's."),
                     ("state", "object", "With ui: elements to show in a state, {element id or name: Hover, Pressed, Focus, Checked, Disabled or a state of its own}."),
                     ("resolution", "array", "With ui: the screen size it is laid out for, [width, height] (default width and height)."),
                     ("width", "integer", "Pixels, 64 to 1600 (default 960)."),

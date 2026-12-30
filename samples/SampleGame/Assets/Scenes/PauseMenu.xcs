@@ -12,8 +12,8 @@
     ],
     "names": {
       "096d4e602e934cfea969dbbfaa05ae8a": "Assets/UI/PauseMenu.xui",
-      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
-      "ff525fb5e1084326977112c1b6d20238": "Assets/Controls/Menu.xcc"
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcv",
+      "ff525fb5e1084326977112c1b6d20238": "Assets/Controls/Menu.xck"
     }
   },
   "actors": [

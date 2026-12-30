@@ -93,26 +93,26 @@ namespace xgEditor.CoreCLR
         // The kit roots to index (KitService); read on every rescan.
         public static Func<IReadOnlyList<AssetRoot>>? RootProvider { get; set; }
 
-        // The icon colour of render pipelines (.xrp), also used by the Pipeline Editor.
+        // The icon colour of render pipelines (.xgp), also used by the Pipeline Editor.
         public static readonly Color32 PipelineColor = new(110, 196, 226, 255);
         // The prefab rose (also the prefab bar and the Hierarchy's instance markers).
         public static readonly Color32 PrefabColor = new(232, 100, 154, 255);
-        // The icon colour of render textures (.xrt), the Camera component's colour.
+        // The icon colour of render textures (.xcr), the Camera component's colour.
         public static readonly Color32 RenderTextureColor = new(111, 179, 232, 255);
-        // The icon colour of moods (.xpp), the Mood Zone component's colour.
+        // The icon colour of moods (.xcl), the Mood Zone component's colour.
         public static readonly Color32 MoodColor = new(127, 209, 168, 255);
-        // The icon colour of physics materials (.xpm), the collider components' colour.
+        // The icon colour of physics materials (.xcy), the collider components' colour.
         public static readonly Color32 PhysicsMaterialColor = new(124, 196, 127, 255);
-        // The icon colour of navmeshes (.xnm), the Nav Surface component's colour.
+        // The icon colour of navmeshes (.xcn), the Nav Surface component's colour.
         public static readonly Color32 NavmeshColor = new(90, 169, 230, 255);
         // The icon colour of audio clips, also used by the clip Inspector and the Audio Events editor.
         public static readonly Color32 AudioColor = new(118, 196, 126, 255);
-        // The icon colour of control profiles (.xcc), also used by the Control Profile Editor.
+        // The icon colour of control profiles (.xck), also used by the Control Profile Editor.
         public static readonly Color32 ControlProfileColor = new(214, 150, 226, 255);
-        // The icon colour of Choreo Graphs (.xcg), also used by the Choreo Driver component, and of Step assets (.xct).
+        // The icon colour of Choreo Graphs (.xgg), also used by the Choreo Driver component, and of Step assets (.xgo).
         public static readonly Color32 ChoreoGraphColor = new(122, 184, 232, 255);
         public static readonly Color32 StepColor = new(150, 205, 170, 255);
-        // The icon colours of UI Documents (.xui), UI Themes (.xut) and fonts (.ttf).
+        // The icon colours of UI Documents (.xui), UI Themes (.xuw) and fonts (.ttf).
         public static readonly Color32 UIDocumentColor = new(96, 176, 240, 255);
         public static readonly Color32 UIThemeColor = new(240, 170, 110, 255);
         public static readonly Color32 FontColor = new(206, 206, 150, 255);
@@ -131,20 +131,20 @@ namespace xgEditor.CoreCLR
             ["hlsl"] = AssetKind.Shader, ["hlsli"] = AssetKind.Shader,
             ["xco"] = AssetKind.Archetype,
             ["xcf"] = AssetKind.Prefab,
-            ["xrp"] = AssetKind.Pipeline,
-            ["xrt"] = AssetKind.RenderTexture,
-            ["xpp"] = AssetKind.Mood,
-            ["xpm"] = AssetKind.PhysicsMaterial,
-            ["xnm"] = AssetKind.Navmesh,
-            ["xcc"] = AssetKind.ControlProfile,
-            ["xcg"] = AssetKind.ChoreoGraph, ["xct"] = AssetKind.Step,
-            ["xui"] = AssetKind.UIDocument, ["xut"] = AssetKind.UITheme, ["ttf"] = AssetKind.Font,
-            ["fbx"] = AssetKind.Mesh, ["xcp"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
+            ["xgp"] = AssetKind.Pipeline,
+            ["xcr"] = AssetKind.RenderTexture,
+            ["xcl"] = AssetKind.Mood,
+            ["xcy"] = AssetKind.PhysicsMaterial,
+            ["xcn"] = AssetKind.Navmesh,
+            ["xck"] = AssetKind.ControlProfile,
+            ["xgg"] = AssetKind.ChoreoGraph, ["xgo"] = AssetKind.Step,
+            ["xui"] = AssetKind.UIDocument, ["xuw"] = AssetKind.UITheme, ["ttf"] = AssetKind.Font,
+            ["fbx"] = AssetKind.Mesh, ["xcv"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
             ["wav"] = AssetKind.Audio, ["ogg"] = AssetKind.Audio, ["mp3"] = AssetKind.Audio, ["flac"] = AssetKind.Audio,
             ["scene"] = AssetKind.Scene, ["xgscene"] = AssetKind.Scene, ["xcs"] = AssetKind.Scene,
             ["txt"] = AssetKind.Text, ["md"] = AssetKind.Document, ["markdown"] = AssetKind.Document, ["json"] = AssetKind.Text, ["xml"] = AssetKind.Text,
-            ["xam"] = AssetKind.KitAssembly,
+            ["xgk"] = AssetKind.KitAssembly,
             ["yaml"] = AssetKind.Text, ["yml"] = AssetKind.Text, ["csv"] = AssetKind.Text, ["ini"] = AssetKind.Text,
         };
 
@@ -490,8 +490,6 @@ namespace xgEditor.CoreCLR
                         _metaFiles.Add(relDir + "/" + name);
                     continue;
                 }
-                if (AssetMeta.IsLegacyMetaPath(name))
-                    continue;
                 FileInfo info = new(file);
                 Add(new AssetEntry(relDir + "/" + name, file, KindOf(Path.GetExtension(name).TrimStart('.')), info.LastWriteTime, info.Length)
                 {

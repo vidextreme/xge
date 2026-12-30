@@ -40,7 +40,7 @@ namespace xg.editor
         }
     }
 
-    // A mood asset (.xpp): JSON with an embedded meta block and overrides of render feature settings by
+    // A mood asset (.xcl): JSON with an embedded meta block and overrides of render feature settings by
     // feature type id and setting name, plus the engine's own sections (Moods.EnvironmentSection, OutputSection and,
     // for the audio, ReverbSection). Zones blend it over every instance of those types. A part that is off (no
     // "audio": "override", or "visuals": "none") keeps its values in the file but changes nothing. Unknown top-level keys
@@ -48,7 +48,7 @@ namespace xg.editor
     public sealed class MoodAsset
     {
         public const int CurrentVersion = 1;
-        public const string Extension = ".xpp";
+        public const string Extension = ".xcl";
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -238,19 +238,19 @@ namespace xg.editor
         }
     }
 
-    // Builds .xpp assets into Library/Data/Profiles/<guid>.xdp: one item with PFHD (layout version, override count), PFOV
+    // Builds .xcl assets into Library/Data/Profiles/<guid>.xdl: one item with PFHD (layout version, override count), PFOV
     // (24-byte records: type and setting offsets into PFST, then 4 floats) and PFST (null-terminated UTF-8 strings), read
     // by the engine's "mood" resource type.
     public static class MoodAssets
     {
         public const string ItemKind = "mood";
-        public const string RawExtension = ".xpr";
-        public const string ProcessedExtension = ".xdp";
+        public const string RawExtension = ".xrl";
+        public const string ProcessedExtension = ".xdl";
         public const int LayoutVersion = 1;
         public const int RecordSize = 24;
 
-        public static readonly uint RawKind = ChunkTag.Make("XPR ");
-        public static readonly uint ProcessedKind = ChunkTag.Make("XDP ");
+        public static readonly uint RawKind = ChunkTag.Make("XRL ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDL ");
         public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
         public static readonly uint HeaderChunk = ChunkTag.Make("PFHD");
         public static readonly uint OverridesChunk = ChunkTag.Make("PFOV");
@@ -298,7 +298,7 @@ namespace xg.editor
         // data (the processor's in every asset's), so new ones would rebuild it.
         private sealed class Importer : IAssetImporter
         {
-            public string Id => "profile.xpp";
+            public string Id => "profile.xcl";
             public int Version => 1;
             public string DataFolder => "Profiles";
             public string DataExtension => ProcessedExtension;

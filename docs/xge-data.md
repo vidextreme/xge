@@ -14,7 +14,7 @@ This document covers how content gets from a project's `Assets/` folder to the G
 | Meshes (FBX via ufbx, static meshes and hierarchy) | Working |
 | Shaders (project HLSL with annotations) and materials (`.xcm`) | Working, with a Material Editor |
 | Archetypes (`.xco`) | Working, with an Archetype Editor and Composition Actors |
-| Scenes (`.xcs`) | Working, and built to runtime data (`.xdn`) for standalone runs; see [Scenes](xge-scenes.md) |
+| Scenes (`.xcs`) | Working, and built to runtime data (`.xds`) for standalone runs; see [Scenes](xge-scenes.md) |
 | Collision data (convex hulls, triangle meshes per model, mesh and submesh) | Working; see [Physics](xge-physics.md) |
 | Game settings (`GameSettings.xgs`) | Working |
 | Scripts, shaders and Markdown documents in the Inspector | Working (read-only previews) |
@@ -30,11 +30,62 @@ This document covers how content gets from a project's `Assets/` folder to the G
 | Meta | `dog.fbx.xmd`; the `meta` object inside a composition | Next to each imported file; inside each composition | Editor | Yes |
 | Composition | `.xcm` material, `.xco` object, `.xcs` scene | `Assets/` | Editors in xge | Yes |
 | Raw | `.xrv` raw mesh, `.xrh` raw hierarchy | `Library/` | Importers | No |
-| Processed | `.xdt` texture, `.xdv` mesh, `.xdh` hierarchy, `.xds` shader, `.xdm` material, `.xdo` object | `Library/` | Processors | No |
+| Processed | `.xdt` texture, `.xdv` mesh, `.xdh` hierarchy, `.xdb` shader, `.xdm` material, `.xdo` object | `Library/` | Processors | No |
 
-- `.xc*` files are **compositions**: authored in the editor, they hold parameters and GUID references to processed data.
+- `.xc*`, `.xu*` and `.xg*` assets are **compositions**: authored in the editor, they hold parameters and GUID references to processed data.
 - `.xd*` files are processed, runtime-ready data. `.xr*` files are intermediate import results.
 - `Library/` is disposable. Deleting it rebuilds everything from `Assets/` without breaking a reference.
+
+### File extensions
+
+The second letter says what a file is for, and the third what kind of asset it is.
+
+| Family | What it is | Where | In source control |
+|---|---|---|---|
+| `.xc_` | A game asset you place, play or show | `Assets/` | Yes |
+| `.xu_` | Game UI | `Assets/` | Yes |
+| `.xg_` | A graph or a part of one, and game settings | `Assets/`, `ProjectSettings/`, kits | Yes |
+| `.xr_` | Raw data an importer made, not processed yet | `Library/` | No |
+| `.xd_` | Built data the engine loads | `Library/`, built games | No |
+
+| Asset | Authored | Raw | Built |
+|---|---|---|---|
+| Material | `.xcm` | `.xrm` | `.xdm` |
+| Archetype | `.xco` | `.xro` | `.xdo` |
+| Scene | `.xcs` | `.xrs` | `.xds` |
+| Prefab | `.xcf` | `.xrf` | `.xdf` |
+| Mood | `.xcl` | `.xrl` | `.xdl` |
+| Physics Material | `.xcy` | `.xry` | `.xdy` |
+| Render Texture | `.xcr` | `.xrr` | `.xdr` |
+| Control Profile | `.xck` | `.xrk` | `.xdk` |
+| Navmesh (baked) | `.xcn` | `.xrn` | `.xdn` |
+| Primitive Mesh | `.xcv` | - | `.xdv`, `.xdh` |
+| UI Document | `.xui` | `.xri` | `.xdi` |
+| UI Theme | `.xuw` | `.xrw` | `.xdw` |
+| Choreo Graph | `.xgg` | `.xrg` | `.xdg` |
+| Step | `.xgo` | `.xrj` | `.xdj` |
+| Render Pipeline | `.xgp` | `.xrp` | `.xdp` |
+| Audio Event | `.xge` | - | `.xde`, one table for all events |
+| Build Profile | `.xgb` | - | - |
+| Kit Assembly | `.xgk` | - | - |
+| Game Settings | - | - | `.xgs` |
+| Texture | `.png`, `.bmp` | `.xrt` | `.xdt` |
+| Model | `.fbx` | `.xrv` mesh, `.xrh` hierarchy, `.xrc` collision | `.xdv`, `.xdh`, `.xdc` |
+| Audio Clip | `.wav`, `.flac`, `.mp3`, `.ogg` | `.xru` | `.xdu` |
+| Shader | `.hlsl` | `.xrb` | `.xdb` |
+| Font | `.ttf` | `.xrz` | `.xdz` |
+
+Rules for a new file type:
+
+1. **Pick the family by what the file is for.** Anything edited as a node graph is `.xg_`, even when it is content. So is anything kept in `ProjectSettings/`.
+2. **The third letter is the kind, and it is the same in every family:** `.xcm`, `.xrm`, `.xdm`. Step is the one exception: `.xgo` builds to `.xdj`.
+3. **One letter means one kind** across `.xc_`, `.xu_`, `.xr_`, `.xd_` and every `.xg_` that is built. A `.xg_` that is never built only has to differ from the other `.xg_` files.
+4. **A file that builds to another kind's data uses that kind's letter.** A primitive mesh is `.xcv` because it builds to `.xdv`.
+5. **Imported files keep their own extension,** with an `.xmd` next to them.
+6. **Authored assets are JSON with their meta inside,** so they need no `.xmd`. The navmesh is binary and has one.
+7. **Take a free letter and add it to the table first.** A, D and Q are free. X is kept for the Dispatch Graph (`.xgx`, `.xdx`). Never give an old extension to a new authored file.
+
+Outside the families: `.xmd` (meta of an imported file), `.xgproject` (project) and `.xpc` (the renderer's pipeline cache).
 
 ## Identity: GUIDs, metas and names
 
@@ -113,7 +164,7 @@ Readers reject a bad magic, a newer version, truncated data, zero or repeated it
 - **Shaders:**
   - Project `.hlsl` files follow the surface contract in `surface.common.hlsli`, which is installed with the SDK: engine constants, the lit vertex, `XGMaterial` (four `float4` params), four textures and a wrap sampler.
   - Annotations declare the material slots: `//@group`, `//@param name type [default] [notchtags=...] [range=min,max]`, `//@texture name usage`.
-  - They compile with DXC for both renderers into `.xds` (bytecode per stage and backend, plus param and texture records). Without DXC the `.xds` holds the records but no bytecode and is tagged `@shader:uncompiled`: renderers refuse it, and it builds again once DXC is there.
+  - They compile with DXC for both renderers into `.xdb` (bytecode per stage and backend, plus param and texture records). Without DXC the `.xdb` holds the records but no bytecode and is tagged `@shader:uncompiled`: renderers refuse it, and it builds again once DXC is there.
 - **Materials (`.xcm`):**
   - JSON with the embedded meta, `shader`, `params` (by name) and `textures` (by name), built to `.xdm`.
   - Params stay keyed by name; the runtime maps them to the shader's slots once the shader and textures are loaded.
@@ -128,10 +179,10 @@ The engine ships its own assets, which work exactly like project assets: same im
 |---|---|
 | `shaders/` | `surface.lit.hlsl` (Color, Albedo, Smoothness), `surface.unlit.hlsl` (Color, Albedo), `surface.error.hlsl` (magenta checker, internal) |
 | `materials/` | `default.xcm` (lit, white), `unlit.xcm`, `error.xcm`: internal (see below) |
-| `meshes/` | `cube.xcp`, `sphere.xcp` (size 1), `plane.xcp` (10 x 10), `quad.xcp` (1 x 1) |
+| `meshes/` | `cube.xcv`, `sphere.xcv` (size 1), `plane.xcv` (10 x 10), `quad.xcv` (1 x 1) |
 | `textures/` | `white.png`, `black.png`, `normal.png` (flat), uncompressed; `checker.png` (the Model Editor's UV checker); `density.png` (the Texture Density view mode's grid) |
 
-- **Primitive meshes (`.xcp`):** a small JSON composition `{ "version": 1, "meta": {...}, "shape": "sphere", "size": 1, "segments": 48, "rings": 24 }` (cube, sphere, plane or quad). Like every `.xc*` file it carries its meta inside (no `.xmd`). It builds to the same `.xdv`/`.xdh` model data as an FBX, so `MeshRenderer` draws it unchanged, and editing the tags doesn't rebuild it. Projects can use `.xcp` files too.
+- **Primitive meshes (`.xcv`):** a small JSON composition `{ "version": 1, "meta": {...}, "shape": "sphere", "size": 1, "segments": 48, "rings": 24 }` (cube, sphere, plane or quad). Like every `.xc*` file it carries its meta inside (no `.xmd`). It builds to the same `.xdv`/`.xdh` model data as an FBX, so `MeshRenderer` draws it unchanged, and editing the tags doesn't rebuild it. Projects can use `.xcv` files too.
 - **Build:** `tools/xgEngineData` runs the asset pipeline over `gameroot/engine/assets` into `gameroot/engine/data` (lower-case type folders, untracked) as part of the solution build and the CMake build. It is skipped when nothing changed. Without DXC it gives one warning, and checks again on every build until DXC is there.
 - **GUIDs are permanent:** the metas are committed, and projects keep pointing at those GUIDs. The build fails on an asset without a meta instead of making one up. Add a new built-in once with `dotnet tools/xgEngineData/bin/Debug/net10.0/xgEngineData.dll --new <path under assets>` and commit its meta.
 - **Runtime:** the engine adds `gameroot/engine/data` as a resource source when it starts, so the editor, the hub, standalone runs and players all find built-ins.
@@ -179,7 +230,7 @@ Models with Collision turned on in their import settings (the Model Editor's Col
 
 ## Game settings (`GameSettings.xgs`)
 
-`Library/Data/GameSettings.xgs` is the one file a built game reads for its settings: the start scene, window title and size (Project Settings > Game, `ProjectSettings/Game.json`), the physics settings (Project Settings > Physics) and the game's render pipeline, default mood and tier. The editor writes it when the Game page is applied and before every Play Standalone. xge reads it from the config's `DataPath`; see [command line](xge-command-line.md#game-settings-gamesettingsxgs). Scenes build to `Library/Data/Scenes/<guid>.xdn` (runtime actors without editor data), which `xg.SceneLoader.Load(guid)` instantiates in the calling module.
+`Library/Data/GameSettings.xgs` is the one file a built game reads for its settings: the start scene, window title and size (Project Settings > Game, `ProjectSettings/Game.json`), the physics settings (Project Settings > Physics) and the game's render pipeline, default mood and tier. The editor writes it when the Game page is applied and before every Play Standalone. xge reads it from the config's `DataPath`; see [command line](xge-command-line.md#game-settings-gamesettingsxgs). Scenes build to `Library/Data/Scenes/<guid>.xds` (runtime actors without editor data), which `xg.SceneLoader.Load(guid)` instantiates in the calling module.
 
 ## Editor tools
 
@@ -193,7 +244,7 @@ Models with Collision turned on in their import settings (the Model Editor's Col
 
 | Piece | Where |
 |---|---|
-| Metas, items, reconciliation, migration | `xgEditorKit.Managed/assets/` (`AssetMeta`, `AssetMetaStore`, `AssetItems`, `AssetReconciler`, `AssetMetaMigration`) |
+| Metas, items, reconciliation | `xgEditorKit.Managed/assets/` (`AssetMeta`, `AssetMetaStore`, `AssetItems`, `AssetReconciler`) |
 | Pipeline, chunk writer | `xgEditorKit.Managed/assets/AssetPipeline.cs`, `ChunkFile.cs` |
 | Importers | `TextureAssets.cs`, `MeshAssets.cs`, `PrimitiveAssets.cs`, `ShaderAssets.cs`, `MaterialAssets.cs`, `ArchetypeAssets.cs`, `SceneAssets.cs` (format only) |
 | Built-in assets | `gameroot/engine/assets/`, `tools/xgEngineData/`, `xgEditorKit.Managed/assets/EngineAssets.cs`, `xgCore/EngineAssets.h` |
@@ -210,7 +261,7 @@ Models with Collision turned on in their import settings (the Model Editor's Col
 Not implemented yet:
 
 - **Animation:** `.xda` data, skinned meshes, bone attachment and animated Jointers, a Timeline in the Archetype Editor.
-- **More compositions:** `.xcf` texture flipbooks and `.xca` texture atlases.
+- **More compositions:** texture flipbooks and texture atlases.
 - **Player packaging:** packing processed data and compositions by GUID, never shipping raw data, with a GUID → path manifest, copying only the built-in assets a project references.
 - **Built-in assets:** a sky shader for `CameraClear.Skybox`, thumbnails of built-in materials in pickers, and moving the renderers' grid to built-in assets.
 - **Eviction** of unused resources under a memory budget.

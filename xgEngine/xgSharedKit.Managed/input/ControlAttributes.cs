@@ -3,7 +3,7 @@
 
 namespace xg
 {
-    // Marks an enum as a set of control IDs, so the editor offers it when a Control Profile (.xcc) is created.
+    // Marks an enum as a set of control IDs, so the editor offers it when a Control Profile (.xck) is created.
     // ControlProfile<T> itself works with any enum.
     [AttributeUsage(AttributeTargets.Enum, Inherited = false)]
     public sealed class ControlsAttribute : Attribute

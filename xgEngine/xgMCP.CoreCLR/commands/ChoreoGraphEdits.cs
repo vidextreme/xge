@@ -42,12 +42,12 @@ namespace xgMCP.CoreCLR
         };
 
         public const string Help =
-            "graph {path, signals?: enum whose values the graph uses as signals or null, whilePlaying?: ignore|restart|playAgain, time?: game|unscaled (unscaled goes on while the game is paused), keepPlaying?: plays until stopped, so graphSignal nodes can start flows at any time} settings of a Choreo Graph (.xcg). type_find with source choreo lists the Steps, conditions and signal enums.\n" +
+            "graph {path, signals?: enum whose values the graph uses as signals or null, whilePlaying?: ignore|restart|playAgain, time?: game|unscaled (unscaled goes on while the game is paused), keepPlaying?: plays until stopped, so graphSignal nodes can start flows at any time} settings of a Choreo Graph (.xgg). type_find with source choreo lists the Steps, conditions and signal enums.\n" +
             "graph_page {path, page, name?, remove?} adds, renames or removes a page. Subpages come with a terminus node.\n" +
             "graph_slot {path, slot, name?, type?: component or null for any actor, description?, many?, required?, filledBy?: choreoDriver|step|code, remove?} adds or changes a slot, an actor the graph acts on. The slot Self is always there.\n" +
             "graph_entry {path, entry, name?, type?: Number|Whole Number|Yes/No|Text|Color|Vector2|Vector3|Vector4|Asset|Prefab or an enum, value?, tooltip?, remove?} adds or changes a Blackboard entry.\n" +
             "node_add {path, kind, page? (default the first), id?: your own short id for later operations, title?, position?: [x,y], note?, bookmark?, ...} by kind: " +
-            "step {step or asset (.xct), slot?, values?: {field: value, or null for the default}, reads?: {field: Blackboard entry or null}, slots?: {field: slot}, play?: sequential|concurrent, ifRunning?: ignore|restart|playAgain, putResultIn?: slot, signals?: {signal to show as a pin: slot that gets its context, or null}}; " +
+            "step {step or asset (.xgo), slot?, values?: {field: value, or null for the default}, reads?: {field: Blackboard entry or null}, slots?: {field: slot}, play?: sequential|concurrent, ifRunning?: ignore|restart|playAgain, putResultIn?: slot, signals?: {signal to show as a pin: slot that gets its context, or null}}; " +
             "graphSignal {signal, putContextIn?: slot} starts a flow; terminus {subpage: name of the new subpage}; setValue {entry, value}; " +
             "sequence, selector, parallel {branches?: how many}; pick {branches?: how many, or [{weight?, condition?, slot?, slots?, values?, reads?, invert?}], chooseBy?: random|weight|condition, dontRepeatLast?}; repeat {count?: rounds, 0 until stopped}; join.\n" +
             "Every node that takes time also takes livesWith?: node of the same page or null; it ends when that node ends or is stopped, and without a wire into it starts with it too.\n" +

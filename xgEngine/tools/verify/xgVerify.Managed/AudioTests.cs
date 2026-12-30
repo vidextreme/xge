@@ -20,7 +20,7 @@ internal static partial class Program
         file.Variations.Add(new AudioVariationEntry("2123456789abcdef0123456789abcdef", "step_03", 0.5f));
         string text = file.ToText();
         AudioEventFile back = AudioEventFile.Parse(text);
-        Check(back.SameAs(file), "an .xcu round-trips");
+        Check(back.SameAs(file), "an .xge round-trips");
         Check(back.Variations.Count == 3 && back.Variations[2].Weight == 0.5f && back.Variations[0].Name == "step_01", "variations keep clip, name and weight");
         Check(back.VolumeMin == 0.8f && back.VolumeMax == 1.0f && back.PitchMax == 1.05f, "ranges round-trip");
         Check(text.EndsWith("\r\n") && text.Contains("\r\n  \"id\": \"Footstep\""), "written pretty-printed with CRLF");
@@ -32,7 +32,7 @@ internal static partial class Program
         AudioEventFile extra = AudioEventFile.Parse(withExtra.ToJsonString());
         Check(extra.ToJSON()["reviewNote"]?.GetValue<string>() == "keep me", "unknown keys are kept");
 
-        Check(AudioEventFile.FileNameOf("Sword: Hit/Heavy") == "Sword_ Hit_Heavy.xcu", "the file name drops characters files can't hold");
+        Check(AudioEventFile.FileNameOf("Sword: Hit/Heavy") == "Sword_ Hit_Heavy.xge", "the file name drops characters files can't hold");
         file.PitchMin = 2.0f;
         Check(file.Problem() is not null, "an inverted range can't be saved");
 

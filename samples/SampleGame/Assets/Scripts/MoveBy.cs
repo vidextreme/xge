@@ -3,7 +3,7 @@ using xg.math;
 
 namespace SampleGame
 {
-    // The Steps of the Choreo Graph sample. Open Choreo/GateShow.xcg by double-click, and Scenes/ChoreoGraph.xcs to see
+    // The Steps of the Choreo Graph sample. Open Choreo/GateShow.xgg by double-click, and Scenes/ChoreoGraph.xcs to see
     // it play. The graph decides which Steps run and when; the code here only does the work:
     // - MoveBy is a Step class: OnStart and OnUpdate, and End when it is done. It acts on the actor in its slot, which has
     //   to have a Transform because of Step<Transform>. Its public fields show in the Inspector of the node.

@@ -54,7 +54,7 @@ namespace xg
         uint32_t Enabled = 0;
     };
 
-    // A render pipeline's generated data (.xdl, written by xgEditorKit.Managed PipelineAssets).
+    // A render pipeline's generated data (.xdp, written by xgEditorKit.Managed PipelineAssets).
     struct PipelineData
     {
         // The base pipeline it fills ("xg.Forward" when the data names none).
@@ -65,12 +65,12 @@ namespace xg
 
     bool ParsePipelineData(const uint8_t* data, uint64_t size, PipelineData& out);
 
-    // Registers the "pipeline" resource type (Async): a job worker reads <file-guid>.xdl into a PipelineData.
+    // Registers the "pipeline" resource type (Async): a job worker reads <file-guid>.xdp into a PipelineData.
     ResourceTypeID RegisterPipelineResources(ResourceSystem& resources, uint32_t moduleId);
 
     // Keeps a feature registry in step with the assigned pipelines (RenderPipelineSlot): the Scene and Game views run
     // their pipeline, else the default one, and Preview and Thumbnail views the default; an unassigned default is the
-    // engine's forward.xrp. The views run their pipeline's base (xg.Forward until its data has loaded). Each enabled feature that runs at the registry's quality tier becomes an instance owned by
+    // engine's forward.xgp. The views run their pipeline's base (xg.Forward until its data has loaded). Each enabled feature that runs at the registry's quality tier becomes an instance owned by
     // the engine; a structural change (types, gaps, order, views, names, bindings, which settings are set, a type coming
     // or going) rebuilds them, a value change only rewrites settings. Instances other modules add from code get the
     // settings the pipelines store for their key (Game over Scene over default), over the values their code gave them,

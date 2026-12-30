@@ -77,27 +77,27 @@ namespace xgEditor.CoreCLR
             Selection.Objects.LastOrDefault() is AssetRef asset && ArchetypeAsset.IsArchetype(asset.Path) ? ToolUsability.Usable : ToolUsability.Unusable;
 
         [ToolButton("Create Pipeline", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 36,
-            Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xrp) in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xgp) in the Navigator's folder")]
         [ContextMenuButton("Create Pipeline", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 36,
-            Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xrp) in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a render pipeline (.xgp) in the Navigator's folder")]
         public static void CreatePipeline() => AssetCreate.Pipeline(NavigatorFolder);
 
         [ToolButton("Create Render Texture", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Camera), Priority = 38,
-            Validate = nameof(HasProject), Tooltip = "Create a render texture (.xrt) a camera can render into, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a render texture (.xcr) a camera can render into, in the Navigator's folder")]
         [ContextMenuButton("Create Render Texture", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Camera), Priority = 38,
-            Validate = nameof(HasProject), Tooltip = "Create a render texture (.xrt) a camera can render into, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a render texture (.xcr) a camera can render into, in the Navigator's folder")]
         public static void CreateRenderTexture() => AssetCreate.RenderTexture(NavigatorFolder);
 
         [ToolButton("Create Mood", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Lighting), Priority = 39,
-            Validate = nameof(HasProject), Tooltip = "Create a mood (.xpp) that mood zones blend over render feature settings, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a mood (.xcl) that mood zones blend over render feature settings, in the Navigator's folder")]
         [ContextMenuButton("Create Mood", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Lighting), Priority = 39,
-            Validate = nameof(HasProject), Tooltip = "Create a mood (.xpp) that mood zones blend over render feature settings, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a mood (.xcl) that mood zones blend over render feature settings, in the Navigator's folder")]
         public static void CreateMood() => AssetCreate.Mood(NavigatorFolder);
 
         [ToolButton("Create Physics Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,
-            Validate = nameof(HasProject), Tooltip = "Create a physics material (.xpm): friction, bounce and density for colliders, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a physics material (.xcy): friction, bounce and density for colliders, in the Navigator's folder")]
         [ContextMenuButton("Create Physics Material", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,
-            Validate = nameof(HasProject), Tooltip = "Create a physics material (.xpm): friction, bounce and density for colliders, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a physics material (.xcy): friction, bounce and density for colliders, in the Navigator's folder")]
         public static void CreatePhysicsMaterial() => AssetCreate.PhysicsMaterial(NavigatorFolder);
 
         [ToolButton("Edit Pipeline", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Effects), Priority = 37,

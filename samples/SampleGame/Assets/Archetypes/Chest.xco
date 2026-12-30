@@ -15,8 +15,8 @@
     "names": {
       "48963df515185b2eb80f7854cc4aab6b": "Assets/Materials/Toy Room/Wood.xcm",
       "6a3838e0c7ed5cb186e120ff82331fca": "Assets/Materials/Toy Room/Sunny.xcm",
-      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
-      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcv",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcv",
       "93402cdf4dbc5838b22bb94675a0b0c4": "Assets/Materials/Toy Room/Coral.xcm",
       "c8315eb64e7d549e81044e3e48014ddd": "Assets/Materials/Toy Room/Cream.xcm"
     }

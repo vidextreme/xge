@@ -8,8 +8,8 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // The Choreo Graph Editor (Center slot): one .xcg at a time. Opening another graph with unsaved changes asks first.
-    [PanelTool("Choreo Graph Editor", Icon = "Graph", Unique = true, Priority = 7, Tooltip = "Edit .xcg Choreo Graphs")]
+    // The Choreo Graph Editor (Center slot): one .xgg at a time. Opening another graph with unsaved changes asks first.
+    [PanelTool("Choreo Graph Editor", Icon = "Graph", Unique = true, Priority = 7, Tooltip = "Edit .xgg Choreo Graphs")]
     public sealed class ChoreoGraphEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private static int _hookFrame;

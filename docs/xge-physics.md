@@ -8,7 +8,7 @@ Physics is part of the engine, not a script module. The backend-neutral `xg::Phy
 |---|---|
 | `PhysicsSystem` subsystem, backend DLL from config | Working |
 | `xg.RigidBody`, `xg.ColliderShape` (box, sphere, capsule, cylinder) and `xg.ColliderMesh` (convex hull or triangle mesh from a model) native pools | Working |
-| Physics materials (`.xpm`), project physics settings, physics zones | Working |
+| Physics materials (`.xcy`), project physics settings, physics zones | Working |
 | Fixed update clock (`OnFixedUpdate`, `[GameFixedUpdate]`) | Working, also without a backend |
 | Ray casts, sphere overlaps, forces, velocities, teleport | Working |
 | Contact and trigger events (`IPhysicsContacts`) | Working |
@@ -53,7 +53,7 @@ crate.AddTransform().LocalPosition = new Vector3(0, 4, 0);
 
 ColliderShape box = crate.AddComponent<ColliderShape>();   // a unit box by default
 box.Size = new Vector3(1, 1, 1);
-box.Material = AssetReference.FromText(iceGuid);           // optional: an .xpm physics material
+box.Material = AssetReference.FromText(iceGuid);           // optional: an .xcy physics material
 
 RigidBody body = crate.AddComponent<RigidBody>();  // Dynamic, mass 1
 body.AddForce(new Vector3(0, 0, 5), PhysicsForceMode.Impulse);

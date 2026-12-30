@@ -46,16 +46,16 @@ namespace xg.editor
         public static string ErrorMaterial => GuidOf("engine/materials/error.xcm") ?? string.Empty;
         public static string LitShader => GuidOf("engine/shaders/surface.lit.hlsl") ?? string.Empty;
         public static string UnlitShader => GuidOf("engine/shaders/surface.unlit.hlsl") ?? string.Empty;
-        public static string Cube => GuidOf("engine/meshes/cube.xcp") ?? string.Empty;
-        public static string Sphere => GuidOf("engine/meshes/sphere.xcp") ?? string.Empty;
-        public static string Plane => GuidOf("engine/meshes/plane.xcp") ?? string.Empty;
-        public static string Quad => GuidOf("engine/meshes/quad.xcp") ?? string.Empty;
+        public static string Cube => GuidOf("engine/meshes/cube.xcv") ?? string.Empty;
+        public static string Sphere => GuidOf("engine/meshes/sphere.xcv") ?? string.Empty;
+        public static string Plane => GuidOf("engine/meshes/plane.xcv") ?? string.Empty;
+        public static string Quad => GuidOf("engine/meshes/quad.xcv") ?? string.Empty;
         public static string WhiteTexture => GuidOf("engine/textures/white.png") ?? string.Empty;
         public static string CheckerTexture => GuidOf("engine/textures/checker.png") ?? string.Empty;
         // The coloured A1 to H8 grid of the Texture Density view mode.
         public static string DensityTexture => GuidOf("engine/textures/density.png") ?? string.Empty;
         // The pipeline views run when the project assigns none (xg.Forward with no features).
-        public static string ForwardPipeline => GuidOf("engine/pipelines/forward.xrp") ?? string.Empty;
+        public static string ForwardPipeline => GuidOf("engine/pipelines/forward.xgp") ?? string.Empty;
 
         public static bool IsEngine(string? guid)
         {
@@ -108,10 +108,10 @@ namespace xg.editor
         {
             "hlsl" or "hlsli" => "shader",
             "xcm" => "material",
-            "xcp" or "fbx" => "mesh",
+            "xcv" or "fbx" => "mesh",
             "png" or "bmp" or "tga" => "image",
             "xco" => "archetype",
-            "xrp" => "pipeline",
+            "xgp" => "pipeline",
             _ => "other",
         };
 

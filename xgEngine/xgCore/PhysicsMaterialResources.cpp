@@ -78,9 +78,9 @@ namespace xg
             char text[ResourceIDTextCapacity] = {};
             FormatResourceID(id, text, ResourceIDTextCapacity);
             ResourceBlob blob = {};
-            if (!_resources->ReadFile(&id->File, "xdf", &blob))
+            if (!_resources->ReadFile(&id->File, "xdy", &blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Physics] %s: no .xdf physics material in the resource sources", text);
+                xg::Log(xg::MessageType::Warning, "[Physics] %s: no .xdy physics material in the resource sources", text);
                 return false;
             }
             PhysicsMaterialInfo info = {};

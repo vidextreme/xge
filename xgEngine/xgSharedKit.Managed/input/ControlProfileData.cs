@@ -125,7 +125,7 @@ namespace xg
         public ControlEntry Clone() => new() { Bindings = Bindings.Select(b => b.Clone()).ToList() };
     }
 
-    // The bindings of a Control Profile: control IDs by enum member name, in file order. The runtime form of a .xcc
+    // The bindings of a Control Profile: control IDs by enum member name, in file order. The runtime form of a .xck
     // (the editor file adds the embedded meta).
     public sealed class ControlProfileData
     {

@@ -14,9 +14,9 @@ namespace xgEditor.CoreCLR
         public int ContextMenuPriority => 45;
 
         [ToolButton("Create Control Profile", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Game), Priority = 41,
-            Validate = nameof(HasProject), Tooltip = "Create a control profile (.xcc): the bindings of a [Controls] enum, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a control profile (.xck): the bindings of a [Controls] enum, in the Navigator's folder")]
         [ContextMenuButton("Create Control Profile", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Game), Priority = 41,
-            Validate = nameof(HasProject), Tooltip = "Create a control profile (.xcc): the bindings of a [Controls] enum, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a control profile (.xck): the bindings of a [Controls] enum, in the Navigator's folder")]
         public static void CreateControlProfile() => AssetCreate.ControlProfile(ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.Folder ?? AssetIndex.RootFolder);
 
         [ToolValidator]

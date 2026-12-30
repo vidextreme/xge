@@ -6,7 +6,7 @@ namespace SampleGame
     // Game input example. [Controls] marks the enum as a set of control IDs, so the editor offers it in Create Control
     // Profile (right-click this script in the Navigator for the quick path). [Bind] seeds each ID's bindings in the new
     // profile; edit them afterwards in the Control Profile Editor. A binding's type comes from its path: Composite/WASD
-    // and Gamepad/LeftStick are 2D axes, Keyboard/Space a button. See "Player" in Scenes/Circus and Controls/Player.xcc.
+    // and Gamepad/LeftStick are 2D axes, Keyboard/Space a button. See "Player" in Scenes/Circus and Controls/Player.xck.
     [Controls]
     public enum PlayerControlID
     {
@@ -19,7 +19,7 @@ namespace SampleGame
     // polling: Axis2 for movement, Down for sprint. Jump uses a callback instead; binds made from a component are dropped
     // when it detaches, and OnDetached pops the profile. Moves in play only.
     [ComponentIcon("Game")]
-    [ComponentDescription("Moves its actor on the ground plane with the Move control and hops on Jump, from a Control Profile (.xcc) for PlayerControlID.")]
+    [ComponentDescription("Moves its actor on the ground plane with the Move control and hops on Jump, from a Control Profile (.xck) for PlayerControlID.")]
     [RequireComponent(typeof(Transform))]
     public sealed class PlayerMover : Component, IComponentUpdate<PlayerMover>
     {

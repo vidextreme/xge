@@ -10,7 +10,7 @@ namespace xgEditor.CoreCLR
     // slice 4 and logs [AudioEvents4] lines. Makes the third clip Both, creates "Footsteps" with the three clips (weights
     // 1, 1, 2) and "Other" with the first, plays Footsteps 240 times (variety of clip, volume, pitch), plays the first clip's
     // GUID (now a Variation: redirected to Footsteps) and the third's (Both: plays alone), edits Footsteps and checks that
-    // only its file changed, then writes Outside.xcu from outside the editor and waits until it plays. Rewrites the
+    // only its file changed, then writes Outside.xge from outside the editor and waits until it plays. Rewrites the
     // project's ProjectSettings/AudioEvents and the clips' metas, so use a scratch project.
     internal static class AudioEventsSmoke
     {
@@ -103,7 +103,7 @@ namespace xgEditor.CoreCLR
                     Audio.TryGetPlayInfo(alone, out AudioPlayInfo a);
                     Debug.Log($"[AudioEvents4] {clips[2]} (Both) alone: plays {alone.IsValid}, own event {a.Event.ToString() == guids[2]}, variation {a.Variation}");
                     Audio.Stop(alone);
-                    _times = Directory.GetFiles(folder, "*.xcu").ToDictionary(p => p, File.GetLastWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
+                    _times = Directory.GetFiles(folder, "*.xge").ToDictionary(p => p, File.GetLastWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
                     Next();
                     break;
                 }
@@ -113,13 +113,13 @@ namespace xgEditor.CoreCLR
                     AudioEventFile draft = driver.Draft(guid)!;
                     draft.VolumeMin = 0.5f;
                     driver.Save();
-                    string[] changed = Directory.GetFiles(folder, "*.xcu")
+                    string[] changed = Directory.GetFiles(folder, "*.xge")
                         .Where(p => !_times.TryGetValue(p, out DateTime t) || File.GetLastWriteTimeUtc(p) != t).Select(Path.GetFileName).ToArray()!;
                     Debug.Log($"[AudioEvents4] edited Footsteps: changed files {string.Join(", ", changed)} of {_times.Count}");
                     AudioEventFile outside = AudioEventFile.Create("Outside");
                     outside.Variations.Add(new AudioVariationEntry(guids[1], AssetNames.DisplayName(clips[1]), 1.0f));
                     outside.Write(Path.Combine(folder, AudioEventFile.FileNameOf("Outside")));
-                    Debug.Log("[AudioEvents4] wrote Outside.xcu from outside the editor");
+                    Debug.Log("[AudioEvents4] wrote Outside.xge from outside the editor");
                     Next();
                     break;
                 }

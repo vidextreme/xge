@@ -4,7 +4,7 @@ using xg.math;
 
 namespace SampleGame
 {
-    // A gate that slides up, opened by the Choreo Graph sample (Choreo/GateShow.xcg). A slot of the graph asks for an
+    // A gate that slides up, opened by the Choreo Graph sample (Choreo/GateShow.xgg). A slot of the graph asks for an
     // actor with this component, so Open gets it as slot.Object. The parameters after the context show in the Inspector.
     [ComponentIcon("Lock", Color = "#D77A9B")]
     [ComponentDescription("A gate that a Choreo Graph can open.")]

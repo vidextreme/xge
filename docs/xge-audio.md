@@ -226,7 +226,7 @@ For levels built at runtime. The walls also need colliders, or there is nothing 
 ```csharp
 public static class RoomBuilder
 {
-    // mood: a .xpp with its Audio part on.
+    // mood: a .xcl with its Audio part on.
     public static void AddRoomSound(AssetReference mood, Vector3 centre, Vector3 size, Vector3 doorway)
     {
         Actor room = Actor.Create("Room Reverb");

@@ -78,7 +78,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 | `FocusPanel` | string | empty | An editor panel (by title, for example `Modules`) to open and focus after startup. |
 | `StandalonePanel` | string | empty | An editor panel shown alone: no editor shell, the hub's window frame and only that panel filling the window, and no saved editor layout. Only `Modules` uses it so far (`emptytree.config`). |
 | `DataPath` | string | empty | A folder of built data (a project's `Library/Data`), mounted as a resource source; relative to the config file. A built game gets its data this way, and its `GameSettings.xgs` is read from there. |
-| `RenderPipeline` | string | empty | The default render pipeline by asset GUID; empty runs the engine's `forward.xrp`. |
+| `RenderPipeline` | string | empty | The default render pipeline by asset GUID; empty runs the engine's `forward.xgp`. |
 | `RenderTier` | string | empty | `low`, `medium` or `high`; empty keeps the renderer's. |
 | `RenderScale` | number | 0 | The resolution 3D draws at, relative to its size: 0.25 to 1. 0 is automatic: half without a GPU, full with one. |
 | `LightShadowAtlas` | int | 4096 | The edge in pixels of the texture with the shadow maps of point and spot lights, 1024 to 8192; 0 turns those shadows off. An open project and a built game use their own setting. |
@@ -190,7 +190,7 @@ The editor passes the path of a file to the game in `XGE_WAIT_FOR_DEBUGGER`; the
 
 The editor writes `Library/Data/GameSettings.xgs` from Project Settings > Game (`ProjectSettings/Game.json`: start scene, window title and size), Project Settings > Physics, the game's render pipeline and tier, and Shadow Resolution, whenever the Game page is applied and before every standalone launch. It's a chunk file (`XGS `: `GSHD` header, `GSTX` title, `GSPH` physics JSON; `xgBase/public/xgGameSettings.h`).
 
-When xge mounts a `DataPath` that holds one, it overrides the config's window, tier, pipeline, shadow resolution and physics, and it sets the start scene: the game module (`game.project`) loads that scene's built data (`Library/Data/Scenes/<guid>.xdn`) at startup. Without `EditorUI`, the main window then shows the main scene camera full size (the player view). The editor has no `DataPath`, so it never reads the file.
+When xge mounts a `DataPath` that holds one, it overrides the config's window, tier, pipeline, shadow resolution and physics, and it sets the start scene: the game module (`game.project`) loads that scene's built data (`Library/Data/Scenes/<guid>.xds`) at startup. Without `EditorUI`, the main window then shows the main scene camera full size (the player view). The editor has no `DataPath`, so it never reads the file.
 
 ---
 

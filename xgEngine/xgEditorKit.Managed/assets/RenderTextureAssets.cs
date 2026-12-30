@@ -7,13 +7,13 @@ using System.Text.Json.Nodes;
 
 namespace xg.editor
 {
-    // A render texture asset (.xrt): JSON with an embedded meta block, the size of its colour target and when it's
+    // A render texture asset (.xcr): JSON with an embedded meta block, the size of its colour target and when it's
     // rendered. A camera whose Target is RenderTexture draws into it; materials and the UI sample it like a texture.
     // Unknown top-level keys are kept.
     public sealed class RenderTextureAsset
     {
         public const int CurrentVersion = 1;
-        public const string Extension = ".xrt";
+        public const string Extension = ".xcr";
         public const int MaxSize = 8192;
         public const int DefaultSize = 512;
 
@@ -120,7 +120,7 @@ namespace xg.editor
             node is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
     }
 
-    // Builds .xrt assets into Library/Data/RenderTextures/<guid>.xdr: one item with an RTHD chunk (width, height, format
+    // Builds .xcr assets into Library/Data/RenderTextures/<guid>.xdr: one item with an RTHD chunk (width, height, format
     // 0 = RGBA8 sRGB, update mode, flags, layout version), read by the engine's texture resource type.
     public static class RenderTextureAssets
     {
@@ -154,7 +154,7 @@ namespace xg.editor
 
         private sealed class Importer : IAssetImporter
         {
-            public string Id => "rendertexture.xrt";
+            public string Id => "rendertexture.xcr";
             public int Version => 1;
             public string DataFolder => "RenderTextures";
             public string DataExtension => ProcessedExtension;

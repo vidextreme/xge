@@ -52,7 +52,7 @@ namespace xgEditor.CoreCLR
         public static void Invalidate() => _read = -1_000_000;
     }
 
-    // The data of one .xrp pipeline being edited: the saved asset and the draft. Edits change the draft (and bump
+    // The data of one .xgp pipeline being edited: the saved asset and the draft. Edits change the draft (and bump
     // DraftVersion); Apply writes the file; Revert drops the draft. With AutoApply on (the default) and unsaved changes,
     // the draft runs in place of the file while the pipeline is active. No UI, so batch tools can drive it too.
     public sealed class PipelineToolDriver : IAssetDriver

@@ -18,7 +18,7 @@ namespace xg
         };
     }
 
-    // A mood zone: where its mood (.xpp) overrides render feature settings. Global applies everywhere; Box and
+    // A mood zone: where its mood (.xcl) overrides render feature settings. Global applies everywhere; Box and
     // Sphere apply inside their shape (Size scaled by the actor's transform; a sphere's radius is half of Size.x),
     // fading out over BlendDistance. Zones blend per camera in Priority order (higher last), each by Weight.
     [ComponentIcon("Lighting", Color = "#7FD1A8")]

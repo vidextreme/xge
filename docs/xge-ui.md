@@ -7,8 +7,8 @@ Game UI is made of three assets, each with one job:
 | Asset | Answers | Edited in |
 | --- | --- | --- |
 | UI Document (`.xui`) | What is on the screen, where is it, and which values does it show? | UI Designer |
-| UI Theme (`.xut`) | How does it look: colors, fonts, and the styles of buttons, texts and panels? | UI Theme Editor |
-| Choreo Graph (`.xcg`) | What happens when it opens, is used and closes, and in what order? | Choreo Graph Editor |
+| UI Theme (`.xuw`) | How does it look: colors, fonts, and the styles of buttons, texts and panels? | UI Theme Editor |
+| Choreo Graph (`.xgg`) | What happens when it opens, is used and closes, and in what order? | Choreo Graph Editor |
 
 The **UIDocument** component on an actor shows a document in the game. C# does the game's part: it holds the values and does the work the graph asks for.
 
@@ -301,7 +301,7 @@ Good to know:
 - **Time: Unscaled** (the default of a new UI graph) keeps a menu moving while the game is paused. For a HUD choose **Game** and turn on **Game Time** in the document, so it pauses with the level.
 - Put **Focus** at the end of the opening flow. An element can't take the focus before it has a place on the screen.
 - For something that repeats, such as a pulsing "Press Any Button", set **Lives With** to the node it belongs to. It stops together with it.
-- A Control Profile (`.xcc`) in the document makes its controls active while the document is open. A pressed control sends the signal of its name.
+- A Control Profile (`.xck`) in the document makes its controls active while the document is open. A pressed control sends the signal of its name.
 
 ---
 
@@ -315,7 +315,7 @@ Good to know:
 | "Leave the level?" | [LeaveLevel.xui](../samples/SampleGame/Assets/UI/Ball/LeaveLevel.xui) | A question that answers with a Result |
 | Results | [LevelComplete.xui](../samples/SampleGame/Assets/UI/Ball/LevelComplete.xui) | A turning sunburst, and a condition that picks which button gets the focus |
 
-All of them use one theme, [BallTheme.xut](../samples/SampleGame/Assets/UI/BallTheme.xut). The HUD, the pause menu and the results are on actors of their own scene, `BallUI.xcs`, which the game opens next to every level. A level needs no UI of its own that way. The values come from [BallHUD.cs](../samples/SampleGame/Assets/Scripts/UI/BallHUD.cs).
+All of them use one theme, [BallTheme.xuw](../samples/SampleGame/Assets/UI/BallTheme.xuw). The HUD, the pause menu and the results are on actors of their own scene, `BallUI.xcs`, which the game opens next to every level. A level needs no UI of its own that way. The values come from [BallHUD.cs](../samples/SampleGame/Assets/Scripts/UI/BallHUD.cs).
 
 For a small menu without a game around it, look at `Assets/Scenes/PauseMenu.xcs`.
 
@@ -368,9 +368,9 @@ The mouse works on all three, and solid objects in front of a World or Texture d
 | File | Holds |
 | --- | --- |
 | `.xui` | UI Document: elements, bindings, events, slots |
-| `.xut` | UI Theme: tokens and styles |
-| `.xcg` | Choreo Graph |
-| `.xcc` | Control Profile |
+| `.xuw` | UI Theme: tokens and styles |
+| `.xgg` | Choreo Graph |
+| `.xck` | Control Profile |
 
 All are readable JSON and work well with version control. Elements keep their id when you rename or move them, so graphs still find them.
 

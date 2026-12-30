@@ -157,7 +157,7 @@ namespace xgMCP.CoreCLR
             if (json.ContainsKey("material"))
             {
                 (string path, string guid) = reference(json["material"], "collider.material");
-                if (guid.Length > 0 && !path.EndsWith(".xpm", StringComparison.OrdinalIgnoreCase))
+                if (guid.Length > 0 && !path.EndsWith(".xcy", StringComparison.OrdinalIgnoreCase))
                     throw new MCPException($"{path} isn't a physics material.");
                 json["material"] = guid;
             }

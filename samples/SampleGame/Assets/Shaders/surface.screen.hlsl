@@ -1,5 +1,5 @@
 // A lit-up screen: shows its Picture texture unlit, with scan lines and a soft darkening towards the edges.
-// Materials/Screen.xcm feeds it RenderTextures/Screen.xrt, which a UI Document (WorldUI scene) draws into.
+// Materials/Screen.xcm feeds it RenderTextures/Screen.xcr, which a UI Document (WorldUI scene) draws into.
 
 #include "surface.common.hlsli"
 

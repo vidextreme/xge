@@ -7,7 +7,7 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Bakes Nav Surfaces and keeps the result: the navmesh is written next to its scene as "<Scene>/<Scene> Navmesh.xnm",
+    // Bakes Nav Surfaces and keeps the result: the navmesh is written next to its scene as "<Scene>/<Scene> Navmesh.xcn",
     // imported, and then set on the surface. A scene that was never saved keeps it in memory until it is.
     internal static class NavigationBaker
     {

@@ -23,12 +23,12 @@ namespace xg.editor
         Uncompressed,
     }
 
-    // One named set of build settings: ProjectSettings/BuildProfiles/<name>.xbp, shared with the team. The guid keeps its
+    // One named set of build settings: ProjectSettings/BuildProfiles/<name>.xgb, shared with the team. The guid keeps its
     // folder and history when the file is renamed. The "own" table holds the project settings this profile replaces; a key
     // that isn't there means the project's value. Keys this version doesn't know are kept.
     public sealed partial class BuildProfile
     {
-        public const string Extension = ".xbp";
+        public const string Extension = ".xgb";
         public const string DevelopmentDefine = "DEVELOPMENT";
         public const string FirstVersion = "0.1.0";
 

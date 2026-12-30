@@ -1,5 +1,5 @@
 // An unlit mirror surface: shows its Reflection texture flipped left to right, the way a mirror does, with a glass
-// tint and a soft darkening towards the edges. Materials/Mirror.xcm feeds it RenderTextures/Mirror.xrt, which the
+// tint and a soft darkening towards the edges. Materials/Mirror.xcm feeds it RenderTextures/Mirror.xcr, which the
 // Mirror Camera (Circus scene, Render Textures group) draws into.
 
 #include "surface.common.hlsli"

@@ -355,7 +355,7 @@ namespace xg
         }
     }
 
-    // The controls of a Control Profile (.xcc) by name, without its enum.
+    // The controls of a Control Profile (.xck) by name, without its enum.
     public sealed class ControlProfile : ControlProfileBase
     {
         private string[] _names = Array.Empty<string>();
@@ -379,7 +379,7 @@ namespace xg
         public static string Last(string name) => name[(name.LastIndexOfAny(['.', '+']) + 1)..];
     }
 
-    // A set of controls named by TEnum's members, read from a Control Profile (.xcc). Bind callbacks or poll, then
+    // A set of controls named by TEnum's members, read from a Control Profile (.xck). Bind callbacks or poll, then
     // Push() to make it active.
     public class ControlProfile<TEnum> : ControlProfileBase where TEnum : unmanaged, Enum
     {
@@ -472,7 +472,7 @@ namespace xg
     {
         // The editor file and the built runtime file (Library/Data/Controls/<guid>.xdk: one item whose CCJS chunk holds
         // the profile JSON without the meta).
-        public const string Extension = ".xcc";
+        public const string Extension = ".xck";
         public const string DataExtension = "xdk";
         public const string JSONChunkName = "CCJS";
 

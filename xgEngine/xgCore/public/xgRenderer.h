@@ -457,7 +457,7 @@ namespace xg {
         int32_t Slot;
         float Default[4];
     };
-    static_assert(sizeof(ShaderParamInfo) == 56, "ShaderParamInfo matches the .xds SHPR record");
+    static_assert(sizeof(ShaderParamInfo) == 56, "ShaderParamInfo matches the .xdb SHPR record");
 
     // A //@texture of a surface shader: Usage 0 color, 1 normal, 2 luminance; Slot is the t register.
     struct ShaderTextureInfo
@@ -466,9 +466,9 @@ namespace xg {
         uint32_t Usage;
         int32_t Slot;
     };
-    static_assert(sizeof(ShaderTextureInfo) == 40, "ShaderTextureInfo matches the .xds SHTX record");
+    static_assert(sizeof(ShaderTextureInfo) == 40, "ShaderTextureInfo matches the .xdb SHTX record");
 
-    // The data of a Ready "shader" resource, loaded from <guid>.xds by the asset GUID alone.
+    // The data of a Ready "shader" resource, loaded from <guid>.xdb by the asset GUID alone.
     struct ShaderResourceInfo
     {
         uint64_t ShaderId;

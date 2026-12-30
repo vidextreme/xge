@@ -97,7 +97,7 @@ The toys are [prefabs](xge-prefabs.md) in `Assets/Prefabs/Toy Room`. Pickup soun
 
 ## The sample kits
 
-A **kit** is a folder of scripts and assets that several projects can share. A `.xam` file in it says how it is built: its folder becomes one DLL, either for the **Runtime** (it ships with the game) or for the **Editor** (it never does). SampleGame links both sample kits in place, so a change in `samples/SampleKits` shows up in the project.
+A **kit** is a folder of scripts and assets that several projects can share. A `.xgk` file in it says how it is built: its folder becomes one DLL, either for the **Runtime** (it ships with the game) or for the **Editor** (it never does). SampleGame links both sample kits in place, so a change in `samples/SampleKits` shows up in the project.
 
 The **Kits** panel (**Assets > Kits...**) lists them, turns them on and off, and shows their settings and build errors.
 
@@ -254,7 +254,7 @@ Level 2 now ends with **Next Level**. While you build the level, open its scene 
 
 1. Choose **Assets > Kits...**, press **+** and choose **Create Kit Folder...**.
 2. Enter a Kit Name such as `xg.Kits.Weather` and a Destination Folder.
-3. Under **Assemblies (.xam)**, turn on **Runtime Assembly** for components and assets of the game, **Editor Assembly** for tools, or both. Press **OK**.
+3. Under **Assemblies (.xgk)**, turn on **Runtime Assembly** for components and assets of the game, **Editor Assembly** for tools, or both. Press **OK**.
 4. Put scripts into the folder. They are built when you save them, and their components are listed in Add Component.
 
 To use a kit in another project, choose **From Folder...** in the same menu. For small examples to start from, see [Pulse.cs](../samples/SampleKits/xg.SampleKits.DLCFun/Pulse.cs) (a component) and [SampleKitTools.cs](../samples/SampleKits/xg.SampleKits.EditorTools/SampleKitTools.cs) (a tool button).

@@ -68,7 +68,7 @@ namespace xgEditor.CoreCLR
                         driver.Write(settings);
                     }
                     Gui.Tooltip("Used by colliders without a physics material (none = friction 0.5, no bounce, density 1000 kg/m³)");
-                }) { Tooltip = "The physics material of colliders without one", Keywords = "material friction restitution bounce xpm" });
+                }) { Tooltip = "The physics material of colliders without one", Keywords = "material friction restitution bounce xcy" });
 
             SettingsCard time = new SettingsCard("Time", SettingsScope.Shared, driver.Label) { Icon = Icon.Clock }
                 .Add(Setting.Int(PhysicsProjectSettings.FixedUpdateHzKey, "Fixed Update Rate",

@@ -11,14 +11,14 @@ using xg.math;
 namespace xg
 {
     // A tree of actors to spawn: names, parents, local transforms and components with their field and data values.
-    // Get one from a prefab asset (Load: the .xcf built flattened into <guid>.xdb, with its base, variants and nested
+    // Get one from a prefab asset (Load: the .xcf built flattened into <guid>.xdf, with its base, variants and nested
     // prefabs already resolved) or from live actors (Capture: a snapshot of their values at that moment). Spawn creates
     // the actors in the calling module; references between the captured actors point at the new copies, references to
     // other actors stay as they are, and self references follow each copy. Spawned actors keep no link to the prefab.
     // Built scenes are prefabs with several roots (SceneLoader spawns them all).
     public sealed partial class Prefab
     {
-        public const string Extension = "xdb";
+        public const string Extension = "xdf";
         public const int LayoutVersion = 1;
 
         private static readonly Dictionary<ResourceGUID, Prefab> _loaded = new();

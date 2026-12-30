@@ -299,7 +299,7 @@ namespace xgEditor.CoreCLR
         public static bool Exists(string guid) => ProjectService.Assets?.PathOf(guid) is not null || guid.StartsWith("e0f0", StringComparison.Ordinal);
     }
 
-    // One .xut being edited. No UI.
+    // One .xuw being edited. No UI.
     public sealed class UIThemeDriver : UIAssetDriver<UIThemeData>
     {
         private UITheme? _resolved;

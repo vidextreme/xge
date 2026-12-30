@@ -105,9 +105,9 @@ namespace xg
             char text[ResourceIDTextCapacity] = {};
             FormatResourceID(id, text, ResourceIDTextCapacity);
             ResourceBlob blob = {};
-            if (!context->Resources->ReadFile(&id->File, "xdp", &blob))
+            if (!context->Resources->ReadFile(&id->File, "xdl", &blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Moods] %s: no .xdp in the resource sources", text);
+                xg::Log(xg::MessageType::Warning, "[Moods] %s: no .xdl in the resource sources", text);
                 return false;
             }
             auto* overrides = new std::vector<LoadedOverride>();

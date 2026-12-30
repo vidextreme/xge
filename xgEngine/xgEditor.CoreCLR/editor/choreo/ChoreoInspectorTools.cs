@@ -169,9 +169,9 @@ namespace xgEditor.CoreCLR
         public static string Folder => ImUI.RegisteredPanels.OfType<NavigatorPanel>().FirstOrDefault()?.Folder ?? AssetIndex.RootFolder;
 
         [ToolButton("Create Choreo Graph", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Graph), Priority = 42,
-            Validate = nameof(HasProject), Tooltip = "Create a Choreo Graph (.xcg): Steps and the order they run in, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a Choreo Graph (.xgg): Steps and the order they run in, in the Navigator's folder")]
         [ContextMenuButton("Create Choreo Graph", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Graph), Priority = 42,
-            Validate = nameof(HasProject), Tooltip = "Create a Choreo Graph (.xcg): Steps and the order they run in, in the Navigator's folder")]
+            Validate = nameof(HasProject), Tooltip = "Create a Choreo Graph (.xgg): Steps and the order they run in, in the Navigator's folder")]
         public static void CreateChoreoGraph() => AssetCreate.ChoreoGraph(Folder);
 
         [ToolValidator]

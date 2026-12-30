@@ -230,7 +230,7 @@ internal static partial class Program
         try
         {
             const string guid = "0123456789abcdef0123456789abcdef";
-            string source = Path.Combine(root, "Player.xcc");
+            string source = Path.Combine(root, "Player.xck");
             File.WriteAllText(source, json);
             xg.editor.AssetMeta meta = new() { Guid = guid };
             xg.editor.AssetPipeline pipeline = new(Path.Combine(root, "data"));
@@ -244,7 +244,7 @@ internal static partial class Program
                 return update;
             });
             xg.editor.AssetBuildResult result = pipeline.Build(request);
-            Check(result.Status == xg.editor.AssetBuildStatus.Imported, $"a .xcc builds ({result.Status} {result.Error})");
+            Check(result.Status == xg.editor.AssetBuildStatus.Imported, $"a .xck builds ({result.Status} {result.Error})");
             string? built = pipeline.FindFile(guid, xg.editor.ControlProfileAssets.ProcessedExtension);
             Check(built is not null && Path.GetFileName(Path.GetDirectoryName(built)) == "Controls", "the profile data goes in the Controls folder");
             Check(built is not null && Resources.ValidateChunkFile(File.ReadAllBytes(built)) == ChunkFileStatus.Valid, "the profile data is valid for the native reader");

@@ -9,7 +9,7 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Rendering: which render pipelines (.xrp) the project runs (a default, plus optional Scene and Game ones), the project's
+    // Rendering: which render pipelines (.xgp) the project runs (a default, plus optional Scene and Game ones), the project's
     // default mood, the quality tier, the 3D resolution and the pipeline variant budget (ProjectSettings/Rendering.json). PipelineRuntime applies them.
     // The Textures card edits the active build profile's file.
     [ProjectSettingsPage("Rendering", Icon = "Effects", Priority = 20, Id = PipelineRuntime.SettingsId, Tooltip = "Render pipelines, the default mood, the quality tier, the pipeline budget and textures")]
@@ -255,7 +255,7 @@ namespace xgEditor.CoreCLR
         }
 
         private static Setting PipelineSetting(SettingsFile file, AssetPicker picker, string key, string label, string tooltip) =>
-            AssetSetting(file, picker, key, label, "pipeline", tooltip, "pipeline render xrp features " + label.ToLowerInvariant());
+            AssetSetting(file, picker, key, label, "pipeline", tooltip, "pipeline render xgp features " + label.ToLowerInvariant());
 
         private static Setting AssetSetting(SettingsFile file, AssetPicker picker, string key, string label, string kind, string tooltip, string keywords) => new(key, label, () =>
         {

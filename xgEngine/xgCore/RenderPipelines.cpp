@@ -182,9 +182,9 @@ namespace xg
             char text[ResourceIDTextCapacity] = {};
             FormatResourceID(id, text, ResourceIDTextCapacity);
             ResourceBlob blob = {};
-            if (!context->Resources->ReadFile(&id->File, "xdl", &blob))
+            if (!context->Resources->ReadFile(&id->File, "xdp", &blob))
             {
-                xg::Log(xg::MessageType::Warning, "[Pipelines] %s: no .xdl in the resource sources", text);
+                xg::Log(xg::MessageType::Warning, "[Pipelines] %s: no .xdp in the resource sources", text);
                 return false;
             }
             auto* pipeline = new PipelineData();

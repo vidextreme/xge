@@ -264,16 +264,16 @@ namespace xg.editor
                 .Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
-    // Builds .xcf prefabs into Library/Data/Prefabs/<guid>.xdb: the flattened actor list (the scene layout: ITEM, SCHD
+    // Builds .xcf prefabs into Library/Data/Prefabs/<guid>.xdf: the flattened actor list (the scene layout: ITEM, SCHD
     // header, SCAC actors JSON), read by the runtime Prefab.Load (xgSharedKit.Managed).
     public static class PrefabDataAssets
     {
         public const string ItemKind = "prefab";
-        public const string RawExtension = ".xrb";
-        public const string ProcessedExtension = ".xdb";
+        public const string RawExtension = ".xrf";
+        public const string ProcessedExtension = ".xdf";
 
-        public static readonly uint RawKind = ChunkTag.Make("XRB ");
-        public static readonly uint ProcessedKind = ChunkTag.Make("XDB ");
+        public static readonly uint RawKind = ChunkTag.Make("XRF ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDF ");
 
         public static void Register(AssetPipeline pipeline)
         {

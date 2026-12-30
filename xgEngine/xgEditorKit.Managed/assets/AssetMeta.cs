@@ -14,7 +14,6 @@ namespace xg.editor
     {
         public const int CurrentVersion = 2;
         public const string Extension = ".xmd";
-        public const string LegacyExtension = ".xgm";
 
         [JsonPropertyName("version")]
         [JsonPropertyOrder(0)]
@@ -58,7 +57,6 @@ namespace xg.editor
 
         public static bool IsMetaPath(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-        public static bool IsLegacyMetaPath(string path) => path.EndsWith(LegacyExtension, StringComparison.OrdinalIgnoreCase);
 
         public static string AssetPathOf(string metaPath) => metaPath[..^Extension.Length];
 
@@ -68,15 +66,10 @@ namespace xg.editor
             meta.Tags ??= new List<string>();
             meta.Importer ??= new JsonObject();
             meta.Items ??= new List<AssetItem>();
-            foreach (AssetItem item in meta.Items)
-                item.Kind = CurrentKind(item.Kind);
             meta.Guid ??= string.Empty;
-            meta.Upgrade();
+            meta.Complete();
             return meta;
         }
-
-        // Item kinds saved before a rename: a mood (.xpp) was a "profile".
-        private static string CurrentKind(string kind) => kind == "profile" ? "mood" : kind;
 
         public static AssetMeta Read(string path) => Parse(File.ReadAllText(path));
 
@@ -96,7 +89,7 @@ namespace xg.editor
 
         public string ToJSON()
         {
-            Upgrade();
+            Complete();
             Tags = Tags.Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
             Items = AssetItemTable.Sorted(Items);
             foreach (AssetItem item in Items)
@@ -116,18 +109,8 @@ namespace xg.editor
             return section;
         }
 
-        // Version 1 kept import settings directly in "importer".
-        private void Upgrade()
+        private void Complete()
         {
-            if (Version < 2 && Importer.Count > 0)
-            {
-                List<KeyValuePair<string, JsonNode?>> settings = Importer.ToList();
-                Importer.Clear();
-                JsonObject import = new();
-                foreach ((string key, JsonNode? value) in settings)
-                    import[key] = value;
-                Importer["import"] = import;
-            }
             _ = Section("import");
             _ = Section("process");
             if (Version < CurrentVersion)

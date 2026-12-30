@@ -11,7 +11,7 @@ namespace xgEditor.CoreCLR
     public static class UICommands
     {
         private const string DocumentTip = "Create a UI Document (.xui): a screen, a HUD or a part of one, in the Navigator's folder";
-        private const string ThemeTip = "Create a UI Theme (.xut): the colors, fonts and styles of UI Documents, in the Navigator's folder";
+        private const string ThemeTip = "Create a UI Theme (.xuw): the colors, fonts and styles of UI Documents, in the Navigator's folder";
 
         [ToolButton("Create UI Document", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.UIDocument), Priority = 43, Validate = nameof(HasProject), Tooltip = DocumentTip)]
         [ContextMenuButton("Create UI Document", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.UIDocument), Priority = 43, Validate = nameof(HasProject), Tooltip = DocumentTip)]

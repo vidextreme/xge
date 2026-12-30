@@ -7,24 +7,24 @@ internal static partial class Program
 {
     private static void TestKitModel()
     {
-        KitAssembly xam = KitAssembly.Parse("{ \"name\": \"Weather.Editor\", \"version\": \"1.2.0\", \"description\": \"Rain\", \"platform\": \"editor\", \"includeFolder\": \"Editor\", \"references\": [\"Weather\"], \"future\": 3 }");
-        Check(xam.IsEditor && xam.AutoReferenced && xam.EmbedAssets && xam.References.Count == 1, ".xam defaults");
-        Check(xam.Version == "1.2.0" && xam.Description == "Rain", ".xam reads the DLL version and description");
-        string written = KitJSON.Serialize(xam);
+        KitAssembly xgk = KitAssembly.Parse("{ \"name\": \"Weather.Editor\", \"version\": \"1.2.0\", \"description\": \"Rain\", \"platform\": \"editor\", \"includeFolder\": \"Editor\", \"references\": [\"Weather\"], \"future\": 3 }");
+        Check(xgk.IsEditor && xgk.AutoReferenced && xgk.EmbedAssets && xgk.References.Count == 1, ".xgk defaults");
+        Check(xgk.Version == "1.2.0" && xgk.Description == "Rain", ".xgk reads the DLL version and description");
+        string written = KitJSON.Serialize(xgk);
         Check(written.Contains("\"future\": 3") && written.Contains("\"platform\": \"editor\"") && written.EndsWith("\r\n"), "unknown keys survive and enums write as names");
-        Check(!written.Contains("\"kit\"") && !written.Contains("\"mount\""), ".xam has no kit fields");
+        Check(!written.Contains("\"kit\"") && !written.Contains("\"mount\""), ".xgk has no kit fields");
 
         KitAssembly second = KitRules.DefaultAssembly("Weather", KitPlatform.Runtime);
         second.Version = "1.2.0";
-        KitInfo info = KitInfo.From("Weather", new[] { ("Runtime/Weather.Runtime.xam", second), ("Editor/Weather.Editor.xam", xam) });
+        KitInfo info = KitInfo.From("Weather", new[] { ("Runtime/Weather.Runtime.xgk", second), ("Editor/Weather.Editor.xgk", xgk) });
         Check(info.Name == "Weather" && info.Version == "1.2.0" && info.Platform == KitPlatform.Both && info.Description == "Rain"
-            && info.Assemblies[0] == "Editor/Weather.Editor.xam", "kit info: folder name, shared version, both platforms");
+            && info.Assemblies[0] == "Editor/Weather.Editor.xgk", "kit info: folder name, shared version, both platforms");
         second.Version = "2.0.0";
-        Check(KitInfo.From("Weather", new[] { ("a.xam", second), ("b.xam", xam) }).Version.Length == 0, "kit info: no version when the .xam files differ");
+        Check(KitInfo.From("Weather", new[] { ("a.xgk", second), ("b.xgk", xgk) }).Version.Length == 0, "kit info: no version when the .xgk files differ");
         Check(KitRules.IsVersion("1.0.0") && !KitRules.IsVersion("1.0") && !KitRules.IsVersion("1.0.0-beta"), "DLL versions are major.minor.patch");
-        KitAssembly clone = xam.Clone();
+        KitAssembly clone = xgk.Clone();
         clone.Name = "Other";
-        Check(xam.Name == "Weather.Editor", "Clone is a copy");
+        Check(xgk.Name == "Weather.Editor", "Clone is a copy");
 
         KitRegistry registry = KitRegistry.Parse("{ \"version\": 1, \"kits\": [ { \"id\": \"Weather\", \"type\": \"folder\", \"source\": \"Kits/Weather\", \"copies\": { \"Rain.xcm\": { \"target\": \"Assets/Kits/Weather/Rain.xcm\", \"hash\": \"ab\" } } } ] }");
         Check(registry.Kits.Count == 1 && registry.Find("weather")?.Type == KitType.Folder, "registry entries, found ignoring case");
@@ -78,11 +78,11 @@ internal static partial class Program
         KitAssembly rootA = runtime.Clone();
         KitAssembly rootB = editor.Clone();
         rootA.IncludeFolder = rootB.IncludeFolder = "";
-        Check(KitRules.ValidateAssemblies(new[] { rootA, rootB }).Any(e => e.Contains("kit root")), "two .xam files at the kit root");
+        Check(KitRules.ValidateAssemblies(new[] { rootA, rootB }).Any(e => e.Contains("kit root")), "two .xgk files at the kit root");
         string stored = KitJSON.Serialize(runtime);
-        Check(!stored.Contains("includeFolder") && !stored.Contains("rootNamespace"), ".xam stores neither include folder nor root namespace");
+        Check(!stored.Contains("includeFolder") && !stored.Contains("rootNamespace"), ".xgk stores neither include folder nor root namespace");
         KitAssembly old = KitAssembly.Parse("{ \"name\": \"Old\", \"rootNamespace\": \"Old.Ns\", \"includeFolder\": \"Runtime\" }");
-        Check(old.IncludeFolder.Length == 0 && KitJSON.Serialize(old).Contains("\"rootNamespace\": \"Old.Ns\""), "old .xam keys survive untouched");
+        Check(old.IncludeFolder.Length == 0 && KitJSON.Serialize(old).Contains("\"rootNamespace\": \"Old.Ns\""), "old .xgk keys survive untouched");
         KitAssembly twin = runtime.Clone();
         twin.IncludeFolder = "Other";
         Check(KitRules.ValidateAssemblies(new[] { runtime, twin }).Any(e => e.Contains("Two assemblies")), "distinct names");
@@ -118,10 +118,10 @@ internal static partial class Program
         });
         Check(csproj.IndexOf("BaseIntermediateOutputPath") < csproj.IndexOf("Sdk.props") && csproj.TrimEnd().EndsWith("</Project>"), "intermediate path before the SDK props");
         Check(csproj.Contains("<AssemblyName>Weather.Editor</AssemblyName>") && csproj.Contains("XGE_EDITOR"), "editor csproj name and define");
-        Check(csproj.Contains("C:\\Game\\Kits\\Weather\\Editor\\**\\*.cs") && csproj.Contains("C:\\Game\\Kits\\Weather\\Editor\\Gizmos\\**"), "sources and nested .xam folders excluded");
+        Check(csproj.Contains("C:\\Game\\Kits\\Weather\\Editor\\**\\*.cs") && csproj.Contains("C:\\Game\\Kits\\Weather\\Editor\\Gizmos\\**"), "sources and nested .xgk folders excluded");
         Check(csproj.Contains("xgEditorKit.Managed.dll") && csproj.Contains("<Private>false</Private>") && !csproj.Contains("xgEditor.CoreCLR.dll"), "editor SDK references");
-        Check(!System.Text.RegularExpressions.Regex.IsMatch(csproj, "Include=\"[^\"]*\\.xam\"") && csproj.Contains("LogicalName=\"kit-assets.json\"") && csproj.Contains("kitasset/%(RecursiveDir)"), "the asset list and assets are embedded, not the .xam");
-        Check(csproj.Contains("<Version>0.1.0</Version>") && !csproj.Contains("RootNamespace"), "the .xam version becomes the assembly version; no root namespace");
+        Check(!System.Text.RegularExpressions.Regex.IsMatch(csproj, "Include=\"[^\"]*\\.xgk\"") && csproj.Contains("LogicalName=\"kit-assets.json\"") && csproj.Contains("kitasset/%(RecursiveDir)"), "the asset list and assets are embedded, not the .xgk");
+        Check(csproj.Contains("<Version>0.1.0</Version>") && !csproj.Contains("RootNamespace"), "the .xgk version becomes the assembly version; no root namespace");
         Check(csproj.Contains("Weather.csproj\" Private=\"false\""), "kit project references");
         KitAssembly runtime = KitRules.DefaultAssembly("Weather", KitPlatform.Runtime);
         runtime.EmbedAssets = false;

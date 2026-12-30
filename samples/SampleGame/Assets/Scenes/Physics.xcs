@@ -14,11 +14,11 @@
       }
     ],
     "names": {
-      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcp",
-      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcp",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcv",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcv",
       "8bf14d2e274d44d9a81e4533a613f5de": "Kits/xg.SampleKits.DLCFun/Materials/Red.xcm",
       "3f07a05f8ea24328899d85e525f8f845": "Assets/Materials/Blue.xcm",
-      "f0332ba7dc3c4d4ca77ecf51b9836528": "Assets/Moods/Physics.xpp"
+      "f0332ba7dc3c4d4ca77ecf51b9836528": "Assets/Moods/Physics.xcl"
     }
   },
   "groups": [

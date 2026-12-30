@@ -106,7 +106,7 @@ namespace
         const ResourceID id = { guid, {} };
         char name[ResourceIDTextCapacity] = {};
         FormatResourceID(&id, name, ResourceIDTextCapacity);
-        std::ofstream(folder / (std::string(name) + ".xdf"), std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));
+        std::ofstream(folder / (std::string(name) + ".xdy"), std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));
     }
 
     void TestTransmission(SceneRig& rig, PhysicsSystem* physics)

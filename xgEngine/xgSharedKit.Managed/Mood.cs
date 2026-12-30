@@ -7,7 +7,7 @@ using xg.math;
 namespace xg
 {
     // A mood made by a script, in memory: set values by feature type id (or Moods.EnvironmentSection / OutputSection / ReverbSection) and
-    // setting name, then Moods.Push it like a .xpp asset. Values may change while it is pushed. Dispose it when it isn't
+    // setting name, then Moods.Push it like a .xcl asset. Values may change while it is pushed. Dispose it when it isn't
     // needed anymore; a mood that is still pushed or fading out stays until it is gone.
     public sealed partial class Mood : IDisposable
     {

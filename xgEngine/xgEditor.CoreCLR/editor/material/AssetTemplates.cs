@@ -82,7 +82,7 @@ namespace xgEditor.CoreCLR
         }
 
         // An empty render pipeline over the base pipeline. Returns its path.
-        public static string? CreatePipeline(string folder, string name = "New Pipeline.xrp")
+        public static string? CreatePipeline(string folder, string name = "New Pipeline.xgp")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
@@ -90,7 +90,7 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, pipeline.ToJSON());
         }
 
-        public static string? CreateRenderTexture(string folder, string name = "New Render Texture.xrt")
+        public static string? CreateRenderTexture(string folder, string name = "New Render Texture.xcr")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
@@ -99,7 +99,7 @@ namespace xgEditor.CoreCLR
         }
 
         // source: the mood to copy; null makes an empty one.
-        public static string? CreateMood(string folder, string name = "New Mood.xpp", MoodAsset? source = null)
+        public static string? CreateMood(string folder, string name = "New Mood.xcl", MoodAsset? source = null)
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
@@ -108,7 +108,7 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, mood.ToJSON());
         }
 
-        public static string? CreatePhysicsMaterial(string folder, string name = "New Physics Material.xpm")
+        public static string? CreatePhysicsMaterial(string folder, string name = "New Physics Material.xcy")
         {
             if (ProjectService.Assets is not { } assets)
                 return null;
@@ -132,7 +132,7 @@ namespace xgEditor.CoreCLR
             ProjectService.Assets?.CreateAsset(folder, name, UIAssetFiles.ToText(new xg.ui.UIDocumentData { Meta = NewMeta() }.Write()));
 
         // A UI Theme that starts as the engine's own look. Returns its path.
-        public static string? CreateUITheme(string folder, string name = "New UI Theme.xut")
+        public static string? CreateUITheme(string folder, string name = "New UI Theme.xuw")
         {
             xg.ui.UIThemeData theme = xg.ui.UIThemeData.CreateDefault();
             theme.Meta = NewMeta();
@@ -140,7 +140,7 @@ namespace xgEditor.CoreCLR
         }
 
         // A Choreo Graph with one page and Start. Returns its path.
-        public static string? CreateChoreoGraph(string folder, string name = "New Choreo Graph.xcg") => CreateChoreoGraph(folder, name, ChoreoGraphData.Create());
+        public static string? CreateChoreoGraph(string folder, string name = "New Choreo Graph.xgg") => CreateChoreoGraph(folder, name, ChoreoGraphData.Create());
 
         public static string? CreateChoreoGraph(string folder, string name, ChoreoGraphData data)
         {

@@ -292,7 +292,7 @@ namespace xgEditor.CoreCLR
                         FillBackground();
                         DrawCompactTitle(driver, drawLock);
                         if (driver is null)
-                            Gui.Label("Select a control profile (.xcc) to edit it.");
+                            Gui.Label("Select a control profile (.xck) to edit it.");
                         else if (driver.Error is not null)
                             Gui.Label(driver.Error);
                         else
@@ -348,7 +348,7 @@ namespace xgEditor.CoreCLR
         {
             if (driver is null)
             {
-                Gui.Label("Open a control profile (.xcc) to edit it.");
+                Gui.Label("Open a control profile (.xck) to edit it.");
                 return;
             }
             using (Gui.Horizontal(EditorStyle.BarGap))

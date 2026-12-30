@@ -176,7 +176,7 @@ internal static partial class Program
         AssetPipeline pipeline = new(Path.GetTempPath());
         UIAssets.Register(pipeline);
         FontAssets.Register(pipeline);
-        Check(pipeline.CanImport("Assets/A.xui") && pipeline.CanImport("Assets/A.xut") && pipeline.CanImport("Assets/A.ttf"), "UI files are built");
+        Check(pipeline.CanImport("Assets/A.xui") && pipeline.CanImport("Assets/A.xuw") && pipeline.CanImport("Assets/A.ttf"), "UI files are built");
         Check(FontAssets.Problem(new byte[] { 1, 2, 3 }) is not null && FontAssets.Problem("OTTO............"u8.ToArray()) is not null, "only TrueType fonts");
     }
 }

@@ -8,10 +8,10 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Pipeline Editor panel (Center slot, next to Scene and Game): hosts one PipelineEditorView for one .xrp at a
+    // The Pipeline Editor panel (Center slot, next to Scene and Game): hosts one PipelineEditorView for one .xgp at a
     // time. Open(path) opens and focuses it; switching to another pipeline while the current one has unsaved changes
     // asks to save, discard or cancel.
-    [PanelTool("Pipeline Editor", Icon = "Effects", Unique = true, Priority = 5, Tooltip = "Edit .xrp render pipelines")]
+    [PanelTool("Pipeline Editor", Icon = "Effects", Unique = true, Priority = 5, Tooltip = "Edit .xgp render pipelines")]
     public sealed class PipelineEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string SwitchModalId = "pipeline_switch";
@@ -34,7 +34,7 @@ namespace xgEditor.CoreCLR
 
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
 
-        // Opens a pipeline ("Assets/....xrp") in the Pipeline Editor panel and focuses it. A panel that wasn't open docks
+        // Opens a pipeline ("Assets/....xgp") in the Pipeline Editor panel and focuses it. A panel that wasn't open docks
         // into the Center slot, even when it was last left floating.
         public static PipelineEditorPanel Open(string path)
         {
@@ -143,7 +143,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // The selected .xrp in the Inspector: the Pipeline Editor view's compact layout (tools, Features tree, the selected
+    // The selected .xgp in the Inspector: the Pipeline Editor view's compact layout (tools, Features tree, the selected
     // feature's cards behind side tabs, tags), editing the selection's driver. No preview: the Scene and Game panels show it.
     [InspectorTool("Pipeline", Icon = "Effects", Priority = 0, Tooltip = "The selected render pipeline")]
     public sealed class PipelineInspectorTool : IInspectorTool

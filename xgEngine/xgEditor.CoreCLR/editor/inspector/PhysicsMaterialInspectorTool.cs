@@ -10,7 +10,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The selected physics material (.xpm) as a draft: Apply writes the file and rebuilds it, so every collider using it
+    // The selected physics material (.xcy) as a draft: Apply writes the file and rebuilds it, so every collider using it
     // picks up the new values.
     public sealed class PhysicsMaterialDriver : IAssetDriver
     {

@@ -342,7 +342,7 @@ namespace xg.editor
         }
     }
 
-    // Shaders: a project .hlsl becomes <guid>.xds, compiled by dxc for both renderers. The source stays in memory, so no
+    // Shaders: a project .hlsl becomes <guid>.xdb, compiled by dxc for both renderers. The source stays in memory, so no
     // raw file is stored. One "shader" item holds:
     //   SHHD: layout version, param count, texture count (32-bit values)
     //   SHBC: one chunk per stage and backend; Extra = stage (0 VS, 1 PS, 2 shadow caster VS, 3 deferred G-buffer PS,
@@ -356,8 +356,8 @@ namespace xg.editor
     public static class ShaderAssets
     {
         public const string ItemKind = "shader";
-        public const string RawExtension = ".xrs";
-        public const string ProcessedExtension = ".xds";
+        public const string RawExtension = ".xrb";
+        public const string ProcessedExtension = ".xdb";
         // Manifest tag of a shader built without a compiler.
         public const string UncompiledTag = "@shader:uncompiled";
         public const int LayoutVersion = 1;
@@ -371,8 +371,8 @@ namespace xg.editor
         public const int ParamRecordSize = 56;
         public const int TextureRecordSize = 40;
 
-        public static readonly uint RawKind = ChunkTag.Make("XRS ");
-        public static readonly uint ProcessedKind = ChunkTag.Make("XDS ");
+        public static readonly uint RawKind = ChunkTag.Make("XRB ");
+        public static readonly uint ProcessedKind = ChunkTag.Make("XDB ");
         public static readonly uint SourceChunk = ChunkTag.Make("SRCT");
         public static readonly uint DirectoryChunk = ChunkTag.Make("SRCD");
         public static readonly uint HeaderChunk = ChunkTag.Make("SHHD");

@@ -25,7 +25,7 @@ namespace xgEditor.CoreCLR
                 return AssetDropKind.Prefab;
             if (ArchetypeAsset.IsArchetype(path))
                 return AssetDropKind.Archetype;
-            if (ModelEditorPanel.IsModel(path) || path.EndsWith(".xcp", StringComparison.OrdinalIgnoreCase))
+            if (ModelEditorPanel.IsModel(path) || path.EndsWith(".xcv", StringComparison.OrdinalIgnoreCase))
                 return AssetDropKind.Model;
             if (MaterialAsset.IsMaterial(path))
                 return AssetDropKind.Material;

@@ -185,7 +185,7 @@ If the undo or redo can't be done safely, throw an exception with the reason. It
 `XG_UI_TEST_UNDO` runs steps in the editor and writes the result of each to the log. Use a copy of a project, because some steps write files.
 
 ```bash
-XG_UI_TEST_UNDO="asset:Assets/Physics/Bouncy.xpm,set:Bouncy/content.friction=0.25,undo,redo,quit" ./xge.exe --project C:/Temp/SampleGame
+XG_UI_TEST_UNDO="asset:Assets/Physics/Bouncy.xcy,set:Bouncy/content.friction=0.25,undo,redo,quit" ./xge.exe --project C:/Temp/SampleGame
 ```
 
 | Step | Does |

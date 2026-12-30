@@ -9,9 +9,9 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Control Profile Editor panel (Center slot): one ControlProfileEditorView for one .xcc at a time. Switching
+    // The Control Profile Editor panel (Center slot): one ControlProfileEditorView for one .xck at a time. Switching
     // to another profile with unsaved changes asks to save, discard or cancel. Scripts reloading re-syncs the profile.
-    [PanelTool("Control Profile Editor", Icon = "Game", Unique = true, Priority = 6, Tooltip = "Edit .xcc control profiles")]
+    [PanelTool("Control Profile Editor", Icon = "Game", Unique = true, Priority = 6, Tooltip = "Edit .xck control profiles")]
     public sealed class ControlProfileEditorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string SwitchModalId = "controls_switch";
@@ -140,7 +140,7 @@ namespace xgEditor.CoreCLR
         protected override void OnDestroy() => Driver?.Dispose();
     }
 
-    // The selected .xcc in the Inspector: the editor view's compact layout, editing the selection's driver.
+    // The selected .xck in the Inspector: the editor view's compact layout, editing the selection's driver.
     [InspectorTool("Control Profile", Icon = "Game", Priority = 0, Tooltip = "The selected control profile")]
     public sealed class ControlProfileInspectorTool : IInspectorTool
     {

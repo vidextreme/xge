@@ -10,7 +10,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The selected render texture asset (.xrt): its size and update mode as a draft (Apply writes the file and rebuilds
+    // The selected render texture asset (.xcr): its size and update mode as a draft (Apply writes the file and rebuilds
     // it), and its live GPU texture (the engine's "texture" resource of the asset), which a camera renders into.
     public sealed class RenderTextureDriver : IToolDriver, IUnsavedDraft
     {

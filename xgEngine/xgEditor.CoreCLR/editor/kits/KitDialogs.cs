@@ -8,13 +8,13 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The property rows of one .xam: shared by the Create Kit Folder dialog and the Kits panel's Assembly Settings tab.
+    // The property rows of one .xgk: shared by the Create Kit Folder dialog and the Kits panel's Assembly Settings tab.
     internal sealed class KitAssemblyEditor
     {
         private static readonly string[] _platforms = { "Editor", "Runtime" };
         private static int _count;
 
-        private readonly string _uid = "xam" + Interlocked.Increment(ref _count);
+        private readonly string _uid = "xgk" + Interlocked.Increment(ref _count);
         private readonly TextBuffer _name = new(128);
         private readonly TextBuffer _include = new(256);
         private readonly TextBuffer _version = new(32);
@@ -27,7 +27,7 @@ namespace xgEditor.CoreCLR
         public bool ShowPlatform { get; set; } = true;
         // Placeholders: the Create dialog's name and namespace follow the kit name while their fields are empty.
         public string? NameHint { get; private set; }
-        // False in the Kits panel: an existing .xam's folder is shown, not moved.
+        // False in the Kits panel: an existing .xgk's folder is shown, not moved.
         public bool FolderEditable { get; set; } = true;
         // The kit folder, for the Include Folder picker's folder list (null when it doesn't exist yet).
         public string? Root { get; set; }
@@ -143,7 +143,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Horizontal(0.0f))
             {
                 KitGui.LabelCell("##l_include", "Folder", labelWidth);
-                Gui.Tooltip("Where the .xam is in the kit; that folder and its subfolders compile into the DLL");
+                Gui.Tooltip("Where the .xgk is in the kit; that folder and its subfolders compile into the DLL");
                 using var canvas = Gui.Canvas("##include", new Vector2(0.0f, KitGui.Row));
                 Painter draw = canvas.Draw;
                 Rect rect = Rect.FromXYWH(0.0f, 0.0f, canvas.Bounds.Width, KitGui.Row);
@@ -346,7 +346,7 @@ namespace xgEditor.CoreCLR
     }
 
     // Create Kit Folder: name, destination (a folder outside the project), optional mount, and the Editor and Runtime
-    // .xam foldouts; creates nothing until OK. Errors show under their fields after OK; the name's shows while typing.
+    // .xgk foldouts; creates nothing until OK. Errors show under their fields after OK; the name's shows while typing.
     internal sealed class KitCreateDialog
     {
         private const string Id = "Create Kit Folder##kit_create";
@@ -468,7 +468,7 @@ namespace xgEditor.CoreCLR
 
                 Gui.Space(6.0f);
                 using (var heading = Gui.Canvas("##asm_heading", new Vector2(0.0f, 18.0f)))
-                    heading.Draw.Text(new Vector2(2.0f, 1.0f), Style.Color(StyleColor.TextDim), "Assemblies (.xam)");
+                    heading.Draw.Text(new Vector2(2.0f, 1.0f), Style.Color(StyleColor.TextDim), "Assemblies (.xgk)");
                 changed |= AssemblyBlock("editor", "Editor Assembly", KitPlatform.Editor, _editor, ref _useEditor);
                 changed |= AssemblyBlock("runtime", "Runtime Assembly", KitPlatform.Runtime, _runtime, ref _useRuntime);
                 ErrorFor("assemblies", 0.0f);
@@ -750,7 +750,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // From Folder...: a folder outside the project with .xam files. Shows the .xam files found; Add links the folder as
+    // From Folder...: a folder outside the project with .xgk files. Shows the .xgk files found; Add links the folder as
     // a kit named after it, in place (nothing is copied).
     internal sealed class KitFolderDialog
     {
@@ -772,7 +772,7 @@ namespace xgEditor.CoreCLR
             _user = false;
             _error = null;
             _open = true;
-            Debug.Log($"[Kits] Inspected the folder {_info.Folder}: kit {_info.Manifest?.Name}, {_info.Assemblies.Count} .xam file(s)" +
+            Debug.Log($"[Kits] Inspected the folder {_info.Folder}: kit {_info.Manifest?.Name}, {_info.Assemblies.Count} .xgk file(s)" +
                 $"{(_info.Assemblies.Count > 0 ? " (" + string.Join(", ", _info.Assemblies.Select(a => a.Path)) + ")" : string.Empty)}{(_info.Error is not null ? ", " + _info.Error : string.Empty)}");
         }
 
@@ -790,12 +790,12 @@ namespace xgEditor.CoreCLR
             if (info.Manifest is { } manifest)
                 Gui.PropertyLabel("Kit", manifest.Name + (manifest.Version.Length > 0 ? " " + manifest.Version : string.Empty));
             float rowsHeight = MathF.Max(1, info.Assemblies.Count + info.Unreadable.Count) * 22.0f;
-            using (var list = Gui.Canvas("##kit_folder_xams", new Vector2(0.0f, rowsHeight)))
+            using (var list = Gui.Canvas("##kit_folder_assemblies", new Vector2(0.0f, rowsHeight)))
             {
                 Painter draw = list.Draw;
                 float rowWidth = list.Bounds.Width;
                 if (info.Assemblies.Count + info.Unreadable.Count == 0)
-                    draw.Text(new Vector2(8.0f, KitGui.TextY(0.0f, 22.0f)), Style.Color(StyleColor.TextDim), "No .xam files found");
+                    draw.Text(new Vector2(8.0f, KitGui.TextY(0.0f, 22.0f)), Style.Color(StyleColor.TextDim), "No .xgk files found");
                 int row = 0;
                 foreach ((string path, KitAssembly assembly) in info.Assemblies)
                 {
@@ -940,7 +940,7 @@ namespace xgEditor.CoreCLR
         public static string HowDetected(string source) => source switch
         {
             "manifest" => "From the embedded asset list",
-            "sidecar" => "From the .xam next to it",
+            "sidecar" => "From the .xgk next to it",
             "references" => "From references",
             _ => "Set on import",
         };

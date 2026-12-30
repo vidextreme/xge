@@ -8,7 +8,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Pipeline Editor's UI for one .xrp, laid out like the Archetype Editor: a header (name, unsaved dot, active
+    // The Pipeline Editor's UI for one .xgp, laid out like the Archetype Editor: a header (name, unsaved dot, active
     // chip, path, problems), a left column (Tools, the Features tree with the base pipeline's locked rows and its gaps,
     // Tags), the preview (hidden with Preview off) and the properties, split by resizable splitters. A feature selection
     // adds the property tabs (All, General, Slots, Settings, Tiers). Each tree row's eye says whether it runs in the
@@ -260,7 +260,7 @@ namespace xgEditor.CoreCLR
                         FillBackground();
                         DrawCompactTitle(driver, drawLock);
                         if (driver is null)
-                            Gui.Label("Select a pipeline (.xrp) to edit it.");
+                            Gui.Label("Select a pipeline (.xgp) to edit it.");
                         else if (driver.Error is not null)
                             Gui.Label(driver.Error);
                         else
@@ -305,7 +305,7 @@ namespace xgEditor.CoreCLR
         {
             if (driver is null)
             {
-                Gui.Label("Open a render pipeline (.xrp) to edit it.");
+                Gui.Label("Open a render pipeline (.xgp) to edit it.");
                 return;
             }
             using (Gui.Horizontal(EditorStyle.BarGap))

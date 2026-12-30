@@ -39,7 +39,7 @@ namespace xgEditor.CoreCLR
         }
     }
 
-    // A mood asset (.xpp): vertical tabs All, Visuals and Audio, then the cards every Inspector of a mood shares (MoodCards).
+    // A mood asset (.xcl): vertical tabs All, Visuals and Audio, then the cards every Inspector of a mood shares (MoodCards).
     [InspectorTool("Mood", Icon = "Lighting", Priority = 0, Tooltip = "The settings the selected mood overrides")]
     public sealed class MoodInspectorTool : IInspectorTool
     {

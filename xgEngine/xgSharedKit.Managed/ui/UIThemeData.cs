@@ -71,14 +71,14 @@ namespace xg.ui
         public JsonObject? FindValues(string state) => state == nameof(UIState.Normal) ? Values : States.GetValueOrDefault(state);
     }
 
-    // A UI Theme (.xut): tokens and styles, perhaps on top of another theme.
+    // A UI Theme (.xuw): tokens and styles, perhaps on top of another theme.
     public sealed class UIThemeData
     {
         public const int CurrentVersion = 1;
 
         public int Version = CurrentVersion;
         public JsonObject? Meta;
-        // A .xut's GUID, whose tokens and styles this one adds to or replaces; empty for none.
+        // A .xuw's GUID, whose tokens and styles this one adds to or replaces; empty for none.
         public string BasedOn = string.Empty;
         public List<UITokenData> Tokens = new();
         public List<UIStyleData> Styles = new();

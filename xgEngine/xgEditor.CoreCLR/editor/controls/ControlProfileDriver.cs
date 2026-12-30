@@ -8,7 +8,7 @@ using xg.editor;
 
 namespace xgEditor.CoreCLR
 {
-    // One .xcc control profile being edited: the saved asset and the draft, synced with its enum on load (new IDs get
+    // One .xck control profile being edited: the saved asset and the draft, synced with its enum on load (new IDs get
     // their [Bind] defaults, renamed ones follow [ControlFormer], removed ones stay as orphans). Apply writes the file and
     // queues a build. No UI.
     public sealed class ControlProfileDriver : IAssetDriver

@@ -3,7 +3,7 @@ using xg.math;
 
 namespace xg.SampleKits.DLCFun
 {
-    // Runtime kit example. The kit's .xam (Runtime platform, auto referenced) builds this folder into
+    // Runtime kit example. The kit's .xgk (Runtime platform, auto referenced) builds this folder into
     // xg.SampleKits.DLCFun.dll, which project scripts reference without listing it and which ships with the game.
     // Pulse is an ordinary component: Add Component > Pulse on any actor, then press Play to see it grow and shrink
     // around the scale it had when play started.

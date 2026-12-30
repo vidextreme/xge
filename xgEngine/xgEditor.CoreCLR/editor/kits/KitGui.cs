@@ -45,7 +45,7 @@ namespace xgEditor.CoreCLR
             _ => Icon.Folder,
         };
 
-        // The platform colour of a .xam (amber Editor, blue Runtime), or null when it isn't one of a kit's assemblies.
+        // The platform colour of a .xgk (amber Editor, blue Runtime), or null when it isn't one of a kit's assemblies.
         public static Color32? AssemblyColorOf(string relPath, string fullPath)
         {
             if (KitService.KitOf(relPath) is not Kit kit)

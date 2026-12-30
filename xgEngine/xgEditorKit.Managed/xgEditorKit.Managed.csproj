@@ -46,7 +46,6 @@
     <Compile Include="assets\AssetMetaStore.cs" />
     <Compile Include="assets\AssetReconciler.cs" />
     <Compile Include="assets\AssetItems.cs" />
-    <Compile Include="assets\AssetMetaMigration.cs" />
     <Compile Include="assets\ChunkFile.cs" />
     <Compile Include="assets\AssetPipeline.cs" />
     <Compile Include="assets\TextureFormats.cs" />
@@ -65,7 +64,6 @@
     <Compile Include="assets\RenderTextureAssets.cs" />
     <Compile Include="assets\MoodAssets.cs" />
     <Compile Include="assets\ColorDecision.cs" />
-    <Compile Include="assets\SceneUpgrade.cs" />
     <Compile Include="assets\ActorClip.cs" />
     <Compile Include="assets\SceneAssets.cs" />
     <Compile Include="assets\SceneDataAssets.cs" />

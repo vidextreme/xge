@@ -6,13 +6,13 @@ using System.Text;
 
 namespace xg.editor
 {
-    // What one generated kit csproj needs: the .xam plus where things are on disk.
+    // What one generated kit csproj needs: the .xgk plus where things are on disk.
     public sealed class KitProjectSpec
     {
         public required KitAssembly Assembly { get; init; }
         // The include folder, full path.
         public required string SourceFolder { get; init; }
-        // Folders under SourceFolder that belong to another .xam (full paths).
+        // Folders under SourceFolder that belong to another .xgk (full paths).
         public IReadOnlyList<string> ExcludedFolders { get; init; } = Array.Empty<string>();
         public required string OutputPath { get; init; }
         public required string IntermediatePath { get; init; }

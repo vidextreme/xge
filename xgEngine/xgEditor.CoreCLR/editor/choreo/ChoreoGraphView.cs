@@ -9,7 +9,7 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // Everything about one Choreo Graph (.xcg), drawn into the panel that has it: the toolbar; a left column with Tools,
+    // Everything about one Choreo Graph (.xgg), drawn into the panel that has it: the toolbar; a left column with Tools,
     // Pages, Slots, Blackboard, Signals, Step Assets, Breakpoints and Tags, by tab; the graph with its breadcrumb, search,
     // bookmarks and minimap, and Play Log, Active Flows and Watch below it; a right column with the Inspector of what is
     // selected here and the Choreo Driver. A host can add what it knows about the graph's targets.
@@ -370,7 +370,7 @@ namespace xgEditor.CoreCLR
         {
             if (Driver is null || Driver.Error is not null)
             {
-                Gui.Label(Driver?.Error ?? "Open a Choreo Graph (.xcg) to edit it: double-click one in the Navigator, or use Tools > Scene > Assets > Create Choreo Graph.");
+                Gui.Label(Driver?.Error ?? "Open a Choreo Graph (.xgg) to edit it: double-click one in the Navigator, or use Tools > Scene > Assets > Create Choreo Graph.");
                 return;
             }
             float width = Gui.AvailableSize.x;

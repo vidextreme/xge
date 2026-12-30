@@ -281,9 +281,9 @@ namespace xg
         Game = 2,
     }
 
-    // The render pipelines (.xrp) the engine runs: it adds each assigned pipeline's features as its own instances and
-    // keeps them in step with the pipeline's built data (.xdl) and the quality tier. An unassigned Default runs the
-    // engine's forward.xrp. Stored settings of instances added from code are applied by the engine too.
+    // The render pipelines (.xgp) the engine runs: it adds each assigned pipeline's features as its own instances and
+    // keeps them in step with the pipeline's built data (.xdp) and the quality tier. An unassigned Default runs the
+    // engine's forward.xgp. Stored settings of instances added from code are applied by the engine too.
     // The features running now, from the assigned pipelines and from code, to change their settings or Enabled at run
     // time without touching the pipeline asset: RenderPipeline.Active.Get<Bloom>()!.Settings = ... . A pipeline's
     // instance comes back as an object of the feature class bound to the running instance (Settings, Enabled and State

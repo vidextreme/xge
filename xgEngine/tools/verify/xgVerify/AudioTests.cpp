@@ -973,7 +973,7 @@ namespace
         Destroy(rig, { hall, closet });
     }
 
-    // A built mood file (.xdp) of overrides.
+    // A built mood file (.xdl) of overrides.
     void WriteMood(const std::filesystem::path& folder, const char* name, const ResourceGUID& guid, std::initializer_list<std::tuple<const char*, const char*, float>> overrides)
     {
         std::string records, strings, item(reinterpret_cast<const char*>(&guid), sizeof(guid)), file;
@@ -1002,7 +1002,7 @@ namespace
         chunk(item, MakeChunkTag('P', 'F', 'S', 'T'), strings);
         put(file, ChunkFileHeader{ ChunkFileMagic, ChunkFileVersion, MakeChunkTag('X', 'D', 'P', ' '), 0, guid });
         chunk(file, ChunkTagItem, item);
-        std::ofstream(folder / (std::string(name) + ".xdp"), std::ios::binary).write(file.data(), static_cast<std::streamsize>(file.size()));
+        std::ofstream(folder / (std::string(name) + ".xdl"), std::ios::binary).write(file.data(), static_cast<std::streamsize>(file.size()));
     }
 
     // Moods without a renderer: a zone's echo from a file, a script's over it, and a scene's under it.

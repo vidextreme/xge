@@ -12,7 +12,7 @@ namespace xg
     inline constexpr uint32_t NavmeshFileMagic = 0x4D4E4758;
     inline constexpr uint32_t NavmeshFileLayout = 1;
 
-    // A baked navmesh (.xnm asset, and the NVMS chunk of its .xda data): this header, then for each tile a NavmeshFileTile
+    // A baked navmesh (.xcn asset, and the NVMS chunk of its .xdn data): this header, then for each tile a NavmeshFileTile
     // and its bytes, padded to 8.
     struct NavmeshFileHeader
     {
@@ -41,7 +41,7 @@ namespace xg
     // Reads a file's header and finds its tiles; the bytes stay the caller's. False when they aren't a whole navmesh file.
     bool ReadNavmeshFile(const void* bytes, uint64_t size, NavmeshFileHeader& header, std::vector<std::pair<NavmeshFileTile, const uint8_t*>>& tiles);
 
-    // Registers the "navmesh" resource type (synchronous): <file-guid>.xda. The data is a std::vector<uint8_t>, the file's
+    // Registers the "navmesh" resource type (synchronous): <file-guid>.xdn. The data is a std::vector<uint8_t>, the file's
     // bytes.
     ResourceTypeID RegisterNavmeshResources(ResourceSystem& resources, uint32_t moduleId);
 }

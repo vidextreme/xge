@@ -6,7 +6,7 @@ using xg.editor;
 
 namespace xg.SampleKits.EditorTools
 {
-    // Editor kit example. The kit's .xam (Editor platform) builds this folder into xg.SampleKits.EditorTools.dll, which
+    // Editor kit example. The kit's .xgk (Editor platform) builds this folder into xg.SampleKits.EditorTools.dll, which
     // the editor loads like a project's Editor scripts, so its [ToolButton]s join the ribbon: Tools > Sample Kits >
     // Editor Kit > Count Selected. Select a few actors or assets first; the button stays disabled with nothing selected.
     public static class SampleKitTools

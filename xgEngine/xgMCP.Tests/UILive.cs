@@ -10,7 +10,7 @@ internal sealed class UILive
 {
     private const string Folder = "Assets/UILiveTest";
     private const string Page = Folder + "/Page.xui";
-    private const string Look = Folder + "/Look.xut";
+    private const string Look = Folder + "/Look.xuw";
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(40) };
     private readonly string _url;
@@ -280,7 +280,7 @@ internal sealed class UILive
     // Documents in the scene and in a render texture, rays that meet them, and the letters of a font.
     private async Task Surfaces(List<string> actors)
     {
-        const string sign = Folder + "/Sign.xui", screen = Folder + "/Screen.xrt", font = Folder + "/Letters.ttf";
+        const string sign = Folder + "/Sign.xui", screen = Folder + "/Screen.xcr", font = Folder + "/Letters.ttf";
         File.WriteAllText(Path.Combine(_project, screen), """{"version":1,"width":512,"height":256,"format":"rgba8srgb","update":"whenRead"}""");
         string? fonts = null;
         for (DirectoryInfo? up = new(AppContext.BaseDirectory); up is not null && fonts is null; up = up.Parent)
@@ -416,7 +416,7 @@ internal sealed class UILive
 
     private async Task Graphs(List<string> actors)
     {
-        const string doc = Folder + "/Flow.xui", flow = Folder + "/Flow.xcg";
+        const string doc = Folder + "/Flow.xui", flow = Folder + "/Flow.xgg";
         string Step(string id, string step, string values, string rest = "") => $$$"""{"op":"node_add","path":"{{{flow}}}","kind":"step","id":"{{{id}}}","step":"{{{step}}}","title":"{{{id}}}","values":{{{values}}}{{{rest}}} }""";
         string On(string id, string signal) => $$$"""{"op":"node_add","path":"{{{flow}}}","kind":"graphSignal","id":"{{{id}}}","signal":"{{{signal}}}"}""";
         string Link(string from, string to) => $$$"""{"op":"graph_link","path":"{{{flow}}}","from":"{{{from}}}","to":"{{{to}}}"}""";

@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace xgEditor.CoreCLR
 {
-    // Watches a project's scripts (Assets/**/*.cs), manifest and kit folders (*.cs, *.xam) for changes, from any thread; the editor polls
+    // Watches a project's scripts (Assets/**/*.cs), manifest and kit folders (*.cs, *.xgk) for changes, from any thread; the editor polls
     // TakeSettled each frame and rebuilds once the files have been quiet for a moment.
     internal sealed class ScriptWatcher : IDisposable
     {
@@ -36,8 +36,8 @@ namespace xgEditor.CoreCLR
             foreach (string folder in wanted.Where(f => !_kits.ContainsKey(f) && Directory.Exists(f)))
             {
                 FileSystemWatcher scripts = Add(new FileSystemWatcher(folder, "*.cs") { IncludeSubdirectories = true });
-                FileSystemWatcher xams = Add(new FileSystemWatcher(folder, "*" + xg.editor.KitAssembly.Extension) { IncludeSubdirectories = true });
-                _kits[folder] = new[] { scripts, xams };
+                FileSystemWatcher files = Add(new FileSystemWatcher(folder, "*" + xg.editor.KitAssembly.Extension) { IncludeSubdirectories = true });
+                _kits[folder] = new[] { scripts, files };
             }
         }
 

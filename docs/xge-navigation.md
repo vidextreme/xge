@@ -37,7 +37,7 @@ An agent stands with its actor's origin on the ground, so put its model in a chi
 
 ## Baking
 
-- Bake runs on worker threads and shows its progress in the status bar. The result is saved next to the scene, `<Scene>/<Scene> Navmesh.xnm`, and set on the surface.
+- Bake runs on worker threads and shows its progress in the status bar. The result is saved next to the scene, `<Scene>/<Scene> Navmesh.xcn`, and set on the surface.
 - A scene that was never saved keeps its navmesh in memory. Save the scene to write the file.
 - The Navmesh card says **Out of Date**, and why, when the colliders, the areas, the links, the agent type or the surface changed since the bake.
 - Clear takes the navmesh off the surface. The file stays.

@@ -48,7 +48,7 @@ namespace xgMCP.CoreCLR
         private const string Help =
             "The operations, in order. Each is an object with op and its arguments. path is an asset (Assets/...). Assets are referenced by path or GUID, null for none. asset_find with a path shows the current values. Vectors are [x,y,z]; rotation is in degrees.\n" +
             "folder {path} creates a folder.\n" +
-            "create {path, from?, enum?} the extension decides what: .xcm material, .xco archetype, .hlsl surface shader, .xpm physics material, .xcg Choreo Graph (one page with Start), .xui UI Document (an empty Canvas), .xut UI Theme (starts as the engine's own look), .xcc control profile (needs enum, the name of an enum marked [Controls]; starts with its default bindings). from copies an asset of the same type; for .xco it can also be a model, which gives one object per mesh.\n" +
+            "create {path, from?, enum?} the extension decides what: .xcm material, .xco archetype, .hlsl surface shader, .xcy physics material, .xgg Choreo Graph (one page with Start), .xui UI Document (an empty Canvas), .xuw UI Theme (starts as the engine's own look), .xck control profile (needs enum, the name of an enum marked [Controls]; starts with its default bindings). from copies an asset of the same type; for .xco it can also be a model, which gives one object per mesh.\n" +
             "rename {path, name} also folders; keep the extension.\n" +
             "tags {path, add?: [...], remove?: [...]}\n" +
             "build {path} builds the asset again.\n" +
@@ -303,9 +303,9 @@ namespace xgMCP.CoreCLR
             bool physics = PhysicsMaterialAsset.IsPhysicsMaterial(path), controls = ControlProfileAsset.IsControlProfile(path), graph = ChoreoGraphAsset.IsChoreoGraph(path);
             bool document = UIAssetFiles.IsDocument(path), theme = UIAssetFiles.IsTheme(path);
             if (!material && !archetype && !physics && !controls && !graph && !document && !theme && !ShaderAssets.IsShaderSource(path))
-                throw new MCPException("only .xcm, .xco, .hlsl, .xpm, .xcg, .xui, .xut and .xcc assets can be created. Scenes are made with scene_file.");
+                throw new MCPException("only .xcm, .xco, .hlsl, .xcy, .xgg, .xui, .xuw and .xck assets can be created. Scenes are made with scene_file.");
             if (operation["enum"] is not null && (!controls || operation["from"] is not null))
-                throw new MCPException("enum is only for a new .xcc without from.");
+                throw new MCPException("enum is only for a new .xck without from.");
             ControlEnumInfo? controlEnum = controls && operation["from"] is null ? InputCommands.EnumOf(operation) : null;
             string? from = null;
             if (operation["from"] is not null)

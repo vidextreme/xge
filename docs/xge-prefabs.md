@@ -13,7 +13,7 @@ A prefab (`.xcf`) is a saved tree of actors with their components and values tha
 | Instance overrides: set, add/remove components and actors, rename, reparent, order, active | Working |
 | Override display: layer colours, notches, the "Overrides only" lens, Hierarchy marks | Working |
 | Apply to prefab, Revert, Save as Variant, Unpack | Working |
-| Builds to `Library/Data/Prefabs/<guid>.xdb`; scenes expand their instances | Working |
+| Builds to `Library/Data/Prefabs/<guid>.xdf`; scenes expand their instances | Working |
 | Runtime `Prefab.Load` / `LoadAsync` / `Spawn` / `SpawnAsync` / `Capture` | Working |
 | [Undo](xge-undo.md) for edits, applies and reverts | Working |
 | Prefab data in a player package | Planned |
@@ -149,7 +149,7 @@ A scene instance entry:
 
 ## Builds
 
-Each `.xcf` builds to `Library/Data/Prefabs/<guid>.xdb`: the resolved prefab (base, variants and nested prefabs applied) as a flat actor list in the scene data layout, root at the origin. A prefab's build hash includes every prefab it depends on, so changing a base or a nested prefab rebuilds the prefabs and scenes that use it. Scenes expand their instances into plain actors when they build, so `SceneLoader` needs nothing prefab-specific.
+Each `.xcf` builds to `Library/Data/Prefabs/<guid>.xdf`: the resolved prefab (base, variants and nested prefabs applied) as a flat actor list in the scene data layout, root at the origin. A prefab's build hash includes every prefab it depends on, so changing a base or a nested prefab rebuilds the prefabs and scenes that use it. Scenes expand their instances into plain actors when they build, so `SceneLoader` needs nothing prefab-specific.
 
 ---
 
@@ -193,7 +193,7 @@ if (byGuid is not null)
 ### Load and spawn
 
 ```csharp
-Prefab? enemy = spawner.Enemy.Load();                 // reads <guid>.xdb once; cached by GUID until Prefab.ClearCache()
+Prefab? enemy = spawner.Enemy.Load();                 // reads <guid>.xdf once; cached by GUID until Prefab.ClearCache()
 if (enemy is null)
     return;                                            // not built, or unreadable (logged)
 

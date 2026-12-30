@@ -10,9 +10,9 @@ namespace xg
     // JSON the game reads).
     public static class ChoreoFiles
     {
-        public const string GraphExtension = ".xcg";
+        public const string GraphExtension = ".xgg";
         public const string GraphDataExtension = "xdg";
-        public const string StepExtension = ".xct";
+        public const string StepExtension = ".xgo";
         public const string StepDataExtension = "xdj";
         public const string JSONChunkName = "CGJS";
 
@@ -33,7 +33,7 @@ namespace xg
         }
     }
 
-    // A Choreo Graph asset field: the .xcg's GUID (zero = none).
+    // A Choreo Graph asset field: the .xgg's GUID (zero = none).
     [StructLayout(LayoutKind.Sequential)]
     public struct ChoreoGraphRef : IEquatable<ChoreoGraphRef>
     {

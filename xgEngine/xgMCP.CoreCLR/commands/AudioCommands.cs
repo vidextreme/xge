@@ -9,14 +9,14 @@ using xgEditor.CoreCLR;
 
 namespace xgMCP.CoreCLR
 {
-    // audio_events_get, audio_events_edit and audio_play: the project's audio events (ProjectSettings/AudioEvents/*.xcu
+    // audio_events_get, audio_events_edit and audio_play: the project's audio events (ProjectSettings/AudioEvents/*.xge
     // and clips used as events) as the Audio Events editor shows them.
     internal static class AudioCommands
     {
         public static void Register(CommandHost host)
         {
             host.Add(new MCPTool("audio_events_get",
-                "The project's audio events: events with variations (ProjectSettings/AudioEvents/*.xcu) and clips used as events. " +
+                "The project's audio events: events with variations (ProjectSettings/AudioEvents/*.xge) and clips used as events. " +
                 "Without id: the list (filter by text in the id). With id: one event with its settings and variations.",
                 CommandKind.Read, MCPTool.Arguments(
                     ("id", "string", "An Event ID or GUID for one event."),

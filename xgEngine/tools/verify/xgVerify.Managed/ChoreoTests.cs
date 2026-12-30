@@ -847,13 +847,13 @@ internal static partial class Program
         bool threw = false;
         try { xg.editor.ChoreoGraphAsset.Parse("{\"version\": 99}"); } catch (InvalidDataException) { threw = true; }
         Check(threw, "a newer version is refused");
-        Check(xg.editor.AssetMetaStore.IsEmbedded("a.xcg") && xg.editor.AssetMetaStore.IsEmbedded("a.xct"), "the meta is embedded");
+        Check(xg.editor.AssetMetaStore.IsEmbedded("a.xgg") && xg.editor.AssetMetaStore.IsEmbedded("a.xgo"), "the meta is embedded");
 
         string root = Path.Combine(Path.GetTempPath(), "xgverify_choreo_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
-            string graphPath = Path.Combine(root, "Boss.xcg"), stepPath = Path.Combine(root, "Hit.xct");
+            string graphPath = Path.Combine(root, "Boss.xgg"), stepPath = Path.Combine(root, "Hit.xgo");
             asset.Write(graphPath);
             new xg.editor.ChoreoStepAsset { Meta = new JsonObject { ["guid"] = xg.editor.AssetMeta.NewGuid(), ["tags"] = new JsonArray() }, Data = new ChoreoStepData { Step = "x" } }.Write(stepPath);
             xg.editor.AssetPipeline pipeline = new(Path.Combine(root, "data"));

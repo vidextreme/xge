@@ -85,7 +85,7 @@ namespace xg
         public AudioEvent Event;
     }
 
-    // An event with variations, as the editor defines it from its .xcu (the player loads them from the built table).
+    // An event with variations, as the editor defines it from its .xge (the player loads them from the built table).
     public sealed class AudioEventDefinition
     {
         public string Name = string.Empty;
@@ -339,7 +339,7 @@ namespace xg
 
         public static AudioPlay PlayOneShot(string eventId, Vector3 position) => Play(eventId, AudioPlayOptions.At(position));
 
-        // Defines, replaces or (null) removes an event with variations. The editor calls it for every .xcu.
+        // Defines, replaces or (null) removes an event with variations. The editor calls it for every .xge.
         public static bool DefineEvent(AudioEvent id, AudioEventDefinition? definition)
         {
             if (Engine == 0 || id.IsNone)

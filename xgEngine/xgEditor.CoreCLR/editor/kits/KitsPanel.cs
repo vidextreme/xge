@@ -12,7 +12,7 @@ namespace xgEditor.CoreCLR
     // The user's and the project's kits. Left: search, the icon-only + menu, filters and the User Editor Kits (in every
     // project), Editor Kits and Runtime Kits groups. Right:
     // the selected kit's header (Active, remove) over Inspector-style side tabs whose sections depend on the kit's
-    // source. Settings edits (Active, platform, script module, .xam files) wait for Apply in the footer; asset copies
+    // source. Settings edits (Active, platform, script module, .xgk files) wait for Apply in the footer; asset copies
     // and conflict choices act at once.
     [PanelTool("Kits", Icon = "Puzzle", Unique = true, Priority = 35, Tooltip = "Folder and DLL kits of the project, and your own")]
     public sealed class KitsPanel : Panel, IPanelTool, IPersistentPanel, IUndoDraft
@@ -38,8 +38,8 @@ namespace xgEditor.CoreCLR
             public KitPlatform? Platform;
             public bool? Attach;
             public string? Parent;
-            public bool Xam;
-            public bool Any => Enabled is not null || Platform is not null || Attach is not null || Parent is not null || Xam;
+            public bool Assembly;
+            public bool Any => Enabled is not null || Platform is not null || Attach is not null || Parent is not null || Assembly;
         }
 
         private sealed record Section(string Id, Icon Icon, string Tooltip, Color32? Dot, Action Draw);
@@ -69,7 +69,7 @@ namespace xgEditor.CoreCLR
 
         public KitsPanel()
         {
-            _create.Created = id => Select(id, "xam");
+            _create.Created = id => Select(id, "xgk");
             _import.Imported = id => Select(id, "all");
             _folder.Added = id => Select(id, "all");
             UndoDrafts.Add(this);
@@ -267,7 +267,7 @@ namespace xgEditor.CoreCLR
             foreach (Kit kit in KitService.Kits)
             {
                 Draft? draft = _drafts.GetValueOrDefault(kit.Id);
-                IEnumerable<KitAssembly> assemblies = draft is { Xam: true } ? EditorsFor(kit).Select(e => e.Value) : kit.Assemblies.Select(a => a.Assembly);
+                IEnumerable<KitAssembly> assemblies = draft is { Assembly: true } ? EditorsFor(kit).Select(e => e.Value) : kit.Assemblies.Select(a => a.Assembly);
                 JsonObject item = new()
                 {
                     ["enabled"] = EnabledOf(kit),
@@ -300,13 +300,13 @@ namespace xgEditor.CoreCLR
                     draft.Parent = item["parent"]!.GetValue<string>() is var parent && parent == module.Parent ? null : parent;
                 }
                 KitAssembly[] assemblies = item["assemblies"]!.AsArray().Select(a => KitAssembly.Parse(a!.ToJsonString())).ToArray();
-                draft.Xam = assemblies.Length == kit.Assemblies.Count
+                draft.Assembly = assemblies.Length == kit.Assemblies.Count
                     && assemblies.Where((a, i) => KitJSON.Serialize(a) != KitJSON.Serialize(kit.Assemblies[i].Assembly)).Any();
                 _editors.Remove(kit.Id);
                 _drafts.Remove(kit.Id);
                 if (draft.Any)
                     _drafts[kit.Id] = draft;
-                if (!draft.Xam)
+                if (!draft.Assembly)
                     continue;
                 List<KitAssemblyEditor> editors = EditorsFor(kit);
                 for (int i = 0; i < editors.Count; i++)
@@ -339,30 +339,30 @@ namespace xgEditor.CoreCLR
         {
             foreach ((string id, Draft draft) in _drafts)
             {
-                if (!draft.Xam || KitService.Find(id) is not Kit kit)
+                if (!draft.Assembly || KitService.Find(id) is not Kit kit)
                     continue;
                 List<string> errors = KitRules.ValidateAssemblies(EditorsFor(kit).Select(e => e.Value).ToList());
                 if (errors.Count > 0)
                 {
                     _status = $"{kit.Name}: {errors[0]}";
-                    Select(kit.Id, "xam");
+                    Select(kit.Id, "xgk");
                     return;
                 }
             }
-            bool xam = false;
+            bool xgk = false;
             KitService.Batch(() =>
             {
                 foreach ((string id, Draft draft) in _drafts.ToList())
                 {
                     if (KitService.Find(id) is not Kit kit)
                         continue;
-                    if (draft.Xam)
+                    if (draft.Assembly)
                     {
                         List<KitAssemblyEditor> editors = EditorsFor(kit);
                         for (int i = 0; i < editors.Count && i < kit.Assemblies.Count; i++)
                             editors[i].Value.Write(kit.Assemblies[i].File);
                         Debug.Log($"[Kits] Saved the assemblies of {kit.Id}");
-                        xam = true;
+                        xgk = true;
                     }
                     if (draft.Platform is KitPlatform platform)
                         KitService.SetPlatform(kit, platform);
@@ -373,7 +373,7 @@ namespace xgEditor.CoreCLR
                     if (draft.Enabled is bool enabled)
                         KitService.SetEnabled(kit, enabled);
                 }
-                if (xam)
+                if (xgk)
                     KitService.Reload(true);
             });
             _drafts.Clear();
@@ -383,7 +383,7 @@ namespace xgEditor.CoreCLR
 
         private List<KitAssemblyEditor> EditorsFor(Kit kit)
         {
-            bool pending = _drafts.TryGetValue(kit.Id, out Draft? draft) && draft.Xam;
+            bool pending = _drafts.TryGetValue(kit.Id, out Draft? draft) && draft.Assembly;
             if (_editors.TryGetValue(kit.Id, out var cached) && (pending || cached.Version == KitService.Version) && cached.Editors.Count == kit.Assemblies.Count)
                 return cached.Editors;
             List<KitAssemblyEditor> editors = new();
@@ -607,13 +607,13 @@ namespace xgEditor.CoreCLR
                 BrowseDll();
             }
             if (ToggleButton.Draw(draw, "##kits_from_folder", Rect.FromXYWH(0.0f, 24.0f, 192.0f, 22.0f), Icon.FolderOpen, KitGui.FolderColor, "From Folder...", null,
-                "Add a folder with .xam files as a kit, linked in place", false, true, ToggleDot.None).Clicked())
+                "Add a folder with .xgk files as a kit, linked in place", false, true, ToggleDot.None).Clicked())
             {
                 Gui.ClosePopup();
                 BrowseFolder();
             }
             if (ToggleButton.Draw(draw, "##kits_new_folder", Rect.FromXYWH(0.0f, 48.0f, 192.0f, 22.0f), Icon.Folder, KitGui.FolderColor, "Create Kit Folder...", null,
-                "Create a kit folder with its .xam assemblies", false, true, ToggleDot.None).Clicked())
+                "Create a kit folder with its .xgk assemblies", false, true, ToggleDot.None).Clicked())
             {
                 Gui.ClosePopup();
                 _create.Open();
@@ -747,7 +747,7 @@ namespace xgEditor.CoreCLR
             if (kit.IsFolder)
             {
                 sections.Add(new Section("asm", Icon.Object, "Assemblies", KitService.BuildErrorsOf(kit).Count > 0 ? KitGui.ErrorColor : null, () => DrawAssemblies(kit)));
-                sections.Add(new Section("xam", Icon.Puzzle, "Assembly Settings (.xam)", _drafts.TryGetValue(kit.Id, out Draft? d) && d.Xam ? KitGui.WarnColor : null, () => DrawAssemblySettings(kit)));
+                sections.Add(new Section("xgk", Icon.Puzzle, "Assembly Settings (.xgk)", _drafts.TryGetValue(kit.Id, out Draft? d) && d.Assembly ? KitGui.WarnColor : null, () => DrawAssemblySettings(kit)));
                 if (!kit.User)
                     sections.Add(new Section("data", Icon.Image, "Kit Assets", AssetFiles(kit).Any(f => BuildStateOf(kit, f).Failed) ? KitGui.ErrorColor : null, () => DrawFolderAssets(kit)));
                 sections.Add(new Section("res", Icon.Data, "Embedded Resources", null, () => DrawResources(kit)));
@@ -861,7 +861,7 @@ namespace xgEditor.CoreCLR
 
         private static void DrawAssemblies(Kit kit)
         {
-            Gui.CardAction(Icon.Rotate, "Rebuild Kit: compile every .xam in this kit");
+            Gui.CardAction(Icon.Rotate, "Rebuild Kit: compile every .xgk in this kit");
             using (var card = Gui.Card("##kit_asm", "Assemblies", Icon.Object, null, Style.Color(StyleColor.Icon)))
             {
                 if (Gui.TakeCardAction() && ProjectService.Current is { } project)
@@ -920,8 +920,8 @@ namespace xgEditor.CoreCLR
 
         private void DrawAssemblySettings(Kit kit)
         {
-            Gui.CardAction(Icon.File, "Open as Text: open the .xam files in the script editor");
-            using var card = Gui.Card("##kit_xam", "Assembly Settings (.xam)", Icon.Puzzle, null, Style.Color(StyleColor.Icon));
+            Gui.CardAction(Icon.File, "Open as Text: open the .xgk files in the script editor");
+            using var card = Gui.Card("##kit_xgk", "Assembly Settings (.xgk)", Icon.Puzzle, null, Style.Color(StyleColor.Icon));
             if (Gui.TakeCardAction())
                 foreach (KitAssemblyInfo assembly in kit.Assemblies)
                     ScriptEditor.Open(assembly.File);
@@ -931,12 +931,12 @@ namespace xgEditor.CoreCLR
             for (int i = 0; i < editors.Count; i++)
             {
                 KitAssemblyEditor editor = editors[i];
-                using (var header = Gui.Canvas("##xam_fo" + i, new Vector2(0.0f, 26.0f)))
+                using (var header = Gui.Canvas("##xgk_fo" + i, new Vector2(0.0f, 26.0f)))
                 {
                     Painter draw = header.Draw;
                     float width = header.Bounds.Width;
                     Rect rect = Rect.FromXYWH(0.0f, 1.0f, width, 24.0f);
-                    Result hit = Gui.HitArea("##xam_fo_hit" + i, rect);
+                    Result hit = Gui.HitArea("##xgk_fo_hit" + i, rect);
                     draw.RectFilled(rect, hit.Hovered() ? Style.Color(StyleColor.PanelHeaderHover) : Style.Color(StyleColor.PanelHeaderBg), 3.0f);
                     KitGui.Chevron(draw, new Vector2(10.0f, 13.0f), editor.Open, Style.Color(StyleColor.Text));
                     draw.Icon(Icon.Puzzle, new Vector2(26.0f, 13.0f), 12.0f, Style.Color(StyleColor.TextDim));
@@ -956,15 +956,15 @@ namespace xgEditor.CoreCLR
                     {
                         Gui.Space(2.0f);
                         if (editor.OnGUI())
-                            DraftOf(kit).Xam = true;
+                            DraftOf(kit).Assembly = true;
                         Gui.Space(6.0f);
                     }
                     Gui.Space(4.0f);
                 }
             }
-            if (_drafts.TryGetValue(kit.Id, out Draft? draft) && draft.Xam)
+            if (_drafts.TryGetValue(kit.Id, out Draft? draft) && draft.Assembly)
                 foreach (string error in KitRules.ValidateAssemblies(editors.Select(e => e.Value).ToList()).Take(3))
-                    KitGui.Message("##xam_err" + error.GetHashCode(), error, KitGui.ErrorText, Icon.Error);
+                    KitGui.Message("##xgk_err" + error.GetHashCode(), error, KitGui.ErrorText, Icon.Error);
         }
 
         private static void DrawResources(Kit kit)
@@ -1037,7 +1037,7 @@ namespace xgEditor.CoreCLR
             return assets.GuidOf(path) is string guid && assets.Pipeline.ManifestOf(guid) is not null ? ("Built", false, null) : ("Not built", false, null);
         }
 
-        // Folder kits: every asset in the kit folder (not .cs, .xam or metas) with its type and last build. A click
+        // Folder kits: every asset in the kit folder (not .cs, .xgk or metas) with its type and last build. A click
         // selects it (the Inspector shows its import settings); a double-click shows it in the Navigator.
         private void DrawFolderAssets(Kit kit)
         {

@@ -23,7 +23,7 @@ namespace xg
         internal Operation? Loading { get; set; }
     }
 
-    // Opens built scenes (Library/Data/Scenes/<guid>.xdn, or the player's data folder) in the calling module, next to the
+    // Opens built scenes (Library/Data/Scenes/<guid>.xds, or the player's data folder) in the calling module, next to the
     // ones already loaded: creates their actors with their parents, transforms and components, and applies the saved field
     // and data values. The game module opens the Start Scene this way when the player starts (GameScriptHost.Init). A built
     // scene is a Prefab with several roots, spawned through the same path. The pipeline and mood of its Scene Settings
@@ -33,7 +33,7 @@ namespace xg
     // the editor aren't among them.
     public static class SceneLoader
     {
-        public const string Extension = "xdn";
+        public const string Extension = "xds";
         public const int LayoutVersion = Prefab.LayoutVersion;
 
         private static readonly List<LoadedScene> _scenes = new();

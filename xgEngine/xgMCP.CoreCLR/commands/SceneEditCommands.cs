@@ -43,7 +43,7 @@ namespace xgMCP.CoreCLR
 
         private const string Help =
             "The operations, in order. Each is an object with op and its arguments. An actor is an id, a sceneId, or $label for one created earlier in this call. Vectors are [x,y,z]; rotation is in degrees.\n" +
-            "create {name, kind: empty|model|archetype|camera (default empty), asset: path of the model or archetype, material?, parent?, group?, position?, rotation?, scale?, space?: local|world (default local), as?: label}. Built-in models: engine/meshes/cube.xcp, sphere.xcp, plane.xcp, quad.xcp.\n" +
+            "create {name, kind: empty|model|archetype|camera (default empty), asset: path of the model or archetype, material?, parent?, group?, position?, rotation?, scale?, space?: local|world (default local), as?: label}. Built-in models: engine/meshes/cube.xcv, sphere.xcv, plane.xcv, quad.xcv.\n" +
             "destroy {actor} also destroys its children.\n" +
             "rename {actor, name}\n" +
             "transform {actor, position?, rotation?, scale?, space?: local|world} adds a Transform when the actor has none; scale is always local.\n" +
@@ -758,7 +758,7 @@ namespace xgMCP.CoreCLR
             if (type == typeof(xg.ui.UIDocumentRef) || type == typeof(xg.ui.UIThemeRef))
             {
                 bool document = type == typeof(xg.ui.UIDocumentRef);
-                string? guid = IsEmpty(value) ? null : AssetOf(JSONRPC.Text(value), document ? UIAssetFiles.IsDocument : UIAssetFiles.IsTheme, path, document ? "a .xui" : "a .xut");
+                string? guid = IsEmpty(value) ? null : AssetOf(JSONRPC.Text(value), document ? UIAssetFiles.IsDocument : UIAssetFiles.IsTheme, path, document ? "a .xui" : "a .xuw");
                 property.Value = document ? xg.ui.UIDocumentRef.FromText(guid) : xg.ui.UIThemeRef.FromText(guid);
                 return;
             }

@@ -59,7 +59,7 @@ namespace xg
         public float Weight;
     }
 
-    // The stack of moods (.xpp) the views are drawn with, lowest to highest: the project's default, the one of the scene in
+    // The stack of moods (.xcl) the views are drawn with, lowest to highest: the project's default, the one of the scene in
     // use, the Mood Zones a camera is in, then the moods scripts pushed.
     public static unsafe partial class Moods
     {

@@ -13,7 +13,7 @@ namespace xgEditor.CoreCLR
         Variations,
     }
 
-    // One playable event: a clip used as an event (Event or Both), or a .xcu event with variations. Id is the ID it plays
+    // One playable event: a clip used as an event (Event or Both), or a .xge event with variations. Id is the ID it plays
     // under (a clash adds "_2"), DeclaredId the one it asks for.
     public sealed class AudioEventEntry
     {
@@ -21,7 +21,7 @@ namespace xgEditor.CoreCLR
         public string Guid { get; init; } = string.Empty;
         public string Id { get; set; } = string.Empty;
         public string DeclaredId { get; init; } = string.Empty;
-        // Clips: the asset path. Events with variations: the .xcu's full path.
+        // Clips: the asset path. Events with variations: the .xge's full path.
         public string Path { get; init; } = string.Empty;
         public AudioEventFile? File { get; init; }
         public AudioEventSettings? Clip { get; init; }
@@ -30,7 +30,7 @@ namespace xgEditor.CoreCLR
         public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
     }
 
-    // The project's audio events: every clip used as an event (from the metas) and every ProjectSettings/AudioEvents/*.xcu.
+    // The project's audio events: every clip used as an event (from the metas) and every ProjectSettings/AudioEvents/*.xge.
     // Keeps the engine's tables in step (Event IDs, events with variations, Old Uses Play redirects), writes the built
     // table Library/Data/AudioEvents.xde for the player, and re-reads the folder when it changes (a Git pull), checked
     // twice a second. Main thread only.
@@ -56,7 +56,7 @@ namespace xgEditor.CoreCLR
         // Changes after every rebuild.
         public static int Version { get; private set; }
         public static IReadOnlyList<AudioEventEntry> Entries => _entries;
-        // .xcu files that can't be read, with their error.
+        // .xge files that can't be read, with their error.
         public static IReadOnlyList<AudioEventEntry> Broken => _broken;
 
         public static string? Folder => ProjectService.Current is { } project ? System.IO.Path.Combine(project.Root, "ProjectSettings", AudioEventFile.FolderName) : null;

@@ -7,7 +7,7 @@
 
 namespace xg
 {
-    // Registers the "shader" resource type (Async): a job worker reads <file-guid>.xds and keeps the renderer's bytecode
+    // Registers the "shader" resource type (Async): a job worker reads <file-guid>.xdb and keeps the renderer's bytecode
     // (GetShaderFormat) and the param and texture tables; the main thread creates the shader. The data is a
     // ShaderResourceInfo. The renderer must outlive the type.
     ResourceTypeID RegisterShaderResources(ResourceSystem& resources, uint32_t moduleId, Renderer* renderer);
