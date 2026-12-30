@@ -145,7 +145,8 @@ namespace xgEditor.CoreCLR
             public float MinEV;
             public float MaxEV;
             public float AverageEV;
-            public uint Reserved;
+            // How far the view has adapted to the light, in stops.
+            public float AdaptationEV;
             public ulong Frame;
             public fixed uint Bins[HistogramBins];
         }

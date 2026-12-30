@@ -139,6 +139,8 @@ namespace xg {
         float Params[MaterialParamFloats] = {};
     };
 
+    class EyeAdaptationStore;
+
     // What a view keeps from the last frame it drew, and whether that still fits: Generation goes up when it doesn't (a new
     // size, a camera cut, frames left out).
     struct ViewHistory
@@ -159,6 +161,8 @@ namespace xg {
         uint32_t StillFrames = 0;
         uint64_t Picture = 0;
         bool Valid = false;
+        // The camera jumped this frame.
+        bool Cut = false;
 
         void Invalidate(const char* reason)
         {
@@ -381,6 +385,10 @@ namespace xg {
         rg::PipelineVariants Variants;
         // History textures of render features (GetHistory), owned by the renderer.
         rg::HistoryStore* History = nullptr;
+        // How far the views have adapted to the light, owned by the renderer, and the real time since the last frame.
+        EyeAdaptationStore* EyeAdaptation = nullptr;
+        float FrameSeconds = 0.0f;
+        rhi::PipelineHandle ExposurePipeline;
         // GPU -> CPU copies (histograms), owned by the renderer.
         rg::ReadbackStore* Readbacks = nullptr;
 

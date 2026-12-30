@@ -400,7 +400,7 @@ namespace xgEditor.CoreCLR
                 int filled = 0;
                 for (int i = 0; i < SceneViews.HistogramBins; ++i)
                     filled += h.Bins[i] != 0 ? 1 : 0;
-                histogram = panel._histogramValid ? $"{h.Samples} samples in {filled} bins, average {h.AverageEV:0.00} EV (frame {h.Frame})" : "not read yet";
+                histogram = panel._histogramValid ? $"{h.Samples} samples in {filled} bins, average {h.AverageEV:0.00} EV, adapted {h.AdaptationEV:0.00} EV (frame {h.Frame})" : "not read yet";
             }
             if (debug.Density)
                 Debug.Log($"[Debug] Density {panel.Title}: {panel._density.Describe()}");

@@ -1520,7 +1520,7 @@ namespace xgEditor.CoreCLR
                 badge.Draw(type.Id, setting, label);
                 if (Gui.TakeRowRightClick() && stored is not null)
                     driver.ResetCodeSetting(code.Key, setting.Name);
-                Gui.Tooltip(stored is not null ? $"{setting.Name} is stored in this pipeline (*); right-click the row to go back to the code's value"
+                SettingFields.Hint(type.Id, setting, stored is not null ? $"{setting.Name} is stored in this pipeline (*); right-click the row to go back to the code's value"
                     : $"{setting.Name} shows the instance's value from its code; changing it stores it in this pipeline");
                 if (changed)
                     driver.SetCodeSetting(code.Key, setting.Name, slice.ToArray());
@@ -1668,9 +1668,13 @@ namespace xgEditor.CoreCLR
                 return;
             }
             DrawEditTier();
+            if (type.Id == ColorGradingFields.TypeId)
+                DrawGradingButtons(driver, feature, type);
             Span<float> values = stackalloc float[4];
             foreach (RenderFeatureSettingInfo setting in type.Settings)
             {
+                if (!ColorGradingFields.DrawGroup(type.Id, setting.Name))
+                    continue;
                 if (setting.Type == RenderSettingType.Asset)
                 {
                     DrawAssetSetting(driver, feature, setting);
@@ -1698,11 +1702,19 @@ namespace xgEditor.CoreCLR
                 badge.Draw(type.Id, setting, label);
                 if (Gui.TakeRowRightClick() && set)
                     driver.ResetSetting(feature.Id, setting.Name, EditTier);
-                Gui.Tooltip(set ? $"{setting.Name} is set here (*); right-click the row to reset it"
+                SettingFields.Hint(type.Id, setting, set ? $"{setting.Name} is set here (*); right-click the row to reset it"
                     : $"{setting.Name} shows the {(EditTier is null ? "type's default" : "feature value")}");
                 if (changed)
                     driver.SetSetting(feature.Id, setting.Name, slice.ToArray(), EditTier);
             }
+        }
+
+        private void DrawGradingButtons(PipelineToolDriver driver, PipelineFeatureAsset feature, RenderFeatureTypeInfo type)
+        {
+            RenderQualityTier? tier = EditTier;
+            string id = feature.Id;
+            ColorGradingFields.DrawButtons(name => driver.Setting(id, name, tier), values => driver.SetSettings(id, values, tier),
+                () => driver.ResetSettings(id, type.Settings.Select(s => s.Name).ToList(), tier));
         }
 
         // An asset setting: a picker of its asset kind. Tiers don't override assets, so it's read-only while editing one.

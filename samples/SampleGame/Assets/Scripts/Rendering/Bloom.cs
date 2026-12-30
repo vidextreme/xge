@@ -60,14 +60,18 @@ namespace SampleGame
         private static readonly string[] _downNames = ["Bloom Down 1", "Bloom Down 2", "Bloom Down 3", "Bloom Down 4", "Bloom Down 5", "Bloom Down 6", "Bloom Down 7"];
         private static readonly string[] _upNames = ["Bloom Up 0", "Bloom Up 1", "Bloom Up 2", "Bloom Up 3", "Bloom Up 4", "Bloom Up 5", "Bloom Up 6"];
 
-        private readonly struct Constants(uint input, Vector4 params0, Vector4 params1)
+        private readonly struct Constants(uint input, uint exposure, Vector4 params0, Vector4 params1)
         {
-            public readonly uint Input0 = input, Input1 = 0, Input2 = 0, Input3 = 0;
+            public readonly uint Input0 = input, Input1 = exposure, Input2 = 0, Input3 = 0;
             public readonly Vector4 Params0 = params0, Params1 = params1;
         }
 
         [Slot(RenderSlotAccess.ReadWrite, Format = RenderFormatClass.HDR)]
         public RenderSlot Target { get; private set; }
+
+        // How far Eye Adaptation has moved the exposure, so what glows is what looks bright. Without it nothing is bound.
+        [Slot(RenderSlotAccess.Read, Default = "xg.View.Exposure", Optional = true)]
+        public RenderSlot Exposure { get; private set; }
 
         protected override void Setup(RenderFeatureBuilder builder)
         {
@@ -78,7 +82,7 @@ namespace SampleGame
             RenderTexture color = builder.Get(Target);
             RenderViewInfo view = builder.View;
             Span<RenderTexture> levels = stackalloc RenderTexture[MaxLevels];
-            levels[0] = Prefilter(builder, color, shader, settings);
+            levels[0] = Prefilter(builder, color, builder.Get(Exposure), shader, settings);
             if (!levels[0].IsValid)
                 return;
             int count = 1;
@@ -102,18 +106,20 @@ namespace SampleGame
                 builder.Set(Target, builder.Copy("Bloom Copy", glow, color));
         }
 
-        private static RenderTexture Prefilter(RenderFeatureBuilder builder, RenderTexture color, ulong shader, in BloomSettings settings)
+        private static RenderTexture Prefilter(RenderFeatureBuilder builder, RenderTexture color, RenderTexture exposure, ulong shader, in BloomSettings settings)
         {
             RenderTexture result = builder.CreateTexture("Bloom Prefilter", 0.5f);
             RenderPassBuilder pass = builder.AddPass("Bloom Prefilter");
             pass.Read(color);
+            if (exposure.IsValid)
+                pass.Read(exposure);
             result = pass.WriteColor(result, RenderLoad.DontCare);
-            Vector4 parameters = new(settings.Threshold, settings.Knee, settings.Clamp, 0.0f);
+            Vector4 parameters = new(settings.Threshold, settings.Knee, settings.Clamp, exposure.IsValid ? 1.0f : 0.0f);
             Vector4 tint = new(settings.Tint.r, settings.Tint.g, settings.Tint.b, 1.0f);
             pass.SetExecute(commands =>
             {
                 commands.BindShader(shader);
-                commands.PushConstants(new Constants(commands.TextureIndex(color), parameters, tint));
+                commands.PushConstants(new Constants(commands.TextureIndex(color), exposure.IsValid ? commands.TextureIndex(exposure) : 0, parameters, tint));
                 commands.DrawFullscreen();
             });
             return result;

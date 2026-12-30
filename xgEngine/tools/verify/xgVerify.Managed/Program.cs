@@ -121,6 +121,7 @@ internal static partial class Program
         Run(nameof(TestPipelineAsset), TestPipelineAsset);
         Run(nameof(TestRenderTextureAsset), TestRenderTextureAsset);
         Run(nameof(TestMoodAsset), TestMoodAsset);
+        Run(nameof(TestColorDecision), TestColorDecision);
         Run(nameof(TestFormerNames), TestFormerNames);
         Run(nameof(TestSceneAsset), TestSceneAsset);
         Run(nameof(TestActorClip), TestActorClip);
@@ -2640,7 +2641,7 @@ internal static partial class Program
                   "data": [ { "Type": { "type": "xg.LightType", "value": "Directional" }, "Flags": { "type": "xg.LightFlags", "value": "CastShadows" }, "Intensity": { "type": "System.Single", "value": 1.2500 } } ] } ] },
                 { "id": "a2", "name": "Lamp", "parent": null, "components": [ { "id": "c2", "type": "xg.Light, xgSharedKit.Managed", "fields": {},
                   "data": [ { "Type": { "type": "xg.LightType", "value": "Point" }, "Flags": { "type": "xg.LightFlags", "value": "CastShadows" } } ] } ] },
-                { "id": "a3", "name": "Environment", "parent": null, "components": [ { "id": "c3", "type": "xg.SceneEnvironment, xgSharedKit.Managed", "fields": {},
+                { "id": "sky-actor", "name": "Environment", "parent": null, "components": [ { "id": "c3", "type": "xg.SceneEnvironment, xgSharedKit.Managed", "fields": {},
                   "data": [ { "Flags": { "type": "xg.EnvironmentFlags", "value": "Fog, SunShadows" }, "Exposure": { "type": "System.Single", "value": 1.5 },
                     "SkyColor": { "type": "xg.math.Color", "value": { "r": 0.1, "g": 0.2, "b": 0.3, "a": 1 } }, "ShadowDistance": { "type": "System.Single", "value": 36 },
                     "ShadowCascades": { "type": "System.UInt32", "value": 2 }, "ShadowResolution": { "type": "System.UInt32", "value": 4096 }, "Tonemap": { "type": "xg.TonemapCurve", "value": "ACES" } } ] } ] },
@@ -2695,14 +2696,14 @@ internal static partial class Program
         had.Set("sample.Vignette", "Intensity", 0.3f);
         had.Set(Moods.EnvironmentSection, "Exposure", 4.0f);
         string dark = scene.Replace("\"groups\": []", "\"settings\": { \"mood\": \"27d1157c83f54e6798ac3c7d1289ccfc\", \"priority\": 3 }").Replace("Fog, SunShadows", "None")
-            .Replace("\"parent\": null, \"components\": [ { \"id\": \"c1\"", "\"parent\": \"a3\", \"components\": [ { \"id\": \"c1\"");
+            .Replace("\"parent\": null, \"components\": [ { \"id\": \"c1\"", "\"parent\": \"sky-actor\", \"components\": [ { \"id\": \"c1\"");
         upgrade = new SceneUpgrade(_ => had, _ => false);
         made = upgrade.Convert("Assets/Kits/x/Scenes/Yard.xcs", dark, "Assets/Kits/x")!;
         look = upgrade.Moods.Single(m => m.Path == "Assets/Kits/x/Moods/Yard.xpp").Mood;
         Check(look.Find(Moods.EnvironmentSection)!.Find("Exposure")!.Value[0] == 4.0f && look.Find("sample.Vignette") is not null && had.OverrideCount == 2, "a scene that had a mood gets a copy with the rest added");
         Check(SceneAsset.Parse(made).Settings.Priority == 3 && look.Find(Moods.EnvironmentSection)!.Find("Fog")!.Value[0] == 0.0f, "and keeps its other settings");
         Check(Data(made, "a1")["Flags"]!["value"]!.GetValue<string>() == "None" && upgrade.ShadowResolution == 0, "without Sun Shadows the light casts none");
-        Check(Actors(made).Any(a => a!["id"]!.GetValue<string>() == "a3"), "an actor with children stays");
+        Check(Actors(made).Any(a => a!["id"]!.GetValue<string>() == "sky-actor"), "an actor with children stays");
 
         upgrade = new SceneUpgrade(_ => null, _ => false);
         string off = upgrade.Convert("Assets/Yard.xcs", scene.Replace("\"name\": \"Environment\",", "\"name\": \"Environment\", \"active\": false,"), "Assets")!;

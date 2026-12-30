@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "features/ExternalFeatures.h"
 #include "features/AmbientOcclusion.h"
+#include "features/ColorGrading.h"
+#include "features/EyeAdaptation.h"
 #include "xgLog.h"
 #include "xgEnv.h"
 #include <algorithm>
@@ -908,7 +910,7 @@ namespace xg {
             &CommandBindShader, &CommandPushConstants, &CommandDraw, &CommandTextureIndex, &CommandGetTargetSize, &CommandDispatch, &CommandStorageIndex,
         };
 
-        void* CreateAmbientOcclusion(void* user)
+        void* CreateBuiltin(void* user)
         {
             return user;
         }
@@ -933,6 +935,44 @@ namespace xg {
                 return 0;
             context->Setup->View.Get<ViewAmbientOcclusion>() = { result.Index, settings.DirectLight };
             return api->Set(context, 0, { result.Index, result.Version }) != 0 ? 0 : 1;
+        }
+
+        int32_t SetupEyeAdaptation(void*, const XG_RenderSetupApi* api, XG_RenderSetupContext* context)
+        {
+            uint32_t size = 0;
+            const void* block = api->GetSettings(context, &size);
+            EyeAdaptationSettings settings;
+            if (block && size == sizeof(settings))
+                std::memcpy(&settings, block, sizeof(settings));
+            const rg::TextureRef exposure = AddEyeAdaptation(*context->Setup, *context->Resources, settings, [context](const char* name) {
+                const std::string full = context->Feature->Key + "." + name;
+                rg::PassBuilder pass = context->Setup->Graph.AddPass(full.c_str(), rg::PassType::Compute);
+                pass.SetGroup(context->View->Group);
+                pass.SetFeature(context->Feature->Key.c_str(), context->Feature->Id);
+                return pass;
+            });
+            if (!exposure)
+                return 0;
+            return api->Set(context, 0, { exposure.Index, exposure.Version }) != 0 ? 0 : 1;
+        }
+
+        // Features that publish the exposure run before the others in their gap, which may read it.
+        bool PublishesExposure(const ExternalFeature& feature)
+        {
+            return std::any_of(feature.Bindings.begin(), feature.Bindings.end(), [](const ExternalBinding& binding) {
+                return binding.Target == ExternalBinding::Kind::Entry && binding.Creates && binding.Entry == ExposureEntry;
+            });
+        }
+
+        int32_t SetupColorGrading(void*, const XG_RenderSetupApi* api, XG_RenderSetupContext* context)
+        {
+            uint32_t size = 0;
+            const void* block = api->GetSettings(context, &size);
+            ColorGradingSettings settings;
+            if (block && size == sizeof(settings))
+                std::memcpy(&settings, block, sizeof(settings));
+            context->Setup->View.Get<ViewColorGrading>().Settings = settings;
+            return 0;
         }
 
         // Whether passes read a texture's values as they are (float colour, plain RGBA8), not as sRGB.
@@ -995,7 +1035,7 @@ namespace xg {
         occlusion.Slots = &slot;
         occlusion.SlotCount = 1;
         occlusion.Setup = &SetupAmbientOcclusion;
-        occlusion.Create = &CreateAmbientOcclusion;
+        occlusion.Create = &CreateBuiltin;
         occlusion.User = this;
         occlusion.Settings = settings.data();
         occlusion.SettingCount = static_cast<uint32_t>(settings.size());
@@ -1003,6 +1043,46 @@ namespace xg {
         occlusion.SettingDefaults = &defaults;
         occlusion.Icon = "Lighting";
         RegisterType(XG_RenderBuiltinOwner, &occlusion);
+
+        const EyeAdaptationSettings eyeDefaults;
+        const std::vector<XG_RenderSettingDesc>& eyeSettings = EyeAdaptationSettingDescs();
+        const XG_RenderSlotDesc eyeSlot = { sizeof(XG_RenderSlotDesc), XG_RenderSlotWrite, XG_RenderFormatAny, 0, "Exposure", "new:xg.View.Exposure" };
+        XG_RenderFeatureTypeDesc eye = {};
+        eye.Size = sizeof(eye);
+        eye.DefaultGap = XG_RenderGapBeforePost;
+        eye.AllowedGaps = 1u << XG_RenderGapBeforePost;
+        eye.ViewKinds = rg::ViewKindBit(rg::ViewKind::Scene) | rg::ViewKindBit(rg::ViewKind::Game);
+        eye.Id = EyeAdaptationTypeId;
+        eye.DisplayName = "Eye Adaptation";
+        eye.Slots = &eyeSlot;
+        eye.SlotCount = 1;
+        eye.Setup = &SetupEyeAdaptation;
+        eye.Create = &CreateBuiltin;
+        eye.User = this;
+        eye.Settings = eyeSettings.data();
+        eye.SettingCount = static_cast<uint32_t>(eyeSettings.size());
+        eye.SettingsSize = sizeof(eyeDefaults);
+        eye.SettingDefaults = &eyeDefaults;
+        eye.Icon = "Eye";
+        RegisterType(XG_RenderBuiltinOwner, &eye);
+
+        const ColorGradingSettings gradingDefaults;
+        const std::vector<XG_RenderSettingDesc>& gradingSettings = ColorGradingSettingDescs();
+        XG_RenderFeatureTypeDesc grading = {};
+        grading.Size = sizeof(grading);
+        grading.DefaultGap = XG_RenderGapBeforePost;
+        grading.AllowedGaps = 1u << XG_RenderGapBeforePost;
+        grading.Id = ColorGradingTypeId;
+        grading.DisplayName = "Color Grading";
+        grading.Setup = &SetupColorGrading;
+        grading.Create = &CreateBuiltin;
+        grading.User = this;
+        grading.Settings = gradingSettings.data();
+        grading.SettingCount = static_cast<uint32_t>(gradingSettings.size());
+        grading.SettingsSize = sizeof(gradingDefaults);
+        grading.SettingDefaults = &gradingDefaults;
+        grading.Icon = "Effects";
+        RegisterType(XG_RenderBuiltinOwner, &grading);
     }
 
     void ExternalFeatures::RegisterSection(const char* id, const char* name, const char* icon, const std::vector<XG_RenderSettingDesc>& settings, const void* defaults, uint32_t size)
@@ -1334,6 +1414,8 @@ namespace xg {
             {
                 if (a.Gap != b.Gap)
                     return XG_RenderGapRunOrder(a.Gap) < XG_RenderGapRunOrder(b.Gap);
+                if (PublishesExposure(a) != PublishesExposure(b))
+                    return PublishesExposure(a);
                 if (a.Order != b.Order)
                     return a.Order < b.Order;
                 return a.Sequence < b.Sequence;

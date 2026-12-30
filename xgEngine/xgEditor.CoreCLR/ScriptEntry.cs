@@ -2454,6 +2454,12 @@ namespace xgEditor.CoreCLR
                         panel.View.LeftWidth = float.Parse(widths[0], System.Globalization.CultureInfo.InvariantCulture);
                         panel.View.RightWidth = float.Parse(widths[1], System.Globalization.CultureInfo.InvariantCulture);
                         break;
+                    case "importcdl" when panel.View.SelectedFeature is { } graded:
+                        ColorGradingFields.Import(value, values => driver.SetSettings(graded.Id, values));
+                        break;
+                    case "exportcdl" when panel.View.SelectedFeature is { } graded:
+                        ColorGradingFields.Export(value, name => driver.Setting(graded.Id, name, null));
+                        break;
                     case "autoapply":
                         driver.AutoApply = value != "0";
                         break;

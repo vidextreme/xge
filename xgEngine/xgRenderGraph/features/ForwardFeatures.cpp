@@ -1921,7 +1921,7 @@ namespace xg {
         };
 
         // ShaderParams of pass.output.hlsl after the inputs: exposure, curve, whether input 1 is the exposure entry and
-        // the debug output (0 none, 1 as is, 2 as stored, 3 overdraw, 4 false colour).
+        // the debug output (0 none, 1 as is, 2 as stored, 3 overdraw, 4 false colour), then the grade.
         struct OutputConstants
         {
             uint32_t Inputs[4];
@@ -1929,6 +1929,7 @@ namespace xg {
             float Curve;
             float HasExposureEntry;
             float Mode;
+            GradingConstants Grading;
         };
 
         // ShaderParams of pass.luminance.hlsl: the output transform's exposure parameters, then the source size.
@@ -2004,7 +2005,7 @@ namespace xg {
         }
 
         // View.OutputTransform: the HDR colour times the exposure (the view environment's, and the xg.View.Exposure entry a
-        // feature published), through its tonemap curve, into the view's own sRGB texture, which is the
+        // feature published), graded by xg.ColorGrading, through its tonemap curve, into the view's own sRGB texture, which is the
         // view colour from here on. A view that doesn't clear keeps what its texture held where nothing was drawn.
         class OutputTransformFeature final : public rg::RenderFeature
         {
@@ -2023,6 +2024,8 @@ namespace xg {
                 constants.Exposure = environment.Exposure;
                 constants.Curve = static_cast<float>(static_cast<uint32_t>(environment.Tonemap));
                 constants.Mode = OutputMode(state.DebugMode);
+                if (const ViewColorGrading* grading = setup.View.Find<ViewColorGrading>())
+                    constants.Grading = MakeGradingConstants(grading->Settings);
                 const bool keep = HasFlag(state.Flags, RenderViewFlags::NoClear) || state.CameraNoClear;
                 rg::TextureRef exposure;
                 if (const ExternalSlots* slots = setup.View.Find<ExternalSlots>())

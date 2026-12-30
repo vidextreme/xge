@@ -18,41 +18,42 @@
   "features": {
     "xg.Environment": {
       "Ambient": [
-        0.38,
-        0.3,
-        0.85,
+        0.52,
+        0.5,
+        0.72,
         1
       ],
-      "AmbientIntensity": 0.3,
+      "AmbientIntensity": 0.42,
       "SkyColor": [
-        0.16,
+        0.13,
         0.1,
-        0.34,
+        0.26,
         1
       ],
       "Fog": 1,
       "FogColor": [
-        0.2,
+        0.15,
         0.12,
-        0.42,
+        0.28,
         1
       ],
       "FogStart": 6,
-      "FogDensity": 0.035,
+      "FogDensity": 0.022,
       "Exposure": 1.05
     },
     "sample.Bloom": {
-      "Threshold": 0.85,
-      "Intensity": 0.8,
-      "Scatter": 0.75,
-      "Softness": 2
+      "Threshold": 1.2,
+      "Intensity": 0.55,
+      "Scatter": 0.65,
+      "Softness": 1,
+      "Knee": 0.2
     },
     "sample.ColorAdjust": {
-      "Contrast": 0.15,
-      "Saturation": 0.25
+      "Contrast": 0.12,
+      "Saturation": 0.05
     },
     "sample.Vignette": {
-      "Intensity": 0.55,
+      "Intensity": 0.45,
       "Color": [
         0.06,
         0.0,

@@ -60,6 +60,7 @@
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PipelineAssets.cs" Link="assets\PipelineAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\RenderTextureAssets.cs" Link="assets\RenderTextureAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\MoodAssets.cs" Link="assets\MoodAssets.cs" />
+    <Compile Include="..\..\..\xgEditorKit.Managed\assets\ColorDecision.cs" Link="assets\ColorDecision.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\SceneUpgrade.cs" Link="assets\SceneUpgrade.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\PhysicsMaterialAssets.cs" Link="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="..\..\..\xgEditorKit.Managed\assets\NavmeshAssets.cs" Link="assets\NavmeshAssets.cs" />

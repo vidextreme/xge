@@ -237,10 +237,12 @@ namespace xgEditor.CoreCLR
                 state.Open[type.Id] = open;
             if (!card.IsOpen)
                 return;
+            if (type.Id == ColorGradingFields.TypeId)
+                DrawGradingButtons(draft, type, instance);
             Span<float> values = stackalloc float[4];
             foreach (RenderFeatureSettingInfo setting in type.Settings)
             {
-                if (!setting.InMood)
+                if (!setting.InMood || !ColorGradingFields.DrawGroup(type.Id, setting.Name))
                     continue;
                 float[]? overridden = feature?.Find(setting.Name)?.Value;
                 float[] value = overridden ?? (instance != 0 ? RenderFeatures.GetSetting(instance, setting.Name) : null) ?? SettingFields.Default(type, setting);
@@ -255,9 +257,26 @@ namespace xgEditor.CoreCLR
                 }
                 if (Gui.TakeRowRightClick())
                     OpenMenu(state, new MoodMenuTarget(draft, type.Id, setting.Name, setting.DisplayName));
-                Gui.Tooltip(overridden is not null ? $"{setting.DisplayName} is overridden (*); right-click the row to drop the override"
+                SettingFields.Hint(type.Id, setting, overridden is not null ? $"{setting.DisplayName} is overridden (*); right-click the row to drop the override"
                     : instance != 0 ? $"{setting.DisplayName} shows the pipeline's value; edit it to override it" : $"{setting.DisplayName} shows the default; edit it to override it");
             }
+        }
+
+        private static void DrawGradingButtons(MoodDraft draft, RenderFeatureTypeInfo type, ulong instance)
+        {
+            ColorGradingFields.DrawButtons(
+                name => draft.Draft.Find(type.Id)?.Find(name)?.Value ?? (instance != 0 && type.Settings.FirstOrDefault(s => s.Name == name) is { } setting
+                    ? RenderFeatures.GetSetting(instance, setting.Name) : null),
+                values =>
+                {
+                    foreach ((string name, float[] value) in values)
+                        draft.Draft.Set(type.Id, name, value);
+                },
+                () =>
+                {
+                    foreach (RenderFeatureSettingInfo setting in type.Settings)
+                        draft.Draft.Remove(type.Id, setting.Name);
+                });
         }
 
         private static void DrawUnknown(MoodDraft draft, MoodCardsState state, MoodFeature feature)

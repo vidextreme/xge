@@ -106,6 +106,8 @@
     <ClInclude Include="features\TemporalAntiAliasing.h" />
     <ClInclude Include="features\Velocity.h" />
     <ClInclude Include="features\MoodZones.h" />
+    <ClInclude Include="features\ColorGrading.h" />
+    <ClInclude Include="features\EyeAdaptation.h" />
     <ClInclude Include="features\StageCut.h" />
     <ClInclude Include="features\ViewFingerprint.h" />
     <ClInclude Include="graph\PipelineVariants.h" />
@@ -132,6 +134,8 @@
     <ClCompile Include="features\TemporalAntiAliasing.cpp" />
     <ClCompile Include="features\Velocity.cpp" />
     <ClCompile Include="features\MoodZones.cpp" />
+    <ClCompile Include="features\ColorGrading.cpp" />
+    <ClCompile Include="features\EyeAdaptation.cpp" />
     <ClCompile Include="features\ViewFingerprint.cpp" />
     <ClCompile Include="graph\DrawSource.cpp" />
     <ClCompile Include="scene\GpuScene.cpp" />

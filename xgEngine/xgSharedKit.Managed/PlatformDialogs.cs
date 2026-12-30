@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace xg
 {
-    // Native OS open dialogs, modal to the engine's main window.
+    // Native OS open and save dialogs, modal to the engine's main window.
     // The callback receives the chosen path, or null when cancelled. It can run on another thread, so hand the
     // result back to the UI thread (for example through a ConcurrentQueue) before touching UI state.
     public static unsafe partial class FileDialog
@@ -25,6 +25,14 @@ namespace xg
             ArgumentNullException.ThrowIfNull(callback);
             nint user = GCHandle.ToIntPtr(GCHandle.Alloc(callback));
             XG_ShowOpenFileDialog(ScriptRuntime._enginePtr, filterName, pattern, defaultLocation, &OnResult, user);
+        }
+
+        // The chosen file may exist (the dialog asked about replacing it) and may lack an extension.
+        public static void SaveFile(Action<string?> callback, string? filterName = null, string? pattern = null, string? defaultLocation = null)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            nint user = GCHandle.ToIntPtr(GCHandle.Alloc(callback));
+            XG_ShowSaveFileDialog(ScriptRuntime._enginePtr, filterName, pattern, defaultLocation, &OnResult, user);
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -49,6 +57,10 @@ namespace xg
 
         [LibraryImport(NativeLib, EntryPoint = "XG_ShowOpenFileDialog", StringMarshalling = StringMarshalling.Utf8)]
         private static partial void XG_ShowOpenFileDialog(nint engine, string? filterName, string? filterPattern, string? defaultLocation,
+            delegate* unmanaged[Cdecl]<nint, byte*, void> callback, nint user);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_ShowSaveFileDialog", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial void XG_ShowSaveFileDialog(nint engine, string? filterName, string? filterPattern, string? defaultLocation,
             delegate* unmanaged[Cdecl]<nint, byte*, void> callback, nint user);
     }
 

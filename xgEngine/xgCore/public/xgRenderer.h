@@ -714,7 +714,8 @@ namespace xg {
         float MaxEV;
         // The log average of the exposed luminance, in the same stops.
         float AverageEV;
-        uint32_t Reserved;
+        // How far the view has adapted to the light (the xg.View.Exposure entry), in stops; part of the exposed luminance.
+        float AdaptationEV;
         // The frame the luminance was read in.
         uint64_t Frame;
         uint32_t Bins[RenderViewHistogramBins];
@@ -968,6 +969,9 @@ namespace xg {
 
         // How the edges in the views' pictures are smoothed, a xg::AntiAliasing. ByQualityTier until it is set.
         virtual void SetAntiAliasing(uint32_t way) = 0;
+
+        // The real time since the last frame in seconds, before each Render: what eye adaptation moves by. 0 until it is set.
+        virtual void SetFrameTime(float seconds) = 0;
     };
 
     // The label when there is no renderer.

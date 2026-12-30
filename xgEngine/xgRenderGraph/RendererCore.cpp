@@ -8,6 +8,9 @@
 #include "xgShaderTypes.h"
 #include "features/TemporalAntiAliasing.h"
 #include "features/ViewFingerprint.h"
+#include "features/EyeAdaptation.h"
+#include "dxil.pass.exposure.h"
+#include "spv.pass.exposure.h"
 #include "dxil.pass.velocity.h"
 #include "dxil.scene.velocity.h"
 #include "spv.pass.velocity.h"
@@ -274,6 +277,8 @@ namespace xg {
             view.Instances.Release(_resources);
         _resources.History = nullptr;
         _history.reset();
+        _resources.EyeAdaptation = nullptr;
+        _eyeAdaptation.reset();
         _resources.CullBuffers = nullptr;
         _cullBuffers.reset();
         _resources.LightShadowAtlas = nullptr;
@@ -325,6 +330,8 @@ namespace xg {
         _executor->SetParallel(parallel);
         _history = xgMakeUnique<rg::HistoryStore>(*_device);
         _resources.History = _history.get();
+        _eyeAdaptation = xgMakeUnique<EyeAdaptationStore>(*_device);
+        _resources.EyeAdaptation = _eyeAdaptation.get();
         _readbacks = xgMakeUnique<rg::ReadbackStore>(*_device);
         _resources.Readbacks = _readbacks.get();
         _cullBuffers = xgMakeUnique<rg::CullBufferStore>(*_device);
@@ -591,6 +598,13 @@ namespace xg {
         if (_resources.ShadowBlocksPipeline)
             _resources.Variants.Add(rg::PipelineSource::BuiltIn);
 
+        _resources.ExposurePipeline = _device->CreateComputePipeline({ Bytecode(shaders::dxil::_passExposureCS, sizeof(shaders::dxil::_passExposureCS),
+            shaders::spirv::_passExposureCS, sizeof(shaders::spirv::_passExposureCS)), "Eye Adaptation" });
+        if (_resources.ExposurePipeline)
+            _resources.Variants.Add(rg::PipelineSource::BuiltIn);
+        else
+            xg::Log(xg::MessageType::Warning, "%s: the eye adaptation pipeline failed to create; views keep their exposure", _name);
+
         const std::vector<DebugLine> grid = BuildGrid();
         _resources.GridLineCount = static_cast<uint32_t>(grid.size());
         if (!CreateStaticBuffer(grid.data(), grid.size() * sizeof(DebugLine), rhi::BufferUsage::Storage, rhi::BufferState::ShaderRead, "Grid Lines", _resources.GridLines))
@@ -696,6 +710,7 @@ namespace xg {
         LogTransientHeaps();
         _executor->EndFrame();
         _history->EndFrame();
+        _eyeAdaptation->EndFrame();
         _cullBuffers->EndFrame();
         if (_lightShadows)
             _lightShadows->EndFrame();
@@ -1411,7 +1426,7 @@ namespace xg {
         // picture, and views being inspected need every frame.
         const bool inspected = _snapshotAsked != 0 && _renderedFrames < _snapshotAsked + SnapshotKeepFrames;
         if (!_device->GetCapabilities().Software || !HasFlag(view.Flags, RenderViewFlags::KeepUnchanged) || HasFlag(view.Flags, RenderViewFlags::NoClear)
-            || inspected || _inspect.Texture || _history->Count() > 0 || view.DebugFlags != RenderViewDebugFlags::None || view.DebugMode != RenderViewDebugMode::None
+            || inspected || _inspect.Texture || _history->Count() > 0 || _eyeAdaptation->Count() > 0 || view.DebugFlags != RenderViewDebugFlags::None || view.DebugMode != RenderViewDebugMode::None
             || !ResolveViewCamera(view) || view.CameraNoClear)
         {
             view.SettleFrames = SettleFrames;
@@ -1592,6 +1607,7 @@ namespace xg {
             if (_dumpGraphs && history.Valid)
                 xg::Log(xg::MessageType::Info, "[RenderGraph] view %llu history reset (%s)", static_cast<unsigned long long>(view.Id), reason);
         }
+        history.Cut = reason && std::strcmp(reason, "camera cut") == 0;
         history.Frames = reason ? 0 : history.Frames + 1;
         history.Valid = true;
         history.LastFrame = _renderedFrames;
@@ -2671,6 +2687,7 @@ namespace xg {
             float value[4];
             if (!DecodeTexel(result->Format, result->Data.data() + i * texel, value))
                 continue;
+            histogram->AdaptationEV = value[2];
             const float ev = (std::min)((std::max)(std::log2((std::max)(value[1], 1e-6f) / 0.18f), histogram->MinEV), histogram->MaxEV);
             const uint32_t bin = (std::min)(static_cast<uint32_t>((ev - histogram->MinEV) / range * RenderViewHistogramBins), RenderViewHistogramBins - 1);
             ++histogram->Bins[bin];
@@ -2963,6 +2980,11 @@ namespace xg {
             return;
         _antiAliasing = way <= static_cast<uint32_t>(AntiAliasing::TAA) ? static_cast<AntiAliasing>(way) : AntiAliasing::ByQualityTier;
         ResolveAntiAliasing();
+    }
+
+    void RendererCore::SetFrameTime(float seconds)
+    {
+        _resources.FrameSeconds = (std::max)(seconds, 0.0f);
     }
 
     void RendererCore::SetRenderViewTonemap(uint32_t viewKinds, int32_t curve)

@@ -123,6 +123,7 @@ namespace xg {
         void SetLightShadowAtlas(uint32_t size) override;
         void SetSoftShadows(uint32_t way) override;
         void SetAntiAliasing(uint32_t way) override;
+        void SetFrameTime(float seconds) override;
         void SetRenderViewTonemap(uint32_t viewKinds, int32_t curve) override;
         uint64_t GetRenderMoodAt(const char* type, const char* setting, const float* position) const override;
         uint32_t GetRenderViewDensity(uint64_t viewId, RenderViewDensity* info, RenderViewDensityItem* items, uint32_t capacity) override;
@@ -285,6 +286,7 @@ namespace xg {
         int32_t _tonemaps[4] = { -1, -1, -1, -1 };
         xgUniquePtr<rg::GraphExecutor> _executor;
         xgUniquePtr<rg::HistoryStore> _history;
+        xgUniquePtr<EyeAdaptationStore> _eyeAdaptation;
         xgUniquePtr<rg::CullBufferStore> _cullBuffers;
         xgUniquePtr<rg::ShadowAtlas> _lightShadows;
         xgUniquePtr<rg::SunShadows> _sunShadows;

@@ -14,15 +14,21 @@
       }
     ],
     "names": {
-      "389b08c5dee04ca29a50b11832169547": "engine/shaders/surface.unlit.hlsl"
+      "7b776c64b0a3444ba753dfa14a999220": "Assets/Shaders/surface.glow.hlsl"
     }
   },
-  "shader": "389b08c5dee04ca29a50b11832169547",
+  "shader": "7b776c64b0a3444ba753dfa14a999220",
   "params": {
+    "Brightness": [
+      1.7,
+      0,
+      0,
+      0
+    ],
     "Color": [
       1,
-      0.08,
-      0.05,
+      0.015,
+      0.01,
       1
     ]
   },

@@ -19,7 +19,7 @@
         0.75,
         1
       ],
-      "AmbientIntensity": 0.45,
+      "AmbientIntensity": 0.55,
       "SkyColor": [
         0.5,
         0.7,
@@ -36,6 +36,34 @@
       "FogStart": 80,
       "FogDensity": 0.006,
       "Exposure": 1
+    },
+    "xg.ColorGrading": {
+      "Temperature": 6800,
+      "Slope": [
+        1,
+        1,
+        1,
+        1.08
+      ],
+      "Offset": [
+        0,
+        0,
+        0,
+        -0.025
+      ],
+      "Saturation": 1.06
+    },
+    "xg.EyeAdaptation": {
+      "Strength": 0.25,
+      "NeutralBrightness": 1.6,
+      "MaxBrighten": 0.8,
+      "MaxDarken": 0.5
+    },
+    "sample.Bloom": {
+      "Threshold": 1.45,
+      "Knee": 0.15,
+      "Intensity": 0.7,
+      "Scatter": 0.65
     }
   }
 }

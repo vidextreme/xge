@@ -38,6 +38,22 @@ namespace xg {
         {
             return (location && *location) ? location : nullptr;
         }
+
+        // Filter.pattern is null without a filter.
+        DialogRequest* FilteredRequest(const char* filterName, const char* filterPattern, DialogCallback callback, void* user)
+        {
+            DialogRequest* request = new DialogRequest();
+            request->Callback = callback;
+            request->User = user;
+            if (filterPattern && *filterPattern)
+            {
+                request->FilterName = filterName && *filterName ? filterName : filterPattern;
+                request->FilterPattern = filterPattern;
+                request->Filter.name = request->FilterName.c_str();
+                request->Filter.pattern = request->FilterPattern.c_str();
+            }
+            return request;
+        }
     }
 
     XG_API void ShowOpenFolderDialog(Window* parent, const char* defaultLocation, DialogCallback callback, void* user)
@@ -51,19 +67,19 @@ namespace xg {
     XG_API void ShowOpenFileDialog(Window* parent, const char* filterName, const char* filterPattern,
         const char* defaultLocation, DialogCallback callback, void* user)
     {
-        DialogRequest* request = new DialogRequest();
-        request->Callback = callback;
-        request->User = user;
-        const bool filtered = filterPattern && *filterPattern;
-        if (filtered)
-        {
-            request->FilterName = filterName && *filterName ? filterName : filterPattern;
-            request->FilterPattern = filterPattern;
-            request->Filter.name = request->FilterName.c_str();
-            request->Filter.pattern = request->FilterPattern.c_str();
-        }
+        DialogRequest* request = FilteredRequest(filterName, filterPattern, callback, user);
+        const bool filtered = request->Filter.pattern != nullptr;
         SDL_ShowOpenFileDialog(OnDialogResult, request, ParentWindow(parent), filtered ? &request->Filter : nullptr,
             filtered ? 1 : 0, LocationOrNull(defaultLocation), false);
+    }
+
+    XG_API void ShowSaveFileDialog(Window* parent, const char* filterName, const char* filterPattern,
+        const char* defaultLocation, DialogCallback callback, void* user)
+    {
+        DialogRequest* request = FilteredRequest(filterName, filterPattern, callback, user);
+        const bool filtered = request->Filter.pattern != nullptr;
+        SDL_ShowSaveFileDialog(OnDialogResult, request, ParentWindow(parent), filtered ? &request->Filter : nullptr,
+            filtered ? 1 : 0, LocationOrNull(defaultLocation));
     }
 
 } // namespace xg

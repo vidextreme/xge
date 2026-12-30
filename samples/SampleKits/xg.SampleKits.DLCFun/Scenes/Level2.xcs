@@ -113,7 +113,7 @@
               },
               "Intensity": {
                 "type": "System.Single",
-                "value": 1.35
+                "value": 1.25
               },
               "Range": {
                 "type": "System.Single",
@@ -3777,9 +3777,9 @@
               "Background": {
                 "type": "xg.math.Color",
                 "value": {
-                  "r": 0.95,
-                  "g": 0.6,
-                  "b": 0.5,
+                  "r": 0.93,
+                  "g": 0.71,
+                  "b": 0.6,
                   "a": 1
                 }
               },

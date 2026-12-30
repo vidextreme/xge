@@ -8,6 +8,7 @@
 #pragma once
 #include "features/RenderResources.h"
 #include "features/MoodZones.h"
+#include "features/ColorGrading.h"
 #include "xgRenderPass.h"
 #include <set>
 #include <string>
@@ -102,6 +103,12 @@ namespace xg {
     struct ExternalSlots
     {
         std::vector<std::pair<std::string, rg::TextureRef>> Entries;
+    };
+
+    // The settings of xg.ColorGrading at the view, for the output transform.
+    struct ViewColorGrading
+    {
+        ColorGradingSettings Settings;
     };
 
     // What xg.AmbientOcclusion adds to the texture it published: how much it also darkens lights. Another feature's texture has none.

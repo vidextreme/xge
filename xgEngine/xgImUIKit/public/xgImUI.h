@@ -372,6 +372,8 @@ namespace xg::imui
         Integer = 1 << 1,
         // 3 or 4 elements are a colour: a swatch (click for a picker) comes before them.
         Color   = 1 << 2,
+        // Three decimals instead of two, for values whose small steps matter.
+        Fine    = 1 << 3,
     };
     XG_ENABLE_FLAGS(NumberFieldFlags)
 

@@ -102,6 +102,9 @@ namespace xgEditor.CoreCLR
 
         // Per frame (main thread): runs work queued by background builds, starts a build once saved scripts have been
         // quiet for a moment, and drives the XG_SCRIPT_TEST_RELOAD hook.
+        // Runs action at the next Update, for callbacks from other threads (file dialogs).
+        public static void Post(Action action) => _mainThread.Enqueue(action);
+
         public static void Update()
         {
             while (_mainThread.TryDequeue(out Action? action))

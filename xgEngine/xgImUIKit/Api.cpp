@@ -1855,8 +1855,8 @@ namespace xg
             return ImGui::GetColorU32(ImVec4(r, g, b, 1.0f));
         }
 
-        // The value as text that fits width: two decimals, then one, then none.
-        std::string FormatNumber(float value, bool integer, float width)
+        // The value as text that fits width: two decimals (three when fine), then fewer, then none.
+        std::string FormatNumber(float value, bool integer, bool fine, float width)
         {
             char text[64];
             if (integer)
@@ -1864,7 +1864,7 @@ namespace xg
                 std::snprintf(text, sizeof(text), "%d", static_cast<int>(std::lround(value)));
                 return text;
             }
-            for (int decimals = 2; decimals >= 0; --decimals)
+            for (int decimals = fine ? 3 : 2; decimals >= 0; --decimals)
             {
                 std::snprintf(text, sizeof(text), "%.*f", decimals, value);
                 if (decimals == 0 || ImGui::CalcTextSize(text).x <= width)
@@ -1918,7 +1918,7 @@ namespace xg
                 DrawNotchCell(dl, a, b, tagWidth, tag->Text.c_str(), NotchColor(*tag), hovered, active || editing);
             if (!editing)
             {
-                const std::string text = mixed ? std::string("\xE2\x80\x94") : FormatNumber(value, integer, b.x - 6.0f - (a.x + tagWidth + 4.0f));
+                const std::string text = mixed ? std::string("\xE2\x80\x94") : FormatNumber(value, integer, HasFlag(style.Flags, imui::NumberFieldFlags::Fine), b.x - 6.0f - (a.x + tagWidth + 4.0f));
                 const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
                 const float x = ImFloor(b.x - 6.0f - textSize.x);
                 const float y = ImFloor(a.y + (b.y - a.y - textSize.y) * 0.5f) - (ranged && hot ? 1.0f : 0.0f);

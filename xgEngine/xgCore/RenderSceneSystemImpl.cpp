@@ -825,6 +825,8 @@ namespace xg
     void RenderSceneSystemImpl::Submit(Renderer* renderer, const LightSystemImpl* lights, float dt)
     {
         _noCode.Collect();
+        if (renderer)
+            renderer->SetFrameTime(dt);
         if (renderer && renderer == _renderer)
         {
             const SceneRenderSettings* scene = _stack.InUse();

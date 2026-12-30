@@ -112,7 +112,7 @@ xg.Forward                                xg.Deferred
 - The built-in **Ambient Occlusion** (`xg.AmbientOcclusion`, gap `BeforeLighting`) darkens the ambient light where surfaces are close together. It works in both pipelines. In `xg.Forward` the depth is drawn first (`View.Depth`), only while something runs in this gap; surfaces whose shader has its own vertex stage, cuts pixels out (`discard`, `clip`) or leaves `DepthOnly` out of its `//@tags` get no ambient occlusion there and cause none. It publishes `xg.View.AmbientOcclusion`, which the lighting reads.
 - **Bounce Light** (a setting of Ambient Occlusion, 0 by default) lets lit surfaces send their color on to the ones around them, up to **Bounce Radius** metres away: a red wall tints the floor in front of it. 1 is as much as they really send; only surfaces in the picture send any. Moods can change both settings. The view adds it right after its lighting (`View.BounceLight`). `xg.Forward` draws its surfaces once more for it (`View.Surfaces`), so it costs more there.
 - Base features are locked: a pipeline asset can't move, remove or turn them off, because later passes read what they write.
-- The engine puts no look effects in a base. Bloom, colour grading and vignettes are user content (SampleGame has its own), added in gaps.
+- The engine puts no look effects in a base. [Color Grading](#color-grading) and [Eye Adaptation](#eye-adaptation) are built-in features a pipeline adds. Bloom and vignettes are user content (SampleGame has its own), added in gaps.
 
 ### Light shadows
 
@@ -156,6 +156,46 @@ About TAA:
 - Both work on one picture at a time, so things thinner than a pixel still flicker when the camera moves.
 - Views that keep their picture (No Clear) and debug views that show surface data aren't smoothed.
 - The grid, gizmos and debug lines are always drawn with soft edges, one pixel wide at every angle. This is not part of the setting.
+
+### Color grading
+
+Add **Color Grading** (`xg.ColorGrading`) in the Pipeline Editor to change the look of the picture. A pipeline holds the values, a mood can override each of them, and moods fade between them. Without the feature, or with every value at its default, the picture is the same to the bit. It costs about 0.013 ms at 1920 x 1080 (RTX 3070 Ti).
+
+| Setting | Range | Default | What it does |
+|---|---|---|---|
+| Temperature | 2,000 to 15,000 K | 6,500 | Higher is warmer, lower is cooler |
+| Tint | -1 to 1 | 0 | From green to magenta |
+| Slope (r, g, b, all) | 0 to 4 | 1 | Multiplies |
+| Offset (r, g, b, all) | -1 to 1 | 0 | Adds. 0.057 is one stop |
+| Power (r, g, b, all) | 0.1 to 4 | 1 | Bends the middle: above 1 is darker |
+| Saturation | 0 to 4 | 1 | 0 is grey |
+
+- Slope, Offset, Power and Saturation are the ASC CDL, the standard other color tools use. **Import CDL** and **Export CDL** read and write `.cdl`, `.cc` and `.ccc`. The file holds the combined numbers: "all" is multiplied or added in.
+- The CDL always works in **ACEScct**. CDL files don't say their color space, so one made in another space imports with the right numbers but looks different.
+- The grade runs in the output transform, after the exposure and before the tonemap. Pick the **Tonemap** first: it changes how a grade looks. The UI isn't graded.
+- Pointing at a setting, or at an option in the Tonemap list, shows a card with a picture.
+- SampleGame's `KatamariDemoSee` mood has a grade.
+
+### Eye adaptation
+
+Add **Eye Adaptation** (`xg.EyeAdaptation`) and the picture adjusts to the light like an eye: a cave is dark at first, then details appear. It multiplies the mood's Exposure. It costs about 0.03 ms at 1920 x 1080 (RTX 3070 Ti).
+
+| Setting | Default | In moods | What it does |
+|---|---|---|---|
+| Strength | 0.6 | yes | How much of the difference is evened out. 0 is off |
+| Neutral Brightness | 0 | yes | A scene this many stops from middle grey stays as it is |
+| Max Brighten, Max Darken | 3 stops | yes | The most it changes |
+| Time to Dark | 2 s | yes | 90% of the way when it gets darker |
+| Time to Bright | 0.5 s | yes | 90% of the way when it gets brighter |
+| Ignore Darkest, Ignore Brightest | 10% | no | Shares of the picture that don't count, such as lamps |
+
+- A new one runs in Game views and built games only. Tick Scene Views to have it there too. Render textures never adapt; the view that shows them does.
+- It runs first in its gap, whatever its place in the list, so the features after it can read `xg.View.Exposure` (red: the factor, green: in stops). SampleGame's Bloom does, so what glows is what looks bright.
+- The first frame and a camera cut take the new value at once. A new view size goes on.
+- The Histogram of the view options shows how far the view has adapted.
+- Bright scenes get darker with it. To keep a scene's look, set its mood's Neutral Brightness to the scene's own brightness: with adaptation off, read the average off the Histogram.
+- To use it in some scenes only, set Strength to 0 in the pipeline and raise it in their moods. At 0 it costs nothing.
+- SampleGame does that: only the `KatamariDemoSee` mood turns it on, for the way in and out of the Dark Hall.
 
 ### Soft shadows
 

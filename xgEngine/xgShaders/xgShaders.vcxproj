@@ -46,6 +46,7 @@
     <None Include="src\scene.wireframe.hlsl" />
     <None Include="src\scene.wireframe.lit.hlsl" />
     <None Include="src\pass.output.hlsl" />
+    <None Include="src\pass.exposure.hlsl" />
     <None Include="src\pass.blur.hlsl" />
     <None Include="src\pass.downsample.hlsl" />
     <None Include="src\pass.upsample.hlsl" />
@@ -85,6 +86,7 @@
     <None Include="include\lighting.common.hlsli" />
     <None Include="include\antialiasing.common.hlsli" />
     <None Include="include\smaa.common.hlsli" />
+    <None Include="include\grading.common.hlsli" />
     <None Include="include\sdao.common.hlsli" />
     <None Include="include\bounce.common.hlsli" />
     <None Include="include\compute.common.hlsli" />

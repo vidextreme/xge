@@ -279,6 +279,8 @@ namespace xgEditor.CoreCLR
             string low = histogram.MinEV.ToString("+0;-0", CultureInfo.InvariantCulture) + " EV";
             string high = histogram.MaxEV.ToString("+0;-0", CultureInfo.InvariantCulture) + " EV";
             string middle = "average " + histogram.AverageEV.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " EV";
+            if (MathF.Abs(histogram.AdaptationEV) >= 0.05f)
+                middle += "  adapted " + histogram.AdaptationEV.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " EV";
             float y = plot.max.y + 3.0f;
             draw.Text(new Vector2(plot.min.x, y), dim, low);
             draw.Text(new Vector2(plot.max.x - Gui.MeasureText(high).x, y), dim, high);

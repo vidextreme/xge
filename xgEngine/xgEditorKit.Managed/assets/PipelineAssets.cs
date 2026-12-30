@@ -185,8 +185,11 @@ namespace xg.editor
 
         public PipelineFeatureAsset? Find(string? id) => string.IsNullOrEmpty(id) ? null : Features.FirstOrDefault(f => f.Id == id);
 
+        // The type that publishes the exposure: the renderer runs it before everything else in its gap.
+        public const string EyeAdaptationType = "xg.EyeAdaptation";
+
         // The features of a gap in run order.
-        public IEnumerable<PipelineFeatureAsset> InGap(RenderGap gap) => Features.Where(f => f.Gap == gap);
+        public IEnumerable<PipelineFeatureAsset> InGap(RenderGap gap) => Features.Where(f => f.Gap == gap).OrderBy(f => f.Type == EyeAdaptationType ? 0 : 1);
 
         // Moves a feature to a gap (at its end, or before another feature of that gap). False when nothing changed.
         public bool Move(string id, RenderGap gap, string? before = null)
@@ -215,7 +218,7 @@ namespace xg.editor
             List<PipelineFeatureAsset> gap = InGap(feature.Gap).ToList();
             int at = gap.IndexOf(feature);
             int to = at + step;
-            if (to < 0 || to >= gap.Count)
+            if (to < 0 || to >= gap.Count || (feature.Type == EyeAdaptationType) != (gap[to].Type == EyeAdaptationType))
                 return false;
             int a = Features.IndexOf(feature);
             int b = Features.IndexOf(gap[to]);
@@ -336,10 +339,13 @@ namespace xg.editor
             List<(string, EntryFormat)> published = new();
             if (types is null)
                 return published;
-            foreach (PipelineFeatureAsset earlier in Features)
+            int place = Features.IndexOf(feature);
+            for (int i = 0; i < Features.Count; i++)
             {
-                if (earlier == feature)
-                    break;
+                PipelineFeatureAsset earlier = Features[i];
+                bool runsFirst = earlier.Gap == feature.Gap && earlier.Type == EyeAdaptationType && feature.Type != EyeAdaptationType;
+                if (i == place || (i > place && place >= 0 && !runsFirst))
+                    continue;
                 if (!earlier.Enabled || types.FirstOrDefault(t => t.Id == earlier.Type) is not RenderFeatureTypeInfo type)
                     continue;
                 foreach (RenderFeatureSlotInfo slot in type.Slots)

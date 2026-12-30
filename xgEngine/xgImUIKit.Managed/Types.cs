@@ -175,10 +175,11 @@ namespace xg.imui
         Range = 1 << 0,
         Integer = 1 << 1,
         Color = 1 << 2,
+        Fine = 1 << 3,
     }
 
     // How Gui.Field(label, Span<float>, style) draws its elements: Range (Min/Max) clamps and draws a range line per
-    // element, Integer shows whole numbers, Color puts a swatch before 3 or 4 elements. NotchTags: "x,y,z", "deg",
+    // element, Integer shows whole numbers, Color puts a swatch before 3 or 4 elements, Fine shows three decimals. NotchTags: "x,y,z", "deg",
     // "near=#c8a040, far=#a060c8" (see NotchTagsAttribute); null draws no tags.
     public struct NumberFieldStyle
     {

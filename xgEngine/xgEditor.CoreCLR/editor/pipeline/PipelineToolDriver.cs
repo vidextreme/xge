@@ -131,6 +131,8 @@ namespace xgEditor.CoreCLR
             PipelineFeatureAsset? anchor = Find(after);
             RenderGap gap = anchor is not null && PipelineTypes.Allows(type, anchor.Gap) ? anchor.Gap : type?.DefaultGap ?? RenderGap.AfterOpaque;
             PipelineFeatureAsset feature = new() { Id = PipelineAsset.NewId(), Type = typeId, Gap = gap };
+            if (typeId == PipelineAsset.EyeAdaptationType)
+                feature.Views = RenderViewKinds.Game;
             for (int i = 2; Draft.Features.Any(f => f.Key == feature.Key); i++)
                 feature.Name = (type?.DisplayName ?? typeId) + " " + i;
             Draft.Features.Add(feature);
@@ -220,6 +222,40 @@ namespace xgEditor.CoreCLR
                 feature.Settings[name] = values;
             }
         });
+
+        // Sets several settings as one change.
+        public void SetSettings(string id, IReadOnlyDictionary<string, float[]> values, RenderQualityTier? tier = null) => Edit(id, feature =>
+        {
+            IDictionary<string, float[]> settings = feature.Settings;
+            if (tier is RenderQualityTier level)
+            {
+                if (!feature.Tiers.TryGetValue(level, out PipelineTierAsset? overrides))
+                    feature.Tiers[level] = overrides = new PipelineTierAsset();
+                settings = overrides.Settings;
+            }
+            foreach ((string name, float[] value) in values)
+                settings[name] = value;
+        });
+
+        public void ResetSettings(string id, IReadOnlyList<string> names, RenderQualityTier? tier = null) => Edit(id, feature =>
+        {
+            if (tier is not RenderQualityTier level)
+            {
+                foreach (string name in names)
+                    feature.Settings.Remove(name);
+            }
+            else if (feature.Tiers.TryGetValue(level, out PipelineTierAsset? overrides))
+            {
+                foreach (string name in names)
+                    overrides.Settings.Remove(name);
+                if (overrides.IsEmpty)
+                    feature.Tiers.Remove(level);
+            }
+        });
+
+        // The draft's value at a tier (null: the feature's own); null when nothing sets it.
+        public float[]? Setting(string id, string name, RenderQualityTier? tier) =>
+            Find(id) is not { } feature ? null : tier is RenderQualityTier level ? feature.SettingAt(name, level) : feature.Settings.GetValueOrDefault(name);
 
         // Sets an asset setting to an asset GUID (32 hex digits); null or empty clears it.
         public void SetAsset(string id, string name, string? guid) => Edit(id, feature =>

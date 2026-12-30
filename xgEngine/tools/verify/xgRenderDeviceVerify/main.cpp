@@ -21,6 +21,7 @@
 #include "graph/ReadbackStore.h"
 #include "graph/RenderGraph.h"
 #include "features/RenderResources.h"
+#include "features/EyeAdaptation.h"
 #include "RendererCore.h"
 #include "scene/GpuCulling.h"
 #include "scene/GpuScene.h"
@@ -43,8 +44,16 @@
 #include "dxil.VSMain.h"
 #include "dxil.PSMain.h"
 #include "dxil.PSMotion.h"
+#include "dxil.VSGrading.h"
+#include "dxil.PSGrading.h"
+#include "dxil.VSExposure.h"
+#include "dxil.PSExposure.h"
 #include "dxil.VSMotion.h"
 #include "spv.PSMotion.h"
+#include "spv.VSGrading.h"
+#include "spv.PSGrading.h"
+#include "spv.VSExposure.h"
+#include "spv.PSExposure.h"
 #include "spv.VSMotion.h"
 #include "dxil.XGForwardVS.h"
 #include "dxil.XGShadowVS.h"
@@ -2507,6 +2516,8 @@ namespace {
 #include "OcclusionTest.inl"
 #include "AntiAliasingTest.inl"
 #include "TemporalTest.inl"
+#include "GradingTest.inl"
+#include "ExposureTest.inl"
 
     // What moods change in the picture of an open plain: exposure, sky, fog and tonemap, for the project's, a scene's, a
     // zone's and a script's mood, and for two cameras of which only one is in a zone.
@@ -3415,6 +3426,11 @@ int main(int argc, char** argv)
             TestAntiAliasing<rhi::DX12Device>("RendererDX12");
         if (!software && runs("lines"))
             TestLines<rhi::DX12Device>("RendererDX12");
+        if (!software && runs("grading"))
+            TestColorGrading<rhi::DX12Device>("RendererDX12");
+        for (const bool deferred : { false, true })
+            if (!software && runs(deferred ? "exposure1" : "exposure0"))
+                TestEyeAdaptation<rhi::DX12Device>("RendererDX12", deferred);
         if (!software && (only.empty() || only.rfind("motion", 0) == 0))
             TestMotion<rhi::DX12Device>("RendererDX12", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1);
         if (!software && (only.empty() || only.rfind("taa", 0) == 0))
@@ -3454,6 +3470,11 @@ int main(int argc, char** argv)
             TestAntiAliasing<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && runs("lines"))
             TestLines<rhi::VulkanDevice>("RendererVulkan", window);
+        if (!software && runs("grading"))
+            TestColorGrading<rhi::VulkanDevice>("RendererVulkan", window);
+        for (const bool deferred : { false, true })
+            if (!software && runs(deferred ? "exposure1" : "exposure0"))
+                TestEyeAdaptation<rhi::VulkanDevice>("RendererVulkan", deferred, window);
         if (!software && (only.empty() || only.rfind("motion", 0) == 0))
             TestMotion<rhi::VulkanDevice>("RendererVulkan", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1, window);
         if (!software && (only.empty() || only.rfind("taa", 0) == 0))

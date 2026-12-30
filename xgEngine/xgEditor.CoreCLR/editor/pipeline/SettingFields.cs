@@ -38,7 +38,7 @@ namespace xgEditor.CoreCLR
                 case RenderSettingType.Int when setting.Name == PipelineAsset.TonemapSetting:
                 {
                     int index = Math.Clamp((int)MathF.Round(slice[0]), 0, _tonemaps.Length - 1);
-                    if (Gui.Combo(label, ref index, _tonemaps))
+                    if (Gui.Combo(label, ref index, _tonemaps, ColorGradingCards.ForTonemap))
                     {
                         slice[0] = index;
                         changed = true;
@@ -62,13 +62,24 @@ namespace xgEditor.CoreCLR
                 }
                 default:
                 {
-                    string? tags = count switch { 2 => "x,y", 3 => "x,y,z", 4 => "x,y,z,w", _ => null };
+                    string? tags = count switch { 2 => "x,y", 3 => "x,y,z", 4 when setting.Name is "Slope" or "Offset" or "Power" => "r,g,b,all", 4 => "x,y,z,w", _ => null };
                     NumberFieldStyle style = setting.Min < setting.Max ? NumberFieldStyle.Ranged(setting.Min, setting.Max, tags) : NumberFieldStyle.Tagged(tags);
+                    if (setting.Name is "Slope" or "Offset" or "Power")
+                        style.Flags |= NumberFieldFlags.Fine;
                     changed = Gui.Field(label, slice, style);
                     break;
                 }
             }
             return changed;
+        }
+
+        // What the row says on hover: the setting's Info Card, or tooltip without one.
+        public static void Hint(string type, RenderFeatureSettingInfo setting, string tooltip)
+        {
+            if (ColorGradingCards.For(type, setting.Name) is { } card)
+                Gui.InfoCard(card);
+            else
+                Gui.Tooltip(tooltip);
         }
 
         public static float[] Default(RenderFeatureTypeInfo type, RenderFeatureSettingInfo setting) =>

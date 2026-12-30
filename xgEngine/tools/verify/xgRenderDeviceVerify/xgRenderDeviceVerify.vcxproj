@@ -101,6 +101,8 @@
     <ClCompile Include="..\..\..\xgRenderGraph\features\TemporalAntiAliasing.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\Velocity.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\MoodZones.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\ColorGrading.cpp" />
+    <ClCompile Include="..\..\..\xgRenderGraph\features\EyeAdaptation.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\features\ViewFingerprint.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\RenderPipeline.cpp" />
     <ClCompile Include="..\..\..\xgRenderGraph\graph\DrawSource.cpp" />
@@ -204,8 +206,14 @@
     <VerifyShader Include="PSSmaaWeightsHigh" Profile="ps_6_0" Entry="PSMain" Source="device.smaa.hlsl" />
     <VerifyShader Include="VSMotion" Profile="vs_6_0" Entry="VSMain" Source="device.motion.hlsl" />
     <VerifyShader Include="PSMotion" Profile="ps_6_0" Entry="PSMain" Source="device.motion.hlsl" />
+    <VerifyShader Include="VSGrading" Profile="vs_6_0" Entry="VSMain" Source="device.grading.hlsl" />
+    <VerifyShader Include="PSGrading" Profile="ps_6_0" Entry="PSMain" Source="device.grading.hlsl" />
+    <VerifyShader Include="VSExposure" Profile="vs_6_0" Entry="VSMain" Source="device.exposure.hlsl" />
+    <VerifyShader Include="PSExposure" Profile="ps_6_0" Entry="PSMain" Source="device.exposure.hlsl" />
     <None Include="device.aa.hlsl" />
     <None Include="device.motion.hlsl" />
+    <None Include="device.grading.hlsl" />
+    <None Include="device.exposure.hlsl" />
     <None Include="device.smaa.hlsl" />
     <None Include="device.ao.hlsl" />
     <None Include="device.blocks.hlsl" />

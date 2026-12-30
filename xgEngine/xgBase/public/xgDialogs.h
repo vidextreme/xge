@@ -18,4 +18,8 @@ namespace xg {
     XG_API void ShowOpenFileDialog(Window* parent, const char* filterName, const char* filterPattern,
         const char* defaultLocation, DialogCallback callback, void* user);
 
+    // The path is the file to write, which may exist (the dialog asked) and may lack an extension.
+    XG_API void ShowSaveFileDialog(Window* parent, const char* filterName, const char* filterPattern,
+        const char* defaultLocation, DialogCallback callback, void* user);
+
 } // namespace xg

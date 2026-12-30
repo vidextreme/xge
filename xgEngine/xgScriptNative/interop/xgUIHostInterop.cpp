@@ -199,3 +199,9 @@ XG_MODULE_EXPORT void XG_ShowOpenFileDialog(xg::ScriptEngine* engine, const char
 {
     xg::ShowOpenFileDialog(xg::MainWindowOf(engine), filterName, filterPattern, defaultLocation, callback, user);
 }
+
+XG_MODULE_EXPORT void XG_ShowSaveFileDialog(xg::ScriptEngine* engine, const char* filterName, const char* filterPattern,
+    const char* defaultLocation, xg::DialogCallback callback, void* user)
+{
+    xg::ShowSaveFileDialog(xg::MainWindowOf(engine), filterName, filterPattern, defaultLocation, callback, user);
+}

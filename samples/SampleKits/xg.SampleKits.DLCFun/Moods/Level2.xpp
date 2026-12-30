@@ -19,23 +19,44 @@
         0.75,
         1
       ],
-      "AmbientIntensity": 0.5,
+      "AmbientIntensity": 0.55,
       "SkyColor": [
-        0.95,
+        0.93,
+        0.71,
         0.6,
-        0.5,
         1
       ],
       "Fog": 1,
       "FogColor": [
-        0.95,
+        0.93,
+        0.71,
         0.6,
-        0.5,
         1
       ],
       "FogStart": 80,
       "FogDensity": 0.004,
       "Exposure": 1
+    },
+    "sample.Bloom": {
+      "Threshold": 1.45,
+      "Knee": 0.15,
+      "Intensity": 0.7,
+      "Scatter": 0.65
+    },
+    "xg.ColorGrading": {
+      "Slope": [
+        1,
+        1,
+        1,
+        1.05
+      ],
+      "Offset": [
+        0,
+        0,
+        0,
+        -0.02
+      ],
+      "Saturation": 1.05
     }
   }
 }

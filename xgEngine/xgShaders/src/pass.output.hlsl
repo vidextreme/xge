@@ -2,11 +2,13 @@
 // Licensed under the MIT License. See LICENSE for details.
 //
 // The output transform (View.OutputTransform): the view's HDR colour (input 0), times the exposure (XGParams[0].x, and
-// the red channel of input 1 when XGParams[0].z is set: the xg.View.Exposure entry), through the tonemap curve
+// the red channel of input 1 when XGParams[0].z is set: the xg.View.Exposure entry), graded when XGParams[5].w is set
+// (XGParams[1..5]: GradingConstants of features/ColorGrading.h), through the tonemap curve
 // (XGParams[0].y, a TonemapCurve), into the view's sRGB target, which encodes it. XGParams[0].w picks a debug view
 // output instead: 1 the colour as is (albedo), 2 the colour shown as stored (normals, roughness), 3 the overdraw count
 // in red as a heat ramp, 4 the exposed luminance as false colour bands.
 #include "../include/pass.common.hlsli"
+#include "../include/grading.common.hlsli"
 
 XGFullscreenOutput VSMain(uint id : SV_VertexID)
 {
@@ -82,6 +84,11 @@ float4 PSMain(XGFullscreenOutput input) : SV_Target
     float3 color = max(hdr.rgb * exposure, 0.0f);
     if (mode == 4)
         return float4(FalseColor(color), saturate(hdr.a));
+    if (XGParams[5].w != 0.0f)
+    {
+        float4 rows[3] = { XGParams[1], XGParams[2], XGParams[3] };
+        color = XGGrade(color, rows, XGParams[4].xyz, XGParams[5].xyz, XGParams[4].w);
+    }
     uint curve = (uint)XGParams[0].y;
     if (curve == 0)
         color = TonemapNeutral(color);
