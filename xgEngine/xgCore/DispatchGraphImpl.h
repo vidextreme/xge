@@ -43,6 +43,12 @@ namespace xg
         void Sync() override;
         void SyncData(DataTypeID type) override;
         bool InWorkerStep() const override;
+        void SetRaceCheck(bool on) override;
+        bool IsRaceCheckOn() const override { return _raceCheck; }
+        void AddRace(uint32_t moduleId, const char* function, const char* text) override;
+        uint32_t GetRaceCount() const override { return static_cast<uint32_t>(_races.size()); }
+        bool GetRace(uint32_t index, const char** function, const char** text) const override;
+        uint32_t GetRaceCheckedCount() const override { return static_cast<uint32_t>(_raceChecked.size()); }
 
         void RunFlow(DispatchFlow flow, float dt, float actorDt, ActorDeltaFn delta, void* user) override;
         void RunFixed(float fixedDt, ActorDeltaFn delta, void* user) override;
@@ -170,6 +176,7 @@ namespace xg
         void FetchPools(Step& step);
         void Deliver(uint32_t group);
         void Record(Step& step, double ms);
+        void UseTimingId(Step& step);
         void DropDead();
         static void RunBatch(void* user);
 
@@ -193,5 +200,17 @@ namespace xg
         bool _dirty = true;
         bool _running = false;
         bool _timing = false;
+        // Where runs are kept for the timeline, or null.
+        FrameTimings* _spans = nullptr;
+
+        struct Race
+        {
+            uint32_t ModuleId;
+            std::string Function;
+            std::string Text;
+        };
+        bool _raceCheck = false;
+        std::vector<Race> _races;
+        std::vector<Race> _raceChecked;
     };
 }

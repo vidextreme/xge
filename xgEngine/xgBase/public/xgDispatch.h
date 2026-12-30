@@ -201,5 +201,17 @@ namespace xg
         virtual bool InWorkerStep() const = 0;
         // Sync for one data type: only the steps that read or write it. 0 waits for every Worker step (data updates).
         virtual void SyncData(DataTypeID type) = 0;
+
+        // Race Check, a debug option: modules run a parallel step's instances in other orders before the real run and report
+        // what depends on it. Turning it on forgets what was found.
+        virtual void SetRaceCheck(bool on) = 0;
+        virtual bool IsRaceCheckOn() const = 0;
+        // text: what was found, null when function was only checked. Told once each.
+        virtual void AddRace(uint32_t moduleId, const char* function, const char* text) = 0;
+        virtual uint32_t GetRaceCount() const = 0;
+        // Valid until the next AddRace.
+        virtual bool GetRace(uint32_t index, const char** function, const char** text) const = 0;
+        // Functions checked at least once.
+        virtual uint32_t GetRaceCheckedCount() const = 0;
     };
 }

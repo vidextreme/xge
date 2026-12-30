@@ -165,10 +165,37 @@ The errors and warnings name the function and the group. The warnings look at th
 | Add Group, Rename, Remove | Functions of a removed group run in Default |
 | Arrange | Lays the graph out by its links |
 | Timings | Shows how long each group and function takes, in play mode |
+| Race Check | Looks for functions of Parallel groups that disturb each other, in play mode |
 
 Select a group to see its settings (Enabled, Parallel, the flow), its functions, its links, and code to copy in C# and C++. Moving a group to the other flow removes its links. Every edit can be [undone](xge-undo.md).
 
 **Missing Groups** lists functions that name a group the project doesn't have, a typo for example. They run in Default until the group exists, and the card has a button that adds it.
+
+### Frame Timeline
+
+Open the card at the bottom to see one frame: a row per thread and a bar per function. **This frame** is the measured time, **One after another** is what the same work takes on one thread.
+
+| Button | Does |
+| --- | --- |
+| Live | Follows the running game |
+| Play Frame | Holds the last frame and plays it slowly. The groups light up in the graph as they run |
+| Next Step, Back to the Start | Move through the held frame |
+| Whole Frame | Also shows the parts before and after your groups, such as the modules and Render |
+
+### Race Check
+
+Turn it on while testing a game with Parallel groups. It runs a function several extra times with its instances in another order, undoes those runs, and compares.
+
+| It reports | Fix |
+| --- | --- |
+| A field gets another value in another order | The function reads something another instance changes. Read it in an earlier group |
+| A field of another component changes | Change it in a function called with `Dispatch.Call` |
+| A static field changes | Keep it in the component, or use `Dispatch.Call` |
+
+- Findings are in the Race Check card and, once each, in the Console.
+- It only sees what runs while it is on, so "nothing found" isn't proof.
+- A static counter changed with `Interlocked` is safe, but it is reported too.
+- It makes the game slower and turns itself off with the editor. It isn't in built games.
 
 ---
 

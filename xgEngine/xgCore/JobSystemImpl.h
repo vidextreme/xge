@@ -64,7 +64,7 @@ namespace xg
         void Execute(std::unique_lock<std::mutex>& lock, uint32_t index);
         void MakeReady(uint32_t index);
         void Start(uint32_t workerCount);
-        void WorkerLoop();
+        void WorkerLoop(uint32_t index);
         bool IsMainThread() const;
 
         mutable std::mutex _mutex;

@@ -280,6 +280,20 @@ namespace xg
         return true;
     }
 
+    TransformSystemImpl::Peek TransformSystemImpl::PeekWorldMatrix(ActorID actor, float* out16) const
+    {
+        const int32_t slot = SlotOf(actor);
+        if (slot < 0)
+            return Peek::None;
+        if (_dirty[static_cast<size_t>(slot)])
+            return Peek::Outdated;
+        const Mat4x4& world = _world[static_cast<size_t>(slot)];
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                out16[r * 4 + c] = world.m[r][c];
+        return Peek::Current;
+    }
+
     bool TransformSystemImpl::SetParent(ActorID child, ActorID parent, bool keepWorld)
     {
         DispatchGuard::EnterTransforms();

@@ -88,6 +88,8 @@ namespace xg
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void Send(MessageType type, string text, bool withStackTrace)
         {
+            if (RaceCheck.InTrial)
+                return;
             if (withStackTrace)
             {
                 try

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #pragma once
+#include <array>
 #include <string>
 #include <vector>
 #include "xgFrameTimings.h"
@@ -18,12 +19,28 @@ namespace xg
         uint64_t GetFrames() const override { return _frames; }
         uint32_t GetCount() const override { return static_cast<uint32_t>(_entries.size()); }
         bool Get(uint32_t index, FrameTimeInfo* info) const override;
+        void SetSpansOn(bool on) override { _spansWanted = on; }
+        bool AreSpansOn() const override { return _spansOn; }
+        void AddSpan(uint32_t id, int64_t start, int64_t end) override;
+        uint32_t GetSpans(FrameTimeSpan* spans, uint32_t capacity) const override;
+        double GetSpanFrameMs() const override { return _spanFrameMs; }
 
         // Closes the frame's times and applies SetOn.
         void EndFrame();
+        // The lane of the calling thread's spans.
+        static void SetThreadLane(uint32_t lane);
         void RemoveModule(uint32_t moduleId);
 
     private:
+        static constexpr uint32_t MaxLanes = 256;
+
+        struct RawSpan
+        {
+            uint32_t Id;
+            int64_t Start;
+            int64_t End;
+        };
+
         struct Entry
         {
             std::string Name;
@@ -43,9 +60,16 @@ namespace xg
         };
 
         std::vector<Entry> _entries;
+        // Each written by its own thread only, read between frames.
+        std::array<std::vector<RawSpan>, MaxLanes> _lanes;
+        std::vector<FrameTimeSpan> _spans;
+        int64_t _frameStart = 0;
+        double _spanFrameMs = 0.0;
         uint64_t _frames = 0;
         uint32_t _stage = 0;
         bool _on = false;
         bool _wanted = false;
+        bool _spansOn = false;
+        bool _spansWanted = false;
     };
 }

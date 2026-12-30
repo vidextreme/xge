@@ -130,6 +130,7 @@
     <ClInclude Include="MeshRenderSystemImpl.h" />
     <ClInclude Include="SceneDrawList.h" />
     <ClInclude Include="LightSystemImpl.h" />
+    <ClInclude Include="FrameSteps.h" />
     <ClInclude Include="PhysicsSystemImpl.h" />
     <ClInclude Include="NavigationBake.h" />
     <ClInclude Include="NavigationSystemImpl.h" />
@@ -193,6 +194,7 @@
     <ClCompile Include="MaterialResources.cpp" />
     <ClCompile Include="MeshRenderSystemImpl.cpp" />
     <ClCompile Include="LightSystemImpl.cpp" />
+    <ClCompile Include="FrameSteps.cpp" />
     <ClCompile Include="PhysicsSystemImpl.cpp" />
     <ClCompile Include="NavigationBake.cpp" />
     <ClCompile Include="NavigationSystemImpl.cpp" />

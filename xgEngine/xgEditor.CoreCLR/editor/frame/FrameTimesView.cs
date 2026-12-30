@@ -22,6 +22,7 @@ namespace xgEditor.CoreCLR
         private readonly record struct Row(FrameTime Time, bool Rest, int Steps);
 
         private static int _drawnFrame = -1;
+        private static int _spansFrame = -1;
         private static int _frame;
         private static bool _recording;
 
@@ -39,6 +40,11 @@ namespace xgEditor.CoreCLR
         public static void Tick(int frame)
         {
             _frame = frame;
+            if (_spansFrame >= 0 && frame - _spansFrame > 2)
+            {
+                _spansFrame = -1;
+                FrameTimings.SetSpansOn(false);
+            }
             if (_drawnFrame >= 0 && !_recording && frame - _drawnFrame > 2)
             {
                 _drawnFrame = -1;
@@ -46,9 +52,16 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        // The timings stay on while something that shows them calls this every frame.
-        public static void KeepOn()
+        // The timings stay on while something that shows them calls this every frame. spans: also when and on which thread
+        // each step runs.
+        public static void KeepOn(bool spans = false)
         {
+            if (spans)
+            {
+                if (_spansFrame < 0)
+                    FrameTimings.SetSpansOn(true);
+                _spansFrame = _frame;
+            }
             if (_drawnFrame < 0)
                 FrameTimings.On = true;
             _drawnFrame = _frame;

@@ -47,7 +47,60 @@ namespace xg
             _physics->SetArchetypes(_archetypes);
             _archetypes->SetPhysics(_physics);
         }
+        AddFrameSteps();
         ApplyConfig();
+    }
+
+    void SceneDriverImpl::AddFrameSteps()
+    {
+        if (_transforms)
+            _frameSteps.Add({ "Transforms", 0, FrameData_Transforms, [this] { _transforms->Update(); } });
+        if (_archetypes)
+            _frameSteps.Add({ "Archetypes", 0, FrameData_Transforms | FrameData_Archetypes | FrameData_DrawList | FrameData_Resources, [this]
+            {
+                UseDrawList();
+                _archetypes->Update(_renderer, _sceneDraws, _meshes);
+                if (_transforms)
+                    _transforms->Update();
+            } });
+        if (_meshes)
+            _frameSteps.Add({ "Mesh Renderers", FrameData_Transforms, FrameData_MeshRenderers | FrameData_DrawList | FrameData_Resources, [this]
+            {
+                UseDrawList();
+                _meshes->Update(_renderer, _sceneDraws, &_frameSteps);
+            } });
+        _frameSteps.Add({ "Submit Draws", 0, FrameData_DrawList | FrameData_RenderScene, [this]
+        {
+            UseDrawList();
+            if (_renderer)
+                _sceneDraws.Submit(*_renderer);
+        } });
+        if (_lights)
+            _frameSteps.Add({ "Lights", FrameData_Transforms | FrameData_LightComponents, FrameData_LightList, [this] { _lights->Collect(); },
+                [this] { return _lights->Prepare() >= WorkerLights; }, [this] { _lights->Send(_renderer); } });
+        if (_renderScene)
+            _frameSteps.Add({ "Render Scene", FrameData_Transforms | FrameData_LightList, FrameData_RenderScene | FrameData_Moods | FrameData_Resources, [this]
+            {
+                UseMoodResources();
+                _renderScene->Submit(_renderer, _lights, _renderDt);
+            } });
+        if (_audio)
+            _frameSteps.Add({ "Audio", FrameData_Transforms | FrameData_Moods, FrameData_Audio | FrameData_Physics | FrameData_Resources, [this]
+            {
+                if (_renderScene)
+                    _audio->SetMoods(_renderScene->GetMoodEntries());
+                _audio->Update(_renderDt);
+            } });
+        if (_ui)
+            _frameSteps.Add({ "Game UI", FrameData_Transforms, FrameData_UI | FrameData_Physics | FrameData_RenderScene | FrameData_Resources,
+                [this] { _ui->Update(_renderer, _renderDt, _engine->GetTime()->DeltaTime); } });
+    }
+
+    void SceneDriverImpl::UseDrawList()
+    {
+        if (_renderer != _drawnBy)
+            _sceneDraws.Reset();
+        _drawnBy = _renderer;
     }
 
     void SceneDriverImpl::ApplyConfig()
@@ -174,52 +227,10 @@ namespace xg
             }
             break;
         case FramePhase::PreRender:
-            if (_transforms)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Transforms");
-                _transforms->Update();
-            }
-            if (renderer != _drawnBy)
-                _sceneDraws.Reset();
-            _drawnBy = renderer;
-            if (_archetypes)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Archetypes");
-                _archetypes->Update(renderer, _sceneDraws, _meshes);
-            }
-            if (_meshes)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Mesh Renderers");
-                _meshes->Update(renderer, _sceneDraws);
-            }
-            if (renderer)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Submit Draws");
-                _sceneDraws.Submit(*renderer);
-            }
-            if (_lights)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Lights");
-                _lights->Update(renderer);
-            }
-            UseMoodResources();
-            if (_renderScene)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Render Scene");
-                _renderScene->Submit(renderer, _lights, event->Dt);
-            }
-            if (_audio)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Audio");
-                if (_renderScene)
-                    _audio->SetMoods(_renderScene->GetMoodEntries());
-                _audio->Update(event->Dt);
-            }
-            if (_ui)
-            {
-                const FrameTimeScope time(timings, FrameTimeKind::System, "Game UI");
-                _ui->Update(renderer, event->Dt, _engine->GetTime()->DeltaTime);
-            }
+            _renderer = renderer;
+            _renderDt = event->Dt;
+            _frameSteps.Use(_engine->GetSubsystem<JobSystem>(), timings);
+            _frameSteps.Run();
             break;
         case FramePhase::Input:
             if (_ui)
@@ -300,6 +311,7 @@ namespace xg
 
     void SceneDriverImpl::Shutdown()
     {
+        _frameSteps.Clear();
         if (_physics)
             _physics->SetArchetypes(nullptr);
         if (_archetypes)

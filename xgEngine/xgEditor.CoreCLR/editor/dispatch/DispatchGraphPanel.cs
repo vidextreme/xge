@@ -94,6 +94,8 @@ namespace xgEditor.CoreCLR
             ["rightWidth"] = RightWidth,
             ["timings"] = _timings,
             ["cpp"] = _cpp,
+            ["timeline"] = _timelineOpen,
+            ["wholeFrame"] = _timelineWhole,
             ["selected"] = Selected?.Name ?? string.Empty,
         };
 
@@ -103,6 +105,8 @@ namespace xgEditor.CoreCLR
             RightWidth = LayoutState.Number(state, "rightWidth", RightWidth);
             _timings = LayoutState.Flag(state, "timings", _timings);
             _cpp = LayoutState.Flag(state, "cpp", _cpp);
+            _timelineOpen = LayoutState.Flag(state, "timeline", _timelineOpen);
+            _timelineWhole = LayoutState.Flag(state, "wholeFrame", _timelineWhole);
             if (LayoutState.Text(state, "selected") is { Length: > 0 } selected)
                 Pick(selected);
         }
@@ -124,7 +128,25 @@ namespace xgEditor.CoreCLR
                     Fill();
                     DrawHeader();
                 }
-            float bodyHeight = MathF.Max(Gui.AvailableSize.y, 120.0f);
+            float timeline = TimelineNeeds(Gui.AvailableSize.y);
+            float bodyHeight = MathF.Max(Gui.AvailableSize.y - timeline - 4.0f, 120.0f);
+            using (var all = Gui.ScrollArea("##dg_body", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.NoScrollbars))
+                if (all.IsOpen)
+                    DrawBody(bodyHeight);
+            using (var bottom = Gui.ScrollArea("##dg_bottom", default, ScrollAreaFlags.Padded))
+                if (bottom.IsOpen)
+                {
+                    Fill();
+                    DrawTimeline(timeline);
+                }
+            _menu.OnGUI();
+            Action? after = _after;
+            _after = null;
+            after?.Invoke();
+        }
+
+        private void DrawBody(float bodyHeight)
+        {
             float total = Gui.AvailableSize.x;
             float left = Math.Clamp(LeftWidth, 200.0f, MathF.Max(total * 0.4f, 200.0f));
             using (Gui.Horizontal(0.0f))
@@ -135,6 +157,7 @@ namespace xgEditor.CoreCLR
                         Fill();
                         DrawTools();
                         Gui.Space(2.0f);
+                        DrawRaces();
                         DrawGroups();
                         DrawMissing();
                     }
@@ -166,10 +189,6 @@ namespace xgEditor.CoreCLR
                         DrawProperties();
                     }
             }
-            _menu.OnGUI();
-            Action? after = _after;
-            _after = null;
-            after?.Invoke();
         }
 
         private static void Fill()
@@ -416,7 +435,7 @@ namespace xgEditor.CoreCLR
             float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
             float half = width * 0.5f;
             float step = ToolRow + 2.0f;
-            using var canvas = Gui.Canvas("##dg_tool_buttons", new Vector2(width, step * 4.0f));
+            using var canvas = Gui.Canvas("##dg_tool_buttons", new Vector2(width, step * 5.0f));
             Painter draw = canvas.Draw;
             Rect Left(int row) => Rect.FromXYWH(1.0f, step * row, half - 2.0f, ToolRow);
             Rect Right(int row) => Rect.FromXYWH(half + 1.0f, step * row, half - 2.0f, ToolRow);
@@ -436,6 +455,10 @@ namespace xgEditor.CoreCLR
             if (ToggleButton.Draw(draw, "##timings", Rect.FromXYWH(1.0f, step * 3.0f, width - 2.0f, ToolRow), Icon.Clock, null, "Timings", null,
                 "Measure how long each group and function takes", _timings, true, ToggleDot.Check).Clicked())
                 _timings = !_timings;
+            bool races = DispatchGraph.RaceCheck;
+            if (ToggleButton.Draw(draw, "##races", Rect.FromXYWH(1.0f, step * 4.0f, width - 2.0f, ToolRow), Icon.Search, null, "Race Check", null,
+                "Debug option: while the game plays, run the functions of Parallel groups in other orders and report what depends on it. Slow. Not saved", races, true, ToggleDot.Check).Clicked())
+                DispatchGraph.RaceCheck = !races;
         }
 
         // ------------------------------------------------------------

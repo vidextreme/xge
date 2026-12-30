@@ -91,6 +91,8 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="AudioTests.cpp" />
     <ClCompile Include="DrawTests.cpp" />
+    <ClCompile Include="FrameStepTests.cpp" />
+    <ClCompile Include="..\..\..\xgCore\FrameSteps.cpp" />
     <ClCompile Include="MathTests.cpp" />
     <ClCompile Include="ArchetypePhysicsTests.cpp" />
     <ClCompile Include="ConfigTests.cpp" />

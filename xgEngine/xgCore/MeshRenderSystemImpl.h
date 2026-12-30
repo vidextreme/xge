@@ -10,6 +10,7 @@
 
 namespace xg
 {
+    class FrameSteps;
     class TransformSystem;
     class TransformSystemImpl;
 
@@ -50,7 +51,8 @@ namespace xg
         void SetRenderer(Renderer* renderer);
 
         // Updates the draws of the mesh renderers that changed, and the frame's runtime draws, once the transforms update.
-        void Update(Renderer* renderer, SceneDrawList& list);
+        // With steps, many changes are built on workers; the result is the same.
+        void Update(Renderer* renderer, SceneDrawList& list, FrameSteps* steps = nullptr);
 
     private:
         // Index 0 is the renderer's Material, 1.. its submesh entries.
@@ -66,6 +68,24 @@ namespace xg
             std::vector<uint32_t> Draws;
             int32_t MaterialDraws = 0;
             uint64_t Pass = 0;
+        };
+
+        enum class BuiltKind : uint8_t
+        {
+            NotDrawn,
+            Drawn,
+            MainThread,     // has to load something or needs its transform updated
+        };
+
+        // Elements per worker batch.
+        static constexpr uint32_t BatchSize = 128;
+        static constexpr uint32_t SmallestSplit = 512;
+
+        struct BuiltBatch
+        {
+            std::vector<SceneDraw> Draws;
+            std::vector<uint32_t> Counts;
+            std::vector<BuiltKind> Kinds;
         };
 
         struct RuntimeObject
@@ -87,7 +107,14 @@ namespace xg
 
         void ReleaseState(SlotState& state);
         void FreeDraws(SlotState& state);
+        // An element's draws, with the index of their material in SlotState::Materials instead of the material.
+        void BuildDraws(const MeshRendererData& data, const ModelResourceInfo& model, const float* world, SceneDrawFlags flags, std::vector<SceneDraw>& draws) const;
+        const ModelResourceInfo* DrawnModel(const SlotState& state, const MeshRendererData& data, bool active) const;
+        bool NeedsTrack(const SlotState& state, const MeshRendererData& data) const;
         void UpdateElement(SceneDrawList& list, uint32_t slot, const MeshRendererData& data, ActorID owner, bool active);
+        // Main thread: fills in the materials and writes the draws into the list.
+        void AssignDraws(SceneDrawList& list, SlotState& state, const MeshRendererData& data, ActorID owner, bool drawn, SceneDraw* draws, size_t count);
+        void UpdateOnWorkers(SceneDrawList& list, FrameSteps& steps, const MeshRendererData* elements, const ActorID* owners, uint32_t activeCount);
         void Track(SlotState& state, const MeshRendererData& data);
         void TrackMaterial(SlotState& state, uint32_t index, const ResourceGUID& guid);
         uint64_t DrawMaterial(const SlotState& state, uint32_t index, const ResourceGUID& guid, ActorID owner);
@@ -112,6 +139,9 @@ namespace xg
         std::vector<uint32_t> _freed;
         std::vector<uint32_t> _runtimeSlots;
         std::vector<uint32_t> _touched;
+        // The slots this Update handles, each once.
+        std::vector<uint32_t> _work;
+        std::vector<BuiltBatch> _built;
         TransformSystemImpl* _worlds = nullptr;
         std::vector<ActorID> _worldChanges;
         std::vector<ActorID> _flagChanges;

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "JobSystemImpl.h"
+#include "FrameTimingsImpl.h"
 #include <algorithm>
 #include <chrono>
 #include "xgLog.h"
@@ -46,7 +47,7 @@ namespace xg
         }
         _workers.reserve(workerCount);
         for (uint32_t i = 0; i < workerCount; ++i)
-            _workers.emplace_back([this] { WorkerLoop(); });
+            _workers.emplace_back([this, i] { WorkerLoop(i); });
     }
 
     JobSystemImpl::~JobSystemImpl()
@@ -259,8 +260,9 @@ namespace xg
         return frame && TakeFront(lock, _frameQueue);
     }
 
-    void JobSystemImpl::WorkerLoop()
+    void JobSystemImpl::WorkerLoop(uint32_t index)
     {
+        FrameTimingsImpl::SetThreadLane(index + 1);
         std::unique_lock<std::mutex> lock(_mutex);
         for (;;)
         {

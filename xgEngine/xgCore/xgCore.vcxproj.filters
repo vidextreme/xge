@@ -162,6 +162,9 @@
     <ClInclude Include="LightSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="FrameSteps.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
     <ClInclude Include="PhysicsSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
@@ -324,6 +327,9 @@
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="LightSystemImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="FrameSteps.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="PhysicsSystemImpl.cpp">

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "xgSceneDriver.h"
+#include "FrameSteps.h"
 #include "SceneDrawList.h"
 #include "xgUI.h"
 
@@ -38,6 +39,9 @@ namespace xg
     private:
         void Bind();
         void ApplyConfig();
+        // The systems of FramePhase::PreRender, in their order.
+        void AddFrameSteps();
+        void UseDrawList();
         void AttachRenderer(Renderer* renderer);
         void DetachRenderer();
         // Moods load with or without a renderer; their resource type changes with it.
@@ -61,5 +65,10 @@ namespace xg
         std::vector<ActorID> _movedObjects;
         SceneDrawList _sceneDraws;
         Renderer* _drawnBy = nullptr;
+        // Fewer lights than this are collected on the main thread.
+        static constexpr uint32_t WorkerLights = 64;
+        FrameSteps _frameSteps;
+        Renderer* _renderer = nullptr;
+        float _renderDt = 0.0f;
     };
 }

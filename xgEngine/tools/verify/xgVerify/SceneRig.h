@@ -23,11 +23,13 @@ namespace verify
     class SceneRig
     {
     public:
-        explicit SceneRig(std::initializer_list<const char*> systems)
+        explicit SceneRig(std::initializer_list<const char*> systems, int32_t workers = 0)
         {
             _engine.AddLogCallback(LogLine);
             xg::SetLogger(_engine.GetLogger());
-            _engine.Initialize(xg::EngineConfig());
+            xg::EngineConfig config;
+            config.JobWorkers = workers;
+            _engine.Initialize(config);
             _module = _engine.AddScriptModule("verify", nullptr, nullptr, "core");
             auto* actors = _engine.GetSubsystem<xg::ActorRegistry>();
             auto* factory = _engine.GetSubsystem<xg::SubsystemFactory>();

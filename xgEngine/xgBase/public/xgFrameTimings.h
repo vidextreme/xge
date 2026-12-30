@@ -38,6 +38,15 @@ namespace xg
         double TotalMs;       // since the last Reset
     };
 
+    // One run of a step, or of a batch of it, on one thread. Times count from the start of its frame.
+    struct FrameTimeSpan
+    {
+        uint32_t Id;          // the step's FrameTimeInfo::Id
+        uint32_t Lane;        // 0 = the main thread, then the workers from 1
+        double StartMs;
+        double EndMs;
+    };
+
     // How long each step of the main thread's frame takes. Off by default: nothing is measured until SetOn(true), which
     // counts from the next frame on. Main thread only.
     class FrameTimings
@@ -61,7 +70,22 @@ namespace xg
         virtual uint32_t GetCount() const = 0;
         // False for an index out of range or a step whose module is gone.
         virtual bool Get(uint32_t index, FrameTimeInfo* info) const = 0;
+
+        // Also keep when and on which thread each step ran. Needs SetOn, applies from the next frame on.
+        virtual void SetSpansOn(bool on) = 0;
+        virtual bool AreSpansOn() const = 0;
+        // start and end: nanoseconds of std::chrono::steady_clock. From any thread, for work the frame waits for.
+        virtual void AddSpan(uint32_t id, int64_t start, int64_t end) = 0;
+        // Copies up to capacity spans of the last whole frame, by thread and start. Returns how many there are.
+        virtual uint32_t GetSpans(FrameTimeSpan* spans, uint32_t capacity) const = 0;
+        // The length of the frame GetSpans returns.
+        virtual double GetSpanFrameMs() const = 0;
     };
+
+    inline int64_t FrameTimeNow()
+    {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
 
     // Times its own lifetime as one step while the timings are on.
     class FrameTimeScope
@@ -73,13 +97,17 @@ namespace xg
             if (!_timings)
                 return;
             _id = _timings->Register(kind, name, 0);
-            _start = std::chrono::steady_clock::now();
+            _start = FrameTimeNow();
         }
 
         ~FrameTimeScope()
         {
-            if (_timings)
-                _timings->Add(_id, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - _start).count(), 0);
+            if (!_timings)
+                return;
+            const int64_t end = FrameTimeNow();
+            _timings->Add(_id, static_cast<double>(end - _start) * 1e-6, 0);
+            if (_timings->AreSpansOn())
+                _timings->AddSpan(_id, _start, end);
         }
 
         FrameTimeScope(const FrameTimeScope&) = delete;
@@ -88,6 +116,6 @@ namespace xg
     private:
         FrameTimings* _timings;
         uint32_t _id = 0;
-        std::chrono::steady_clock::time_point _start;
+        int64_t _start = 0;
     };
 }

@@ -47,6 +47,14 @@ namespace xg
 
         // Every actor whose world matrix changes, or that loses its transform, is appended to each queue (possibly more than
         // once) until its owner empties it. The queue must outlive its registration.
+        enum class Peek
+        {
+            None,       // the actor has no transform
+            Current,
+            Outdated,   // needs GetWorldMatrix, on the main thread
+        };
+        // The world matrix without updating it: from any thread while no transform changes.
+        Peek PeekWorldMatrix(ActorID actor, float* out16) const;
         void AddWorldQueue(std::vector<ActorID>* queue);
         void RemoveWorldQueue(std::vector<ActorID>* queue);
 

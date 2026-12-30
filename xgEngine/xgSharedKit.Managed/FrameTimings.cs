@@ -10,6 +10,10 @@ namespace xg
     public readonly record struct FrameTime(uint Id, uint Stage, FrameTimeKind Kind, string Name, uint ModuleId, int Count,
         double LastMs, double AverageMs, double MaxMs, double TotalMs);
 
+    // One run of a step, or of a batch of it. Lane: 0 = the main thread, then the workers from 1. Times count from the frame's start.
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct FrameTimeSpan(uint Id, uint Lane, double StartMs, double EndMs);
+
     // How long each engine system, component update and data update takes (xgBase/public/xgFrameTimings.h). Off by default;
     // while it is off nothing is measured. Main thread only.
     public static unsafe partial class FrameTimings
@@ -43,6 +47,28 @@ namespace xg
                 if (ScriptRuntime._enginePtr != 0)
                     Native.SetOn(ScriptRuntime._enginePtr, value);
             }
+        }
+
+        // Also keeps when and on which thread each step ran (ReadSpans), while On.
+        public static void SetSpansOn(bool on)
+        {
+            if (ScriptRuntime._enginePtr != 0)
+                Native.SetSpansOn(ScriptRuntime._enginePtr, on);
+        }
+
+        // The runs of the last whole frame by lane and start. Returns that frame's length in milliseconds.
+        public static double ReadSpans(List<FrameTimeSpan> output)
+        {
+            output.Clear();
+            nint engine = ScriptRuntime._enginePtr;
+            double frameMs = 0.0;
+            uint count = engine == 0 ? 0 : Native.GetSpans(engine, null, 0, &frameMs);
+            if (count == 0)
+                return frameMs;
+            CollectionsMarshal.SetCount(output, (int)count);
+            fixed (FrameTimeSpan* spans = CollectionsMarshal.AsSpan(output))
+                Native.GetSpans(engine, spans, count, &frameMs);
+            return frameMs;
         }
 
         // Frames measured since the last Reset.
@@ -105,6 +131,12 @@ namespace xg
 
             [LibraryImport(NativeLib, EntryPoint = "XG_FrameTimingsAdd")]
             public static partial void Add(nint engine, uint id, double ms, uint count);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_FrameTimingsSetSpansOn")]
+            public static partial void SetSpansOn(nint engine, [MarshalAs(UnmanagedType.U1)] bool on);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_FrameTimingsGetSpans")]
+            public static partial uint GetSpans(nint engine, FrameTimeSpan* spans, uint capacity, double* frameMs);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_FrameTimingsReset")]
             public static partial void Reset(nint engine);

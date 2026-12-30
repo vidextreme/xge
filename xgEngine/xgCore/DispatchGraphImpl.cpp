@@ -322,6 +322,9 @@ namespace xg
 
     void DispatchGraphImpl::RemoveSteps(uint32_t moduleId)
     {
+        const auto isOf = [moduleId](const Race& race) { return race.ModuleId == moduleId; };
+        std::erase_if(_races, isOf);
+        std::erase_if(_raceChecked, isOf);
         Sync();
         for (const std::unique_ptr<Step>& step : _steps)
             if (step->ModuleId == moduleId)
@@ -583,6 +586,7 @@ namespace xg
         _activeGraph = this;
         FrameTimings* timings = _engine ? _engine->GetFrameTimings() : nullptr;
         _timing = timings && timings->IsOn();
+        _spans = _timing && timings->AreSpansOn() ? timings : nullptr;
         if (flow == DispatchFlow::Update)
         {
             ReadDeltas(actorDt, delta, user);
@@ -623,12 +627,16 @@ namespace xg
     {
         if (item.Kind == ItemKind::ModuleUpdate)
         {
-            const auto start = std::chrono::steady_clock::now();
+            const int64_t start = FrameTimeNow();
             item.Node->UpdateDispatched(dt);
+            const int64_t end = FrameTimeNow();
             FrameTimings* timings = _timing ? _engine->GetFrameTimings() : nullptr;
             if (timings)
-                timings->Add(timings->Register(FrameTimeKind::System, (std::string(item.Node->GetModule()->GetId()) + ".Update").c_str(), item.ModuleId),
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), 0);
+            {
+                const uint32_t id = timings->Register(FrameTimeKind::System, (std::string(item.Node->GetModule()->GetId()) + ".Update").c_str(), item.ModuleId);
+                timings->Add(id, static_cast<double>(end - start) * 1e-6, 0);
+                timings->AddSpan(id, start, end);
+            }
             return;
         }
         if (item.ModuleId == 0)
@@ -661,6 +669,7 @@ namespace xg
         _activeGraph = this;
         FrameTimings* timings = _engine ? _engine->GetFrameTimings() : nullptr;
         _timing = timings && timings->IsOn();
+        _spans = _timing && timings->AreSpansOn() ? timings : nullptr;
         _running = true;
         for (Step* step : _fixed)
         {
@@ -711,7 +720,13 @@ namespace xg
             for (const DataTypeID type : step.Writes)
                 _data->MarkAllChanged(type);
         if (_timing)
-            Record(step, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - step.Start).count());
+        {
+            const int64_t end = FrameTimeNow();
+            const int64_t start = std::chrono::duration_cast<std::chrono::nanoseconds>(step.Start.time_since_epoch()).count();
+            Record(step, static_cast<double>(end - start) * 1e-6);
+            if (_spans)
+                _spans->AddSpan(step.TimingId, start, end);
+        }
     }
 
     void DispatchGraphImpl::Launch(Step& step, float dt)
@@ -722,6 +737,10 @@ namespace xg
         step.Context.Dt = dt;
         step.Context.Split = 1;
         step.Count = 0;
+        if (_raceCheck)
+            Sync();
+        if (_spans)
+            UseTimingId(step);
         uint32_t batches = 0;
         {
             const Preparing preparing;
@@ -767,6 +786,8 @@ namespace xg
     {
         auto* batch = static_cast<Step::Batch*>(user);
         Step& step = *batch->Owner;
+        FrameTimings* const spans = batch->Graph->_spans;
+        const int64_t start = spans ? FrameTimeNow() : 0;
         const bool wasInBatch = _inBatch;
         void* const before = _runningBatch;
         _inBatch = true;
@@ -789,6 +810,8 @@ namespace xg
         const int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
         int64_t last = step.LastEnd.load(std::memory_order_relaxed);
         while (last < now && !step.LastEnd.compare_exchange_weak(last, now, std::memory_order_relaxed)) {}
+        if (spans)
+            spans->AddSpan(step.TimingId, start, FrameTimeNow());
     }
 
     void DispatchGraphImpl::WaitFor(Step& step)
@@ -863,11 +886,16 @@ namespace xg
         }
     }
 
+    void DispatchGraphImpl::UseTimingId(Step& step)
+    {
+        if (step.TimingId == 0)
+            step.TimingId = _engine->GetFrameTimings()->Register(TimeKindOf(step.Desc.Kind), step.Name.c_str(), step.ModuleId);
+    }
+
     void DispatchGraphImpl::Record(Step& step, double ms)
     {
         FrameTimings* timings = _engine->GetFrameTimings();
-        if (step.TimingId == 0)
-            step.TimingId = timings->Register(TimeKindOf(step.Desc.Kind), step.Name.c_str(), step.ModuleId);
+        UseTimingId(step);
         timings->Add(step.TimingId, ms, step.Count);
         step.FrameMs += ms;
     }
@@ -881,6 +909,40 @@ namespace xg
     bool DispatchGraphImpl::InWorkerStep() const
     {
         return _inBatch;
+    }
+
+    // ------------------------------------------------------------
+    // Race Check
+    // ------------------------------------------------------------
+    void DispatchGraphImpl::SetRaceCheck(bool on)
+    {
+        if (on && !_raceCheck)
+        {
+            _races.clear();
+            _raceChecked.clear();
+        }
+        _raceCheck = on;
+    }
+
+    void DispatchGraphImpl::AddRace(uint32_t moduleId, const char* function, const char* text)
+    {
+        if (!function)
+            return;
+        std::vector<Race>& list = text ? _races : _raceChecked;
+        const std::string found = text ? text : "";
+        for (const Race& race : list)
+            if (race.ModuleId == moduleId && race.Function == function && race.Text == found)
+                return;
+        list.push_back({ moduleId, function, found });
+    }
+
+    bool DispatchGraphImpl::GetRace(uint32_t index, const char** function, const char** text) const
+    {
+        if (index >= _races.size() || !function || !text)
+            return false;
+        *function = _races[index].Function.c_str();
+        *text = _races[index].Text.c_str();
+        return true;
     }
 
     // ------------------------------------------------------------

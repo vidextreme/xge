@@ -127,6 +127,7 @@
     <Compile Include="FrameTimings.cs" />
     <Compile Include="Dispatch.cs" />
     <Compile Include="DispatchGraph.cs" />
+    <Compile Include="RaceCheck.cs" />
     <Compile Include="ScriptThread.cs" />
     <Compile Include="Jobs.cs" />
     <Compile Include="RenderFeatures.cs" />

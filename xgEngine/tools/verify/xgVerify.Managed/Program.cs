@@ -96,6 +96,7 @@ internal static partial class Program
         Run(nameof(TestMenuSearch), TestMenuSearch);
         Run(nameof(TestUndoDrafts), TestUndoDrafts);
         Run(nameof(TestNameHint), TestNameHint);
+        Run(nameof(TestRaceCheck), TestRaceCheck);
         Run(nameof(TestDensityAnalysis), TestDensityAnalysis);
         Run(nameof(TestComponentOrder), TestComponentOrder);
         Run(nameof(TestPickerModel), TestPickerModel);

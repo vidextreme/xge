@@ -170,7 +170,8 @@ namespace xg
                 for (int i = known; i < _batches; i++)
                     _calls[i] = new Dispatch.CallBuffer();
             }
-            _ = Worker;
+            if (RaceCheck.IsTurnOf(this))
+                RaceCheck.Run(this, Worker, _count, i => At(i), i => Run(i, i + 1, deltaTime));
             return _batches;
         }
 

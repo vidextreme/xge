@@ -92,6 +92,38 @@ XG_MODULE_EXPORT void XG_DispatchSyncData(xg::ScriptEngine* engine, uint32_t mod
         graph->SyncData(type);
 }
 
+XG_MODULE_EXPORT void XG_DispatchSetRaceCheck(xg::ScriptEngine* engine, uint32_t moduleId, bool on)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->SetRaceCheck(on);
+}
+
+XG_MODULE_EXPORT bool XG_DispatchIsRaceCheckOn(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    const xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph && graph->IsRaceCheckOn();
+}
+
+XG_MODULE_EXPORT void XG_DispatchAddRace(xg::ScriptEngine* engine, uint32_t moduleId, const char* function, const char* text)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->AddRace(moduleId, function, text);
+}
+
+XG_MODULE_EXPORT uint32_t XG_DispatchGetRaceCount(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t* checkedFunctions)
+{
+    const xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    if (checkedFunctions)
+        *checkedFunctions = graph ? graph->GetRaceCheckedCount() : 0;
+    return graph ? graph->GetRaceCount() : 0;
+}
+
+XG_MODULE_EXPORT bool XG_DispatchGetRace(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t index, const char** function, const char** text)
+{
+    const xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph && graph->GetRace(index, function, text);
+}
+
 // sizeof of the structs that cross to C#: group, step, context, module, group info, step info.
 XG_MODULE_EXPORT uint32_t XG_DispatchSizeOf(uint32_t which)
 {

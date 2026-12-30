@@ -79,6 +79,7 @@ namespace xgEditor.CoreCLR
                 y += NodeGraphLayout.NodeHeight + 24.0f;
             }
             BuildWires();
+            ShowPlayhead();
             if (_graph.SelectedNodes.Any(id => !_graph.Nodes.Exists(n => n.Id == id)) || _graph.SelectedWire is { } wire && !_graph.Wires.Exists(w => w.Id == wire))
                 _graph.ClearSelection();
         }

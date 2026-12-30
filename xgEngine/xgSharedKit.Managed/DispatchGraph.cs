@@ -17,6 +17,9 @@ namespace xg
     public readonly record struct DispatchStepInfo(string Name, string Group, string WantedGroup, uint Id, uint ModuleId, DispatchStepKind Kind,
         DispatchStepFlags Flags, bool OnWorkers, int Count, double LastMs, double AverageMs);
 
+    // Something Race Check found in a function of a parallel group.
+    public readonly record struct DispatchRace(string Function, string Text);
+
     // The order of a frame's functions (xgBase/public/xgDispatch.h). A project's groups are set by the editor's Dispatch
     // Graph panel; code names them with [DispatchGroup]. Main thread only.
     public static unsafe partial class DispatchGraph
@@ -98,6 +101,34 @@ namespace xg
             }
         }
 
+        // A debug option for the editor: before a parallel function runs, runs its instances in other orders and reports what
+        // depends on it, one function at a time. Slow. Turning it on forgets what was found.
+        public static bool RaceCheck
+        {
+            get => ScriptRuntime._enginePtr != 0 && Native.IsRaceCheckOn(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+            set
+            {
+                if (ScriptRuntime._enginePtr != 0)
+                    Native.SetRaceCheck(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, value);
+            }
+        }
+
+        // What Race Check found, in every module. Returns how many functions it has looked at.
+        public static int ReadRaces(List<DispatchRace> output)
+        {
+            output.Clear();
+            nint engine = ScriptRuntime._enginePtr;
+            uint checkedFunctions = 0;
+            uint count = engine == 0 ? 0 : Native.GetRaceCount(engine, ScriptRuntime.ModuleID, &checkedFunctions);
+            for (uint i = 0; i < count; i++)
+                if (Native.GetRace(engine, ScriptRuntime.ModuleID, i, out nint function, out nint text))
+                    output.Add(new DispatchRace(Marshal.PtrToStringUTF8(function) ?? string.Empty, Marshal.PtrToStringUTF8(text) ?? string.Empty));
+            return (int)checkedFunctions;
+        }
+
+        // text null: function was checked.
+        internal static void AddRace(string function, string? text) => Native.AddRace(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, function, text);
+
         internal static bool HasGroup(string name)
         {
             foreach (DispatchGroupInfo group in GetGroups())
@@ -150,6 +181,7 @@ namespace xg
             _steps = Array.Empty<DispatchStep?>();
             _names.Clear();
             Dispatch.Clear();
+            xg.RaceCheck.Clear();
         }
 
         internal static void Add(DispatchStep step)
@@ -278,6 +310,7 @@ namespace xg
         {
             try
             {
+                xg.RaceCheck.BeginFrame();
                 ActorRegistry.BeginFrame();
             }
             catch (Exception e)
@@ -408,6 +441,23 @@ namespace xg
 
         private static partial class Native
         {
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchSetRaceCheck")]
+            public static partial void SetRaceCheck(nint engine, uint moduleId, [MarshalAs(UnmanagedType.U1)] bool on);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchIsRaceCheckOn")]
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static partial bool IsRaceCheckOn(nint engine, uint moduleId);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchAddRace", StringMarshalling = StringMarshalling.Utf8)]
+            public static partial void AddRace(nint engine, uint moduleId, string function, string? text);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchGetRaceCount")]
+            public static partial uint GetRaceCount(nint engine, uint moduleId, uint* checkedFunctions);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchGetRace")]
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static partial bool GetRace(nint engine, uint moduleId, uint index, out nint function, out nint text);
+
             [LibraryImport(NativeLib, EntryPoint = "XG_DispatchSetGroups")]
             [return: MarshalAs(UnmanagedType.U1)]
             public static partial bool SetGroups(nint engine, uint moduleId, GroupAbi* groups, uint count, byte* error, uint errorSize);

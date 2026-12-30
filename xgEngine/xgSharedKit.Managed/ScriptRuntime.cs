@@ -371,6 +371,8 @@ namespace xg
         {
             if (_enginePtr == 0)
                 throw new InvalidOperationException("ScriptRuntime not initialized.");
+            if (RaceCheck.InTrial)
+                return;
 
             string json = System.Text.Json.JsonSerializer.Serialize(obj);
             byte[] bytes = Encoding.UTF8.GetBytes(json);
@@ -382,6 +384,8 @@ namespace xg
         {
             if (_enginePtr == 0)
                 throw new InvalidOperationException("ScriptRuntime not initialized.");
+            if (RaceCheck.InTrial)
+                return;
 
             string json = System.Text.Json.JsonSerializer.Serialize(obj);
             byte[] bytes = Encoding.UTF8.GetBytes(json);

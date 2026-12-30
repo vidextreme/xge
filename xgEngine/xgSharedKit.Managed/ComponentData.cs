@@ -225,6 +225,25 @@ namespace xg
             }
         }
 
+        // Every element of a type as bytes, for Race Check.
+        internal static Span<byte> BytesOf(uint type)
+        {
+            nint engine = ScriptRuntime._enginePtr;
+            ulong* owners = null;
+            uint count = 0;
+            if (engine == 0 || !Native.GetTypeInfo(engine, ScriptRuntime.ModuleID, type, out _, out uint size, out uint align, out _))
+                return default;
+            void* dense = Native.GetDense(engine, ScriptRuntime.ModuleID, type, &owners, &count);
+            return new Span<byte>(dense, (int)(count * Stride(size, align)));
+        }
+
+        internal static string NameOf(uint type)
+        {
+            nint engine = ScriptRuntime._enginePtr;
+            string key = engine != 0 && Native.GetTypeInfo(engine, ScriptRuntime.ModuleID, type, out string name, out _, out _, out _) ? name : string.Empty;
+            return key.Length == 0 ? "its data" : key[(key.LastIndexOf('.') + 1)..];
+        }
+
         internal static uint Stride(uint size, uint align) => align == 0 ? size : (size + align - 1) / align * align;
 
         internal static List<uint> Types()
